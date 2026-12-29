@@ -628,8 +628,13 @@ fn two_short_corners(d: [f64; 2], pose: Pose) -> Built {
 #[test]
 fn a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces() {
     let eps = tol().eps();
+    let row = "a crossing deep past the depth budget";
+    if eps > 1.1e-9 {
+        test_utils::vacuity::stood_down(row, "no split is past the depth budget at so large an ε");
+        return;
+    }
     let generic = [POSES[1].name, POSES[3].name];
-    for pose in short_corner_poses("a crossing deep past the depth budget") {
+    for pose in short_corner_poses(row) {
         let two = |d: [f64; 2]| two_short_corners(d.map(|d| d * eps), pose);
         let bodies: [(&str, Built, &[&str]); 3] = [
             (

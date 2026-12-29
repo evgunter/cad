@@ -92,6 +92,6 @@ The two bodies of this row, `f64`, on main:
 
 The 17 are 0 since PR 10464, which asks two flat faces as wholes first; the refused body's counts stand with it.
 
-So the refused body costs 3.6 times its 101 splits at 0, not eleven, and the rest is the 256 on purpose. TIMES
+So the refused body costs 3.6 times its 101 splits at 0, not eleven, and the rest is the 256 on purpose. Both tests stay on the slow list.
 
 **Where the floor is not reached the order changes nothing.** At 1e-6 the time is all above the floor: `a-corner-refused-in-the-band-at-1e-6-is-searched-above-the-depth-floor-for-seconds`.
