@@ -44,7 +44,7 @@ enum Seat {
 }
 
 /// `part`'s shell moved into `body`'s one solid.
-fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
+pub(super) fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
     let first = body.vertices.keys().next().unwrap();
     let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
     let gone = crate::instance::graft_disjoint(body, part).unwrap();
