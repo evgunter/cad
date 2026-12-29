@@ -20,5 +20,8 @@ A ridge that is a straight edge is filled again
 well. The ring refuses earlier, where the tool's arc is met with the
 slit's on the same circle, and no section loop is reached. Not traced further.
 
+On main 8fec954095c as well. The cut body of the 90° and the 180° tool passes at
+rest and does not mesh (`TrimLoopOrientation`).
+
 Pinned by `a_cavity_with_a_ridge_in_a_face_is_filled_again::a_ring_ridge_in_a_flat_face_refuses_by_name`,
 which turns into a row that the refill builds.

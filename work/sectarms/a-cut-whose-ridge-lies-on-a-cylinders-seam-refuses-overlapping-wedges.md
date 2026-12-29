@@ -20,6 +20,6 @@ is (3, −0.5), (4, 0), (3, 0.5): its ridge lies on the seam from inside.
 
 The difference should be a body with a cavity that touches the wall along the
 seam. No material overlaps there, so the wedges that the check read were likely
-paired wrongly. Read, not traced; at ε 1e-9 and 1e-6, on the branch that fills
-such a cavity again, and not tried on main before it. With the ridge on any other
+paired wrongly. Read, not traced; at ε 1e-9, 1e-6 and 1.37e-12, on main
+8fec954095c. With the ridge on any other
 ruling the cut refuses `EdgeInFace { CurvedFace }`, for want of a reader.

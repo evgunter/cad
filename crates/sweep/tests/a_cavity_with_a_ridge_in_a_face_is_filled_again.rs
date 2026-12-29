@@ -108,7 +108,7 @@ fn its_own_tool_fills_it() {
 /// **Filled by parts, and by tools longer or shorter than it.** Where a part
 /// is back, the slit's middle is a vertex and its other half stays open. A
 /// tool longer than the cavity runs along the slit and past its end in the
-/// block's own material, so its chords lie on both.
+/// block's own material.
 #[test]
 fn it_is_filled_by_parts_and_by_longer_tools() {
     let tool = |z| prism(&TIP, z);

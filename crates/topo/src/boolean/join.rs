@@ -6961,7 +6961,7 @@ mod gap_rows {
     /// A slab with a face through the line, whose outward normal is `(x, y)`.
     fn slab((x, y): (f64, f64)) -> Body<f64> {
         let n = Vec3::new(x, y, 0.0).normalize();
-        let at = |along: f64, out: f64| (out * n.x - along * n.y, out * n.y + along * n.x);
+        let at = |along: f64, out: f64| (out * n.x + along * n.y, out * n.y - along * n.x);
         over(&[at(-2.0, -2.0), at(2.0, -2.0), at(2.0, 0.0), at(-2.0, 0.0)])
     }
 
