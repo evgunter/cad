@@ -35,7 +35,7 @@ A backtrace places the box lane's extra entries (823 of them) in
 so are `vessel`'s, whose parting has the same cause.
 
 So the pair this row holds is the cavity gate's one-lane pass. The fix
-is `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`'s
+is `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`'s
 switch, and the parity test pins `cup` to that row. Whether this
 row's own premise check
 (`witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`)

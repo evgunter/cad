@@ -601,12 +601,39 @@ fragment's identity changes only at a recorded flip.
   tolerance that forms no band at all refuses `Band`, with the band's
   own diagnostic.
 - **Where nothing covariant discriminates, the table records a tie.**
-  Naming one succeeds, and referencing it is `Ambiguous`. Ties propagate
-  downstream, and a filter takes a tied name whole or not at all.
-- **A tie is repaired in the recipe**, by a feature that tells the
-  candidates apart or a `Rebind` to a name that already does. There is
-  no choice of candidate, because a candidate's number is storage order
-  and nothing the author wrote.
+  Naming one succeeds, and referencing it by the name alone is
+  `Ambiguous`. Ties propagate downstream. A filter is asked of each place,
+  and each that matches is a pick of its own (`docs/SELECT-DESIGN.md` §2).
+- **A name that fits several places is a tie, however many of them the body
+  still has.** It is asked of the things that the name cites, as they were
+  made, so neither a later cut nor the order of the steps has a part in it.
+  - What is left of a trimmed face or a shortened edge is part of what was
+    picked, and keeps its name (N1). One corner is no part of another.
+  - It ends where the reference itself says which place it means: by its
+    witness (below), or by a read of one half of a split, since the half
+    holds the place.
+  - *Not yet:* a tie is asked of the finished body, so a corner whose twin
+    was cut away resolves, and its selection can move to the twin in silence
+    (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
+- **Which place of a tie a reference means is what the person was shown**
+  when they picked it. The reference keeps that beside the name, as a
+  *witness*: a point of the place, and the values that the things the name
+  cites were built from. It means the place that this one becomes as those
+  values go to today's, and refuses where that is not proved. It never
+  moves to another place.
+  - The way is a sketch's (DESIGN `[sketches.drawing]`): today a straight
+    line, for every value at once. A value is kept by the slot that read
+    it, since typing a number in a slot makes a new variable.
+  - Between the two ends a place is followed as the point where its
+    surfaces cross or, at a touch, where one is nearest the other. Whether
+    they touch there, and how far they reach, is judged at the ends.
+  - Only an act of a person or a script writes it: a pick, or a `Rebind`.
+    A candidate's number is never kept, since it is storage order and
+    nothing the author wrote.
+  - A bare tied name is `Ambiguous`. A feature that tells the places apart
+    settles the tie too.
+  - *Not yet:* a reference keeps a name alone
+    (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 
 ## N3 — A merge retires its constituents, and says so
 
@@ -644,9 +671,9 @@ GUI never sees an arena key.
 
 **A tie's candidates keep their identity.** The node that mints a tie
 numbers its candidates, and a row that narrows to one, as in the split
-half holding it, keeps that number. So an edit that moves the
-discriminator to another candidate moves the names with their roles. The
-number is not part of the name, and reaches no digest.
+half holding it, keeps that number. An operation that leaves one candidate
+leaves it tied, and a reference to it says that the others were removed (N2).
+The number is not part of the name, and reaches no digest.
 
 **The table also keeps what is left of an edge that was shortened.** An
 operation that continues a body knows what it made of each edge
@@ -701,7 +728,7 @@ either can fail. In order:
 |---|---|---|
 | `ReadGone` | the document has no such read | re-site or remove the reference; `Rebind` never moves a read |
 | `NodeGone` | the minting node is gone | `Rebind` |
-| `Ambiguous` | the name is a tie | `Rebind`, or a discriminator |
+| `Ambiguous` | the name is a tie | pick the place, `Rebind`, or a discriminator |
 | `Vanished` | the name denotes nothing in the table: it is no row, and no one edge is what is left of it (N4) | `Rebind` |
 
 A read that is no body output, such as a scalar, is no question, and the

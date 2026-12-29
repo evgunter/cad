@@ -211,7 +211,9 @@ use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::ladder::{Aborts, Refusal, climb_any};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
-use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
+use super::ops::{
+    CrossingOf, DoorInBand, OpContacts, PieceRead, ReadBack, VertexContact, piece_reading,
+};
 use super::refusal_routes::AskedReading;
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead};
 use crate::Cell;
@@ -568,11 +570,11 @@ pub(super) struct Parted {
 /// the splits' and the re-description's refusals.
 pub(super) fn part_riders<T, F>(
     body: &mut Body<T>,
-    contacts: &ContactRecords,
+    (contacts, points): (&OpContacts, &BTreeMap<VertexKey, Point3<T>>),
     (rows, read_back): (&mut Vec<crate::Coincidence>, &mut ReadBack<F>),
     band: Band,
     tol: Tol,
-) -> Result<(Vec<Parted>, ContactRecords), BooleanError>
+) -> Result<Partings, BooleanError>
 where
     T: Decide + crate::props::AtRestPolicy,
     F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
@@ -585,7 +587,9 @@ where
     // each crossing a vertex-vertex record between its two vertices, and
     // each record of a parting's cells on the cells it left
     // ([`over_parting`]).
-    let mut records = contacts.clone();
+    let mut records = contacts.records().clone();
+    // Each vertex a division made where vertices had stood, with those.
+    let mut stood: Vec<(VertexKey, Vec<VertexKey>)> = Vec::new();
     // Each piece a division left, with the face it was divided against.
     let mut pieces: BTreeSet<(EdgeKey, FaceKey)> = BTreeSet::new();
     // Each crossing's vertex on the edge a division divided, with the
@@ -643,7 +647,14 @@ where
                 return Err(refused(EdgeInFaceGap::Redivided));
             }
             let against: Vec<FaceKey> = parting.iter().map(|&(f, ..)| f).collect();
-            let division = divide(body, &mut records, edge, &against, band, tol)?;
+            let division = divide(
+                body,
+                (&mut records, contacts, points),
+                edge,
+                &against,
+                band,
+                tol,
+            )?;
             for &row in &division.minted {
                 read_back.minted_edge(row)?;
             }
@@ -653,7 +664,10 @@ where
                     .iter()
                     .flat_map(|&piece| against.iter().map(move |&f| (piece, f))),
             );
-            crossings.extend(division.crossings.into_iter().map(|v| (v, edge, face)));
+            for c in &division.crossings {
+                stood.extend(c.stood(edge));
+            }
+            crossings.extend(division.crossings.iter().map(|c| (c.on_edge, edge, face)));
             // The edge's key holds its first piece, read again with the
             // others.
             read.remove(&edge);
@@ -821,7 +835,7 @@ where
     }
     if parted.is_empty() {
         read_back.debug_every_cell_reads_back(body);
-        return Ok((parted, records));
+        return Ok((parted, records, stood));
     }
     let worklist: Vec<EdgeKey> = parted.iter().flat_map(|p| [p.kept, p.minted]).collect();
     crate::describe::describe_edges(body, worklist, &[], band, tol)
@@ -861,7 +875,7 @@ where
         records.push(Cited::new(contact, cites));
     }
     read_back.debug_every_cell_reads_back(body);
-    Ok((parted, records))
+    Ok((parted, records, stood))
 }
 
 /// The face of `surface` each of `edges`, an edge a parting left, bounds
@@ -1371,13 +1385,13 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
-/// ends free in a face that is no plane, or its free end where the face's
-/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's free end is
+/// where its curved face's chart is singular, or the strut is that face's
+/// whole outline ([`crate::strut::StrutRefusal`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
-/// [`BooleanError::JoinDesync`] where a strut with both ends free is its
-/// face's outline, which the zip never leaves; the Euler operators'
+/// [`BooleanError::JoinDesync`] where a strut with both ends free is a
+/// plane face's outline, which the zip never leaves; the Euler operators'
 /// refusals.
 pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
@@ -1406,14 +1420,14 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
         let plan =
             body.plan_strut_prune(face, toward_free, band)
                 .map_err(|refusal| match refusal {
-                    crate::strut::StrutRefusal::Curved => {
+                    crate::strut::StrutRefusal::Singular | crate::strut::StrutRefusal::Curved => {
                         BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
                     }
                     crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
                         what: "a strut the zip kept with both ends free is its face's outline",
                     },
                 })?;
-        let vertices = body.prune_strut(&plan, tol)?;
+        let vertices = body.prune_strut(&plan)?;
         closed.push(ClosedStrut::Pruned {
             face,
             edge,
@@ -1540,7 +1554,7 @@ impl CutRoots {
 ///   lands on the one face;
 /// - a piece one of whose ends dangles goes with that end (`kev`,
 ///   [`crate::strut`]), unless that end is a pole of the face's chart or
-///   both ends are free in a curved face, which refuse. Two meridians of
+///   the piece is a curved face's whole outline, which refuse. Two meridians of
 ///   one sphere meet only at its poles, which keep their own seam or wrap
 ///   edge, so no measured sphere cut leaves one;
 /// - a piece with one face on both sides and no free end parts that
@@ -1559,7 +1573,7 @@ impl CutRoots {
 /// bounds a hole of both its faces, so neither outline is known to be the
 /// joined face's;
 /// [`BooleanError::JoinDesync`] where a
-/// piece with both ends free is its face's outline, and
+/// piece with both ends free is a plane face's outline, and
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
 /// stays in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
@@ -1639,14 +1653,14 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             let plan = body
                 .plan_strut_prune(face, toward_free, band)
                 .map_err(|refusal| match refusal {
-                    crate::strut::StrutRefusal::Curved => {
+                    crate::strut::StrutRefusal::Singular | crate::strut::StrutRefusal::Curved => {
                         BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
                     }
                     crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
                         what: "a chart cut's piece with both ends free is its face's outline",
                     },
                 })?;
-            let vertices = body.prune_strut(&plan, tol)?;
+            let vertices = body.prune_strut(&plan)?;
             closed.push(ClosedStrut::Pruned {
                 face,
                 edge,
@@ -4222,6 +4236,114 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// What [`part_riders`] hands the op: the partings, the records that hold
+/// after them, and each vertex that a division made where vertices of the op
+/// had stood, with those (`BooleanNaming::restood`).
+pub(super) type Partings = (
+    Vec<Parted>,
+    ContactRecords,
+    Vec<(VertexKey, Vec<VertexKey>)>,
+);
+
+/// One crossing that [`divide`] divided its edge at.
+struct Divided {
+    /// The edge's new vertex.
+    on_edge: VertexKey,
+    /// The new vertex of the edge of the loops it crosses, with that edge;
+    /// `None` where it crosses at a vertex of the loops.
+    on_loop: Option<(EdgeKey, VertexKey)>,
+    /// The contact between vertices that stood here, where a record says that
+    /// one did ([`stood_at`]).
+    of: Option<VertexContact>,
+}
+
+impl Divided {
+    /// Each new vertex here with the vertices it stands for, `edge` the edge
+    /// divided.
+    fn stood(&self, edge: EdgeKey) -> impl Iterator<Item = (VertexKey, Vec<VertexKey>)> + '_ {
+        let sides = self.of.iter().flatten();
+        sides.filter_map(move |(e, stood)| {
+            let made = if *e == edge {
+                Some(self.on_edge)
+            } else {
+                self.on_loop.filter(|&(g, _)| g == *e).map(|(_, v)| v)
+            };
+            made.filter(|_| !stood.is_empty())
+                .map(|v| (v, stood.clone()))
+        })
+    }
+}
+
+/// **The contact between vertices that stood at each of `ordered`**, the
+/// crossings of `along`, an edge [`divide`] divides, from its far end back.
+/// It is read off the record that names the crossing
+/// ([`OpContacts::crossing`]). Where that one record names several crossings,
+/// it is of as many contacts, and the two go together in their order along
+/// the edge, each contact's place the point its vertices held (`points`).
+///
+/// `None` where the two edges' own meeting is recorded, where several records
+/// name the crossing, and where the contacts are not told apart: they are not
+/// as many as the crossings, or a place does not read. The crossing is as
+/// good, and what it stands for is not said.
+fn stood_at<T: geom::StoresFoot>(
+    along: &Span<'_, T>,
+    ordered: &[Crossing<T>],
+    (contacts, points): (&OpContacts, &BTreeMap<VertexKey, Point3<T>>),
+    band: Band,
+) -> Vec<Option<VertexContact>> {
+    let mut out = vec![None; ordered.len()];
+    let mut read = BTreeSet::new();
+    for crossing in ordered {
+        let [named] = crossing.named[..] else {
+            continue;
+        };
+        let CrossingOf::Vertices(of) = contacts.crossing(named) else {
+            continue;
+        };
+        if !read.insert(named) {
+            continue;
+        }
+        let at: Vec<usize> = (0..ordered.len())
+            .filter(|&k| ordered[k].named.contains(&named))
+            .collect();
+        if at.len() != of.len() || at.iter().any(|&k| ordered[k].named.len() != 1) {
+            continue;
+        }
+        let of = match in_order(along, of, points, band) {
+            Some(of) => of,
+            None => continue,
+        };
+        for (k, one) in at.into_iter().zip(of) {
+            out[k] = Some(one);
+        }
+    }
+    out
+}
+
+/// `contacts` in their order along `along` from its far end back
+/// ([`slot_from_far_end`]); `None` where a place or an order does not read.
+/// One contact is in order unread.
+fn in_order<T: geom::StoresFoot>(
+    along: &Span<'_, T>,
+    contacts: Vec<VertexContact>,
+    points: &BTreeMap<VertexKey, Point3<T>>,
+    band: Band,
+) -> Option<Vec<VertexContact>> {
+    if contacts.len() < 2 {
+        return Some(contacts);
+    }
+    let unread = run_past_desync;
+    let mut placed: Vec<(T, VertexContact)> = Vec::new();
+    for contact in contacts {
+        let v = contact.iter().find_map(|(_, stood)| stood.first())?;
+        let at = on_span(along, *points.get(v)?, band, unread()).ok()?;
+        let before = placed.iter().map(|&(t, _)| t);
+        let slot = slot_from_far_end(along.carrier(), before, at, unread, band).ok()?;
+        placed.insert(slot, (at, contact));
+    }
+    Some(placed.into_iter().map(|(_, contact)| contact).collect())
+}
+
 /// **How a conic run along `heading` at its parameter `t` turns about its
 /// centre**: `(p − c) × h`, `h` the unit heading, along the axis it turns
 /// about. As long as the centre stands from the tangent at `p`, so never
@@ -4236,10 +4358,10 @@ fn turn_about_centre<T: Real>(
 }
 
 /// What [`divide`] left: the edge's pieces, the edge's key holding the
-/// first, and its vertex at each crossing.
+/// first, and its crossings.
 struct Division {
     pieces: Vec<EdgeKey>,
-    crossings: Vec<VertexKey>,
+    crossings: Vec<Divided>,
     /// Each edge the division minted, the edge's pieces and those of
     /// each edge of the loops it crossed, as `(new edge, divided edge)`.
     minted: Vec<(EdgeKey, EdgeKey)>,
@@ -4271,7 +4393,11 @@ struct Division {
 /// ([`parting_order`]'s straddle); the splits' refusals.
 fn divide<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    records: &mut ContactRecords,
+    (records, contacts, points): (
+        &mut ContactRecords,
+        &OpContacts,
+        &BTreeMap<VertexKey, Point3<T>>,
+    ),
     edge: EdgeKey,
     faces: &[FaceKey],
     band: Band,
@@ -4356,6 +4482,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
             on_g.insert(slot, (at, k));
         }
     }
+    let stood = stood_at(&along, &ordered, (contacts, points), band);
     let divided = |e: EdgeKey| e == edge || crossed_edges.contains_key(&e);
     // Each vertex a record rests on a divided edge, by the record, with
     // the index along that edge of the piece holding it: how many of the
@@ -4444,14 +4571,21 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
         );
     }
     for (k, crossing) in ordered.iter().enumerate() {
-        let on_boundary = match crossing.crossed {
-            Crossed::Edge(..) => *on_loops.get(&k).ok_or_else(desync)?,
-            Crossed::Corner(corner) => corner,
+        let (on_boundary, on_loop) = match crossing.crossed {
+            Crossed::Edge(g, _) => {
+                let v = *on_loops.get(&k).ok_or_else(desync)?;
+                (v, Some((g, v)))
+            }
+            Crossed::Corner(corner) => (corner, None),
         };
         let split = body.split_edge_onto(edge, crossing.at, on_boundary, tol)?;
         pieces.push(split.new_edge);
         division_minted.push((split.new_edge, edge));
-        ends.push(split.vertex);
+        ends.push(Divided {
+            on_edge: split.vertex,
+            on_loop,
+            of: stood[k].clone(),
+        });
         joined.push((crossing.named.clone(), split.vertex, on_boundary));
     }
     along_pieces.insert(
@@ -5689,7 +5823,7 @@ mod marched_rider {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_rider {
     use super::{
-        EdgeInFaceGap, LiesIn, Placed, ReadBack, conic_or_line_on, divide, part_riders,
+        EdgeInFaceGap, LiesIn, OpContacts, Placed, ReadBack, conic_or_line_on, divide, part_riders,
         rest_on_boundary, riders,
     };
     use crate::Body;
@@ -5698,7 +5832,7 @@ mod spline_rider {
     use crate::entity::{EdgeKey, FaceKey};
     use crate::{Contact, ContactRecords};
     use geom_core::{Band, Point3, Tol, Vec3};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -5820,7 +5954,7 @@ mod spline_rider {
     ) -> Result<Vec<(EdgeKey, FaceKey)>, BooleanError> {
         part_riders(
             body,
-            contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
@@ -6085,7 +6219,11 @@ mod spline_rider {
         let (mut body, face, keel, mut records) = keel_across_a_notch();
         let division = divide(
             &mut body,
-            &mut records,
+            (
+                &mut records,
+                &OpContacts::of_edges(ContactRecords::default()),
+                &BTreeMap::new(),
+            ),
             keel,
             &[face],
             band(),
@@ -6094,7 +6232,7 @@ mod spline_rider {
         .expect("the keel divides at the notch");
         assert_eq!(division.crossings.len(), 2, "one crossing per notch edge");
         for c in division.crossings {
-            let p = body.points[body.vertices[c].point];
+            let p = body.points[body.vertices[c.on_edge].point];
             let (keys, vertices) = keys_at(&body, p);
             assert_eq!(
                 vertices, 2,
@@ -6190,9 +6328,9 @@ mod spline_rider {
         let edges: BTreeSet<EdgeKey> = body.edges().map(|(e, _)| e).collect();
         let faces: BTreeSet<FaceKey> = body.faces().map(|(f, _)| f).collect();
         let mut read_back = ReadBack::new(|c| Ok((crate::boolean::Operand::A, c)));
-        let (parted, _) = part_riders(
+        let (parted, ..) = part_riders(
             &mut body,
-            &contacts,
+            (&OpContacts::of_edges(contacts.clone()), &BTreeMap::new()),
             (&mut Vec::new(), &mut read_back),
             band(),
             Tol::witness(),
@@ -7914,6 +8052,108 @@ mod lone_rim_rows {
             vertices + 1,
             "a vertex to each circle, and none of the strut"
         );
+    }
+}
+
+/// **Two crossings that one record names go with the two contacts that stood
+/// there by their order along the edge** ([`stood_at`]), whichever way the
+/// edge runs, whichever contact was put down first, and whichever operand's
+/// vertex says where it was.
+///
+/// Red where the two change places, and where two that no order tells apart
+/// are said to be anything.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod stood_at_rows {
+    use super::super::ops::{CrossingOf, OpContacts, VertexContact};
+    use super::{Crossed, Crossing, stood_at};
+    use crate::Cell;
+    use crate::entity::{EdgeKey, VertexKey};
+    use geom_brep::curve_pair::Span;
+    use geom_core::{Band, Point3, Tol};
+    use std::collections::BTreeMap;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn key<K: From<slotmap::KeyData>>(i: u64) -> K {
+        K::from(slotmap::KeyData::from_ffi((1 << 32) | i))
+    }
+
+    /// The vertices that [`stood_at`] gives the crossings at `x = 3` and
+    /// `x = 3 + apart` of a line along x, the contact at the first of vertex
+    /// 1 and at the second of vertex 2. `back`: the line runs toward −x.
+    /// `swapped`: the contact at the second is put down first. `other`: the
+    /// second contact's vertex stood in the other edge.
+    fn read(apart: f64, back: bool, swapped: bool, other: bool) -> [Option<VertexKey>; 2] {
+        let (line, arc) = (key::<EdgeKey>(1), key::<EdgeKey>(2));
+        let at = [3.0, 3.0 + apart].map(|x| Point3::new(x, 0.0, 0.0));
+        let ends = [0.0, 10.0].map(|x| Point3::new(x, 0.0, 0.0));
+        let (from, to) = if back {
+            (ends[1], ends[0])
+        } else {
+            (ends[0], ends[1])
+        };
+        let (chord, length) = geom::Line::chord(from, to);
+        let carrier = geom::Curve3::Line(chord);
+        let along = Span::new(&carrier, (0.0, length));
+        let named = [Cell::Edge(line), Cell::Edge(arc)];
+        let crossing = |point: Point3<f64>| Crossing {
+            at: (point - from).norm(),
+            point,
+            crossed: Crossed::Edge(arc, 0.0),
+            named: vec![named],
+        };
+        // From the line's far end back.
+        let order = if back { [0, 1] } else { [1, 0] };
+        let ordered = order.map(|k| crossing(at[k]));
+        let stood = [key::<VertexKey>(1), key::<VertexKey>(2)];
+        let one: VertexContact = [(line, vec![stood[0]]), (arc, Vec::new())];
+        let two: VertexContact = if other {
+            [(line, Vec::new()), (arc, vec![stood[1]])]
+        } else {
+            [(line, vec![stood[1]]), (arc, Vec::new())]
+        };
+        let of = if swapped {
+            vec![two, one]
+        } else {
+            vec![one, two]
+        };
+        let contacts = OpContacts::of_crossing(named, CrossingOf::Vertices(of));
+        let points = BTreeMap::from([(stood[0], at[0]), (stood[1], at[1])]);
+        let got = stood_at(&along, &ordered, (&contacts, &points), band());
+        let mut read = [None; 2];
+        for (k, one) in order.into_iter().zip(got) {
+            read[k] = one.and_then(|c| c.iter().find_map(|(_, s)| s.first().copied()));
+        }
+        read
+    }
+
+    #[test]
+    fn each_crossing_is_of_the_contact_that_stood_there() {
+        let both = [Some(key::<VertexKey>(1)), Some(key::<VertexKey>(2))];
+        for bits in 0..8 {
+            let [back, swapped, other] = [1, 2, 4].map(|b| bits & b != 0);
+            let got = read(4.0, back, swapped, other);
+            assert_eq!(got, both, "back {back}, swapped {swapped}, other {other}");
+        }
+    }
+
+    /// Nearer than the tolerance they are one point, and past it, within the
+    /// band, their order does not read: neither is said to be of either.
+    #[test]
+    fn two_crossings_that_no_order_tells_apart_are_of_nothing_said() {
+        for apart in [
+            0.5 * band().zero(),
+            0.5 * (band().zero() + band().escalate()),
+        ] {
+            for bits in 0..8 {
+                let [back, swapped, other] = [1, 2, 4].map(|b| bits & b != 0);
+                let got = read(apart, back, swapped, other);
+                assert_eq!(got, [None, None], "{apart}: {back} {swapped} {other}");
+            }
+        }
     }
 }
 
