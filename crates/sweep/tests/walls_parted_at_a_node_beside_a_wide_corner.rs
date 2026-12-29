@@ -66,11 +66,15 @@ fn body(r: Built) -> AtRestBody<f64> {
     r.unwrap().body().unwrap().body.clone()
 }
 
+/// The first rod's seam off the node, which is at azimuth zero, and on it.
+const SEAM_OFF: f64 = 0.3;
+const SEAM_ON: f64 = 0.0;
+
 /// The unit rod about `z` less the rod at `angle` to it that ends where the
-/// axes meet.
-fn less_a_branch(angle: f64) -> AtRestBody<f64> {
+/// axes meet, the first's seam at azimuth `seam`.
+fn less_a_branch(angle: f64, seam: f64) -> AtRestBody<f64> {
     body(topo::subtract(
-        &rod(-3.0, 0.3, 0.0),
+        &rod(-3.0, seam, 0.0),
         &rod(0.0, 0.0, angle),
         tol(),
     ))
@@ -78,11 +82,8 @@ fn less_a_branch(angle: f64) -> AtRestBody<f64> {
 
 /// The unit rod about `z` less the unit rod about `y`, that one first cut off
 /// by the plane through the ruling at `(1, 0, 0)` that opens at `omega` from
-/// the wall there. The first rod's seam is off the node, where that ruling
-/// meets the arc: a wall whose seam ends at the node is read by no pencil
-/// (`work/embedgate/two-walls-across-the-ellipse-an-oblique-cut-leaves-are-parted-by-nothing.md`
-/// on `embedgate/gate`).
-fn less_a_rod_cut_off_at(omega: f64) -> AtRestBody<f64> {
+/// the wall there, the first rod's seam at azimuth `seam`.
+fn less_a_rod_cut_off_at(omega: f64, seam: f64) -> AtRestBody<f64> {
     let block = finished(
         "the block",
         brick::<f64>((0.0, 8.0), (-8.0, 8.0), (-8.0, 8.0), tol()),
@@ -96,7 +97,7 @@ fn less_a_rod_cut_off_at(omega: f64) -> AtRestBody<f64> {
         ],
     );
     let pin = body(topo::intersect(&rod(-3.0, 0.0, -FRAC_PI_2), &block, tol()));
-    body(topo::subtract(&rod(-3.0, 0.3, 0.0), &pin, tol()))
+    body(topo::subtract(&rod(-3.0, seam, 0.0), &pin, tol()))
 }
 
 /// **Every two walls of `body`, each asked alone, are `Embedded`**, and there
@@ -141,7 +142,7 @@ fn walls_are_parted(what: &str, body: &AtRestBody<f64>, count: usize) {
 #[test]
 fn a_rods_wall_is_parted_from_a_branch_taken_out_of_it() {
     for angle in [FRAC_PI_2, FRAC_PI_3] {
-        walls_are_parted(&format!("{angle}"), &less_a_branch(angle), 3);
+        walls_are_parted(&format!("{angle}"), &less_a_branch(angle, SEAM_OFF), 3);
     }
 }
 
@@ -151,7 +152,23 @@ fn a_rods_wall_is_parted_from_a_branch_taken_out_of_it() {
 #[test]
 fn a_rods_wall_is_parted_from_a_rod_cut_off_at_a_slant() {
     for omega in [5f64, 2.8] {
-        let cut = less_a_rod_cut_off_at(omega.to_radians());
+        let cut = less_a_rod_cut_off_at(omega.to_radians(), SEAM_OFF);
+        walls_are_parted(&format!("{omega} degrees"), &cut, 3);
+    }
+}
+
+/// **A rod whose seam ends at the node is parted from the same walls**, a
+/// branch's and a slanted rod's: the wall's corner beside the shared arc has
+/// the seam for its other edge, and the wall goes on past it. Red (the pairs
+/// spend the budget) if the node is read only where two edges of each face
+/// end at it.
+#[test]
+fn a_rods_wall_is_parted_where_its_own_seam_ends_at_the_node() {
+    for angle in [FRAC_PI_2, FRAC_PI_3] {
+        walls_are_parted(&format!("{angle}"), &less_a_branch(angle, SEAM_ON), 3);
+    }
+    for omega in [5f64, 2.8] {
+        let cut = less_a_rod_cut_off_at(omega.to_radians(), SEAM_ON);
         walls_are_parted(&format!("{omega} degrees"), &cut, 3);
     }
 }
