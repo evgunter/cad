@@ -942,6 +942,43 @@ fn an_open_run_whose_inset_uses_faces_up_shells() {
     shells_to_other_faces(&OTHER_FACES[3..], true);
 }
 
+/// **A cone of which the inset uses a face up shells, and says which**,
+/// whichever way it leans. The last of [`OTHER_FACES`] on a run whose wall is
+/// a cone with one seam, so on one side alone is there a small face between
+/// the holes.
+#[test]
+fn a_cone_whose_inset_uses_a_face_up_shells() {
+    let (t, tol) = (0.001, Tol::witness());
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let run = Run {
+        half: REACH,
+        arcs: 1,
+        seam: 30.0,
+        crosses: OTHER_FACES[3].3,
+    };
+    for slope in [-0.1, 0.25] {
+        let label = format!("a cone of slope {slope}");
+        let of = |inset| {
+            let about_y = frustum((BIG, slope, REACH), inset);
+            let up = placed(&about_y, Vec3::unit_x(), FRAC_PI_2, still);
+            let cone = placed(&up, Vec3::unit_z(), run.seam.to_radians(), still);
+            run.crossed(cone, inset, tol)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
+        };
+        let body = of(0.0);
+        let want = volume(&body) - volume(&of(t));
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(&label, &body, (t, 6.0), &[], (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(
+            said.other_faces(&body),
+            [0, 0, 1],
+            "{label}: {:?}",
+            said.faces
+        );
+    }
+}
+
 /// **A cut comes off only where what it meets on its wall changes.** The
 /// run's seam passes well through a branch on its one side; on the other, the
 /// surface of a second branch, carried on to where that branch is not, comes
