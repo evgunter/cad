@@ -160,15 +160,28 @@ fn fins() -> impl Iterator<Item = (f64, f64, f64, f64)> {
     })
 }
 
+/// A fin `(r, h, x0)` some result of which is refused at rest, and by what.
+type Known = ((f64, f64, f64), fn(&ValidationError) -> bool);
+
+/// Past what a volume is measured of.
+fn of_volume(why: &ValidationError) -> bool {
+    matches!(why, ValidationError::VolumeUncomputable { .. })
+}
+
+/// Tier 3's reading of an edge into a face's corner.
+fn of_a_corner(why: &ValidationError) -> bool {
+    matches!(why, ValidationError::EdgeIntoCornerUnparted { .. })
+}
+
 /// Every fin of [`fins`] cut through the wall named `name`, by all three
 /// operations: at least `finished` finish at an ε over the default, at the
 /// default and at one under it, which is how many finish with no reading of
 /// a curved face's edges against each other. None is built and then refused,
-/// but for the fins `(r, h, x0)` of `unmeasured`, whose results'
-/// volume alone may be past what is measured. The operation may refuse a
+/// but for the fins `(r, h, x0)` of `known`, whose results may be refused by
+/// the one finding beside them alone. The operation may refuse a
 /// shallow fin before it has a result, whose arc meets the wall too flat for
 /// its crossings to be placed.
-fn every_fin(name: &str, finished: [usize; 3], unmeasured: &[(f64, f64, f64)]) {
+fn every_fin(name: &str, finished: [usize; 3], known: &[Known]) {
     let walls = walls();
     let wall = &walls.iter().find(|w| w.0 == name).unwrap().1;
     let mut made = 0;
@@ -178,9 +191,9 @@ fn every_fin(name: &str, finished: [usize; 3], unmeasured: &[(f64, f64, f64)]) {
             match topo::boolean_op_with(op, wall, &fin, SweepStrategy::Realized, tol()) {
                 Ok(_) => made += 1,
                 Err(topo::BooleanError::ResultInvalid { findings, .. }) => {
-                    let of_volume = |e: &_| matches!(e, ValidationError::VolumeUncomputable { .. });
+                    let mut known = known.iter().filter(|(fin, _)| *fin == (r, h, x0));
                     assert!(
-                        unmeasured.contains(&(r, h, x0)) && findings.iter().all(of_volume),
+                        known.any(|(_, of)| findings.iter().all(of)),
                         "{name}, r {r}, h {h}, x0 {x0}: {op:?}: {findings:?}"
                     );
                 }
@@ -202,9 +215,12 @@ fn every_fin_through_a_rod_finishes() {
     every_fin("rod", [48, 57, 54], &[]);
 }
 
+/// One fin's intersection is refused for an edge that tier 3 reads into a
+/// face's corner
+/// (`work/embedcorner/a-fins-cut-with-a-pipe-is-refused-for-an-edge-into-a-corner-read-crossing.md`).
 #[test]
 fn every_fin_through_a_pipe_finishes() {
-    every_fin("pipe", [48, 57, 51], &[]);
+    every_fin("pipe", [48, 56, 51], &[((0.3, 0.25, 0.0), of_a_corner)]);
 }
 
 #[test]
@@ -217,7 +233,8 @@ fn every_fin_through_a_cone_finishes() {
 /// (`FaceRead::RingWinding`, `FaceRead::AreaSide`).
 #[test]
 fn every_fin_through_a_ball_finishes() {
-    every_fin("ball", [60, 87, 96], &[(30.0, 0.9, 0.1), (100.0, 0.9, 0.1)]);
+    let long = [30.0, 100.0].map(|r| ((r, 0.9, 0.1), of_volume as fn(&_) -> _));
+    every_fin("ball", [60, 87, 96], &long);
 }
 
 /// One fin cut out of each wall.

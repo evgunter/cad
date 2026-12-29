@@ -200,23 +200,23 @@ pub(crate) use speeds::speed_cuts;
 use speeds::{SpanSpeeds, SpeedCell, SpeedSpans};
 
 /// **A spline's second-order bounds by span**
-/// (`accel_upper_bound_over`'s table): each nonempty span's, ascending,
-/// and the crease values.
+/// (`accel_upper_bound_over`'s table): each nonempty span's cell,
+/// ascending, and the crease values.
 struct AccelSpans<T> {
     spans: Vec<SpanAccel<T>>,
     creases: Vec<T>,
 }
 
-/// One nonempty span's second-order bounds.
+/// One nonempty span's cell of second-order bounds, filled on its first
+/// read: a run over a few spans of a long net cuts those alone.
 struct SpanAccel<T> {
     /// The span's knot index.
     span: usize,
     /// Its parameters.
     ends: (T, T),
-    /// Its bound on `‖C″‖`, the greatest of `pieces`.
-    bound: T,
-    /// Each piece's bound on `‖C″‖`, in piece order.
-    pieces: Vec<T>,
+    /// Its bound on `‖C″‖`, the greatest of its pieces', and each piece's,
+    /// in piece order (`span_accel`).
+    held: OnceLock<(T, Arc<[T]>)>,
     /// Its bound on the curvature, once read (`span_curvature`).
     curvature: OnceLock<T>,
 }
@@ -1670,7 +1670,7 @@ macro_rules! nurbs_curve {
                 if self.knots.structure().crease_runs().next().is_some() {
                     return T::from_f64(f64::INFINITY);
                 }
-                (self.accel_spans().spans.iter().map(|s| s.bound))
+                (self.accel_spans().spans.iter().map(|s| self.span_accel(s).0))
                     .reduce(Real::max)
                     .unwrap_or_else(|| T::from_f64(f64::NAN))
             }
@@ -1703,7 +1703,7 @@ macro_rules! nurbs_curve {
                 }
                 spans_met(&table.spans, |s| s.ends, (t0, t1))
                     .iter()
-                    .map(|s| s.bound)
+                    .map(|s| self.span_accel(s).0)
                     .reduce(Real::max)
                     .unwrap_or_else(|| self.accel_upper_bound())
             }
@@ -1714,36 +1714,43 @@ macro_rules! nurbs_curve {
                 session_memo(&self.memo.accel_spans, || Arc::new(self.accel_spans_uncached()))
             }
 
-            /// Each nonempty span's second-order bound (the max of the
-            /// [`spline::QuotientPiece::sup_norm`] of its own
-            /// [`spline::accel_pieces_by_span`] pieces), and the creases.
-            /// Poison on every span where the statement refuses, as
-            /// [`Self::accel_upper_bound`] is; a span with no pieces reads
-            /// poison.
+            /// Each nonempty span's empty cell, and the creases.
             fn accel_spans_uncached(&self) -> AccelSpans<T> {
-                let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
                 let values = self.knots.values();
-                let by_span = spline::accel_pieces_by_span(&self.knots, &points, self.weights.values(), SPEED_PIECE_SPLITS);
-                let entry = |i: usize, pieces: Vec<T>| SpanAccel {
+                let spans = self.nonempty_spans().map(|i| SpanAccel {
                     span: i,
                     ends: (values[i], values[i + 1]),
-                    bound: (pieces.iter().copied().reduce(Real::max))
-                        .unwrap_or_else(|| T::from_f64(f64::NAN)),
-                    pieces,
+                    held: OnceLock::new(),
                     curvature: OnceLock::new(),
-                };
-                let spans = match by_span {
-                    Some(spans) => (spans.iter())
-                        .map(|(i, pieces)| {
-                            entry(*i, pieces.iter().map(spline::QuotientPiece::sup_norm).collect())
-                        })
-                        .collect(),
-                    None => self.nonempty_spans().map(|i| entry(i, Vec::new())).collect(),
-                };
+                });
                 AccelSpans {
-                    spans,
+                    spans: spans.collect(),
                     creases: self.knots.crease_values(),
                 }
+            }
+
+            /// A span's second-order bound (the max of the
+            /// [`spline::QuotientPiece::sup_norm`] of its own
+            /// [`spline::accel_pieces_of_span`] pieces) beside each of its
+            /// pieces', cut on its first read outside a symbolic session and
+            /// at every read inside one. Poison, with no pieces, where the
+            /// statement refuses.
+            fn span_accel(&self, span: &SpanAccel<T>) -> (T, Arc<[T]>) {
+                session_memo(&span.held, || {
+                    let cut = || {
+                        let span = self.knots.span(span.span)?.span();
+                        let points: Vec<[T; $dim]> =
+                            self.control.get(span.window())?.iter().map(|p| [$(p.$c),+]).collect();
+                        let weights = self.weights.values().get(span.window())?;
+                        spline::accel_pieces_of_span(&self.knots, span, &points, weights, SPEED_PIECE_SPLITS)
+                    };
+                    let pieces: Arc<[T]> = (cut().iter().flatten())
+                        .map(spline::QuotientPiece::sup_norm)
+                        .collect();
+                    let bound = (pieces.iter().copied().reduce(Real::max))
+                        .unwrap_or_else(|| T::from_f64(f64::NAN));
+                    (bound, pieces)
+                })
             }
 
             /// **Whether this carrier is polynomial**: the one plain
@@ -2593,11 +2600,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     fn span_curvature(&self, accel: &SpanAccel<T>) -> T {
         session_memo(&accel.curvature, || {
             let cells = &self.speed_spans().cells;
+            let (_, pieces) = self.span_accel(accel);
             (cells.binary_search_by_key(&accel.span, |(i, _)| *i).ok())
                 .and_then(|at| self.span_infs(&cells[at]))
-                .filter(|infs| infs.len() == accel.pieces.len())
+                .filter(|infs| infs.len() == pieces.len())
                 .and_then(|infs| {
-                    (accel.pieces.iter().zip(infs.iter()))
+                    (pieces.iter().zip(infs.iter()))
                         .map(|(&a, v)| a / v.max(T::zero()).powi(2))
                         .reduce(Real::max)
                 })

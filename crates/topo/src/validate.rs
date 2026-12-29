@@ -11075,6 +11075,7 @@ pub(crate) fn tier3_local_checks_marked<
     // An edge into a face's corner (`crate::tied_vertex::into_corner_errors`):
     // a side no tie reads, kept with the side it bends to, or refused.
     crate::tied_vertex::into_corner_errors(body, band, facts, &mut errors);
+    let mut parted = crate::loop_crossing::EdgeParts::new();
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -11150,7 +11151,15 @@ pub(crate) fn tier3_local_checks_marked<
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
         let nrm = plane.map(|plane| plane_outward_normal(face, plane.axis()).vec());
-        loop_crossing_errors(body, (face_key, nrm), facts, band, handed, &mut errors);
+        loop_crossing_errors(
+            body,
+            (face_key, nrm),
+            facts,
+            band,
+            &mut parted,
+            handed,
+            &mut errors,
+        );
     }
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.
@@ -11619,6 +11628,7 @@ fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds + crate::props::
     (face_key, plane): (FaceKey, Option<geom_core::Vec3<T>>),
     facts: &crate::Tier3Facts<T>,
     band: Band,
+    parted: &mut crate::loop_crossing::EdgeParts<T>,
     handed: &mut crate::rest_facts::Coincidences,
     errors: &mut Vec<ValidationError>,
 ) {
@@ -11637,7 +11647,7 @@ fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds + crate::props::
     for (lp, _) in body.proven_face(face_key).cycle_loops() {
         let r#loop = lp.key();
         let (meeting, touches) =
-            crate::loop_crossing::loop_self_meetings(lp, plane, &ties, &refused, band);
+            crate::loop_crossing::loop_self_meetings(lp, plane, &ties, parted, &refused, band);
         touches.into_iter().for_each(|t| handed.hand_on(t));
         found.extend(meeting.map(|meeting| match meeting {
             crate::loop_crossing::SelfMeeting::Crosses(parts) => {

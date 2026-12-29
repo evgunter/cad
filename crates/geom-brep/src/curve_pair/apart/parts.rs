@@ -103,8 +103,14 @@ struct Legs {
     left: f64,
 }
 
-/// A leg of a net.
-type Leg = [Interval; 3];
+/// A leg of a net, with its length, which every reading of it asks.
+#[derive(Clone, Copy)]
+struct Leg {
+    run: Vector,
+    len: Interval,
+}
+
+type Vector = [Interval; 3];
 
 /// `span`'s parts (module docs), in order, each the next's start.
 ///
@@ -207,7 +213,7 @@ impl<T> Part<T> {
     /// The least it runs along its way, in metres.
     fn runs(&self) -> f64 {
         let on: f64 = (self.legs.lean.iter())
-            .map(|&leg| certified_lo(dot(leg, self.way)))
+            .map(|leg| certified_lo(dot(leg.run, self.way)))
             .sum();
         on - self.legs.left
     }
@@ -228,25 +234,26 @@ impl Legs {
 
 /// The legs of `net`.
 fn legs(net: &Net<3>) -> Vec<Leg> {
-    let nodes: Vec<Leg> = net.nodes().iter().map(super::Node::point).collect();
+    let nodes: Vec<Vector> = net.nodes().iter().map(super::Node::point).collect();
     nodes
         .windows(2)
-        .map(|pair| core::array::from_fn(|c| pair[1][c] - pair[0][c]))
+        .map(|pair| {
+            let run = core::array::from_fn(|c| pair[1][c] - pair[0][c]);
+            let len = norm(run);
+            Leg { run, len }
+        })
         .collect()
 }
 
 /// At most how long `legs` are in all.
 fn length(legs: &[Leg]) -> f64 {
-    certified_hi(
-        legs.iter()
-            .fold(Interval::zero(), |sum, &leg| sum + norm(leg)),
-    )
+    certified_hi(legs.iter().fold(Interval::zero(), |sum, leg| sum + leg.len))
 }
 
 /// The direction of the sum of `legs`; zero where it has none.
 fn way(legs: &[Leg]) -> [f64; 3] {
     let middle = |x: Interval| 0.5 * certified_lo(x) + 0.5 * certified_hi(x);
-    let sum: [f64; 3] = core::array::from_fn(|c| legs.iter().map(|leg| middle(leg[c])).sum());
+    let sum: [f64; 3] = core::array::from_fn(|c| legs.iter().map(|leg| middle(leg.run[c])).sum());
     let len = sum.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
     if len > 0.0 && len.is_finite() {
         sum.map(|x| x / len)
@@ -258,7 +265,7 @@ fn way(legs: &[Leg]) -> [f64; 3] {
 /// Whether `leg` runs more than `share` of its length along `way`, a unit
 /// vector to rounding or zero.
 fn leans(leg: Leg, way: [f64; 3], share: f64) -> bool {
-    certified_lo(dot(leg, way)) > share * certified_hi(norm(leg))
+    certified_lo(dot(leg.run, way)) > share * certified_hi(leg.len)
 }
 
 /// Whether the curve goes on through the cut between `a` and `b`: their
@@ -267,32 +274,33 @@ fn leans(leg: Leg, way: [f64; 3], share: f64) -> bool {
 /// with what their part leaves out.
 fn run_through(a: &Legs, b: &Legs, reach: f64, most: f64) -> bool {
     let goes_on = |leg: Leg, across: Leg| {
-        let turn = (0..3).fold(Interval::zero(), |sum, c| sum + leg[c] * across[c]);
-        certified_lo(turn) > LEAN.get() * certified_hi(norm(leg) * norm(across))
+        let turn = (0..3).fold(Interval::zero(), |sum, c| sum + leg.run[c] * across.run[c]);
+        certified_lo(turn) > LEAN.get() * certified_hi(leg.len * across.len)
     };
     // The way that `legs`, read from the cut, run there: over more than may
     // be left out, since a shorter leg may be rounding alone.
     let there = |legs: &mut dyn Iterator<Item = &Leg>| {
         let (mut sum, mut gone) = ([Interval::zero(); 3], 0.0);
         for &leg in legs {
-            sum = core::array::from_fn(|c| sum[c] + leg[c]);
-            gone += certified_lo(norm(leg));
+            sum = core::array::from_fn(|c| sum[c] + leg.run[c]);
+            gone += certified_lo(leg.len);
             if gone > most {
                 break;
             }
         }
-        sum
+        let len = norm(sum);
+        Leg { run: sum, len }
     };
     let near = |legs: &mut dyn Iterator<Item = &Leg>, mut left: f64, across: Leg| {
         let mut gone = 0.0;
         for &leg in legs {
             if !goes_on(leg, across) {
-                left += certified_hi(norm(leg));
+                left += certified_hi(leg.len);
                 if left > most {
                     return false;
                 }
             }
-            gone += certified_lo(norm(leg));
+            gone += certified_lo(leg.len);
             if gone > reach {
                 break;
             }
@@ -303,13 +311,13 @@ fn run_through(a: &Legs, b: &Legs, reach: f64, most: f64) -> bool {
     near(&mut a.lean.iter().rev(), a.left, after) && near(&mut b.lean.iter(), b.left, before)
 }
 
-fn dot(leg: Leg, way: [f64; 3]) -> Interval {
+fn dot(leg: Vector, way: [f64; 3]) -> Interval {
     (0..3).fold(Interval::zero(), |sum, c| {
         sum + leg[c] * super::nets::point(way[c])
     })
 }
 
-fn norm(leg: Leg) -> Interval {
+fn norm(leg: Vector) -> Interval {
     leg.into_iter()
         .fold(Interval::zero(), |sum, x| sum + x.powi(2))
         .sqrt()
