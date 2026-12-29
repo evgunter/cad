@@ -1,0 +1,6 @@
+kiss-both | crv | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+kiss-one | crv | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1
+kiss-both-seq | cv | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1 // 0.2 edge 1 1 1 1 1 2
+stack-uprights | crv | slab 0 1 0 1 0 1 ; slab 0 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+stack-four | cr | slab 0 1 0 1 0 1 ; slab 0 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2 , edge 0 1 0 0 1 1 , edge 0 1 1 0 1 2 , edge 1 0 0 1 0 1 , edge 1 0 1 1 0 2 , edge 0 0 0 0 0 1 , edge 0 0 1 0 0 2
+sidekiss | cv | slab 0 1 0 1 0 1 ; slab 1 2 1 2 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 1 2 1

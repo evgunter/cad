@@ -1,0 +1,5 @@
+A-first | cva | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+B-touch-other | cvax | ell ; prism 3 1 1.3 1 1.05 1.1 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+pocket | cvax | ell ; slab 1 1.02 1.01 1.02 .95 .97 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+pocket2 | cvx | ell ; slab 1 1.1 1 1.1 .97 .98 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+pocket3 | cvx | ell ; slab 1 1.1 1 1.1 .92 .94 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1

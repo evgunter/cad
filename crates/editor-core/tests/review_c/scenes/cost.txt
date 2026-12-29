@@ -1,0 +1,4 @@
+half-4 | cb | ell ; slab 1 1.1 1.2 1.8 .25 .75 ; slab 5 6 5 6 0 1 ; slab 8 9 5 6 0 1 ; slab 11 12 5 6 0 1 ; slab 14 15 5 6 0 1 | 0.5 edge 1 1 0 1 1 1
+from-4 | cb | ell ; slab 1 1.1 1.5 1.8 .25 .75 ; slab 5 6 5 6 0 1 ; slab 8 9 5 6 0 1 ; slab 11 12 5 6 0 1 ; slab 14 15 5 6 0 1 | 0.5 edge 1 1 0 1 1 1
+half-12 | cb | ell ; slab 1 1.1 1.2 1.8 .25 .75 ; slab 5 6 5 6 0 1 ; slab 8 9 5 6 0 1 ; slab 11 12 5 6 0 1 ; slab 14 15 5 6 0 1 ; slab 17 18 5 6 0 1 ; slab 20 21 5 6 0 1 ; slab 23 24 5 6 0 1 ; slab 26 27 5 6 0 1 ; slab 29 30 5 6 0 1 ; slab 32 33 5 6 0 1 ; slab 5 6 8 9 0 1 ; slab 8 9 8 9 0 1 | 0.5 edge 1 1 0 1 1 1
+from-12 | cb | ell ; slab 1 1.1 1.5 1.8 .25 .75 ; slab 5 6 5 6 0 1 ; slab 8 9 5 6 0 1 ; slab 11 12 5 6 0 1 ; slab 14 15 5 6 0 1 ; slab 17 18 5 6 0 1 ; slab 20 21 5 6 0 1 ; slab 23 24 5 6 0 1 ; slab 26 27 5 6 0 1 ; slab 29 30 5 6 0 1 ; slab 32 33 5 6 0 1 ; slab 5 6 8 9 0 1 ; slab 8 9 8 9 0 1 | 0.5 edge 1 1 0 1 1 1

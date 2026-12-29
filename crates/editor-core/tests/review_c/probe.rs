@@ -76,6 +76,24 @@ fn verdict(got: &R, want: &R) -> &'static str {
 fn scene(line: &str) -> String {
     use std::fmt::Write as _;
     let f: Vec<&str> = line.split('|').map(str::trim).collect();
+    if f.len() == 3 {
+        // `name | op tool | pieces`: a Boolean of the assembly, said alone.
+        let doc = ProfileDoc::empty_derived("each-pieces-blend", Tol::witness());
+        let (doc, datum) = block(doc, (-90.0, -89.0), (-90.0, -89.0), 1.0);
+        let (mut doc, datum) = stand(doc, datum);
+        let mut pieces = Vec::new();
+        for p in f[2].split(';') {
+            let (more, node) = made(doc, datum, &piece(&mut p.split_whitespace()));
+            doc = more;
+            pieces.push(node);
+        }
+        let mut t = f[1].split_whitespace();
+        let op = t.next().unwrap().chars().next().unwrap();
+        let (doc, tool) = made(doc, datum, &piece(&mut t));
+        let (doc, asm) = Scene::assembled(doc, &pieces);
+        let (doc, out) = boolean(doc, op, asm.into(), tool);
+        return format!("{}: {:?}\n", f[0], at_f64(&doc, out));
+    }
     let of: Vec<Piece> = f[2].split(';').map(|p| piece(&mut p.split_whitespace())).collect();
     let groups = picks(f[3]);
     let mut out = String::new();
@@ -93,6 +111,13 @@ fn scene(line: &str) -> String {
             pieces.push(node);
         }
         let (mut whole, mut node) = Scene::assembled(doc.clone(), &pieces);
+        if f[1].contains('a') {
+            writeln!(out, "    as they stand {:?}", at_f64(&whole, node)).unwrap();
+            let ev = crate::blocks::run(&whole);
+            for check in fixture::at_rest(&whole, &ev).unwrap() {
+                writeln!(out, "      {:?}", check.evidence).unwrap();
+            }
+        }
         for (size, edges) in &groups {
             let names = picked(&whole, node, edges);
             assert!(names.len() >= edges.len(), "{}: each pick names", f[0]);
@@ -104,6 +129,22 @@ fn scene(line: &str) -> String {
                 if !names.is_empty() {
                     (doc, *p) = blended(doc, *p, names, *size, round);
                 }
+            }
+        }
+        if f[1].contains('x') {
+            // What two of the pieces share, as a Boolean of the two reads it.
+            for i in 0..pieces.len() {
+                for j in 0..i {
+                    let (both, meet) = boolean(doc.clone(), '∩', pieces[i].into(), pieces[j]);
+                    let shared = at_f64(&both, meet).map(|s| (s.solids, s.volume));
+                    writeln!(out, "    shared {i} {j}: {shared:?}").unwrap();
+                }
+            }
+            let ev = crate::blocks::run(&doc);
+            for &p in &pieces {
+                let body = fixture::in_space(framed(&ev, p, 0));
+                let at = body.points().map(|(_, p)| format!("({:.4},{:.4},{:.4})", p.x, p.y, p.z));
+                writeln!(out, "    corners {}", at.collect::<Vec<_>>().join(" ")).unwrap();
             }
         }
         let (apart, direct) = Scene::assembled(doc, &pieces);

@@ -1,0 +1,35 @@
+A1-upto-in | cri | ell ; slab 1 1.1 1.1 1.5 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A1-1.49 | c | ell ; slab 1 1.1 1.1 1.49 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A1-bar-a | cri | slab -2 2 -.5 .5 0 1 ; slab -.5 .5 .3 .45 1 1.4 | 0.2 edge -2 .5 1 2 .5 1
+A1-bar-b | cr | slab -2 2 -.5 .5 0 1 ; slab -.5 .5 .3 .8 1 1.4 | 0.2 edge -2 .5 1 2 .5 1
+A1-bar-pt | cri | slab -2 2 -.5 .5 0 1 ; prism 3 0 .3 .2 .45 -.2 .45 1 1.4 | 0.2 edge -2 .5 1 2 .5 1
+A1-cube-side | cri | slab 0 1 0 1 0 1 ; prism 3 1 0 1.4 -.3 1.4 .3 .8 1.5 | 0.2 edge 1 0 1 1 1 1
+A1-cube-side-b | cri | slab 0 1 0 1 0 1 ; prism 3 1 0 1.4 -.3 1.4 .3 0 .8 | 0.2 edge 1 0 1 1 1 1
+A1-cube2 | cr | slab 0 1 0 1 0 1 ; slab .8 1.4 .8 1.4 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+A1-cube3 | cr | slab 0 1 0 1 0 1 ; slab .8 1.4 .8 1.4 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+A1-cube3b | c | slab 0 1 0 1 0 1 ; slab .3 .8 .3 .8 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+A1-nook | cr | less slab 0 3 0 3 0 3 slab 1 4 1 4 1 4 ; slab 1 1.1 1.05 1.2 1.05 1.2 | 0.2 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+A1-nook-half | c | less slab 0 3 0 3 0 3 slab 1 4 1 4 1 4 ; slab 1 1.1 1.2 1.6 1.2 1.6 | 0.2 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+A1-two-pieces | c | ell ; slab 1 1.1 1.1 1.5 .25 .75 ; slab 1.7 1.9 1 1.2 .2 .8 | 0.5 edge 1 1 0 1 1 1
+A2-lean | cr | ell ; prism 3 1 1.5 1.02 1.2 1.2 1.3 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A2-across | c | ell ; prism 3 1 1.5 1.02 1.1 1.5 1 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A2-rod | cr | ell ; rod 1.8 1.5 .8 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A2-rod-small | cr | ell ; rod 1.2 1.5 .2 .25 .75 | 0.5 edge 1 1 0 1 1 1
+B1-1.3 | cri | ell ; slab 1 1.9 1.3 2 .2 .8 | 0.5 edge 1 1 0 1 1 1 , edge 1 1.3 .2 1 1.3 .8
+B1-1.4 | cr | ell ; slab 1 1.9 1.4 2 .2 .8 | 0.5 edge 1 1 0 1 1 1 , edge 1 1.4 .2 1 1.4 .8
+B1-1.45 | c | ell ; slab 1 1.9 1.45 2 .2 .8 | 0.5 edge 1 1 0 1 1 1 , edge 1 1.45 .2 1 1.45 .8
+B2 | c | ell ; slab 1.02 1.08 1.02 1.08 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1
+B2-big | cr | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1
+B2-both-up | c | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1 , edge 1 2 0 1 2 1
+B2-block-up | c | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1 , edge 1 2 0 1 2 1 , edge 2 1 1 2 1 1.4
+B3-a | cri | ell ; prism 3 1 1.5 1.3 1.4 1.3 1.7 0 1 | 0.5 edge 1 1 0 1 1 1
+B3-b | cr | ell ; prism 3 1 1.5 1.3 1.4 1.3 1.7 .3 1 | 0.5 edge 1 1 0 1 1 1
+B3-c | cr | ell ; prism 3 1 1.5 1.3 1.4 1.3 1.7 -.5 1.5 | 0.5 edge 1 1 0 1 1 1
+B3-kiss | cr | ell ; slab 1 1.2 1.5 1.8 1 1.4 | 0.5 edge 1 1 0 1 1 1
+B3-end | cr | slab -2 2 -.5 .5 0 1 ; prism 3 2 .4 2.5 .1 2.5 .5 .2 .9 | 0.2 edge -2 .5 1 2 .5 1
+B-m1 | cr | ell ; slab 1.02 1.08 1.02 1.08 1 1.4 | 0.2 edge 1 1 0 1 1 1 , edge 0 0 1 2 0 1
+B-n2 | c | ell ; slab 1 2 1 2 0 1 | 0.5 edge 1 1 0 1 1 1 , edge 1 1 0 1 1 1
+foot-line | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; prism 3 .7 0 .9 -.1 .9 .1 1 1.4 | 0.3 rim 0 0 1 .5
+foot-upto | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+foot-in-upto | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .6 .8 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+foot-pt | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; prism 3 .8 0 1.1 -.1 1.1 .1 1 1.4 | 0.3 rim 0 0 1 .5

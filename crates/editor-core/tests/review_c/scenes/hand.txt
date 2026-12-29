@@ -1,0 +1,31 @@
+# mixed corner of the L: crease + two top edges; q on the wall x=1 near the corner (foot at 1,1.2,.8)
+wall-pocket-low | cr | ell ; slab 1 1.02 1.03 1.05 0.88 0.92 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+wall-pocket-mid | cr | ell ; slab 1 1.02 1.03 1.05 0.82 0.85 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+wall-pocket-crease-top | cr | ell ; slab 1 1.02 1.01 1.02 0.95 0.97 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+wall-pocket-topside | cr | ell ; slab 1 1.02 1.12 1.15 0.95 0.98 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+wall-pocket-whole | cr | ell ; slab 1 1.02 1.0 1.2 0.8 1.0 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+wall-under-pocket | cr | ell ; slab 1 1.02 1.0 1.2 0.2 0.7 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+# foot of a square post, upright cut: q on the post's wall x=1 near corner (1,1,1), and beyond
+foot-wall-a | cr | both slab -1 3 -1 3 0 1 slab -1 1 -1 1 .5 3 ; slab 1 1.02 .93 .96 1.02 1.04 | 0.3 edge 1 -1 1 1 1 1 , edge -1 1 1 1 1 1 , edge 1 1 1 1 1 3
+foot-wall-b | cr | both slab -1 3 -1 3 0 1 slab -1 1 -1 1 .5 3 ; slab 1 1.02 .8 .85 1.10 1.13 | 0.3 edge 1 -1 1 1 1 1 , edge -1 1 1 1 1 1 , edge 1 1 1 1 1 3
+foot-wall-c | cr | both slab -1 3 -1 3 0 1 slab -1 1 -1 1 .5 3 ; slab 1 1.02 .8 .84 1.17 1.19 | 0.3 edge 1 -1 1 1 1 1 , edge -1 1 1 1 1 1 , edge 1 1 1 1 1 3
+foot-wall-d | cr | both slab -1 3 -1 3 0 1 slab -1 1 -1 1 .5 3 ; slab 1 1.02 .95 .98 1.10 1.13 | 0.3 edge 1 -1 1 1 1 1 , edge -1 1 1 1 1 1 , edge 1 1 1 1 1 3
+# crease and ONE top edge (planar two-band corner? may refuse)
+one-top | cr | ell ; slab 1 1.02 1.03 1.05 0.88 0.92 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+# crease then top edges in a second request
+seq-crease-top | c | ell ; slab 0.4 0.6 1.2 1.4 1 1.4 | 0.2 edge 1 1 0 1 1 1 // 0.1 edge 0 0 1 2 0 1
+seq-over | c | ell ; slab 1.02 1.08 1.02 1.08 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 // 0.1 edge 2 1 0 2 1 1
+seq-over-rev | c | ell ; slab 1.02 1.08 1.02 1.08 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.1 edge 2 1 0 2 1 1 // 0.2 edge 1 1 0 1 1 1
+# rest in two parts of one Q face, one far: nonconvex Q (a U whose two feet stand on the wall), one foot at the trimline corner
+u-feet | c | ell ; less slab 1 1.3 1.4 1.95 .2 .8 slab .9 1.1 1.55 1.8 0 1 | 0.5 edge 1 1 0 1 1 1
+u-foot-from | c | ell ; less slab 1 1.3 1.5 1.95 .2 .8 slab .9 1.1 1.55 1.8 0 1 | 0.5 edge 1 1 0 1 1 1
+u-foot-in | c | ell ; less slab 1 1.3 1.2 1.95 .2 .8 slab .9 1.1 1.4 1.7 0 1 | 0.5 edge 1 1 0 1 1 1
+u-touch-line-plus-area | c | ell ; both prism 3 1 1.5 1.3 1.45 1.3 1.55 .2 .8 slab 1 1.35 1.8 1.95 .2 .8 | 0.5 edge 1 1 0 1 1 1
+u-touch-wide | c | ell ; both prism 4 1 1.5 1.3 1.4 1.3 1.7 1.2 1.7 .2 .8 less slab 1 1.35 1.55 1.95 .2 .8 slab .9 1.1 1.5 1.8 0 1 | 0.5 edge 1 1 0 1 1 1
+# two faces resting on both walls and the crease of own
+two-post-fills | c | ell ; slab 1 2 1 2 0 1 | 0.5 edge 1 1 0 1 1 1 , edge 1 1 0 1 1 1
+# notch: a slot in a block, both creases, piece in the notch
+notch | cr | prism 8 0 0 3 0 3 2 2 2 2 1 1 1 1 2 0 2 0 1 ; slab 1.3 1.7 1 1.2 .2 .8 | 0.3 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1
+notch-in | cr | prism 8 0 0 3 0 3 2 2 2 2 1 1 1 1 2 0 2 0 1 ; slab 1.2 1.8 1 1.2 .2 .8 | 0.3 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1
+notch-one | cr | prism 8 0 0 3 0 3 2 2 2 2 1 1 1 1 2 0 2 0 1 ; slab 1 1.02 1 2 0 1 | 0.3 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1
+behind-thin-wall | cr | prism 8 0 0 2 0 2 1 1 1 1 2 .9 2 .9 1 0 1 0 1 ; slab .8 .9 1.1 1.3 .2 .8 | 0.3 edge 1 1 0 1 1 1

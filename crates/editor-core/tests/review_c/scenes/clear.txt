@@ -1,0 +1,40 @@
+clearfoot0 d=1.21 | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.47 0.92 1.12 1.68 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot1 d=0.92 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.91 1.6 -1.79 -0.13 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot2 d=1.08 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.85 -1.08 -0.84 1.58 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot3 d=1.35 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.65 -1.35 -0.75 0.39 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot4 d=0.95 | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.95 1.31 -1.83 1.09 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot5 d=1.72 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -0.51 0.3 -1.87 -1.72 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot6 d=1.13 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 1.13 1.37 -1.76 1.69 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot7 d=1.50 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.23 -0.7 -1.6 -1.33 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot8 d=1.48 | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.72 1.89 -1.72 -1.29 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot9 d=0.88 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.4 1.29 0.88 1.71 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot10 d=1.34 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 1.34 1.9 -0.18 1.81 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot11 d=1.38 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.56 -0.87 1.07 1.4 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot12 d=0.90 | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -0.58 0.55 0.9 1.25 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot13 d=1.29 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.8 -1.29 -0.22 0.57 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot14 d=1.39 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.04 -0.11 -1.69 -1.39 1 1.4 | 0.3 rim 0 0 1 .5
+clearfoot15 d=1.36 | cb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab -1.21 -0.69 -1.76 -1.17 1 1.4 | 0.3 rim 0 0 1 .5
+cleartop0 d=0.26 | crb | rod 0 0 .5 0 1 ; slab -0.13 -0.05 -0.23 0.2 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop1 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.05 0.19 0.09 0.19 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop2 d=0.26 | cb | rod 0 0 .5 0 1 ; slab -0.13 -0.01 -0.23 0.07 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop3 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.15 0.17 -0.21 -0.14 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop4 d=0.19 | crb | rod 0 0 .5 0 1 ; slab -0.12 0.16 -0.1 0.02 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop5 d=0.14 | cb | rod 0 0 .5 0 1 ; slab -0.12 0.02 -0.08 -0.02 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop6 d=0.21 | cb | rod 0 0 .5 0 1 ; slab -0.04 0.12 -0.13 0.17 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop7 d=0.23 | cb | rod 0 0 .5 0 1 ; slab -0.1 -0.0 -0.21 0.05 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop8 d=0.25 | crb | rod 0 0 .5 0 1 ; slab -0.22 0.23 -0.11 -0.04 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop9 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.01 0.06 -0.08 0.26 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop10 d=0.21 | cb | rod 0 0 .5 0 1 ; slab -0.14 0.03 -0.15 0.15 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop11 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.22 0.01 -0.16 -0.08 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop12 d=0.24 | crb | rod 0 0 .5 0 1 ; slab -0.22 0.19 -0.09 0.07 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop13 d=0.18 | cb | rod 0 0 .5 0 1 ; slab -0.16 -0.1 -0.09 0.07 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop14 d=0.28 | cb | rod 0 0 .5 0 1 ; slab -0.04 0.18 0.01 0.21 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop15 d=0.24 | cb | rod 0 0 .5 0 1 ; slab -0.02 0.23 -0.04 0.07 1 1.4 | 0.2 rim 0 0 1 .5
+top coax.2 | crb | rod 0 0 .5 0 1 ; rod 0 0 .2 1 1.4 | 0.2 rim 0 0 1 .5
+top coax.1 | crb | rod 0 0 .5 0 1 ; rod 0 0 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top off | crb | rod 0 0 .5 0 1 ; rod .1 0 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top off2 | crb | rod 0 0 .5 0 1 ; rod 0 .15 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top centred square | crb | rod 0 0 .5 0 1 ; slab -.1 .1 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top square .2 | crb | rod 0 0 .5 0 1 ; slab -.2 .2 -.2 .2 1 1.4 | 0.2 rim 0 0 1 .5
+foot square beside | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 1 1.5 -.25 .25 1 1.4 | 0.3 rim 0 0 1 .5
+foot long beside | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .9 1.9 -1.9 1.9 1 1.4 | 0.3 rim 0 0 1 .5

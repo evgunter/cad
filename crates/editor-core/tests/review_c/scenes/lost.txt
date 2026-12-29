@@ -1,0 +1,11 @@
+A-first | cvi | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+A-first-r | rv | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+A-second-only | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1.3 1 0.2 1.3 1 0.6
+A-both | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1 // 0.2 edge 1.3 1 0.2 1.3 1 0.6
+A-rev | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1.3 1 0.2 1.3 1 0.6 // 0.2 edge 1 1 0 1 1 1
+A-one-request | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1 0.2 0.6 | 0.2 edge 1.3 1 0.2 1.3 1 0.6 , edge 1 1 0 1 1 1
+B-slab | cv | ell ; slab 1 1.3 1.05 1.3 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+B-tri | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1.1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+B-tri2 | cv | ell ; prism 3 1 1.3 1 1.05 1.3 1.05 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+B-tri3 | cv | ell ; prism 3 1 1.3 1 1.15 1.3 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
+B-touch-other | cv | ell ; prism 3 1 1.3 1 1.05 1.1 1 0.2 0.6 | 0.2 edge 1 1 0 1 1 1
