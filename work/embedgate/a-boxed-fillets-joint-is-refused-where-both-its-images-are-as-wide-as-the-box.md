@@ -2,8 +2,9 @@
 id: a-boxed-fillets-joint-is-refused-where-both-its-images-are-as-wide-as-the-box
 kind: issue
 title: A boxed fillet's joint is refused: the spread of its two images is read off enclosures as wide as the box
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P1
 ---
 
@@ -25,3 +26,9 @@ The pair is the fillet's cylinder and the plane wall it runs into, across their 
 Before PR 12028 each image was taken for zero by the separator's membership, and each was conceded ε for itself.
 
 An earlier head of PR 12028 held such a pair by what tier 3 had recorded of each image. It was taken out, as no test in the fast sets of topo and sweep reached it. It would not have served here: it asked a record of both faces, and a cylinder keeps none.
+
+## Fixed
+
+2026-12-29. Where the two values do not decide, `one_spread` holds the sum of what tier 3 decided of each image's distance from the edge's own curve, at every member (`recorded_off`). A plane's is check 5's residual, which over the box is an identity on all three joints and counts nothing, though its enclosure is up to 400 ε wide. The cylinder's counts the whole ε that its row is certified within. So the sum is ε, and the body is embedded within 256 pairs. The test asks it now.
+
+What this does not hold is `over-a-box-the-spread-is-held-only-beside-a-plane-on-a-line`.

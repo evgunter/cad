@@ -30098,6 +30098,13 @@ fn one_spread(
 /// symbolic tier proved it; and on any other surface ε, within which every edge's
 /// image on its face was certified.
 ///
+/// **Why the two add up across the separator.** Both are distances from one curve, the
+/// edge's carrier `C`, at each of its parameters and at every member: check 5 reads
+/// `C` on the plane, and a face's row is certified to lie within ε of `C` over the
+/// whole edge by an enclosure and not at samples (`geom_brep`'s `pcurve_cache`, "The
+/// certified statement"). The separator vanishes on `C`, so the two images are no
+/// farther apart across it than the one's distance from `C` and the other's.
+///
 /// So two faces that are not planes never have a sum within ε, and a plane beside
 /// one has where its own residual is an identity. `None` where a plane's residual is
 /// not kept, where the separator does not vanish on the side's edges
@@ -84281,6 +84288,79 @@ mod contact_depth_rows {
         );
         assert_eq!(held([&high, &low], true), OneSpread::Within, "apart");
         assert_eq!(held([&low, &high], false), OneSpread::Unread, "unread");
+    }
+
+    /// **Over a box the spread is held by what tier 3 decided of each image**
+    /// ([`recorded_off`]), and so to one ε for the pair: a plane and the cylinder's
+    /// ruling on one edge, under a plane through it whose place is a box ten thousand
+    /// zeros wide, so that neither value decides. The two are held where the plane's
+    /// residual is an identity, whatever its enclosure, and not where it is read as a
+    /// thousandth of the zero, or passed at the band, or not kept: the cylinder's
+    /// counts the whole zero. Two cylinders are not held.
+    ///
+    /// Two planes three fifths of the zero off the edge toward each other are not
+    /// held either way, over the box by their records and at a point by their values;
+    /// at two fifths each they are, both ways. Red if a record is taken for nothing,
+    /// if a curved face counts for nothing, or if the records refuse what the values
+    /// hold.
+    #[test]
+    fn over_a_box_two_images_are_held_to_one_eps_by_what_tier_3_decided() {
+        use geom_brep::{DecidedBy, Recorded};
+        let (eps, wide) = (band().zero(), 1e4 * band().zero());
+        let y = v3(0.0, 1.0, 0.0);
+        let through = |place: Interval| Psi::Linear {
+            n: y,
+            q: Point3::origin() + y * place,
+        };
+        let on = On {
+            edges: vec![key(1)],
+            whole: true,
+            ..On::default()
+        };
+        let facts = |record: Option<Recorded<Interval>>| Facts {
+            on_plane: BTreeMap::from([(key(1), record)]),
+            ..Facts::default()
+        };
+        let flat = |off: f64| Surface::Plane {
+            frame: geom::Frame::new(p3(0.0, off * eps, 0.0), y, v3(1.0, 0.0, 0.0)),
+        };
+        let held = |place: Interval, zeros: [(&Presented<'_>, Option<&Facts>); 2]| {
+            let got = one_spread((&through(place), &on), zeros, Sign::Positive, band());
+            got == OneSpread::Within
+        };
+        let (boxed, still_there) = (Interval::from_bounds(-wide, wide), at(0.0));
+
+        let wall = tilted(1.0, 0.3, &still);
+        let (ruling, level) = (piece(&wall, 0.01), flat(0.0));
+        let side = piece(&level, 1.0);
+        let none = Facts::default();
+        let stated = |value, by| Some(Recorded::stated(value, by));
+        for (what, record, within) in [
+            ("an identity", stated(boxed, DecidedBy::Identity), true),
+            ("a value", stated(at(1e-3 * eps), DecidedBy::Value), false),
+            ("a pass", stated(at(0.0), DecidedBy::Band), false),
+            ("no record", None, false),
+        ] {
+            let facts = facts(record);
+            for zeros in [
+                [(&side, Some(&facts)), (&ruling, Some(&none))],
+                [(&ruling, Some(&none)), (&side, Some(&facts))],
+            ] {
+                assert_eq!(held(boxed, zeros), within, "{what}");
+            }
+        }
+        let walls = [(&ruling, Some(&none)), (&ruling, Some(&none))];
+        assert!(!held(boxed, walls), "two cylinders");
+        assert!(held(still_there, walls), "two cylinders, at a point");
+
+        for (off, within) in [(0.6, false), (0.4, true)] {
+            let (low, high) = (flat(-off), flat(off));
+            let facts = facts(stated(at(off * eps), DecidedBy::Value));
+            let zeros = [&low, &high].map(|s| piece(s, 1.0));
+            let zeros = [(&zeros[0], Some(&facts)), (&zeros[1], Some(&facts))];
+            assert_eq!(held(boxed, zeros), within, "{off} each, over the box");
+            assert_eq!(held(still_there, zeros), within, "{off} each, at a point");
+        }
     }
 
     /// **The graph's own edge says whether it is straight, and not every edge the
