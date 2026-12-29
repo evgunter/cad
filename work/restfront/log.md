@@ -1057,3 +1057,11 @@ principle decides if it lands with the code or waits for Ev.
 Their finding (18:37Z above) stands on this PR's arm by reading. One cure, theirs,
 inside PR 12231; ours adds the rows (a figure of eight on a plane, and on a
 cylinder's side) and merges it. 11603 does not land before that is in.
+
+## 2026-12-29 19:30Z — PR 12084's slow sets are read
+
+At 1e-9 on c5f895a6594 (two merges of main before the frozen head): `topo` 12,
+`geom-brep` 10 and `sweep` 32 reds, none this PR's: on main or on its base, but
+for two pins that moved and are repaired. Two of main's had no row and have one
+now on GREEN's slate (the post leaned far, the round-rimmed corner's seed).
+The lane keeps its worktree for the reviews' findings.
