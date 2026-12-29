@@ -33,14 +33,11 @@ cut edges, one in each loft's walls, that run on into one another smoothly.
 The cut's own shape does not matter: a corner brick, a half-space at x = 0
 and a leaning plane give parts that refuse in the same place.
 
-**A creased stack refuses its reunion too, in another place.** With 1, 1.2, 1
-in both lofts, cut across the rim upright or leaning, both orders at 1e-9:
-
-    CurvedPairUnsupported { site: InteriorLoopGuard, kind: Nurbs, other_kind: Nurbs }
-
-So do the smooth stack and the creased one cut level, 0.001 above the
-rim. So the smooth stack cut across may meet that guard as well, once its corner
-is read.
+**A creased stack refuses its reunion too, in another place**: the
+interior-loop guard, whose cause is known
+(`work/sectarms/a-corner-two-spline-walls-share-past-a-cut-is-not-handed-to-the-guard.md`).
+The smooth stack cut level, just above or below the rim, refuses there as well,
+so the one cut across may meet that guard once its corner is read.
 
 ## Where
 
@@ -51,4 +48,4 @@ which is met at the least ε alone, and here at every ε.
 ## Done when
 
 The two parts unite to the whole's volume, in both orders at the three ε,
-with a row, for the smooth stack and for the creased one.
+with a row.
