@@ -1391,12 +1391,8 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             let radial = geom::Line { origin, dir: axis }.offset(q);
             ruled_face_containment(body, face, radial.norm() - radius.get(), q, band, asked)
         }
-        // The whole DOUBLE cone ([`geom_brep::cone_elevation`] with no
-        // nappe), because that is the surface the face's carrier states:
-        // a point on the mirror nappe is ON the carrier, and the face's
-        // region puts it outside the face.
         geom::Surface::Cone(cone) => {
-            let elevation = geom_brep::cone_elevation(&cone, None, q);
+            let elevation = cone.signed_distance(q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Sphere { frame, radius, .. } => {

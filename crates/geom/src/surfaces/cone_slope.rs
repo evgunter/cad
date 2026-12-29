@@ -435,6 +435,53 @@ impl<T: Real> ConeSlope<T> {
         self.cosine_squares_less(other) / (self.cos() + other.cos())
     }
 
+    /// **How far a point stands from the cone of this slope, signed**:
+    /// positive outside the cone and negative inside, where the axis runs.
+    /// The point is `rho` off the axis, at a height where the cone's signed
+    /// radius is `radius` ([`super::Cone::radius_at`]). The one statement of
+    /// that distance; [`super::Cone::signed_distance`] reads it at a point.
+    ///
+    /// The cone is one half of the double cone, so in the point's meridian
+    /// half-plane it is a ray from the apex, the ruling. The foot on the
+    /// ruling's line stands `s = z·cos α + ρ·sin α` along it from the apex,
+    /// `z` the point's height above the apex, and the point is
+    /// `e = ρ·cos α − z·sin α` off that line. Where `s ≥ 0` the foot is on the
+    /// ruling, and the distance is `e`. Where `s < 0` the nearest point is the
+    /// apex, `√(ρ² + z²) = √(e² + s²)` away, and the point is outside. It is
+    /// the distance itself either way, so it proves a point on the cone and
+    /// off it alike.
+    ///
+    /// `e` is taken as `(ρ − radius)·cos α`, the difference before the
+    /// cosine, so beside the cone its rounding is the distance's own and not
+    /// `ρ`'s. The height above the apex is formed only to ask which case it
+    /// is, and for a point behind the apex.
+    #[must_use]
+    pub fn signed_distance(self, rho: T, radius: T) -> T {
+        let above = radius / self.0;
+        (T::zero() - self.along_ruling(rho, radius)).select_le_zero(
+            (rho - radius) * self.cos(),
+            (rho.powi(2) + above.powi(2)).sqrt(),
+        )
+    }
+
+    /// [`Self::signed_distance`] at `p`, for a reader that holds a cone as
+    /// its axis **from its apex** and its slope.
+    #[must_use]
+    pub fn signed_distance_about(self, axis: crate::Line<T>, p: Point3<T>) -> T {
+        let q = p - axis.origin;
+        let h = q.dot(axis.dir.get());
+        self.signed_distance((q - axis.dir.get() * h).norm(), h * self.0)
+    }
+
+    /// `s`, how far along the ruling from the apex a point's foot on the
+    /// ruling's line stands, the point named as [`Self::signed_distance`]
+    /// has it. Where it is negative the point is behind the apex, which is
+    /// then the cone's nearest point to it.
+    #[must_use]
+    pub fn along_ruling(self, rho: T, radius: T) -> T {
+        (radius / self.0 + rho * self.0) * self.cos()
+    }
+
     /// **Where the point `at + by` stands to the cone of this slope at
     /// `apex` along `k`** ([`Real::cone_foot`], which takes the slope as a
     /// bare number since `geom-core` has no surface to name).

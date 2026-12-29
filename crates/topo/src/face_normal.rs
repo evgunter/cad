@@ -37,19 +37,15 @@
 //!
 //! **Two curved readings, and they differ.** [`face_outward_normal_at`]
 //! is a GATE: it certifies `p` onto the chart (`‖∇F‖ − 1` in band, a
-//! cone's elevation on its face's nappe) and folds the RAW gradient it
-//! has just certified unit-magnitude. The
-//! by-value curved fold is [`geom_brep::implicit_outward_normal`],
+//! cone's distance) and folds the RAW gradient it has just certified
+//! unit-magnitude. The by-value curved fold is [`geom_brep::implicit_outward_normal`],
 //! which normalizes and gates nothing: it reads the normal at `p`'s
 //! foot on the carrier, which is the normal at `p` where `p` is on it,
 //! and a caller that needs `p` on the carrier certifies it itself.
 //! [`face_outward_normal_at_foot`]
 //! is that fold by key, for a point no reading places on the carrier.
-//! The two readings can differ on the same input, in the last ulps on
-//! most kinds, and on a cone by up to `2α`: within the band of the apex
-//! plane the gate folds the nappe its certificate read, and the by-value
-//! fold the one on `p`'s side of that plane. So neither substitutes for
-//! the other: a caller that wants the gate
+//! The two readings can differ on the same input, in the last ulps. So
+//! neither substitutes for the other: a caller that wants the gate
 //! takes [`face_outward_normal_at`]; a caller that reads a side at a
 //! point near the face takes the foot.
 //!
@@ -438,8 +434,7 @@ pub enum NormalDecision {
 /// planar result.
 ///
 /// The curved arm is the implicit gradient
-/// ([`geom_brep::implicit_gradient`]; a cone's, of the nappe it is
-/// certified on, [`geom_brep::cone_gradient`]), which is unit-magnitude on the
+/// ([`geom_brep::implicit_gradient`]), which is unit-magnitude on the
 /// surface and is therefore the chart normal there — computed from the
 /// implicit form rather than from the chart, because the chart normal
 /// of a cylinder/sphere is a `(u, v)` derivative cross product this
@@ -470,19 +465,17 @@ pub enum NormalDecision {
 /// definitely negative and the guard fires on a value it can read.
 ///
 /// **The cone does not take that certificate.** Its implicit form is
-/// the elevation, a distance, so `‖∇F‖ = 1` at every point off its
-/// axis, on the surface or not, and `‖∇F‖ − 1` would certify any point
-/// at all. The cone arm certifies `p` by the elevation itself
-/// ([`geom_brep::cone_elevation`], metres, unlevered) on the face's own
-/// nappe, so a point on the mirror nappe reads off the surface; and it
-/// refuses at the apex, the one point ON the cone where the form really
-/// is `0/0`, by the distance off the axis ([`cone_axis_clearance`]). A
-/// point definitely off the surface is [`NormalAtError::OffSurface`]
-/// before the apex is asked, and the apex refusal before an in-band
-/// elevation escalates. The gradient it folds is the certified nappe's,
-/// unit-magnitude off the axis by construction; a face with no one nappe
-/// ([`face_nappe_or_double`]) takes the one on `p`'s side of the apex
-/// plane.
+/// the distance, so `‖∇F‖ = 1` at every point off its axis, on the
+/// surface or not, and `‖∇F‖ − 1` would certify any point at all. The
+/// cone arm certifies `p` by the distance itself
+/// ([`geom::Cone::signed_distance`], metres, unlevered), so a point on the
+/// other half of the double cone reads off the surface. It refuses at the
+/// apex, the one point on the cone with no tangent plane, by the distance
+/// off the axis ([`cone_axis_clearance`]). A point definitely off the
+/// surface is [`NormalAtError::OffSurface`] before the apex is asked, and
+/// the apex refusal before an in-band distance escalates. A point behind
+/// the apex is no nearer the cone than it is to the axis, so one that passes
+/// both stands on a ruling, and the gradient is that ruling's normal.
 ///
 /// # Errors
 ///
@@ -565,16 +558,15 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             }
         }
         geom::Surface::Cone(cone) => {
-            let nappe = face_nappe_or_double(body, face, band);
-            let elevation = geom_brep::cone_elevation(cone, nappe, p);
-            let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
+            let off = Margin::of(cone.signed_distance(p));
+            let on = decide(FaceNormalRead::OnCone, off, band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
             }
             cone_axis_clearance(cone, p, band)?;
             match on {
                 Ok(_) => Ok(Ok(OutwardNormal::from_chart(
-                    geom_brep::cone_gradient(cone, nappe, p),
+                    cone.distance_gradient(p),
                     f.sense(),
                 ))),
                 Err(diag) => Err(NormalAtError::Escalated {
@@ -641,8 +633,8 @@ pub(crate) enum NoNormalAt {
 /// The foot is one point only off the carrier's degenerate locus, so a
 /// point within the band of it refuses, decided on the band as the
 /// cone's axis is ([`cone_axis_clearance`]): a cylinder's axis, a
-/// sphere's centre, a cone's axis, and the plane through a cone's apex
-/// square to its axis, where the two nappes are equally near; a torus's
+/// sphere's centre, a cone's axis, and all that is behind a cone's apex, whose
+/// foot is the apex and has no normal; a torus's
 /// axis and its core circle (`FaceNormalRead::OffLocus`).
 ///
 /// # Errors
@@ -699,9 +691,15 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             clear(Margin::norm3(p - center))?
         }
         geom::Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
             cone_axis_clearance(&cone, p, band).map_err(|_| FootNormalError::NoFoot { band })?;
-            clear(Margin::of((p - apex).dot(axis.get())))?;
+            match decide(
+                FaceNormalRead::OffLocus,
+                Margin::of(cone.along_ruling(p)),
+                band,
+            ) {
+                Ok(Sign::Positive) => {}
+                _ => return Err(FootNormalError::NoFoot { band }),
+            }
         }
         geom::Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -877,31 +875,6 @@ fn placed_normal<S: Decide>(
             ChartPointRefusal::Crease(reading) => NormalAtError::SplineCrease { band, reading },
         })
     })
-}
-
-/// The nappe a cone face's points are certified on: the face's own
-/// ([`crate::offset_nappe::face_nappe`]) where its corners decide it, as
-/// they do where some stand at the apex and the rest on one side of it.
-/// It is the double cone where they stand on both sides of the apex, or
-/// all at it. Where the corners' station is in band it is the double cone
-/// too, rather than an escalation: which nappe a point is on is then the
-/// trim's question, as the crossing layer's far-nappe reading leaves it.
-/// On the double cone a point on the mirror nappe reads on the carrier.
-fn face_nappe_or_double<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    band: Band,
-) -> Option<geom_brep::Nappe> {
-    use crate::offset_nappe::NappeRefusal;
-    match crate::offset_nappe::face_nappe_reading(body, face, band) {
-        Ok(nappe) => Some(nappe),
-        Err(NappeRefusal::Straddles { .. } | NappeRefusal::Escalated(_)) => None,
-        Err(NappeRefusal::Stale) => {
-            unreachable!(
-                "{face:?} is a cone face this door resolved, so its nappe reading resolves it"
-            )
-        }
-    }
 }
 
 /// Where a point of a cone face stands against the cone's axis
@@ -1237,48 +1210,15 @@ mod tests {
     }
 
     /// The frustum wall `z ∈ [0.5, 1]` of the half-angle-`ALPHA` cone
-    /// about `z`, apex at the origin, carried by that cone's
-    /// `axis_sign` copy: `+1` puts the face on the opening nappe, `−1`
-    /// on the mirror nappe of the same double cone.
+    /// about `z`, apex at the origin.
     const ALPHA: f64 = 0.5;
 
-    fn frustum_wall(axis_sign: f64) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        frustum_wall_of(ALPHA, (0.5, 1.0), axis_sign)
-    }
-
-    /// [`frustum_wall`] at half-angle `alpha` between the heights `z`.
-    fn frustum_wall_of(
-        alpha: f64,
-        z: (f64, f64),
-        axis_sign: f64,
-    ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        let (mut body, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, z.0, z.1);
-        let cone = geom::Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(
-                Point3::origin(),
-                Vec3::new(0.0, 0.0, axis_sign),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            geom::ConeSlope::fixture_half_angle(alpha),
-        ));
-        body.lifting_rechart_refusals_for_tests(|body| {
-            body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(
-                    cone,
-                    face,
-                    geom_brep::FaceSense::ALONG,
-                )],
-                &[],
-                Tol::witness(),
-            )
-        })
-        .unwrap();
-        (body, face)
+    fn frustum_wall() -> (crate::body::Body<f64>, crate::entity::FaceKey) {
+        crate::boxes::tests::cone_wall(ALPHA, 0.0, 1.0, 0.5, 1.0)
     }
 
     /// The wall point at azimuth `u` and height `z`, and the cone's
-    /// chart normal there, `ŵ cos α − ẑ sin α`, which both carriers'
-    /// charts agree on.
+    /// chart normal there, `ŵ cos α − ẑ sin α`.
     fn on_wall(u: f64, z: f64) -> (Point3<f64>, Vec3<f64>) {
         let w = Vec3::new(u.cos(), u.sin(), 0.0);
         let rho = z * ALPHA.tan();
@@ -1288,51 +1228,48 @@ mod tests {
         )
     }
 
-    /// **A cone face's normal is the implicit gradient, folded once.**
-    /// On both nappes' carriers of one wall, and for both senses, the
-    /// door's normal is the chart normal `ŵ cos α ∓ â sin α` (the sign
-    /// the point's nappe gives), negated on a reversed face.
+    /// **A cone face's normal is the implicit gradient, folded once**: for
+    /// both senses, the door's normal is the chart normal `ŵ cos α − â sin α`,
+    /// negated on a reversed face.
     #[test]
-    fn on_a_cone_wall_the_normal_is_the_chart_normal_on_either_nappe() {
-        for axis_sign in [1.0, -1.0] {
-            let (mut body, face) = frustum_wall(axis_sign);
-            for (u, z) in [(0.2, 0.6), (0.9, 0.95)] {
-                let (p, chart) = on_wall(u, z);
-                for sense in [true, false] {
-                    body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
-                        .unwrap();
-                    let got = face_outward_normal_at(&body, face, p, band())
-                        .unwrap()
-                        .unwrap()
-                        .vec();
-                    let want = geom_brep::FaceSense::of_same_sense(sense).signed(chart);
-                    assert!(
-                        (got - want).norm() < 1e-14,
-                        "axis {axis_sign}, sense {sense}, at ({u}, {z}): {got:?}, want {want:?}"
-                    );
-                }
+    fn on_a_cone_wall_the_normal_is_the_chart_normal() {
+        let (mut body, face) = frustum_wall();
+        for (u, z) in [(0.2, 0.6), (0.9, 0.95)] {
+            let (p, chart) = on_wall(u, z);
+            for sense in [true, false] {
+                body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                    .unwrap();
+                let got = face_outward_normal_at(&body, face, p, band())
+                    .unwrap()
+                    .unwrap()
+                    .vec();
+                let want = geom_brep::FaceSense::of_same_sense(sense).signed(chart);
+                assert!(
+                    (got - want).norm() < 1e-14,
+                    "sense {sense}, at ({u}, {z}): {got:?}, want {want:?}"
+                );
             }
         }
     }
 
-    /// **The cone's certificate is its elevation, on the face's own
-    /// nappe, and the apex is refused.** Each row names the reading that
+    /// **The cone's certificate is the distance to it, and the apex is
+    /// refused.** Each row names the reading that
     /// would make it false:
     ///
     /// - a point definitely off the wall reads `OffSurface`. Certifying
     ///   by `‖∇F‖ − 1`, the cylinder's certificate, reads it on: the
     ///   cone's `F` is a distance, so that margin is zero at every point
     ///   off the axis;
-    /// - a point on the double cone's OTHER nappe reads `OffSurface`. The
-    ///   double cone's elevation reads it on;
+    /// - a point on the other half of the double cone reads `OffSurface`.
+    ///   The double cone's elevation reads it on;
     /// - the apex, and a point within the band of it along the wall,
     ///   refuse at the apex, never with a poisoned normal;
     /// - a point in the band off the wall escalates `OnSurface`.
     #[test]
-    fn a_cone_point_is_certified_on_its_nappe_and_refused_at_the_apex() {
+    fn a_cone_point_is_certified_by_its_distance_and_refused_at_the_apex() {
         let b = band();
         let mid = 0.5 * (b.zero() + b.escalate());
-        let (body, face) = frustum_wall(1.0);
+        let (body, face) = frustum_wall();
         let (p, chart) = on_wall(0.4, 0.7);
         for off in [10.0 * b.escalate(), -10.0 * b.escalate(), 0.1] {
             assert!(
@@ -1349,7 +1286,7 @@ mod tests {
                 face_outward_normal_at(&body, face, mirror, b),
                 Err(NormalAtError::OffSurface)
             ),
-            "a point on the mirror nappe"
+            "a point on the other half"
         );
         // Off the surface is decided before the apex: a point on the axis
         // far up it, or within the band of it, is off the face, not at
@@ -1398,52 +1335,76 @@ mod tests {
     }
 
     /// **A point the band holds on a face from across the apex plane
-    /// reads the face's own normal.** On a flat cone the two nappes stand
-    /// within the band of each other near the apex, so the certificate on
-    /// the face's own nappe holds for a point a fraction of the band past
-    /// the apex plane, clear of the axis. The normal there is the
-    /// certified nappe's, as at the point's mirror image on the face's
-    /// side; read off the sign of the point's own height it is the other
-    /// nappe's, 176 degrees round.
+    /// reads the ruling's normal.** On a flat cone a ruling's normal line
+    /// crosses the plane through the apex square to the axis, so a point a
+    /// fraction of the band past that plane stands on a ruling, clear of the
+    /// axis. The normal there is the ruling's, as on the other side of the
+    /// plane; read off the sign of the point's own height it is the opposite
+    /// half's, 176 degrees round.
     #[test]
-    fn past_a_flat_cones_apex_plane_the_normal_is_the_faces_own_nappes() {
+    fn past_a_flat_cones_apex_plane_the_normal_is_the_rulings() {
         let b = band();
         let alpha = 88.0_f64.to_radians();
-        for axis_sign in [1.0, -1.0] {
-            let (body, face) = frustum_wall_of(alpha, (0.01, 0.02), axis_sign);
-            let (sin, cos) = alpha.sin_cos();
-            let want = Vec3::new(cos, 0.0, -sin);
-            let rho = 1.4 * b.escalate();
-            // The point past the apex plane is certified on the face's
-            // nappe while the two nappes stand within the band out at `rho`.
+        let (body, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, 0.01, 0.02);
+        let (sin, cos) = alpha.sin_cos();
+        let want = Vec3::new(cos, 0.0, -sin);
+        let rho = 1.4 * b.escalate();
+        assert!(
+            rho * cos + 0.3 * b.zero() * sin < b.zero(),
+            "K = {} closes this row's window at 88 degrees, open where cos α < 1/K: \
+             take a flatter cone",
+            b.escalate() / b.zero()
+        );
+        for h in [0.3 * b.zero(), -0.3 * b.zero()] {
+            let p = Point3::new(rho, 0.0, h);
+            let got = face_outward_normal_at(&body, face, p, b)
+                .unwrap()
+                .unwrap()
+                .vec();
             assert!(
-                rho * cos + 0.3 * b.zero() * sin < b.zero(),
-                "K = {} closes this row's window at 88 degrees, open where cos α < 1/K: \
-                 take a flatter cone",
-                b.escalate() / b.zero()
+                (got - want).norm() < 1e-14,
+                "{h} off the apex plane: {got:?}, want {want:?}"
             );
-            for h in [0.3 * b.zero(), -0.3 * b.zero()] {
-                let p = Point3::new(rho, 0.0, h);
-                let got = face_outward_normal_at(&body, face, p, b)
-                    .unwrap()
-                    .unwrap()
-                    .vec();
-                assert!(
-                    (got - want).norm() < 1e-14,
-                    "axis {axis_sign}, {h} off the apex plane: {got:?}, want {want:?}"
-                );
-            }
         }
     }
 
-    /// **A cone face whose corners reach its apex is certified on the
-    /// double cone**, its trim placing a point on the far nappe: the
-    /// corners decide no nappe, and naming one would refuse a point the
-    /// face may hold. A one-vertex face whose corner is the apex
-    /// answers a normal on either nappe, each the chart normal there,
-    /// where the face's own nappe (here none) would refuse one of them.
+    /// **The foot door reads a cone's ruling and refuses behind its apex**,
+    /// where the foot is the apex, and beside the plane where the one gives
+    /// way to the other. On the far side of the apex's plane from a flat
+    /// cone the foot is still on a ruling, and its normal is read.
     #[test]
-    fn a_cone_face_reaching_its_apex_is_certified_on_the_double_cone() {
+    fn the_foot_of_a_point_behind_a_cones_apex_has_no_normal() {
+        use super::{FootNormalError, face_outward_normal_at_foot};
+        let b = band();
+        let (body, face) = frustum_wall();
+        let at = |p| face_outward_normal_at_foot(&body, face, p, b);
+        // The way from the apex to a point square to the ruling there.
+        let (sin, cos) = ALPHA.sin_cos();
+        let ruling = Vec3::new(sin, 0.0, cos);
+        let normal = Vec3::new(cos, 0.0, -sin);
+        let tip = Point3::origin();
+        for along in [10.0 * b.escalate(), 0.2] {
+            let got = at(tip + normal + ruling * along).unwrap().unwrap().vec();
+            assert!((got - normal).norm() < 1e-14, "{along} up: {got:?}");
+        }
+        for along in [0.0, -0.5 * b.escalate(), -0.2] {
+            assert!(
+                matches!(
+                    at(tip + normal + ruling * along),
+                    Err(FootNormalError::NoFoot { .. })
+                ),
+                "{along} up"
+            );
+        }
+        let (mirror, _) = on_wall(0.4, -0.7);
+        assert!(matches!(at(mirror), Err(FootNormalError::NoFoot { .. })));
+    }
+
+    /// **A cone face whose corners decide no side of the apex reads its
+    /// carrier's own half**: a one-vertex face whose corner is the apex
+    /// answers the chart normal on the cone, and the other half is off it.
+    #[test]
+    fn a_cone_face_reaching_its_apex_is_certified_on_its_half() {
         let corner = crate::fixtures::mvfs_state()
             .body
             .vertex_points()
@@ -1454,18 +1415,18 @@ mod tests {
             geom::Frame::new(corner, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
             geom::ConeSlope::fixture_half_angle(ALPHA),
         )));
-        for z in [0.7, -0.7] {
+        let at = |z| {
             let (p, chart) = on_wall(0.4, z);
             let p = p + (corner - Point3::origin());
-            let got = face_outward_normal_at(&body, face, p, band());
-            // Below the apex `on_wall`'s radial points back through the
-            // axis, so the chart normal there is its negation.
-            let want = chart * z.signum();
-            assert!(
-                matches!(&got, Ok(Some(n)) if (n.vec() - want).norm() < 1e-14),
-                "z = {z}: {got:?}, want {want:?}"
-            );
-        }
+            (face_outward_normal_at(&body, face, p, band()), chart)
+        };
+        let (got, want) = at(0.7);
+        assert!(
+            matches!(&got, Ok(Some(n)) if (n.vec() - want).norm() < 1e-14),
+            "{got:?}, want {want:?}"
+        );
+        let (got, _) = at(-0.7);
+        assert!(matches!(got, Err(NormalAtError::OffSurface)), "{got:?}");
     }
 
     /// **The anti-re-fork row for the planar sense flip.** The plane

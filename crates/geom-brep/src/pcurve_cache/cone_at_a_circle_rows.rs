@@ -85,34 +85,19 @@ fn beside(cone: &geom::Cone<f64>) -> Vec<Point3<f64>> {
     out
 }
 
-/// **The distance, the normal and the curvature** read alike, on the
-/// nearer nappe and on a stated one.
+/// **The distance, the normal and the curvature** read alike.
 #[test]
 fn a_cones_implicit_readings_do_not_turn_on_where_it_is_held() {
-    use crate::Nappe;
     use crate::implicit::{
-        cone_elevation, cone_gradient, implicit_gradient, implicit_hessian, min_radius_of_curvature,
+        implicit_gradient, implicit_hessian, implicit_residual, min_radius_of_curvature,
     };
     for k in SLOPES {
         let t = twice(k);
         let (circle, apex) = (Surface::Cone(t.circle), Surface::Cone(t.apex));
         for p in beside(&t.circle) {
             let what = format!("k = {k:e} at {p:?}");
-            for nappe in [None, Some(Nappe::Opening), Some(Nappe::Mirror)] {
-                let (a, b) = (
-                    cone_elevation(&t.circle, nappe, p),
-                    cone_elevation(&t.apex, nappe, p),
-                );
-                assert!((a - b).abs() <= t.far, "{what}, {nappe:?}: {a:e} and {b:e}");
-                let (a, b) = (
-                    cone_gradient(&t.circle, nappe, p),
-                    cone_gradient(&t.apex, nappe, p),
-                );
-                assert!(
-                    (a - b).norm() <= t.far,
-                    "{what}, {nappe:?}: {a:?} and {b:?}"
-                );
-            }
+            let (a, b) = (implicit_residual(&circle, p), implicit_residual(&apex, p));
+            assert!((a - b).abs() <= t.far, "{what}: {a:e} and {b:e}");
             let (a, b) = (
                 super::chart_distance(&circle, p),
                 super::chart_distance(&apex, p),

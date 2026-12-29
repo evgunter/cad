@@ -3015,18 +3015,15 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
         }
-        // The cone arm: the residual is the point's EXACT distance to
-        // the double cone ([`geom_brep::cone_elevation`]), a signed
-        // length outright that needs no linearization, unlike the
-        // cylinder and sphere residuals. A point on the mirror nappe
-        // is on the carrier, and the region puts it off the face.
+        // The cone arm: the point's distance to the cone, signed
+        // ([`geom::ConeSlope::signed_distance`]).
         FaceGeo::Cone {
             axis: cone,
             slope,
             ref region,
             ..
         } => {
-            let elev = geom_brep::implicit::elevation_from_apex(cone, slope, None, q);
+            let elev = slope.signed_distance_about(cone, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -3064,7 +3061,7 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             slope,
             ball,
         } => {
-            let elev = geom_brep::implicit::elevation_from_apex(cone, slope, None, q);
+            let elev = slope.signed_distance_about(cone, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero

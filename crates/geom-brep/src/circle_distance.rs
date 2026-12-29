@@ -88,8 +88,8 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
         }
         Surface::Cone(cone) => {
             let at = about(cone.held_frame());
-            let height = cone.above_apex(at.h0).abs();
-            crate::implicit::cone_offset(rho, height, cone.slope()).abs() + at.off_coaxial()
+            let off = cone.slope().signed_distance(rho, cone.radius_at(at.h0));
+            off.abs() + at.off_coaxial()
         }
         Surface::Torus { frame, ring } => {
             let at = about(frame);

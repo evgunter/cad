@@ -751,10 +751,9 @@ enum IsoChart<T: Real> {
 enum RuledChart<T: Real> {
     Cylinder(CylinderRecord<T>),
     Cone {
-        apex: Point3<T>,
-        axis: Vec3<T>,
-        sin_a: T,
-        cos_a: T,
+        /// The cone's axis, from its apex.
+        axis: geom::Line<T>,
+        slope: geom::ConeSlope<T>,
     },
 }
 
@@ -875,15 +874,13 @@ impl<T: Real> IsoChart<T> {
             Surface::Cylinder { frame, radius } => Some(Self::Ruled(RuledChart::Cylinder(
                 CylinderRecord::stored(frame.origin(), frame.axis_unit(), radius.get()),
             ))),
-            Surface::Cone(cone) => {
-                let (sin_a, cos_a) = cone.slope().sin_cos();
-                Some(Self::Ruled(RuledChart::Cone {
-                    apex: cone.apex(),
-                    axis: cone.axis(),
-                    sin_a,
-                    cos_a,
-                }))
-            }
+            Surface::Cone(cone) => Some(Self::Ruled(RuledChart::Cone {
+                axis: geom::Line {
+                    origin: cone.apex(),
+                    dir: cone.axis_unit(),
+                },
+                slope: cone.slope(),
+            })),
             Surface::Sphere { frame, radius } => Some(Self::Round(RoundChart::Sphere {
                 center: frame.origin(),
                 radius: radius.get(),
@@ -943,21 +940,12 @@ fn wall_gap<T: Real>(w: Vec3<T>, radius: T) -> T {
 
 impl<T: Real> RuledChart<T> {
     /// The point `p`'s distance from the surface: from the cylinder its
-    /// standing off it ([`CylinderRecord::foot`]); from the cone (both
-    /// nappes), `|ρ·cos α − |h|·sin α|`, `ρ` and `h` the point's radius
-    /// and height about the axis from the apex.
+    /// standing off it ([`CylinderRecord::foot`]); from the cone,
+    /// [`geom::ConeSlope::signed_distance_about`]'s.
     fn distance(self, p: Point3<T>) -> T {
         match self {
             Self::Cylinder(record) => record.foot(p).offset.abs(),
-            Self::Cone {
-                apex,
-                axis,
-                sin_a,
-                cos_a,
-            } => {
-                let (w, h) = about_axis(p, apex, axis);
-                (w.norm() * cos_a - h.abs() * sin_a).abs()
-            }
+            Self::Cone { axis, slope } => slope.signed_distance_about(axis, p).abs(),
         }
     }
 
@@ -3609,7 +3597,7 @@ fn require_cone_circle<T: Decide>(
     let w = center - apex;
     require_zero(
         RimRead::Fit,
-        Margin::of(cone_offset(r_c, w.dot(axis).abs(), slope)),
+        Margin::of(slope.signed_distance(r_c, w.dot(axis) * slope.get())),
         band,
         Premise::OnSurface,
     )?;
@@ -3642,8 +3630,9 @@ fn require_cone_circle<T: Decide>(
 /// `Q = ρ²·cos²α − h²·sin²α` — formed from the radial and axial parts
 /// apart, which do not cancel against each other toward a needle as
 /// `cos²α·|w|² − h²` does — factors as
-/// `(ρ·cos α − |h|·sin α)·(ρ·cos α + |h|·sin α)`: the elevation times a
-/// second factor. So the elevation is at most `|Q|` over a lower bound
+/// `(ρ·cos α − h·sin α)·(ρ·cos α + h·sin α)`: the elevation times a
+/// second factor. Over the apex, where `h > 0`, the elevation is the
+/// distance from the cone. So it is at most `|Q|` over a lower bound
 /// on that factor, metres, and that bound is taken over the
 /// span in 128 equal pieces, each about its midpoint `t_m`, and decided
 /// once at its largest.
@@ -3661,22 +3650,22 @@ fn require_cone_circle<T: Decide>(
 /// which no small factor scales, is `Q` at the midpoint taken as its
 /// two factors, the first the midpoint's own elevation. Over the
 /// piece `|x| ≤ X = 1 − cos δ_max` and `|y| ≤ Y = sin δ_max`, which
-/// bound `|Q|`. The piece's `|h|` is bounded below by the larger of
-/// `|h_m| − |A·axis|·X − |B·axis|·Y` and the whole carrier's minimum,
-/// `|h_m − A·axis| − ‖(A·axis, B·axis)‖`; its least over the pieces is
+/// bound `|Q|`. The piece's `h` is bounded below by the larger of
+/// `h_m − |A·axis|·X − |B·axis|·Y` and the whole carrier's minimum,
+/// `(h_m − A·axis) − ‖(A·axis, B·axis)‖`; its least over the pieces is
 /// decided positive first (`ConeFaceRead::EllipseNappe`), since an
-/// ellipse on the cone lies on one nappe clear of the apex.
+/// ellipse on the cone lies over its apex, clear of it.
 ///
 /// The pieces are many because the parameter is slow where a section
 /// is sharp: near the vertex nearest the apex an eccentric section's
-/// `A` is its major semi-axis while `|h|` is small, so a piece must be
+/// `A` is its major semi-axis while `h` is small, so a piece must be
 /// short for `|A|·X` — and the rounding the coefficients carry at that
-/// scale — to stay small against `|h|`.
+/// scale — to stay small against `h`.
 ///
 /// The second factor is bounded below on a piece by
-/// `ρ_low·cos α + |h|_low·sin α`, `ρ_low` the midpoint's distance from
+/// `ρ_low·cos α + h_low·sin α`, `ρ_low` the midpoint's distance from
 /// the axis less what `A` and `B` can move it over the piece. The bound
-/// over-reads the elevation by the spread of `ρ` and `|h|` across a
+/// over-reads the elevation by the spread of `ρ` and `h` across a
 /// piece and by the triangle inequality over the five terms.
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
@@ -3706,11 +3695,11 @@ fn require_cone_ellipse<T: Decide>(
         );
         let w = conic_k.point_at(t_m) - apex;
         let (hm, ha, hb) = (w.dot(axis), am.dot(axis), bm.dot(axis));
-        let h = (hm.abs() - ha.abs() * x_max - hb.abs() * y_max)
-            .max((hm - ha).abs() - (ha.powi(2) + hb.powi(2)).sqrt());
+        let h = (hm - ha.abs() * x_max - hb.abs() * y_max)
+            .max(hm - ha - (ha.powi(2) + hb.powi(2)).sqrt());
         let mbb = m(bm, bm);
         let rho = perp(w).norm();
-        let q_max = (cone_offset(rho, hm.abs(), slope) * (rho * cos_a + hm.abs() * sin_a)).abs()
+        let q_max = (cone_offset(rho, hm, slope) * (rho * cos_a + hm * sin_a)).abs()
             + (m(w, am) - mbb).abs() * T::from_f64(2.0) * x_max
             + m(w, bm).abs() * T::from_f64(2.0) * y_max
             + (m(am, am) - mbb).abs() * x_max.powi(2)
@@ -3747,14 +3736,13 @@ fn require_cone_ellipse<T: Decide>(
 /// **A line segment lies on the cone, and is a generator.**
 ///
 /// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
-/// the segment's distance from the cone, which at a point is `|f|`,
-/// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
-/// from the axis and `h` its height above the apex. Along the segment
-/// `h` is affine and `ρ` convex, so on each piece of it either side of
-/// the apex's plane `f` is convex: greatest at the piece's ends — the
-/// segment's, and where it crosses the plane, `f = ρ·cos α` — and below
-/// the chord of theirs by at most `cos α` times the radial sag
-/// ([`radial_sag`]). The ends and the crossing are exact.
+/// the segment's distance from the cone. The cone is convex, so outside it
+/// the segment is no farther off than its farther end. Inside, a point is no
+/// deeper than its elevation `ρ·cos α − h·sin α` is ([`cone_offset`]), with
+/// `ρ` its distance from the axis and `h` its height above the apex: `h` is
+/// affine along the segment and `ρ` convex, so that is below the chord of
+/// the ends' by at most `cos α` times the radial sag ([`radial_sag`]). The
+/// ends are exact.
 ///
 /// Then whether the on-surface line is a generator, the inventory's
 /// question (`MeridianRead::Generator`, [`cone_generator_miss`]): how far
@@ -3783,20 +3771,11 @@ fn require_cone_generator<T: Decide>(
         (e.p0() - apex).dot(axis.get()),
         (e.p1() - apex).dot(axis.get()),
     );
-    let f0 = cone_offset(q0.norm(), h0.abs(), slope);
-    let f1 = cone_offset(q1.norm(), h1.abs(), slope);
-    // Over a piece on one side of the apex's plane: the larger end, and
-    // the depth inside.
-    let piece = |qa: Vec3<T>, fa: T, qb: Vec3<T>, fb: T| {
-        fa.max(fb).max(radial_sag(qa, qb) * cos_a - fa.min(fb))
-    };
-    let whole = piece(q0, f0, q1, f1);
-    // Split where the segment crosses the plane, at radial `qc`.
-    let qc = (q0 * h1 - q1 * h0) * (T::one() / (h1 - h0));
-    let fc = qc.norm() * cos_a;
-    let split = piece(q0, f0, qc, fc).max(piece(qc, fc, q1, f1));
-    let span = h0.abs() + h1.abs();
-    let worst = (h0 * h1).select_le_zero(span.select_le_zero(whole, split), whole);
+    let far = |q: Vec3<T>, h: T| slope.signed_distance(q.norm(), h * slope.get());
+    let over = |q: Vec3<T>, h: T| cone_offset(q.norm(), h, slope);
+    let outside = far(q0, h0).max(far(q1, h1));
+    let inside = radial_sag(q0, q1) * cos_a - over(q0, h0).min(over(q1, h1));
+    let worst = outside.max(inside);
     require_zero(
         MeridianRead::OnSurface,
         Margin::of(worst),
@@ -4677,16 +4656,17 @@ fn cone_boundary<T: Decide>(
     edges: &[LoopEdge<T>],
     band: Band,
 ) -> Result<LinearBoundary<T, LengthLevel<T>>, PropsError> {
-    let (sin_a, cos_a) = slope.sin_cos();
+    let cos_a = slope.cos();
     let mut rims = Vec::new();
     let mut levels = Vec::new();
     let mut generators = false;
     let mut sides = Vec::with_capacity(edges.len());
     let chart = RuledChart::Cone {
-        apex,
-        axis: axis.get(),
-        sin_a,
-        cos_a,
+        axis: geom::Line {
+            origin: apex,
+            dir: axis,
+        },
+        slope,
     };
     for e in edges {
         match chart.read(e, band)? {

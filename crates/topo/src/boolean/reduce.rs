@@ -7894,8 +7894,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((cone, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(&cone, Some(nappe), p);
+    if let Some((cone, _)) = nappe {
+        let off = cone.signed_distance(p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}

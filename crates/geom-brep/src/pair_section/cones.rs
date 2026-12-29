@@ -966,7 +966,7 @@ impl<T: Decide> ConeRuledPose<T> {
 impl<T: Real> RuledCone<T> {
     /// **The partner's residual at `p`, in metres**: its distance from
     /// the cylinder's axis less the radius, its signed distance from
-    /// the partner's double cone ([`crate::cone_elevation`]), or an elliptic
+    /// the partner's double cone ([`crate::double_cone_elevation`]), or an elliptic
     /// wall's floor on it.
     pub(crate) fn partner_residual(&self, p: Point3<T>) -> T {
         let Form { at, d, .. } = self.partner;
@@ -987,7 +987,7 @@ impl<T: Real> RuledCone<T> {
                     origin: at,
                     dir: geom_core::UnitVec3::along(d),
                 };
-                crate::implicit::elevation_from_apex(axis, slope, None, p)
+                crate::implicit::double_cone_elevation(axis, slope, p)
             }
             FormKind::Elliptic(oval) => oval.residual(p - at),
         }

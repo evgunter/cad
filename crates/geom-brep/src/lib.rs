@@ -300,8 +300,8 @@ pub use geom::surfaces::screw_fit::{
 pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, elliptic_stand_off,
+    conic_cone_form, conic_cone_residual, conic_cylinder_form, conic_quadric_residual,
+    conic_sphere_form, conic_torus_form, double_cone_elevation, elliptic_stand_off,
     graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
     implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
     implicit_residual, implicit_section_acceleration, min_radius_of_curvature,

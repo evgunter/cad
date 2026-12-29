@@ -1328,13 +1328,12 @@ impl<T: geom_core::spline::SpanLocate> Cone<T> {
 
     /// A point's signed distance from the double carrier, in metres.
     fn elevation(&self, p: Point3<T>) -> T {
-        geom_brep::implicit::elevation_from_apex(
+        geom_brep::double_cone_elevation(
             geom::Line {
                 origin: self.apex,
                 dir: self.a,
             },
             self.slope,
-            None,
             p,
         )
     }

@@ -3305,38 +3305,6 @@ Flagged, NOT fixed here (dispositions):
   only where every pair in it is decided clear, which holds at each
   member. Any other arrival is read in place, on the log.
 
-- **F70** (added by ONEROUND's cone run) `EndRunRead::Apex` —
-  `geom-brep/src/curve_face/carrier_distance.rs` `ConeLine::run`: the
-  height of a run's end over the plane through a cone's apex square to
-  its axis, in metres. It chooses how a line's run on the cone is read:
-  as one stretch where both ends stand past the band to one side, and
-  split where the line crosses the plane everywhere else.
-  - What keeps it off the logged doors is that **either reading is
-    sound for every run it is taken on**, so the choice never turns on
-    against off. The split reads any run, its crossing and each side of
-    it, and a run with both ends to one side has no crossing to miss. What
-    either way answers is on the log (`EndRunRead::Throughout`), and where
-    neither answers, what it read (`EndRunRead::At`, `EndRunRead::Nearest`,
-    `EndRunRead::Run`).
-  - Whether a run is answered can turn on it. The split reads the root's
-    own point, which one stretch takes as held on the cone, and over an
-    enclosure of a line near level with the plane it encloses the crossing
-    widely; and rounding parts the two at the edge of a band.
-  - A tie, a height in the band included, takes the split.
-  - Logged, an undecided height would leave an escalation on every run
-    from a cone's apex, where the split then decides the run.
-
-  **Kind: search.** Either way states whether one run stays on the cone
-  or leaves it, each reading decided, so the two cannot answer against
-  each other.
-
-  **Carried as `k_stats::steer_at(.., "F70", band)`**. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
-  `geom-brep` `curve_face::cone_run_rows`,
-  `a_run_through_the_apex_is_read_on_both_nappes`,
-  `a_run_beside_the_apex_is_read_by_how_far_it_stands_off` and
-  `a_run_on_a_cone_answers_at_interval`.
-
 - **F71** (added by BOXFINISH's clear candidates) every verdict and mark
   a search takes in reading one candidate its box query handed it, where
   the candidate is decided clear: the census's pair passes, its
