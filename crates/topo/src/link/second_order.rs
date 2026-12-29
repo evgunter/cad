@@ -22,7 +22,7 @@
 //! [`metric::settle_charged_at_arm`]).
 //!
 //! **A spline edge's bend is read by none of these.** Its direction is known
-//! within an error ([`Dir::astray`]) and its bend within nothing: the
+//! within an error ([`Dir::error_over`]) and its bend within nothing: the
 //! edge's certificate bounds where it lies, and not how it curves. A
 //! reading that would take one refuses ([`CurvedUnread::Unreadable`]).
 //! [`kind`] takes the direction alone, and its two faces' bends.

@@ -673,7 +673,7 @@ fn a_frame_direction_opposite_the_normal_turns_no_fan() {
 }
 
 /// **A direction known within an error decides nothing that the error could
-/// change** ([`Dir::astray`]). A corner stands with its apex on a floor, one
+/// change** ([`Dir::error_over`]). A corner stands with its apex on a floor, one
 /// of its edges leaving at a small angle to the floor; the link is given
 /// that edge off its true angle by its error, either way. An edge above
 /// the floor is a touch and is never called a crossing, and one below it
