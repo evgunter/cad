@@ -256,3 +256,40 @@ fn a_box_with_nothing_open_reads_as_every_member() {
         tally.answers_alike(&fuzz::replay(), 5);
     }
 }
+
+/// **A reference that a member could answer by stays open, where the first of a
+/// wedge's two rays is in band throughout and the second only straddles the
+/// band's edge.** Two corners about `+x` share material, and their references
+/// read two classes. The arc to the first passes behind a needle face, in band
+/// of one ray's line and about 10 ε off the other's: a member that decides the
+/// other is out of the wedge by it and answers by that reference, and the rest
+/// go on to a later one. The box moves the first corner alone.
+///
+/// Red where the refusal names the first ray's reading and is taken for every
+/// member's.
+#[test]
+fn a_reference_that_a_wedges_other_ray_may_settle_stays_open() {
+    let eps = Tol::witness().eps();
+    let unit = |p: P| p.map(|x| x / p.iter().map(|x| x * x).sum::<f64>().sqrt());
+    let first = convex([[1.0, 0.5, 0.1], [1.0, -0.2, 0.8], [1.0, 0.1, -0.7]].map(unit));
+    let second = convex([[1.0, 0.6, 0.5], [1.0, -0.2, 0.3], [1.0, 0.2, 1.1]].map(unit));
+    let along = (0, 0, [0.0, 1.0, 0.0]);
+    let w = unit([0, 1, 2].map(|i| first[0][i] + first[1][i]));
+    for (wide, aside) in [(28.0, -5.0), (33.0, -10.0), (38.0, -15.0)] {
+        for side in [0.7, -0.7] {
+            let needle = convex([[0.0, 0.0, 1.0], [0.0, wide * eps, 1.0], [side, 0.0, 0.8]]);
+            let corners = [first, second, needle];
+            let behind = [0.0, aside * eps, -1.0];
+            let q = unit([0, 1, 2].map(|i| behind[i] - 0.8 * w[i]));
+            let half = 4.0 * eps;
+            let (got, open) = left(|| over(half, |t| reads(&cone(&corners, along, t), q)));
+            let member = |k: i32| {
+                let t = half * f64::from(k) / 12.0;
+                reads(&cone(&corners, along, t), q)
+            };
+            let other = (-12..=12).map(member).find(|&one| one != got);
+            assert!(other.is_some(), "{wide}, {side}: the pose parts");
+            assert!(open > 0, "{wide}, {side}: {got:?} clean over {other:?}");
+        }
+    }
+}

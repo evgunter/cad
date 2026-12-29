@@ -127,7 +127,3 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
-
-[[test]]
-name = "review_link"
-path = "tests/review_link.rs"

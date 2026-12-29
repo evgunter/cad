@@ -1488,8 +1488,6 @@ pub(crate) enum Unsettled<T> {
     Contradicted,
 }
 
-std::thread_local! { pub(crate) static RULE: core::cell::Cell<u8> = core::cell::Cell::new(std::env::var("RULE").ok().and_then(|r| r.parse().ok()).unwrap_or(0)); }
-
 /// Whether `T` reads one point, and so stands for no other member.
 fn at_a_point<T: Decide>() -> bool {
     matches!(T::WITNESS, geom_core::Witness::Inexact)
@@ -1502,7 +1500,7 @@ impl<T: Decide> Unsettled<T> {
     /// ([`Indeterminate::terminal_sliver`]). A reading refused on no margin
     /// may be refused by the box's width alone.
     fn at_every_member(&self) -> bool {
-        !matches!(RULE.get(), 1 | 4) && (RULE.get() == 3 || (at_a_point::<T>() && RULE.get() != 11) || matches!(self, Self::InBand(why) if why.terminal_sliver))
+        at_a_point::<T>() || matches!(self, Self::InBand(why) if why.terminal_sliver)
     }
 }
 
@@ -2397,7 +2395,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                     matches!(turns, (Ok(Sign::Negative), _) | (_, Ok(Sign::Positive)))
                 };
                 let turns = k_stats::sealed(|| (a.turn(p, m, x, rd), b.turn(p, m, x, rd)))
-                    .splice_where(|turns| matches!(RULE.get(), 1 | 6) || (RULE.get() != 7 && !out(turns)));
+                    .splice_where(|turns| !out(turns));
                 if out(&turns) {
                     return Rung::Passes;
                 }
@@ -2405,7 +2403,6 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                     (Ok(Sign::Positive), Ok(Sign::Negative)) => Ok(Place::Inside),
                     (Ok(Sign::Zero), Ok(Sign::Negative)) => on(k == 0 && !self.closed, a),
                     (Ok(Sign::Positive), Ok(Sign::Zero)) => on(k == last && !self.closed, b),
-                    (Err(a), Err(b)) if RULE.get() == 2 && a.at_every_member() => Err(b),
                     (Err(why), _) | (_, Err(why)) => Err(why),
                     // On both rays' lines: drawn in to them, `x` stands
                     // within zero of the apex, and no side of either ray
@@ -2430,7 +2427,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         );
         match climbed {
             Climb::Answered { answer, .. } => answer,
-            Climb::Undecided(why) => Err(may_settle.filter(|_| RULE.get() != 10).unwrap_or(why)),
+            Climb::Undecided(why) => Err(may_settle.unwrap_or(why)),
             Climb::Passed if bound => Ok(Place::Bound),
             Climb::Passed => Ok(Place::Outside),
         }
@@ -2465,7 +2462,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                 .iter()
                 .all(|&(a, b)| beyond(a, Sign::Negative) || beyond(b, Sign::Positive))
         })
-        .splice_where(|&missed| matches!(RULE.get(), 1 | 8) || (RULE.get() != 9 && !missed))
+        .splice_where(|&missed| !missed)
     }
 }
 
@@ -3001,14 +2998,13 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 }
                 Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
             });
-            let passed = passed && (RULE.get() != 12 || at_a_point::<T>() || run.recorded().escalations.iter().all(|left| left.source.terminal_sliver));
             runs.push((run, passed));
             rung
         };
         let climbed = climb(Answering::First, references, &mut read);
         let answered = matches!(climbed, Climb::Answered { answer: Ok(_), .. });
         for (run, passed) in runs {
-            if (answered || RULE.get() == 5) && passed {
+            if answered && passed {
                 k_stats::splice_superseded(run);
             } else {
                 k_stats::splice(run);
@@ -6877,9 +6873,6 @@ mod dir_fuzz;
 mod oracle_rows;
 #[cfg(test)]
 mod passed_over_rows;
-#[doc(hidden)]
-#[allow(missing_docs)]
-pub mod review_rows;
 #[cfg(test)]
 mod round_rows;
 
