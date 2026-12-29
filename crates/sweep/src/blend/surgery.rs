@@ -7843,6 +7843,29 @@ mod tests {
         );
     }
 
+    /// **Two arcs have a facing gap where each holds the point nearest the
+    /// other's centre**, and none where one of the two is turned away, though
+    /// their circles stand as near.
+    #[test]
+    fn two_arcs_have_a_gap_only_where_they_face_each_other() {
+        use super::facing_gap;
+        use geom_core::Size;
+        let about = |x: f64, r: f64| {
+            let centre = Point3::new(x, 0.0, 0.0);
+            let circle =
+                geom::Curve3::circle(centre, Vec3::unit_z(), Size::fixture(r), Vec3::unit_x());
+            (circle, centre)
+        };
+        // Centres 1 apart, along x; the angle is from +x.
+        let ((a, ca), (b, cb)) = (about(0.0, 0.25), about(1.0, 0.5));
+        let (toward_b, toward_a, up) = ((-0.5, 0.7), (2.5, 3.5), (0.5, 2.5));
+        let gap = facing_gap((&a, toward_b, ca), (&b, toward_a, cb)).expect("they face");
+        assert!((gap - 0.25).abs() < 1e-15, "{gap}");
+        assert!(facing_gap((&a, up, ca), (&b, toward_a, cb)).is_none());
+        assert!(facing_gap((&a, toward_b, ca), (&b, up, cb)).is_none());
+        assert!(facing_gap((&a, toward_b, ca), (&a, toward_a, ca)).is_none());
+    }
+
     /// **`ArcReads::arc_misses` is the bracket read it always was**: the
     /// window's start enters only through the window's width, so the
     /// answer is exactly `(past − (tb − ta)).lo() > 0` and
