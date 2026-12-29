@@ -679,8 +679,9 @@ impl NamePat {
     /// Constrains the role path, segment for segment. Which piece of a
     /// thing a name is may be left out: `[LoftWall]` matches every piece
     /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
-    /// arcs alone. A rim or a seam cut where its crease turns is not
-    /// covered yet
+    /// arcs alone. So may which stretch of a seam, or of a set of flush
+    /// edges: `[Seam]` matches each of them. A rim or a loft's seam cut
+    /// where its crease turns is not covered yet
     /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
     /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {

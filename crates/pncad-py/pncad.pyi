@@ -6170,7 +6170,9 @@ class NamePat:
         a thing a name is may be left out: `[LoftWall]` matches every
         piece of a loft's wall, so one drawn side may answer with several
         names, and `[LoftWall, SubArc]` the pieces of the cut arcs alone.
-        Not yet: a rim or a seam cut where its crease turns is
+        So may which stretch of a seam, or of a set of flush edges: `[Seam]`
+        matches each of them.
+        Not yet: a rim or a loft's seam cut where its crease turns is
         `[RimEdge, Fragment]`, which `[RimEdge]` misses
         (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
         A seam junction's lines, a set, come in any order."""
