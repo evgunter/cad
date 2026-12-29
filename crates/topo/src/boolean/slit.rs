@@ -1988,7 +1988,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     };
     let lies = match on {
         Ok(Some(lies)) => lies,
-        Ok(None) => return a_piece_held(body, (&carrier, (t0, t1)), named, (e, f), unread, band),
+        Ok(None) => return a_piece_held(body, (&carrier, (t0, t1)), named, (e, f), band),
         // Whether the edge lies on the surface matters only where both
         // its faces go into the face's material: where they do not, the
         // parting is not asked whatever the answer.
@@ -2088,7 +2088,7 @@ fn piece_placed<T: geom_brep::ScalarLanes>(
 /// of its own (C5: a span on the surface from end to end lies in it, whatever
 /// its curve does beyond). One that lies on the surface and that `f` holds is
 /// divided off first. A piece on the surface that nothing places
-/// ([`piece_placed`]) refuses, unless `f` holds another.
+/// ([`piece_placed`]) is not held, and the edge stays one there.
 ///
 /// A piece whose place on the surface is not decided lies there in no record
 /// that the reduction made.
@@ -2097,7 +2097,6 @@ fn a_piece_held<T: crate::props::AtRestPolicy>(
     (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     named: &[&Contact],
     (e, f): (EdgeKey, FaceKey),
-    unread: impl Fn(Option<ContainError>) -> BooleanError,
     band: Band,
 ) -> Result<Option<Held<T>>, BooleanError> {
     let along = Span::new(carrier, (t0, t1));
@@ -2111,13 +2110,12 @@ fn a_piece_held<T: crate::props::AtRestPolicy>(
     if ends.len() < 3 {
         return Ok(None);
     }
-    let mut unplaced = None;
     for piece in ends.windows(2) {
         let over = (piece[0], piece[1]);
         let Ok(Placed::On(lies)) = carrier_on_surface(body, carrier, over, f, band) else {
             continue;
         };
-        let refused = match piece_placed(body, f, carrier, over, band) {
+        match piece_placed(body, f, carrier, over, band) {
             Ok(PieceRead::In) => {
                 return Ok(Some(Held {
                     divides: true,
@@ -2125,13 +2123,11 @@ fn a_piece_held<T: crate::props::AtRestPolicy>(
                     over,
                 }));
             }
-            Ok(PieceRead::NotIn) => continue,
-            Ok(PieceRead::Unread(why)) => unread(why),
-            Err(refused) => refused,
-        };
-        unplaced.get_or_insert(refused);
+            Ok(PieceRead::NotIn | PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. }) => {}
+            Err(refused) => return Err(refused),
+        }
     }
-    unplaced.map_or(Ok(None), Err)
+    Ok(None)
 }
 
 /// [`holding`]'s ladder over its pieces, in piece order, each read by

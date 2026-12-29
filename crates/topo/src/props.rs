@@ -6447,16 +6447,42 @@ pub(crate) type FlatLoop<T> = (Vec<LoopEdge<T>>, Vec<HalfEdgeKey>);
 /// A face's loops as every integrator reads them: each cycle's chart
 /// image ([`chart_image_edges`]) with its half-edges, the outer first,
 /// then the rings, those that bound area
-/// ([`geom_brep::chart_image::bounds_area`]). Empty where none does.
+/// ([`geom_brep::chart_image::bounds_area`], and no ring out along line edges
+/// and back, [`runs_out_and_back`]). Empty where none does.
 fn flat_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<FlatLoop<T>>, MassPropsError> {
     let mut loops = Vec::new();
     for (lp, _) in area_of(face)?.cycles() {
         let image = chart_image_edges(lp.cycle_loop())?;
-        if geom_brep::chart_image::bounds_area(&image.0) {
+        if geom_brep::chart_image::bounds_area(&image.0)
+            && !runs_out_and_back(face.body(), &image.1)
+        {
             loops.push(image);
         }
     }
     Ok(loops)
+}
+
+/// **Whether a loop of line edges walks each of its segments out and back**: a
+/// ring of no area, which the material on a line in the face leaves there as two
+/// edges on one segment by structure ([`crate::census::shared_segments`]). It is
+/// told from its vertices' points alone. Measured, its area is rounding over its
+/// own length, which a short ring's reading does not tell from the band.
+fn runs_out_and_back<T: Decide>(body: &Body<T>, halves: &[HalfEdgeKey]) -> bool {
+    use crate::entity::EntityId;
+    let point = |he: HalfEdgeKey| {
+        let start = crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).start;
+        crate::live::proven(&body.vertices, start, EntityId::Vertex).point
+    };
+    let line = |he: &HalfEdgeKey| {
+        let edge = crate::live::proven(&body.half_edges, *he, EntityId::HalfEdge).edge;
+        crate::census::edge_is_line(body, edge)
+    };
+    let ends = halves.iter().zip(halves.iter().cycle().skip(1));
+    let mut walked: Vec<_> = ends.map(|(&a, &b)| (point(a), point(b))).collect();
+    let mut back: Vec<_> = walked.iter().map(|&(p, q)| (q, p)).collect();
+    walked.sort_unstable();
+    back.sort_unstable();
+    walked == back && halves.iter().all(line)
 }
 
 /// A face's loops flattened ([`flat_loops`]), their edges alone.

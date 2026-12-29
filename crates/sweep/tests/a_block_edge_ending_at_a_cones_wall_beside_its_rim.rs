@@ -741,53 +741,55 @@ fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
 
 /// **A block cut from a drum with its edge a chord of the wall leaves a ring of
 /// no area there**, and the drum less the block is measured, passes tier 3′ and
-/// meshes: the chord `√(3ε)` long, 0.7 rad off the ruling, with both ends on the
-/// wall.
+/// meshes: the chord `√(3ε)` long and `300ε`, 0.7 rad off the ruling, with both
+/// ends on the wall.
 ///
 /// Red where a curved face takes no such ring, and where its measure takes every
-/// line on a cylinder for a ruling.
+/// line on a cylinder for a ruling; and red at the least ε, for the short one,
+/// where the ring's width is read, which is rounding over its length.
 #[test]
 fn a_ring_in_a_wall_is_measured_and_meshes() {
     let tol = Tol::witness();
     let zero = Band::linear(tol).unwrap().zero();
-    let long = (3.0 * zero).sqrt();
-    let (sin, cos) = 0.7_f64.sin_cos();
-    let on = |a: f64, h: f64| Point3::new(a.cos(), h, a.sin());
-    let (p, q) = (on(0.0, 0.4), on(long * sin, 0.4 + long * cos));
-    let d = (q - p).normalize();
-    let y = d.cross(Vec3::unit_x()).normalize();
-    let x = y.cross(d);
-    let turn = 0.75 * core::f64::consts::PI;
-    let u = x * turn.cos() + y * turn.sin();
-    let stand = Affine3 {
-        linear: Mat3::from_cols(u, d.cross(u), d),
-        translation: p - Point3::origin(),
-    };
-    let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
-        .map(|(x, y)| (Point2::new(x, y), 0.0))
-        .to_vec();
-    let block = topo::transform_rigid(
-        &prism_at(section, 0.0, (q - p).norm(), tol),
-        &geom_core::test_support::rigid(&stand, tol),
-    );
-    let block = finished("the block", block.unwrap(), tol);
-    let BooleanResult::Body(cut) = topo::subtract(&drum(tol), &block, tol).unwrap() else {
-        panic!("the drum is larger than the block");
-    };
-    topo::validate_pseudomanifold(&cut.body, cut.contacts(), tol).expect("tier 3′");
-    let want = core::f64::consts::PI - 0.04 * (q - p).norm();
-    let got = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
-        .unwrap()
-        .met()
-        .unwrap();
-    assert!(
-        (got.volume - want).abs() < 1e-6 * want,
-        "{} not {want}",
-        got.volume
-    );
-    let delta = 5e-3;
-    let mesh = mesh::tessellate(&cut.body, delta, tol).expect("the ring's wall meshes");
-    mesh::validate::check_mesh(&mesh).expect("the mesh closes");
-    mesh::validate::check_volume(&mesh, want, got.surface_area, delta)
-        .expect("the mesh holds the body's volume");
+    for long in [(3.0 * zero).sqrt(), 300.0 * zero] {
+        let (sin, cos) = 0.7_f64.sin_cos();
+        let on = |a: f64, h: f64| Point3::new(a.cos(), h, a.sin());
+        let (p, q) = (on(0.0, 0.4), on(long * sin, 0.4 + long * cos));
+        let d = (q - p).normalize();
+        let y = d.cross(Vec3::unit_x()).normalize();
+        let x = y.cross(d);
+        let turn = 0.75 * core::f64::consts::PI;
+        let u = x * turn.cos() + y * turn.sin();
+        let stand = Affine3 {
+            linear: Mat3::from_cols(u, d.cross(u), d),
+            translation: p - Point3::origin(),
+        };
+        let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec();
+        let block = topo::transform_rigid(
+            &prism_at(section, 0.0, (q - p).norm(), tol),
+            &geom_core::test_support::rigid(&stand, tol),
+        );
+        let block = finished("the block", block.unwrap(), tol);
+        let BooleanResult::Body(cut) = topo::subtract(&drum(tol), &block, tol).unwrap() else {
+            panic!("the drum is larger than the block");
+        };
+        topo::validate_pseudomanifold(&cut.body, cut.contacts(), tol).expect("tier 3′");
+        let want = core::f64::consts::PI - 0.04 * (q - p).norm();
+        let got = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
+            .unwrap()
+            .met()
+            .unwrap();
+        assert!(
+            (got.volume - want).abs() < 1e-6 * want,
+            "{} not {want}",
+            got.volume
+        );
+        let delta = 5e-3;
+        let mesh = mesh::tessellate(&cut.body, delta, tol).expect("the ring's wall meshes");
+        mesh::validate::check_mesh(&mesh).expect("the mesh closes");
+        mesh::validate::check_volume(&mesh, want, got.surface_area, delta)
+            .expect("the mesh holds the body's volume");
+    }
 }
