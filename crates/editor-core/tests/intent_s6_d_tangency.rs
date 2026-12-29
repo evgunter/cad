@@ -228,8 +228,8 @@ fn a_boss_traced_off_the_walls_axis_is_tangent_by_construction() {
 
 /// **A part's extruded wall is one as well**: the boss traced on the wall
 /// of an instance of the cylinder, and of an instance of a part that
-/// itself instances it. The wall's name is in the part's ids, so what
-/// swept it is read there. Handed no part, the door cannot know.
+/// itself instances it. Under the marks of the copies the wall's name is in
+/// the part's ids, so what swept it is read there. Handed no part, the door cannot know.
 #[test]
 fn a_boss_traced_on_a_parts_wall_is_tangent_by_construction() {
     use editor_core::VarId;
@@ -263,9 +263,14 @@ fn a_boss_traced_on_a_parts_wall_is_tangent_by_construction() {
     );
     let nested = store.insert(holder, tol);
     let opts = fixture::resolver::with_resolver(store);
-    for part in [part, nested] {
+    for (part, within) in [(part, None), (nested, Some(held))] {
         let host = ProfileDoc::empty_derived("s6d_host", tol);
         let (host, copy) = fixture::insert(host, instance(part));
+        let on_the_copy = |name: &StableName| {
+            let of = within.map_or(name.clone(), |at| fixture::marked(at, name.clone()));
+            fixture::marked(copy, of)
+        };
+        let [wall, seam] = [&wall, &seam].map(on_the_copy);
         let frame = pose(PoseDef::Through {
             axis: axis_off(copy, wall.clone()),
             point: plain(pose(PoseDef::Point {
