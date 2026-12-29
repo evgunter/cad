@@ -794,3 +794,7 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   refusal is right: the union leaves a hole touching its outer loop where the
   face owes one cycle.
 - 2026-12-24 09:22Z (BOXFINISH orchestrator): PR 10365 edits `splitting/join.rs`, and so does `boxfinish/a-second-cuts-ties-are-ties`: it deletes the sort of the section points (`splitting/order.rs`, `OrderEscalated`) and pairs each face's crossings in one function before any chord is made, so the rule that takes the first candidate in the sort's order goes. New code there should not lean on that order. Whichever lands second merges the other in; ours has no PR yet.
+- 2026-12-29 (from EMBEDGATE): two open rows are for one red, the two `a_slab_across_…` tests of
+  `union_fold_face_face_touch.rs`: `main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop`
+  and `main-red-a-slab-across-a-rods-touch-line-is-refused-as-a-ring-that-meets-its-outer-loop`.
+  Both tests refuse the same way on main 50e90558372, at ε = 1e-9.
