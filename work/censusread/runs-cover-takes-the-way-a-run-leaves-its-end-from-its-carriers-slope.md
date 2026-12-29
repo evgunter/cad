@@ -51,6 +51,10 @@ of no width (`validate::is_slit`).
   handed on, and `loop_crossing` and `tied_vertex` refuse the loops that would
   abuse it.
 
-**Left undecided that the slopes decided:** some short spline edges. In a random
-sweep none of 1 m was, on an open or a closed spline, and the longest was some
-960 ε long.
+**Left undecided that the slopes decided:**
+
+- a run that leaves the vertex of a closed spline edge backward, at any size: so
+  a closed spline covered in two or more parts. One whole turn along another held
+  the same way is read. No body of the suites has either;
+- on an open spline, some short edges: in a random sweep none of 1 m, and the
+  longest some 850 ε long.

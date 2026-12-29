@@ -688,8 +688,12 @@ fn runs_cover<T: geom::StoresFoot>(
     // Whether `run` leaves its end `end` along `own`, whose parameter there
     // is `t`; else it stops there.
     let leaves = |run: &Span<'_, T>, end: SpanEnd, t: T| -> Result<bool, AttemptEnd> {
-        let fitted =
-            |s: &Span<'_, T>| matches!(s.carrier(), Curve3::Nurbs(_) | Curve3::Periodic(_));
+        let fitted = |s: &Span<'_, T>| {
+            matches!(
+                s.carrier().kind(),
+                geom::CurveKind::Nurbs | geom::CurveKind::Periodic
+            )
+        };
         if fitted(&own.0) || fitted(run) {
             let has = |p| Ok(contact(&own.0, p)?.map(|hit| own.0.at(hit)));
             return runs_ahead((has, t), (run, end), band);
@@ -798,13 +802,11 @@ const STRETCHES: i32 = 128;
 /// them on the run, each of the three more than `2z` from the others, so that
 /// the edge has them in the order they stand in. With `m` inside, the edge's
 /// part from `p` to `q` is the run's, and the way is the order in which it has
-/// the two. Else the two parts are the two ways round a closed curve, and the
-/// way is the other one.
+/// the two. On a closed curve it may be the other way round, and tells nothing.
 ///
 /// # Errors
 ///
-/// No stretch tells: the edge has no such `q`, or is too short for `m` to be
-/// read inside it.
+/// No stretch tells: the edge has no such `q`, or no such `m` inside.
 fn runs_ahead<T: geom::StoresFoot>(
     (has, t): (impl Fn(Point3<T>) -> Result<Option<T>, AttemptEnd>, T),
     (run, end): (&Span<'_, T>, SpanEnd),
@@ -828,11 +830,9 @@ fn runs_ahead<T: geom::StoresFoot>(
         }
         let there = has(q)?.ok_or(AttemptEnd::Unread)?;
         let way = order(there, t)?;
-        let inside = match has(m)? {
-            Some(between) => order(between, t)? == way && order(there, between)? == way,
-            None => false,
-        };
-        Ok(if inside { way } else { way.flip() })
+        let between = has(m)?.ok_or(AttemptEnd::Unread)?;
+        let inside = order(between, t)? == way && order(there, between)? == way;
+        inside.then_some(way).ok_or(AttemptEnd::Unread)
     };
     let Ok(read) = read_in_turn(LoopTurnRead::Along, 0..STRETCHES, |k| {
         let read = tells(k).map_err(|ending| Ended { ending, report: () });
@@ -1462,7 +1462,11 @@ mod cover_rows {
             assert!(wrong.is_empty(), "{wrong:#?}");
             let (run, on_axis) = (bristle(1.0, true), |p: Point3<T>| Ok(Some(p.x)));
             let hook = Span::new(&run, (f(0.0), f(1.6 * Tol::witness().eps())));
-            let got = super::runs_ahead((on_axis, f(0.0)), (&hook, SpanEnd::Start), band());
+            let got = super::runs_ahead(
+                (on_axis, f(0.0)),
+                (&hook, geom_brep::curve_pair::SpanEnd::Start),
+                band(),
+            );
             assert!(got.is_err(), "the hook alone: {got:?}");
         }
         rows::<f64>();
@@ -1470,11 +1474,11 @@ mod cover_rows {
     }
 
     /// **On a closed curve that starts at a vertex, a run may leave the vertex
-    /// backward**, along the far end: the half that runs back from there does
-    /// not cover the start, and both halves cover the curve, whichever way each
-    /// is held. On a flat ellipse and on a spline. Red where the edge is taken
-    /// to have the run's place the way round that its parameters rise, and
-    /// where the lengths of the two parts are asked whether they are one.
+    /// backward**, along the far end, and does not cover the start. Both halves
+    /// cover a flat ellipse, whichever way each is held; on a spline that is
+    /// left undecided, and one whole turn along another is read. Red where the
+    /// order of two places says the way round, and where the lengths of the two
+    /// parts are asked whether they are one.
     #[test]
     fn a_run_that_leaves_a_closed_edges_vertex_backward_does_not_start_it() {
         use core::f64::consts::TAU;
@@ -1487,15 +1491,17 @@ mod cover_rows {
         let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
         let drop = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
         let drop = Curve3::Nurbs(std::sync::Arc::new(drop));
-        for (carrier, turn) in [(ellipse, TAU), (drop, 1.0)] {
-            let half = turn / 2.0;
+        for (carrier, turn, exact) in [(ellipse, TAU, true), (drop, 1.0, false)] {
+            let (half, whole) = (turn / 2.0, ((0.0, turn), false));
+            assert!(covers(&carrier, whole.0, &[whole]), "a whole turn");
             for stop in [0.55 * turn, turn] {
                 let on = |runs: &[((f64, f64), bool)]| covers(&carrier, (0.0, stop), runs);
                 for back in [false, true] {
                     let (first, second) = (((0.0, half), back), ((half, turn), !back));
+                    let across = ((0.3 * turn, 0.7 * turn), back);
                     assert!(!on(&[second]), "the second half alone, to {stop}");
-                    assert!(!on(&[first]), "the first half alone, to {stop}");
-                    assert!(on(&[first, second]), "both, to {stop}");
+                    assert!(!on(&[second, across]), "none at the start, to {stop}");
+                    assert_eq!(on(&[first, second]), exact, "both, to {stop}");
                 }
             }
         }
