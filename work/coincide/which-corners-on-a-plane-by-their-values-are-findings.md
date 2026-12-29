@@ -47,3 +47,19 @@ though the corners follow from the glue.
   proven.
 - Recording the first gives a finding to each cut through a corner that no
   union follows, which has none today.
+
+
+## Read 2026-12-26 (nothing run)
+
+On telling the second kind apart: the boolean knows it where it decides.
+`vertex_on_plane` (`topo` `boolean/reduce.rs`) answers `OnFace::Glue` for a
+corner that the glue's record puts there and `OnFace::Read` otherwise. That
+is not kept as such: `held_by` turns it into `Held::settled_by` or
+`Held::decided`, and what the record takes is the margin alone. So leaving
+out, or marking, only the corners that follow from a glue needs one more
+field on the record, and no new decision.
+
+On the first kind, the editor already takes one side when it proves a row:
+`on_its_tool` (`editor-core` `coincide.rs`) says an `OnToolVertex` "lies
+there by its values alone, and is not one", so such a corner is never proven
+by construction.

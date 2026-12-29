@@ -1494,30 +1494,31 @@ impl Orders {
             && (step == 0 || now == start || sharing[now % points].iter().all(|&k| taken[k]))
     }
 
-    /// The ways to go on to strut `next` with every section at `at`, each
-    /// the sections' new places: one but where a section is a single
-    /// point, which it may stay at or go once round to.
-    fn steps(&self, at: &[usize], next: usize, taken: &[bool]) -> Vec<Vec<usize>> {
-        let mut ways = vec![Vec::with_capacity(at.len())];
-        for (s, &now) in at.iter().enumerate() {
-            ways = [0, 1]
-                .into_iter()
-                .filter(|&step| self.may(s, now, step, next, taken))
-                .flat_map(|step| {
-                    ways.iter().map(move |way| {
-                        let mut way = way.clone();
-                        way.push(now + step);
-                        way
-                    })
-                })
-                .collect();
-        }
-        ways
+    /// The sections' new places going on to strut `next` with every
+    /// section at `at`, `None` where a section may not. A section of two
+    /// points or more has one way to go on. A single point stays where it
+    /// is, and goes round when the order closes.
+    fn step_to(&self, at: &[usize], next: usize, taken: &[bool]) -> Option<Vec<usize>> {
+        at.iter()
+            .enumerate()
+            .map(|(s, &now)| {
+                let step = [0, 1]
+                    .into_iter()
+                    .find(|&step| self.may(s, now, step, next, taken))?;
+                Some(now + step)
+            })
+            .collect()
     }
 
     /// Every order, up to two.
+    ///
+    /// A section of a single point orders nothing: its walk goes round
+    /// between any two consecutive struts, whichever they are. So beside
+    /// two struts or more, one order of the other sections is already
+    /// several.
     fn search(&self) -> Found {
         let n = self.listed.len();
+        let goes_round_anywhere = n > 1 && self.sharing.iter().any(|points| points.len() == 1);
         let start: Vec<usize> = self.place.iter().map(|p| p[0]).collect();
         let end: Vec<usize> = start
             .iter()
@@ -1540,7 +1541,7 @@ impl Orders {
                 .iter()
                 .chain(points[next].iter().filter(|_| next != here))
                 .filter(|&&k| !taken[k])
-                .flat_map(|&k| self.steps(at, k, taken).into_iter().map(move |to| (k, to)))
+                .filter_map(|&k| Some((k, self.step_to(at, k, taken)?)))
                 .collect::<Vec<_>>()
         };
         let mut left = vec![onward(&path, &taken)];
@@ -1561,7 +1562,7 @@ impl Orders {
                             step <= 1 && self.may(s, now, step, 0, &taken)
                         });
                 if closes {
-                    if found.is_some() {
+                    if goes_round_anywhere || found.is_some() {
                         return Found::Several;
                     }
                     found = Some(
@@ -1802,6 +1803,30 @@ mod tests {
                 "{sections:?}"
             );
         }
+        // A one-point section orders nothing, so a stack of them costs one
+        // reading a section, whether the other sections' order fits or not.
+        let stacked = |others: &[&[&[usize]]], struts: &[usize]| {
+            let one_point: &[&[usize]] = &[struts];
+            refused(&[others, &[one_point; 64]].concat())
+        };
+        assert_eq!(
+            stacked(&[&[&[0], &[1]]], &[0, 1]),
+            MatchError::WallsUndecided {
+                loop_index: 3,
+                one_point: Some(1),
+            }
+        );
+        assert_eq!(
+            stacked(
+                &[&[&[0], &[1], &[2], &[3]], &[&[0], &[2], &[1], &[3]]],
+                &[0, 1, 2, 3]
+            ),
+            MatchError::StrutsCross {
+                struts: [0, 1],
+                section: 1,
+                loop_index: 3
+            }
+        );
     }
 
     /// **A section's walk says which walls have a point for a rim there**,

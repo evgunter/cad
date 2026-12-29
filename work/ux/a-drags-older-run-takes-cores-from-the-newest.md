@@ -51,3 +51,18 @@ the wait at rest is the answer to where the person let the body stand.
   starts at once, so this is for wide documents.
 - The older run works in a narrower pool, since what the two share in a
   chain is the cores inside their steps.
+
+## Read 2026-12-26 (nothing run)
+
+Can the older run see that the newest has a step ready? Not today. The board
+that holds what is ready (`Board`, in `Desk`, `crates/editor-core/src/eval/crew.rs`)
+belongs to one run, and `Board::take` picks from its own `ready` alone.
+What the runs share is the kept store (`eval/kept.rs`): it numbers the runs and
+lists those still going, but holds no word of a step that is ready and not begun.
+So the first repair needs a new count shared by the runs, and a `Wake` for the
+older run's seats when it falls to zero.
+The second has a place to go in: where a run is over kept results,
+`eval/mod.rs` builds its `Seats` as `Seats::here()` with `lent` set, so `most`
+and the pools' widths (`width`) are the same for the oldest run as for the
+newest. A run does not know there which of the two it is, and it is the newest
+when it starts, so a narrower pool can apply only to steps begun later.

@@ -295,6 +295,10 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// and a memo hit records none on any body but the cone. The pipe cut on a tilt's bytes are those of its
 /// section held on its arc: the same locus at a new phase, its K stream
 /// unchanged, 22 vertices, 40 triangles, 4 faces, volume 9.135495621.
+/// The rounded prism's and the washer's bytes were re-taken after PR 11713
+/// (a stored direction is a unit vector), as `d9_mesh_goldens`' were: the
+/// same positions, the triangles re-chosen or re-ordered, the streams
+/// unchanged.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -302,13 +306,13 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "rounded prism",
             0x63b0_d24f_0aa0_cc65,
             0xcbf2_9ce4_8422_2325,
-            0xc1ea_cca1_5b31_d748,
+            0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            0x8833_d747_1ab5_36ec,
+            0x9b3a_beca_ae05_c58c,
         ),
         (
             "ball",
@@ -423,6 +427,9 @@ fn obliquely_posed_washer() -> Body<f64> {
 /// on no coordinate line by form (`geom_brep::Pcurve::coordinate_line`
 /// reads structural zeros), the walk does not take the walls, and the
 /// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
+/// The order in which a wall lists its triangles is in the bytes, and a
+/// moved last place in the frame can reorder them with every vertex and
+/// every triangle the same.
 #[test]
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
@@ -437,7 +444,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x30d0_a4a4_94c8_b022,
+        0x79b2_2a77_6faf_51d1,
         "the pinned bytes"
     );
 }

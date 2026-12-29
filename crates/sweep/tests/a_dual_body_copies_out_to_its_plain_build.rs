@@ -204,14 +204,8 @@ fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
                 .unwrap()
                 .surface
         });
-        let mut spec = body
-            .get_curve_geom(e.curve)
-            .and_then(topo::CurveGeom::certified)
-            .unwrap()
-            .restated_spec();
-        spec.description =
-            geom_brep::EdgeDescriptionSpec::on_pair(geom_brep::SurfacePair::new(a, b));
-        topo::construction::Construct::set_edge_curve(&mut body, edge, spec, tol)
+        let on_pair = geom_brep::EdgeDescriptionSpec::on_pair(geom_brep::SurfacePair::new(a, b));
+        topo::construction::Construct::restate_stored_edge(&mut body, edge, on_pair, tol)
             .expect("the rim certifies on its pair");
     }
     let copy = topo::copy_out::copied_out(&body, tol).expect("the prism copies out");

@@ -29,3 +29,17 @@ to the answer.
 The marks of the picture read against the run that it is of, until the next index is there. The
 captions do so (`ViewerBehavior::pictured`). A pick is another matter: that one is refused about
 geometry that the screen does not show is Ev's ruling of 2026-09-15, stated at `drawn_index`.
+
+## Read 2026-12-26 (nothing run)
+
+Is the index of the drawn picture still at hand in that frame? Yes: `ViewerBehavior::pictured` is
+`self.drawn.index()` (`crates/viewer/src/app.rs`), and the viewport's captions already read it.
+`frame_marks` is given `drawn_index(self.index, ..)` instead, and returns an empty `Composed` on
+`None` (`crates/viewer/src/pane/viewport.rs`).
+Is passing `pictured` to `frame_marks` enough? Not for all of it. The faces and edges held go
+through `marks::compose` with the index, but `frame_marks` also reads `session.landed_pair()` for the
+placement editor's legs and for a tool's plane and arrow, and `session.witness` for a row's
+contacts. Those are the new run's, over an old picture.
+Next step: give `frame_marks` the pictured index, and leave those parts out (or read them of the
+picture's run) while its key is not the landed run's. `asked_corners`, the axis and loft picks and
+the pick itself can keep `on_screen`.
