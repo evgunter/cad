@@ -136,6 +136,7 @@ pub fn cut_past(
     let lean = Affine3::rotation_about_axis(
         Point3::origin(),
         across.normalize(),
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         across.norm().atan2(Vec3::unit_y().dot(n)),
     );
     let past = [lean, Affine3::translation(n * h)]
