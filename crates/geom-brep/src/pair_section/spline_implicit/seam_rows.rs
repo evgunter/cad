@@ -21,8 +21,9 @@ use geom_core::{Point3, Vec3};
 
 use super::carry_rows::{band, listed, listed_at, pt};
 use crate::pair_section::{
-    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, PairSection,
-    SectionError, SectionJoint, SiteReading, SiteRefusal, SpanEnd, SsiLane, Unjoined,
+    CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, JoinedEnds, PairSection,
+    SectionError, SectionJoint, SiteReading, SiteRefusal, SpanEnd, SsiLane, Unjoined, beside_joint,
+    off_joint,
 };
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
@@ -624,4 +625,41 @@ fn two_arcs_that_meet_at_the_seam_are_joined() {
             }
         }
     }
+}
+
+/// **A site read on both arcs of two joints refuses by the nearer**: two arcs
+/// that close a loop across the seam meet twice there. The joints stand 15 and
+/// 40 of the band's zero from the site, listed either way round and joined
+/// either way round, and another pair's stands nearer than both.
+///
+/// Red against: the first joint listed taken; the farthest; another pair's.
+#[test]
+fn a_site_beside_two_joints_refuses_by_the_nearer() {
+    let e = band().zero();
+    let site = pt(1.0, 0.0, 0.4);
+    let off = |k: f64, (i, j): (usize, usize)| {
+        let point = pt(1.0, 0.0, 0.4 + k * e);
+        let ends = JoinedEnds {
+            ends: [(i, SpanEnd::Start), (j, SpanEnd::End)],
+            dir: Vec3::new(0.0, 1.0, 0.0),
+        };
+        let off = off_joint(point, site, band()).expect("decided off the joint");
+        (point, ends, off)
+    };
+    let (near, far, other) = (off(15.0, (0, 1)), off(40.0, (1, 0)), off(12.0, (1, 2)));
+    for joints in [[near, far, other], [other, far, near], [far, near, other]] {
+        for arcs in [(0, 1), (1, 0)] {
+            let refusal = beside_joint(site, &joints, arcs, band());
+            let Some(SiteRefusal::Escalated(at)) = refusal else {
+                panic!("the two are joined: {refusal:?}");
+            };
+            let geom_core::Indeterminate { margin, .. } = at.reading();
+            let (lo, hi) = margin.bounds().expect("a distance");
+            assert!(
+                (lo - 15.0 * e).abs() < 0.1 * e && (hi - 15.0 * e).abs() < 0.1 * e,
+                "{arcs:?}: {lo:e} to {hi:e}"
+            );
+        }
+    }
+    assert!(beside_joint(site, &[near, far, other], (0, 2), band()).is_none());
 }

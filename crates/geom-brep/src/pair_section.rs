@@ -5943,11 +5943,20 @@ fn off_joint<T: Decide>(
         .map_err(|e| SiteRefusal::undecided(e.erased()))
 }
 
+/// How far `p` and `q` stand apart by their values, last where a scalar holds
+/// none: the order a refusal names the nearest of several points by. It
+/// decides nothing.
+fn apart_by_value<T: Decide>(p: Point3<T>, q: Point3<T>) -> f64 {
+    (p - q).norm().point_value().unwrap_or(f64::INFINITY)
+}
+
 /// **The refusal of a site read on both arcs `(i, j)` of a joint and not at
-/// it**: its distance from the nearest such joint, rejected, of `off`, the
-/// joints it is decided off. `None` where the two are joined nowhere.
+/// it**: the distance of the site `p` from the nearest such joint, rejected,
+/// of `off`, the joints it is decided off, each with its point. `None` where
+/// the two are joined nowhere.
 fn beside_joint<T: Decide>(
-    off: &[(JoinedEnds<T>, Decided)],
+    p: Point3<T>,
+    off: &[(Point3<T>, JoinedEnds<T>, Decided)],
     (i, j): (usize, usize),
     band: Band,
 ) -> Option<SiteRefusal> {
@@ -5955,12 +5964,11 @@ fn beside_joint<T: Decide>(
         let [(a, _), (b, _)] = ends.ends;
         (a, b) == (i, j) || (b, a) == (i, j)
     };
-    let away = |d: &Decided| d.margin.bounds().map_or(f64::INFINITY, |(lo, _)| lo);
-    let nearest = (off.iter().filter(|(ends, _)| joins(ends)).map(|&(_, d)| d))
-        .min_by(|a, b| away(a).total_cmp(&away(b)))?;
+    let (_, _, nearest) = (off.iter().filter(|(_, ends, _)| joins(ends)))
+        .min_by(|(a, ..), (b, ..)| apart_by_value(p, *a).total_cmp(&apart_by_value(p, *b)))?;
     let rejected = geom_core::k_stats::gate_rejection(
         SectionSiteRead::SiteAtJoint,
-        nearest,
+        *nearest,
         band,
         geom_core::SizedPass::Zero,
     );
@@ -6063,7 +6071,7 @@ impl<T: Decide> CarriedSection<T> {
             if off.sign == Sign::Zero {
                 return Ok(SiteReading::AtJoint(ends));
             }
-            off_joints.push((ends, off));
+            off_joints.push((joint.point, ends, off));
         }
         let mut found: Option<(usize, Reaching<T>)> = None;
         for (k, c) in self.components.iter().enumerate() {
@@ -6079,12 +6087,7 @@ impl<T: Decide> CarriedSection<T> {
                     .flatten()
                     .filter(|n| c.shape.nodes().contains(&Some(*n)))
                     .min_by(|&m, &n| {
-                        let d = |k: usize| {
-                            (p - self.nodes[k].point)
-                                .norm()
-                                .point_value()
-                                .unwrap_or(f64::INFINITY)
-                        };
+                        let d = |k: usize| apart_by_value(p, self.nodes[k].point);
                         d(m).total_cmp(&d(n))
                     });
                 return Err(match shared {
@@ -6100,7 +6103,7 @@ impl<T: Decide> CarriedSection<T> {
                         )
                         .erased(),
                     ),
-                    None => beside_joint(&off_joints, (first, k), band).unwrap_or(
+                    None => beside_joint(p, &off_joints, (first, k), band).unwrap_or(
                         SiteRefusal::Desync("a site lies on two components of its section"),
                     ),
                 });
