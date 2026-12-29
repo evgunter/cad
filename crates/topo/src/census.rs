@@ -7736,15 +7736,15 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
         let face = |f| planar_face(geo, f).filter(|f| f.polygon && f.walked.is_ok());
         Some([face(e.f_plus)?, face(e.f_minus)?])
     };
-    let ended = |ending: AttemptEnd| Ended { ending, report: () };
-    let read = k_stats::read_in_turn(CensusRead::PartedByAWall, walls, |(wall, own, other)| {
-        let none = || Ok::<_, core::convert::Infallible>(Err(ended(AttemptEnd::Unread)));
+    // Whether `wall`, of the edge `own`, parts it from the edge `other`; a
+    // refusal is that wall's, and another may part the two.
+    let parts = |(wall, own, other): (FaceKey, &EdgeGeo<T>, &EdgeGeo<T>)| {
         let (Some(mine), Some(theirs), Some(n)) = (
             polygons(own),
             polygons(other),
             crate::face_normal::face_outward_normal(body, wall),
         ) else {
-            return none();
+            return Ok(false);
         };
         let n = n.vec();
         let heights = |faces: [&FaceGeo<T>; 2]| {
@@ -7755,28 +7755,29 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
                 .collect::<Option<Vec<T>>>()
         };
         let (Some(mine), Some(theirs)) = (heights(mine), heights(theirs)) else {
-            return none();
+            return Ok(false);
         };
         let (Some(high), Some(low)) = (
             mine.into_iter().reduce(T::max),
             theirs.into_iter().reduce(T::min),
         ) else {
-            return none();
+            return Ok(false);
         };
-        match decide(CensusRead::PastAWall, Margin::of(high - low), band) {
-            Ok(Sign::Zero | Sign::Negative) => {}
-            Ok(Sign::Positive) => return none(),
-            Err(why) => return Ok(Err(ended(why.into()))),
+        let past = Margin::of(high - low);
+        if decide(CensusRead::PastAWall, past, band)? == Sign::Positive {
+            return Ok(false);
         }
-        for (e, away) in [(own, n), (other, -n)] {
-            let held = wedge(body, &EdgeAt::line(e), p, band)
-                .and_then(|w| strictly_inside(&w, away, band));
-            match held {
-                Ok(false) => {}
-                Ok(true) | Err(_) => return none(),
-            }
-        }
-        Ok(Ok(Sign::Positive))
+        let holds = |e, away| {
+            wedge(body, &EdgeAt::line(e), p, band)
+                .and_then(|w| strictly_inside(&w, away, band))
+                .map_err(|_| AttemptEnd::Unread)
+        };
+        Ok::<_, AttemptEnd>(!holds(own, n)? && !holds(other, -n)?)
+    };
+    let read = k_stats::read_in_turn(CensusRead::PartedByAWall, walls, |wall| {
+        let parted =
+            parts(wall).and_then(|yes| yes.then_some(Sign::Positive).ok_or(AttemptEnd::Unread));
+        Ok::<_, core::convert::Infallible>(parted.map_err(|ending| Ended { ending, report: () }))
     });
     match read {
         Ok(Ok(_)) => TouchSides::Rest(rest_read::RestRead::parted_by_a_wall()),
@@ -15093,6 +15094,7 @@ impl TouchSite {
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
+                // reader_door: refusal — neither reading answered: the links' cause is the touch's
                 let first = open.into_attempts().into_iter().next();
                 TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
             }

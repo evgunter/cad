@@ -1775,6 +1775,7 @@ impl Faces {
             })) => TouchVerdict::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchVerdict::Crossing,
             Ok(Err(open)) => {
+                // reader_door: refusal — neither part answered: the pieces' cause is the touch's
                 let first = open.into_attempts().into_iter().next();
                 first.map_or(TouchUnread::InBand, |(_, why)| why).into()
             }
@@ -5855,6 +5856,7 @@ pub(crate) mod rest {
     use super::{CurvedUnread, Distance, Germ, Round, metric};
     use super::{Dir, Picture, UnitVec3, Vec3};
     use super::{pairing, within};
+    use geom_core::k_stats::OpenRuns;
     use geom_core::ladder::Evidence;
 
     /// The certificate of a rest: every piece of both links read, on
@@ -6624,8 +6626,11 @@ pub(crate) mod rest {
         // Tie every probe to the first, each through any probe already
         // tied: the windings in front of them all equal, or two that
         // differ. A pair is read along both pieces ([`ladder`]): where it
-        // reads, it reads the pieces' one cell each.
+        // reads, it reads the pieces' one cell each. A winding that reads is
+        // decided whole, so a verdict rests on those that read, and on none
+        // of the places, or of the pairs, where nothing did.
         let ladder = ladder::<T>();
+        let mut tried = OpenRuns::default();
         let at = |(k, (c0, c1)): (usize, (R, R)), t: T| Some((k, c0.between(c1, t)?));
         let mut tied = vec![false; probes.len()];
         if let Some(first) = tied.first_mut() {
@@ -6645,7 +6650,8 @@ pub(crate) mod rest {
                     let read = ladder.iter().find_map(|&tj| {
                         ladder.iter().find_map(|&ti| {
                             let (q, w) = (at(probes[j], tj)?, at(probes[i], ti)?);
-                            link.cone.winds(q, w, rd.into()).map(|d| (d, q, w))
+                            let read = tried.hold(|| link.cone.winds(q, w, rd.into()));
+                            read.map(|d| (d, q, w))
                         })
                     });
                     match read {
@@ -6657,11 +6663,13 @@ pub(crate) mod rest {
                         Some((d, (on, q), (from, w))) => {
                             let confirmed = match (near(q), near(w)) {
                                 (Some(nq), Some(nw)) => {
-                                    link.cone.winds((on, nq), (from, nw), rd.into()) == Some(d)
+                                    let read = || link.cone.winds((on, nq), (from, nw), rd.into());
+                                    tried.hold(read) == Some(d)
                                 }
                                 _ => true,
                             };
                             if confirmed {
+                                tried.passed("the crossing is read whole, near by");
                                 return TouchVerdict::Crossing;
                             }
                             notes.in_band = true;
@@ -6672,8 +6680,10 @@ pub(crate) mod rest {
             }
         }
         if notes.in_band || tied.contains(&false) {
+            tried.stands();
             TouchVerdict::Unread(TouchUnread::InBand)
         } else {
+            tried.passed("every probe is tied to the first by windings read whole");
             TouchVerdict::Rest(Rest { _sealed: () })
         }
     }

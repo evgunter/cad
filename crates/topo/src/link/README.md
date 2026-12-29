@@ -52,9 +52,15 @@ touch, or a pierce, with its own site. An edge that does not hold `p` and is
 not clear of it by more than the band leaves the face no such radius, and the
 touch keeps the cause that the pieces gave.
 
+Two crossed edges of two solids that these readings leave in band are read over
+their whole faces: a face's plane with one solid's faces behind it and the
+other's in front, to within the zero band, parts them
+(`census::parted_by_a_wall`). It says that two solids rest, and never that they
+cross.
+
 *Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part
-in a touch, its rays are read against faces a metre out, and a sound touch can
-be left undecided
+in any other touch, or in a crossing that no face's plane parts, its rays are
+read against faces a metre out, and a sound touch can be left undecided
 (`work/censusread/a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided.md`).
 
 ## A face's arcs (`arc`)
