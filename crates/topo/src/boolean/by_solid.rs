@@ -42,17 +42,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Bounds, Decide, Tol};
 
-use super::material::Own;
+use super::lineage::{every_cell, stated};
 use super::solid_pairs::{Links, PairStands, SolidPairs};
 use super::{
     BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult, Cell, Cited, Cites,
-    Contact, ContactRecords, Held, Operand, OperandRecords, SweepStrategy,
+    Contact, ContactRecords, Operand, OperandRecords, SweepStrategy,
 };
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::lineage::{Division, Fate, Holders};
 use crate::made::MadeCells;
 use crate::props::AtRestPolicy;
-use crate::{Backing, CarryRefusal, SolidKey};
+use crate::{Backing, CarryRefusal, Lineage, SolidKey};
 
 /// **What a Boolean made of each piece, and their `⊔`**
 /// ([`boolean_by_solid`]).
@@ -72,11 +71,28 @@ pub struct SolidRuns<T: AtRestPolicy> {
     pub rows: Vec<crate::OwnRow>,
     /// The pairs of such cells that it could not read. None refuses.
     pub unread: Vec<crate::ValidationError>,
-    /// **The solids of each operand, A's and B's, that each solid of the
-    /// assembly descends from**: those whose faces it holds a piece of. A cut
-    /// leaves a wall of its tool, so a solid descends from the tool's too where
-    /// it holds one.
-    pub from: [crate::SolidDescent; 2],
+    /// **Of each operand, A's and B's, which solids each solid of the assembly
+    /// comes from** ([`SolidFrom`]).
+    pub from: [BTreeMap<SolidKey, SolidFrom>; 2],
+}
+
+/// **The solids of an operand that a solid of the assembly comes from.**
+///
+/// - A solid that a cut left is a part of one solid of the target, and comes
+///   from those solids of the tool that left it a wall.
+/// - One that a meet left is a part of one solid of each operand.
+/// - One of a union comes from every solid that it joins, one that it holds
+///   inside it too, or is a solid of one operand that stands.
+///
+/// So both sets are empty only of a tool that left no wall, or of the operand
+/// that a standing solid is not of.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SolidFrom {
+    /// Those it comes from.
+    pub solids: BTreeSet<SolidKey>,
+    /// Those it may come from: no face tells, and no point that was asked was
+    /// decided. Of a cut or a meet it is one of these.
+    pub undecided: BTreeSet<SolidKey>,
 }
 
 /// One run of a Boolean by solid.
@@ -99,7 +115,12 @@ pub enum RunLeft<T: AtRestPolicy> {
     Made(Box<BooleanBody<T>>),
     /// Solids of one operand that the other does not reach, as they stand:
     /// every key is the operand's.
-    Stands(T::Finished),
+    Stands {
+        /// The operand.
+        operand: Operand,
+        /// The solids.
+        body: T::Finished,
+    },
 }
 
 impl<T: AtRestPolicy> RunLeft<T> {
@@ -107,7 +128,7 @@ impl<T: AtRestPolicy> RunLeft<T> {
     pub fn body(&self) -> &T::Finished {
         match self {
             Self::Made(out) => &out.body,
-            Self::Stands(body) => body,
+            Self::Stands { body, .. } => body,
         }
     }
 }
@@ -117,7 +138,7 @@ impl<T: AtRestPolicy> SolidRun<T> {
     pub fn rows(&self) -> &[crate::Coincidence] {
         match &self.left {
             RunLeft::Made(out) => &out.coincidences,
-            RunLeft::Stands(_) => &[],
+            RunLeft::Stands { .. } => &[],
         }
     }
 }
@@ -164,6 +185,11 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
             pairs,
             loose,
         })
+    }
+
+    /// The operand.
+    fn body(&self) -> &'b crate::Body<T> {
+        self.pairs.body
     }
 
     /// How many solids it has.
@@ -216,9 +242,13 @@ struct Runs<'s, 'b, T: AtRestPolicy> {
     strategy: SweepStrategy,
     tol: Tol,
     body: crate::Body<T>,
-    runs: Vec<SolidRun<T>>,
-    /// The solids each run read of each operand, by place.
-    read: Vec<[Vec<usize>; 2]>,
+    runs: Vec<Kept<T>>,
+}
+
+/// A run that left something, with the solids it read by their places.
+struct Kept<T: AtRestPolicy> {
+    run: SolidRun<T>,
+    at: [Vec<usize>; 2],
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
@@ -236,12 +266,14 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                 what: "a run's result does not graft beside the other runs'",
             }
         })?;
-        self.runs.push(SolidRun {
-            solids: [self.sides[0].keys(at[0]), self.sides[1].keys(at[1])],
-            left,
-            keys,
+        self.runs.push(Kept {
+            run: SolidRun {
+                solids: [self.sides[0].keys(at[0]), self.sides[1].keys(at[1])],
+                left,
+                keys,
+            },
+            at: at.map(<[usize]>::to_vec),
         });
-        self.read.push(at.map(<[usize]>::to_vec));
         Ok(())
     }
 
@@ -252,13 +284,13 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         }
     }
 
-    /// The solids of operand `side` at `at`, which no solid of the other
-    /// reaches.
-    fn keep_standing(&mut self, side: usize, at: &[usize]) -> Result<(), BooleanError> {
-        let (body, _) = self.sides[side].part(at)?;
+    /// The solids of `operand` at `at`, which no solid of the other reaches.
+    fn keep_standing(&mut self, operand: Operand, at: &[usize]) -> Result<(), BooleanError> {
+        let (body, _) = self.sides[operand.index()].part(at)?;
+        let body = body.into_owned();
         let mut read: [&[usize]; 2] = [&[], &[]];
-        read[side] = at;
-        self.keep(read, RunLeft::Stands(body.into_owned()))
+        read[operand.index()] = at;
+        self.keep(read, RunLeft::Stands { operand, body })
     }
 
     /// The records within each run's result, about the assembly: a decision
@@ -267,22 +299,17 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     fn records_within(&self) -> Result<ContactRecords, BooleanError> {
         let mut all = ContactRecords::default();
         let mut before = 0;
-        for (run, read) in self.runs.iter().zip(&self.read) {
+        for Kept { run, at } in &self.runs {
             let unheld = || BooleanError::JoinDesync {
                 what: "a record of a run's result names no two cells of the assembly",
             };
             let standing;
             let records = match &run.left {
                 RunLeft::Made(out) => out.contacts(),
-                RunLeft::Stands(body) => {
-                    let side = usize::from(read[0].is_empty());
-                    let side = &self.sides[side];
-                    let own = side
-                        .pairs
-                        .records_of(&read[usize::from(read[0].is_empty())]);
-                    standing = own
-                        .records(body, side.operand.input())
-                        .map_err(|_| unheld())?;
+                RunLeft::Stands { operand, body } => {
+                    let pairs = &self.sides[operand.index()].pairs;
+                    let own = pairs.records_of(&at[operand.index()]);
+                    standing = own.records(body, operand.input()).map_err(|_| unheld())?;
                     &standing
                 }
             };
@@ -322,7 +349,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     fn carry_between(
         &self,
         op: BooleanOp,
-        made: &[[BTreeMap<Cell, Fate>; 2]],
+        made: &[[Lineage; 2]],
         records: &mut ContactRecords,
     ) -> Result<(), BooleanError> {
         let band = Band::linear(self.tol)?;
@@ -337,19 +364,17 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                 let [Some(x), Some(y)] = cells.map(of) else {
                     continue;
                 };
-                let reading =
-                    |k: usize| (0..self.runs.len()).filter(move |&r| self.read[r][s].contains(&k));
+                let reading = |k: usize| {
+                    (0..self.runs.len()).filter(move |&r| self.runs[r].at[s].contains(&k))
+                };
                 let runs = reading(x).flat_map(|p| reading(y).map(move |q| [p, q]));
                 for at in runs.filter(|[p, q]| p != q) {
-                    let fate = |i: usize| {
-                        let keys = &self.runs[at[i]].keys;
-                        let fate = made[at[i]][s].get(&cells[i]);
-                        fate.map_or(Fate::Removed, |fate| moved_to(fate, keys))
-                    };
-                    let lineage = crate::Lineage::new()
-                        .with(cells[0], fate(0))
-                        .and_then(|lineage| lineage.with(cells[1], fate(1)))
-                        .unwrap_or_else(|e| unreachable!("two cells, each stated once: {e:?}"));
+                    let lineage = [0, 1].into_iter().fold(Lineage::new(), |lineage, i| {
+                        let (made, keys) = (&made[at[i]][s], &self.runs[at[i]].run.keys);
+                        let grown = made.grown().filter_map(|c| in_assembly(keys, c));
+                        let fate = moved_to(&made.fate(cells[i]), keys);
+                        stated(lineage.with_grown(grown), cells[i], fate)
+                    });
                     let landed = crate::contact_records::landings(
                         &[cells],
                         &lineage,
@@ -394,42 +419,29 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                 from: Default::default(),
             });
         }
-        let made: Vec<[BTreeMap<Cell, Fate>; 2]> = self
-            .runs
-            .iter()
-            .map(|run| [0, 1].map(|s| fates(run, s, self.sides[s].pairs.body)))
+        let made: Vec<[Lineage; 2]> = (self.runs.iter())
+            .map(|Kept { run, .. }| Operand::BOTH.map(|x| self.lineage(run, x)))
             .collect();
         let mut records = self.records_within()?;
         self.carry_between(op, &made, &mut records)?;
-        let mut from: [crate::SolidDescent; 2] = Default::default();
+        let mut from: [BTreeMap<SolidKey, SolidFrom>; 2] = Default::default();
         let mut carried: BTreeMap<Cell, crate::made::CarriedFrom> = BTreeMap::new();
-        for (run, read) in self.runs.iter().zip(&self.read) {
-            for s in [0, 1] {
-                let operand: &crate::Body<T> = self.sides[s].pairs.body;
-                let descent = descent(run, s, operand);
-                for (solid, own) in run
-                    .left
-                    .body()
-                    .solids()
-                    .map(|(k, _)| k)
-                    .zip(run.keys.solids())
-                {
-                    let of = descent.get(&solid).cloned().unwrap_or_default();
-                    from[s].insert(*own, of);
+        for (Kept { run, .. }, made) in self.runs.iter().zip(&made) {
+            for operand in Operand::BOTH {
+                let s = operand.index();
+                from[s].extend(self.from(op, run, operand)?);
+                if run.solids[s].is_empty() || !self.pieces(op).any(|of| of == s) {
+                    continue;
                 }
-                if !read[s].is_empty() && self.pieces(op).any(|of| of == s) {
-                    let (part, _) = self.sides[s].part(&read[s])?;
-                    let lineage = unmerged(run, s, &part);
-                    let made = MadeCells::of(&part, &lineage, run.left.body());
-                    for cell in made.carried().filter_map(|c| in_assembly(&run.keys, c)) {
-                        carried.entry(cell).or_default()[s] = true;
-                    }
+                let made = MadeCells::of(self.sides[s].body(), &made[s], run.left.body());
+                for cell in made.carried().filter_map(|c| in_assembly(&run.keys, c)) {
+                    carried.entry(cell).or_default()[s] = true;
                 }
             }
         }
-        let rows_before = self.runs.iter().map(|run| run.rows().len()).sum();
+        let rows_before = self.runs.iter().map(|of| of.run.rows().len()).sum();
         let several = self.runs.len() > 1;
-        let solids = self.runs.iter().map(|run| run.keys.solids().to_vec());
+        let solids = self.runs.iter().map(|of| of.run.keys.solids().to_vec());
         let made = crate::Made {
             cells: several.then(|| MadeCells::of_runs(carried, solids)),
             rows_before: crate::coincidence::index(rows_before),
@@ -447,7 +459,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let finished = T::finish_made(crate::Built::of(body).recording(records), &made, self.tol)
             .map_err(BooleanError::result_refused)?;
         Ok(SolidRuns {
-            runs: self.runs,
+            runs: self.runs.into_iter().map(|of| of.run).collect(),
             assembled: Some(finished.body),
             rows: finished.read.rows,
             unread: finished.read.unread,
@@ -481,166 +493,112 @@ fn moved_to(fate: &Fate, keys: &crate::GraftKeys) -> Fate {
     }
 }
 
-/// The faces of operand `s` whose area `face` of a run's result holds.
-fn held<T: AtRestPolicy>(run: &SolidRun<T>, s: usize, face: FaceKey) -> BTreeSet<FaceKey> {
-    match &run.left {
-        RunLeft::Made(out) => match out.holdings.of(face) {
-            Some(Held::Faces(faces)) => {
-                let own = faces.iter().filter(|&&(place, _)| place == s);
-                own.map(|&(_, f)| f).collect()
-            }
-            _ => BTreeSet::new(),
-        },
-        RunLeft::Stands(_) => {
-            let own = run.solids[s].is_empty();
-            (!own).then_some(face).into_iter().collect()
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads the operands through [`Side`],
+// no bracket of its own
+impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
+    /// What `run` made of each cell of `operand`, in the keys of its result.
+    fn lineage(&self, run: &SolidRun<T>, operand: Operand) -> Lineage {
+        let body = self.sides[operand.index()].body();
+        match &run.left {
+            RunLeft::Made(out) => out.lineage(operand, body),
+            RunLeft::Stands {
+                operand: of,
+                body: left,
+            } => every_cell(body)
+                .filter(|cell| *of != operand || !cell.held_by(left))
+                .fold(Lineage::new(), |all, cell| stated(all, cell, Fate::Removed)),
         }
     }
-}
 
-/// The solids of operand `s`, `operand`, that each solid of a run's result
-/// descends from ([`SolidRuns::from`]).
-fn descent<T: AtRestPolicy>(
-    run: &SolidRun<T>,
-    s: usize,
-    operand: &crate::Body<T>,
-) -> crate::SolidDescent {
-    let body: &crate::Body<T> = run.left.body();
-    let of = |solid| {
-        let faces = body.faces_of_solid(solid).unwrap_or_default();
-        let held = faces.into_iter().flat_map(|f| held(run, s, f));
-        held.filter_map(|f| operand.solid_of_face(f)).collect()
-    };
-    body.solids().map(|(solid, _)| (solid, of(solid))).collect()
-}
-
-/// The cells of a run's result that are each one of operand `s`'s.
-fn own<T: AtRestPolicy>(run: &SolidRun<T>, s: usize, operand: &crate::Body<T>) -> Own {
-    match &run.left {
-        RunLeft::Stands(body) if !run.solids[s].is_empty() => Own::of::<T>(body),
-        RunLeft::Stands(_) => Own::default(),
-        RunLeft::Made(out) => {
-            let result: &crate::Body<T> = &out.body;
-            let (own, _) = if s == 0 {
-                Own::of(operand).through(&out.naming, result, None)
-            } else {
-                Own::default().through(&out.naming, result, Some(operand))
+    /// Which solids of `operand` each solid of `run`'s result comes from, by
+    /// the assembly's key for it ([`SolidRuns::from`]).
+    fn from(
+        &self,
+        op: BooleanOp,
+        run: &SolidRun<T>,
+        operand: Operand,
+    ) -> Result<BTreeMap<SolidKey, SolidFrom>, BooleanError> {
+        let side = &self.sides[operand.index()];
+        let result: &crate::Body<T> = run.left.body();
+        let read = &run.solids[operand.index()];
+        let mut from: Vec<(SolidKey, SolidFrom)> = Vec::new();
+        for (solid, _) in result.solids() {
+            let faces = result.faces_of_solid(solid).unwrap_or_default();
+            let held = |f| match &run.left {
+                RunLeft::Made(out) => out.held(operand, f),
+                RunLeft::Stands { operand: of, .. } => {
+                    (*of == operand).then_some(f).into_iter().collect()
+                }
             };
-            own
+            let solids = faces.into_iter().flat_map(held);
+            let solids = solids.filter_map(|f| side.body().solid_of_face(f));
+            let told = SolidFrom {
+                solids: solids.collect(),
+                undecided: BTreeSet::new(),
+            };
+            from.push((solid, told));
         }
-    }
-}
-
-/// **What a run made of each cell of operand `s`**, in the keys of its
-/// result; a cell it states nothing of is gone.
-///
-/// An edge of the result that is no piece of the operand's lies in the faces
-/// it borders, and a vertex in the edges it ends, or where none is the
-/// operand's in the faces round it: those the run minted there.
-fn fates<T: AtRestPolicy>(
-    run: &SolidRun<T>,
-    s: usize,
-    operand: &crate::Body<T>,
-) -> BTreeMap<Cell, Fate> {
-    let body: &crate::Body<T> = run.left.body();
-    let own = own(run, s, operand);
-    let mut made: BTreeMap<Cell, (Vec<Cell>, Vec<Cell>)> = BTreeMap::new();
-    for (f, _) in body.faces() {
-        for of in held(run, s, f) {
-            made.entry(Cell::Face(of))
-                .or_default()
-                .0
-                .push(Cell::Face(f));
-        }
-    }
-    let round = |cells: &[HalfEdgeKey]| -> BTreeSet<FaceKey> {
-        let faces = cells.iter().filter_map(|&h| body.face_of_half_edge(h));
-        faces.flat_map(|f| held(run, s, f)).collect()
-    };
-    let mut at: BTreeMap<VertexKey, (BTreeSet<EdgeKey>, Vec<HalfEdgeKey>)> = BTreeMap::new();
-    for (e, edge) in body.edges() {
-        let sides = [edge.he_plus, edge.he_minus];
-        let of = own.edge(body, e);
-        match of {
-            Some(of) => made
-                .entry(Cell::Edge(of))
-                .or_default()
-                .0
-                .push(Cell::Edge(e)),
-            None => {
-                for f in round(&sides) {
-                    made.entry(Cell::Face(f)).or_default().1.push(Cell::Edge(e));
+        let band = Band::linear(self.tol)?;
+        match op {
+            BooleanOp::Subtract if operand == Operand::B => {}
+            // Each is a part of one solid that the run read, and one no face
+            // tells of lies inside it.
+            BooleanOp::Subtract | BooleanOp::Intersect => {
+                for (solid, from) in from.iter_mut().filter(|(_, from)| from.solids.is_empty()) {
+                    match holder((result, *solid), (side.body(), read), (band, self.tol)) {
+                        Some(k) => from.solids.extend([k]),
+                        None => from.undecided.extend(read),
+                    }
+                }
+            }
+            // One that the run read and no face tells of lies inside what the
+            // run left.
+            BooleanOp::Union => {
+                let told: BTreeSet<SolidKey> = from
+                    .iter()
+                    .flat_map(|(_, from)| &from.solids)
+                    .copied()
+                    .collect();
+                let left: Vec<SolidKey> = from.iter().map(|(solid, _)| *solid).collect();
+                for &k in read.iter().filter(|k| !told.contains(k)) {
+                    match holder((side.body(), k), (result, &left), (band, self.tol)) {
+                        Some(within) => (from.iter_mut())
+                            .filter(|(solid, _)| *solid == within)
+                            .for_each(|(_, from)| from.solids.extend([k])),
+                        None => from
+                            .iter_mut()
+                            .for_each(|(_, from)| from.undecided.extend([k])),
+                    }
                 }
             }
         }
-        for h in sides {
-            if let Some(half) = body.get_half_edge(h) {
-                let at = at.entry(half.start).or_default();
-                at.0.extend(of);
-                at.1.extend(sides);
-            }
-        }
+        let keys = run.keys.solids().iter().copied();
+        Ok(keys.zip(from.into_iter().map(|(_, from)| from)).collect())
     }
-    for (v, _) in body.vertices() {
-        if let Some(&of) = own.vertices.get(&v) {
-            made.entry(Cell::Vertex(of))
-                .or_default()
-                .0
-                .push(Cell::Vertex(v));
-            continue;
-        }
-        let Some((edges, sides)) = at.get(&v) else {
-            continue;
-        };
-        let within: Vec<Cell> = if edges.is_empty() {
-            round(sides).into_iter().map(Cell::Face).collect()
-        } else {
-            edges.iter().copied().map(Cell::Edge).collect()
-        };
-        for of in within {
-            made.entry(of).or_default().1.push(Cell::Vertex(v));
-        }
-    }
-    let fate = |(cell, (pieces, minted)): (Cell, (Vec<Cell>, Vec<Cell>))| {
-        let whole = minted.is_empty() && (pieces.len() == 1 || matches!(cell, Cell::Vertex(_)));
-        let held = whole.then(|| Holders::of(pieces.clone())).flatten();
-        let divided = Fate::Divided(Division {
-            pieces,
-            minted,
-            removed: Vec::new(),
-        });
-        (cell, held.map_or(divided, Fate::Held))
-    };
-    made.into_iter().map(fate).collect()
 }
 
-/// [`fates`] as the made-cell reader takes them, stated of every cell of
-/// `part`, the operand's solids the run read: a face of the result that holds
-/// another face's area beside is no image of one, since it grew.
-fn unmerged<T: AtRestPolicy>(run: &SolidRun<T>, s: usize, part: &crate::Body<T>) -> crate::Lineage {
-    let mut fates = fates(run, s, part);
-    let alone = |cell: &Cell| match cell {
-        Cell::Face(f) => held(run, 0, *f).len() + held(run, 1, *f).len() == 1,
-        Cell::Edge(_) | Cell::Vertex(_) => true,
-    };
-    let cells = part.faces().map(|(f, _)| Cell::Face(f));
-    let cells = cells.chain(part.edges().map(|(e, _)| Cell::Edge(e)));
-    let cells = cells.chain(part.vertices().map(|(v, _)| Cell::Vertex(v)));
-    cells.fold(crate::Lineage::new(), |lineage, cell| {
-        let fate = match fates.remove(&cell) {
-            Some(Fate::Held(by)) => {
-                let by = by.cells().iter().copied().filter(alone);
-                Holders::of(by).map_or(Fate::Removed, Fate::Held)
-            }
-            Some(Fate::Divided(mut d)) => {
-                d.pieces.retain(alone);
-                Fate::Divided(d)
-            }
-            Some(Fate::Removed) | None => Fate::Removed,
-        };
-        lineage
-            .with(cell, fate)
-            .unwrap_or_else(|e| unreachable!("each cell is stated once: {e:?}"))
+/// **Which of `among`, solids of one body, holds the `solid` of another**, one
+/// of them known to: the only one there is, or the one whose material a vertex
+/// of `solid` is in. `None` where no vertex of it is decided to be in one.
+fn holder<T: Decide + AtRestPolicy>(
+    (body, solid): (&crate::Body<T>, SolidKey),
+    (of, among): (&crate::Body<T>, &[SolidKey]),
+    (band, tol): (Band, Tol),
+) -> Option<SolidKey> {
+    if let [only] = among {
+        return Some(*only);
+    }
+    let of_it = |v| crate::census_cell_solid(body, Cell::Vertex(v)) == Some(solid);
+    let mut vertices = body.vertices().filter(|&(v, _)| of_it(v));
+    let holders: Vec<_> = (among.iter())
+        .filter_map(|&k| Some((k, crate::SolidFaces::of(of, k).ok()?)))
+        .collect();
+    vertices.find_map(|(_, vertex)| {
+        let q = *body.get_point(vertex.point)?;
+        holders.iter().find_map(|(k, faces)| {
+            let read = crate::point_in_solid_faces(faces, q, band, tol);
+            matches!(read, Ok(crate::SolidContainment::In)).then_some(*k)
+        })
     })
 }
 
@@ -785,7 +743,6 @@ where
         tol,
         body: crate::Body::new(),
         runs: Vec::new(),
-        read: Vec::new(),
     };
     let [side_a, side_b] = &sides;
     let every: Vec<usize> = (0..side_b.len()).collect();
@@ -796,7 +753,7 @@ where
                     let made = runs.run(op, [&unit, &every])?;
                     runs.keep_made([&unit, &every], made)?;
                 } else {
-                    runs.keep_standing(0, &unit)?;
+                    runs.keep_standing(Operand::A, &unit)?;
                 }
             }
         }
@@ -820,8 +777,8 @@ where
             let base = groups.base;
             for [in_a, in_b] in groups.pairs() {
                 match (&in_a[..], &in_b[..]) {
-                    (standing, []) => runs.keep_standing(0, standing)?,
-                    ([], standing) => runs.keep_standing(1, standing)?,
+                    (standing, []) => runs.keep_standing(Operand::A, standing)?,
+                    ([], standing) => runs.keep_standing(Operand::B, standing)?,
                     (&[i], &[j]) => {
                         let at = groups
                             .unions

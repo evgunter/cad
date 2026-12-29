@@ -107,3 +107,9 @@ Three bricks reach it in one run of the pair Boolean (`ops::pair_run`), drawn by
 (Each draw had a third brick, left out here because it touches neither; the
 two-brick form was not run by itself.) That row's unions skip flush draws for
 this, and cite this row.
+
+## 2026-12-29 — three bricks reach it (BYPIECE)
+
+`[3, 4] × [2, 3] × [2, 4]` united with the assembly of
+`[3, 4] × [3, 4] × [2, 4]` and `[3, 4] × [1, 3] × [3, 4]`, through
+`topo::boolean_op_with`.

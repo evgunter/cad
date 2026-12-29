@@ -353,7 +353,8 @@ impl Lineage {
     /// it was. An edge a join grew needs no such list, since an edge that
     /// took in part of what the op made bounds a face the op made.
     pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
-        self.merged.values().map(|&by| self.joined(by))
+        let merged = self.merged.values().map(|&by| self.joined(by));
+        merged.chain(self.grown.iter().copied())
     }
 
     /// `cell`'s fate: its row, else held by itself.

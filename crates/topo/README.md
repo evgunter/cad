@@ -552,10 +552,12 @@ is `boolean_by_solid`:
   whole, as its material;
 - each run is published with the solids that it read, and its naming is
   about the operands as the caller holds them;
-- the result says which solids of each operand each of its solids descends
-  from, in one form for one run or many (`SolidRuns::from`). It reads the
-  faces, so a solid of a meet that one of the other operand's holds inside
-  it descends from none of that operand's;
+- the result says which solids of each operand each of its solids comes
+  from, in one form for one run or many (`SolidRuns::from`): a part of one
+  for a cut's target and for each side of a meet, every one it joins for a
+  union, and for a cut's tool those that left it a wall. The faces tell,
+  and of a solid that no face tells of, one that lies inside another, a
+  point of it does. Where neither decides it says which it may be;
 - a contact recorded between two solids of an operand that two runs read is
   carried onto what the runs left of it, by the one carry of records, and
   cites the operand's record ([coincidence.booleans]). One that lands
