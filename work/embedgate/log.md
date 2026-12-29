@@ -3382,3 +3382,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:40Z **PR 12093 is in the gate** (tip e1fd31ca2c7): where a face is read tangent to a surface, its start past it, its dip and the rim's distance off its cylinder are one ε. Delta since the review read whole; no new red at three ε.
 
 2026-12-29 03:42Z **PR 12059 is closed as superseded by PR 10438**: on main with PR 12100, both moved caps are embedded (17 s against 36 s), the crossing washers refuse no body, and none of 3,282 planted crossings is certified at 1e-9. Its rows become a tests-only PR after 12100. That lane goes on to the spline wall's reflex corner, a page before code.
+
+2026-12-29 03:44Z **A touch at a point inside an edge and a face needs three things**, not a name alone: the record's name for the point, tier 3′'s sides there, and how the question parts the two faces at it. It is a design fork; its lane writes the problem without options for the designers (`embedgate/touch-point-problem`). All 11 curve-tie rows pass on the gate.
