@@ -249,6 +249,8 @@ mod a_line_edges_carrier_ends_at_its_vertices;
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_loft_ends_at_a_point.rs"]
 mod a_loft_ends_at_a_point;
+#[path = "a_loft_to_a_point_review_probes.rs"]
+mod a_loft_to_a_point_review_probes;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
