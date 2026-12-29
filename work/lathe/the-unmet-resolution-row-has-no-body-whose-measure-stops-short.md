@@ -40,3 +40,5 @@ the child's two lines above and fails if the child passes.
 The row has a body whose measure does stop short, or, if no uncut body does
 any more, says so and asks its question of one that does (a cut spline wall,
 say), and the pin comes off.
+
+GREEN lane A, 2026-12-29: one body that does stop short, for LATHE to take. The same tube, split by a plane 20 m up its axis (`Node.split` with `plane_on(doc, tube, (0, 0, 20), (0, 0, 1))`), measuring the part above, asked for the tolerance itself at the least ε, stops at `wall` with a bracket about its frustum, and the claim at its middle refuses `undecided` with stop `wall`; the row's own assertions pass on it, built locally from main.

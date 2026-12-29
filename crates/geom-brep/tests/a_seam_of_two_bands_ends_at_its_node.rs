@@ -131,7 +131,7 @@ impl Seam {
         let there = analytic_rung3(c, c.domain(), &a, &b, band());
         let back = analytic_rung3(c, c.domain(), &b, &a, band());
         assert_eq!(there.is_ok(), back.is_ok(), "{there:?} against {back:?}");
-        there
+        there.map(|_| ())
     }
 }
 
