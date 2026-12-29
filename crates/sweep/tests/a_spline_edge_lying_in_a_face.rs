@@ -270,8 +270,9 @@ fn a_block_a_loft_was_cut_from_is_cut_again() {
 }
 
 /// **A loft's corner on the middle of a block's edge is cut there**: the
-/// waist less the square bore through its ring's corners, and a block less
-/// the belly whose widest corner is on its edge.
+/// waist less the square bore through its ring's corners, which is as wide as
+/// the ring and leaves two solids touching along it, and a block less the belly
+/// whose widest corner is on its edge.
 #[test]
 fn a_lofts_corner_on_the_middle_of_a_blocks_edge_is_cut() {
     let tol = Tol::witness();
@@ -280,7 +281,7 @@ fn a_lofts_corner_on_the_middle_of_a_blocks_edge_is_cut() {
     let what = "the waist less the bore";
     let bore = block((-1.0, 1.0), (-1.0, 1.0), (-1.0, 3.0));
     let rest = built(what, topo::subtract(&lofted(&WAIST, 1), &bore, tol));
-    holds(what, &rest, 1, loft - 8.0);
+    holds(what, &rest, 2, loft - 8.0);
     meshes(what, &rest);
     let what = "the block less the belly in its corner";
     let corner = block((-3.0, 1.4), (-3.0, 1.4), (-1.0, 3.0));

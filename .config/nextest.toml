@@ -167,7 +167,7 @@ failure-output = "immediate-final"
 #    5.9 s  sweep::all a_spline_edge_lying_in_a_face::a_block_a_loft_was_cut_from_is_cut_again
 #    4.6 s  sweep::all a_spline_edge_lying_in_a_face::a_block_holding_a_part_of_a_curved_walls_rim
 #    1.4 s  sweep::all a_spline_edge_lying_in_a_face::a_wall_that_keeps_to_one_side_by_points_on_both_refuses
-#    over 0.25 s  sweep::all a_spline_edge_lying_in_a_face::a_lofts_corner_on_the_middle_of_a_blocks_edge_is_cut
+#   10 s  sweep::all a_spline_edge_lying_in_a_face::a_lofts_corner_on_the_middle_of_a_blocks_edge_is_cut
 # Sheets that cross beside edges a little off parallel, the proof run to its
 # cap of pairs (this box, dev, three tests beside each other):
 #    25 s  topo census::curved_edge_edge::sheets_that_cross_are_not_apart_along_edges_a_little_off_parallel
