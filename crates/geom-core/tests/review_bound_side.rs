@@ -4,9 +4,10 @@
 #![cfg(feature = "probe")]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::k_stats::{self, Probe, SampleOutcome};
+use geom_core::k_stats::{self, Kept, Probe, SampleOutcome};
+use geom_core::solved::Reach;
 use geom_core::test_support::StandIn;
-use geom_core::{Band, Held, Margin, MarginTerms, Real, Sign};
+use geom_core::{Band, DistanceFloor, Held, Margin, MarginTerms, Real, Sign};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -68,6 +69,49 @@ fn a_two_ended_decision_leaves_one_sample() {
         row(what, (got.map(|d| d.sign), left));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **A claim that a length in the band answers leaves that answer's sample**,
+/// with no reach and under one: on the allowed side `Zero`, and not a landing
+/// in the band that nothing decided. Past the bound it is one.
+#[test]
+fn a_claim_in_the_band_that_holds_leaves_no_undecided_sample() {
+    for reach in [None, Some(Reach::metres(1e-10))] {
+        let read = |within: f64| {
+            let m = Margin::of(Probe::from_f64(within));
+            let (got, run) = k_stats::detached(|| {
+                k_stats::decide_bound_reaching(StandIn::Reading, m, reach, band()).ok()
+            });
+            let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
+            (got, left)
+        };
+        let holds = (Some(Kept::Holds), vec![SampleOutcome::Definite(Sign::Zero)]);
+        assert_eq!(read(5e-9), holds, "{reach:?}");
+        assert_eq!(
+            read(-5e-9),
+            (None, vec![SampleOutcome::Indeterminate]),
+            "{reach:?}"
+        );
+    }
+}
+
+/// **A lower bound that shows nothing apart leaves a sample that says so**,
+/// wherever it lies short of the band's far edge.
+#[test]
+fn a_floor_that_shows_nothing_leaves_its_own_sample() {
+    for (x, want) in [
+        (1.0, SampleOutcome::Definite(Sign::Positive)),
+        (5e-9, SampleOutcome::NotShown),
+        (0.0, SampleOutcome::NotShown),
+        (-1.0, SampleOutcome::NotShown),
+        (f64::NEG_INFINITY, SampleOutcome::NotShown),
+    ] {
+        let floor = DistanceFloor::of(Probe::from_f64(x));
+        let (_, run) =
+            k_stats::detached(|| k_stats::decide_apart(StandIn::Reading, floor, band()).is_ok());
+        let left: Vec<_> = run.samples().iter().map(|s| s.outcome).collect();
+        assert_eq!(left, [want], "{x}");
+    }
 }
 
 /// **A sample never says a sign that the decision beside it did not

@@ -12,10 +12,10 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg,
+    EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, RoleSeg,
 };
-use fixture::{len, minted, table, tol};
+use fixture::{len, table, tol};
 use topo::Body;
 
 /// The bore's radius.
@@ -37,16 +37,18 @@ fn bored_square_doc(chamfer: bool, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeN
     let at = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let loops = vec![
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             at(1.0, 0.0),
             at(1.0, 1.0),
             at(0.0, 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
-        ]),
+        ])
+        .into(),
         LoopProgram::Circle {
             centre: [len(0.988), len(0.988)],
             radius: len(A),
-        },
+        }
+        .into(),
     ];
     let doc = ProfileDoc::empty_derived("bored_square", tol());
     let (doc, profile) = fixture::insert(
@@ -113,14 +115,7 @@ fn a_bore_vanishes_after_the_size_edit(chamfer: bool) {
         block,
         RoleSeg::Lateral(fixture::piece(&doc, block, 1, 0).into()),
     );
-    let carried = minted(
-        EntityKind::Face,
-        fillet,
-        RoleSeg::From {
-            read: fixture::out(&doc, block),
-            of: NameRef::new(wall),
-        },
-    );
+    let carried = wall;
     let ev1 = fixture::run(&doc, &EvalOptions::default());
     assert!(
         table(&ev1, fillet).lookup(&carried).is_some(),

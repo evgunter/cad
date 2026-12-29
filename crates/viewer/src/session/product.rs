@@ -16,8 +16,8 @@ use std::sync::Arc;
 use pncad::document::{
     Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     KeptResults, Moved, Node, NodeErrorKind, Operand, OperandSlot, PathSweepRefusal,
-    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, SlotValue,
-    Speaker, VarDef, VarId, product_recorded,
+    ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, Speaker, VarDef,
+    VarId, product_recorded,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
@@ -326,7 +326,7 @@ impl Door {
                 None => Self::IntoWorld { placement, copy },
             });
         }
-        super::placeable(doc, &Operand::Var(body))?;
+        super::repeatable(doc, &Operand::Var(body))?;
         Ok(Self::Place(body))
     }
 
@@ -619,7 +619,10 @@ impl Bench {
                     alone = Some(entry.ok_or(Refusal::NotBroughtIn { body: read })?);
                     continue;
                 }
-                product = if places && product.iter().any(of_members) {
+                // A row of it comes in as the same row of the family's copy,
+                // and its single members with it.
+                let rows = |entry: &Entry| entry.var() == read && entry.is_row();
+                product = if places && product.iter().any(of_members) && !product.iter().any(rows) {
                     members_placed(run, product, of_members)?
                 } else {
                     let door = door.of_one_body(run.doc(), &self.standing, asked);
@@ -709,11 +712,17 @@ impl Bench {
             Door::Member { .. } => unreachable!("a member is an entry, and no body of its own"),
         };
         // One entry of the copy, where the first replaced stood.
-        let mut brought = Some(Entry::of(run.doc(), copy));
+        let of_copy = Entry::of(run.doc(), copy);
+        let mut brought = Some(of_copy.clone());
         let mut product: Vec<Entry> = Vec::new();
         for entry in was {
-            if replaced.contains(&entry.var()) || entry.is_whole(copy) {
-                product.extend(brought.take().map(|copy| copy.leaving_out_as(&entry)));
+            let of_the_copy = entry.var() == copy && !entry.is_member();
+            if replaced.contains(&entry.var()) || of_the_copy {
+                // Each row or member of a family is the copy's own.
+                let first = brought.take();
+                let some = entry.reads.read().is_indexed() && of_copy.reads.is_splice();
+                let copy = first.or_else(|| some.then(|| of_copy.clone()));
+                product.extend(copy.map(|copy| copy.of_the_members_of(run.doc(), &entry)));
             } else {
                 product.push(entry);
             }
@@ -1381,7 +1390,7 @@ impl DocSession {
         let mut held = BTreeSet::new();
         select::held_on(&mut self.derived.selection, &mut held);
         select::held_on(outside, &mut held);
-        let bench = self.bench(Arc::new(self.committed_doc().clone()));
+        let bench = self.bench(Arc::clone(self.history.doc_shared()));
         let press = Press {
             held: &|node| held.contains(&node),
             cancel: &CancelToken::new(),
@@ -1717,30 +1726,40 @@ fn has_values(
     }
 }
 
-/// **The source `placement` alone reads**: the one it has, or, where
-/// another placement reads that too, one of its own of the same body, so
-/// that re-pointing it moves nothing else.
+/// **The source `placement` alone reads, whole**: the one it has, or, where
+/// another placement reads that too or this one reads one member of it, one
+/// of its own of the same body, so that re-pointing it moves nothing else.
 fn own_source(
     run: &mut Recording<'_, ProfileProgram>,
     placement: RecipeNodeId,
 ) -> Result<VarId, Refusal> {
+    let read = |doc: &Doc<ProfileProgram>| match doc.node(placement) {
+        Some(Node::Place { source, .. }) => source.clone(),
+        _ => unreachable!("a placement copies its body"),
+    };
     let source = |doc: &Doc<ProfileProgram>| {
-        doc.copied_read(placement)
-            .and_then(|read| Some(doc.source_steps(read).last()?.0))
+        (doc.source_steps(read(doc).read).last())
+            .map(|&(source, _)| source)
             .unwrap_or_else(|| unreachable!("a placement copies its body through a source"))
     };
     let doc = run.doc();
-    let shared = source(doc);
-    if doc.plain_copies_of(shared) == [placement] {
+    let (held, shared) = (read(doc), source(doc));
+    if !held.is_indexed() && doc.plain_copies_of(shared) == [placement] {
         return Ok(shared);
     }
-    let body = BodyRead::plain(Operand::Var(doc.through_sources(shared).read));
+    // One member, by the index the placement or a source of it reads it at.
+    let through = doc.through_sources(held.read);
+    let of = match held.is_indexed() {
+        true => &held,
+        false => &through,
+    };
+    let body = doc.written_body(of, Operand::Var(through.read));
     apply(
         run,
         DocEdit::SetParam {
             node: placement,
             slot: SlotId::Operand(OperandSlot::Source),
-            value: SlotValue::Read(Operand::Source(Box::new(body))),
+            value: Operand::source(body).into(),
             fresh: Vec::new(),
         },
     )?;
@@ -2036,6 +2055,7 @@ fn of_a_piece(
             let within = read.within(Level {
                 at: name.node,
                 read: Some(*member),
+                piece: false,
                 name: of,
             });
             (list && is_it(*member, Some(of))) || of_a_piece(within, of, lists, is_it)
@@ -2053,4 +2073,62 @@ fn apply(
 
 fn refused(error: EditError) -> Refusal {
     Refusal::Edit(Box::new(error))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use super::*;
+    use crate::test_support::{inserted, len, row_of_copies, square};
+    use pncad::document::{TargetAxis, VarDecl, VarName, apply as applied, stand, straight};
+    use pncad::geom_core::Tol;
+
+    /// **The source written for one placement reads the member it read**,
+    /// where two share a source `one = xs[1]`, and where the placement reads
+    /// `xs[1]` by an index of its own. The placement then reads it whole, and
+    /// nothing else reads it.
+    ///
+    /// *Breaks if* the new source reads the family: the door refuses it.
+    #[test]
+    fn a_source_of_a_placements_own_reads_the_same_member() {
+        let tol = Tol::witness();
+        let doc = Doc::<ProfileProgram>::empty_derived("own-source", tol);
+        let (doc, profile) = inserted(&doc, square(0.01), tol);
+        let block = Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.01),
+            slide: straight(),
+        };
+        let (doc, block) = inserted(&doc, block, tol);
+        let (doc, row) = row_of_copies(&doc, block, 2, (TargetAxis::X, 0.03), tol);
+        let xs = doc.output(row, 0).expect("the row");
+        let member = || BodyRead::member(Operand::Var(xs), &[1]);
+        let one = VarName::from_static("one");
+        let declare = DocEdit::DeclareVar {
+            name: one.clone(),
+            def: VarDecl::Source(member()),
+        };
+        let doc = applied(&doc, &declare, tol).expect("a source").doc;
+        let place = |doc: &Doc<ProfileProgram>, read: BodyRead<Formula>| {
+            let node = Node::place(read, Operand::Var(VarId::WORLD), stand().bundle());
+            inserted(doc, node, tol)
+        };
+        let (doc, shared) = place(&doc, Operand::Name(one.clone()).into());
+        let (doc, _) = place(&doc, Operand::Name(one).into());
+        let (doc, indexed) = place(&doc, member());
+        for placement in [shared, indexed] {
+            let mut run = Recording::start(&doc, tol);
+            let own = own_source(&mut run, placement).expect("a source of its own");
+            let after = run.doc();
+            assert_eq!(after.plain_copies_of(own), [placement]);
+            let Some(Node::Place { source, .. }) = after.node(placement) else {
+                panic!("the placement stays")
+            };
+            assert!(!source.is_indexed(), "it reads the source whole");
+            let read = after.source(own).expect("a source");
+            let at = after.written_body(read, Operand::Var(read.read)).at;
+            assert_eq!((read.read, at), (xs, vec![Formula::count(1)]));
+        }
+    }
 }

@@ -237,7 +237,7 @@ pub fn denotation<T: topo::AtRestPolicy + Decide>(
     at: impl Into<crate::At>,
     name: &StableName,
 ) -> Result<Denotation, InterrogateError> {
-    match table_at(ev, at)?.1.lookup(name) {
+    match table_at(ev, at)?.1.denotes(name) {
         None => Err(InterrogateError::NoSuchName),
         Some(Entry::Unique(_)) => Ok(Denotation::Unique),
         Some(Entry::Tied(candidates)) => Ok(Denotation::Tied {
@@ -784,7 +784,7 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Option<(Vec<u32>, StableName)> {
     let (var, table) = table_at(ev, at).ok()?;
-    let Some(Entry::Unique(ent)) = table.lookup(name) else {
+    let Some(Entry::Unique(ent)) = table.denotes(name) else {
         return None;
     };
     let (node, port) = ev.read_port(var)?;
@@ -817,7 +817,7 @@ pub fn family_entity<T: topo::AtRestPolicy + Decide>(
     own: &StableName,
 ) -> Option<StableName> {
     let (var, place, table) = member_table(ev, at, member)?;
-    let Some(Entry::Unique(ent)) = table.lookup(own) else {
+    let Some(Entry::Unique(ent)) = table.denotes(own) else {
         return None;
     };
     ev.table(var)?
@@ -834,7 +834,8 @@ pub fn family_entity<T: topo::AtRestPolicy + Decide>(
 /// so it is handed in ([`TableRefusal::at`]) rather than stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TableRefusal {
-    /// The table has no row for the name.
+    /// The name denotes nothing in the table
+    /// ([`NameTable::denotes`](crate::names::NameTable::denotes)).
     NoSuchName,
     /// The name, or the row's key, is of another kind than the door
     /// reads.
@@ -887,7 +888,7 @@ pub(crate) fn key_in<K: Denoted>(
     table: &crate::names::NameTable,
     name: &StableName,
 ) -> Result<(u32, K), TableRefusal> {
-    let Some(entry) = table.lookup(name) else {
+    let Some(entry) = table.denotes(name) else {
         return Err(TableRefusal::NoSuchName);
     };
     if name.kind != K::KIND {
@@ -1005,35 +1006,32 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **A family's output body at `index`**: the body at place `index` of
-/// the family of bodies its read gathers through the one door
-/// ([`crate::eval::FamilyResult::bodies`], port 0) — a family's members
-/// by member index, as [`output_body`] orders a value's bodies. A family
-/// that is not a family of bodies carries none an index reads: a
-/// measure's members hold none, and a split's two halves are two ports,
-/// which one `(node, index)` address does not tell apart. An empty
-/// member holds no body at its place, as an empty half holds none at
-/// its port.
+/// **A family's output body at `index`**: the body at the place and the
+/// port that index is at ([`crate::eval::FamilyResult::read_at`]), of the
+/// family of bodies that port yields through the one door
+/// ([`crate::eval::FamilyResult::bodies`]) — a family of bodies' members
+/// by member index, a family of splits' halves member by member, as
+/// [`output_body`] orders a value's bodies. A measure's members hold no
+/// body, so its family carries none an index reads. An empty member holds
+/// no body at its place, as an empty half holds none at its port.
 pub(crate) fn family_output_body<T: topo::AtRestPolicy + Decide>(
     family: &crate::eval::FamilyResult<T>,
     index: u32,
 ) -> Result<&crate::eval::Framed<T>, InterrogateError> {
-    // Not a family of bodies: a family of splits' halves are two ports,
-    // which one `(node, index)` address does not tell apart, and a
-    // measure's family holds no body.
-    let bodies = family
-        .bodies_of_family()
-        .map_err(|_| InterrogateError::NoBodies {
-            payload: family.kind_name(),
-        })?;
-    bodies
-        .body_at(index)
+    let none = || InterrogateError::NoBodies {
+        payload: family.kind_name(),
+    };
+    let (port, place) = family.read_at(index).ok_or_else(none)?;
+    family
+        .bodies(port)
+        .map_err(|_| none())?
+        .body_at(place)
         .ok_or(InterrogateError::NoSuchBody { index })
 }
 
 /// The node's output body at `index` — the same body ordering the
 /// naming emission used (single-body ops: 0; a split's halves by
-/// [`SplitHalf::output_body`]; a family's members by member index).
+/// [`SplitHalf::output_body`]; a family's by [`family_output_body`]).
 pub(crate) fn output_body<T: topo::AtRestPolicy + Decide>(
     payload: &ValuePayload<T>,
     index: u32,

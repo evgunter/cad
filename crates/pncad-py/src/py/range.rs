@@ -478,8 +478,9 @@ impl Admission {
 ///
 /// `seed` is the kernel's own (`RangeSeed.of`) where none is handed.
 /// `built` is the caller's finished evaluation of this same document,
-/// where it holds one: a node that did not build there refuses as the
-/// witness build would (`witness_does_not_build`) without building it
+/// where it holds one: a node that did not build there, or left a
+/// question that no reading answers, refuses as the witness build
+/// would (`witness_does_not_build`) without building it
 /// again. An evaluation of another document is a `ValueError`.
 ///
 /// Raises `RangeRefusal`: a seed that does not bracket the field's
@@ -928,8 +929,9 @@ fn stop_of(cancel: Option<&super::value::CancelToken>) -> d::Stop {
 /// stops the nominal build; each `step` takes its own.
 ///
 /// Raises `RangeRefusal`: the request's own refusals before any
-/// geometry runs, then a nominal that does not build
-/// (`witness_does_not_build`) or was stopped (`stopped`).
+/// geometry runs, then a nominal that does not build or leaves a question
+/// that no reading answers (`witness_does_not_build`), or was stopped
+/// (`stopped`).
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct RangeSearch {
     /// Behind a lock so that a step runs with the interpreter released

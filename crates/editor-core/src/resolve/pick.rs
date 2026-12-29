@@ -87,7 +87,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bvh::{Aabb, Bvh, Ray};
-use geom_core::{Affine3, Decide, Point3, Tol};
+use geom_core::{Decide, Point3, RigidMotion, Tol};
 use mesh::{Mesh, PatchKeys, PatchMemo, StoredPatchId, TessellateError, tessellate_with};
 use topo::FaceKey;
 
@@ -573,7 +573,7 @@ pub struct PickTarget<'a> {
     /// composed, once [`PickTarget::drawn`], with the map the picture
     /// puts the node under. `None` for a mesh in the coordinates the
     /// ray is in.
-    map: Option<Affine3<f64>>,
+    map: Option<RigidMotion<f64>>,
     /// Whether the target says where the picture draws it
     /// ([`PickTarget::drawn`]): its coordinates are then the picture's,
     /// not its space's.
@@ -588,11 +588,11 @@ impl<'a> PickTarget<'a> {
     /// in the picture's coordinates, so drawn targets of several spaces
     /// answer one call ([`pick_front`]).
     #[must_use]
-    pub fn drawn(self, display: Option<Affine3<f64>>) -> Self {
+    pub fn drawn(self, display: Option<RigidMotion<f64>>) -> Self {
         let map = match (display, self.map) {
             (None, map) => map,
             (Some(display), None) => Some(display),
-            (Some(display), Some(map)) => Some(display * map),
+            (Some(display), Some(map)) => Some(map.carried_by(display)),
         };
         Self {
             map,
@@ -608,7 +608,7 @@ impl<'a> PickTarget<'a> {
     #[must_use]
     pub fn ray_in_frame(&self, ray: &Ray) -> Ray {
         self.map.map_or(*ray, |map| {
-            let back = map.inverse();
+            let back = map.to_affine().inverse();
             Ray {
                 origin: back.transform_point(ray.origin),
                 dir: back.transform_vec(ray.dir),
@@ -638,8 +638,9 @@ impl<'a> PickTarget<'a> {
 
     /// A point where it is drawn, in this target's mesh coordinates.
     fn in_mesh(&self, point: Point3<f64>) -> Point3<f64> {
-        self.map
-            .map_or(point, |map| map.inverse().transform_point(point))
+        self.map.map_or(point, |map| {
+            map.to_affine().inverse().transform_point(point)
+        })
     }
 
     /// A target assembled BY HAND from a mesh index the caller built —
@@ -1140,7 +1141,7 @@ struct TableEntry {
 /// `closed` is not carried, so this ends in `finish_non_exhaustive`:
 /// `finish` claims every field is shown. It is the bit the four
 /// counters beside it are qualified by, and a dump that named it would
-/// be the better dump — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`,
+/// be the better dump — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`,
 /// which holds [`PatchMemo`]'s identical omission with this one.
 impl core::fmt::Debug for PickMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -1340,6 +1341,26 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
     [delta.to_bits(), ambient.eps.to_bits(), ambient.k.to_bits()]
 }
 
+/// `build` of each of `bodies`, in their order, passing over one whose place
+/// in `node`'s value is empty. An index the value has no place for is
+/// refused, as is any other failure of `build`.
+fn each_held(
+    eval: &Evaluation<f64>,
+    node: RecipeNodeId,
+    bodies: &[u32],
+    mut build: impl FnMut(u32) -> Result<NodePick, NodePickError>,
+) -> Result<Vec<NodePick>, NodePickError> {
+    let mut held = Vec::with_capacity(bodies.len());
+    for &body in bodies {
+        match build(body) {
+            Ok(pick) => held.push(pick),
+            Err(NodePickError::NoSuchBody { .. }) if eval.has_body_place(node, body) => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(held)
+}
+
 impl NodePick {
     /// **The bodies of `node` a picture of `eval` tessellates**, each with
     /// which it is, as [`Self::build_all_with`] hands them to the
@@ -1496,7 +1517,7 @@ impl NodePick {
             node: self.node,
             body: self.body,
             pick: &self.pick,
-            map: self.frame.map().map(|map| map.to_affine()),
+            map: self.frame.map().copied(),
             drawn: false,
         }
     }
@@ -1504,7 +1525,8 @@ impl NodePick {
     /// Every output body of `node`, each tessellated and indexed —
     /// the enumerating form of [`NodePick::build`].
     ///
-    /// A consumer that wants to offer a whole node to a pick cannot
+    /// A consumer that wants to offer a whole node to a pick, and holds
+    /// no indices of its own ([`NodePick::build_each`] takes those), cannot
     /// ask "how many bodies does it have": the payload's body indices
     /// are the ones the product gather's `sources_of` assigns and they
     /// are not a dense range (a split with one empty half occupies
@@ -1572,6 +1594,46 @@ impl NodePick {
             .into_iter()
             .map(|body| Self::build_with(eval, node, body, delta, tol, memo))
             .collect()
+    }
+
+    /// **The bodies of `node` at the indices `bodies`**, as
+    /// [`NodePick::build_all`] builds every one: an index at which the
+    /// value holds an empty body (a half of a split that the plane misses,
+    /// an annihilated boolean) contributes nothing, as it does there.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build`], [`NodePickError::NoSuchBody`] only for an
+    /// index the value has no place for.
+    pub fn build_each(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build(eval, node, body, delta, tol)
+        })
+    }
+
+    /// [`NodePick::build_each`] over `memo`, each body through
+    /// [`NodePick::build_with`].
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build_each`].
+    pub fn build_each_with(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build_with(eval, node, body, delta, tol, memo)
+        })
     }
 
     /// The tessellation this index was built from — the mesh to
@@ -3039,7 +3101,37 @@ mod tests {
     /// 7% of interior hits; the crossing reads no box.
     #[test]
     fn a_flat_triangles_interior_hits_are_accepted() {
-        let mut rng = fuzz::start("pick: interior hits on axis-planar triangles");
+        axis_planar_interior_hits(&mut fuzz::start(AXIS_PLANAR));
+    }
+
+    /// The label of [`a_flat_triangles_interior_hits_are_accepted`]'s
+    /// stream.
+    const AXIS_PLANAR: &str = "pick: interior hits on axis-planar triangles";
+
+    /// **A draw of [`a_flat_triangles_interior_hits_are_accepted`] that
+    /// misses its parameter**, pinned red at every ε: on seed
+    /// `0x50a1039edb18f7b5` a hit at 2.8990773847605107 reads
+    /// `t = 2.8990700121127175`, off by 2.5e-6 of the reach where the row
+    /// allows 1e-6 (`work/vgeom/an-axis-planar-pick-reads-its-parameter-off-by-more-than-the-row-allows.md`).
+    /// The random row meets it only on that seed.
+    #[test]
+    fn a_flat_triangles_interior_hits_are_accepted_on_a_found_seed() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &test_utils::pinned_red::every_row(),
+            "an axis-planar hit's parameter",
+            &["axis-planar: t = 2.8990700121127175 for a hit at 2.8990773847605107"],
+            || {
+                axis_planar_interior_hits(&mut fuzz::pinned_sweep(
+                    AXIS_PLANAR,
+                    0x50a1_039e_db18_f7b5,
+                ))
+            },
+        );
+    }
+
+    /// The draws [`a_flat_triangles_interior_hits_are_accepted`] reads.
+    fn axis_planar_interior_hits(rng: &mut fuzz::Rng) {
         for _ in 0..fuzz::scaled(20_000) {
             let zc = rng.range(-1.0, 1.0);
             let thick = if rng.below(2) == 0 {

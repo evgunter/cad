@@ -69,7 +69,7 @@ fn slab(depth: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     declare(&mut r, "depth", depth);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -95,13 +95,16 @@ fn notch(height: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     declare(&mut r, "height", height);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [len(0.5), param("height")],
-            [len(1.0), len(0.0)],
-            [len(1.0), len(1.0)],
-            [len(0.0), len(1.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [len(0.5), param("height")],
+                [len(1.0), len(0.0)],
+                [len(1.0), len(1.0)],
+                [len(0.0), len(1.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -144,7 +147,7 @@ fn defined_slab() -> ProfileDoc {
     let mut r = Recorder::new();
     declare(&mut r, "depth", 1.0);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -159,7 +162,7 @@ fn defined_slab() -> ProfileDoc {
 fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -185,12 +188,15 @@ fn two_param_slab() -> ProfileDoc {
         )),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [param("side"), len(0.0)],
-            [param("side"), param("side")],
-            [len(0.0), param("side")],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [param("side"), len(0.0)],
+                [param("side"), param("side")],
+                [len(0.0), param("side")],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -214,7 +220,7 @@ const INDEX: SlotId = SlotId::Index {
 fn patterned() -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -747,14 +753,17 @@ fn two_sided(height: f64) -> ProfileDoc {
     )
     .expect("a length plus a length");
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [len(0.5), param("height")],
-            [len(1.0), len(0.0)],
-            [len(1.0), len(1.0)],
-            [len(0.5), top],
-            [len(0.0), len(1.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [len(0.5), param("height")],
+                [len(1.0), len(0.0)],
+                [len(1.0), len(1.0)],
+                [len(0.5), top],
+                [len(0.0), len(1.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -881,7 +890,7 @@ fn plate() -> (ProfileDoc, RangeField, RangeSeed) {
 /// certifies the whole seed in one leaf, so on this document the cap
 /// separates nothing: both prove every seed up to `1e-3` in one replay
 /// and both stop at a parting from `3e-3`
-/// (`work/boxfinish/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
+/// (`work/boxwidth/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
 ///
 /// [`PLATE_DEPTH`] and [`PLATE_CAP`] do not bind here (one replay, one
 /// leaf). The search where a bound binds is tested by
@@ -1381,7 +1390,7 @@ fn a_structural_slot_on_a_node_that_has_none_is_an_unknown_slot() {
 fn a_profile_step_argument_widens() {
     let mut r = Recorder::new();
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));

@@ -13,7 +13,7 @@
 //! end rule reads ([`place_past`]); overlapping ones are one
 //! ([`merged_tracked`]), and no found meeting lies in one.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{Wanting, decide};
 use geom_core::solved::Reach;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
@@ -96,11 +96,11 @@ impl<V> OnSpan<V> {
 /// **Where a meeting's root is on the carrier**: solved, or proposed.
 ///
 /// A root in closed form (the plane crossing, a line's quadratic and
-/// quartic, a conic's first-harmonic core, the pose's touch) is *solved*:
-/// it is a `T`, and at a dual it carries the crossing's own tangent. A
-/// root a search found (a spline arm's, a conic's bisected on the
-/// general lane, or a line's on a spline chart) is *proposed*
-/// ([`Proposal`]): it holds no `T`.
+/// quartic, a circle's on a sphere, the pose's touch) is *solved*: it is a
+/// `T`, and at a dual it carries the crossing's own tangent. A root a
+/// search found (a spline arm's, a conic's bisected on the surface's
+/// residual, or a line's on a spline chart) is *proposed* ([`Proposal`]):
+/// it holds no `T`.
 #[derive(Clone, Copy, Debug)]
 pub enum Place<T: Real> {
     /// A root in closed form.
@@ -182,11 +182,11 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
-    /// The slack a conic's root was located to and not settled within
-    /// the band ([`crate::half_angle::Located`]), held only where the root
-    /// and both ends of its slack are one span end's meeting by their runs
-    /// ([`place_past`]). The storing door takes no slack, and is asked for
-    /// none: such a root is its end's, and no reader stores it.
+    /// The two parameters a conic's root was located between and not placed
+    /// ([`crate::half_angle::Located`]), held only where the root and both
+    /// of them are one span end's meeting by their runs ([`place_past`]).
+    /// The storing door takes no such pair, and is asked for none: such a
+    /// root is its end's, and no reader stores it.
     Located(crate::half_angle::Located<T>),
 }
 
@@ -263,6 +263,11 @@ impl<T: Decide> Along<T> {
     /// candidate is past the band where `chord − r` is decided past it,
     /// and within its zero where `chord + r` is decided so. With no reach
     /// the chord is read once.
+    ///
+    /// It is two decisions, and not [`Margin::within`]'s one: candidates
+    /// decided on both sides are an answer here, [`EveryCandidate::Neither`],
+    /// on which a root's place is refused for its reach, with nothing left
+    /// undecided on the record.
     ///
     /// # Errors
     ///
@@ -705,10 +710,10 @@ mod selection {
     impl Sealed for usize {}
     impl Sealed for geom_core::Sign {}
     impl Sealed for crate::curve_pair::SpanEnd {}
+    impl Sealed for crate::curve_pair::Ringed {}
     impl Sealed for Indeterminate {}
     impl Sealed for &'static str {}
     impl Sealed for super::CrossWhy {}
-    impl Sealed for geom_core::solved::Unreached {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -721,10 +726,10 @@ impl Selection for bool {}
 impl Selection for usize {}
 impl Selection for Sign {}
 impl Selection for SpanEnd {}
+impl Selection for crate::curve_pair::Ringed {}
 impl Selection for Indeterminate {}
 impl Selection for &'static str {}
 impl Selection for CrossWhy {}
-impl Selection for geom_core::solved::Unreached {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}
@@ -1099,6 +1104,13 @@ pub struct CrossRefusal<T: Real> {
     /// [`Self::windows`], left as the placement made it, and carries that
     /// root. Empty where no window is one.
     pub beside_ends: Vec<BesideEnd<T>>,
+    /// **Whether an end of the span, outside every window, is held by a
+    /// meeting that may not hold it**: how far the end stands from the
+    /// meeting was left open against the band's escalation (C5's ring), so at
+    /// some member the end may be on the surface with no meeting and no
+    /// window said of it. What was left open of it is on the record alone,
+    /// and a reader that answers past the windows still rests on it.
+    pub open_end: bool,
 }
 
 /// **A span-end window over one root a search found**: the window
@@ -1128,8 +1140,8 @@ impl<T: Real> BesideEnd<T> {
     /// The root's parameter on the value channel: where it lies, to
     /// choose among roots by, never a value to store. Its one reader is
     /// the corner's root along a spline edge (topo's `plane_spline_root`),
-    /// which picks the root nearest its seed by it: a comparison, whose
-    /// pick is then stored through [`Self::stored`] (DL5.1, "only
+    /// which picks by it the root nearest its seed, or the first on the
+    /// corner's walk: a comparison, whose pick is then stored through [`Self::stored`] (DL5.1, "only
     /// compared").
     #[must_use]
     pub fn value(&self) -> T::Value {
@@ -1188,7 +1200,7 @@ impl CrossRefusal<f64> {
                         fault: MeetFault::Escalated(diag),
                         ..
                     }
-                    | CrossWhy::End { diag, .. } if diag.predicate == Some(predicate)
+                    | CrossWhy::End { diag, .. } if diag.predicate == predicate
                 )
         })
     }
@@ -1221,8 +1233,8 @@ pub(super) type WalkWindow<T> = ((T, T), WindowOf<T>, Left);
 pub(super) enum WindowOf<T> {
     /// A stretch the walk could not read, on the method's fault.
     Stretch(MeetFault),
-    /// One root's slack ([`crate::half_angle::Located`]), on the method's
-    /// fault.
+    /// One root's slack or bracket ([`crate::half_angle::Located`]), on the
+    /// method's fault.
     Root(crate::half_angle::Located<T>, MeetFault),
     /// A span end's, on the reading of its own point in the band's gap of
     /// the surface.
@@ -1307,15 +1319,21 @@ impl<T: Real> From<Undecided<T, CrossWhy>> for Standing<T> {
     }
 }
 
-/// **A crossing refusal whose windows still hold what they rest on.** Two
-/// doors open it, and neither shows a window and leaves its readings behind:
-/// the refusal stands ([`Self::rests`]), or a reader reads past its windows
-/// ([`Self::past`]).
+/// **A crossing refusal whose windows still hold what they rest on.** Three
+/// doors open it: the refusal stands ([`Self::rests`]), a reader reads past its
+/// windows ([`Self::past`]), or one reads each of them whole
+/// ([`cross_read_of_windows`]). At the last two the reader says what came of the
+/// windows, and that settles which of their readings stay. It is no [`geom_core::k_stats::OpenRuns`]: a window holds no
+/// run but the one escalation that it would leave ([`Wanting`]),
+/// and lets it go where a reader answers past it.
 #[must_use = "a refusal's windows hold readings that are not on the record yet"]
 pub(super) struct Unrested<T: Real> {
     found: Vec<Meeting<T>>,
     windows: Vec<Standing<T>>,
     beside_ends: Vec<BesideEnd<T>>,
+    /// [`CrossRefusal::open_end`]. Its readings are on the record already,
+    /// whichever door the refusal leaves by.
+    open_end: bool,
 }
 
 impl<T: Real> Unrested<T> {
@@ -1325,6 +1343,7 @@ impl<T: Real> Unrested<T> {
             found: Vec::new(),
             windows: vec![window.into()],
             beside_ends: Vec::new(),
+            open_end: false,
         }
     }
 
@@ -1334,7 +1353,28 @@ impl<T: Real> Unrested<T> {
             found: self.found,
             windows: self.windows.into_iter().map(Standing::rests).collect(),
             beside_ends: self.beside_ends,
+            open_end: self.open_end,
         }
+    }
+
+    /// **The refusal, and what its brackets rest on beside it**, off the record
+    /// ([`Left::bracketed`]): one reading for all of them ([`Wanting::then`]).
+    /// Every other window rests on what it holds, ahead of it.
+    fn beside_brackets(self) -> (CrossRefusal<T>, Wanting) {
+        let mut held = Wanting::default();
+        for w in &self.windows {
+            match w.left.bracketed() {
+                Ok(open) => held = held.then(open),
+                Err(left) => left.rests(),
+            }
+        }
+        let refusal = CrossRefusal {
+            found: self.found,
+            windows: self.windows.into_iter().map(|w| w.window).collect(),
+            beside_ends: self.beside_ends,
+            open_end: self.open_end,
+        };
+        (refusal, held)
     }
 
     /// **A reader that may answer past the windows**, from the meetings outside
@@ -1486,6 +1526,50 @@ impl<T: Decide> Walked<T> {
         }
     }
 
+    /// **One root on each of `stretches`**, placed on the surface's
+    /// `residual` along the carrier ([`crate::half_angle::placed_between`]):
+    /// each a start with the residual's sign there and an end past which
+    /// it is the other, which the pose showed hold one root between them.
+    /// Reported about `middle` on a carrier at most `speed_hi` fast. A
+    /// root that does not read on the surface under `row` is a window over
+    /// its bracket, or over its stretch where it has none.
+    ///
+    /// # Errors
+    ///
+    /// A fault's readings.
+    pub(super) fn between<N: geom_core::decision::Names>(
+        residual: &impl Fn(T) -> T,
+        stretches: &[((T, geom_core::Sign), T)],
+        about: (T, T),
+        row: N,
+        band: Band,
+    ) -> Result<Self, &'static str> {
+        let mut found = Self::searched();
+        for &((from, start), to) in stretches {
+            match crate::half_angle::placed_between(residual, ((from, start), to), about, row, band)
+            {
+                Ok(placed) => {
+                    found.roots.push(placed.root);
+                    found.held.push(Held::Bisected(placed.bracket));
+                }
+                Err(unplaced) => match unplaced.why {
+                    RootRefusal::Fault(fault) => return Err(fault.readings()),
+                    why => {
+                        let fault = why.into();
+                        found.push_window(
+                            unplaced
+                                .located
+                                .map_or(((from, to), WindowOf::Stretch(fault)), |root| {
+                                    (root.ends(), WindowOf::Root(root, fault))
+                                }),
+                        );
+                    }
+                },
+            }
+        }
+        Ok(found)
+    }
+
     /// **A walk read past its refusals** ([`crate::half_angle::ReadPast`]):
     /// its roots and its windows, a refusal of the turn one window over
     /// the whole span.
@@ -1588,7 +1672,7 @@ impl<T: Decide> Walked<T> {
 /// against the surface ([`super::carrier_distance::end_reading`]): read
 /// neither way, that end's refusal ([`CrossWhy::End`]); decided either
 /// way, [`MeetFault::Contradiction`]. On a surface with no
-/// distance here (a spline, and a cone but for a line's end) the carrier's
+/// distance here (a spline, a spheroid, a spindle's sheet) the carrier's
 /// end is unread and nothing is checked.
 pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
@@ -1656,6 +1740,35 @@ pub fn cross<T: crate::ScalarLanes>(
     unrested(span, surface, band).map_err(Unrested::rests)
 }
 
+/// **[`cross`] for a reader that asks where on the surface the crossings lie**,
+/// and not where on the span: `read`'s outcome, read off `cross`'s answer. Where
+/// `of_whole_windows` says that the outcome is so of the whole of every window,
+/// it rests on nothing that the search for a root's place in its bracket left
+/// undecided ([`Left::bracketed`]). Any other outcome rests on that, ahead of
+/// what `read` left ([`geom_core::k_stats::read_behind`]).
+///
+/// What the other windows rest on, a touch's or a stretch's cut short, goes on
+/// the record before `read`, whatever comes of it.
+pub fn cross_read_of_windows<T: crate::ScalarLanes, R>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+    read: impl FnOnce(Result<Crossings<T>, CrossRefusal<T>>) -> R,
+    of_whole_windows: impl FnOnce(&R) -> bool,
+) -> R {
+    match unrested(span, surface, band) {
+        Ok(found) => read(Ok(found)),
+        Err(refusal) => {
+            let (refusal, held) = refusal.beside_brackets();
+            geom_core::k_stats::read_behind(
+                held,
+                || read(Err(refusal)),
+                |outcome, _| !of_whole_windows(outcome),
+            )
+        }
+    }
+}
+
 /// **[`cross`]'s answer, its refusal's windows still holding what they rest
 /// on** ([`Unrested`]): for a reader that may answer past them.
 ///
@@ -1667,21 +1780,49 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    let (pose, cull) = super::pose::posed(span, surface, band);
-    let mut touched = false;
-    let answer = pose
-        .map_err(|undecided| {
-            Unrested::over(Undecided {
-                window: undecided.window,
-                why: CrossWhy::Pose(undecided.why),
-            })
-        })
-        .and_then(|pose| met(span, surface, pose, &mut touched, band));
-    let found = match &answer {
-        Ok(found) => &found.meetings,
-        Err(unrested) => &unrested.found,
-    };
-    cull.settle(touched || !found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    use super::pose::Answers;
+    let conic = span.carrier().conic().is_some();
+    // Beside the answer, whether the walk read a point of the carrier on the
+    // surface.
+    let (answer, _) = super::pose::clear_first(
+        span,
+        surface,
+        band,
+        || {
+            let apart = Crossings {
+                pose: Pose::Apart,
+                meetings: Vec::new(),
+            };
+            (Ok(apart), false)
+        },
+        || {
+            let mut touched = false;
+            let answer = super::pose::arm(span, surface, band)
+                .map_err(|undecided| {
+                    Unrested::over(Undecided {
+                        window: undecided.window,
+                        why: CrossWhy::Pose(undecided.why),
+                    })
+                })
+                .and_then(|pose| {
+                    let answer = met(span, surface, pose, &mut touched, band);
+                    touched |= pose.meets(span);
+                    answer
+                });
+            (answer, touched)
+        },
+        |(answer, touched)| {
+            let found = match answer {
+                Ok(found) => &found.meetings,
+                Err(refusal) => &refusal.found,
+            };
+            match answer {
+                _ if *touched || !found.is_empty() => Answers::Meets,
+                Ok(found) if !conic || matches!(found.pose, Pose::Apart) => Answers::Nowhere,
+                Ok(_) | Err(_) => Answers::Unsaid,
+            }
+        },
+    );
     answer
 }
 
@@ -1733,7 +1874,7 @@ fn met<T: crate::ScalarLanes>(
                     .into(),
                 );
             }
-            owed_ends(
+            let open_end = owed_ends(
                 span,
                 (surface, &on),
                 door,
@@ -1742,7 +1883,7 @@ fn met<T: crate::ScalarLanes>(
                 &mut windows,
                 band,
             );
-            return finish(span, pose, meetings, windows, band);
+            return finish(span, pose, meetings, (windows, open_end), band);
         }
         Pose::Through(apex) => match door {
             Door::ConicQuadric => super::conic_quadric::through_the_apex(span, surface, apex, band)
@@ -1757,7 +1898,9 @@ fn met<T: crate::ScalarLanes>(
             | Door::SplineComposite
             | Door::SplineFace
             | Door::Spiric
-            | Door::Sheet => desync(),
+            | Door::Sheet
+            | Door::EllipticCylinder
+            | Door::Spheroid => desync(),
         },
         Pose::Isolated(form) => match door {
             Door::PlaneCrossing => plane_method(form.0).unwrap_or_else(desync),
@@ -1784,7 +1927,7 @@ fn met<T: crate::ScalarLanes>(
             },
             Door::SplineComposite => super::composite::method(span, surface, band),
             Door::SplineFace => return line_patch_method(span, surface, pose, &on, band),
-            Door::Spiric | Door::Sheet => desync(),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => desync(),
         },
     };
     *touched = walked.touched;
@@ -1807,7 +1950,7 @@ fn met<T: crate::ScalarLanes>(
         Pose::Through(apex) => Some(apex),
         Pose::Lies(_) | Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) => None,
     };
-    owed_ends(
+    let open_end = owed_ends(
         span,
         (surface, &on),
         door,
@@ -1816,7 +1959,7 @@ fn met<T: crate::ScalarLanes>(
         &mut windows,
         band,
     );
-    finish_tracked(span, pose, meetings, windows, band)
+    finish_beside(span, pose, meetings, (windows, open_end), band)
         .map_err(|(refusal, sources)| carrying(refusal, &sources, beside))
 }
 
@@ -1838,9 +1981,10 @@ fn met<T: crate::ScalarLanes>(
 ///   this end reads on. An end in the gap is never held so: a run with a
 ///   point in the gap joins neither way;
 /// - decided on, and joined by a run to `apex`, the pose's singular point
-///   ([`Pose::Through`]): the span meets the surface there, and the pose,
-///   not a meeting, says so. An end between the band's zero and its
-///   escalation from the apex never comes here: the pose refuses it;
+///   ([`Pose::Through`]), from its copy nearest that end: the span meets
+///   the surface there, and the pose, not a meeting, says so. The run
+///   to an end between the band's zero and its escalation from the apex is
+///   not proved, so such an end is owed a meeting as any other is;
 /// - otherwise the end is refused, a window of the escalation about it
 ///   (the whole span where it has none, [`super::escalation_reach`]):
 ///   where it is in the gap, as that end's, on its own reading
@@ -1861,8 +2005,11 @@ fn met<T: crate::ScalarLanes>(
 /// An end a window holds is not read: the window already refuses there,
 /// and a reader that sets it aside as off the face sets the end aside
 /// with it. The other end is read on its own. A surface with no distance
-/// here (a spline, and a cone but for a line's end) reads no end, and
+/// here (a spline, a spheroid, a spindle's sheet) reads no end, and
 /// nothing is owed.
+///
+/// Answers whether a ring that holds an end was left open
+/// ([`CrossRefusal::open_end`]).
 fn owed_ends<T: Decide>(
     span: &Span<'_, T>,
     (surface, on): (&geom::Surface<T>, &RunReader<'_, T>),
@@ -1871,13 +2018,13 @@ fn owed_ends<T: Decide>(
     apex: Option<super::pose::Singular<T>>,
     windows: &mut Vec<Standing<T>>,
     band: Band,
-) {
+) -> bool {
     let metered = super::escalation_reach(span, band).is_some();
     let speed = span.speed_inf().get();
     let ends: [(T, Point3<T>); 2] = {
         let mut ends = span.ends();
         let (Some(start), Some(stop)) = (ends.next(), ends.next()) else {
-            return;
+            return false;
         };
         [start, stop]
     };
@@ -1912,11 +2059,16 @@ fn owed_ends<T: Decide>(
     };
     // A meeting held at an end stands at that end's point (its run
     // reaches it), and any other at its root's.
-    let rings = |m: &Meeting<T>, point: Point3<T>| match m.on_span.end() {
-        Some(held_at) => crate::curve_pair::ringed_by([at(held_at).1], point, band),
-        None => m
-            .place
-            .decide(|_, root| crate::curve_pair::ringed_by([root], point, band)),
+    let mut open_end = false;
+    let mut rings = |m: &Meeting<T>, point: Point3<T>| {
+        let read = match m.on_span.end() {
+            Some(held_at) => crate::curve_pair::ringed_by([at(held_at).1], point, band),
+            None => m
+                .place
+                .decide(|_, root| crate::curve_pair::ringed_by([root], point, band)),
+        };
+        open_end |= read == crate::curve_pair::Ringed::Open;
+        read != crate::curve_pair::Ringed::Out
     };
     for (end, other) in [
         (SpanEnd::Start, SpanEnd::Stop),
@@ -1932,11 +2084,14 @@ fn owed_ends<T: Decide>(
             RunReading::On => true,
             RunReading::EndInGap(_) | RunReading::Uncertified(_) => false,
         };
-        let from_apex = |root: T| on(Run { root, end: t }) == RunReading::On;
+        let from_apex = |at: T| {
+            let root = period.map_or(at, |p| p.near(at, t));
+            on(Run { root, end: t }) == RunReading::On
+        };
         if apex.is_some_and(|apex| from_apex(apex.at)) {
             continue;
         }
-        let held = |m: &Meeting<T>| m.on_span.end() == Some(end) || rings(m, point);
+        let mut held = |m: &Meeting<T>| m.on_span.end() == Some(end) || rings(m, point);
         let joined_to_both =
             |m: &Meeting<T>| (m.on_span.end() == Some(other) || run_on(m, t_other)) && run_on(m, t);
         if meetings
@@ -1963,6 +2118,7 @@ fn owed_ends<T: Decide>(
             .into(),
         );
     }
+    open_end
 }
 
 /// A run's reading on the surface, as [`cross`] reads it.
@@ -1970,7 +2126,7 @@ type RunReader<'a, T> = dyn Fn(Run<T>) -> RunReading + 'a;
 
 /// **The refusal with the span-end windows that carry their root**: each
 /// of `beside` whose own window the refusal holds as the placement made
-/// it (`sources`, [`finish_tracked`]): held to the span in one piece,
+/// it (`sources`, [`finish_beside`]): held to the span in one piece,
 /// neither widened over a meeting nor merged with another window, so it
 /// holds that one root and nothing else.
 fn carrying<T: Real>(
@@ -2002,7 +2158,7 @@ fn line_patch_method<T: Decide>(
     on: &dyn Fn(Run<T>) -> RunReading,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    use super::line_patch::{PatchRefusal, read};
+    use super::line_patch::{PatchRefusal, read_on};
     let door = Door::SplineFace;
     let whole = |fault| {
         Unrested::over(Undecided {
@@ -2010,10 +2166,10 @@ fn line_patch_method<T: Decide>(
             why: CrossWhy::Method { door, fault },
         })
     };
-    let (&geom::Curve3::Line(line), Some(chart)) = (span.carrier(), surface.spline_chart()) else {
+    let &geom::Curve3::Line(line) = span.carrier() else {
         return Err(whole(MeetFault::Desync));
     };
-    let (found, unread) = match read(&line, span.params(), chart, band) {
+    let (found, unread) = match read_on(&line, span.params(), surface, band) {
         Ok(found) => (found, Vec::new()),
         Err(PatchRefusal::Stretches { found, unread }) => (found, unread),
         Err(PatchRefusal::Whole(fault)) => return Err(whole(fault)),
@@ -2049,7 +2205,8 @@ fn line_patch_method<T: Decide>(
         .map(Standing::from)
         .chain(placed)
         .collect::<Vec<_>>();
-    finish(span, pose, meetings, windows, band)
+    // No end is read here ([`owed_ends`]), so none is left open.
+    finish(span, pose, meetings, (windows, false), band)
 }
 
 /// **The answer, or the refusal where any window stands** (W1, W3, W4):
@@ -2063,28 +2220,31 @@ fn line_patch_method<T: Decide>(
 /// (`WindowRead::Gap`) is read on the window that holds every member's. A
 /// gap left undecided keeps the window, which then rests on that gap too.
 /// Windows made one hold what each held.
-pub(super) fn finish<T: Decide>(
+///
+/// The windows come with whether an end outside them was left open
+/// ([`owed_ends`]), which the refusal says ([`CrossRefusal::open_end`]).
+fn finish<T: Decide>(
     span: &Span<'_, T>,
     pose: Pose<T>,
     meetings: Vec<(Meeting<T>, T)>,
-    windows: Vec<impl Into<Standing<T>>>,
+    windows: (Vec<Standing<T>>, bool),
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
-    finish_tracked(span, pose, meetings, windows, band).map_err(|(refusal, _)| refusal)
+    finish_beside(span, pose, meetings, windows, band).map_err(|(refusal, _)| refusal)
 }
 
-/// A refusal beside each of its windows' sources ([`finish_tracked`]).
+/// A refusal beside each of its windows' sources ([`finish_beside`]).
 type Tracked<T> = (Unrested<T>, Vec<Option<usize>>);
 
 /// [`finish`], each window of the refusal beside the index of the window
 /// handed in that it is, where it is that window as the reading made it:
 /// held to the span in one piece, not widened over a meeting, not merged
 /// with another. `None` for any other.
-pub(super) fn finish_tracked<T: Decide>(
+fn finish_beside<T: Decide>(
     span: &Span<'_, T>,
     pose: Pose<T>,
     meetings: Vec<(Meeting<T>, T)>,
-    windows: Vec<impl Into<Standing<T>>>,
+    (windows, open_end): (Vec<impl Into<Standing<T>>>, bool),
     band: Band,
 ) -> Result<Crossings<T>, Tracked<T>> {
     let mut windows: Vec<(Standing<T>, Option<usize>)> = windows
@@ -2129,6 +2289,7 @@ pub(super) fn finish_tracked<T: Decide>(
                     left,
                 }],
                 beside_ends: Vec::new(),
+                open_end,
             },
             vec![None],
         ));
@@ -2158,9 +2319,23 @@ pub(super) fn finish_tracked<T: Decide>(
             found,
             windows,
             beside_ends: Vec::new(),
+            open_end,
         },
         sources,
     ))
+}
+
+/// [`finish_beside`] where no end was left open, for the rows that read the
+/// windows alone.
+#[cfg(test)]
+pub(super) fn finish_tracked<T: Decide>(
+    span: &Span<'_, T>,
+    pose: Pose<T>,
+    meetings: Vec<(Meeting<T>, T)>,
+    windows: Vec<impl Into<Standing<T>>>,
+    band: Band,
+) -> Result<Crossings<T>, Tracked<T>> {
+    finish_beside(span, pose, meetings, (windows, false), band)
 }
 
 /// [`merged_tracked`] with no sources, for the rows that read the merge
@@ -2928,7 +3103,7 @@ fn every_candidates<T: Decide>(
 }
 
 /// **A carried root is joined to its own window by index**
-/// ([`Placed::beside_ends`] against [`finish_tracked`]): the walk's own
+/// ([`Placed::beside_ends`] against [`finish_beside`]): the walk's own
 /// windows come first among the windows handed in, so the end window's
 /// index is past them; and a window that the span splits in two (a
 /// periodic carrier's window across its seam) is no window the
@@ -3275,7 +3450,7 @@ mod owed_ends_rows {
         let cos = (1.0 - slope * slope).sqrt();
         Curve3::line(
             Point3::origin(),
-            UnitVec3::squared(Vec3::new(cos, 0.0, slope)),
+            UnitVec3::along(Vec3::new(cos, 0.0, slope)),
         )
     }
 
@@ -3377,7 +3552,7 @@ mod owed_ends_rows {
     /// The refusal of the end `at` in the gap, naming that end.
     fn in_gap(at: SpanEnd, why: CrossWhy) -> bool {
         matches!(why, CrossWhy::End { end, diag, .. }
-            if end == at && diag.predicate == Some(crate::curve_face::carrier_distance::EndRunRead::At.erased()))
+            if end == at && diag.predicate == crate::curve_face::carrier_distance::EndRunRead::At.erased())
     }
 
     /// **An end owed on a span with no least speed is owed the whole
@@ -3402,7 +3577,7 @@ mod owed_ends_rows {
         let mut windows = Vec::new();
         let pass = |windows: &mut Vec<Standing<f64>>| {
             let on = (&plane(), &off as &dyn Fn(Run<f64>) -> RunReading);
-            owed_ends(&span, on, Door::PlaneCrossing, &[], None, windows, band());
+            let _ = owed_ends(&span, on, Door::PlaneCrossing, &[], None, windows, band());
         };
         pass(&mut windows);
         assert!(
@@ -3439,6 +3614,70 @@ mod owed_ends_rows {
         let span = (-1e-9, 2.0 * E / 0.3);
         let got = refused(&c, span, &[meeting(&c, 0.0, OnSpan::Inside)], &within(0.0));
         assert!(got.is_empty(), "the stop held by the inside ring: {got:?}");
+    }
+
+    /// **An end that a found meeting may or may not hold is told beside the
+    /// windows.** A line crosses the plane inside its span, and its stop is off
+    /// the plane in the band's gap, `1.2·Kε` from that crossing. At a point the
+    /// stop is owed a window of its own, and nothing is left open of it; at
+    /// `0.8·Kε` the crossing holds it, decided, and nothing is left open. Where
+    /// the line stands in a box along itself, how far apart the two are is left
+    /// open at `1.2·Kε`: the crossing holds the stop, no window is made for it, and the
+    /// answer says that it was left open. Red where it does not say so, or where
+    /// a decided distance is told as open.
+    #[test]
+    fn an_end_whose_ring_is_open_is_told_beside_the_windows() {
+        use geom_core::{Decide, Interval};
+        fn read<T: Decide>(x: T, stop: f64) -> (usize, bool, usize) {
+            let k = T::from_f64;
+            let origin = Point3::new(x, T::zero(), T::zero());
+            let dir = UnitVec3::along(Vec3::new(k(0.8), T::zero(), k(0.6)));
+            let line = Curve3::line(origin, dir);
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            };
+            let span = Span::new(&line, (k(-1.0), k(stop)));
+            let crossing = Meeting {
+                place: Place::Solved {
+                    t: T::zero(),
+                    point: line.eval(T::zero()),
+                },
+                on_span: OnSpan::Inside,
+                kind: MeetingKind::Cross,
+                chart: None,
+            };
+            let why = CrossWhy::Method {
+                door: Door::PlaneCrossing,
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+            };
+            let window = (k(-0.6), k(-0.5));
+            let mut windows = vec![Standing::from(Undecided { window, why })];
+            let on = |_: Run<T>| RunReading::Off;
+            let bracket = geom_core::k_stats::Bracket::open();
+            let open = owed_ends(
+                &span,
+                (&plane, &on),
+                Door::PlaneCrossing,
+                &[(crossing, T::zero())],
+                None,
+                &mut windows,
+                band(),
+            );
+            let rings = bracket.finish().escalations;
+            let ring = |e: &&geom_core::k_stats::Escalation| {
+                e.predicate() == crate::curve_pair::MeetRead::Same.erased()
+            };
+            (windows.len(), open, rings.iter().filter(ring).count())
+        }
+        let (past, within) = (12.0 * E, 8.0 * E);
+        for x in [-2.0 * E, 0.0, 2.0 * E] {
+            let got = read(x, past);
+            assert_eq!(got, (2, false, 0), "a window at the stop, {x:e} along");
+            let (windows, open, _) = read(x, within);
+            assert_eq!((windows, open), (1, false), "held, {x:e} along");
+        }
+        let over = Interval::from_bounds(-2.0 * E, 2.0 * E);
+        assert_eq!(read(over, past), (1, true, 1), "held, and left open");
     }
 
     /// **An end decided on, past every ring, is held by a meeting whose

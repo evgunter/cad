@@ -56,7 +56,7 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
                 },
                 fa,
                 fb,
-                crate::chart_region::CarrierPremise::Decided,
+                crate::chart_region::CarrierPremise::Decided(crate::Facing::Same),
                 band,
             )
             .map_err(|unread| match unread {
@@ -137,7 +137,7 @@ fn assert_read_or_named(
             Err(_)
                 if face_interiors_meet(body, &snapshot(body), a, b, Facing::Same, band)
                     == Ok(false)
-                    || faces_apart((body, a), (body, b), &[], sweep_pad(band), band) =>
+                    || faces_stand_apart((body, a), (body, b), &[], band) == Some(true) =>
             {
                 assert!(
                     !names(&findings, a, b),
@@ -625,7 +625,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
             },
             face(one),
             face(two),
-            crate::chart_region::CarrierPremise::InBand,
+            crate::chart_region::CarrierPremise::InBand(crate::Facing::Same),
             band,
         )
         .map_err(|unread| match unread {
@@ -689,7 +689,7 @@ fn a_shared_area_is_recorded_once_whichever_reading_gave_it() {
         refusal
     };
     let shares = CensusRead::SharesInterior.erased();
-    for (across, answer) in [((0.5, 1.5), Sign::Positive), ((3.0, 4.0), Sign::Zero)] {
+    for (across, answer) in [((0.5, 1.5), Sign::Positive), ((3.0, 4.0), Sign::Negative)] {
         let (body, one, two) = body(across);
         let geo = snapshot(&body);
         let face = |key| planar_face(&geo, key).expect("a prism's top is planar");
@@ -720,7 +720,7 @@ fn a_shared_area_is_recorded_once_whichever_reading_gave_it() {
         ];
         // The faces' own reading certifies a pair apart there, and no more.
         let (read, log) = one_record(&|| Err(ChartRegionError::TouchingBoundary));
-        assert_eq!(read, answer == Sign::Zero, "{across:?}");
+        assert_eq!(read, answer == Sign::Negative, "{across:?}");
         if read {
             logs.push(log);
         }

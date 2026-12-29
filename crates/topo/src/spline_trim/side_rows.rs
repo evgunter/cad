@@ -9,8 +9,8 @@ use geom_core::spline::KnotVector;
 use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::super::{Channel, ChartSideUnread, Node, Piece, Rect, SplineSideWhy, chart_side};
-use super::{Edge, Loop, Row, Sheet, SideUnread};
+use super::super::{Channel, ChartSideUnread, CurvedSideWhy, Node, Piece, Rect, chart_side};
+use super::{Edge, Loop, Net, Row, Sheet, SideUnread};
 use crate::pcurves::SplineTrimGap;
 use crate::{Body, FaceKey, ValidationError};
 
@@ -184,7 +184,7 @@ impl<'a> On<'a> {
             v: self.chart.knot_values_v().domain(),
         };
         Sheet::of(
-            &chart,
+            Net::of(&chart),
             (domain, start.map(lift)),
             self.periods.map(|p| p.map(lift)),
             &loops,
@@ -364,7 +364,7 @@ fn eight(n: usize, from: f64) -> Vec<P> {
 fn at_most(cuts: usize) -> Cap {
     Cap::new(
         &Counted {
-            name: "spline_side_pieces",
+            name: "curved_side_pieces",
             unit: "cuts of a face's edges",
         },
         cuts,
@@ -530,8 +530,8 @@ fn a_weight_not_shown_positive_is_unread() {
     chain[0].net[1][2] = 0.0;
     assert_eq!(on.side(&[chain], witness()), Err(SideUnread::NoBox));
     assert_eq!(
-        SplineSideWhy::from(SideUnread::NoBox),
-        SplineSideWhy::Chain(SplineTrimGap::NoBox)
+        CurvedSideWhy::from(SideUnread::NoBox),
+        CurvedSideWhy::Chain(SplineTrimGap::NoBox)
     );
 }
 
@@ -662,7 +662,7 @@ fn a_face_is_held_against_the_band_in_metres() {
         assert!(
             matches!(
                 past,
-                Err(ChartSideUnread::Refused(SplineSideWhy::NotFound(_)))
+                Err(ChartSideUnread::Refused(CurvedSideWhy::NotFound(_)))
             ),
             "{span}: {past:?}"
         );
@@ -862,7 +862,7 @@ fn a_bodys_loop_that_crosses_itself_reads_no_side() {
     for face in body.faces().map(|(f, _)| f).collect::<Vec<_>>() {
         assert_eq!(
             chart_side(&body, face, witness()),
-            Err(ChartSideUnread::Refused(SplineSideWhy::NoOneRegion))
+            Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion))
         );
     }
 }
@@ -1132,67 +1132,66 @@ impl Bent {
 
     /// The face whose corners stand over the points `p`, each edge over the
     /// segment between two, `off` its height off the sheet.
+    ///
+    /// An edge and its image are both run at an even rate in `u`, in which the
+    /// sheet's `x` is a quadratic. So the image is one too, and not a fit of
+    /// one: it stands under the edge at every parameter, to a rounding, as
+    /// [`super`]'s docs ask of an image that the winding is counted on.
     fn face(&self, p: &[P], off: f64) -> (Vec<Piece<f64>>, Vec<Row<f64>>) {
         let (mut pieces, mut rows) = (Vec::new(), Vec::new());
-        let k = self.k;
-        // The sheet's normal turns with `x`; `off` stands along it at the
-        // middle of the edge.
+        let (k, bend) = (self.k, 1.0 - self.a);
         for i in 0..p.len() {
             let (a, b) = (p[i], p[(i + 1) % p.len()]);
-            let over = |t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-            let image = |t: f64| {
-                let [x, y] = over(t);
-                [self.at(x), y]
+            let (ua, ub) = (self.at(a[0]), self.at(b[0]));
+            // How far along the segment the middle control point stands.
+            let share = 0.5 * (self.a + 2.0 * bend * ua) / (self.a + bend * (ua + ub));
+            let [x, y] = [0, 1].map(|c| [a[c], a[c] + share * (b[c] - a[c]), b[c]]);
+            let image = curve(&[
+                ([ua, y[0]], 1.0),
+                ([0.5 * (ua + ub), y[1]], 1.0),
+                ([ub, y[2]], 1.0),
+            ]);
+            let (l, r) = image.halves();
+            let quarters = [l.halves(), r.halves()].map(|(a, b)| [a, b]).concat();
+            // The carrier's quartic, `k·x²` its height. The sheet's normal
+            // turns with `x`; `off` stands along it at the segment's middle.
+            let raised = |[p, q, r]: [f64; 3]| {
+                let middle = (p + 4.0 * q + r) / 6.0;
+                [p, 0.5 * (p + q), middle, 0.5 * (q + r), r]
             };
-            let bent = |t: f64| {
-                let [x, _] = over(t);
-                let slope = 2.0 * k * x;
-                let l = (1.0 + slope * slope).sqrt();
-                [-slope / l, 0.0, 1.0 / l]
-            };
-            let n = bent(0.5);
-            let lift = |[x, y]: P, z: f64| Point3::new(x + off * n[0], y, z + off * n[2]);
-            // `k·x²` over the segment, as its Bézier heights.
-            let mid = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
-            let net = vec![
-                lift(a, k * a[0] * a[0]),
-                lift(mid, k * a[0] * b[0]),
-                lift(b, k * b[0] * b[0]),
+            let z = [
+                x[0] * x[0],
+                x[0] * x[1],
+                (x[0] * x[2] + 2.0 * x[1] * x[1]) / 3.0,
+                x[1] * x[2],
+                x[2] * x[2],
             ];
-            let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 2), net.clone(), vec![1.0; 3]);
-            // Quadratic pieces, cut until they stand on the segment.
-            let mut cuts = 4_u32;
-            let run = loop {
-                let t = |j: u32| f64::from(j) / f64::from(2 * cuts);
-                let run: Vec<_> = (0..cuts)
-                    .map(|j| {
-                        let [a, m, b] = [0, 1, 2].map(|s| image(t(2 * j + s)));
-                        let c = [0, 1].map(|c| 2.0 * m[c] - 0.5 * (a[c] + b[c]));
-                        curve(&[(a, 1.0), (c, 1.0), (b, 1.0)])
-                    })
-                    .collect();
-                let near = run.iter().enumerate().all(|(j, piece)| {
-                    [0.21, 0.79].iter().all(|&s| {
-                        let (at, _) = super::bezier(&piece.net, s);
-                        let t = (f64::from(u32::try_from(j).unwrap()) + s) / f64::from(cuts);
-                        let u = at[0];
-                        let x = self.size() * (self.a * u + (1.0 - self.a) * u * u);
-                        (x - over(t)[0]).abs() <= 0.02 * eps()
-                    })
-                });
-                if near || cuts >= 512 {
-                    break run;
-                }
-                cuts *= 2;
-            };
+            let slope = k * (a[0] + b[0]);
+            let l = (1.0 + slope * slope).sqrt();
+            let (x, y) = (raised(x), raised(y));
+            let net: Vec<_> = (0..5)
+                .map(|j| Point3::new(x[j] - off * slope / l, y[j], k * z[j] + off / l))
+                .collect();
+            let ends = [net[0], net[4]];
+            let up = Vec3::new(-slope / l, 0.0, 1.0 / l) * off;
+            // Some tens of roundings of a coordinate: no fit is made.
+            let rounded = 64.0 * f64::EPSILON * self.size();
+            let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 4), net, vec![1.0; 5]).unwrap();
+            for (j, t) in (0..4).flat_map(|j| [0.0, 0.3, 0.8].map(|t| (j, t))) {
+                let ([u, v], _) = super::bezier(&quarters[j].net, t);
+                let under = self.sheet.ders(u, v).point;
+                let over = carrier.eval((j as f64 + t) / 4.0);
+                let apart = (over - under - up).norm();
+                assert!(apart <= rounded, "{apart} off its image, over {rounded}");
+            }
             let first = pieces.len();
-            pieces.extend(run);
+            pieces.extend(quarters);
             rows.push(Row {
                 pieces: first..pieces.len(),
                 edge: Edge {
-                    carrier: Curve3::Nurbs(std::sync::Arc::new(carrier.unwrap())),
+                    carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     span: (0.0, 1.0),
-                    ends: [net[0], net[2]],
+                    ends,
                 },
                 forward: true,
             });
@@ -1505,6 +1504,31 @@ fn seeded_thin_faces_are_read() {
     assert!(read > 0, "a face is read");
 }
 
+/// **A face too thin for a clear point is refused, and is not read off an
+/// image that has left its edge**: a strip of 0.24 m by `2·10⁻¹²`, with a
+/// bump along one side as wide as it stands out, where the metric varies
+/// fiftyfold. A disc in it is `0.99·1.37e-12` at the widest.
+///
+/// *Breaks if* [`Bent::face`] draws an image that is not under its edge: one
+/// some ε off crosses the image of the other side, and the face reads
+/// `Negative` or as no one region.
+#[test]
+fn a_strip_that_only_a_crossed_image_reads_is_refused() {
+    let corners = [
+        [0.131_447_022_056_329_1, 0.629_796_624_883_643_7],
+        [0.324_606_674_690_240_57, 0.764_740_227_255_064_3],
+        [0.324_606_674_689_063_7, 0.764_740_227_256_749],
+        [0.208_710_883_110_940_5, 0.683_774_065_835_450_1],
+        [0.208_710_883_110_563_88, 0.683_774_065_835_989_1],
+        [0.208_710_883_108_340_18, 0.683_774_065_834_435_7],
+        [0.208_710_883_108_716_8, 0.683_774_065_833_896_7],
+        [0.131_447_022_055_152_2, 0.629_796_624_885_328_4],
+    ];
+    let sheet = Bent::new(0.02, 0.0, 1.0);
+    let face = sheet.face(&corners, 0.0);
+    not_found(On::open(&sheet.sheet).read([0.0; 2], &[face], band(1.37e-12), |x| x));
+}
+
 /// Corridors `1.9ε` wide from `n` ways into one spot, whose middle is the
 /// one place that a point stands clear.
 fn corridors(n: u32, long: f64) -> Vec<P> {
@@ -1797,13 +1821,21 @@ fn opened<'a, S: Decide<Value = S>>(
     chart: &'a NurbsSurface<S>,
     start: [S; 2],
     loops: &[Loop<'a, S>],
-) -> Sheet<'a, S> {
+) -> Sheet<'a, S, Net<'a, S>> {
     let held = |(lo, hi): (S, S)| (super::middle(lo), super::middle(hi));
     let domain = Rect {
         u: held(chart.knot_values_u().domain()),
         v: held(chart.knot_values_v().domain()),
     };
-    Sheet::of(chart, (domain, start), [None; 2], loops, None, witness()).unwrap()
+    Sheet::of(
+        Net::of(chart),
+        (domain, start),
+        [None; 2],
+        loops,
+        None,
+        witness(),
+    )
+    .unwrap()
 }
 
 /// The one edge `carrier` over `span`, its image piece 0.
@@ -1932,7 +1964,7 @@ fn a_ray_through_a_wound_loops_start_is_not_read() {
         v: (0.0, 1.0),
     };
     let sheet = Sheet::of(
-        &chart,
+        Net::of(&chart),
         (domain, [0.0; 2]),
         [Some(1.0), None],
         &loops,
@@ -2038,8 +2070,8 @@ fn a_moved_point_reaches_twice_eps_up_the_normal() {
 
 // ---- What check 6 says ----
 
-/// Check 6's findings on the spline faces of `body`.
-fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
+/// Check 6's findings on the curved faces of `body`.
+pub(super) fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
     let errors = crate::validate_geometric(body, Tol::witness()).err();
     errors
         .into_iter()
@@ -2047,7 +2079,7 @@ fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
         .filter(|e| {
             matches!(
                 e,
-                ValidationError::SplineSideUnread { .. }
+                ValidationError::CurvedSideUnread { .. }
                     | ValidationError::CurvedSenseInverted { .. }
             )
         })
@@ -2056,7 +2088,7 @@ fn check_6(body: &Body<f64>) -> Vec<ValidationError> {
 
 /// Whether check 6 refuses every face of `body` as unread, each for a cause
 /// that `why` takes, whichever way the first face's bit says.
-fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&SplineSideWhy) -> bool) -> bool {
+pub(super) fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&CurvedSideWhy) -> bool) -> bool {
     let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
     let flipped = body
         .flipped_face_sense_for_tests(faces[0], Tol::witness())
@@ -2065,7 +2097,7 @@ fn both_faces_refuse(body: &Body<f64>, why: impl Fn(&SplineSideWhy) -> bool) -> 
         let found = check_6(body);
         found.len() == faces.len()
             && found.iter().zip(&faces).all(|(e, f)| {
-                matches!(e, ValidationError::SplineSideUnread { face, why: read } if face == f && why(read))
+                matches!(e, ValidationError::CurvedSideUnread { face, why: read } if face == f && why(read))
             })
     })
 }
@@ -2086,14 +2118,14 @@ fn check_6_refuses_a_side_that_it_does_not_read() {
     };
     assert!(both_faces_refuse(&thin(1.5), |why| matches!(
         why,
-        SplineSideWhy::NotFound(_)
+        CurvedSideWhy::NotFound(_)
     )));
     let wide = check_6(&thin(2.5));
     assert!(
         matches!(wide[..], [ValidationError::CurvedSenseInverted { .. }]),
         "{wide:?}"
     );
-    assert!(both_faces_refuse(&crossing_walk(), |why| *why == SplineSideWhy::NoOneRegion));
+    assert!(both_faces_refuse(&crossing_walk(), |why| *why == CurvedSideWhy::NoOneRegion));
 }
 
 /// **What check 6 leaves to another**: an outline that is one point is tier
@@ -2107,7 +2139,7 @@ fn check_6_refuses_a_side_that_it_does_not_read() {
 fn an_unread_side_refuses_unless_another_says_why() {
     use SplineTrimGap::{Moved, NoBox, NoCells, NoClosedLift, NoPieces, Pending, Periods};
     for left in [
-        ChartSideUnread::NotSpline,
+        ChartSideUnread::NoChart,
         ChartSideUnread::NoOutline,
         ChartSideUnread::Unencoded,
         ChartSideUnread::of_chain(Pending),
@@ -2118,8 +2150,8 @@ fn an_unread_side_refuses_unless_another_says_why() {
     let gaps = [NoCells, Periods, NoClosedLift, Moved, NoPieces, NoBox];
     for gap in gaps {
         let why = ChartSideUnread::of_chain(gap).refused();
-        assert_eq!(why, Some(SplineSideWhy::Chain(gap)));
-        said.insert(SplineSideWhy::Chain(gap).written(None).to_string());
+        assert_eq!(why, Some(CurvedSideWhy::Chain(gap)));
+        said.insert(CurvedSideWhy::Chain(gap).written(None).to_string());
     }
     assert_eq!(
         said.len(),
@@ -2128,9 +2160,9 @@ fn an_unread_side_refuses_unless_another_says_why() {
     );
     // Loops that bound no one region are the body's defect, and no limit.
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
-    assert!(SplineSideWhy::NoOneRegion.end().standing(at_rest).is_err());
+    assert!(CurvedSideWhy::NoOneRegion.end().standing(at_rest).is_err());
     let limit = Ok(geom_core::ladder::Refusal::Limit);
-    assert_eq!(SplineSideWhy::Unlifted.end().standing(at_rest), limit);
+    assert_eq!(CurvedSideWhy::Unlifted.end().standing(at_rest), limit);
 }
 
 /// **A reached cap is refused, and as work that ran out**: a sound face can
@@ -2143,7 +2175,7 @@ fn an_unread_side_refuses_unless_another_says_why() {
 fn a_reached_cap_is_refused_as_work_that_ran_out() {
     let out = geom_core::work::Allowed::fixed(super::PIECES).ran_out(super::PIECES.size());
     let why = ChartSideUnread::Refused(SideUnread::RanOut(out).into()).refused();
-    assert_eq!(why, Some(SplineSideWhy::RanOut(out)));
+    assert_eq!(why, Some(CurvedSideWhy::RanOut(out)));
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);
     let standing = why.unwrap().end().standing(at_rest);
     assert_eq!(standing, Ok(geom_core::ladder::Refusal::Unsettled));
@@ -2169,8 +2201,8 @@ fn a_spot_that_the_search_misses_is_refused_as_not_found() {
         On::open(&sheet).read([0.0; 2], &[(polygon(&p), vec![])], witness(), |x| x)
     };
     assert_eq!(from(0), Ok(Sign::Positive));
-    let why = from(672).map_err(SplineSideWhy::from);
-    let Err(why @ SplineSideWhy::NotFound(_)) = why else {
+    let why = from(672).map_err(CurvedSideWhy::from);
+    let Err(why @ CurvedSideWhy::NotFound(_)) = why else {
         panic!("{why:?}");
     };
     let at_rest = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest);

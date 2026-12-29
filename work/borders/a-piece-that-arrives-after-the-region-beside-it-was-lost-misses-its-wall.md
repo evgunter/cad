@@ -2,8 +2,9 @@
 id: a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall
 kind: issue
 title: A piece whose edge lies along one operand's rim misses the wall there where the region lost across it was the other operand's, in some member orders or in every one
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -122,3 +123,17 @@ The piece of the top at `z = 2` that holds the origin should cite `c`'s walls
 which `b`'s bottom is lost over the notch.
 
 The three shapes are to be pinned with the two above.
+
+## Closed (2026-12-25)
+
+The kernel publishes three rows that it had read already: which operand edges a germ
+runs along on both sides (`BooleanNaming::shared_rims`), which section edges were
+minted along an operand's edge (`rim_chords`), and the zip's pairs (`zipped_edges`).
+A finished edge borders a lost region where both run along one line by those rows and
+overlap over a length. No edge is compared by value. Of a region lost from tops that
+had merged, only the part that the piece's own members hold is asked
+(`NaryStep::parts`).
+
+Every shape above is right in every order that builds, the second fault in shape 6
+too, and all are pinned in `emit_union_borders`. On a curved edge the fault is still
+there (`a-wall-along-a-curved-rim-is-missed-from-the-other-operands-side`).

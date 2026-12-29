@@ -445,16 +445,16 @@ pub(super) fn read<T: Decide>(
 
 /// **The surface a run's band face carries beside a junction** — a run
 /// being the links one band face covers ([`runs`]): one link, or several
-/// on one support pair across the cuts between them. A torus or frustum
-/// face's chart is seamed opposite the middle of the run's arc
-/// ([`run_middle`]), and a cylinder face's opposite the middle of its
+/// on one support pair across the cuts between them. The chart of a face about
+/// a rim's axis is seamed opposite the middle of the run's arc
+/// ([`run_middle`]), and a rolling cylinder's opposite the middle of its
 /// section (`at`), so no face boundary runs along a chart seam; a
 /// cylinder read at no junction keeps its arm's chart, and a strip has
 /// no seam. The run's first link states the band.
 ///
 /// # Errors
 ///
-/// [`stored_piece`]'s, for a torus or frustum link's arc; a seam that
+/// [`stored_piece`]'s, for a link about an axis; a seam that
 /// does not mint ([`carrier_frame_refused`]).
 pub(super) fn band_chart<T: Decide>(
     body: &Body<T>,
@@ -488,18 +488,16 @@ pub(super) fn band_chart<T: Decide>(
                 ring,
             }
         }
-        (
-            &Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-            _,
-        ) => {
-            let apex = cone_frame.origin();
-            Surface::Cone {
-                frame: seamed(apex, cone_frame.axis_unit(), -run_middle(body, run, apex)?)?,
-                slope,
+        (&Surface::Cone(cone), _) => {
+            let held = cone.held_point();
+            let middle = run_middle(body, run, held)?;
+            Surface::Cone(cone.placed(seamed(held, cone.axis_unit(), -middle)?))
+        }
+        (&Surface::Cylinder { frame, radius }, _) if l.arm.is_coaxial() => {
+            let center = frame.origin();
+            Surface::Cylinder {
+                frame: seamed(center, frame.axis_unit(), -run_middle(body, run, center)?)?,
+                radius,
             }
         }
         (
@@ -886,11 +884,10 @@ fn record<T: Real>(
 /// way. A torus or frustum link's chords run between its two ends' feet, its own
 /// trim's window ends, so it is not read here. Nor is a turn's `Mitre`
 /// station, the trimlines' crossing on the shared face: a link too short
-/// for it lands that foot past its far end, which the cut-off's foot
-/// door refuses (`UnbuiltEnd::FootInsideAFace`), and a mitre chord that
-/// crosses a far foot on a long link is the strip screen's, which reads
-/// the face first (`blend_band_reach_chain_ends`'s trapezoid row refuses
-/// `FaceClearanceUncertified` there, and would refuse here instead).
+/// for it at one end lands that foot past its far end, which the cut-off's
+/// foot door refuses (`UnbuiltEnd::FootInsideAFace`), and the trims that
+/// end in corners at both are read with their whole face's
+/// ([`super::closing`]), once the reach has been.
 ///
 /// **It is what refuses a link too short for its ends.** Feet that
 /// cross put the far end's foot behind the junction's, so the end face's

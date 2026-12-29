@@ -75,16 +75,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::resolve::RimNameFault;
 use pncad::document::{
-    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
+    Doc, Evaluation, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
 };
-use pncad::geom_core::{Affine3, Point3, Tol};
+use pncad::geom_core::{Point3, RigidMotion, Tol, Vec3};
 use pncad::prelude::StableName;
 use pncad::select::{
     HitTestError, NameLookupError, NodePick, NodePickError, PickHit, PickMemo, PickTarget, Ray,
     UnnamedEntity, pick_face,
 };
 // The kernel's band order over the front and a mark beside it: a
-// DIRECT edge rather than a re-export on the façade's root, the ruling
+// DIRECT edge rather than a re-export on the façade's root, the rule
 // `pncad`'s own crate docs state for a door the façade does not carry.
 use editor_core::resolve::{Mark, mark_in_front, pick_front};
 
@@ -1468,12 +1468,20 @@ impl PictureKey {
     }
 }
 
+/// The newest result with a body that a run finished of each node, and the run it is of.
+pub(crate) type Finished =
+    std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, std::sync::Arc<Evaluation<f64>>)>>;
+
 /// **The last body drawn of each node of a document**, for a run that has
 /// not got to the node yet: what stands in its place meanwhile
 /// ([`PickIndex::held`]). Shared: the meshes are the picture's it is of.
 #[derive(Clone, Debug, Default)]
 pub struct LastDrawn {
     bodies: std::sync::Arc<BTreeMap<RecipeNodeId, (Generation, Vec<NodePick>)>>,
+    /// **What a run before finished of a node and nothing has drawn yet**,
+    /// each the newest there is: an index draws it in the place of an older
+    /// body ([`Self::tessellated`]).
+    finished: Finished,
     /// Whether the run it is handed with goes on: what a run that has
     /// stopped did not get to, nothing works out.
     goes_on: bool,
@@ -1492,8 +1500,81 @@ impl LastDrawn {
         }
         Self {
             bodies: std::sync::Arc::new(last),
+            finished: Finished::default(),
             goes_on: false,
         }
+    }
+
+    /// This, and what runs before have `finished`.
+    #[must_use]
+    pub(crate) fn with_finished(self, finished: Finished) -> Self {
+        Self { finished, ..self }
+    }
+
+    /// What runs before finished that may not be drawn yet.
+    pub(crate) fn finished(&self) -> &Finished {
+        &self.finished
+    }
+
+    /// The run that finished a body of `node`, where that is newer than the
+    /// one drawn.
+    fn older(&self, node: RecipeNodeId) -> Option<(Generation, &Evaluation<f64>)> {
+        let (of, run) = self.finished.get(&node)?;
+        (self.run_of(node).is_none_or(|drawn| drawn < *of)).then_some((*of, &**run))
+    }
+
+    /// The bodies of the picture `key` of `eval` that a run before finished
+    /// and nobody has drawn: each node, the run and which of its bodies.
+    fn older_in<'a>(
+        &'a self,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+        shown: &Shown,
+    ) -> Vec<(RecipeNodeId, Generation, &'a Evaluation<f64>, Vec<u32>)> {
+        if self.finished.is_empty() {
+            return Vec::new();
+        }
+        let picture = crate::world::Picture::showing(doc, &self.standing(doc, eval), shown);
+        (picture.nodes().into_iter())
+            .filter(|&node| crate::world::is_owed(eval, node))
+            .filter_map(|node| {
+                let (of, run) = self.older(node)?;
+                let wanted = picture.indices(doc, node);
+                let bodies = (NodePick::bodies(run, node).into_iter())
+                    .map(|(body, _)| body)
+                    .filter(|body| wanted.as_ref().is_none_or(|wanted| wanted.contains(body)))
+                    .collect();
+                Some((node, of, run, bodies))
+            })
+            .collect()
+    }
+
+    /// Only what is drawn.
+    fn drawn_alone(&self) -> Self {
+        self.clone().with_finished(Finished::default())
+    }
+
+    /// **This with the `older` runs' bodies in it** ([`Self::older_in`]). One
+    /// that does not tessellate leaves the one before it.
+    fn tessellated(
+        &self,
+        older: &[(RecipeNodeId, Generation, &Evaluation<f64>, Vec<u32>)],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Self {
+        let mut last = self.drawn_alone();
+        for (node, of, run, bodies) in older {
+            let built: Result<Vec<_>, _> = (bodies.iter())
+                .map(|&body| NodePick::build_with(run, *node, body, delta, tol, memo))
+                .collect();
+            if let Ok(built) = built
+                && !built.is_empty()
+            {
+                std::sync::Arc::make_mut(&mut last.bodies).insert(*node, (*of, built));
+            }
+        }
+        last
     }
 
     /// This, for a run that goes on.
@@ -1518,9 +1599,9 @@ impl LastDrawn {
         }
     }
 
-    /// Whether some body of `node` was drawn.
-    fn pictures(&self, node: RecipeNodeId) -> bool {
-        self.bodies.contains_key(&node)
+    /// Whether there is some body of `node` to draw.
+    pub(crate) fn pictures(&self, node: RecipeNodeId) -> bool {
+        self.bodies.contains_key(&node) || self.finished.contains_key(&node)
     }
 
     /// These, and `newer`'s of each node that has one there.
@@ -1534,6 +1615,7 @@ impl LastDrawn {
         }
         Self {
             bodies: std::sync::Arc::new(last),
+            finished: self.finished.clone(),
             goes_on: self.goes_on,
         }
     }
@@ -1646,10 +1728,7 @@ impl PickIndex {
             // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
             // copy `nodes::cause_row` names no row for, whose standing the graph draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
-            Some(bodies) => bodies
-                .iter()
-                .map(|&body| NodePick::build(eval, node, body, delta, tol))
-                .collect(),
+            Some(bodies) => NodePick::build_each(eval, node, &bodies, delta, tol),
         })
     }
 
@@ -1697,10 +1776,7 @@ impl PickIndex {
         Self::assemble(doc, eval, key, beside, |node, bodies| match bodies {
             // standing-read: admitted — the memoised build; the same route as the one above
             None => NodePick::build_all_with(eval, node, delta, tol, memo),
-            Some(bodies) => bodies
-                .iter()
-                .map(|&body| NodePick::build_with(eval, node, body, delta, tol, memo))
-                .collect(),
+            Some(bodies) => NodePick::build_each_with(eval, node, &bodies, delta, tol, memo),
         })
     }
 
@@ -1713,6 +1789,9 @@ impl PickIndex {
     /// has no result yet, so what stood in its place stands there still,
     /// its inputs where it never had a picture. The bodies are taken from
     /// the least work to the most.
+    ///
+    /// What a run before finished and nobody has drawn comes after all of
+    /// `eval`'s own: it is the older.
     ///
     /// # Errors
     ///
@@ -1728,8 +1807,10 @@ impl PickIndex {
         steps: Option<&dyn crate::evalseam::IndexSteps>,
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
+        let older = last.older_in(doc, eval, key.shown());
+        let drawn = &last.drawn_alone();
         let mut waiting = match steps {
-            Some(_) => to_tessellate(doc, eval, &key, tol, memo, last),
+            Some(_) => to_tessellate(doc, eval, &key, tol, memo, drawn),
             None => Vec::new(),
         };
         // From the most work to the least, so that the least is popped.
@@ -1748,7 +1829,7 @@ impl PickIndex {
             }
             if news && long(&next) {
                 let beside = Beside {
-                    last,
+                    last: drawn,
                     waiting: (waiting.iter().map(|body| body.node))
                         .chain(refused.iter().copied())
                         .collect(),
@@ -1769,6 +1850,28 @@ impl PickIndex {
             news |=
                 !refused.contains(&next.node) && waiting.iter().all(|body| body.node != next.node);
         }
+        let work = |memo: &PickMemo| {
+            (older.iter())
+                .flat_map(|(node, _, run, _)| memo.unserved(run, *node, delta, tol))
+                .map(|(_, faces)| faces * TRIANGLES_PER_FACE)
+                .sum::<usize>()
+        };
+        if let Some(steps) = steps
+            && work(memo) >= LONG_TO_TESSELLATE
+        {
+            let beside = Beside {
+                last: drawn,
+                waiting: refused.clone(),
+            };
+            let key = key.clone().on_the_way(handed_out);
+            steps.hand_out(Self::build_beside(doc, eval, key, tol, memo, &beside)?);
+        }
+        // Nobody sees these once the run has got further, and its own bodies
+        // wait for this worker.
+        if !older.is_empty() && steps.is_some_and(|steps| steps.given_up()) {
+            return Err(PickIndexError::GivenUp);
+        }
+        let last = &last.tessellated(&older, delta, tol, memo);
         let beside = Beside {
             last,
             waiting: BTreeSet::new(),
@@ -2368,7 +2471,7 @@ impl PickIndex {
                 probe: display.space_frame(part.node()),
                 placed: crate::scene::composed(
                     display.preview_carry(part.node()),
-                    in_space_of(part),
+                    composed_map(part),
                 ),
                 outside: self.is_outside(part.node(), part.body()),
                 stand_in: !not_reached && self.stands_in_for(part.node(), part.body()).is_some(),
@@ -2379,7 +2482,7 @@ impl PickIndex {
             outside: self.is_outside(part.node(), part.body()),
             faded: waiting.contains_key(&(part.node(), part.body())),
             probe: display.space_frame(part.node()),
-            placed: crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+            placed: crate::scene::composed(display.preview_carry(part.node()), composed_map(part)),
             ..ScenePart::plain(part.mesh(), &[])
         }));
         if parts.is_empty() {
@@ -2577,12 +2680,15 @@ impl PickIndex {
         eval: &Evaluation<f64>,
         copy: (RecipeNodeId, u32),
         source: (RecipeNodeId, u32),
-    ) -> Option<Affine3<f64>> {
+    ) -> Option<RigidMotion<f64>> {
         let part = self.part_of(copy.0, copy.1)?;
         let (var, at) = eval.body_read_of(source.0, source.1)?;
         let source = eval.read_body(var, at).ok()?.ok()?;
-        let back = composed_map(source).map(|map| map.inverse());
-        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
+        let back = composed_map(source)
+            .map(|map| map.inverse())
+            .transpose()
+            .ok()?;
+        Some(crate::scene::composed(composed_map(part), back).unwrap_or(RigidMotion::identity()))
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -2593,7 +2699,7 @@ impl PickIndex {
             .iter()
             .filter(|part| part.node() == node)
             .flat_map(|part| {
-                let map = in_space_of(part);
+                let map = composed_map(part);
                 part.mesh()
                     .positions
                     .iter()
@@ -3155,10 +3261,13 @@ impl PickIndex {
 
     /// **The frame this index draws `node`'s one body at** in its
     /// space; `None` where `node` draws no part or several.
-    fn one_body_frame(&self, node: RecipeNodeId) -> Option<Frame> {
+    fn one_body_frame(&self, node: RecipeNodeId) -> Option<RigidMotion<f64>> {
         let mut parts = self.every().filter(|part| part.node() == node);
         let part = parts.next()?;
-        parts.next().is_none().then(|| as_frame(in_space_of(part)))
+        parts
+            .next()
+            .is_none()
+            .then(|| composed_map(part).unwrap_or(RigidMotion::identity()))
     }
 
     /// [`PickIndex::edge_at_for`] with nothing hidden or free-moved.
@@ -4086,7 +4195,7 @@ pub fn clear_of_drawn(
     space: VarId,
     ignored: &BTreeSet<VarId>,
     tol: Tol,
-) -> Option<Frame> {
+) -> Option<RigidMotion<f64>> {
     // The drawn points of `space`, and of everything else, at `delta`.
     let points = |delta: f64| -> Result<_, ()> {
         let delta = DisplayTolerance::new(delta).map_err(drop)?;
@@ -4132,8 +4241,11 @@ pub fn clear_of_drawn(
         chord,
         tol,
     );
-    (step.is_finite() && step > 0.0 && others.max_x > inserted.min_x)
-        .then(|| Frame::translation(crate::combine::STEP_DIRECTION.map(|d| d * step)))
+    if !(step > 0.0 && others.max_x > inserted.min_x) {
+        return None;
+    }
+    let by = Vec3::from_array(crate::combine::STEP_DIRECTION.map(|d| d * step));
+    RigidMotion::translation(by).ok()
 }
 
 /// **Where a drawn part's tessellation is drawn**: its body's frame
@@ -4142,8 +4254,8 @@ pub fn clear_of_drawn(
 /// owning node under ([`DisplayView::display_map`]). `None` where it is
 /// under neither,
 /// so a part computed in its space's coordinates is drawn as tessellated.
-fn drawn(display: &DisplayView, part: &NodePick) -> Option<Affine3<f64>> {
-    crate::scene::composed(display.display_map(part.node()), in_space_of(part))
+fn drawn(display: &DisplayView, part: &NodePick) -> Option<RigidMotion<f64>> {
+    crate::scene::composed(display.display_map(part.node()), composed_map(part))
 }
 
 /// **A clearance witness's leg, where the picture draws it**: each end,
@@ -4157,7 +4269,7 @@ pub(crate) fn witness_leg(
     computing: &pncad::document::Framed<f64>,
     ends: [(RecipeNodeId, Point3<f64>); 2],
 ) -> [Point3<f64>; 2] {
-    let placed = pncad::document::in_space(computing).map(|map| map.to_affine());
+    let placed = pncad::document::in_space(computing);
     ends.map(|(node, at)| {
         let in_space = placed.map_or(at, |placed| placed.transform_point(at));
         display
@@ -4294,12 +4406,6 @@ fn face_boxes((at, part): (usize, &NodePick)) -> Vec<FaceBox> {
         .collect()
 }
 
-/// The part's frame in its space, `None` where its body is in its
-/// space's coordinates already.
-fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
-    composed_map(part)
-}
-
 /// **The one composing read of the picture's bodies**: a body's map
 /// into its space's coordinates ([`pncad::document::in_space`]), `None`
 /// where it is in them already. The parts drawn and the placement
@@ -4307,13 +4413,8 @@ fn in_space_of(part: &NodePick) -> Option<Affine3<f64>> {
 /// carry between them compares like with like.
 pub(crate) fn composed_map<'a>(
     value: impl Into<pncad::document::Composing<'a, f64>>,
-) -> Option<Affine3<f64>> {
-    pncad::document::in_space(value).map(|map| map.to_affine())
-}
-
-/// A composed map as a frame, the identity for none.
-fn as_frame(map: Option<Affine3<f64>>) -> Frame {
-    map.map_or(Frame::IDENTITY, Frame::from_affine)
+) -> Option<RigidMotion<f64>> {
+    pncad::document::in_space(value)
 }
 
 /// **The copies the placement editor's draft stands elsewhere than the
@@ -4337,15 +4438,12 @@ pub fn preview_copies(
             let Some(Some(body)) = stood.evaluation.value(copy)?.payload.one_body() else {
                 return None;
             };
-            let stands = as_frame(composed_map(body));
-            (landed.node_space(copy) != Some(space) || !drawn.bit_eq(&stands)).then_some((
-                copy,
-                crate::display::PreviewedCopy {
-                    space,
-                    drawn,
-                    stands,
-                },
-            ))
+            let stands = composed_map(body).unwrap_or(RigidMotion::identity());
+            if landed.node_space(copy) == Some(space) && drawn.bit_eq(&stands) {
+                return None;
+            }
+            let previewed = crate::display::PreviewedCopy::of(space, drawn, stands)?;
+            Some((copy, previewed))
         })
         .collect()
 }
@@ -4469,7 +4567,7 @@ pub(crate) fn ray_segment_closest(ray: &Ray, a: Point3<f64>, b: Point3<f64>) -> 
     let (segment, length) = pncad::geom::Line::chord(a, b);
     let pair = segment.closest_params(&pncad::geom::Line {
         origin: ray.origin,
-        dir: pncad::geom_core::UnitVec3::squared(ray.dir),
+        dir: pncad::geom_core::UnitVec3::along(ray.dir),
     });
     // A pick's policy, not the kernel's: a segment within PARALLEL_REL of
     // the ray's direction (or of no length, NaN) answers its own start,
@@ -4575,7 +4673,8 @@ fn to_tessellate(
 /// **The bodies that a picture of `eval`, a run as far as it has got,
 /// tessellates**: what the display budget prices before the first of them
 /// is. A body held from before is not among them: it was priced when it
-/// was drawn, and gives way to one that is here.
+/// was drawn, and gives way to one that is here. One that a run before
+/// finished and nobody has drawn is.
 pub(crate) fn bodies_to_draw(
     doc: &Doc<ProfileProgram>,
     eval: &Evaluation<f64>,
@@ -4593,6 +4692,13 @@ pub(crate) fn bodies_to_draw(
         drawn.extend(
             (NodePick::bodies(eval, node).into_iter())
                 .filter(|(body, _)| wanted.as_ref().is_none_or(|wanted| wanted.contains(body)))
+                .map(|(_, held)| held),
+        );
+    }
+    for (node, _, run, wanted) in last.older_in(doc, eval, shown) {
+        drawn.extend(
+            (NodePick::bodies(run, node).into_iter())
+                .filter(|(body, _)| wanted.contains(body))
                 .map(|(_, held)| held),
         );
     }

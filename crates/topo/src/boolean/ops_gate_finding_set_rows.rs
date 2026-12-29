@@ -137,6 +137,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
         crate::Cites::decided(0),
     )]);
     let held = super::Held {
+        joined: super::CameFrom::default(),
         contacts: Box::leak(Box::new(records.clone())),
         // The op returns the one row the record cites.
         rows: 1,
@@ -246,6 +247,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
     );
     let contacts: &'static crate::ContactRecords = Box::leak(Box::new(recorded.records));
     let held = |rows| super::Held {
+        joined: super::CameFrom::default(),
         contacts,
         rows,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],

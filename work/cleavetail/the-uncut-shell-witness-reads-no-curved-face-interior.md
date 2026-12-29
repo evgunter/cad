@@ -212,3 +212,15 @@ here.
 This row's status and priority are left to HONESPLIT.
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## The shell witness's caller reads beside edges (2026-12-27, BOXFINISH)
+
+A shell none of whose witnesses is off the other boundary is now asked
+beside its faces' edges, curved faces with the flat ones
+(`shell_witness::beside_edges`, `join::beside_line`), as `seam_germ_side`
+reads a chord for the join's caller. So a curved face that leaves the
+boundary at an angle gives its shell a side. What is left of this row at
+that caller is a face that leaves it tangent, which has a row and a document
+of its own
+(`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
+and a spline face, whose normal no point of its edge gives.

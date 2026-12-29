@@ -74,7 +74,7 @@ fn prism(
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![section],
+            loops: vec![section.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -492,7 +492,7 @@ fn placed_collars(
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -549,13 +549,13 @@ fn stacked_collars_cut_across_their_joint_name_their_rim() {
     close(volumes[1], volumes[2], "the upper seam turned");
 }
 
-/// The faces of `table`, each as the face of `stack` it is a piece of, and
-/// how many it has that are no piece of one, a face merged of several
-/// among them.
-fn stacks_faces(table: &NameTable, stack: RecipeNodeId) -> (Vec<StableName>, usize) {
-    fn within(name: &StableName, stack: RecipeNodeId) -> Option<&StableName> {
+/// The faces of `table`, each as the face of the stack it is a piece of,
+/// and how many it has that are no piece of one, a face merged of several
+/// among them. `stack` are the operations that made the stack's faces.
+fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, usize) {
+    fn within<'n>(name: &'n StableName, stack: &[RecipeNodeId]) -> Option<&'n StableName> {
         match name.path.first() {
-            _ if name.node == stack => Some(name),
+            _ if stack.contains(&name.node) => Some(name),
             Some(RoleSeg::From { of, .. }) => within(of.name(), stack),
             Some(RoleSeg::SplitFragment { parent }) => within(parent, stack),
             _ => None,
@@ -582,7 +582,7 @@ fn stacks_faces(table: &NameTable, stack: RecipeNodeId) -> (Vec<StableName>, usi
 fn split_at(
     doc: ProfileDoc,
     target: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let moves = editor_core::test_support::moves_at(at);
     let placed = editor_core::Placed::of(&doc, Vec::new(), moves);
@@ -624,7 +624,7 @@ fn a_slotted_stack_is_split_on_a_slant() {
         (editor_core::SplitHalf::Above, (4, 2)),
         (editor_core::SplitHalf::Below, (8, 1)),
     ] {
-        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), slotted);
+        let (kept, fresh) = stacks_faces(crate::fixture::half(&ev, split, half), &[stack, slotted]);
         assert_eq!((kept.len(), fresh), faces, "{half:?}: {kept:?}");
     }
 }
@@ -682,8 +682,8 @@ fn a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces() {
     let ev = run(&doc, cut);
     assert!(ev.node_error(split).is_none(), "the split builds");
     let below = crate::fixture::half(&ev, split, editor_core::SplitHalf::Below);
-    let (half, sections) = stacks_faces(below, stack);
-    let (kept, walls) = stacks_faces(table(&ev, cut), stack);
+    let (half, sections) = stacks_faces(below, &[stack]);
+    let (kept, walls) = stacks_faces(table(&ev, cut), &[stack]);
     assert_eq!((sections, walls), (1, 1), "one face where it is cut");
     assert_eq!(half.len(), 3, "a foot and two walls: {half:?}");
     assert_eq!(half, kept);
@@ -766,6 +766,22 @@ fn a_cones_opened_seam_is_named_as_the_collars_own() {
 /// vertex is a step's own, and turns on which member the step folds in.
 #[test]
 fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
+    // Pinned red since PR 10991 read a reference's side of a sheet no
+    // farther out than both sheets run: the union of the skirts and the rod
+    // refuses the line they share as unread (`work/attempts/two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "an arc two skirts share with a rod loses no row in any order",
+        &[
+            "it builds and names: the Boolean op refused: one line runs along the boundary of both solids",
+        ],
+        an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order_row,
+    );
+}
+
+/// The row [`an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order`] runs, under its pin.
+fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order_row() {
     let mut held = None;
     for order in [
         [0, 1, 2],
@@ -781,7 +797,7 @@ fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),

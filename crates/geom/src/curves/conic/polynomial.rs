@@ -36,6 +36,7 @@ use super::{
     ConicRead, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
     offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
+use crate::Frame;
 use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
@@ -97,6 +98,16 @@ impl<T: Real> Position<T> {
             semi,
             held,
         }
+    }
+
+    /// The position of the conic of semi-axes `semi` centred on `frame`.
+    pub(crate) fn centred(frame: &Frame<T>, semi: (T, T)) -> Self {
+        Self::new(
+            frame.origin(),
+            (frame.u_ref(), frame.v_ref(), frame.axis()),
+            semi,
+            Held::Centre,
+        )
     }
 
     /// The form every polynomial along this conic is written in: about a
@@ -1189,6 +1200,22 @@ impl<T: Real> ConicPoly<T> {
                 (h + lo, h + hi)
             }
         }
+    }
+
+    /// **[`Self::extent`] with the extremes as the caller read them**: `(lo, hi)`
+    /// over the whole conic, the one nearer zero read to its own digits (through
+    /// [`super::Conic::belly_along`]). A crest or trough inside the window is that
+    /// reading, and an end is [`Self::at`]'s.
+    #[must_use]
+    pub fn extent_from(&self, window: &ArcWindow<T>, (lo, hi): (T, T)) -> (T, T) {
+        let (p, q) = self.pair();
+        let (t0, t1) = window.span();
+        let (first, last) = (self.at(t0), self.at(t1));
+        let (end_lo, end_hi) = (first.min(last), first.max(last));
+        (
+            end_lo.min(window.at_crest(-p, -q, lo, end_lo)),
+            end_hi.max(window.at_crest(p, q, hi, end_hi)),
+        )
     }
 }
 

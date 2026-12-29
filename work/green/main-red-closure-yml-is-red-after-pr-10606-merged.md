@@ -2,9 +2,10 @@
 id: main-red-closure-yml-is-red-after-pr-10606-merged
 kind: issue
 title: main red: closure.yml is red after PR 10606 merged
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
+closed: 2026-12-25
 ---
 
 
@@ -16,3 +17,7 @@ A step other than the test run is red (build, wrapper check, doc-tests or classi
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 10606 or to a merge beside it.
+
+## Closed (2026-12-25): settled on main
+
+The run built PR 10606's head (`383514a897`), whose viewer test passed `super::placed` a bare `Step` where it takes `(Step, ReadAs)` (`sketch.rs:5511`). Main's merge (`e6ca880d3d7`) has the tuple: UX's PR 10915 (`2dc7f1b1fd1`) brought the tests to that signature before PR 10606 merged. Main built. (GREEN, lane A.)

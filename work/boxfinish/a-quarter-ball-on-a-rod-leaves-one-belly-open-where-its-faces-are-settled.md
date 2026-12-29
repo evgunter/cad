@@ -2,8 +2,10 @@
 id: a-quarter-ball-on-a-rod-leaves-one-belly-open-where-its-faces-are-settled
 kind: issue
 title: A quarter ball on a rod leaves one belly reading open over a box, where the Boolean settles an edge's point in a face
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
+pr: 11260
 priority: P1
 cost: E
 ---
@@ -27,3 +29,12 @@ it is clear (`clear_first`, `crates/geom-brep/src/curve_face/pose.rs`, PR 11138)
 
 **Closes when** the document leaves none open and certifies a leaf of positive width, or the
 reading is shown to be one that the answer needs.
+
+## Done (PR 11260)
+
+An arc's own heights over a plane are asked first (`arc_off_the_plane`), and a clear arc is one
+verdict. Driven as the document, one leaf: with the length free by 1e-6 and by 1e-4 nothing is open
+and the leaf certifies, where main left the belly open at both. At 1e-3 the belly is gone and one
+`SeparatingRead::Apart` is left, which is
+`a-separating-gap-left-open-splits-a-rod-and-half-balls-box` by its name.
+Row: `a_ray_past_an_arc_leaves_no_belly_open::a_rod_two_long_and_a_quarter_ball_leave_nothing_open`.

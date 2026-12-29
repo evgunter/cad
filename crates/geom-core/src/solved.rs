@@ -162,9 +162,12 @@ impl CandidateBound {
 /// One that bounds nothing (not certified, not finite, or negative) is no
 /// number, and a margin under it reads no sign.
 ///
-/// **It may shrink with the box**, so a refusal that rests on it is not
-/// final ([`Margin::less`]). One that has a floor, as a shallow crossing's
-/// bracket has, costs the splits down to the budget and no wrong answer.
+/// **It may shrink with the box, and the place is drawn anew there**, up to
+/// this far from the one drawn here. So a refusal that rests on it is final
+/// only where every reading that far off, either way, leaves the question
+/// open. One that has a floor, as a shallow crossing's bracket has, costs the
+/// splits down to the budget where the reading lies nearer an edge of the
+/// band than that floor, and no wrong answer.
 ///
 /// A meeting's reach in `geom_brep` (`curve_pair::on_surface::MeetingReach`)
 /// is still a length at the scalar while a construction works on it, and
@@ -208,6 +211,43 @@ impl Reach {
         Self::metres(crate::interval::add_up(self.0, other.0))
     }
 
+    /// The larger of two reaches, for a place that stands for either of two:
+    /// what lies within one of them lies within it. One that bounds nothing
+    /// leaves it bounding nothing.
+    #[must_use]
+    pub const fn larger(self, other: Self) -> Self {
+        if self.0.is_nan() || other.0.is_nan() {
+            Self(f64::NAN)
+        } else {
+            Self(self.0.max(other.0))
+        }
+    }
+
+    /// The smaller of two reaches that bound one length from above, as two
+    /// ways to one place do: either is a bound, so no question is asked. One
+    /// that bounds nothing leaves the other.
+    #[must_use]
+    pub const fn either(self, other: Self) -> Self {
+        Self(self.0.min(other.0))
+    }
+
+    /// [`Self::larger`] of two reaches that a place may lack: `None` only
+    /// where neither has another candidate.
+    #[must_use]
+    pub const fn larger_of(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(a.larger(b)),
+            (one, None) | (None, one) => one,
+        }
+    }
+
+    /// The reach as a bound that a decision computes with
+    /// ([`Held`](crate::Held)).
+    #[must_use]
+    pub fn held<T: crate::Real>(self) -> crate::Held<T> {
+        crate::Held::bound(self.0)
+    }
+
     /// Both of two reaches that a place may lack: `None` only where
     /// neither has another candidate.
     #[must_use]
@@ -219,6 +259,28 @@ impl Reach {
     }
 
     /// The number, for a margin's term and for rows.
+    pub(crate) const fn get(self) -> f64 {
+        self.0
+    }
+}
+
+/// **A length that a reach is spent out of**, in metres, which is one number
+/// at every member of a box and at every smaller box: a width of the band, a
+/// window that the caller stated. A length read off a box is none, since a
+/// smaller one reads another ([`Margin::less_reach_in`]). A steer, which
+/// refuses nothing, may state another, since no finality is read there.
+#[derive(Debug, Clone, Copy)]
+pub struct Room(f64);
+
+impl Room {
+    /// The room `metres` wide, which its caller holds to be the same at every
+    /// box.
+    #[must_use]
+    pub const fn at_every_box(metres: f64) -> Self {
+        Self(metres)
+    }
+
+    /// The number, for a margin's term.
     pub(crate) const fn get(self) -> f64 {
         self.0
     }
@@ -251,7 +313,10 @@ pub fn decide_reaching<T: Decide, N: Names>(
 /// farthest candidate and a `Positive` of the nearest, so either is every
 /// candidate's. `None` is a value that is one stated number (a closed
 /// form's parameter, a held end), read alone: that is not a reach of zero,
-/// which is a bound, and over a bound no distance is proved zero.
+/// which is a bound, and over a bound no distance is proved zero. It may
+/// still measure zero over a whole box, where a form of the length that the
+/// read door encloses is zero there (`sym::read`); one that only a retry's
+/// form shows zero (`sym::SymRetry`) is left undecided under a reach of zero.
 ///
 /// # Errors
 ///
@@ -262,109 +327,27 @@ pub fn decide_lengthened<T: Decide, N: Names>(
     reach: Option<Reach>,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
-    match reach {
-        None => crate::k_stats::decide_reported(row, length, band),
-        Some(reach) => crate::k_stats::decide_reported(row, length.within(reach), band),
-    }
-}
-
-/// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
-/// in the band's escalation, or two bounds that each decided and
-/// disagree, the straddle ([`crate::k_stats::straddle`]). Both carry the
-/// escalation they recorded; a reader that files them apart reads which.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Unreached {
-    /// A bound's reading in the band's escalation.
-    InBand(Indeterminate),
-    /// Two decided bounds that disagree: `Zero` against a sign, or
-    /// opposite signs.
-    Straddle(Indeterminate),
-}
-
-impl Unreached {
-    /// The escalation either kind recorded.
-    #[must_use]
-    pub const fn diag(self) -> Indeterminate {
-        match self {
-            Self::InBand(diag) | Self::Straddle(diag) => diag,
-        }
-    }
+    crate::k_stats::decide_reported(row, length.within(reach), band)
 }
 
 /// **A signed length read at an admitted value's point, decided for
 /// every candidate within `reach` of it** (metres), as
-/// [`decide_reaching`] decides a distance: `value − reach` and
-/// `value + reach` are each decided under `row`, and where the two agree
-/// that is every candidate's sign, both `Zero` included. Two decided
-/// apart are the straddle, and so is a bound in band whose hull with
-/// the other holds zero: no tighter tolerance decides those alike. A
-/// bound in band beside one that keeps to its side of zero is in band.
-/// `value` moves by at most the reach between two
-/// candidates' points (a distance, a component along a unit, a height).
-/// `None` is a value with no other candidate (a closed-form root, an
-/// edge's own end), read once.
-///
-/// A refusal is final only where `value` alone lies wholly in one side of
-/// the band: the reach may shrink with the box, down to none.
+/// [`decide_reaching`] decides a distance: one decision over `value` less
+/// the reach and plus it ([`Margin::either_way`]). `value` moves by at most
+/// the reach between two candidates' points (a distance, a component along a
+/// unit, a height). `None` is a value with no other candidate (a closed-form
+/// root, an edge's own end), read once.
 ///
 /// # Errors
 ///
-/// [`Unreached`], as its variants say.
+/// The band's escalation, over the two ends where they do not agree.
 pub fn decide_reaching_signed<T: Decide, N: Names>(
     row: N,
     value: T,
     reach: Option<Reach>,
     band: Band,
-) -> Result<Sign, Unreached> {
-    let Some(reach) = reach else {
-        return crate::k_stats::decide(row, Margin::of(value), band)
-            .map_err(|e| Unreached::InBand(N::erase(e)));
-    };
-    let value = Margin::of(value);
-    let lower =
-        crate::k_stats::decide_reported(row, value.less_reach(reach), band).map_err(N::erase);
-    if matches!(
-        lower,
-        Ok(Decided {
-            sign: Sign::Positive,
-            ..
-        })
-    ) {
-        return Ok(Sign::Positive);
-    }
-    let upper =
-        crate::k_stats::decide_reported(row, value.plus_reach(reach), band).map_err(N::erase);
-    match (lower, upper) {
-        (Ok(lower), Ok(upper)) if lower.sign == upper.sign => Ok(lower.sign),
-        (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(N::erase(crate::k_stats::straddle(
-            row, lower, upper, band,
-        )))),
-        // A bound in band: a tighter tolerance decides the two alike only
-        // where their hull keeps to one side of zero. One that holds zero
-        // is the straddle, whichever bound is in band, its margin the hull.
-        (lower, upper) => {
-            let margin = |read: &Result<Decided, Indeterminate>| match read {
-                Ok(decided) => decided.margin,
-                Err(diag) => diag.margin,
-            };
-            let hull = margin(&lower).hull(margin(&upper));
-            // Either bound's refusal is final only where `value` is in the
-            // band on its side, which is final for the reading, so that
-            // one speaks where the other is not.
-            let diag =
-                match (lower.err(), upper.err()) {
-                    (Some(lower), Some(upper)) if upper.terminal_sliver => {
-                        if lower.terminal_sliver { lower } else { upper }
-                    }
-                    (Some(one), _) | (None, Some(one)) => one,
-                    (None, None) => unreachable!("two decided bounds are read above"),
-                };
-            match hull {
-                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(diag.on(hull))),
-                _ => Err(Unreached::InBand(diag)),
-            }
-        }
-    }
+) -> Result<Sign, Indeterminate> {
+    crate::k_stats::decide(row, Margin::of(value).either_way(reach), band).map_err(N::erase)
 }
 
 /// **What a proving search showed holds every candidate of a root**: the

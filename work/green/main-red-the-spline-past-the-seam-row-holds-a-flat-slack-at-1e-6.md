@@ -4,9 +4,9 @@ kind: issue
 title: Main red at 1e-6: the row on a spline ending past the seam holds a flat 1e-11 slack, and reads 7.7e-10
 status: closed
 opened: 2026-12-24
-closed: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-25
 ---
 
 ## Finding
@@ -29,9 +29,8 @@ Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --test all
 The slack is stated from what the fit is held to at the run's ε, or the
 row says why the overshoot is bounded apart from it.
 
-## Closed (2026-12-25)
+## 2026-12-25 (GREEN, lane B, PR 11093)
 
-The row holds each bound to the run's ε in metres, by the donut's own radii,
-which is what a spline's end is held to about its vertex. It is asked at 1e-6 of
-the body that the row builds today
-(`main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops`).
+Born red: run locally at PR 10207's merge `99f141d9926`, which landed the row, it
+fails at 1e-6 the same way. Pinned red at 1e-6 at main's reading on EMBEDGATE's
+`the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6` (P2). This row closes.

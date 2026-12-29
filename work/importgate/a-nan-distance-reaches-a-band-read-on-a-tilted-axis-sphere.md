@@ -1,9 +1,11 @@
 ---
 id: a-nan-distance-reaches-a-band-read-on-a-tilted-axis-sphere
 kind: issue
-title: "import: a sphere's meridian through a pole a rounding off its axis is made with a NaN frame, and an overflowing spline section refuses as a missing construction"
+title: import: a sphere's meridian through a pole a rounding off its axis is made with a NaN frame, and an overflowing spline section refuses as a missing construction
 status: open
 opened: 2026-11-25
+priority: P3
+cost: M
 ---
 
 

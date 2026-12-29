@@ -64,18 +64,15 @@
 #  5. A bracket read through another door: `SpanLocate::unasked_ends`,
 #     which every `Decide` scalar carries, reads the same bracket with no
 #     `Bounds` bound to match. One such read is a selection that moves
-#     with the inputs, #874's class: `geom_brep::curve_pair::polish`'s
-#     `pair` takes a Gauss–Newton step whose value is an enclosure as
-#     `f64` structure, moving the iterate by the step's bracket midpoint
-#     (`geom::bracket_mid`) and entering it again through `from_computed`.
-#     So at `Dual` or `Sym` over an enclosure the pair carries no tangent
-#     of its own, or is a literal, as `geom::projection_policy`'s `mid`
-#     freeze does; its disposition is that freeze's `selection`, the pair
-#     a place and what a consumer reads there evaluated at `T`. A step
-#     whose value is a point is taken at `T`, so over `f64` the pair
-#     keeps its symbols and its tangent: `editor-core`'s coincidence door
-#     reads the symbols. The walk cannot see it, so it carries no marker;
-#     it is recorded here instead.
+#     with the inputs: `geom_brep::curve_pair::polish`'s `pair_held` takes
+#     a Gauss–Newton step whose value is an enclosure as `f64` structure,
+#     moving the iterate by the step's bracket midpoint and entering it
+#     again through `from_computed`. No dual reaches it (it is bounded
+#     `Decide<Value = T>`), and at `Sym` over an enclosure the pair is an
+#     unknown of its own. A step whose value is a point is taken at `T`,
+#     so over `f64` the pair keeps its symbols, and `editor-core`'s
+#     coincidence door reads them. The walk cannot see it, so it carries
+#     no marker; it is recorded here instead.
 #  6. A list closed at the WRONG `>` (a genuine comparison inside a const
 #     generic argument) reads too short and still parses, so the gate
 #     would undercount with no signal. Nothing in the tree is written

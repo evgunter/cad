@@ -11,10 +11,10 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    RoleSeg, StableName, names::EntityKey,
+    EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName,
+    names::EntityKey,
 };
-use fixture::{len, minted, on_frame, table, tol};
+use fixture::{len, on_frame, table, tol};
 use topo::Body;
 
 /// The bar's radius.
@@ -67,10 +67,13 @@ fn barred_die() -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.262), len(0.512)],
-                radius: len(A),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.262), len(0.512)],
+                    radius: len(A),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -154,18 +157,11 @@ fn a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict()
             Node::fillet(union, len(0.005), floor.clone())
         };
         let (doc, blend) = fixture::insert(doc.clone(), node);
-        let carried = minted(
-            EntityKind::Face,
-            blend,
-            RoleSeg::From {
-                read: fixture::out(&doc, union),
-                of: NameRef::new(walls[0].clone()),
-            },
-        );
+        let carried = walls[0].clone();
         let ev1 = fixture::run(&doc, &EvalOptions::default());
         assert!(
             table(&ev1, blend).lookup(&carried).is_some(),
-            "{verb}: at 0.005 the blend carries the bar's wall through"
+            "{verb}: at 0.005 the blend passes on the bar's wall"
         );
         let r = 0.1;
         let (doc2, _) = fixture::step(

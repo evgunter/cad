@@ -29,9 +29,9 @@
 //!   of the wall. The pose is the evaluator's own read
 //!   ([`pncad::select::entity_pose`]), so what is drawn is what the mate
 //!   would equate;
-//! - [`plane_across`] — **the plane a split or a mirror takes**, in the
-//!   same look and sized to the body it is taken for, since it cuts or
-//!   reflects the body and not the face it was read off;
+//! - [`plane_across`] — **the plane a split, a mirror or a draft takes**, in
+//!   the same look and sized to the body it is taken for, since it cuts,
+//!   reflects or leans the body and not the face it was read off;
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -96,7 +96,7 @@ use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
     Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
-use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
+use pncad::geom_core::{Point3, Real, Tol, Vec3};
 use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
 use pncad::select::Whose;
 
@@ -947,7 +947,9 @@ const ACROSS_NORMAL: f64 = 0.5;
 pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
-        several => several.get(on.body() as usize).map(|&var| At::Read(var)),
+        _ => eval
+            .body_read_of(on.node(), on.body())
+            .map(|(var, _)| At::Read(var)),
     }
 }
 
@@ -1051,8 +1053,8 @@ pub fn given(
     .unwrap_or_default()
 }
 
-/// **The plane a split or a mirror takes, drawn across the body it is
-/// taken for** (`body`: its node, and its read): the circle and the normal
+/// **The plane a split, a mirror or a draft takes, drawn across the body it
+/// is taken for** (`body`: its node, and its read): the circle and the normal
 /// a mate's plane is drawn as ([`given`]), about the middle of the body as
 /// it stands over the plane and [`PLANE_OVERSHOOT`] past its reach there,
 /// wherever the plane lies along the normal. So it runs past the face it
@@ -1179,7 +1181,7 @@ fn slant(
 /// space they are written in to where they are drawn; `None` where that is
 /// no map.
 struct Drawing {
-    map: Option<Affine3<f64>>,
+    map: Option<pncad::geom_core::RigidMotion<f64>>,
     points: Vec<Point3<f64>>,
 }
 
@@ -1742,7 +1744,8 @@ pub struct EdgeOverlay {
     pub candidates: Vec<[f32; 3]>,
     /// **What each role takes of the entities lit in it** ([`given`]), a
     /// lane per role in [`PairRole::ALL`]'s order.
-    /// A split's or a mirror's plane ([`plane_across`]) is in the first's.
+    /// A split's, a mirror's or a draft's plane ([`plane_across`]) is in the
+    /// first's.
     pub given: [Vec<[f32; 3]>; PairRole::ALL.len()],
     /// **What a click where the pointer is would give each role**
     /// (`crate::placement::PlacementEditor::offered`,
@@ -2501,7 +2504,7 @@ impl core::error::Error for StepFocusUnread {}
 /// **The walls one profile step swept**: the drawn faces built from
 /// `edited.profile` whose name, read down its carried levels to the
 /// level that made the face, is a wall over a piece of `edited.step` —
-/// an extrude's side wall, a revolve's band, a loft's wall — or a
+/// an extrude's or a sweep's side wall, a revolve's band, a loft's wall — or a
 /// merged face one of whose retired faces is.
 ///
 /// A name spells a profile piece by the minted id of the step that drew
@@ -2753,7 +2756,7 @@ mod tests {
 
     use std::collections::{BTreeMap, BTreeSet};
 
-    use pncad::document::{Frame, RecipeNodeId};
+    use pncad::document::RecipeNodeId;
     use pncad::geom_core::{Point3, Tol, Vec3};
     use pncad::prelude::StableName;
 
@@ -2876,7 +2879,10 @@ mod tests {
     /// The view that puts `node`'s drawn geometry `shift` metres out.
     fn moved(node: RecipeNodeId, shift: f64) -> DisplayView {
         DisplayView {
-            moved_nodes: BTreeMap::from([(node, Frame::translation([shift, 0.0, 0.0]))]),
+            moved_nodes: BTreeMap::from([(
+                node,
+                editor_core::test_support::shift([shift, 0.0, 0.0]),
+            )]),
             ..DisplayView::none()
         }
     }

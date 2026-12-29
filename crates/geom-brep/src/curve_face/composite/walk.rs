@@ -11,7 +11,7 @@
 //! numbers, with no rounding charged or padded (DESIGN
 //! `[simple.conditioned]`); at an interval scalar they are enclosures.
 //! Every cut is at a constant share of a piece (a halving, or one of
-//! [`SPLITS`]), entered as a constant: a cut's parameter is computed
+//! [`crate::half_angle::SPLITS`]), entered as a constant: a cut's parameter is computed
 //! from the knots, never re-entered from an `f64` place. Each piece
 //! carries an `f64` shadow of its parameter ends, which orders and
 //! floors the walk and decides nothing.
@@ -34,9 +34,10 @@
 //!
 //! **The pose** ([`posed`]): the monotone verdict and each crossing's
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
-//! where their lever is within the session box, at a rounded scalar
-//! (`f64`, a dual's value channel; an enclosure's proved sign holds its
-//! own rounding). A piece whose slope is not one-signed, or not posed at its
+//! where their lever is within the session box. An enclosure's proved sign
+//! holds its own rounding, and is asked the pose all the same: a box takes
+//! the road its members take, and leaves the record they leave. A piece
+//! whose slope is not one-signed, or not posed at its
 //! least coefficient, on its own rows or its knot span's ([`way`]), is cut
 //! while its greatest coefficient is posed ([`slope_levers`]), and is a
 //! window where that one is not either (`CompositeRead::Posed`); so is every
@@ -109,19 +110,21 @@ use crate::pcurve_cache::projected::Meters;
 use std::sync::Arc;
 
 use geom::{NurbsCurve3, Surface};
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
 use crate::curve_face::cross::{Along, EveryCandidate, Held, Walked};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
-use crate::half_angle::{Bisected, SPLITS};
+use crate::half_angle::Bisected;
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
+use crate::shares::Shares;
 use geom_core::ladder::{Answering, Rung, climb};
 
 /// What the walk of a span counts: [`Budget::past`] those it starts from
@@ -143,8 +146,6 @@ geom_core::decisions! {
         Slope,
         /// The form's side at a halving or an end.
         Side,
-        /// A weight is positive.
-        Weight,
         /// A located crossing, or an end, is on the surface.
         RootOn,
         /// A crossing is at a crease's point.
@@ -457,10 +458,21 @@ fn read<T: crate::ScalarLanes>(
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
     };
     let floor = (shadow.1 - shadow.0) * FLOOR_SHARE;
-    let read = |v: T| match decide(CompositeRead::PastTheBand, Margin::of(v / divisor), band) {
+    // The value `v` against the band: as a prune ([`clear`]), and on the
+    // record.
+    let test = |v: T| {
+        one_sided(
+            CompositeRead::PastTheBand,
+            Margin::of(v / divisor),
+            band,
+            "a proof: a member's piece on one side has its parts there, and no root; one not shown \
+             so is read by its slope, cut, or refused on what it was not shown",
+        )
+    };
+    let read = |v: T| match test(v).rests().map(|decided| decided.sign) {
         Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
         Ok(Sign::Zero) => Reading::Near(None),
-        Err(diag) => Reading::Near(Some(diag.erased())),
+        Err(diag) => Reading::Near(Some(diag)),
     };
     // A continuation's side ([`outward`]): the value `v` on the part
     // `beyond` of it, whose rounding is `growth` times a piece's, proved
@@ -496,10 +508,10 @@ fn read<T: crate::ScalarLanes>(
         // The window a refusal holds: the piece, or the stretch of the
         // pieces an arm read with it.
         let window = std::cell::Cell::new((piece.a, piece.b));
+        let Err(wanting) = clear(&piece, &test) else {
+            return Step::Settled;
+        };
         let visit = || -> Result<Step<Piece<T>, CompositeRefusal>, CompositeRefusal> {
-            if clear(&piece, &read) {
-                return Ok(Step::Settled);
-            }
             let Some(slope) = slope_row(&piece.num, &piece.den) else {
                 return cut(piece, floor, &read).map(Step::Halve);
             };
@@ -720,10 +732,16 @@ fn read<T: crate::ScalarLanes>(
             Ok(Step::Settled)
         };
         match visit() {
+            Ok(Step::Halve(halves)) => Step::HalveWanting(halves, wanting),
             Ok(step) => step,
             // A fault is the reading's, never a stretch's.
             Err(refusal @ CompositeRefusal::Contradiction(_)) => Step::Stop(refusal),
             Err(refusal) => {
+                // The piece's own readings are all it went without: its
+                // coefficients are means of those of the pieces it was cut
+                // from, so where one of its own is decided not past the
+                // band no member shows any of those clear.
+                let _ = wanting.rests();
                 windows.push((window.get(), refusal));
                 Step::Settled
             }
@@ -844,7 +862,7 @@ fn pieces<T: Decide>(
     let row: Vec<Control<T>> = net
         .control()
         .iter()
-        .zip(net.weights())
+        .zip(net.held_weights())
         .map(|(&p, &w)| {
             let g = p - origin;
             [g.dot(e[0]) * w, g.dot(e[1]) * w, g.dot(e[2]) * w, w]
@@ -925,7 +943,7 @@ fn pieces<T: Decide>(
 /// `max((a + r)·(b² + r²), (b + r)·(a² + r²))`: about `8R²r` on a box
 /// near the tube, and about `8R³` on one that reaches the axis. One on
 /// the plane.
-fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
+pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -> T {
     // Each coordinate's least and greatest over the points.
     let mut lo = [T::zero(); 3];
     let mut hi = [T::zero(); 3];
@@ -948,7 +966,16 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     match meters {
         Meters::Plane => T::one(),
         Meters::Cylinder { radius } => rho + radius,
+        Meters::Elliptic {
+            round,
+            semi: [a, b],
+        } => (rho + round) * (round / a.min(b)),
         Meters::Sphere { radius } => norm + radius,
+        Meters::Spheroid { equatorial, polar } => {
+            let squash = equatorial / polar;
+            let s = (rho.powi(2) + (most(2) * squash).powi(2)).sqrt();
+            (s + equatorial) * T::one().max(squash)
+        }
         Meters::Cone { sin, cos, .. } => rho * cos + most(2) * sin,
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
             let z2 = most(2).powi(2);
@@ -975,16 +1002,23 @@ fn finite<'a, T: Decide + 'a>(values: impl IntoIterator<Item = &'a T>) -> bool {
 }
 
 /// Whether every coefficient ratio of the piece is decided past the band
-/// on one side. The rows are finite ([`pieces`]).
-fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
+/// on one side. The rows are finite ([`pieces`]). Its readings are off the
+/// record: which side a span that answers lies on is its ends', which the
+/// table reads against the surface (`cross.rs`, `owed_ends`), and how many
+/// pieces it was shown clear in is route. Where it is not clear, what was undecided is
+/// handed back.
+fn clear<T: Decide>(piece: &Piece<T>, test: &impl Fn(T) -> OneSided) -> Result<(), Wanting> {
+    let mut wanting = Wanting::default();
     let mut side = None;
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
-        match read(n / d) {
-            Reading::Past(s) if side.is_none_or(|held| held == s) => side = Some(s),
-            _ => return false,
+        let read = test(n / d);
+        wanting.note(&read);
+        match read.prunes(SizedPass::NonZero) {
+            Some(s) if side.is_none_or(|held| held == s) => side = Some(s),
+            _ => return Err(wanting),
         }
     }
-    side.is_some()
+    side.map(|_| ()).ok_or(wanting)
 }
 
 /// The sign every coefficient of the slope row `row` (`N′D − ND′`) is
@@ -1146,28 +1180,25 @@ fn value_at<T: Decide>(piece: &Piece<T>, s: T) -> T {
     at(&piece.num) / at(&piece.den)
 }
 
-/// A piece not settled by its readings, cut at the first of [`SPLITS`]
+/// A piece not settled by its readings, cut at the first of [`Shares::cuts`]
 /// where `f` is definitely past the band, its parts in walk order.
 fn cut<T: Decide>(
     piece: Piece<T>,
     floor: f64,
     read: &impl Fn(T) -> Reading,
 ) -> Result<[Piece<T>; 2], CompositeRefusal> {
-    let (a, b) = piece.shadow;
-    if b - a <= floor {
+    let (from, to) = piece.shadow;
+    let shares = Shares { from, to };
+    let Some(cuts) = shares.cuts(shares.length() > floor) else {
         return Err(Unsettled::Floor.into());
-    }
+    };
     // The ladder over the shares: the first share definitely past the
     // band answers, and which one answers is where the piece is cut. A
     // piece within the band at every share runs along the surface here,
     // or crosses it twice within the band.
-    let cut_at = climb(Answering::First, SPLITS, |k| {
-        let c = a + (b - a) * k.get();
-        if !(a < c && c < b) {
-            return Rung::Passes;
-        }
-        match read(value_at(&piece, T::lit(k))) {
-            Reading::Past(_) => Rung::Answers(k),
+    let cut_at = climb(Answering::First, cuts, |cut| {
+        match read(value_at(&piece, T::lit(cut.share))) {
+            Reading::Past(_) => Rung::Answers(cut.share),
             Reading::Near(Some(diag)) => Rung::kept(diag),
             Reading::Near(None) => Rung::Passes,
         }
@@ -1377,11 +1408,6 @@ impl geom_core::scalar_map::HoldsNoScalar for Closing {}
 /// crossing's place ([`root_lever`]) and its slope's verdict
 /// ([`slope_levers`]).
 fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
-    // An enclosure's proved sign holds its own rounding: the pose
-    // governs only rounded signs.
-    if !T::ROUNDED {
-        return true;
-    }
     let room = T::lit(geom_core::lit!(geom_core::tolerance::SESSION_BOX_EXTENT)) - lever;
     matches!(
         prove(CompositeRead::Posed, Margin::sign_of(room)),
@@ -1426,10 +1452,21 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
-        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
-        Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
-            major.abs().max(minor.abs())
+        Meters::Cylinder { radius }
+        | Meters::Sphere { radius }
+        | Meters::Elliptic { round: radius, .. } => radius.abs(),
+        Meters::Spheroid {
+            equatorial: one,
+            polar: other,
         }
+        | Meters::Torus {
+            major: one,
+            minor: other,
+        }
+        | Meters::Spindle {
+            major: one,
+            minor: other,
+        } => one.abs().max(other.abs()),
     };
     written.max(constants)
 }
@@ -1528,11 +1565,18 @@ fn within_the_band<T: Decide>(
     left: Sign,
     read: &impl Fn(T) -> Reading,
 ) -> Piece<T> {
-    halved(piece, |p| match read(value_at(p, T::lit(HALF))) {
-        Reading::Past(s) if s == left => Keep::Right,
-        Reading::Past(_) => Keep::Left,
-        Reading::Near(_) => Keep::Neither,
-    })
+    let (held, _) = Wanting::reading(
+        "a halving not shown past the band ends the search on the part it halves, \
+         which holds the band's",
+        || {
+            halved(piece, |p| match read(value_at(p, T::lit(HALF))) {
+                Reading::Past(s) if s == left => Keep::Right,
+                Reading::Past(_) => Keep::Left,
+                Reading::Near(_) => Keep::Neither,
+            })
+        },
+    );
+    held
 }
 
 /// [`divisor`] over a piece's own box: its carrier's control ratios,
@@ -1669,7 +1713,7 @@ fn side_unshown(refusal: &CompositeRefusal) -> bool {
     let row = CompositeRead::BracketSide.erased();
     match refusal {
         CompositeRefusal::Unsettled(Unsettled::Meter { row: read }) => *read == row,
-        CompositeRefusal::Escalated(diag) => diag.predicate == Some(row),
+        CompositeRefusal::Escalated(diag) => diag.predicate == row,
         _ => false,
     }
 }
@@ -2052,16 +2096,13 @@ fn sup_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
     Some(sum.sqrt() / least.powi(2) / (piece.b - piece.a).abs())
 }
 
-/// Whether every coefficient of `row` is proved positive
-/// (`CompositeRead::Weight`).
+/// Whether every weight of `row`, a piece's, is above zero for every value
+/// it stands for ([`geom_core::SpanLocate::structure_positive`]). It decides nothing:
+/// the carrier's own weights were certified positive where it was built
+/// ([`geom_core::spline::Weights`]), and a piece's are blends of them. What
+/// can still answer `false` is an enclosure that the cuts widened.
 fn positive<T: Decide>(row: &[T]) -> bool {
-    !row.is_empty()
-        && row.iter().all(|&w| {
-            matches!(
-                prove(CompositeRead::Weight, Margin::sign_of(w)),
-                Ok(Sign::Positive)
-            )
-        })
+    !row.is_empty() && row.iter().all(|w| w.structure_positive())
 }
 
 /// **How far a near end's stretch runs** along the monotone `piece`
@@ -2085,7 +2126,11 @@ fn stretched<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> 
 /// decided past the band. `f` is monotone over the piece, so every point
 /// of it within the band, and every meeting, lies on the run.
 fn near_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Reading) -> T {
-    stretched(piece, at_start, |v| matches!(read(v), Reading::Past(_)))
+    let (until, _) = Wanting::reading(
+        "a halving not shown past the band leaves the run the longer half",
+        || stretched(piece, at_start, |v| matches!(read(v), Reading::Past(_))),
+    );
+    until
 }
 
 /// **A span end's run** on the stretch whose `piece` leaves the band
@@ -2215,4 +2260,51 @@ fn settle<T: Decide>(
         }
     }
     walked
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod divisor_rows {
+    use super::{Meters, divisor};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **The walk's rate on an elliptic wall is over the form's own a metre**:
+    /// off the wall by a hundredth of its shorter semi-axis, inward and
+    /// outward all round, the round image's form is no more than the rate over
+    /// the box of the point and its foot times that length, and at the end of
+    /// the shorter axis it is near it.
+    ///
+    /// Mutant: the round wall's own rate, which the stretch across the flat
+    /// side passes.
+    #[test]
+    fn an_elliptic_walls_rate_is_over_its_forms() {
+        for semi in [[2.0, 0.2], [0.2, 2.0], [1.0, 1.0]] {
+            let wall = geom::Surface::EllipticCylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                section: geom::SectionAxes::fixture(semi[0], semi[1], Tol::witness()),
+            };
+            let round = crate::RoundWall::of(&wall).unwrap();
+            let radius: f64 = semi[0].max(semi[1]);
+            let off = 0.01 * semi[0].min(semi[1]);
+            let mut most = 0.0_f64;
+            for k in 0..64 {
+                let u = core::f64::consts::TAU * f64::from(k) / 64.0;
+                for d in [off, -off] {
+                    let on = wall.eval(u, 0.0);
+                    let ends = [on, on + wall.normal(u, 0.0) * d].map(|p| round.point(p));
+                    let rate = divisor(
+                        Meters::Elliptic {
+                            round: radius,
+                            semi,
+                        },
+                        ends.iter().map(|p| [p.x, p.y, p.z]),
+                    );
+                    let form = (ends[1].x.powi(2) + ends[1].y.powi(2) - radius.powi(2)).abs();
+                    assert!(form <= rate * off * (1.0 + 1e-9), "{semi:?} at {u}, {d}");
+                    most = most.max(form / (rate * off));
+                }
+            }
+            assert!(most > 0.9, "{semi:?}: the rate is nowhere near, {most}");
+        }
+    }
 }

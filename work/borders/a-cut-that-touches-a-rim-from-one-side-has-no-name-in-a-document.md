@@ -2,8 +2,9 @@
 id: a-cut-that-touches-a-rim-from-one-side-has-no-name-in-a-document
 kind: issue
 title: A split whose plane touches a cylinder's rim and does not cross it builds, and a document refuses it at name emission as a kernel bug
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -29,3 +30,9 @@ The rim's touch has no sense: it neither enters nor leaves.
 
 It blocks `work/boxfinish/an-edge-join-over-a-box-walks-where-its-witness-carries-so-a-cut-that-touches-a-rim-is-left-open.md`
 from being seen in a document: no such cut has a witness there.
+
+## Closed
+
+PR 11096. The six poses build and are named
+(`a_split_that_touches_a_rim_is_named`). A bore's rim still refuses:
+`a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug`.

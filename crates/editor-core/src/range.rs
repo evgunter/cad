@@ -667,8 +667,8 @@ pub enum RangeRefusal {
     /// The build handed to [`admit`] is an evaluation of another
     /// document (ASSEMBLY A2a, the pairing doors).
     EvaluationOfAnotherDocument(Mispaired),
-    /// The witness does not build, or its build was stopped: the
-    /// driver's refusal, verbatim.
+    /// The witness does not build, or leaves a question that no reading
+    /// answers, or its build was stopped: the driver's refusal, verbatim.
     Drive(Box<DriveRefusal>),
 }
 
@@ -813,7 +813,9 @@ pub struct Admission {
 /// caller's finished `f64` build of this document, where it holds one:
 /// a build of another document refuses
 /// ([`RangeRefusal::EvaluationOfAnotherDocument`]), and a node that is
-/// not usable there refuses as the witness build would
+/// not usable there, or that the field moves and that left a question no
+/// reading answers, refuses as
+/// the witness build would
 /// ([`DriveRefusal::WitnessDoesNotBuild`]), without building it again.
 ///
 /// The pairing is by identity, as at every pairing door: an earlier
@@ -847,7 +849,7 @@ pub fn admit(
     if let Some(m) = built.and_then(|built| crate::ident::mispaired(doc.id(), built.document)) {
         return Err(RangeRefusal::EvaluationOfAnotherDocument(m));
     }
-    if let Some(refusal) = built.and_then(|built| does_not_build(doc, built)) {
+    if let Some(refusal) = built.and_then(|built| does_not_build(doc, |var| var == axis, built)) {
         return Err(RangeRefusal::Drive(Box::new(refusal)));
     }
     Ok(Admission { axis, nominal })
@@ -987,7 +989,8 @@ fn edit(
 /// # Errors
 ///
 /// [`RangeRefusal`] when the request is not admitted ([`admit`]), the
-/// witness does not build, or `stop` stops the witness build. A stop
+/// witness does not build or leaves a question that no reading answers, or
+/// `stop` stops the witness build. A stop
 /// after that keeps what was proven and is not a refusal.
 pub fn certified_range(
     doc: &Doc<ProfileProgram>,
@@ -1585,6 +1588,39 @@ mod tests {
 
     fn node(n: u64) -> RecipeNodeId {
         RecipeNodeId::new(0, n)
+    }
+
+    /// **A build that left a question no reading answers is not admitted**: the
+    /// caller's own build refuses as the search's witness would, and the same
+    /// build without it is admitted. Red where admission asks only what built.
+    #[test]
+    fn a_build_that_left_a_question_open_is_not_admitted() {
+        let tol = Tol::witness();
+        let slab = crate::test_support::measured_slab("range-open", 1.0, tol);
+        let field = RangeField::Param(slab.depth);
+        let seed = RangeSeed::symmetric(0.25);
+        let mut built = crate::test_support::evaluate::<f64>(
+            &slab.doc,
+            None,
+            &crate::CancelToken::new(),
+            &crate::EvalOptions::default(),
+            tol,
+        );
+        assert!(admit(&slab.doc, &field, seed, Some(&built)).is_ok());
+        let record = built.value_mut(slab.block).expect("the block builds");
+        let mut verdicts = record.verdicts.to_vec();
+        verdicts.push(geom_core::k_stats::Verdict {
+            predicate: geom_core::k_stats::DoorRead::Unanswered.erased(),
+            sign: Sign::Zero,
+            role: Role::Choice,
+        });
+        record.verdicts = std::sync::Arc::new(verdicts);
+        let refused = admit(&slab.doc, &field, seed, Some(&built));
+        assert!(
+            matches!(&refused, Err(RangeRefusal::Drive(why))
+                if matches!(**why, DriveRefusal::WitnessDoesNotBuild { .. })),
+            "{refused:?}"
+        );
     }
 
     /// The deciding node every undecided interval here stopped on.

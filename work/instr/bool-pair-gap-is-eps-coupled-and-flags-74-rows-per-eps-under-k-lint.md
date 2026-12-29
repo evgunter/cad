@@ -94,7 +94,8 @@ invalid rows per row, `volume_backstop` reads 1.5e-5 m on demo/table,
 and `props_quad_last_round` now has draws.
 
 **Sibling with the same shape.** `split_gate_box_side`
-(`splitting/classify.rs`, `reach_clears`) decides on `gap − sweep_pad`.
+(`splitting/classify.rs`, `reach_clears`) decides on `gap − sweep_pad`,
+and on `gap − 2ε` for a sphere or a torus face.
 It records no row in this sweep.
 
 ## Re-homed to INSTR (CLEAVE, 2026-10-11)
@@ -145,3 +146,5 @@ if CPAIR finds the margins right as recorded, they join this row's
 rule (4) ruling. Both shapes sit under rule (4)'s 150·ε. The pose
 screens sit at 10·ε and 20·ε, so a floor shared with them would have to
 fall below 10·ε.
+
+- 2026-12-26 (DEMOS) — The `demo/lily_walls` lines of the tables here cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. The `demo/lily` lines can, on a changed plant. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

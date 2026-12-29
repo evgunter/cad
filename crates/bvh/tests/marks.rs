@@ -46,6 +46,50 @@ fn a_query_marks_the_candidates_it_hands_on_then_its_end() {
     assert!(log.verdicts.is_empty(), "a query decides nothing");
 }
 
+/// **A search of two trees marks that it ran and no pair**, once however
+/// many it hands on.
+#[test]
+fn a_search_of_pairs_marks_no_pair_it_hands_on() {
+    const NEAR: SearchSite = SearchSite::new("bvh_test_pairs", "the pairs whose boxes meet");
+    let at = |x: f64| boxed([x, 0.0, 0.0], [x + 0.5, 1.0, 1.0]);
+    let (a, b) = (
+        Bvh::build(&[at(0.0), at(5.0), at(9.0)]),
+        Bvh::build(&[at(9.2), at(0.2), at(0.4)]),
+    );
+    let bracket = Bracket::open();
+    let pairs = a.searched_pairs(NEAR, &b, |i, j| (i, j) != (0, 1));
+    let marks = bracket.finish().marks;
+    assert_eq!(pairs, [(0, 2), (2, 0)]);
+    let marks: Vec<_> = marks.iter().map(|m| (m.site, m.item)).collect();
+    assert_eq!(marks, [(NEAR.site(), MarkItem::Searched)]);
+}
+
+/// **Every pair near of two trees is asked as one tree is, item by item**:
+/// the marks are those of [`Bvh::within`] for each item in turn, an item
+/// that nothing is near among them, and so are the pairs, at any pad.
+#[test]
+fn the_pairs_near_leave_the_marks_of_each_item_asked_in_turn() {
+    let at = |x: f64| boxed([x, 0.0, 0.0], [x + 0.5, 1.0, 1.0]);
+    let of = [at(0.0), at(50.0), at(5.0), at(9.0), at(2.0), at(-40.0)];
+    let (a, b) = (
+        Bvh::build(&of),
+        Bvh::build(&[9.2, 0.2, 0.4, 5.9, 30.0].map(at)),
+    );
+    for pad in [0.0, 0.5, 3.0, -1.0, f64::NAN] {
+        let bracket = Bracket::open();
+        let pairs = a.pairs_within(NEAR, &b, pad);
+        let marks = bracket.finish().marks;
+        let bracket = Bracket::open();
+        let each: Vec<_> = of
+            .iter()
+            .enumerate()
+            .flat_map(|(i, x)| b.within(NEAR, x, pad).into_iter().map(move |j| (i, j)))
+            .collect();
+        assert_eq!(pairs, each, "pad {pad}");
+        assert_eq!(marks, bracket.finish().marks, "pad {pad}");
+    }
+}
+
 /// **A search marks that it ran and no candidate**: the record's list of
 /// one is the candidates that stand.
 #[test]

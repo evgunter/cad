@@ -25,6 +25,7 @@ use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
 use crate::sphere_region::SphereRegionRead;
+use crate::tied_vertex::TiedVertexRead;
 use crate::torus_region::TorusRegionRead;
 use crate::validate::AtRestRead;
 
@@ -154,7 +155,9 @@ pub(crate) struct ArcRows<N> {
     /// The distance from the point to a point of the arc in the ball.
     on: N,
     /// A piece's ball's radius: within the band's coincidence threshold
-    /// the piece is a point, and is not halved again.
+    /// the piece is not halved again, unless it may hold a point at the
+    /// query. That one is halved while its radius, read a second time as a
+    /// multiple ([`crate::pieced_arc`]'s `FINEST`), is past the band.
     leaf: N,
 }
 
@@ -557,6 +560,32 @@ geom_core::decisions! {
         WedgeBend,
         /// That side read at its arm's two bounds disagrees.
         WedgeBendStraddle,
+        /// Which side of the cut that made a face a ring falls on, asked of
+        /// the ring's vertices together.
+        RingSide,
+        /// Whether a point on a kept edge lies short of the edge's end, or of
+        /// another point on it.
+        RunEnd,
+        /// Whether a point lies on a kept edge's line: another's end, or a
+        /// vertex that its face's boundary turns back at.
+        RunOn,
+        /// Whether a point stands where it is asked for against a kept edge: on
+        /// its line, and beside its ends as asked. Asked of all of these
+        /// together.
+        RunStands,
+        /// Whether two kept vertices that touch a dropped face stand at one place.
+        OnePlace,
+    }
+}
+
+geom_core::decisions! {
+    /// Which side of the split plane what no section touches is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+        /// Which side of the plane a shell that no section touches lies on,
+        /// asked of its vertices and curved edges together.
+        ShellSide,
     }
 }
 
@@ -607,6 +636,9 @@ geom_core::decisions! {
         PartingOnePoint,
         /// The order's two bounds disagree.
         PartingStraddle,
+        /// An edge on a face's surface lies in the face, asked of every piece
+        /// of it together.
+        EdgeInFace,
     }
 }
 
@@ -682,6 +714,18 @@ pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
     straddle: FateRead::WedgeStraddle,
     bend: FateRead::WedgeBend,
     bend_straddle: FateRead::WedgeBendStraddle,
+};
+
+/// Tier 3's reading of an edge into a face's corner
+/// (`tied_vertex::into_corner_errors`).
+pub(crate) const INTO_CORNER: WedgeNames<TiedVertexRead> = WedgeNames {
+    after_leaving: TiedVertexRead::IntoCornerAfterLeaving,
+    before_arriving: TiedVertexRead::IntoCornerBeforeArriving,
+    turn: TiedVertexRead::IntoCornerTurn,
+    straight: TiedVertexRead::IntoCornerStraight,
+    straddle: TiedVertexRead::IntoCornerStraddle,
+    bend: TiedVertexRead::IntoCornerWedgeBend,
+    bend_straddle: TiedVertexRead::IntoCornerWedgeBendStraddle,
 };
 
 /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).

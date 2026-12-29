@@ -61,3 +61,11 @@ the signed heights over the stored plane are all `Zero` (`distance_from_plane`).
 they were, and the box's record holds the same one answer.
 
 Real leans finish, and so does this one at the other two ε. Rises from ±0.1 mm to ±5 cm were refused and ±1 µm was not.
+
+## One more, not cured, with its body (2026-12-26)
+
+`crates/topo/src/ruled_region.rs`, `RuledRegionRead::OnBoundary`: whether a point is on a cylinder's or a cone's face's
+boundary, asked of its distance from every edge together. A pin and a ring's bore on one boxed radius (5 mm ± 5 µm), the pin
+standing 2 mm out, assembled, and a union of that with a block 5 cm away, at ε 1e-9: the union leaves the question open eight
+times, each on `[0, 2.5e-8]`, and no leaf of four certifies. At ± 50 nm nothing is open. The assembly itself leaves nothing
+open there.

@@ -2,12 +2,13 @@
 id: world-difference-chains-exceed-the-admission-floor-at-the-diagonal
 kind: unit
 title: Ten decision sites whose chains start from a world-coordinate difference lose their rounding charges, now that the admission floor stands at the box's diagonal
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 refs: [8299, 9010]
+closed: 2026-12-24
 branch: oneround/world-differences
 ---
 
@@ -134,3 +135,28 @@ lower one ("≥ several"), so either may prove to be outside the rule. One
 that is gets a re-posing and its own row, and keeps its charge until then.
 The eleventh site (`Window::along_b`) is read the same way.
 The coaxial tube's second obligation stands.
+
+## Closed
+
+Answered by PR 9580: the floor is a distance budget of 32 u·D at the
+box's diagonal, so a chain fits where its family's interval test holds
+it. Worst seen, in u·D, at 1e-9, 1e-6 and the least ε, by `geom_brep::admission_family_rows`,
+`curve_pair::pose::window`'s row and `profile::admission_family_rows`:
+
+| site | worst | |
+|---|---|---|
+| `torus::sphere_gap` | 22.0 | charge gone |
+| the coaxial tube | 14.9 | charge gone; the pose reads its lengths as sizes, so past the range it refuses `TorusPoseRefusal::PastRange` |
+| `cones::against_sphere` (five decisions, of which `SphereBetweenNappes` reads the generator's stand-off that the row holds) | 18.2 | charge gone |
+| `cone_torus::apex_on_torus` | 20.4 | charge gone |
+| the circle's meridian deviation, by a meridian (it divides by `R − r`, outside the README's form, so it is held on a drawn family) | 2.3 | charge gone |
+| `RuledCylinders`' discriminant and slope, from the gap on | 5.1 | charges gone |
+| `seg::segment_clear_of_circle` | 7.7 | charge gone |
+| `Window::along_b`'s skew | under 0.1 | charge gone; the parameter's `2ε·abs(m)` stays |
+| `solid_contain`'s torus root slack | 1,670 | kept |
+| `reach_margin`'s incidence | past 250 | kept |
+
+The two kept are
+`solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish`.
+The gap that the ruled cylinders are read off is
+`two-crossing-cylinders-gap-rounds-over-their-axes-sine`.

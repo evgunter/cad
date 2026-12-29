@@ -35,17 +35,19 @@
 //!   any meeting.
 
 use geom::Conic;
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign, Vec3,
 };
 
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
+use crate::circle_distance::{Axes, axes};
 use crate::curve_pair::{RootGap, RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
@@ -53,8 +55,9 @@ geom_core::decisions! {
     /// How an edge's carrier stands to a face's: apart, on it, touching
     /// it, or crossing it.
     pub enum EdgeFacePose {
-        /// The two stand apart over the span: the ball cull's reading, and
-        /// the arm's answer where its rungs show the same.
+        /// The run stands clear of the face: by a bound read ahead of the
+        /// arm's rungs, or by an answer of theirs that has no point of the
+        /// run on it.
         Clearance,
         /// A line is parallel to the face's axis.
         AxisParallel,
@@ -90,6 +93,8 @@ geom_core::decisions! {
         ConeDepth,
         /// A line touches the cone at its vertex.
         ConeGraze,
+        /// A line touches the spheroid at its vertex.
+        SpheroidGraze,
         /// The residual has a second harmonic.
         SecondHarmonic,
         /// The residual's rounding is within the band.
@@ -127,14 +132,24 @@ geom_core::decisions! {
 /// An [`Apart`](Self::Apart) and an [`Isolated`](Self::Isolated) whose method
 /// finds no root on the span are one answer: which of them a run clear of a
 /// surface gets turns on which reading was decided, and the record does not
-/// say it ([`RunOnPlane`]). No reader may branch on which.
+/// say it ([`RunOnPlane`]). A reader may part them only where no closed box gets
+/// the one and a member of it the other. `topo`'s planar lane does: a line has
+/// no bound against a plane ahead of its rungs, and a conic's
+/// ([`arc_off_the_plane`]) stays open beside an `Isolated` with no root on the
+/// run ([`Answers::Unsaid`]) wherever a member may show it. So does its curved
+/// arm for an edge with an end on the face, which is no farther off than that
+/// end.
 #[derive(Clone, Copy, Debug)]
 pub enum Pose<T: Real> {
     /// The span lies on the surface over its whole length: a reading of
     /// values only, with the margin the within-band reader decided it by
     /// ([`within`]).
     Lies(MarginDiag),
-    /// The span and the surface do not meet.
+    /// The span and the surface do not meet: it is read more than `Kε` off,
+    /// and so no point of it is within the zero, `ε`, of the surface. The room
+    /// between the two holds a reading's rounding at every `ε` admitted
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`]), and over a box the
+    /// enclosure holds it.
     Apart,
     /// The span touches the surface at one nondegenerate double root
     /// ([`Touch`]), the pose's decided special case of an isolated
@@ -148,12 +163,19 @@ pub enum Pose<T: Real> {
     Isolated(Form<T>),
 }
 
-impl<T: Real> Pose<T> {
-    /// **Whether the pose itself has a point of the carrier on the surface.**
-    /// `Isolated` says no: its roots are not found yet, and there may be none.
-    pub(super) const fn meets(&self) -> bool {
+impl<T: Decide> Pose<T> {
+    /// **Whether no member can be read clear where the pose is this**
+    /// ([`Answers::Meets`]). A conic's `Tangent` says so: where its bound is the
+    /// whole turn's, the touch is on that turn; and its touch over a plane is on
+    /// the run, or joined to an end of it by a stretch read off the plane
+    /// ([`reaches`]), where the run, which climbs on from there, was read clear
+    /// ahead of the arm. A line's does not, as a line's reach is read wider than
+    /// `Kε` ([`arc`]) and may cover part of a run that is clear. `Isolated` says
+    /// no: its roots are not found yet, and there may be none.
+    pub(super) fn meets(&self, span: &Span<'_, T>) -> bool {
         match self {
-            Self::Lies(_) | Self::Tangent(_) | Self::Through(_) => true,
+            Self::Lies(_) | Self::Through(_) => true,
+            Self::Tangent(_) => span.carrier().conic().is_some(),
             Self::Apart | Self::Isolated(_) => false,
         }
     }
@@ -262,7 +284,8 @@ pub enum PoseRung {
     Noise,
     /// Whether a residual is constant along the carrier, and its value.
     Coaxial,
-    /// A first harmonic's extremes.
+    /// A first harmonic's extremes, and a round span's distance from an
+    /// elliptic wall.
     Extreme,
     /// The relative curvature across a double root.
     Kappa,
@@ -408,6 +431,13 @@ pub(super) struct Refused<T> {
     window: Option<(T, T)>,
 }
 
+impl<T> Refused<T> {
+    /// `why`, over the stretch `window` of the span.
+    pub(super) const fn over(why: PoseRefusal, window: Option<(T, T)>) -> Self {
+        Self { why, window }
+    }
+}
+
 impl<T> From<PoseRefusal> for Refused<T> {
     fn from(why: PoseRefusal) -> Self {
         Self { why, window: None }
@@ -426,93 +456,310 @@ pub fn pose<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
-    let (read, cull) = posed(span, surface, band);
-    cull.settle(read.as_ref().is_ok_and(Pose::meets));
-    read
+    clear_first(
+        span,
+        surface,
+        band,
+        || Ok(Pose::Apart),
+        || arm(span, surface, band),
+        |read| match read {
+            Ok(Pose::Apart) => Answers::Nowhere,
+            Ok(pose) if pose.meets(span) => Answers::Meets,
+            _ => Answers::Unsaid,
+        },
+    )
 }
 
-/// **[`pose`], and the ball cull where it did not show the conic clear**
-/// ([`Cull`]), for its caller to settle.
+/// **What a reading says of the clearance asked ahead of it** ([`clear_first`]).
+/// It speaks of what the clearance bounds: the run, for a line against a wall
+/// ([`off_the_wall`]) and a spiric or a conic against a plane
+/// ([`off_the_plane`], [`arc_off_the_plane`]); the whole turn, for a conic
+/// against a curved surface ([`culled`]).
+pub(super) enum Answers {
+    /// No point of the run is on the surface, at any member, and each finds so
+    /// where the box does. So a closed form's empty answer, and an `Apart`; not
+    /// a conic's empty answer, whose roots are searched: another member's
+    /// search may refuse where this one found none.
+    Nowhere,
+    /// No member can be read clear: the pose says so ([`Pose::meets`]), or each
+    /// has a meeting on the run.
+    Meets,
+    /// Neither.
+    Unsaid,
+}
+
+/// **A run against a surface, asked first whether it stands clear**
+/// ([`off_the_surface`]): `clear` where it does, else what `read` reads, whose
+/// answer `says` what it is.
 ///
-/// **`Apart` is one answer on the record** (`EdgeFacePose::Clearance`),
-/// whether the cull shows it or the arm's rungs do: over a box the rungs may
-/// answer where a member is culled. The rungs are definite where nothing is
-/// left open on their record, so there `Apart` holds of every member and the
-/// record says it once. A rung left open stays, the cull beside it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, home: the arm's rungs, whose record gives way to the one answer where they read `Apart` with nothing left open, and is spliced whole anywhere else"
-)]
-pub(super) fn posed<T: ScalarLanes>(
+/// **A run that meets the surface nowhere is one answer on the record**
+/// (`EdgeFacePose::Clearance`), whichever reading shows it: over a box the
+/// rungs may answer, or the door's method find no root on the span, where a
+/// member stands clear by its bound. What they read is definite where nothing
+/// is left open on their record, so there the answer holds of every member and
+/// the record says it once. A rung left open stays, the clearance beside it.
+///
+/// **Whether anything rests on a clearance that did not show.** Where every
+/// member has a point on the surface of what the clearance bounds
+/// ([`Answers::Meets`]), nothing rests on the reading and it leaves nothing.
+/// Anywhere else a member may have been shown clear, and an undecided reading
+/// goes on the record, the box's cue to split. Decided not clear, it holds of
+/// every member and leaves nothing: the answer is what `read` reads.
+pub(super) fn clear_first<T: ScalarLanes, R>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
-) -> (Result<Pose<T>, Undecided<T, PoseRefusal>>, Cull) {
-    let way = route(span.carrier().kind(), surface.kind());
-    let conic = match way.door {
-        Door::ConicQuadric | Door::ConicTorus if way.implemented => span.carrier().conic(),
-        _ => None,
-    };
-    let Some(clear) = conic.and_then(|conic| culled(span, conic, surface, band)) else {
-        return (arm(span, surface, way, band), Cull(None));
-    };
-    if clear.shows_positive() {
-        // The reading just shown: its one verdict goes on the record.
-        let _ = clear.rests();
-        return (Ok(Pose::Apart), Cull(None));
+    clear: impl FnOnce() -> R,
+    read: impl FnOnce() -> R,
+    says: impl FnOnce(&R) -> Answers,
+) -> R {
+    match off_the_surface(span, surface, band) {
+        Some(clearance) => past_a_clearance(clearance, clear, read, says),
+        None => read(),
     }
-    let read = geom_core::k_stats::sealed(|| arm(span, surface, way, band));
-    if matches!(read.look(), Ok(Pose::Apart)) && read.recorded().escalations.is_empty() {
-        // Spliced under a step and not dropped, so that the rungs' K samples
-        // still reach the sink.
+}
+
+/// [`clear_first`]'s one body, on a clearance already read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the reading behind the clearance, whose record gives way to the one answer where it meets the surface nowhere with nothing left open, and is spliced whole anywhere else"
+)]
+pub(super) fn past_a_clearance<R>(
+    clearance: geom_core::k_stats::OneSided,
+    clear: impl FnOnce() -> R,
+    read: impl FnOnce() -> R,
+    says: impl FnOnce(&R) -> Answers,
+) -> R {
+    if clearance.prunes(SizedPass::Positive).is_some() {
+        // The reading just shown: its one verdict goes on the record.
+        let _ = clearance.rests();
+        return clear();
+    }
+    let read = geom_core::k_stats::sealed(read);
+    let says = says(read.look());
+    if matches!(says, Answers::Nowhere) && read.recorded().escalations.is_empty() {
+        // Spliced under a step and not dropped, so that the K samples still
+        // reach the sink.
         let read = geom_core::k_stats::step(
-            "the rungs show the span apart, which the record says once",
+            "the run meets the surface nowhere, which the record says once",
             || read.splice(),
             |_| true,
         );
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
-        return (read, Cull(None));
+        return read;
     }
-    (read.splice(), Cull(Some(clear)))
+    // Ahead of the reading behind it, as it was asked: a leaf is split or refused
+    // by the first question that it leaves open (`editor_core::drive`), and a
+    // split may show the run clear where that reading is a sliver at every width.
+    if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
+        let _ = clearance.rests();
+    }
+    read.splice()
 }
 
-/// **The ball cull where it did not show the conic clear** ([`culled`]):
-/// off the record until the answer behind it is known ([`Cull::settle`]).
-/// `None` leaves nothing to settle: the surface has no such bound, or the
-/// answer is `Apart` and on the record already ([`posed`]).
-#[must_use = "a cull that did not show may be what a member answered by"]
-pub(super) struct Cull(Option<geom_core::k_stats::OneSided>);
+/// **Whether the run stands clear of the surface, by a bound that holds
+/// whichever way it leans** (`EdgeFacePose::Clearance`), read off the record:
+/// a conic's by its ball ([`culled`]), and from a plane by its run's own
+/// heights ([`arc_off_the_plane`]); a line's from a wall ([`off_the_wall`]);
+/// a spiric's from a plane ([`off_the_plane`]). `None` where the arm has no
+/// such bound.
+fn off_the_surface<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<geom_core::k_stats::OneSided> {
+    let way = route(span.carrier().kind(), surface.kind());
+    if !way.implemented {
+        return None;
+    }
+    match way.door {
+        Door::ConicQuadric | Door::ConicTorus => {
+            culled(span, span.carrier().conic()?, surface, band)
+        }
+        Door::LineRoots => match (span.carrier(), surface) {
+            (&geom::Curve3::Line(line), &geom::Surface::Cylinder { frame, radius, .. }) => {
+                let axis = geom::Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                };
+                Some(off_the_wall(
+                    line,
+                    (axis, radius.get()),
+                    span.params(),
+                    band,
+                ))
+            }
+            (&geom::Curve3::Line(line), &geom::Surface::EllipticCylinder { frame, section }) => {
+                Some(off_the_elliptic_wall(
+                    line,
+                    (&frame, section),
+                    span.params(),
+                    band,
+                ))
+            }
+            _ => None,
+        },
+        Door::SpiricPlane => off_the_plane(span, surface, band),
+        Door::PlaneCrossing => arc_off_the_plane(span, surface, band),
+        _ => None,
+    }
+}
 
-impl Cull {
-    /// **Whether anything rests on the cull, once the span is answered.**
-    /// Shown, it says that the whole conic stands past `Kε` of the surface.
-    /// Where a point of the conic is on the surface (`meets`: the span lies on
-    /// it, touches it or holds a meeting with it, or the walk round the turn
-    /// read a residual zero somewhere, on the span or off it), no member of
-    /// the box can have been culled, so nothing rests on the reading and it
-    /// leaves nothing. A residual within the band's zero is a distance within
-    /// twice that, short of `Kε`. Anywhere else a member may have been culled,
-    /// and an undecided reading goes on the record, the box's cue to split.
-    /// Decided not clear, it holds of every member and leaves nothing: the
-    /// answer is the rungs'.
-    pub(super) fn settle(self, meets: bool) {
-        if !meets
-            && let Some(clear) = self.0
-            && clear.undecided().is_some()
-        {
-            let _ = clear.rests();
+/// **Whether a run stands off a surface by at least `by`**, its bound whichever
+/// way it leans (`EdgeFacePose::Clearance`): what [`Pose::Apart`] says.
+fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
+    k_stats::one_sided(
+        EdgeFacePose::Clearance,
+        Margin::of(by),
+        band,
+        "a proof: a run not shown clear is read by the arm's rungs, and the reading is put back \
+         unless their answer holds of every member shown clear",
+    )
+}
+
+/// **A line's run against a wall, about its middle.**
+struct WallOffset<T> {
+    /// How far outside the wall the run's middle stands.
+    at_mid: T,
+    /// `|d⊥|`, the line's speed off the axis.
+    speed: T,
+    /// The run of the line's parameter.
+    run: T,
+}
+
+impl<T: Decide> WallOffset<T> {
+    fn of(line: geom::Line<T>, (wall, radius): (geom::Line<T>, T), (t0, t1): (T, T)) -> Self {
+        let d = line.dir.get();
+        let mid = geom::mid_param(t0, t1);
+        Self {
+            at_mid: wall.distance(line.origin + d * mid) - radius,
+            // `|d⊥|` as `|d × â|`, kept for the lines whose drift is asked:
+            // near parallel it holds more digits at `f64` than
+            // `|d − â(d·â)|`, and at a value the read door does not narrow
+            // (`Real::meet_readings`) it reads a turned parallel line's drift
+            // as zero at a fine band where that one does not.
+            speed: d.cross(wall.dir.get()).norm(),
+            run: (t1 - t0).abs(),
         }
     }
+
+    /// [`Self::of`] an elliptic cylinder's wall. `at_mid` is no more in
+    /// size than how far the middle stands from the wall
+    /// ([`crate::elliptic_stand_off`]).
+    fn of_elliptic(
+        line: geom::Line<T>,
+        (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+        (t0, t1): (T, T),
+    ) -> Self {
+        let at = line.at(geom::mid_param(t0, t1));
+        Self {
+            at_mid: crate::elliptic_stand_off(*frame, section, at),
+            speed: line.dir.get().cross(frame.axis()).norm(),
+            run: (t1 - t0).abs(),
+        }
+    }
+
+    /// The most the run's distance from the axis, or from an elliptic wall,
+    /// parts from its middle's.
+    fn half_drift(&self) -> T {
+        self.speed * self.run / T::from_f64(2.0)
+    }
+
+    /// Whether the run keeps its side of the wall however it leans: by at
+    /// least its middle's distance less half the drift.
+    fn stands_off(&self, band: Band) -> geom_core::k_stats::OneSided {
+        stands_off(self.at_mid.abs() - self.half_drift(), band)
+    }
+}
+
+/// **Whether a line's run stands clear of a wall** ([`off_the_surface`]): its
+/// distance from the axis changes along it no faster than the line leaves
+/// the axis's direction, so the run keeps its side of the wall by at least
+/// its middle's distance less half the drift, however it leans.
+pub(super) fn off_the_wall<T: Decide>(
+    line: geom::Line<T>,
+    wall: (geom::Line<T>, T),
+    run: (T, T),
+    band: Band,
+) -> geom_core::k_stats::OneSided {
+    WallOffset::of(line, wall, run).stands_off(band)
+}
+
+/// [`off_the_wall`] of an elliptic cylinder's wall, whose distance from a
+/// line changes along it no faster than the line leaves the axis's
+/// direction either.
+pub(super) fn off_the_elliptic_wall<T: Decide>(
+    line: geom::Line<T>,
+    wall: (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    band: Band,
+) -> geom_core::k_stats::OneSided {
+    WallOffset::of_elliptic(line, wall, run).stands_off(band)
+}
+
+/// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
+/// height at the span's cover ball less what the two planes' tilt moves it
+/// over the ball ([`height_and_tilt`]). `None` where the span's convention is
+/// not read, which the arm refuses.
+fn off_the_plane<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<geom_core::k_stats::OneSided> {
+    let (&geom::Curve3::Spiric { frame, offset, .. }, &geom::Surface::Plane { frame: plane, .. }) =
+        (span.carrier(), surface)
+    else {
+        return None;
+    };
+    // Off the record: outside the convention the arm refuses, and says so.
+    let ring = span.carrier().spiric_torus()?;
+    let (regime, _) = k_stats::Wanting::reading(
+        "a section outside its convention is left to the arm, which reads it again",
+        || spiric_convention((ring, offset), band),
+    );
+    if !matches!(regime, Ok(geom::SpiricRegime::TwoOvals)) {
+        return None;
+    }
+    let u = frame.u_ref();
+    let foot = frame.origin() + u * offset;
+    let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
+    Some(stands_off(height.abs() - levered, band))
+}
+
+/// **Whether a conic's run stands clear of a plane** ([`off_the_surface`]):
+/// how far the lower or the higher of its heights over the plane stands from
+/// it, over the run alone ([`run_heights`]). The rest of the turn
+/// is no part of it: a circle that grazes the plane or crosses it off the run
+/// leaves the run clear. `None` for a line, whose run the arm reads by its two
+/// ends.
+///
+/// Where the run holds the conic's point nearest the plane, its height is the
+/// belly as the arm reads it ([`conic_extremes`]), so the bound shows the miss that
+/// the arm would, and no other. It is asked first, so it has to be right for a
+/// conic of any size: two heights of the conic's size part by the band's order at a
+/// graze, and no point that the run could be read from is near both of its far
+/// ends.
+fn arc_off_the_plane<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Option<geom_core::k_stats::OneSided> {
+    let &geom::Surface::Plane { frame, .. } = surface else {
+        return None;
+    };
+    let conic = span.carrier().conic()?;
+    let (low, high) = run_heights(conic, span.params(), (frame.origin(), frame.axis()));
+    Some(stands_off(low.max(-high), band))
 }
 
 /// The arm [`route`] names, read by its rungs.
-fn arm<T: ScalarLanes>(
+pub(super) fn arm<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
-    way: Route,
     band: Band,
 ) -> Result<Pose<T>, Undecided<T, PoseRefusal>> {
     let carrier = span.carrier();
+    let way = route(carrier.kind(), surface.kind());
     let read = if way.implemented {
         match way.door {
             Door::PlaneCrossing => plane(span, surface, band),
@@ -527,7 +774,9 @@ fn arm<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
+                Err(PoseRefusal::Unbuilt(way).into())
+            }
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -544,13 +793,12 @@ fn arm<T: ScalarLanes>(
 /// ([`super::carrier_distance::run_reading`]).
 pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::RunReading;
 
-// ------------------------------------------------------------- the cull
+// ----------------------------------------------- a conic's clearance
 
-/// **`Apart`'s first stage on the conic arms: the ball cull**
-/// (`EdgeFacePose::Clearance`), one-sided. Shown, the span is apart from
-/// `surface` past the band; not shown, in band and short of clear alike, it
-/// hands on to the arm's rungs, which answer whole ([`posed`]). `None` where
-/// the surface has no such bound.
+/// **A conic's clearance: the ball cull** ([`off_the_surface`]), one-sided.
+/// Shown, the span is `Apart` from `surface`; not shown, in band and short of
+/// clear alike, it hands on to the arm's rungs, which answer whole
+/// ([`clear_first`]). `None` where the surface has no such bound.
 ///
 /// The whole conic lies in the ball about its centre `m` whose radius
 /// `ℓ` is its larger semi-axis, so the cull is the carrier's, sound for
@@ -610,6 +858,11 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 /// ulp of 3.46 km is 4.5e-13 m), 7.3e-12 m, against `Kε` = 1e-11 m at
 /// `ε` = 1e-12, the least `ε` the kernel runs. So the true bound stands
 /// past `2Kε − 7.3e-12 > Kε`, and the conic past `Kε`.
+///
+/// **The room is `Kε`, and not the rounding alone**, since the rungs behind it
+/// read the residual, which inside a wall of radius `r` falls short of the
+/// distance `d` by `d²/2r`: a conic a little past `Kε` of a small wall reads
+/// within `Kε` there, and is theirs.
 pub(super) fn culled<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn Conic<T>,
@@ -637,9 +890,9 @@ pub(super) fn culled<T: Decide>(
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (h, rho) = split(frame.origin(), frame.axis_unit());
-            let (sin, cos) = slope.sin_cos();
+        geom::Surface::Cone(cone) => {
+            let (h, rho) = split(cone.apex(), cone.axis_unit());
+            let (sin, cos) = cone.slope().sin_cos();
             (
                 rho * cos - h.abs() * sin,
                 (sin.powi(2) + cos.powi(2)).sqrt(),
@@ -655,12 +908,8 @@ pub(super) fn culled<T: Decide>(
         }
         _ => return None,
     };
-    Some(geom_core::k_stats::one_sided(
-        EdgeFacePose::Clearance,
-        Margin::of(g.abs() - reach * lipschitz - band.escalate_width().at::<T>()),
-        band,
-        "the arm's rungs read the pair whole",
-    ))
+    let room = band.escalate_width().at::<T>();
+    Some(stands_off(g.abs() - reach * lipschitz - room, band))
 }
 
 /// Whether the ball cull shows `span` clear of `surface` ([`culled`]).
@@ -671,7 +920,8 @@ pub(super) fn shown_clear<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> bool {
-    culled(span, conic, surface, band).is_some_and(|clear| clear.shows_positive())
+    culled(span, conic, surface, band)
+        .is_some_and(|clear| clear.prunes(SizedPass::Positive).is_some())
 }
 
 // ------------------------------------------------------------- shared
@@ -788,7 +1038,7 @@ pub(super) fn within<T: ScalarLanes>(
         &surface.value_view(),
         band,
     ) {
-        Ok(BandReading::Within { margin }) => Ok(Some(margin)),
+        Ok(BandReading::Within { margin, .. }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
         Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::in_band(PoseRung::WithinBand)(diag)),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
@@ -798,20 +1048,22 @@ pub(super) fn within<T: ScalarLanes>(
 /// **The reach within which a surface's stored frame is read**: past it,
 /// the frame's own rounding (its rotation's at the lever) can move the
 /// surface by more than the band, so a reading on or off it reads that
-/// rounding. The session box (`geom_core::tolerance::SESSION_BOX_EXTENT`),
-/// which every admitted run's rounding reach covers; the one place it is
-/// compared. The swap to the run's own reach, handed down from a `Tol`, is
-/// ONEROUND's
-/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`),
-/// and `conic/far-touch`'s door beside its lever table converts with it.
-pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+/// rounding. The session box's diagonal: the farthest two points of the box
+/// stand apart, and the least rounding reach of an admitted run
+/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// lever is read from above, off the span's cover, so a conic or a spiric
+/// whose cover stands past its points can be refused short of the reach. A
+/// surface stored farther off than that is admitted at a larger ε and is
+/// refused here all the same, until the run's own reach is handed down
+/// (`work/curve/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+/// The one place it is compared.
+pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_DIAGONAL;
 
 /// **Whether the within-band reader may read `span` against `surface`'s
 /// stored frame**: the span's lever from the point the surface stores, the
-/// largest coordinate's distance from it over the span (the span's middle
-/// point's, plus half the span's arc length), decided within
-/// [`STORED_FRAME_REACH`] (`EdgeFacePose::StoredFrameReach`). A surface
-/// that stores no frame reads nothing here.
+/// farthest its cover stands from it ([`crate::extent::cover_far`]), decided
+/// within [`STORED_FRAME_REACH`] (`EdgeFacePose::StoredFrameReach`). A
+/// surface that stores no frame reads nothing here.
 ///
 /// # Errors
 ///
@@ -824,11 +1076,9 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let Some(frame) = surface.frame() else {
         return Ok(());
     };
-    let carrier = span.carrier();
-    let (t0, t1) = span.params();
-    let p = carrier.eval(geom::mid_param(t0, t1)) - frame.origin();
-    let arc = crate::extent::edge_arc_sup(carrier, t0, t1).length();
-    let lever = p.x.abs().max(p.y.abs()).max(p.z.abs()) + arc * T::from_f64(0.5);
+    // The conic doors read a cone about its apex.
+    let origin = surface.cone().map_or(frame.origin(), geom::Cone::apex);
+    let lever = crate::extent::cover_far(span.carrier(), span.params(), origin);
     let reach = T::from_f64(STORED_FRAME_REACH);
     match geom_core::k_stats::prove(EdgeFacePose::StoredFrameReach, Margin::of(reach - lever)) {
         Ok(Sign::Positive | Sign::Zero) => Ok(()),
@@ -1149,7 +1399,7 @@ fn spline_composite<T: Decide>(
 geom_core::decisions! {
     /// Whether a spline's span lies in a plane, read off its cover
     /// ([`lies_in_plane`]).
-    enum SplinePlaneRead {
+    pub(super) enum SplinePlaneRead {
         /// The question.
         InPlane,
         /// Its one reading: the cover's farthest support stands off the
@@ -1158,21 +1408,29 @@ geom_core::decisions! {
     }
 }
 
-/// The answer of [`lies_in_plane`]'s question, the one it has.
+/// The answer of [`lies_in_plane`]'s question: where the cover stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct InPlane;
+enum CoverStands {
+    /// Within the band's zero of the plane, all of it.
+    InPlane,
+    /// Past the band off it, somewhere. It says nothing of the curve.
+    Off,
+}
 
-impl Answer for InPlane {
+impl Answer for CoverStands {
     fn says(self) -> Says {
         Says {
-            sign: Sign::Zero,
+            sign: match self {
+                Self::InPlane => Sign::Zero,
+                Self::Off => Sign::Positive,
+            },
             beside: [None, None],
         }
     }
 
-    /// The margin it was decided by.
+    /// The margin the cover lies in the plane by.
     fn carries(self) -> bool {
-        true
+        self == Self::InPlane
     }
 }
 
@@ -1184,7 +1442,10 @@ impl Answer for InPlane {
 /// so none stands off the plane by more than the cover's farthest support
 /// does. The converse does not hold (a net may stand off a plane its curve
 /// comes near), so a cover that is not decided within the band's zero
-/// claims nothing, and refuses nothing of its own.
+/// claims nothing, and refuses nothing of its own. One decided off the plane
+/// is an answer of the cover at every member of a box, so the record holds it
+/// as one: a question left without an answer there would be one that every
+/// spline across a plane leaves.
 fn lies_in_plane<T: Decide>(
     span: &Span<'_, T>,
     (origin, n): (Point3<T>, geom_core::Vec3<T>),
@@ -1202,10 +1463,10 @@ fn lies_in_plane<T: Decide>(
         || {
             let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
                 .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
-            match read.sign {
-                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
-                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
-            }
+            Ok::<_, AttemptEnd>(match read.sign {
+                Sign::Zero => Answered::with(CoverStands::InPlane, read.margin),
+                Sign::Positive | Sign::Negative => Answered::bare(CoverStands::Off),
+            })
         },
         |&ending| ending,
     )
@@ -1362,6 +1623,34 @@ fn plane_line<T: ScalarLanes>(
     }
 }
 
+/// **The least and the greatest height of a conic's run over the plane
+/// `(origin, normal)`**: at its ends, and at the whole conic's extremes
+/// ([`conic_extremes`]) where the run holds them. The arm's own height read over the
+/// run, and no region's bound: a cover adds the run's range to where it is read
+/// from, two numbers of the conic's size.
+fn run_heights<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    (t0, t1): (T, T),
+    plane: (Point3<T>, geom_core::Vec3<T>),
+) -> (T, T) {
+    let height = conic.height_along(plane.0, plane.1);
+    let run = geom::curves::boxes::ArcWindow::new(t0, t1);
+    height.extent_from(&run, conic_extremes(conic, &height, plane))
+}
+
+/// **A conic's least and greatest height over the plane `(origin, normal)`**, the
+/// whole conic's, `height` its height there. The one nearer the plane is read by the
+/// belly `R − |d₀|` ([`geom::Conic::belly_along`]), to its own digits and not as the
+/// difference of two terms of the conic's size; the far one is the sum, which
+/// cancels nothing.
+fn conic_extremes<T: Decide>(
+    conic: &dyn geom::Conic<T>,
+    height: &geom::ConicPoly<T>,
+    (origin, normal): (Point3<T>, geom_core::Vec3<T>),
+) -> (T, T) {
+    crate::curve_pair::pose::nearer_by_belly(height.extremes(), conic.belly_along(origin, normal))
+}
+
 /// **A conic against a plane**: its height above the plane,
 /// `d₀ + R cos(θ − φ)` ([`geom::ConicPoly`], read from the point the conic
 /// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
@@ -1383,13 +1672,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     let near = geom::mid_param(t0, t1);
     let height = conic.height_along(origin, normal);
     let r = height.swing();
-    // `R − |d₀|`, the nearer extreme's reach past the plane, read to its
-    // own digits rather than as the difference of two terms of the
-    // conic's size; the far extreme is the sum, which cancels nothing.
-    let (lo, hi) = crate::curve_pair::pose::nearer_by_belly(
-        height.extremes(),
-        conic.belly_along(origin, normal),
-    );
+    let (lo, hi) = conic_extremes(conic, &height, (origin, normal));
     // The belly as the nearer extreme read it (at an enclosure, its meet
     // with the height's own reach).
     let depth = hi.min(T::zero() - lo);
@@ -1518,12 +1801,11 @@ pub(crate) fn plane_conic_offset_as<N: geom_core::decision::Names, T: Decide>(
 /// (`EdgeFacePose::PlaneParallel`): parallel, the spiric's plane's
 /// height off the plane at that ball's centre, to within that levered
 /// tilt, reads it on the plane, for the reader, or `Apart`
-/// (`EdgeFacePose::PlaneOffset`); a
-/// tilt in its gap is `Apart` where that height clears it, and escalates
-/// otherwise. Past the
-/// band, the planes meet in a line, and the span meets the plane where
-/// that line meets the oval: `Lies` is excluded, and the line is the
-/// method's ([`super::spiric_plane`]).
+/// (`EdgeFacePose::PlaneOffset`); a tilt in its gap escalates, whether the
+/// section stands clear whatever the tilt being asked ahead of it
+/// ([`off_the_plane`]). Past the band, the planes meet in a line, and the
+/// span meets the plane where that line meets the oval: `Lies` is
+/// excluded, and the line is the method's ([`super::spiric_plane`]).
 fn spiric_plane<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -1548,14 +1830,8 @@ fn spiric_plane<T: ScalarLanes>(
         .carrier()
         .spiric_torus()
         .ok_or(PoseRefusal::Fault("a spiric carrier that names no torus"))?;
-    match geom::spiric_regime(
-        ring,
-        offset,
-        T::zero(),
-        geom::SpiricReader::CurveFace.sites(),
-        band,
-    )
-    .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
+    match spiric_convention((ring, offset), band)
+        .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
     {
         geom::SpiricRegime::TwoOvals => {}
         regime @ (geom::SpiricRegime::ThroughAxis | geom::SpiricRegime::PastInnerEquator) => {
@@ -1590,27 +1866,15 @@ fn spiric_plane<T: ScalarLanes>(
     let (center, u) = (spiric_frame.origin(), spiric_frame.u_ref());
     let (origin, n) = (plane_frame.origin(), plane_frame.axis());
     let foot = center + u * offset;
-    let Some((height, arm)) = span_in_plane(span, (foot, u), (origin, n)) else {
+    let Some((height, levered)) = height_and_tilt(span, (foot, u), (origin, n)) else {
         return Err(PoseRefusal::Fault(
             "a spiric span in its convention with no cover",
         ));
     };
-    let levered = u.cross(n).norm() * arm;
-    let parallel = match decide(EdgeFacePose::PlaneParallel, Margin::of(levered), band) {
-        Ok(sign) => sign == Sign::Zero,
-        Err(diag) => {
-            return match constant_residual_as(
-                EdgeFacePose::PlaneOffset,
-                PoseRung::PlaneParallel,
-                (height, levered),
-                band,
-            ) {
-                Ok(Constant::Apart) => Ok(Pose::Apart),
-                _ => Err(PoseRefusal::in_band(PoseRung::PlaneParallel)(diag.erased())),
-            };
-        }
-    };
-    if parallel {
+    let tilt = decide(EdgeFacePose::PlaneParallel, Margin::of(levered), band)
+        .map_err(Escalation::erased)
+        .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?;
+    if tilt == Sign::Zero {
         return constant_residual_as(
             EdgeFacePose::PlaneOffset,
             PoseRung::PlaneParallel,
@@ -1645,12 +1909,33 @@ fn spiric_plane<T: ScalarLanes>(
         line: geom::Line {
             origin: foot - across * to_line,
             // `(a·α − m·β)/s` over the orthonormal `a`, `m` with
-            // `s = √(α² + β²)`: unit by its construction, checked.
-            dir: geom_core::UnitVec3::checked(along),
+            // `s = √(α² + β²)`: unit by its construction.
+            dir: geom_core::UnitVec3::along(along),
         },
         across,
         sine: s,
     })))
+}
+
+/// Whether a spiric of `(ring, offset)` is in the span's convention.
+fn spiric_convention<T: Decide>(
+    (ring, offset): (geom::RingTorus<T>, T),
+    band: Band,
+) -> Result<geom::SpiricRegime, Escalation<geom::SpiricSite>> {
+    let sites = geom::SpiricReader::CurveFace.sites();
+    geom::spiric_regime(ring, offset, T::zero(), sites, band)
+}
+
+/// **A planar span's height off a plane `(origin, n)`, and the most it parts
+/// from it over the span**: the planes' tilt levered over the radius the
+/// height holds to ([`span_in_plane`]). `None` where the span has no cover.
+fn height_and_tilt<T: Decide>(
+    span: &Span<'_, T>,
+    (through, u): (Point3<T>, geom_core::Vec3<T>),
+    (origin, n): (Point3<T>, geom_core::Vec3<T>),
+) -> Option<(T, T)> {
+    let (height, arm) = span_in_plane(span, (through, u), (origin, n))?;
+    Some((height, u.cross(n).norm() * arm))
 }
 
 /// **A planar span's height off a plane `(origin, n)`, and the radius it
@@ -1701,12 +1986,21 @@ fn line<T: ScalarLanes>(
                 band,
             )
         }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            line_elliptic_read(line, (&frame, section), span.params(), span.params(), band)
+                .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
+                .pose(span, on, surface, band)
+        }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
-        geom::Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+        geom::Surface::Spheroid { frame, radii } => {
+            line_spheroid_read(line, (frame, radii), band).pose(span, on, surface, band)
+        }
+        geom::Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
             line_cone(
                 span,
                 on,
@@ -1760,8 +2054,8 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// As [`LineQuadric::Graze`] states it.
+        scale: T,
     },
     /// A discriminant in the zero band: the vertex, the residual there,
     /// and the residual's second derivative in the line's parameter.
@@ -1772,8 +2066,12 @@ pub(super) enum LineQuadric<T: Real> {
         value: T,
         /// `|F″|` in the line's parameter.
         bend: T,
-        /// The wall's or the sphere's radius.
-        radius: T,
+        /// The surface's own scale at the touch: the wall's or the sphere's
+        /// radius, half the spheroid's width along the line.
+        scale: T,
+        /// Whether the vertex is on the surface, where the discriminant's
+        /// zero does not show it ([`line_spheroid_read`]).
+        confirm: Result<(), PoseRefusal>,
     },
 }
 
@@ -1790,17 +2088,16 @@ impl<T: Decide> LineQuadric<T> {
     where
         T: ScalarLanes,
     {
-        let graze = |at, value, bend, radius| Graze {
+        let graze = |at, value, bend, scale, confirm| Graze {
             // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             at,
             form: Rounded::exact(value),
             bend,
             speed: span.speed_sup().get(),
-            // The wall's or the sphere's radius.
-            scale: radius,
+            scale,
             harmonic: false,
             turn: false,
-            confirm: Ok(()),
+            confirm,
         };
         match self {
             Self::Parallel { at_mid, half_drift } => Ok(axis_offset(at_mid, half_drift, band)?
@@ -1811,18 +2108,19 @@ impl<T: Decide> LineQuadric<T> {
                 at,
                 value,
                 bend,
-                radius,
-            } => kappa(span, on, graze(at, value, bend, radius), band),
+                scale,
+                confirm,
+            } => kappa(span, on, graze(at, value, bend, scale, confirm), band),
             Self::Undecided {
                 diag,
                 at,
                 value,
                 bend,
-                radius,
+                scale,
             } => graze_window(
                 span,
                 on,
-                graze(at, value, bend, radius),
+                graze(at, value, bend, scale, Ok(())),
                 PoseRefusal::in_band(PoseRung::Discriminant)(diag),
                 band,
             ),
@@ -1848,14 +2146,14 @@ fn line_wall<T: ScalarLanes>(
 }
 
 /// [`line_wall`]'s span-free half, over the line's run `(t0, t1)`, its quadratic
-/// read about the line's closest approach to the axis held to `clamp`. A
-/// drift in the axis-parallel rung's gap is `Apart` where the offset
-/// (`EdgeFacePose::AxisOffset`) clears its drift.
+/// read about the line's closest approach to the axis held to `clamp`.
+/// Whether the run stands clear whatever it drifts is asked ahead of it
+/// ([`off_the_wall`]).
 ///
 /// # Errors
 ///
 /// The axis-parallel rung's diagnostics in band
-/// ([`PoseRung::AxisParallel`]), where the offset does not clear.
+/// ([`PoseRung::AxisParallel`]).
 pub(super) fn line_wall_read<T: Decide>(
     line: geom::Line<T>,
     (wall, radius): (geom::Line<T>, T),
@@ -1865,33 +2163,65 @@ pub(super) fn line_wall_read<T: Decide>(
 ) -> Result<LineQuadric<T>, Indeterminate> {
     let d = line.dir;
     let dp = d.get() - wall.dir.get() * d.get().dot(wall.dir.get());
-    let run = (t1 - t0).abs();
-    let mid = geom::mid_param(t0, t1);
-    let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    // `|d⊥|` as `|d × â|`, kept for the lines this rung is asked about:
-    // near parallel it holds more digits at `f64` than `|d − â(d·â)|`,
-    // and at a value the read door does not narrow
-    // (`Real::meet_readings`) it reads a turned parallel line's drift as
-    // zero at a fine band where that one does not.
-    let speed = d.get().cross(wall.dir.get()).norm();
-    let half_drift = speed * run / T::from_f64(2.0);
-    match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {
-        Ok(true) => return Ok(LineQuadric::Parallel { at_mid, half_drift }),
-        Ok(false) => {}
-        // A drift in the gap reads neither as parallel nor as the
-        // discriminant's: it still bounds the line's distance from the
-        // axis, 1-Lipschitz along it, to within `half_drift` of `at_mid`
-        // over the span, so a line whose offset is one-signed past that
-        // is apart however it drifts; a `Lies` is never read here.
-        Err(diag) => {
-            return match axis_offset(at_mid, half_drift, band) {
-                Ok(Constant::Apart) => Ok(LineQuadric::Apart),
-                Ok(_) | Err(_) => Err(diag),
-            };
-        }
+    let offset = WallOffset::of(line, (wall, radius), (t0, t1));
+    line_ruled_read(&offset, band, || {
+        let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
+        round_discriminant(&centred, (dp.norm_squared(), radius), band)
+    })
+}
+
+/// **The axis-parallel rung on a ruled wall**, then the `disc`riminant.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+fn line_ruled_read<T: Decide>(
+    offset: &WallOffset<T>,
+    band: Band,
+    disc: impl FnOnce() -> LineQuadric<T>,
+) -> Result<LineQuadric<T>, Indeterminate> {
+    let drift = Margin::metered(offset.run, geom_core::InfSpeed::new(offset.speed));
+    if axis_drift(drift, band)? {
+        return Ok(LineQuadric::Parallel {
+            at_mid: offset.at_mid,
+            half_drift: offset.half_drift(),
+        });
     }
-    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-    Ok(discriminant(&centred, (dp.norm_squared(), radius), band))
+    Ok(disc())
+}
+
+/// **[`line_wall_read`] on an elliptic cylinder's wall**, its quadratic
+/// read about the line's deepest point held to `clamp`.
+///
+/// Every line across the axis has two parallel tangents of the section,
+/// `h` from the axis, `h` the section's support along the line's normal
+/// ([`super::line_quadric::elliptic_quadratic`]). The wall pulled back to
+/// the circular cylinder of radius `h` keeps the line's roots and, along
+/// that normal, its distances: `h` less the line's distance from the axis
+/// is the depth the line reaches inside its tangent. So the circular
+/// wall's margins read here in metres with `h` for the radius.
+///
+/// The mid-run distance of the axis-parallel rung is a floor on the
+/// distance and that distance to first order beside the wall
+/// ([`WallOffset::of_elliptic`]), so a line read apart is, and one read on
+/// the wall goes to the within-band reader.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+pub(super) fn line_elliptic_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    run: (T, T),
+    clamp: (T, T),
+    band: Band,
+) -> Result<LineQuadric<T>, Indeterminate> {
+    let offset = WallOffset::of_elliptic(line, (frame, section), run);
+    line_ruled_read(&offset, band, || {
+        let (centred, support) =
+            super::line_quadric::elliptic_quadratic(line, (frame, section), clamp);
+        round_discriminant(&centred, (centred.coeffs[0], support), band)
+    })
 }
 
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):
@@ -1904,28 +2234,100 @@ fn line_sphere<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    line_sphere_read(line, sphere, band).pose(span, on, surface, band)
+    let (center, radius) = sphere;
+    line_sphere_read((line.origin - center, line.dir.get()), radius, band)
+        .pose(span, on, surface, band)
 }
 
-/// [`line_sphere`]'s span-free half.
+/// [`line_sphere`]'s span-free half, the line stated from the sphere's
+/// centre ([`super::line_quadric::sphere_quadratic`]).
 pub(super) fn line_sphere_read<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
     band: Band,
 ) -> LineQuadric<T> {
-    let centred = super::line_quadric::sphere_quadratic(line, (center, radius));
-    discriminant(&centred, (line.dir.get().norm_squared(), radius), band)
+    let centred = super::line_quadric::sphere_quadratic(line, radius);
+    round_discriminant(&centred, (line.1.norm_squared(), radius), band)
+}
+
+/// **A line against a spheroid**, read on the sphere that
+/// [`geom::ToSphere`] maps it onto: the image is a line in the same
+/// parameter, so its two roots are the line's own. The depth is not the
+/// image's, which may be as little as the lesser radius over the greater of
+/// the body's own.
+///
+/// The depth decided (`EdgeFacePose::Disc`) is the line's below the tangent
+/// plane `P` of the spheroid on the ray from the centre to its vertex, the
+/// point whose image is nearest the centre. With `M` the map and `w` the
+/// vertex from the centre, `P` is square to `M·Mw` and the line runs along
+/// it, so the image's depth over `|M·Mw|/|Mw|` is its depth below `P`. Read
+/// here over `|M·Mw|/r`, `r` the sphere's radius, and over no less than the
+/// lesser radius over the greater, it has the depth's sign and is
+///
+/// - of a line outside, no more than its distance from the spheroid, which
+///   lies on the far side of `P`: a miss is certified;
+/// - of a line inside and no deeper than the lesser radius over the
+///   greater can read, no less than the depth of any of its points, since
+///   past `P` is outside: a zero is certified. A line through the depths
+///   may read shallower than it is, and is no zero either way;
+/// - equal to both at first order.
+///
+/// What it does not show is how far off a line outside is at most, which a
+/// touch needs: that is the vertex's distance, read from above
+/// ([`geom::cover::to_spheroid`], `EdgeFacePose::SpheroidGraze`).
+pub(super) fn line_spheroid_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
+    band: Band,
+) -> LineQuadric<T> {
+    let onto = geom::ToSphere::of(frame, radii);
+    let (w0, d) = onto.line(line);
+    let centred = super::line_quadric::sphere_quadratic((w0, d), onto.radius());
+    let [a, b, _] = centred.coeffs;
+    let vertex = centred.shift - b / a;
+    // The radius that makes the image's depth the spheroid's.
+    let radius = onto.radius() * onto.depth_factor((w0, d), vertex);
+    // Half the spheroid's chord through its centre along the line.
+    let scale = onto.radius() * line.dir.get().norm() / a.sqrt();
+    let on = |at, depth| {
+        let above = geom::cover::to_spheroid(frame, radii, line.at(at));
+        match decide(EdgeFacePose::SpheroidGraze, Margin::of(above), band) {
+            Ok(Sign::Zero) => Ok(()),
+            Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
+                PoseRung::Discriminant,
+                EdgeFacePose::Disc,
+                depth,
+                band,
+            )),
+            Err(diag) => Err(PoseRefusal::in_band(PoseRung::Discriminant)(diag.erased())),
+        }
+    };
+    discriminant(&centred, (a, radius, scale), on, band)
+}
+
+/// [`discriminant`] of a surface whose curvature across the line is its
+/// radius's, where the discriminant's zero shows the vertex on it.
+fn round_discriminant<T: Decide>(
+    centred: &super::line_quadric::Centred<T>,
+    (a2, radius): (T, T),
+    band: Band,
+) -> LineQuadric<T> {
+    discriminant(centred, (a2, radius, radius), |_, _| Ok(()), band)
 }
 
 /// **The wall's and the sphere's discriminant** (`EdgeFacePose::Disc`):
 /// `disc/a` over `2r`, the depth the line reaches inside the circle
 /// across the axis or the sphere, a length. Positive: two roots; Zero: a
 /// graze at the vertex, its residual `(|w⊥|² − r²)/2r` exactly quadratic
-/// along the line with second derivative `a/r`; Negative: apart; in the
-/// gap, that graze undecided.
+/// along the line with second derivative `a/r`, `scale` the lever its
+/// curvature is read over and `confirm` whether the vertex is on the
+/// surface; Negative: apart; in the gap, that graze undecided. A
+/// spheroid's is its image sphere's, over a radius that makes the depth its
+/// own ([`line_spheroid_read`]).
 fn discriminant<T: Decide>(
     centred: &super::line_quadric::Centred<T>,
-    (a2, radius): (T, T),
+    (a2, radius, scale): (T, T, T),
+    confirm: impl FnOnce(T, geom_core::Decided) -> Result<(), PoseRefusal>,
     band: Band,
 ) -> LineQuadric<T> {
     let two_r = T::from_f64(2.0) * radius;
@@ -1936,25 +2338,27 @@ fn discriminant<T: Decide>(
         (c - b.powi(2) / a) / two_r,
         a / radius,
     );
-    match decide(
+    let depth = k_stats::decide_reported(
         EdgeFacePose::Disc,
         Margin::over_lever(disc / a2, two_r),
         band,
-    ) {
-        Ok(Sign::Positive) => LineQuadric::Two(centred.roots(disc)),
-        Ok(Sign::Negative) => LineQuadric::Apart,
-        Ok(Sign::Zero) => LineQuadric::Graze {
+    );
+    match depth.map(|read| (read.sign, read)) {
+        Ok((Sign::Positive, _)) => LineQuadric::Two(centred.roots(disc)),
+        Ok((Sign::Negative, _)) => LineQuadric::Apart,
+        Ok((Sign::Zero, read)) => LineQuadric::Graze {
             at,
             value,
             bend,
-            radius,
+            scale,
+            confirm: confirm(at, read),
         },
         Err(diag) => LineQuadric::Undecided {
             diag: diag.erased(),
             at,
             value,
             bend,
-            radius,
+            scale,
         },
     }
 }
@@ -2305,10 +2709,16 @@ fn line_cone<T: ScalarLanes>(
 
 // ------------------------------------------------- conic × quadric
 
+/// **The pose of a conic that the walk reads** ([`Formed::Ladder`]).
+pub(super) fn ladder<T: Real>() -> Pose<T> {
+    Pose::Isolated(Form(Formed::Ladder))
+}
+
 /// **The conic × quadric arm** ([`Door::ConicQuadric`]): its lane choice
 /// and the zero lane's rungs (`super::conic_quadric`'s module docs).
 /// A circle against a sphere has `A₂ ≡ 0` by kind and takes the zero lane
-/// with no decision; a cone reads its apex first, whole.
+/// with no decision; a cone reads its apex first, whole. An elliptic
+/// cylinder has a reading of its own ([`super::conic_elliptic`]).
 fn conic_quadric<T: ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
@@ -2319,19 +2729,19 @@ fn conic_quadric<T: ScalarLanes>(
     use super::conic_quadric as door;
     let carrier = span.carrier();
     let conic = carrier.conic().ok_or(PoseRefusal::Fault(door::DESYNC))?;
+    if let geom::Surface::EllipticCylinder { .. } = surface {
+        return super::conic_elliptic::read(span, surface, band);
+    }
     match quadric_harmonics(span, &conic, surface).ok_or(PoseRefusal::Fault(door::DESYNC))? {
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
         QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            } = surface
-            {
-                let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-                if let Some(through) = conic_apex(span, &conic, (apex, axis, slope), &h, band)? {
+            if let &geom::Surface::Cone(cone) = surface {
+                let (apex, axis) = (cone.apex(), cone.axis_unit());
+                if let Some(through) =
+                    conic_apex(span, &conic, (apex, axis, cone.slope()), &h, band)?
+                {
                     return Ok(through);
                 }
             }
@@ -2373,16 +2783,9 @@ pub(crate) fn quadric_harmonics<T: Decide>(
                 ..
             },
         ) => QuadricHarmonics::First(sphere_first(&circle, sphere_frame.origin(), s_radius.get())),
-        (
-            _,
-            &geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let (apex, axis) = (cone.apex(), cone.axis_unit());
+            let h = door::cone_form(conic, (apex, axis, cone.slope()));
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2412,8 +2815,6 @@ fn sphere_first<T: Decide>(
         hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
-        phase_noise: h.phase_error,
-        posed: None,
     }
 }
 
@@ -2444,8 +2845,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
-        (_, &geom::Surface::Cone { frame, slope, .. }) => {
-            let h = door::cone_form(&conic, (frame.origin(), frame.axis_unit(), slope));
+        (_, &geom::Surface::Cone(cone)) => {
+            let h = door::cone_form(&conic, (cone.apex(), cone.axis_unit(), cone.slope()));
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -2508,8 +2909,6 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 hi: hi.with_charge(rest),
                 cos_part,
                 sin_part,
-                phase_noise: T::zero(),
-                posed: Some(first),
             })
         }
         Sign::Zero | Sign::Positive | Sign::Negative => None,
@@ -2881,7 +3280,7 @@ pub(crate) enum CircleTorus<T: Real> {
     /// Coaxial: its residual read as one value.
     Coaxial(Constant),
     /// Parallel to the axis, off it: the contour placements' to read.
-    Parallel(super::circle_torus::Axes<T>),
+    Parallel(Axes<T>),
     /// A meridian: its deviation in the zero band, at this margin.
     Meridian(MarginDiag),
     /// None of these, its meridian deviation definitely positive.
@@ -2916,7 +3315,7 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
     };
     let (major_radius, minor_radius) = (ring.major_radius(), ring.minor_radius());
     let (t_center, t_axis) = (frame.origin(), frame.axis_unit());
-    let axes = door::axes(circle, (t_center, t_axis));
+    let axes = axes(circle, (t_center, t_axis));
     if let Ok(tilted) = geom_core::k_stats::decide_reported(tilt, Margin::of(axes.tilt), band)
         && tilted.sign == Sign::Zero
     {
@@ -2942,10 +3341,15 @@ pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
             Sign::Negative => Err(PoseRefusal::Fault("a norm read a negative offset")),
         };
     }
-    let deviation = door::meridian(
-        circle,
-        (t_center, t_axis.get(), major_radius, minor_radius),
-        &axes,
+    let deviation = door::meridian_deviation(
+        circle.axis(),
+        circle.radius(),
+        axes.w_perp,
+        axes.offset,
+        axes.h0,
+        t_axis.get(),
+        major_radius,
+        minor_radius,
     );
     let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
         .map_err(|e| PoseRefusal::in_band(PoseRung::Meridian)(N::erase(e)))?;
@@ -2972,7 +3376,7 @@ fn torus_parallel<T: Decide>(
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     (major_radius, minor_radius): (T, T),
-    axes: &super::circle_torus::Axes<T>,
+    axes: &Axes<T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     use super::circle_torus::Band3;

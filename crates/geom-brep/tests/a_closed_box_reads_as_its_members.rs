@@ -86,10 +86,10 @@ fn face<T: geom_core::Decide>(f: &Face) -> Surface<T> {
             frame,
             radius: geom::Radius::fixture(k(f.r), tol),
         },
-        2 => Surface::Cone {
+        2 => Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(k(f.r)),
-        },
+            geom::ConeSlope::fixture_half_angle(k(f.r)),
+        )),
         _ => Surface::Torus {
             frame,
             ring: geom::RingTorus::fixture(k(f.r), k(f.small), tol),
@@ -515,6 +515,15 @@ fn a_box_is_left_open_where_a_member_rests_on_the_window() {
 #[test]
 fn a_root_past_the_span_leaves_nothing() {
     assert_eq!(face_case(2, 0x0314_6625_8413_0a79), None);
+}
+
+/// **A walk that reads the surface past the span does not change the record**: a
+/// box whose walk round the turn reads a zero there, and a member whose walk does
+/// not. Neither has a meeting on the span, and the two leave one record. Red where
+/// the one is said clear and the other keeps its walk's readings.
+#[test]
+fn a_zero_read_past_the_span_does_not_change_the_record() {
+    assert_eq!(face_case(1, 0x213d_8a33_7932_848c), None);
 }
 
 #[test]

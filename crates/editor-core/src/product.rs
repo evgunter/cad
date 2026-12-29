@@ -545,18 +545,17 @@ impl ProductError {
 }
 
 /// **The body-denoting sources of `node`**, as [`sources_of`] reads a
-/// value's: a value's own, or a family of bodies' — the bodies its read
-/// gathers at port 0 through the one door
-/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
-/// `i` with its own carry, an empty member contributing nothing and
-/// shifting no other's index. `Ok(None)` for a value that denotes no
-/// body.
+/// value's: a value's own, or a family's — the bodies its reads gather
+/// through the one door ([`crate::eval::FamilyResult::bodies`]), each at
+/// its output-body index with its own carry
+/// ([`crate::eval::FamilyResult::indexed`]), an empty member or half
+/// contributing nothing and shifting no other's index. `Ok(None)` for a
+/// value that denotes no body.
 ///
 /// # Errors
 ///
-/// The node's standing where it has no value and is no family of
-/// bodies (a family of splits, whose halves are two ports, or of
-/// measures, is no one value).
+/// The node's standing where it has no value and is no family whose
+/// members hold bodies (a family of measures is no one value).
 pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
     ev: &crate::Evaluation<T>,
     node: RecipeNodeId,
@@ -565,34 +564,22 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Ok(value) => return Ok(sources_of(value)),
         Err(standing) => standing,
     };
-    let Some(Ok(bodies)) = ev
+    let Some(held) = ev
         .stand(node)
         .ok()
         .and_then(crate::eval::Stand::family)
-        .map(|family| family.bodies_of_family())
+        .and_then(crate::eval::FamilyResult::indexed)
     else {
         return Err(standing);
     };
-    // The bodies a family holds, each at its place: an empty place holds
-    // none and shifts no later one, as [`sources_of`] lists an empty
-    // boolean or an empty half, and as the product gathers a family
-    // (`gather_family`).
+    // The bodies a family holds, each at its index: as [`sources_of`]
+    // lists an empty boolean or an empty half, and as the product gathers
+    // a family (`gather_family`).
     Ok(Some(
-        bodies
-            .places
-            .iter()
-            .enumerate()
-            .filter_map(|(i, place)| {
-                let body = place.body.as_ref()?;
-                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
-                    .unwrap_or_else(|e| {
-                        unreachable!("member {i} outlived its family's place refusal: {e}")
-                    });
-                Some((
-                    ix,
-                    body.clone(),
-                    Arc::new(place.carry.contacts(body.holding().records()).into_owned()),
-                ))
+        held.into_iter()
+            .map(|(ix, body, carry)| {
+                let records = carry.contacts(body.holding().records()).into_owned();
+                (ix, body.clone(), Arc::new(records))
             })
             .collect(),
     ))
@@ -1486,15 +1473,18 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             Some(_) => node,
             None => doc.read_operation(piece.read).unwrap_or(node),
         };
-        // Each piece's names as the door keys them, by its read.
-        let keyed = if repeated(piece.read) {
-            crate::names::repeated_member_view(pieces.by, piece.read, &piece.table, &mut next)
-        } else {
-            crate::names::member_view(pieces.by, piece.read, &piece.table)
+        // Each piece's names as the door's table spells them.
+        let keyed_by = pieces.by.map(|by| (by, piece.read));
+        let keyed = match keyed_by {
+            _ if repeated(piece.read) => {
+                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next).map(Arc::new)
+            }
+            Some((by, read)) => crate::names::member_view(by, read, &piece.table).map(Arc::new),
+            None => Ok(Arc::clone(&piece.table)),
         };
-        let keyed = Arc::new(keyed.unwrap_or_else(|e| {
+        let keyed = keyed.unwrap_or_else(|e| {
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
-        }));
+        });
         for (i, body) in piece.bodies.iter().enumerate() {
             // A place that is ∅ brings no body.
             let Some(body) = body else { continue };

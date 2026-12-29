@@ -14,9 +14,10 @@
 //! reader sees is derived from the two in one place ([`StatedCurve::read`]),
 //! so a carrier whose curve disagrees with its statement cannot be
 //! written. Sharing is by construction alone: [`StatedCurve::new`] states a
-//! curve of its own, and [`Clone`], [`StatedCurve::reversed`] and
-//! [`StatedCurve::half_turned`] are the ways to a second carrier of one
-//! statement. Two carriers of equal numbers that were stated apart are
+//! curve of its own, and [`Clone`], [`StatedCurve::reversed`],
+//! [`StatedCurve::half_turned`] and [`Restated::image`], which gives two
+//! carriers of one statement one image, are the ways to a second carrier
+//! of one statement. Two carriers of equal numbers that were stated apart are
 //! two statements ([`StatedCurve::param_of`] answers `None`).
 //!
 //! **Where the fact ends, it ends at every scalar.** Whether two carriers
@@ -42,7 +43,7 @@
 //!   beside an edge move apart: each edge then goes to the section of its
 //!   own pair, and two pieces of one curve to two curves. Where the pair
 //!   moves alike the two pieces' images are one curve stated twice
-//!   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
+//!   (`work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
 //!
 //! A body over a box is made by the constructions that made its witness,
 //! and is lifted from no other body, so the two pass the same doors.
@@ -185,21 +186,20 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for StatedCurve<T> {
 
 /// **The images of a body's carriers under one map**, one for each
 /// statement, so that two pieces of one curve map to two pieces of its
-/// image. `X` is what the map answers beside the curve.
-pub struct Restated<T: Real, U: Real, X = ()> {
+/// image.
+pub struct Restated<T: Real, U: Real> {
     /// By the address of the source statement, which the entry holds, so it
     /// names that statement for as long as the map runs.
-    images: std::collections::HashMap<usize, Image<T, U, X>>,
+    images: std::collections::HashMap<usize, Image<T, U>>,
 }
 
 /// One statement's image.
-struct Image<T: Real, U: Real, X> {
+struct Image<T: Real, U: Real> {
     _of: Arc<Curve3<T>>,
     curve: Arc<Curve3<U>>,
-    beside: X,
 }
 
-impl<T: Real, U: Real, X> Default for Restated<T, U, X> {
+impl<T: Real, U: Real> Default for Restated<T, U> {
     fn default() -> Self {
         Self {
             images: std::collections::HashMap::new(),
@@ -207,7 +207,7 @@ impl<T: Real, U: Real, X> Default for Restated<T, U, X> {
     }
 }
 
-impl<T: Real, U: Real, X: Copy> Restated<T, U, X> {
+impl<T: Real, U: Real> Restated<T, U> {
     /// `carrier`'s image: its statement's, mapped by `map` the first time it
     /// is met, read as `carrier` reads it.
     ///
@@ -217,25 +217,21 @@ impl<T: Real, U: Real, X: Copy> Restated<T, U, X> {
     pub fn image<E>(
         &mut self,
         carrier: &StatedCurve<T>,
-        map: impl FnOnce(&Curve3<T>) -> Result<(Curve3<U>, X), E>,
-    ) -> Result<(StatedCurve<U>, X), E> {
+        map: impl FnOnce(&Curve3<T>) -> Result<Curve3<U>, E>,
+    ) -> Result<StatedCurve<U>, E> {
         use std::collections::hash_map::Entry;
         let statement = &carrier.statement;
         let image = match self.images.entry(Arc::as_ptr(statement) as usize) {
             Entry::Occupied(held) => held.into_mut(),
             Entry::Vacant(free) => {
-                let (curve, beside) = map(statement)?;
+                let curve = map(statement)?;
                 free.insert(Image {
                     _of: statement.clone(),
                     curve: Arc::new(curve),
-                    beside,
                 })
             }
         };
-        Ok((
-            StatedCurve::read(image.curve.clone(), carrier.reading),
-            image.beside,
-        ))
+        Ok(StatedCurve::read(image.curve.clone(), carrier.reading))
     }
 }
 
@@ -319,9 +315,9 @@ mod tests {
             let moved = images.image(of, |curve| {
                 asked += 1;
                 let by = Vec3::new(1.0, 2.0, 3.0);
-                Ok::<_, core::convert::Infallible>((curve.translated(by).unwrap(), ()))
+                Ok::<_, core::convert::Infallible>(curve.translated(by).unwrap())
             });
-            moved.unwrap().0
+            moved.unwrap()
         };
         let (forward, back) = (image(&c), image(&c.reversed()));
         assert!(forward.states_as(&back));

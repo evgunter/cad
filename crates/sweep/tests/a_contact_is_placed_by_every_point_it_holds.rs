@@ -104,6 +104,58 @@ fn a_ruling_in_a_face_is_placed_by_the_middle_of_its_run() {
     );
 }
 
+/// **An elliptic wall's ruling is placed as a round one's is.** A half disc
+/// meets a brick along the ruling where its flat side ends: extruded straight
+/// its wall is round, and slid it is elliptic, with one tangent plane along the
+/// ruling too. The finding is validation's own.
+///
+/// Mutant: the elliptic cylinder left out of the kinds that a run is placed on.
+#[test]
+fn a_slid_walls_ruling_in_a_face_is_placed_as_its_round_twins_is() {
+    let tol = Tol::witness();
+    let corners: crate::an_arc_extrudes_along_any_lean::Bulges =
+        &[(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)];
+    let half = crate::an_arc_extrudes_along_any_lean::profile::<f64>(
+        profile::SketchPlane::xy(),
+        &[corners],
+    );
+    for x in [0.0, 0.5] {
+        let post = sweep::extrude(
+            &half,
+            sweep::Extrusion::Distance {
+                depth: 1.0,
+                side: sweep::ExtrudeSide::Along,
+                slide: Some(geom_core::Vec2::new(x, 0.0)),
+            },
+            tol,
+        )
+        .unwrap();
+        let mut body = (*post.body).clone();
+        let brick = sweep::test_support::brick((-2.0, 2.0), (1.0, 2.0), (0.2, 0.8), tol);
+        topo::graft_disjoint(&mut body, &brick).unwrap();
+        let ruling = edge_between(&body, [[0.0, 1.0, 0.0], [x, 1.0, 1.0]]);
+        let findings = topo::validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol)
+            .expect_err("the two touch");
+        let runs: Vec<CensusContact> = findings
+            .iter()
+            .filter_map(|finding| match finding {
+                ValidationError::UnrecordedContact { contact, .. } => Some(*contact),
+                _ => None,
+            })
+            .filter(|c| matches!(c, CensusContact::EdgeFaceOverlap { edge, .. } if *edge == ruling))
+            .collect();
+        let [run] = runs[..] else {
+            panic!("slid {x}: {findings:?}")
+        };
+        let points = placed(&body, run).expect("a ruling");
+        let middle = Point3::new(0.5 * x, 1.0, 0.5);
+        assert!(
+            matches!(points[..], [p] if (p - middle).norm() < 1e-9),
+            "slid {x}: {points:?}"
+        );
+    }
+}
+
 /// **A run that a cone shares with a cylinder is not placed**: the two
 /// are tangent along one ruling, and which lies inside the other can
 /// change along it, so its middle does not answer for the rest. Two

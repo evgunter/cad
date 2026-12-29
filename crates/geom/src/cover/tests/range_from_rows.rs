@@ -99,7 +99,7 @@ impl Datum {
         let slope = crate::ConeSlope::fixture(at(self.slope));
         let [centred, held, spline] = curves;
         let over = |curve: &Curve3<T>, w| curve.cover_over(w).unwrap();
-        // The heights a wall and a cone are cut to, as a region: the
+        // The heights a wall is cut to, as a region: the
         // stretch of the axis between them.
         let along = Cover::segment(
             frame.origin() + axis.get() * heights.lo,
@@ -122,7 +122,15 @@ impl Datum {
                 Cover::slab(frame.origin(), axis, minor, heights).unwrap(),
             ),
             ("a wall", Cover::wall(&frame, minor, &along).unwrap()),
-            ("a cone", Cover::cone(&frame, slope, &along).unwrap()),
+            (
+                "a cone",
+                Cover::cone_between(
+                    &frame,
+                    slope,
+                    ParamWindow::new(heights.lo / slope.cos(), heights.hi / slope.cos()),
+                )
+                .unwrap(),
+            ),
             (
                 "a frustum",
                 Cover::frustum(frame.origin(), axis, slope, heights).unwrap(),

@@ -65,3 +65,20 @@ carrier: refused, or held to the domain where a reader steps past it.
 **Read the walk-stop fork first.** The open design fork `work/onehome/the-curve-pair-walks-stop-verdict-rests-on-which-heuristic-foot-it-polishes.md` may change
 the fix; whoever takes this row reads that fork's outcome before writing
 anything.
+
+## Read 2026-12-26 (nothing run)
+
+- The fork this row says to read first is closed (2026-11-21, "overtaken by
+  PR 7048"): the stop reads its Gauss-Newton pair held to the spans. It no
+  longer holds this row up.
+- The across-planes polish still takes `|_| true`
+  (`crates/geom-brep/src/curve_pair/pose.rs`), but now through
+  `closest_pair` with each span's `search_run`
+  (`crates/geom-brep/src/curve_pair/span.rs`). That is `None` for an endless
+  span and for a whole turn of a periodic carrier, and the span's ends
+  otherwise. So a spline read as an endless span is the case left there;
+  whether any caller makes one was not looked at.
+- Check 2 still does not ask it: the spline arm of `decide_turn`
+  (`crates/geom-brep/src/certify.rs`) reads `n.knot_values().domain()` for
+  the net's length only, and compares neither span end to `d0` or `d1`. The
+  domain is in hand there, so the refusal could be asked at that place.

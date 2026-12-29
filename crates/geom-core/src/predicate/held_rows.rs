@@ -95,7 +95,8 @@ fn the_ends_at_sym_are_the_read_doors() {
         let ends = (Held::<S>::read(settled) - Held::bound(0.125))
             .ends()
             .unwrap();
-        let (lo, hi) = (settled - S::from_f64(0.125)).door_bracket().unwrap();
+        let read = (settled - S::from_f64(0.125)).certified_bracket().unwrap();
+        let (lo, hi) = read.pair();
         assert_eq!((ends.lo(), ends.hi()), (lo, hi));
         assert!(lo <= 0.125 && 0.125 <= hi && hi - lo < 1e-9, "{lo} {hi}");
         assert!(Held::<S>::bound(f64::NAN).ends().is_none());
@@ -168,6 +169,36 @@ fn a_refusal_is_final_only_where_no_bound_went_in() {
     );
 }
 
+/// **An end of a hull at a bound arm shows only that it is past the band**:
+/// a shorter arm than the number's own reads it zero, or past the band the
+/// other way, with nothing shown. At an arm that is read it keeps every
+/// answer. Red where a hull's terms drop the arm's.
+#[test]
+fn a_hull_end_at_a_bound_arm_is_positive_or_open() {
+    let at = |x: f64, bound: bool| {
+        let arm = fixture_lever(Interval::from_f64(1.0));
+        let arm = if bound {
+            fixture_lever(1.0).held_bound()
+        } else {
+            arm.held_read()
+        };
+        read(
+            Margin::held_levered(Held::read(Interval::from_f64(x)), arm)
+                .hull_bound()
+                .lower_bound(),
+        )
+        .map(|d| d.sign)
+    };
+    for bound in [true, false] {
+        assert_eq!(at(1.0, bound).unwrap(), Sign::Positive);
+    }
+    for (x, read) in [(0.0, Sign::Zero), (-1.0, Sign::Negative)] {
+        assert_eq!(at(x, false).unwrap(), read, "a read arm, {x:e}");
+        let open = at(x, true).unwrap_err();
+        assert!(!open.terminal_sliver && !open.in_band(), "{x:e}: {open:?}");
+    }
+}
+
 /// **Over a box a bound is a number and proves nothing**: a reading that
 /// is one length at every member decides past a bound and short of it,
 /// where the same bound as an iterate leaves it undecided, and a bound
@@ -189,7 +220,10 @@ fn over_a_box_a_bound_is_read_at_its_number() {
         assert_eq!(less(0.125).unwrap().sign, Sign::Positive);
         assert_eq!(less(0.5).unwrap().sign, Sign::Negative);
         let zero = less(0.25).unwrap();
-        assert_eq!((zero.sign, zero.margin.proven()), (Sign::Zero, false));
+        assert_eq!(
+            (zero.sign, zero.margin.marked_proven()),
+            (Sign::Zero, false)
+        );
         let unknown = (settled - S::from_computed(0.125)) * two;
         assert!(read(Margin::of(unknown)).is_err(), "an iterate");
     });

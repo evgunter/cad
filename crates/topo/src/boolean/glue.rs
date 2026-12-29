@@ -12,14 +12,20 @@
 //! one `Tangent` coincidence, which claims nothing of the materials
 //! (C4): the consumers read which side each lies on.
 //!
-//! **Two faces on one carrier are glued only where they meet**
+//! **Two faces are glued only where they meet**
 //! ([`mod@crate::census::one_carrier`]). Two shown apart have no meeting, so the
 //! pair decides no coincidence, however near their surfaces, and moves
 //! nothing by itself. (Either face still moves with a class that another
 //! pair puts it in.) It is held for its fact alone, that the two lie on one
 //! carrier (`Glued::Parted`). A pair that no reading places, a gap in band,
 //! is glued, and the stage that places one face's cells on the other's
-//! refuses it.
+//! refuses it. Two faces on carriers that touch along a curve are asked the
+//! same ([`stand_along`]). Shown apart, such a pair is held for nothing, and
+//! its fact is not kept. On ONE carrier every edge of either face lies on the
+//! other's all along, which the crossing layer takes from the fact. Two that
+//! touch say so of no edge: one that crosses the touch is read off the face
+//! beside it ([`super::carrier_touch::off_face`]), and one that lies along it
+//! by its own pose on the carrier.
 //!
 //! From there the pair takes the arm its class opens, the declaration door
 //! records the decision ([`crate::coincidence`]), and every consuming site
@@ -40,15 +46,17 @@ use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Bounds, Decide};
 
 use super::PairVerdict;
-use super::section_table::SectionTable;
+use super::section_table::{PairRegion, SectionTable};
 use super::{
     BooleanError, DeclarationRead, Glue, GluedPair, Operand, PairUnread, TangencyFailure,
     carrier_pair_decided, verify_distinct,
 };
 use crate::body::Body;
 use crate::boxes;
-use crate::census::one_carrier::{Stand, stand};
+use crate::census::one_carrier::{Stand, stand, stand_along};
 use crate::entity::FaceKey;
+use crate::face_boxes::{Indexed, OfferedPair};
+use crate::geometry::SurfaceKey;
 
 /// **The first-written operand**, A: an n-ary operation folds its
 /// members in list order, each step's accumulation its operand A. Where
@@ -220,16 +228,17 @@ impl GlueCensus {
 ///
 /// # Errors
 ///
-/// [`BooleanError::ClassificationInvariant`] where the face tree returns
-/// an index past its input; a face box's own refusal.
+/// The tangent witness lane's own refusal of a pair ([`distinct`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
 pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &'d Glue<T>,
     band: Band,
 ) -> Result<Cow<'d, Glue<T>>, BooleanError> {
+    let (a_held, b_held) = (a, b);
+    let (a, b) = (a.body(), b.body());
     let declared = |fa, fb| decls.pairs.iter().any(|d| d.a == fa && d.b == fb);
     // Each pair is read over its two faces first: which pairs are one
     // carrier is what says which faces the glue decides.
@@ -288,10 +297,9 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })
     };
-    let m = 2.0 * band.escalate();
     let reach = |parting: Option<T>| match parting.map(certified_hi) {
         Some(rho) if rho.is_finite() && rho >= 0.0 => {
-            (2.0 * (2.0 * rho * m).sqrt() + m).max(pad).max(rho)
+            super::second_order_strip(rho, band).max(pad).max(rho)
         }
         _ => f64::INFINITY,
     };
@@ -372,7 +380,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         kept.pairs.retain(|d| !guarded(d));
         return Ok(Cow::Owned(kept));
     }
-    for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a, b, |_| true, band)? {
+    for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
         if declared(fa, fb) {
             continue;
         }
@@ -381,11 +389,22 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             let mut tangent = |none| -> Result<CandidateRead, BooleanError> {
                 let (read, glue) = distinct(a, fa, b, fb, band)?;
                 let glue = glue.filter(|glue| !unglued(fa, fb, glue));
+                // Two carriers that touch say nothing of whether the two faces
+                // meet either. Shown apart, the pair is glued to nothing and
+                // keeps no fact, unlike two faces on one carrier: a touch says
+                // of no edge that it lies on the other's carrier, and the edge's
+                // own reading does.
+                let along = glue.as_ref().and_then(super::DistinctGlue::stretch);
+                let stand = along.map(|(locus, stretch)| {
+                    stand_along((a, fa), (b, fb), &locus.curve(), stretch, band)
+                });
+                let glue = glue.filter(|_| stand != Some(Stand::Parted));
                 found.extend(glue.map(|glue| Some(GluedPair::distinct(fa, fb, glue))));
-                Ok(if read == CandidateRead::Clear {
-                    none
-                } else {
-                    read
+                Ok(match stand {
+                    Some(Stand::Parted) => CandidateRead::Clear,
+                    Some(Stand::Unread) => CandidateRead::Unread,
+                    Some(Stand::Meet) | None if read == CandidateRead::Clear => none,
+                    Some(Stand::Meet) | None => read,
                 })
             };
             let read = match carrier_pair_decided(a, fa, b, fb, band) {
@@ -443,7 +462,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 fa,
                 b,
                 fb,
-                (census.moving(), &census.moved),
+                (census.moving().of_pair(), &census.moved),
                 band,
             ) {
                 Ok(Ok(read)) => read.one(),
@@ -491,9 +510,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **What the glue door glues of `fa` and `fb` on distinct carriers**
 /// ([`verify_distinct`]), asked only of a pair it has a locus for: a
 /// plane and a cylinder or two cylinders, tangent along a line the
-/// witness lane certifies through both faces' interiors (`Tangent`), a
+/// witness lane certifies (`Tangent`), a
 /// coaxial pair tangent along the circle its pose reading certifies
-/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that both end on one circle. The second is a `Junction`
+/// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
+/// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
 /// sides and each operand's own rim edge is convex: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
@@ -507,11 +527,18 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// margin, an undecidable rim identity, a rim that is not one wedge, an
 /// unreadable face) is the operation's: a pair the lane has a locus for
 /// never reaches a later stage unglued on a reading the door could not
-/// take (C8).
+/// take (C8). One is narrower. A coaxial reading is of two whole carriers,
+/// so in band it refuses only where both faces come to the circle they
+/// would touch along (`super::coaxial_circle_typed`). Where one is proved
+/// clear of it, whether the carriers touch there is no question of the two
+/// faces, there is nothing for the door to glue, and the pair is met by
+/// its section.
 ///
 /// Beside the glue, whether the pair stands ([`read_candidate`]): one with
 /// a glue does, and so does a junction the routing places outside what
-/// the zip builds, whose two faces do meet along a rim.
+/// the zip builds, whose two faces do meet along a rim. A tangency along a
+/// line or a coaxial circle is the two carriers': whether the faces meet
+/// there is asked next ([`stand_along`]).
 ///
 /// # Errors
 ///
@@ -542,48 +569,39 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
         Err(TangencyFailure::Refused(e)) => Err(e),
         Err(TangencyFailure::Unrouted) => Ok((CandidateRead::Stands, None)),
         Err(TangencyFailure::NotTangent) => Ok((CandidateRead::Clear, None)),
-        // No reading of the pair's kinds is built in this pose.
+        // Nobody says that the pair touches along no curve: no reading of its
+        // kinds is built in this pose, or the one that is did not decide.
         Err(TangencyFailure::Unsupported) => Ok((CandidateRead::Unread, None)),
     }
 }
 
-/// Whether two carriers' kinds are the witness lane's line pairs: a
-/// plane and a cylinder, or two cylinders.
-fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use geom::SurfaceKind::{Cylinder, Plane};
-    matches!(
-        kinds,
-        (Plane, Cylinder) | (Cylinder, Plane) | (Cylinder, Cylinder)
-    )
+/// Whether two carriers' kinds are the witness lane's line pairs
+/// ([`geom_brep::tangent_locus_kinds`]) and the Boolean's own: a pair it
+/// has no arm for ([`super::reduce::boolean_arm_exists`]) is glued nothing
+/// here and refused at its operand gate.
+pub(super) fn ruled((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
+    match geom_brep::tangent_locus_kinds(a, b) {
+        geom_brep::LocusKinds::ClosedForm => super::reduce::boolean_arm_exists(a, b),
+        geom_brep::LocusKinds::NoLine | geom_brep::LocusKinds::Unread(_) => false,
+    }
 }
 
-/// **The cross pairs whose face boxes overlap**: each face of `a` against
-/// each face of `b` that `keep` admits, in `a`'s face order and `b`'s
-/// within each: the candidates of the caller's search `site`, each to be
-/// read through [`read_candidate`] under the place it is given here.
-///
-/// # Errors
-///
-/// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
-/// where the face tree returns an index past its input.
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
-// amendment's funnel shape
-pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
+/// **The cross pairs whose face boxes overlap**, each face's carrier one
+/// `keep` admits (a pending one is admitted by none), in `a`'s face order
+/// and `b`'s within each, read off the trees the operands hold: the
+/// candidates of the caller's search `site`, each to be read through
+/// [`read_candidate`] under the place it is given here.
+pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
     site: SearchSite,
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     keep: impl Fn(&geom::Surface<T>) -> bool,
-    band: Band,
-) -> Result<Vec<FacePair>, BooleanError> {
-    let pad = boxes::sweep_pad(band);
-    let boxed = |body: &Body<T>| -> Result<Vec<(FaceKey, bvh::Aabb)>, BooleanError> {
-        // cover-reader: prunes — both operands' face boxes feed the glue sweep: a loose box only adds pairs the carrier ladder reads and leaves apart
-        body.face_views()
-            .filter(|face| face.surface().is_ok_and(&keep))
-            .map(|face| Ok((face.key(), boxes::face_box(body, face.key(), pad, band))))
-            .collect()
-    };
-    pairs_among(site, &boxed(a)?, &boxed(b)?)
+) -> Vec<OfferedPair> {
+    let kept = |body: &Body<T>, f| body.proven_face(f).surface().is_ok_and(&keep);
+    // A loose box only adds pairs the carrier ladder reads and leaves apart.
+    a.boxes()
+        .faces()
+        .meeting_pairs(site, b.boxes().faces(), |fa, fb| kept(a, fa) && kept(b, fb))
 }
 
 /// [`decided_glue`]'s face pairs.
@@ -596,44 +614,19 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
     "bool_section_pairs",
     "the face pairs whose boxes meet, read for their sections",
 );
-/// A face pair a search hands on, `(A face, B face)`, beside its place in
-/// the two lists the search reads.
-pub(super) type FacePair = ([usize; 2], (FaceKey, FaceKey));
-
-/// **The cross pairs among two lists of face boxes whose boxes
-/// overlap**, in `a`'s order and `b`'s within each, each with its place in
-/// the two lists.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] where the face tree returns
-/// an index past its input.
-fn pairs_among(
-    site: SearchSite,
-    a: &[(FaceKey, bvh::Aabb)],
-    b: &[(FaceKey, bvh::Aabb)],
-) -> Result<Vec<FacePair>, BooleanError> {
-    let b_boxes: Vec<bvh::Aabb> = b.iter().map(|&(_, bx)| bx).collect();
-    let tree = bvh::Bvh::build(&b_boxes);
-    let mut out = Vec::new();
-    for (i, &(fa, box_a)) in a.iter().enumerate() {
-        for j in tree.searched(site, &box_a) {
-            let &(fb, _) = b.get(j).ok_or(BooleanError::ClassificationInvariant {
-                what: "the glue door: the face tree returned an index past its input",
-            })?;
-            out.push(([i, j], (fa, fb)));
-        }
-    }
-    Ok(out)
-}
 
 /// **The section door**: the operation's section table
 /// ([`super::section_table::SectionTable`]), read over every cross pair
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
 /// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band and
-/// region, and the coincidences the join reads,
+/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band,
+/// every pair that `geom_brep::reads_its_own_region` (which names the
+/// traced kinds left out) over the region its own faces can share (C3,
+/// [`pair_domains`]), and every other pair over the region
+/// [`PairRegion::without_its_own`] names (the operation's for a traced
+/// pair, none for any other),
+/// and the coincidences the join reads,
 /// per face pair of the two operands: each coincidence decided `Zero`
 /// that the pair's section stands on one row, read from the table, at
 /// the coincidence's own site. A sphere's centre on a cylinder's or a
@@ -644,45 +637,25 @@ fn pairs_among(
 /// each, none where the operation's verdicts are given; the table is
 /// built either way, carrying through `lane`.
 ///
-/// # Errors
-///
-/// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
-/// where the face tree returns an index past its input. Under given
-/// verdicts too: the reduction's sweep that follows reads the boxes of
-/// every face of both operands at this door's pad and band
-/// ([`crate::face_boxes::Indexed::boxes`]), so a face box refused here
-/// would refuse there, and the door only meets it first.
+/// The pairs come from the trees the operands hold
+/// ([`crate::face_boxes::Indexed::boxes`]), and the region from their
+/// hulls' extents. The door reads no face that meets none, except to make
+/// the boxes of an operand that holds none yet, which reads every face of
+/// it once for all the operation's searches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
-#[allow(clippy::type_complexity)] // (table, rows) — one door's reading
 pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
-    a: &Body<T>,
-    b: &Body<T>,
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
     decls: &Glue<T>,
     lane: Option<T::SsiLane>,
     band: Band,
-) -> Result<(SectionTable<T>, Vec<crate::Coincidence>), BooleanError> {
+) -> (SectionTable<T>, Vec<crate::Coincidence>) {
     let recorded = decls.verdicts != super::Verdicts::Given;
     // Every face read here is one this door enumerated from its body.
     let surface = |body: &Body<T>, f| {
         let face = body.proven_face(f);
         (face.record().surface, face.expect_described().clone())
-    };
-    // A face that is a side of a pair read here: one whose kind pairs
-    // with some kind on the other operand in a section the value builds
-    // ([`face_read`]).
-    let kinds = |body: &Body<T>| {
-        let mut kinds: Vec<geom::SurfaceKind> = Vec::new();
-        for f in body.face_views() {
-            let kind = f.expect_described().kind();
-            if !kinds.contains(&kind) {
-                kinds.push(kind);
-            }
-        }
-        kinds
-    };
-    let pair_read = |sa: &geom::Surface<T>, sb: &geom::Surface<T>| {
-        geom_brep::pair_section::builds(sa.kind(), sb.kind())
     };
     let row = |(fa, fb), relation, site, margin| crate::Coincidence {
         cells: [
@@ -695,68 +668,39 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         margin,
         discharge: crate::Discharge::of(margin),
     };
-    // The operation's region (C5): where the two operands' covers meet,
-    // each the hull of its faces' covers, within the band's sweep
-    // tolerance ([`crate::cover::meet_within`]), which holds every section
-    // point the operation can use; none where their boxes do not
-    // overlap, so that no face pair does. Each face's cover once: every
-    // face's for the region, the served faces' boxes for the pairs.
-    let pad = boxes::sweep_pad(band);
-    let covered = |body: &Body<T>| -> Vec<(FaceKey, crate::cover::FaceCovered<T>)> {
-        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        body.face_views()
-            .map(|face| (face.key(), crate::cover::face_cover(body, face.key(), band)))
-            .collect()
-    };
-    let (a_covers, b_covers) = (covered(a), covered(b));
-    let boxed = |covers: &[(FaceKey, crate::cover::FaceCovered<T>)]| -> Vec<(FaceKey, bvh::Aabb)> {
-        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        covers
-            .iter()
-            .map(|(k, c)| (*k, boxes::cover_box(c, pad)))
-            .collect()
-    };
-    let (a_boxes, b_boxes) = (boxed(&a_covers), boxed(&b_covers));
-    let box_hull = |boxed: &[(FaceKey, bvh::Aabb)]| {
-        boxed.iter().map(|&(_, bx)| bx).reduce(|h, bx| h.hull(&bx))
-    };
-    let hull = |covers: Vec<(FaceKey, crate::cover::FaceCovered<T>)>| {
-        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        crate::cover::hull_of_covers(covers.into_iter().map(|(_, c)| c))
-    };
-    let region = match (box_hull(&a_boxes), box_hull(&b_boxes)) {
-        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
-        (Some(ha), Some(hb)) if ha.overlaps(&hb) => hull(a_covers)
-            .zip(hull(b_covers))
-            .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, boxes::sweep_pad_width(band))),
-        _ => None,
-    };
-    let served = |body: &Body<T>,
-                  boxed: &[(FaceKey, bvh::Aabb)],
-                  partner: &Body<T>|
-     -> Vec<(FaceKey, bvh::Aabb)> {
-        let partner_kinds = kinds(partner);
-        boxed
-            .iter()
-            .filter(|&&(k, _)| face_read(surface(body, k).1.kind(), &partner_kinds))
-            .copied()
-            .collect()
-    };
+    // The operation's region (C5). A surface pair that reads its own
+    // (`geom_brep::reads_its_own_region`) is read over where its own faces' covers meet
+    // ([`pair_domains`]); another traced pair over this one, and any other
+    // over none.
+    let region = a.boxes().region(b.boxes(), band);
     let mut table = SectionTable::reader(lane, region, band);
     let mut rows = Vec::new();
-    for (place, (fa, fb)) in pairs_among(
-        SECTION_PAIRS,
-        &served(a, &a_boxes, b),
-        &served(b, &b_boxes, a),
-    )? {
+    let pairs = sectioned(a, b);
+    let domains = pair_domains(
+        a,
+        b,
+        &pairs
+            .iter()
+            .map(|&(_, pair)| pair)
+            .filter(|&(fa, fb)| {
+                geom_brep::reads_its_own_region(surface(a, fa).1.kind(), surface(b, fb).1.kind())
+            })
+            .collect::<Vec<_>>(),
+        boxes::sweep_pad_width(band),
+    );
+    for (place, (fa, fb)) in pairs {
         let ((ka, sa), (kb, sb)) = (surface(a, fa), surface(b, fb));
-        if !pair_read(&sa, &sb) {
-            continue;
-        }
         if geom_brep::SplineImplicitPose::of(&sa, &sb).is_some() {
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
+        // A pair the door built no region for (it does not read its own,
+        // or no hull holds one of its face pairs) is read over the
+        // operation's region if traced, and over none otherwise.
+        let domain = match domains.get(&(ka, kb)).and_then(Option::as_ref) {
+            Some(cover) => PairRegion::Own(cover.clone()),
+            None => PairRegion::without_its_own(sa.kind(), sb.kind()),
+        };
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
         // stage that asks for the pair is handed the section with the
@@ -764,12 +708,12 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         // the boxes passed by is one no stage asks for.
         read_candidate(SECTION_PAIRS, place, || {
             let before = rows.len();
-            // A refusal adds no row, and leaves the pair unread: where the
-            // faces meet, a later reading of the pair refuses
+            // A refusal adds no row: where the faces meet, a later reading
+            // of the pair refuses
             // (`honeone/coaxiality-of-two-revolution-carriers-is-tested-five-ways`).
-            let section = table.read((ka, &sa), (kb, &sb));
-            if matches!(section, Some(Err(_))) {
-                return (CandidateRead::Unread, ());
+            let section = table.read((ka, &sa), (kb, &sb), domain);
+            if let Some(Err(why)) = section {
+                return (super::section_table::sectionless(why), ());
             }
             if let Some(Ok(section)) = section
                 && recorded
@@ -788,18 +732,113 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             (read, ())
         });
     }
-    Ok((table.finish(), rows))
+    (table.finish(), rows)
 }
 
-/// **Whether the section door reads a face of kind `kind`** against an
-/// operand whose faces are of `partner` kinds: where some pair it forms
-/// with one of them is a section the value builds
-/// ([`geom_brep::pair_section::builds`]), so no face that is a side of a
-/// read pair is filtered out before its pair is asked.
-fn face_read(kind: geom::SurfaceKind, partner: &[geom::SurfaceKind]) -> bool {
-    partner
-        .iter()
-        .any(|&k| geom_brep::pair_section::builds(kind, k))
+/// **The region each surface pair's own faces can share** (C3): for
+/// every surface pair, A's then B's, among the face `pairs` the door
+/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull over those face pairs of where their covers
+/// meet ([`crate::cover::covers_meet`]), met with where the two operands'
+/// covers meet, each the hull of its faces' (which holds every face
+/// pair's meet, so the meet narrows no region and only the readings of
+/// it), and widened by `tolerance`, the band a section point of two faces
+/// is read within ([`geom::cover::Cover::within`], as
+/// [`crate::cover::meet_within`] widens its ball). Held as a cover, so a
+/// cone reads it as a window along its axis from its apex, and a
+/// frustum's apex, which no face of the pair reaches, stands that
+/// window's near end off.
+///
+/// `None` for a pair one of whose face pairs has a cover on neither side,
+/// which no hull holds: the door reads it over the operation's region
+/// instead ([`PairRegion::without_its_own`]).
+fn pair_domains<T: geom_brep::ScalarLanes>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    pairs: &[(FaceKey, FaceKey)],
+    tolerance: geom_core::BandWidth,
+) -> std::collections::BTreeMap<(SurfaceKey, SurfaceKey), Option<geom::cover::Cover<T>>> {
+    if pairs.is_empty() {
+        return std::collections::BTreeMap::new();
+    }
+    let (boxes_a, boxes_b) = (a.boxes(), b.boxes());
+    let operands = boxes_a
+        .covers_hull()
+        .zip(boxes_b.covers_hull())
+        // cover-reader: two-sided — the operands' covers meet as the bound every surface pair's own region is met with, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
+        .and_then(|(ca, cb)| crate::cover::covers_meet(&ca, &cb));
+    let key = |body: &Body<T>, f| body.proven_face(f).record().surface;
+    let meets = pairs.iter().map(|&(fa, fb)| {
+        (
+            (key(a, fa), key(b, fb)),
+            // cover-reader: two-sided — each face pair's covers meet as where the surface pair's faces can share, which bounds the section's trace and levers its pose decisions on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
+            crate::cover::covers_meet(boxes_a.of_face(fa).0, boxes_b.of_face(fb).0),
+        )
+    });
+    hulls_by_key(meets)
+        .into_iter()
+        .map(|(k, hull)| {
+            let region = hull.map(|hull| {
+                let met = match operands.clone() {
+                    Some(o) => hull.meet(o),
+                    None => hull,
+                };
+                met.within(tolerance.at::<T>())
+            });
+            (k, region)
+        })
+        .collect()
+}
+
+/// **The hull, per key, of the regions handed under it**: `None` under a
+/// key where any region handed under it is `None` (a face pair with no
+/// cover on either side, which no hull holds), [`pair_domains`]' hull over
+/// a surface pair's face pairs.
+fn hulls_by_key<K: Ord, T: geom_core::Real>(
+    regions: impl IntoIterator<Item = (K, Option<geom::cover::Cover<T>>)>,
+) -> std::collections::BTreeMap<K, Option<geom::cover::Cover<T>>> {
+    let mut hulls = std::collections::BTreeMap::new();
+    for (k, region) in regions {
+        hulls
+            .entry(k)
+            .and_modify(|hull: &mut Option<geom::cover::Cover<T>>| {
+                *hull = hull.take().zip(region.clone()).map(|(h, m)| h.hull(m));
+            })
+            .or_insert(region);
+    }
+    hulls
+}
+
+/// **The cross pairs [`section_door`] reads**: those whose boxes overlap
+/// and whose kinds the section value builds
+/// ([`geom_brep::pair_section::builds`]).
+fn sectioned<T: geom_brep::ScalarLanes>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+) -> Vec<OfferedPair> {
+    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
+    // A loose box only adds a pair read for a section its faces do not reach.
+    a.boxes()
+        .faces()
+        .meeting_pairs(SECTION_PAIRS, b.boxes().faces(), |fa, fb| {
+            geom_brep::pair_section::builds(kind(a, fa), kind(b, fb))
+        })
+}
+
+/// The pairs of `a`'s and `b`'s faces that each door of a boolean reads,
+/// through the door's own search: the glue door, the section door, the
+/// point touches and the nodes.
+#[cfg(any(test, feature = "test-support"))]
+pub(super) fn doors_pairs<T: geom_brep::ScalarLanes>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+) -> [Vec<(FaceKey, FaceKey)>; 4] {
+    [
+        overlapping_pairs(GLUE_PAIRS, a, b, |_| true),
+        sectioned(a, b),
+        overlapping_pairs(super::point_touch::PAIRS, a, b, super::point_touch::on_lane),
+        overlapping_pairs(super::NODE_PAIRS, a, b, super::node::holds_nodes),
+    ]
+    .map(|pairs| pairs.into_iter().map(|(_, pair)| pair).collect())
 }
 
 /// **The record a coincidence the section value decided is kept as**:
@@ -907,35 +946,39 @@ mod face_read_rows {
     /// the plane × cone pair. A spline wall against a body of spline walls
     /// alone is not read: that pair's reader takes the rows and corners
     /// the two share, which this door does not hold
-    /// ([`geom_brep::pair_section::builds`]). Red where the filter reads
-    /// only classified pairs and excepts planes alone.
+    /// ([`geom_brep::pair_section::builds`]). Red where only classified
+    /// pairs are built.
     #[test]
     fn a_face_is_read_wherever_a_pair_it_forms_is_built() {
+        let face_read = |kind, partner: &[geom::SurfaceKind]| {
+            let built = |&k| geom_brep::pair_section::builds(kind, k);
+            partner.iter().any(built)
+        };
         for kind in [Torus, Cylinder, Sphere, Cone, Plane] {
             for partner in [&[Nurbs, Plane][..], &[Approx], &[Nurbs, Cone]] {
-                assert!(
-                    super::face_read(kind, partner),
-                    "{kind:?} against {partner:?}"
-                );
+                assert!(face_read(kind, partner), "{kind:?} against {partner:?}");
             }
             assert!(
-                super::face_read(Nurbs, &[Nurbs, kind]),
+                face_read(Nurbs, &[Nurbs, kind]),
                 "a spline wall against {kind:?}"
             );
         }
-        assert!(super::face_read(Torus, &[Plane]));
-        assert!(super::face_read(Cone, &[Plane]));
-        assert!(super::face_read(Torus, &[Cone, Plane]));
-        assert!(super::face_read(Cone, &[Torus]));
-        assert!(!super::face_read(Nurbs, &[Nurbs, Approx]));
+        assert!(face_read(Torus, &[Plane]));
+        assert!(face_read(Cone, &[Plane]));
+        assert!(face_read(Torus, &[Cone, Plane]));
+        assert!(face_read(Cone, &[Torus]));
+        assert!(!face_read(Nurbs, &[Nurbs, Approx]));
     }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod region_rows {
+    use core::f64::consts::FRAC_PI_2;
+
     use geom_core::{Band, Point3, Tol};
 
+    use crate::face_boxes::Indexed;
     use crate::test_support_fixtures::brick;
 
     /// **The operation's region is where the operands' covers meet,
@@ -948,7 +991,7 @@ mod region_rows {
     fn the_region_is_the_ball_about_the_operands_box_overlap() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let plane = geom::Surface::Plane {
+        let plane = geom::Surface::<f64>::Plane {
             frame: geom::Frame::new(
                 Point3::origin(),
                 geom_core::Vec3::unit_z(),
@@ -957,8 +1000,14 @@ mod region_rows {
         };
         let region = |b: &crate::body::Body<f64>| {
             let a = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let (table, _) = super::section_door(&a, b, &super::Glue::none(), None, band).unwrap();
-            table.region_for(&plane, &plane)
+            let (table, _) = super::section_door(
+                &Indexed::fresh(&a, band),
+                &Indexed::fresh(b, band),
+                &super::Glue::none(),
+                None,
+                band,
+            );
+            table.region_for(plane.kind(), plane.kind())
         };
         let got = region(&brick::<f64>((0.5, 3.0), (0.0, 1.0), (0.0, 1.0), tol))
             .expect("the boxes overlap");
@@ -973,6 +1022,270 @@ mod region_rows {
         );
         let far = brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol);
         assert!(region(&far).is_none(), "apart: no region");
+    }
+
+    /// **A surface pair's region is the hull over every one of its face
+    /// pairs' meets** (C3, `pair_domains`), and a face pair with no cover
+    /// on either side leaves its surface pair none: two face pairs on one
+    /// surface pair, their meets the pieces `[0, 1]` and `[2, 3]` of the
+    /// `z` axis, hold `[0, 3]` along it; a surface pair with a coverless
+    /// face pair after a covered one holds none. No Boolean pose shows the
+    /// hull (two cone faces on one cone against a plane face near its
+    /// apex need rims within the band of it, which the profile gate
+    /// refuses), so the row reads the hull itself. Red where a surface
+    /// pair keeps its first face pair's meet.
+    #[test]
+    fn a_surface_pairs_region_is_the_hull_over_every_face_pairs_meet() {
+        let piece = |lo: f64, hi: f64| {
+            geom::cover::Cover::segment(Point3::new(0.0, 0.0, lo), Point3::new(0.0, 0.0, hi))
+        };
+        let hulls = super::hulls_by_key([
+            (0, piece(0.0, 1.0)),
+            (1, piece(5.0, 6.0)),
+            (0, piece(2.0, 3.0)),
+            (1, None),
+            (1, piece(7.0, 8.0)),
+        ]);
+        let two = hulls[&0].as_ref().expect("both face pairs covered");
+        let (lo, hi) = two.range_along(Point3::origin(), geom_core::Vec3::unit_z());
+        assert!(
+            lo.abs() < 1e-12 && (hi - 3.0).abs() < 1e-12,
+            "the hull of both meets along the axis, [{lo}, {hi}], against [0, 3]"
+        );
+        assert!(
+            hulls[&1].is_none(),
+            "a coverless face pair: {:?}",
+            hulls[&1]
+        );
+    }
+
+    /// **A surface pair is read over where its own faces' covers meet,
+    /// within the band, held as a cover** (C3, `[ev]` PR 10628): a
+    /// frustum of the cone of half-angle π/4 about `z`, its apex at
+    /// `z = −0.3` and its band over `z ∈ [0.25, 1]`, against a box whose
+    /// `x = 0` face is a plane through the axis and so through the apex.
+    /// The operation's region holds the apex; the plane × cone pair's
+    /// own region is the cone band's cover met with the box face's,
+    /// widened by the sweep's pad, and the cone reads it as the window
+    /// `[0.55 − pad, 1.3 + pad]` along its axis from the apex. So the held
+    /// section is the line pair through the apex cut to that window, two
+    /// generators each cut to it, and no node at the apex no face reaches.
+    /// Both member orders. Red against a table that reads the pair over
+    /// the operation's region (a ball: a node at the apex, four rays),
+    /// against a region not widened by the band (the window's ends move
+    /// in by the pad), against an apex held where the ball holds it and
+    /// the cover stands clear (a node), and against generators cut by the
+    /// ball alone (their ends run past the window).
+    #[test]
+    fn a_pair_is_read_over_where_its_faces_meet_within_the_band() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let pad = crate::boxes::sweep_pad(band);
+        let (frustum, cone_face) =
+            crate::test_support_fixtures::seamless_cone_band_on((-0.3, 1.0), 0.25, 1.0, tol);
+        let boxed = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol);
+        let apex = Point3::new(0.0, 0.0, -0.3);
+        let plane_face = boxed
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(boxed.proven_face(f).expect_described(), geom::Surface::Plane { frame }
+                    if frame.axis().x.abs() > 0.5 && frame.origin().x.abs() < 1e-12)
+            })
+            .expect("the box's x = 0 face");
+        for frustum_first in [true, false] {
+            let what = format!("frustum first {frustum_first}");
+            let (a, b) = if frustum_first {
+                (&frustum, &boxed)
+            } else {
+                (&boxed, &frustum)
+            };
+            let (table, _) = super::section_door(
+                &Indexed::fresh(a, band),
+                &Indexed::fresh(b, band),
+                &super::Glue::none(),
+                None,
+                band,
+            );
+            let plane = boxed.proven_face(plane_face).expect_described().clone();
+            let whole = table
+                .region_for(plane.kind(), plane.kind())
+                .expect("the operands overlap");
+            assert!(
+                (whole.center() - apex).norm() < whole.radius(),
+                "{what}: the operation's region holds the apex, {whole:?}"
+            );
+            let held = if frustum_first {
+                table.held((a, cone_face), (b, plane_face))
+            } else {
+                table.held((a, plane_face), (b, cone_face))
+            };
+            let Some(Ok(section)) = held else {
+                panic!("{what}: the pair is held, got {held:?}");
+            };
+            let geom_brep::PairPose::PlaneCone(pose) = section.pose() else {
+                panic!("{what}: a plane × cone pose");
+            };
+            let geom_brep::Reach::Region(cover) = pose.reach() else {
+                panic!("{what}: read over a cover, got {:?}", pose.reach());
+            };
+            let (lo, hi) = cover.range_along(apex, geom_core::Vec3::unit_z());
+            assert!(
+                (lo - (0.55 - pad)).abs() < 1e-12 && (hi - (1.3 + pad)).abs() < 1e-12,
+                "{what}: the window from the apex, [{lo}, {hi}], against [0.55, 1.3] within {pad}"
+            );
+            assert!(
+                section.nodes().is_empty(),
+                "{what}: no node at the apex no face reaches"
+            );
+            let listed = section.counted().expect("listed in closed form");
+            assert_eq!(listed.len(), 2, "{what}: two cut generators, {listed:?}");
+            for c in listed {
+                let geom_brep::ClassCarrier::Span { curve, span } = &c.carrier else {
+                    panic!("{what}: each a span of its generator, got {:?}", c.carrier);
+                };
+                // Each generator is cut to the window and reaches the
+                // faces' own ends: its near end at the window's, which the
+                // cut along the axis sets, and its far end past the band's
+                // far rim and inside the window (the cut along the
+                // generator, padded along it, sets it at `1.3 + pad·cos α`).
+                let h = [span.0, span.1].map(|t| (curve.eval(t) - apex).z);
+                let (near, far) = (h[0].min(h[1]), h[0].max(h[1]));
+                assert!(
+                    (near - lo).abs() < 1e-12 && 1.3 < far && far <= hi + 1e-12,
+                    "{what}: a generator's ends at [{near}, {far}] along the axis, \
+                     against the window [{lo}, {hi}] reaching [0.55, 1.3]"
+                );
+            }
+        }
+    }
+
+    /// **Two cylinders are read over the region their own faces can
+    /// share, and a plane and a cylinder over the operation's** (C3,
+    /// `pair_domains`, `geom_brep::reads_its_own_region`): a drum of radius
+    /// 1 and height 2 about `z`, against a drum of radius 0.4 and length 2.4
+    /// about `x` at height 1.8, both turned 0.3 about `(1, 2, 3)` and moved
+    /// off the axes (so no face, axis or box is aligned with the world's),
+    /// in both member orders. The two walls, which cross, are held over a
+    /// cover, the hull of the pair's face meets widened by the band,
+    /// narrower than the operation's ball; their pose cuts its components
+    /// by that cover's ball, and a reader outside the table reads the held
+    /// pair across the same ball (`SectionTable::pair_ball`: the guard's
+    /// own classifier, the sphere cut-in). A ball's equality cannot tell
+    /// whether the pose was levered by the cover's window or by its ball:
+    /// sweep's `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`
+    /// pins the window. The upright drum's top cap against
+    /// the lying wall, which it cuts, is held over the operation's ball,
+    /// and read outside the table across it. Red where the cylinder pair is
+    /// handed the operation's region again, a reader outside the table
+    /// reads the operation's for it, or plane × cylinder is handed its own.
+    #[test]
+    fn two_cylinders_are_read_over_their_own_region_and_a_plane_and_a_cylinder_over_the_operations()
+    {
+        use crate::boolean::section_table::HeldOver;
+        use geom::SurfaceKind as K;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let upright = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 2.0, tol);
+        let lying = crate::test_support_fixtures::seamless_drum::<f64>(0.4, 2.4, tol);
+        let unit = |v: geom_core::Vec3<f64>| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band).unwrap()
+        };
+        let motion = |m: geom_core::RigidMotion<f64>| crate::Isometry::Proper(m);
+        // About `x` at height 1.8, from `x = −1.2` to `1.2`.
+        let laid = geom_core::RigidMotion::rotation(unit(geom_core::Vec3::unit_y()), FRAC_PI_2)
+            .unwrap()
+            .translated(geom_core::Vec3::new(-1.2, 0.0, 1.8))
+            .unwrap();
+        let lying = crate::transform::map_isometry(&lying, &motion(laid)).unwrap();
+        let turn = geom_core::RigidMotion::rotation(unit(geom_core::Vec3::new(1.0, 2.0, 3.0)), 0.3)
+            .unwrap()
+            .translated(geom_core::Vec3::new(0.2, -0.1, 0.3))
+            .unwrap();
+        let [upright, lying] =
+            [upright, lying].map(|b| crate::transform::map_isometry(&b, &motion(turn)).unwrap());
+        let same = |x: Option<geom_brep::ExtentBall<f64>>, y: geom_brep::ExtentBall<f64>| {
+            x.is_some_and(|x| {
+                (x.center() - y.center()).norm() < 1e-12 && (x.radius() - y.radius()).abs() < 1e-12
+            })
+        };
+        for upright_first in [true, false] {
+            let (a, b) = if upright_first {
+                (&upright, &lying)
+            } else {
+                (&lying, &upright)
+            };
+            let (table, _) = super::section_door(
+                &Indexed::fresh(a, band),
+                &Indexed::fresh(b, band),
+                &super::Glue::none(),
+                None,
+                band,
+            );
+            let whole = table
+                .region_for(K::Cylinder, K::Cylinder)
+                .expect("the operands overlap");
+            let mut read = std::collections::BTreeSet::new();
+            for (fa, _) in a.faces() {
+                for (fb, _) in b.faces() {
+                    let (ka, kb) = (
+                        a.proven_face(fa).expect_described().kind(),
+                        b.proven_face(fb).expect_described().kind(),
+                    );
+                    let what = format!("upright first {upright_first}, {ka:?} × {kb:?}");
+                    let Some(over) = table.held_over((a, fa), (b, fb)) else {
+                        continue;
+                    };
+                    if ka != kb {
+                        assert!(
+                            matches!(over, HeldOver::Ball),
+                            "{what}: read over the operation's ball, got {over:?}"
+                        );
+                        assert!(
+                            same(table.pair_ball((a, fa), (b, fb)), whole),
+                            "{what}: read outside the table across the operation's ball"
+                        );
+                        read.insert("a plane and a cylinder");
+                        continue;
+                    }
+                    let HeldOver::Own(cover) = over else {
+                        panic!("{what}: read over a ball")
+                    };
+                    // Only the balls' radii are compared: the cover's ball
+                    // need not lie inside the operation's.
+                    let own = geom_brep::ExtentBall::of_cover(cover);
+                    assert!(
+                        own.radius() < whole.radius(),
+                        "{what}: its own region's ball {own:?} has a smaller radius than the operation's {whole:?}"
+                    );
+                    // The readers outside the table (the guard's own
+                    // classifier, the sphere cut-in) read the same ball.
+                    let outside = table.pair_ball((a, fa), (b, fb));
+                    assert!(
+                        same(outside, own),
+                        "{what}: read outside the table across {outside:?}, its own region's ball {own:?}"
+                    );
+                    let Some(Ok(section)) = table.held((a, fa), (b, fb)) else {
+                        continue;
+                    };
+                    let posed = match section.pose() {
+                        geom_brep::PairPose::CylinderCylinder(p) => p.region(),
+                        _ => continue,
+                    };
+                    assert!(
+                        same(Some(posed), own),
+                        "{what}: posed across {posed:?}, its own region's ball {own:?}"
+                    );
+                    read.insert("two cylinders");
+                }
+            }
+            for w in ["two cylinders", "a plane and a cylinder"] {
+                assert!(
+                    read.contains(w),
+                    "upright first {upright_first}: {w} read, of {read:?}"
+                );
+            }
+        }
     }
 }
 

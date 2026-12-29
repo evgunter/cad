@@ -140,13 +140,13 @@ use pncad::select::{
     ResolveIndeterminate, RimShare, SeamSidesShape, SeamVertexShape, UnionNameShape, WayShape,
 };
 use pncad::step_import::{
-    NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
-    StepImportError,
+    NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+    SnapRelation, StepImportError,
 };
-use pncad::sweep::blend::{BlendError, UnbuiltEnd};
+use pncad::sweep::blend::{BlendError, UnbuiltEnd, UngrownWhy};
 use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
-    SegmentError, SkinError, TubeError,
+    ScrewSweepError, SegmentError, SkinError, TubeError,
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
@@ -193,6 +193,8 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::DegenerateArcSpec => "degenerate_arc_spec",
         PathErrorKind::ArcSweepNotShortOfFullTurn => "arc_sweep_not_short_of_full_turn",
         PathErrorKind::NonpositiveLeg => "nonpositive_leg",
+        PathErrorKind::CoordinateAtDeparture => "coordinate_at_departure",
+        PathErrorKind::CoordinateUnreached => "coordinate_unreached",
         PathErrorKind::NonpositiveFilletRadius => "nonpositive_fillet_radius",
         PathErrorKind::NonpositiveCircleRadius => "nonpositive_circle_radius",
         PathErrorKind::NonpositiveRectangleSide => "nonpositive_rectangle_side",
@@ -209,12 +211,10 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::NonpositiveStretchFactor => "nonpositive_stretch_factor",
         PathErrorKind::DegenerateStretch => "degenerate_stretch",
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
-        PathErrorKind::StretchNearCircle => "stretch_near_circle",
         PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
         PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
-        PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
         PathErrorKind::Escalated => "escalated",
         PathErrorKind::Band => "band",
         PathErrorKind::UnderdeterminedLeg => "underdetermined_leg",
@@ -314,6 +314,8 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::InBand { .. } => "in_band",
         R::TiedDisagrees { .. } => "tied_disagrees",
         R::LeanUnread { .. } => "lean_unread",
+        R::TurnUnread { .. } => "turn_unread",
+        R::NoTurnAsked => "no_turn_asked",
         R::Unreadable { .. } => "unreadable",
         R::Frame { .. } => "frame_refused",
         R::NotAPlane { .. } => "not_a_plane",
@@ -531,6 +533,11 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::TubeWall => "tube_wall",
         SlotId::VDegree => "v_degree",
         SlotId::Heading => "heading",
+        SlotId::Climb => "climb",
+        SlotId::Turns => "turns",
+        SlotId::ScrewLength => "length",
+        SlotId::AcrossX => "across_x",
+        SlotId::AcrossY => "across_y",
         SlotId::Profile { .. } => "program",
         SlotId::Operand(operand) => operand_slot_tag(operand),
         SlotId::Index { .. } => "index",
@@ -572,6 +579,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Profile => "profile",
         S::Section(_) => "section",
         S::Path => "path",
+        S::Outline => "outline",
         S::Axis => "axis",
         S::AxisLine => "axis_line",
         S::Frame => "frame",
@@ -603,12 +611,13 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
     }
 }
 
-/// The stable tag for why a revolve cannot turn about a line
+/// The stable tag for why a revolve or a screw cannot turn about a line
 /// (`LineFault`).
 pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
     use pncad::document::LineFault as F;
     match fault {
         F::OtherCoordinates { .. } => "other_coordinates",
+        F::OwnPiece { .. } => "own_piece",
         F::NoSuchPiece { .. } => "no_such_piece",
         F::Arc { .. } => "arc",
         F::Unminted { .. } => "unminted",
@@ -625,6 +634,8 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::IndexRank { .. } => "index_rank",
         F::LeftOutRank { .. } => "left_out_rank",
         F::LeftOutTwice { .. } => "left_out_twice",
+        F::SplicedMember { .. } => "spliced_member",
+        F::LeftOutRow { .. } => "left_out_row",
     }
 }
 
@@ -1032,6 +1043,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Skin => "skin",
         C::Loft => "loft",
         C::PathSweep => "path_sweep",
+        C::ScrewSweep => "screw_sweep",
         C::MissingInput => "missing_input",
         C::MeasureRefUnreadable => "measure_ref_unreadable",
         C::MeasureUnsupported => "measure_unsupported",
@@ -1211,6 +1223,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Skin { error, .. } => Some(skin_error_tag(error)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
         NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
+        NodeErrorKind::ScrewSweep(inner) => Some(screw_sweep_error_tag(&inner.source)),
         NodeErrorKind::MissingInput { .. } => None,
         NodeErrorKind::ToleranceConflict { .. } => None,
         NodeErrorKind::ParamBox { source } => Some(param_box_error_tag(source)),
@@ -1252,8 +1265,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseRead { fault, .. } => Some(pose_read_fault_tag(fault)),
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
-            pncad::document::pose::PoseConstruction::Meet => "meet",
-            pncad::document::pose::PoseConstruction::Cut => "cut",
+            pncad::document::pose::PoseConstruction::Cut { .. } => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -1473,12 +1485,13 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::EmptyLoop { .. } => "empty_loop",
         ProfileError::DegenerateSegment(_) => "degenerate_segment",
         ProfileError::NearFullArc(_) => "near_full_arc",
+        ProfileError::ArcPastRoundingReach { .. } => "arc_past_rounding_reach",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
         ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
         ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
-        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
-        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::MeetingUndecided { .. } => "meeting_undecided",
+        ProfileError::MeetingUnread { .. } => "meeting_unread",
         ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
@@ -1532,7 +1545,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
         ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
-        ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
+        ExtrudeError::WallFlattened { .. } => "wall_flattened",
         ExtrudeError::ExtrusionEscalated { .. } => "extrusion_escalated",
         ExtrudeError::CosurfaceEscalated { .. } => "cosurface_escalated",
         ExtrudeError::SliverJoin { .. } => "sliver_join",
@@ -1660,7 +1673,15 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ReachSpent { .. } => "reach_spent",
         BlendError::KnifeEdge { .. } => "knife_edge",
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
+        BlendError::SetbackDoesNotFit { .. } => "setback_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",
+        BlendError::Ungrown(ungrown) => match ungrown.why {
+            UngrownWhy::Stops { .. }
+            | UngrownWhy::ContactsMeet { .. }
+            | UngrownWhy::Folds { .. } => "ungrown",
+            // A limit of the kernel's reading, and no fact about the part.
+            UngrownWhy::Undecided { .. } => "growth_undecided",
+        },
         BlendError::ChainNotG1 { .. } => "chain_not_g1",
         BlendError::ConvexitySignFlip { .. } => "convexity_sign_flip",
         BlendError::UnbuiltEnd(end) => unbuilt_end_tag(*end),
@@ -1706,6 +1727,7 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
         UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
         UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
+        UnbuiltEnd::FaceCloses { .. } => "unbuilt_end_face_closes",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -1765,9 +1787,14 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::VertexReadTwice => "vertex_read_twice",
         BooleanErrorKind::PartnerAlongFace => "partner_along_face",
         BooleanErrorKind::TouchesItself => "touches_itself",
+        BooleanErrorKind::SolidsOverlap => "solids_overlap",
+        BooleanErrorKind::JoinedRestUnread => "joined_rest_unread",
+        BooleanErrorKind::JoinedTouchUnsettled => "joined_touch_unsettled",
         BooleanErrorKind::ToolSeatUnread => "tool_seat_unread",
         BooleanErrorKind::ToolFuseRefused => "tool_fuse_refused",
         BooleanErrorKind::NonManifoldResult => "non_manifold_result",
+        BooleanErrorKind::RunBetweenVertices => "run_between_vertices",
+        BooleanErrorKind::SelfTouchUnread => "self_touch_unread",
         BooleanErrorKind::ClassificationInvariant => "classification_invariant",
         BooleanErrorKind::CrossingInsertion => "crossing_insertion",
         BooleanErrorKind::CurvedPairUnsupported => "curved_pair_unsupported",
@@ -1823,7 +1850,6 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
-        TransformError::Unrestated { .. } => "unrestated",
         TransformError::Band(_) => "band",
         TransformError::Unplaced { .. } => "unplaced",
         TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
@@ -1836,8 +1862,6 @@ pub fn rigid_motion_error_tag(err: &pncad::geom_core::RigidMotionError) -> &'sta
     use pncad::geom_core::RigidMotionError as E;
     match err {
         E::NonFinite(_) => "non_finite",
-        E::NotRigid { .. } => "not_rigid",
-        E::Undecided { .. } => "undecided",
     }
 }
 
@@ -1889,6 +1913,7 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::WallsFold { .. } => "walls_fold",
         MatchError::NotParallel { .. } => "wrap_not_parallel",
         MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
         MatchError::NotConvex { .. } => "wrap_not_convex",
@@ -1954,10 +1979,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::Band(_) => "band",
         LoftError::Skin(_) => "skin",
         LoftError::Euler(_) => "euler",
-        LoftError::SeamStructure { .. } => "seam_structure",
-        LoftError::SectionStructure => "section_structure",
         LoftError::SectionRim { .. } => "section_rim",
-        LoftError::PlacementNotFinite { .. } => "placement_not_finite",
         LoftError::SectionNotFinite { .. } => "section_not_finite",
         LoftError::ReversedStacking { .. } => "reversed_stacking",
         LoftError::DegenerateStacking { .. } => "degenerate_stacking",
@@ -1967,6 +1989,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::NotFinished { .. } => "not_finished",
         LoftError::PinnedCorner { .. } => "pinned_corner",
         LoftError::CornerRimFlat { .. } => "corner_rim_flat",
+        LoftError::TurnUndecided { .. } => "turn_undecided",
         LoftError::CornerEscalated { .. } => "corner_escalated",
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
@@ -2027,6 +2050,32 @@ pub fn path_sweep_error_tag(err: &PathSweepError) -> &'static str {
     }
 }
 
+/// The stable tag for the screw sweep's refusal (`sweep::screw_sweep`).
+pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
+    match err {
+        ScrewSweepError::Band(_) => "band",
+        ScrewSweepError::EmptyProfile => "empty_profile",
+        ScrewSweepError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
+        ScrewSweepError::NotCertifying => "not_certifying",
+        ScrewSweepError::Axis { .. } => "axis",
+        ScrewSweepError::NoClimb => "no_climb",
+        ScrewSweepError::NoRise => "no_rise",
+        ScrewSweepError::NoLength => "no_length",
+        ScrewSweepError::MeetsAxis => "meets_axis",
+        ScrewSweepError::OutlineOpen => "outline_open",
+        ScrewSweepError::DegenerateArc { .. } => "degenerate_arc",
+        ScrewSweepError::Undecided { .. } => "undecided",
+        ScrewSweepError::TurnsMeet { .. } => "turns_meet",
+        ScrewSweepError::TurnsUndecided { .. } => "turns_undecided",
+        ScrewSweepError::TurnsFault { .. } => "turns_fault",
+        ScrewSweepError::Wall { .. } => "wall",
+        ScrewSweepError::Turn(_) => "turn",
+        ScrewSweepError::SeamStructure { .. } => "seam_structure",
+        ScrewSweepError::NotFinished { .. } => "not_finished",
+        ScrewSweepError::Op { .. } => "op",
+    }
+}
+
 /// The stable tag for a classification band that could not be formed
 /// — the inner arm of [`NodeErrorKind::Band`], and the arm a dozen
 /// op refusals carry under their own `band` word one level down.
@@ -2058,6 +2107,7 @@ pub fn rim_share_tag(found: &RimShare) -> &'static str {
 pub fn seam_vertex_shape_tag(shape: &SeamVertexShape) -> &'static str {
     match shape {
         SeamVertexShape::OneOperandSeam => "unsupported_seam_vertex_one_operand_seam",
+        SeamVertexShape::FusedToolPoint => "unsupported_seam_vertex_fused_tool_point",
         SeamVertexShape::LineAcrossSeveralFaces => {
             "unsupported_seam_vertex_line_across_several_faces"
         }
@@ -2083,6 +2133,7 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
         SeamSidesShape::NotTwoFaces => "unsupported_seam_sides_not_two_faces",
         SeamSidesShape::NameSpellsTwoSeams => "unsupported_seam_sides_name_spells_two_seams",
         SeamSidesShape::WithinOneOperand => "unsupported_seam_sides_within_one_operand",
+        SeamSidesShape::FusedToolEdge => "unsupported_seam_sides_fused_tool_edge",
         SeamSidesShape::InsideOneParent => "unsupported_seam_sides_inside_one_parent",
     }
 }
@@ -2091,8 +2142,6 @@ pub fn seam_sides_shape_tag(shape: &SeamSidesShape) -> &'static str {
 /// [`NamingError::UnsupportedJoin`].
 pub fn join_shape_tag(shape: &JoinShape) -> &'static str {
     match shape {
-        JoinShape::ChordWithPiece => "unsupported_join_chord_with_piece",
-        JoinShape::ChordBesideMergedFace => "unsupported_join_chord_beside_merged_face",
         JoinShape::Outright => "unsupported_join_outright",
     }
 }
@@ -2159,7 +2208,6 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
         // The PRECISION-LIMIT arms: a lever the model holds, neither a
         // kernel bug nor a missing rule.
         NamingError::WayInZeroBand { shape, .. } => way_shape_tag(shape),
-        NamingError::JoinedPieceOffRoot { .. } => "joined_piece_off_root",
         NamingError::BandVerdictsDisagree { shape, .. } => disagree_shape_tag(shape),
         NamingError::Band(e) => band_error_tag(e),
         NamingError::Escalated { .. } => "escalated",
@@ -2208,6 +2256,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::WallStale { .. } => "wall_stale",
         DraftError::WallRepeated { .. } => "wall_repeated",
         DraftError::NotPlanar { .. } => "not_planar",
+        DraftError::BlendSupport { .. } => "blend_support",
         DraftError::NeighbourNotPlanar { .. } => "neighbour_not_planar",
         DraftError::Angle { .. } => "angle",
         DraftError::ParallelToNeutral { .. } => "parallel_to_neutral",
@@ -2220,6 +2269,7 @@ pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
         DraftError::SweptPast { .. } => "swept_past",
         DraftError::Interfere { .. } => "interfere",
         DraftError::Passes { .. } => "passes",
+        DraftError::PassEachOther { .. } => "pass_each_other",
         DraftError::InterferenceUncertified { .. } => "interference_uncertified",
         DraftError::BoundaryUnread { .. } => "boundary_unread",
         DraftError::PassUnread { .. } => "pass_unread",
@@ -2245,7 +2295,6 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
         ProgramRefusal::Unlisted { .. } => "unlisted",
-        ProgramRefusal::NestedBlock { .. } => "nested_block",
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
@@ -2288,7 +2337,6 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
         F::NoTrace => "no_trace",
         F::NoSuchCrossing { .. } => "no_such_crossing",
         F::NoTangent => "no_tangent",
-        F::Unreached => "unreached",
         F::Carrier(C::Unsupported { .. }) => "unsupported_carrier",
         F::Carrier(C::Unbounded { .. }) => "unbounded_carrier",
         F::Carrier(C::Grazing) => "grazing",
@@ -2339,6 +2387,27 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
 /// mate refusals and `EvaluationError.kind` speak one word per fault.
 pub fn mate_fault_tag(fault: &MateFault) -> &'static str {
     node_error_tag(NodeErrorClass::of_mate(fault))
+}
+
+/// The stable tag for why no one mate says what two say. A mate the
+/// bundle's door refuses alone keeps the word [`mate_fault_tag`] gives that
+/// refusal.
+pub fn no_finer_mate_tag(refusal: &pncad::document::NoFinerMate) -> &'static str {
+    use pncad::document::NoFinerMate as N;
+    match refusal {
+        N::KindsDiffer { .. } => node_error_tag(NodeErrorClass::MateKindsDiffer),
+        N::Unoriented { .. } => node_error_tag(NodeErrorClass::MateUnoriented),
+        N::Reversed { .. } => node_error_tag(NodeErrorClass::MateReversed),
+        N::Unevaluated { .. } => node_error_tag(NodeErrorClass::MateSideUnevaluated),
+        N::Unread { .. } => "mate_unread",
+        N::NoFinerPose { .. } => "no_finer_pose",
+        N::Unwritten { .. } => "one_mate_unwritten",
+        N::OneSays { .. } => "one_mate_enough",
+        N::Opposite => "mates_opposite",
+        N::NotSquare => "axis_not_square",
+        N::Misfit { .. } => "mates_misfit",
+        N::Undecided { .. } => "mates_undecided",
+    }
 }
 
 /// The stable tag for which freedom a value sets (`Coord`): a slide
@@ -2617,6 +2686,9 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::NotYetSupported { .. } => "not_yet_supported",
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
+        StepImportError::PlacementsCrossed { .. } => "placements_crossed",
+        StepImportError::UsesUnplaced { .. } => "uses_unplaced",
+        StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
 }
@@ -2683,7 +2755,8 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
+        NormalizationKind::PlacementSnappedToIdentity { .. } => "placement_snapped_to_identity",
+        NormalizationKind::PlacementReadAsStated { .. } => "placement_read_as_stated",
         NormalizationKind::OneRecord { .. } => "one_record",
         NormalizationKind::Snapped { .. } => "snapped",
         NormalizationKind::CurvePromoted { .. } => "curve_promoted",
@@ -2732,6 +2805,22 @@ pub fn promoted_curve_kind_tag(kind: &PromotedCurveKind) -> &'static str {
     match kind {
         PromotedCurveKind::Circle => "circle",
         PromotedCurveKind::Line => "line",
+    }
+}
+
+/// The stable tag for why a shape was returned without a record that the
+/// import passed over (`PassedOver::why`).
+pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
+    match why {
+        PassedOverWhy::Restated => "restated",
+        PassedOverWhy::Linked => "linked",
+        PassedOverWhy::NoMaterial => "no_material",
+        PassedOverWhy::NotThePartsShape => "not_the_parts_shape",
+        PassedOverWhy::Unheld => "unheld",
+        PassedOverWhy::StatesNoPlace => "states_no_place",
+        PassedOverWhy::NoShapeRead => "no_shape_read",
+        PassedOverWhy::PlacedMoreOften => "placed_more_often",
+        PassedOverWhy::Unknown => "unknown",
     }
 }
 
@@ -2942,6 +3031,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 /// The stable tag for an STL writer refusal.
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
+        StlError::NoTriangles => "no_triangles",
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
@@ -2989,6 +3079,7 @@ pub fn binary_header_error_tag(err: &BinaryHeaderError) -> &'static str {
 pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
     match evidence {
         AtRestEvidence::NoLane(_) => "no_lane",
+        AtRestEvidence::AddedUndecided { .. } => "added_undecided",
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
@@ -3501,7 +3592,7 @@ pub fn decision_site_tag(site: pncad::document::coincidence::DecisionSite) -> &'
         S::ProfileJunction => "profile_junction",
         S::SmoothJoin => "smooth_join",
         S::ArcOnFace => "arc_on_face",
-        S::LineOnCurvedFace => "line_on_curved_face",
+        S::LineOnFace => "line_on_face",
     }
 }
 
@@ -3543,6 +3634,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::UncertifiableSurface { .. } => "uncertifiable_surface",
         ValidationError::PoisonedSurfaceDescription { .. } => "poisoned_surface_description",
         ValidationError::ApproxCertification { .. } => "approx_certification",
+        ValidationError::ScrewCertification { .. } => "screw_certification",
         ValidationError::ApproxLaneUnsupported { .. } => "approx_lane_unsupported",
         ValidationError::SheetApexReached { .. } => "sheet_apex_reached",
         ValidationError::PoisonedSurfaceDatum { .. } => "poisoned_surface_datum",
@@ -3571,9 +3663,10 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopTurnUncertified { .. } => "loop_turn_uncertified",
         ValidationError::LoopEnclosesNothing { .. } => "loop_encloses_nothing",
         ValidationError::CurvedSenseInverted { .. } => "curved_sense_inverted",
-        ValidationError::SplineSideUnread { .. } => "spline_side_unread",
+        ValidationError::CurvedSideUnread { .. } => "curved_side_unread",
         ValidationError::SeamRegionOvercovered { .. } => "seam_region_overcovered",
         ValidationError::SeamRegionCoverUnresolved { .. } => "seam_region_cover_unresolved",
+        ValidationError::TorusFaceOutsideItsLoops { .. } => "torus_face_outside_its_loops",
         ValidationError::ChartSingularityNotAVertex { .. } => "chart_singularity_not_a_vertex",
         ValidationError::ChartSingularityUndecided { .. } => "chart_singularity_undecided",
         ValidationError::WrapTipOffChartSingularity { .. } => "wrap_tip_off_chart_singularity",
@@ -3599,9 +3692,11 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::LoopCrossesItself { .. } => "loop_crosses_itself",
         ValidationError::LoopSelfMeetingUndecided { .. } => "loop_self_meeting_undecided",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
+        ValidationError::EdgeIntoCornerUnparted { .. } => "edge_into_corner_unparted",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",
+        ValidationError::FaceRegionUnbuilt { .. } => "face_region_unbuilt",
         ValidationError::RingWoundWithFace { .. } => "ring_wound_with_face",
         ValidationError::LoopsNotShownApart { .. } => "loops_not_shown_apart",
         ValidationError::LoopPlaceUnread { .. } => "loop_place_unread",
@@ -3784,11 +3879,8 @@ pub fn stale_declaration_tag(declaration: &StaleDeclaration) -> &'static str {
 /// vertex on a ring edge's interior), and an `edge_along_edge`
 /// contact shares a positive-length arc — the two loops run together
 /// rather than touching, and no single vertex move separates them.
-/// The two point words name a meeting no vertex carries:
-/// `edge_edge_point` is a ring edge crossing or touching an outer
-/// edge, and `circle_circle` is a whole-circle ring crossing or
-/// touching a whole-circle outer loop — the circle itself has to move
-/// or shrink.
+/// `edge_edge_point` names a meeting no vertex carries: a ring edge
+/// crossing or touching an outer edge.
 ///
 /// The words are the census vocabulary's where the shape is the same
 /// one ([`census_contact_tag`]), because a caller reading two contact
@@ -3801,7 +3893,6 @@ pub fn ring_contact_tag(contact: &RingContact) -> &'static str {
         RingContact::Edge { .. } => "edge_along_edge",
         RingContact::OuterVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingContact::EdgesMeet { .. } => "edge_edge_point",
-        RingContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3816,7 +3907,6 @@ pub fn ring_pair_contact_tag(contact: &RingPairContact) -> &'static str {
         RingPairContact::Edge { .. } => "edge_along_edge",
         RingPairContact::OtherVertexOnEdge { .. } => "vertex_on_ring_edge",
         RingPairContact::EdgesMeet { .. } => "edge_edge_point",
-        RingPairContact::Circles { .. } => "circle_circle",
     }
 }
 
@@ -3926,6 +4016,7 @@ pub fn pose_fault_tag(fault: &pncad::document::pose::PoseFault) -> &'static str 
     use pncad::document::pose::PoseFault as F;
     match fault {
         F::ReadKind { .. } => "read_kind",
+        F::NoCut { .. } => "no_cut",
         F::DoubleFlip => "double_flip",
         F::Role { .. } => "role",
         F::Unminted { .. } => "unminted",

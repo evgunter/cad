@@ -28,7 +28,7 @@
 )]
 
 use crate::Body;
-use crate::boolean::ContactRecords;
+use crate::ContactRecords;
 use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{describe_as_intersections, geometric_cube};
 use crate::validate::{self, ValidationError};
@@ -332,9 +332,9 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
                     None
                 }
                 // Check 6 reads the wall's side off its rows, and it stores none.
-                ValidationError::SplineSideUnread {
+                ValidationError::CurvedSideUnread {
                     face,
-                    why: crate::SplineSideWhy::Unlifted,
+                    why: crate::CurvedSideWhy::Unlifted,
                 } => {
                     assert_eq!(body.get_face(*face).unwrap().surface, wall, "{door}");
                     None
