@@ -120,3 +120,34 @@ fn a_post_across_a_balls_rims_is_classed_on_the_rims() {
     let left = 4.0 / 3.0 * PI * (0.7f64.powi(2) - 0.25).powf(1.5);
     assert!((volume("drilled", &drilled) - left).abs() < 1e-6);
 }
+
+/// The drilled ball less one tool of two solids: a block whose side cuts the
+/// ball's face in a circle that crosses no edge, and a plug as wide as the
+/// hole that stands on its upper rim. The block is opposite the ball's seam, so
+/// the cut ends inside the rim. *Breaks if* a shared rim keeps the key of
+/// the half that the cut split off.
+#[test]
+fn a_plug_on_a_balls_rim_shares_the_rim() {
+    let ball = turned(&[(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)]);
+    let straight = |from: f64, to: f64| {
+        turned(&[
+            (0.0, from, 0.0),
+            (0.5, from, 0.0),
+            (0.5, to, 0.0),
+            (0.0, to, 0.0),
+        ])
+    };
+    let drilled = run("drilled", BooleanOp::Subtract, &ball, &straight(-1.5, 1.5)).body;
+    let square = [(-0.6, -0.6), (0.6, -0.6), (0.6, 0.6), (-0.6, 0.6)];
+    let square = square.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(-1.6, 0.0, 0.0)));
+    let block = finished("the block", prism_on(plane, square, 0.7, tol()), tol());
+    let plug = straight(0.75f64.sqrt(), 1.5);
+    let tool = run("the tool", BooleanOp::Union, &block, &plug).body;
+    let made = run("less the tool", BooleanOp::Subtract, &drilled, &tool);
+    assert!(!made.naming.shared_rims.is_empty());
+    rows_name_edges_of("less the tool", &made, [&drilled, &tool]);
+    let cap = PI * 0.01 * (3.0 - 0.1) / 3.0;
+    let left = volume("less the tool", &made.body);
+    assert!((left - (volume("drilled", &drilled) - cap)).abs() < 1e-6);
+}

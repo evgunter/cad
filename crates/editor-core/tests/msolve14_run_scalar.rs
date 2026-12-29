@@ -204,11 +204,17 @@ impl Parts {
     }
     /// The bolt's lateral edge `k`, as an axis `bolt` places.
     fn bolt_edge(&self, bolt: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(bolt, self.bolt_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            bolt,
+            fixture::marked(bolt, self.bolt_names.lateral[k].clone()),
+        ))
     }
     /// The slab's lateral edge `k`, as an axis `slab` places.
     fn slab_edge(&self, slab: RecipeNodeId, k: usize) -> Operand {
-        fixture::axis(SitedRef::new(slab, self.slab_names.lateral[k].clone()))
+        fixture::axis(SitedRef::new(
+            slab,
+            fixture::marked(slab, self.slab_names.lateral[k].clone()),
+        ))
     }
     /// **One of the slab's two side directions**, as an axis: the `x`
     /// of the frame standing on its edge at canonical vertex 0 and aimed
@@ -218,7 +224,10 @@ impl Parts {
         RoleRead::through(
             through(
                 self.slab_edge(slab, 0),
-                fixture::point_of(SitedRef::new(slab, self.slab_names.corner[k].clone())),
+                fixture::point_of(SitedRef::new(
+                    slab,
+                    fixture::marked(slab, self.slab_names.corner[k].clone()),
+                )),
             ),
             PoseRole::X,
         )
@@ -623,7 +632,10 @@ fn corpus() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
                 },
             ),
         };
-        through(edge, fixture::point_of(SitedRef::new(at, corner.clone())))
+        through(
+            edge,
+            fixture::point_of(SitedRef::new(at, fixture::marked(at, corner))),
+        )
     };
     let (doc, _) = editor_core::test_support::beside_past_the_bundle_rule(
         &doc,
@@ -815,9 +827,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// digest its failure prints. Where ids alone should have moved, the
 /// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0x0318_eb3f_562a_0afe),
-    ("1e-6", 0x0f24_a7a6_382b_6db4),
-    ("least", 0x48ce_27a3_af20_5c65),
+    ("1e-9", 0xc8db_4f56_e134_b441),
+    ("1e-6", 0xc781_03f8_5adc_8633),
+    ("least", 0xc21a_9818_8e85_a293),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -873,6 +885,12 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// bytes a profile's ids are minted from. All that the digest feeds was
 /// dumped on both sides at 1e-9: with the ids struck out, every line is
 /// the same, listed in another order.
+///
+/// RE-PINNED when an instance came to mark every name of its copy: the
+/// marks are fed, and an edit that writes one moves the ids after it. All
+/// that the digest feeds, the evaluations' own feed too, was dumped on both
+/// sides at the three ε: with the ids and the marks stripped, every line is
+/// the same.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
