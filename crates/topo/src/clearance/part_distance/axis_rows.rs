@@ -263,7 +263,7 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// stretch that no other floor does**: along the stretch
 /// ([`off_round_along`]), a segment on the axis of a cone, an apple and a
 /// lemon, and an arc in a plane along the axis of a cylinder and a ring
-/// torus; jointly along an arc ([`geom::cover::arc_forms`], in the signed
+/// torus; jointly along an arc ([`geom::cover::arc_form`], in the signed
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other

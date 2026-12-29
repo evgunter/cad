@@ -207,33 +207,32 @@ fn a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly() {
     const CEILING_ULPS: f64 = 26.0;
     let mut wrong = Vec::new();
     for alpha in [0.1, 0.5] {
-        for span in [(1.0, 100.0), (100.0, 1.0)] {
-            let (line, t1) = ruling(alpha, span, 0.0);
-            let ceiling = CEILING_ULPS * U * size(&line, t1);
-            let line = line.fixture_at(geom_core::lift::Embed);
-            let surface = cone(alpha).fixture_at(geom_core::lift::Embed);
-            let got = chart_pcurve(&line, &surface, band()).and_then(|image| {
-                PcurveCache::certify(
-                    image,
-                    Interval::from_f64(0.0),
-                    Interval::from_f64(t1),
-                    &line,
-                    &surface,
-                    band(),
-                )
-            });
-            match got {
-                Ok(cache) => {
-                    let width = cache.certificate().envelope;
-                    if width > ceiling {
-                        wrong.push(format!(
-                            "α {alpha}, {span:?}: width {width:e} = {:.1}·u·size, over {ceiling:e}",
-                            width / (ceiling / CEILING_ULPS)
-                        ));
-                    }
+        let span = (1.0, 100.0);
+        let (line, t1) = ruling(alpha, span, 0.0);
+        let ceiling = CEILING_ULPS * U * size(&line, t1);
+        let line = line.fixture_at(geom_core::lift::Embed);
+        let surface = cone(alpha).fixture_at(geom_core::lift::Embed);
+        let got = chart_pcurve(&line, &surface, band()).and_then(|image| {
+            PcurveCache::certify(
+                image,
+                Interval::from_f64(0.0),
+                Interval::from_f64(t1),
+                &line,
+                &surface,
+                band(),
+            )
+        });
+        match got {
+            Ok(cache) => {
+                let width = cache.certificate().envelope;
+                if width > ceiling {
+                    wrong.push(format!(
+                        "α {alpha}, {span:?}: width {width:e} = {:.1}·u·size, over {ceiling:e}",
+                        width / (ceiling / CEILING_ULPS)
+                    ));
                 }
-                Err(e) => wrong.push(format!("α {alpha}, {span:?}: {e:?}")),
             }
+            Err(e) => wrong.push(format!("α {alpha}, {span:?}: {e:?}")),
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

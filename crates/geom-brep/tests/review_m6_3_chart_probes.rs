@@ -118,7 +118,7 @@ fn probe_a_cone_rim_run_against_the_axis_certifies_exactly() {
         panic!("harmonic expected")
     };
     assert!(
-        p0.x.abs() < 1e-12,
+        p0.x.sin().abs() < 1e-12 && p0.x.cos() > 0.0,
         "the t=0 point is on the seam, got {}",
         p0.x
     );

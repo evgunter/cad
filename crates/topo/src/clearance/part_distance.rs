@@ -110,18 +110,20 @@ use crate::cell_region::{ClearedBy, FacePath, Near, NearPiece, centre, spline_do
 use crate::injective::Axis;
 use crate::injective::near_run::{Keyed, Part, PartAt, RUN_CUTS, Rest};
 
-/// **The carrier's signed distances at `p`, with their gradients**: the
-/// one a plane, a sphere, a cylinder or a ring torus has in closed form
-/// (`carrier_distance::distance`, its unit normal the gradient), else a
-/// cone's two lines ([`geom::cover::cone_lines`]), the distance the
-/// lesser magnitude. `None` for any other carrier.
-fn signed_forms(
+/// **The carrier's signed distance at `p`, with its gradient**, a unit
+/// vector: a plane's, a sphere's, a cylinder's or a ring torus's in closed
+/// form (`carrier_distance::distance`), and a cone's
+/// ([`geom::Cone::signed_distance`]). `None` for any other carrier.
+fn signed_form(
     surface: &geom::Surface<Interval>,
     p: &Point3<Interval>,
-) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
+) -> Option<(Interval, geom_core::Vec3<Interval>)> {
     carrier_distance::distance(surface, *p)
-        .map(|(d, _, n)| vec![(d, n)])
-        .or_else(|| geom::cover::cone_lines(surface, p).map(Vec::from))
+        .map(|(d, _, n)| (d, n))
+        .or_else(|| {
+            let cone = surface.cone()?;
+            Some((cone.signed_distance(*p), cone.distance_gradient(*p)))
+        })
 }
 
 /// **How far the region `piece` stands off a carrier at a level, from
@@ -180,14 +182,8 @@ fn off_flat(
     }
 }
 
-/// The least magnitude among a carrier's signed `forms`, from below.
-fn least_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
-    let magnitudes = forms.into_iter().map(least_magnitude);
-    magnitudes.reduce(f64::min).unwrap_or(0.0)
-}
-
 /// **The box `b`'s distance to the whole carrier, from below**: the
-/// least magnitude of its signed forms ([`signed_forms`]), and its range
+/// least magnitude of its signed form ([`signed_form`]), and its range
 /// off a carrier at a level ([`off_level`]), the greater. A carrier with
 /// neither, a spheroid, is read in its meridian half-plane
 /// ([`geom::cover::off_meridian`]); a spindle sheet is not read there from
@@ -203,11 +199,11 @@ fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64
         let (rho, h) = (w.cross(n).norm(), w.dot(n));
         Some(geom::cover::off_meridian(surface, rho, h))
     };
-    let forms = signed_forms(surface, b)
-        .map(|forms| least_form(forms.into_iter().map(|(g, _)| g)))
+    let form = signed_form(surface, b)
+        .map(|(g, _)| least_magnitude(g))
         .or_else(round);
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
-    forms.unwrap_or(0.0).max(level)
+    form.unwrap_or(0.0).max(level)
 }
 
 /// What one reading of a distance to a face came to.
@@ -318,7 +314,7 @@ struct Pair<'a> {
 /// would only weaken the reading, which then spends its cuts, is cost.
 /// Poison, which brackets nothing, reads nothing. `off_level` and
 /// `off_flat` read their ranges so too, with the reason at each site; the
-/// carrier's signed forms, at a point and along a piece, are read by the
+/// carrier's signed form, at a point and along a piece, is read by the
 /// certified ends ([`least_magnitude`]).
 fn lo(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
@@ -553,7 +549,7 @@ const RUN_STATIONS: usize = 8;
 ///
 /// **What it costs.** A part on the carrier takes one piece
 /// ([`on_the_carrier`], asked before a part is cut), and so does a circle
-/// that follows both the carrier and the trim ([`forms_along`]). Any other
+/// that follows both the carrier and the trim ([`form_along`]). Any other
 /// piece's length is set by its own feet's distance
 /// from the trim and not by the part's, so a part takes tens of pieces. The
 /// dear part is a curve that runs a little off the carrier beside a
@@ -576,7 +572,7 @@ fn by_feet(
         return None;
     }
     // A carrier with no closed form is handed on before it is cut.
-    signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
+    signed_form(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     let (mut read, mut spent) = (0u32, 0u32);
     let mut stack = vec![whole_of(at)];
     let mut run: Vec<RunFeet> = Vec::new();
@@ -919,10 +915,7 @@ fn feet_of(
     region: &mut Regions<'_>,
     band: Band,
 ) -> FeetPiece {
-    let Some((form, nearest_all_along)) = nearest_form(w.surface, s) else {
-        return FeetPiece::Unread;
-    };
-    let Some(middle_foot) = foot_by(w.surface, form, s.mid) else {
+    let Some(middle_foot) = foot_by(w.surface, s.mid) else {
         return FeetPiece::Unread;
     };
     let uv = foot_station(w.surface, s.mid, band);
@@ -964,13 +957,7 @@ fn feet_of(
     if let Some(by) = first.and_then(&mut clears) {
         return FeetPiece::Clear(uv, by);
     }
-    // A cone has two forms, one a line. The box is of the feet on one of
-    // them, so it is read only where that is the nearer all along: else a
-    // point's nearest foot, which the next piece's set holds, is not in it.
-    let feet = nearest_all_along
-        .then(|| foot_by(w.surface, form, s.enc))
-        .flatten();
-    let boxed = feet.map(|feet| FeetSet {
+    let boxed = foot_by(w.surface, s.enc).map(|feet| FeetSet {
         piece: NearPiece::Point(feet),
         about: middle_foot,
         apart: 0.0,
@@ -995,33 +982,10 @@ struct FeetSet {
     own: bool,
 }
 
-/// **Which of the carrier's signed forms is the nearer at a stretch's
-/// middle**, and whether it is the nearer all along the stretch. `None` on a
-/// carrier with no closed form.
-fn nearest_form(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<(usize, bool)> {
-    let far = |g: &Interval| hi(g.abs());
-    let nearer = signed_forms(surface, &s.mid)?
-        .iter()
-        .enumerate()
-        .min_by(|(_, (a, _)), (_, (b, _))| far(a).total_cmp(&far(b)))
-        .map(|(k, _)| k)?;
-    let forms = forms_along(surface, s)?;
-    let own = far(&forms[nearer]);
-    let all_along = forms
-        .iter()
-        .enumerate()
-        .all(|(k, g)| k == nearer || least_magnitude(*g) > own);
-    Some((nearer, all_along))
-}
-
-/// The foot of `p` by the carrier's signed form `form`: `p` less its distance
-/// along the normal.
-fn foot_by(
-    surface: &geom::Surface<Interval>,
-    form: usize,
-    p: Point3<Interval>,
-) -> Option<Point3<Interval>> {
-    let (off, normal) = *signed_forms(surface, &p)?.get(form)?;
+/// The foot of `p` on the carrier: `p` less its signed distance along that
+/// distance's gradient.
+fn foot_by(surface: &geom::Surface<Interval>, p: Point3<Interval>) -> Option<Point3<Interval>> {
+    let (off, normal) = signed_form(surface, &p)?;
     Some(p - normal * off)
 }
 
@@ -1135,8 +1099,8 @@ fn plane_feet(w: &FaceRead<'_>, ends: [Point3<Interval>; 2]) -> Option<NearPiece
 }
 
 /// **A stretch's distance to the whole carrier from below, by its signed
-/// forms**: the least magnitude over them ([`forms_along`]), or over a
-/// circle's by its own angle alone ([`geom::cover::arc_forms`]) off a
+/// form**: the least magnitude over it ([`form_along`]), or over a
+/// circle's by its own angle alone ([`geom::cover::arc_form`]) off a
 /// spindle sheet, which has no other. A stretch running along the carrier (an arc
 /// concentric with a cone, a line in a parallel plane) reads its distance
 /// however long it is, where its box, as thick as it is long once posed,
@@ -1144,11 +1108,11 @@ fn plane_feet(w: &FaceRead<'_>, ends: [Point3<Interval>; 2]) -> Option<NearPiece
 fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
     let circles = || {
         let (carrier, t) = s.over?;
-        geom::cover::arc_forms(surface, carrier, t)
+        geom::cover::arc_form(surface, carrier, t)
     };
-    forms_along(surface, s)
+    form_along(surface, s)
         .or_else(circles)
-        .map_or(0.0, least_form)
+        .map_or(0.0, least_magnitude)
 }
 
 /// **A stretch's distance to a whole surface of revolution from below,
@@ -1249,8 +1213,8 @@ fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Co
 /// of these readings, each a distance from below wherever it applies and
 /// zero elsewhere, so their max is one too:
 /// - [`carrier_floor`], the box's: the least magnitude of the carrier's
-///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
-///   lines), and its range off a carrier at a level;
+///   signed form (plane, sphere, cylinder, ring torus, cone), and its
+///   range off a carrier at a level;
 /// - [`off_cover_along`], the piece's cover's, about a level's sites or
 ///   along a plane's normal, which reads an arc or a segment as it runs
 ///   rather than as its box; off a sphere, and for a segment beside the
@@ -1258,7 +1222,7 @@ fn cover_of(carrier: &geom::Curve3<Interval>, (t0, t1): (f64, f64)) -> Option<Co
 /// - [`off_round_along`], the piece's `ρ` and `h` each along it, which
 ///   reads a piece on the axis of a cone, a spindle or a spheroid, or beside
 ///   it;
-/// - [`off_carrier_along`], the signed forms along the piece, which read a
+/// - [`off_carrier_along`], the signed form along the piece, which read a
 ///   piece running along the carrier however long it is.
 fn piece_of<'a>(
     carrier: &'a geom::Curve3<Interval>,
@@ -3017,41 +2981,27 @@ impl<'a> Stretch<'a> {
     }
 }
 
-/// **The carrier's signed forms over a stretch**, each enclosed by its
+/// **The carrier's signed form over a stretch**, enclosed by its
 /// mean value ([`Stretch::mean`]): the form at the middle, its gradient
 /// over the stretch's enclosure along the curve's derivative; and a
-/// circle's by its own angle too ([`geom::cover::arc_forms`]), where the
+/// circle's by its own angle too ([`geom::cover::arc_form`]), where the
 /// mean value reads past them by about the square of the stretch's length
 /// however closely the arc follows the carrier. `None` on a
-/// carrier with no closed form ([`signed_forms`]), or where a spline's
+/// carrier with no closed form ([`signed_form`]), or where a spline's
 /// derivative does not evaluate.
-fn forms_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<Vec<Interval>> {
+fn form_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<Interval> {
     let rate = s.rate()?;
-    let (at_mid, over) = (
-        signed_forms(surface, &s.mid)?,
-        signed_forms(surface, &s.enc)?,
-    );
+    let ((g, _), (_, grad)) = (signed_form(surface, &s.mid)?, signed_form(surface, &s.enc)?);
+    let mean = s.mean(g, grad.dot(rate));
     let by_angle = s
         .over
-        .and_then(|(carrier, t)| geom::cover::arc_forms(surface, carrier, t));
-    Some(
-        at_mid
-            .iter()
-            .zip(&over)
-            .enumerate()
-            .map(|(k, ((g, _), (_, grad)))| {
-                let mean = s.mean(*g, grad.dot(rate));
-                match by_angle.as_ref().map(|forms| forms[k]) {
-                    Some(form) if !form.is_certified() => mean,
-                    Some(form) if mean.is_certified() => {
-                        geom_core::Real::meet_readings(mean, || form)
-                    }
-                    Some(form) => form,
-                    None => mean,
-                }
-            })
-            .collect(),
-    )
+        .and_then(|(carrier, t)| geom::cover::arc_form(surface, carrier, t));
+    Some(match by_angle {
+        Some(form) if !form.is_certified() => mean,
+        Some(form) if mean.is_certified() => geom_core::Real::meet_readings(mean, || form),
+        Some(form) => form,
+        None => mean,
+    })
 }
 
 /// **A stretch's greatest distance to a vertex, from above**: a straight
@@ -3354,21 +3304,14 @@ fn is_sphere(surface: &geom::Surface<Interval>) -> bool {
 /// **A stretch's greatest distance to the whole carrier, from above**: a
 /// straight stretch over a plane by its ends (the distance is the
 /// magnitude of an affine form, convex along the line); any other by its
-/// signed forms ([`forms_along`]), the least of their
-/// greatest magnitudes, and by its middle's distance and how far it runs
+/// signed form's greatest magnitude ([`form_along`]), and by its middle's distance and how far it runs
 /// from its middle, since a distance changes by no more than the point
 /// moves. `None` on a carrier with no closed form.
 fn farthest_from_carrier(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<f64> {
-    let nearest = |forms: Vec<Interval>| {
-        forms
-            .iter()
-            .map(|g| hi(g.abs()))
-            .fold(f64::INFINITY, f64::min)
-    };
     let of = |s: &Stretch<'_>| {
-        let at_mid = signed_forms(surface, &s.mid)?;
-        let about = nearest(at_mid.iter().map(|(g, _)| *g).collect()) + hi((s.enc - s.mid).norm());
-        Some(nearest(forms_along(surface, s)?).min(about))
+        let (at_mid, _) = signed_form(surface, &s.mid)?;
+        let about = hi(at_mid.abs()) + hi((s.enc - s.mid).norm());
+        Some(hi(form_along(surface, s)?.abs()).min(about))
     };
     match s.straight_ends() {
         Some([a, b]) if is_plane(surface) => {
@@ -4475,8 +4418,7 @@ pub(super) mod rows {
 
     /// The least distance from `p` to a surface of revolution over its own
     /// points, read off its chart and no closed form: along the meridian
-    /// at `p`'s azimuth, where the nearest point lies (a cone's other
-    /// nappe is on the meridian across from it), in so many `passes`
+    /// at `p`'s azimuth, where the nearest point lies, in so many `passes`
     /// ([`least_over`]). Never less than the least distance.
     pub(super) fn to_its_points(surface: &Surface<f64>, p: Point3<f64>, passes: u32) -> f64 {
         use core::f64::consts::{FRAC_PI_2, PI};
@@ -4491,7 +4433,7 @@ pub(super) mod rows {
                 let end = (-major / minor).acos();
                 of(u, (-end, end))
             }
-            Surface::Cone(_) => of(u, (0.0, 8.0)).min(of(u + PI, (-8.0, 0.0))),
+            Surface::Cone(_) => of(u, (0.0, 8.0)),
             Surface::Cylinder { .. } => of(u, (-8.0, 8.0)),
             _ => unreachable!("a surface of revolution"),
         }
@@ -4735,7 +4677,7 @@ pub(super) mod rows {
     /// found. Read at `Interval`, where the floors are taken. Red if a
     /// floor encloses a gradient that does not hold on its box (the axis,
     /// the centre, where the cone's two lines are equally near), or reads a
-    /// circle's coefficients wrongly (`geom::cover::arc_forms`).
+    /// circle's coefficients wrongly (`geom::cover::arc_form`).
     #[test]
     fn every_carrier_floor_is_a_distance_from_below_across_its_singular_sets() {
         let mut wrong = Vec::new();

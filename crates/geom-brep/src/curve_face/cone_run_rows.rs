@@ -934,30 +934,25 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
 /// (`cross`'s end pass), with no meeting beside it, at `f64` and at
 /// `Interval`: lines through the apex at 0.3, 0.1 and 0.01 rad off a
 /// ruling, whose near end stands at it or `0.9ε` short of it or past it.
-/// An end in the band's gap (`5ε` past the apex, and so `5ε` off the cone)
-/// owns no meeting (C5) and refuses. One decided off is owed none, `50ε`
+/// An end in the band's gap from the apex, `5ε` past it, is not read to reach
+/// it or to stop short, and refuses. One decided off is owed none, `50ε`
 /// past as well, along a line that stays `0.5ε` from the ruling's own.
 ///
 /// Mutants: the pose's apex holding no end, red; holding every end, red.
 #[test]
 fn an_end_at_the_apex_is_held_by_the_poses_apex() {
     /// Whether the pose names the apex, and how many meetings; or whether
-    /// an end's own reading is all that refused.
+    /// the pose's reading of the apex is all that refused.
     fn seen<T: Real>(got: Result<Crossings<T>, CrossRefusal<T>>) -> Result<(bool, usize), bool> {
         got.map(|got| (matches!(got.pose, Pose::Through(_)), got.meetings.len()))
             .map_err(|got| {
-                eprintln!(
-                    "DBG {:?}",
-                    got.windows
-                        .iter()
-                        .map(|w| format!("{:?}", w.why))
-                        .collect::<Vec<_>>()
-                );
                 got.windows.iter().all(|w| {
                     matches!(
                         w.why,
-                        CrossWhy::End { diag, .. }
-                            if diag.predicate == EndRunRead::At.erased()
+                        CrossWhy::Pose(PoseRefusal::InBand {
+                            rung: PoseRung::Apex,
+                            ..
+                        })
                     )
                 })
             })

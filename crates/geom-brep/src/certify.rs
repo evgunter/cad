@@ -13544,9 +13544,9 @@ mod tests {
                 "at sample 1 the edge is not shown between faces wide enough, for how they curve, \
                  to measure their angle (margin "
             ) && text.ends_with(
-                " m). Recourse: move the geometry so that \
-                 edge's faces clearly run farther and none curves tightly there; faces of no \
-                 extent or a cone's point leave no angle to measure"
+                " m). Recourse: move the geometry so that edge's faces clearly run farther and none \
+                 curves tightly there, or, if this width or the gap its faces open is intended, \
+                 tighten the tolerance below 7.5e-11 m"
             ),
             "{text}"
         );

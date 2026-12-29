@@ -561,11 +561,8 @@ mod tests {
                 let frame = exact.frame().unwrap();
                 let (x, y, h) = frame.local(q);
                 let signed = Meridian::of(&exact).unwrap();
-                let (near, mirror) = signed.signed(x.hypot(y), h);
+                let near = signed.signed(x.hypot(y), h);
                 assert!((near - 0.03).abs() < 1e-14, "{k:e}: {near}");
-                // The mirror's line passes the held plane at −r.
-                let across = 2.0 * x.hypot(y) * ConeSlope::fixture(k).cos();
-                assert!((mirror.unwrap() + near - across).abs() < 1e-14, "{k:e}");
             }
         }
     }

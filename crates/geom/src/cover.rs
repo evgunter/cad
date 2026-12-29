@@ -55,8 +55,8 @@ mod readings;
 pub mod stored;
 use carrier::off_meridian_line;
 pub use carrier::{
-    Meridian, arc_forms, beside_spheroid, cone_lines, least_magnitude, off_meridian, off_spheroid,
-    own_size, to_spheroid,
+    Meridian, arc_form, beside_spheroid, least_magnitude, off_meridian, off_spheroid, own_size,
+    to_spheroid,
 };
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
@@ -263,8 +263,8 @@ pub struct Core<T: Real> {
 /// **A line through the origin of the half-plane of `ρ` and `h`**, `ρ` the
 /// distance from the axis line and `h` the height along it from its origin.
 /// A point is measured by its signed distance off the line
-/// ([`off_meridian_line`]). A cone's two ([`Meridian::Lines`]) are zero each
-/// on its nappe and positive outside it: two faces of revolution about one
+/// ([`off_meridian_line`]). A cone's is zero
+/// on it and positive outside it: two faces of revolution about one
 /// axis that lie past each other neither along it nor off it (a chamfer
 /// inside a flare) may be parted by one. The line of no slope is the axis,
 /// and measures the distance from it.

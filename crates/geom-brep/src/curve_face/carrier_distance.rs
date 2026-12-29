@@ -171,9 +171,9 @@ pub fn distance<T: Real>(
             let along = match meridian {
                 // Along `(ρ − R)·ô + h·n`, `ô` the axis offset's direction.
                 Meridian::Circle { major, .. } => out.normalize() * (rho - major) + n * h,
-                Meridian::Wall { .. } | Meridian::Lines { .. } => out,
+                Meridian::Wall { .. } | Meridian::Ruling { .. } => out,
             };
-            read(along, meridian.signed(rho, h).0)
+            read(along, meridian.signed(rho, h))
         }
         geom::Surface::Plane { frame, .. } => {
             let n = frame.axis_unit().get();
