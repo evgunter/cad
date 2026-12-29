@@ -206,6 +206,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/growth.rs
   crates/geom-brep/src/growth/flat.rs
   crates/geom-brep/src/growth/read.rs
+  crates/geom-brep/src/growth/region.rs
   crates/geom-brep/src/growth/stop.rs
   crates/geom-brep/src/growth/support.rs
   crates/geom-brep/src/growth/tube.rs
@@ -224,6 +225,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/quad/area.rs
   crates/geom-brep/src/props/quad/cells.rs
   crates/geom-brep/src/props/quad/cover.rs
+  crates/geom-brep/src/props/quad/ellipse.rs
   crates/geom-brep/src/props/quad/green.rs
   crates/geom-brep/src/props/quad/net.rs
   crates/geom-brep/src/props/quad/patch.rs
