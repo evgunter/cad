@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use geom_core::Real;
 
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::Cell;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, SolidKey};
@@ -389,10 +388,9 @@ pub struct FinishedMade<T: crate::AtRestPolicy> {
 mod rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::MadeCells;
+    use crate::Cell;
     use crate::lineage::{Fate, Holders, Lineage, SourceGeometry};
     use crate::test_support::brick;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::Cell;
     use crate::{Body, FaceKey, SolidKey};
     use geom_core::Tol;
 

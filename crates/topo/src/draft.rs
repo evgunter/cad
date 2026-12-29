@@ -492,7 +492,6 @@ pub enum DraftError<T: Real> {
     /// A touch the body records could not be carried onto the result.
     Carry {
         /// The carry's refusal.
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         refusal: crate::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
