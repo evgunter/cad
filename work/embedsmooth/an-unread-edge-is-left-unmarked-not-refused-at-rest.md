@@ -58,3 +58,19 @@ The refusal itself is kept as a patch,
 - γ = 1e-10 and 1e-12: every interior sample is definite (least about 6e-6, levered), `pair_contact_class` answers in band (`contact_crossing`), and `EdgeCurve::certify` answers `Ok`: an `Intersection` whose sine is 1e-10 at an interior point.
 - **Where it matters:** analytic pairs on a closed-form carrier have no other whole-span proof. The other lanes each run a tube or an exact row reading.
 - **Not known yet:** whether a public door can mint this edge, and which selector the witness carries (a structural one owes no transversality margin). The lane is asked both.
+
+## 2026-12-26: a plain wrapped loft is a witness
+
+Found by the review of PR 11357, which lets a selection ask which way an
+edge turns and refuses where the body keeps no class. A hexagon of radius
+1 lofted to an octagon of radius 0.8 a metre up, `LoftMatch::Wrap`,
+v-degree 1, at `f64` and the default ε, finishes with 28 edges, of which 2
+keep no class. Both are seams between two spline walls. The other 12 seams
+read convex, with the same role and the same kinds of face, so an author
+who asks for this loft's sharp edges is refused and has no predicate that
+parts the two from the rest. A circle wrapped to a square refuses too, and
+so does a square to a polygon to a circle. The first is pinned by
+`a_wrapped_lofts_unread_seams_are_like_its_read_ones`
+(`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`),
+which goes red when these seams are read. What leaves them unread was not
+looked at.

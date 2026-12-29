@@ -1,9 +1,15 @@
 //! **The rational patch lane** ([`rational_patch`]): the same
 //! rectangle as [`super::patch`], through the quotient statement
-//! `S = A/w`, with its `w`-uniform-in-v exact arm and its composite arm.
+//! `S = A/w`. Where the weights stand still along `v` a cell's flux is read
+//! along `u` once ([`Strips`]). Elsewhere, and where a strip has no answer,
+//! the high-order rule ([`Rule`]) reads it, and it reads every cell's area.
+//! What that declines is read by composite rounds ([`Grid`]).
+
+use core::cell::OnceCell;
+use core::ops::Range;
 
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{Interval, cross, dot};
+use geom_core::interval::{Interval, certified_hi, cross, dot, max_bound};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
@@ -12,24 +18,25 @@ use super::area::{
     boundary_chord_perimeter_lo, debug_assert_area_gauge,
 };
 use super::cells::{
-    HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, advance_block, cell_count, cell_midpoint,
-    knot_aligned_cuts, remainder_cell_u, remainder_cell_v, round_cuts, span_cell_cuts, span_cells,
+    HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, SpanCell, advance_block, blocks_of, cell_count,
+    cell_locator, cell_midpoint, knot_aligned_cuts, remainder_cell_u, remainder_cell_v,
+    span_cell_cuts, span_cells,
 };
+use super::ellipse::{Asked, Cell, Rule};
 use super::net::{
-    Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, clipped_spans, grid_slice,
-    grid_slice_at, newton_cotes_weights, norm, range_spans, widen,
+    Collapse, GridSlice, PatchGrid, PatchNet, PatchRect, RVec3, grid_slice, grid_slice_at, norm,
+    range_spans, widen,
 };
 use super::run::{CellLane, CellRead, CellRounds, CellsRun, face_extent};
+use super::series;
+use super::strip::{SpanPart, Strip, cell_of};
+use super::trimmed::{exact_inner, w_trimmed_rational};
 use crate::props::PropsError;
 use crate::props::bracket::{lo_or_refuse, pt};
 
 /// Weight of one cell of the rational lane's composite arm: the unit's ten.
 // work-bound: unspendable — no loop: what a cell is charged
 const W_RATIONAL_COMPOSITE: usize = 10;
-/// Weight of one cell of the rational lane's exact-v arm (a u cell
-/// against one v span, integrated exactly).
-// work-bound: unspendable — no loop: what a cell is charged
-const W_RATIONAL_EXACT_V: usize = 58;
 
 /// The derivative ladder of one polynomial (B-spline) net, built once.
 ///
@@ -148,64 +155,85 @@ impl ColumnSlice<'_> {
         self.numerator(v) / self.weight(v).powi(3)
     }
 
-    /// `A·(A_u×A_v)` at one v collapse of a column — the flux numerator
-    /// alone, for the arm that divides by `w³` once per column instead
-    /// of once per node.
+    /// `A·(A_u×A_v)` at one v collapse of a column — the flux numerator.
     fn numerator(&self, v: Collapse<'_>) -> Interval {
         let [a, au, av] = Self::at(&self.a, v);
         dot(&a, &cross(&au, &av))
     }
+}
 
-    /// **The EXACT v integral** `∫ N dv` over one v-cell, from a
-    /// u-slice: closed Newton–Cotes per KNOT SPAN of the cell, which
-    /// is exact because `N` is one polynomial of v-degree ≤ 3q−1 on
-    /// each.
-    ///
-    /// `N = A·(A_u×A_v)` has v-degree `q + q + (q−1)`, so the
-    /// order-`3q` rule integrates it with no truncation error at all;
-    /// what the returned enclosure carries is the nodes' and weights'
-    /// outward rounding and the de Boor recurrence's own widening.
-    ///
-    /// **The subdivision is per span and not per cell**, and that is
-    /// load-bearing rather than tidy. One `Collapse::AtSpan` read
-    /// evaluates a span's polynomial, and it stays exact in ℝ when the
-    /// node sits outside that span — but only in ℝ. The interval de
-    /// Boor widens with the distance extrapolated, and it widens
-    /// without bound when the refinement has left a hairline span
-    /// nearby, because the recurrence divides by knot differences.
-    /// Integrating span by span never extrapolates: every node lies in
-    /// the span it is read through.
-    fn num_v_exact(&self, kv: &KnotVector, vlo: f64, vhi: f64, nc: &[Interval]) -> Interval {
-        let m = nc.len() - 1;
-        let mut total = Interval::zero();
-        for (a, b, mid) in clipped_spans(kv, vlo, vhi) {
-            let scale = pt(b) - pt(a);
-            let mut acc = Interval::zero();
-            for (j, wj) in nc.iter().enumerate() {
-                #[allow(clippy::cast_precision_loss)]
-                let t = pt(a) + scale * (pt(j as f64) / pt(m as f64));
-                acc = acc + *wj * self.numerator(Collapse::AtSpan { mid, t: &t });
-            }
-            total = total + scale * acc;
+/// **The cells of a patch whose weights stand still along `v`, each read
+/// along `u` once** ([`Strip`]): the flux over a span cell to about its
+/// rounding, the same at every round.
+struct Strips {
+    a: PatchGrid,
+    av: Option<PatchGrid>,
+    w: PatchGrid,
+    breaks: (Vec<f64>, Vec<f64>),
+    /// A closed rule that is exact on `N` along `v`.
+    nc: Vec<Interval>,
+    /// A `v` to read the weights at.
+    v: f64,
+    /// The work of a cell beside its panels.
+    weight: usize,
+}
+
+impl Strips {
+    /// `None` where the weights move along `v`, or the rule's window does not
+    /// hold the net's `v`-degree.
+    fn of(net: &PatchNet<'_>, v: f64) -> Option<Self> {
+        let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+        if !net.weights_constant_along_v() {
+            return None;
         }
-        total
+        let nc = exact_inner(kv_v.degree())?;
+        let a = PatchGrid::base(&net.homogeneous());
+        Some(Self {
+            av: a.deriv_v(),
+            a,
+            w: PatchGrid::base(&net.weight_net()),
+            breaks: (kv_u.breakpoints().collect(), kv_v.breakpoints().collect()),
+            nc,
+            v,
+            weight: w_trimmed_rational(kv_u.degree(), kv_v.degree()),
+        })
+    }
+
+    /// The flux over the cell `su × sv`, a part of one span of the net each
+    /// way, and the work spent on it, answered or not: `None` where the
+    /// series does not settle ([`Strip::integrals`]), and the cell takes the
+    /// rounds.
+    fn cell(&self, (su, sv): ((f64, f64), (f64, f64))) -> (Option<Interval>, usize) {
+        let strip = Strip {
+            position: &self.a,
+            slope_v: self.av.as_ref(),
+            weight: Some((&self.w, self.v)),
+        };
+        let span = cell_of(&self.breaks.0, su.0);
+        let (lo, hi) = cell_of(&self.breaks.1, sv.0);
+        let mut panels = 0;
+        let read = strip.integrals(
+            (span, &[SpanPart { span, part: su }]),
+            &self.nc,
+            core::iter::once((pt(sv.0), pt(sv.1), cell_locator(lo, hi))),
+            &mut panels,
+        );
+        let flux = read.and_then(|read| read.first().copied());
+        (
+            flux.filter(|flux| flux.is_certified()),
+            self.weight + panels * series::W_PANEL,
+        )
     }
 }
 
-/// The work of the lane's round `round` on `rect`: its cells
-/// ([`round_cuts`]) at the weight of the arm `exact_v` picks.
-pub(super) fn round_cost(
-    rect: PatchRect,
+/// The work of the grid rules at `round` on the knot-span cell `ends`: its
+/// cells ([`span_cell_cuts`]) at [`W_RATIONAL_COMPOSITE`] each.
+pub(super) fn grid_cost(
+    ends: ((f64, f64), (f64, f64)),
     knots: (&[f64], &[f64]),
-    exact_v: bool,
     round: usize,
 ) -> usize {
-    let weight = if exact_v {
-        W_RATIONAL_EXACT_V
-    } else {
-        W_RATIONAL_COMPOSITE
-    };
-    weight * cell_count(&round_cuts(rect, knots, exact_v, round))
+    W_RATIONAL_COMPOSITE * cell_count(&span_cell_cuts(ends, knots, round))
 }
 
 /// **Certified RATIONAL patch contributions** (M8-3) — the same two
@@ -237,17 +265,295 @@ pub(super) fn round_cost(
 /// arithmetic division is defined; a hull that does not is refused,
 /// and the refusal is typed rather than a wide answer.
 ///
-/// # The rule, the remainder, and why there is no exact lane
+/// # The strips, where the weights stand still along `v`
 ///
-/// A rational integrand has **no finite exact quadrature rule** — the
-/// integral-lane's per-span Newton–Cotes shortcut has no rational
-/// counterpart and none is claimed. The honest deliverable is the
-/// composite midpoint enclosure over a per-span cut schedule (pieces
+/// Then the denominator leaves the `v` integral, `f = N(u, v)/w(u)³`, and
+/// over a span cell `∫ N dv` is a polynomial in `u`, whose quotient over
+/// `w³` is integrated by its Taylor series on the span with the remainder
+/// enclosed ([`Strip`]). The cell is read to about its rounding, once: it
+/// stands at its floor and no round is asked of it.
+///
+/// Whether the weights stand still along `v` is exact `f64` structure (C6):
+/// it is a premise of the strips and not a tolerance. A skin fit of degree
+/// 2 or more that solves for its weights returns them equal only to
+/// rounding, and its walls take the rules below.
+///
+/// # Two rules
+///
+/// Every other cell's flux, and every cell's area, is read by the
+/// high-order rule ([`Rule`]) where it serves, and by the grid rules
+/// ([`Grid`]) where it declines: a degree past its window, or a cell that it
+/// would read for what the grid costs. All enclose the same numbers, and
+/// which of them reads a quantity is a function of that cell alone. The
+/// high-order rule's area is no wider than the grid's.
+///
+/// # Errors
+///
+/// [`PropsError`] — a non-positive weight (a non-finite one never
+/// becomes a [`PatchNet`]), a weight hull that does not exclude zero,
+/// an escalated funnel decision, a degenerate face, or the driver's own
+/// refusal.
+///
+/// # The lane, set up once
+///
+/// The setup above is the face's; `drive` then reads the lane it sets up
+/// ([`CellLane`]): every cell at one round for a whole-face caller
+/// ([`super::run::drive_rounds`]), or each knot-span cell at its own.
+pub(super) fn rational_patch<T: Decide, R>(
+    net: &PatchNet<'_>,
+    rect: PatchRect,
+    perimeter: f64,
+    boundary_defect: f64,
+    band: Band,
+    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
+) -> Result<R, PropsError> {
+    let rule = Rule::of(net);
+    read_patch::<T, R>(rule, net, rect, perimeter, boundary_defect, band, drive)
+}
+
+/// [`rational_patch`] with the high-order rule left out: the strips and the
+/// grid rules alone, which its rows hold it against.
+#[cfg(test)]
+pub(super) fn grid_patch<T: Decide, R>(
+    net: &PatchNet<'_>,
+    rect: PatchRect,
+    perimeter: f64,
+    boundary_defect: f64,
+    band: Band,
+    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
+) -> Result<R, PropsError> {
+    read_patch::<T, R>(None, net, rect, perimeter, boundary_defect, band, drive)
+}
+
+/// [`rational_patch`] by `rule`, and by the grid rules alone where there is
+/// none.
+#[allow(clippy::too_many_lines)] // one engine: the lane's closures over one set-up
+fn read_patch<T: Decide, R>(
+    rule: Option<Rule>,
+    net: &PatchNet<'_>,
+    rect: PatchRect,
+    perimeter: f64,
+    boundary_defect: f64,
+    band: Band,
+    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
+) -> Result<R, PropsError> {
+    net.weights_positive()?;
+    let (u0, u1, v0, v1) = rect.corners();
+    let (knots_u, knots_v) = (net.knots_u().knots(), net.knots_v().knots());
+    let spans = (range_spans(knots_u, u0, u1), range_spans(knots_v, v0, v1));
+    let nsv = spans.1.len();
+    let count = spans.0.len() * nsv;
+    let ends = |k: usize| (spans.0[k / nsv], spans.1[k % nsv]);
+    // The grid rules' set-up, the net's own: once a call, for every cell
+    // that the rule declines, and never where it declines none.
+    let grid = OnceCell::new();
+    let grid = || -> Result<&Grid<'_>, PropsError> {
+        grid.get_or_init(|| Grid::of(net, rect))
+            .as_ref()
+            .map_err(Clone::clone)
+    };
+    let reach = match rule {
+        Some(_) => position_bound(net, rect),
+        None => grid()?.position_bound,
+    };
+    let rest = certified_rest(boundary_defect, reach)?;
+    let strips = Strips::of(net, v0);
+    // What the call has read, each once however many rounds it reads: a
+    // cell's strip with the work spent on it, and the high-order rule's
+    // reading of the flux that no strip answers and of the area.
+    let slots = || 0..count;
+    let stood: Vec<OnceCell<(Option<Interval>, usize)>> =
+        slots().map(|_| OnceCell::new()).collect();
+    let fluxes: Vec<OnceCell<Cell>> = slots().map(|_| OnceCell::new()).collect();
+    let areas: Vec<OnceCell<Option<Interval>>> = slots().map(|_| OnceCell::new()).collect();
+    let strip =
+        |k: usize| *stood[k].get_or_init(|| strips.as_ref().map_or((None, 0), |s| s.cell(ends(k))));
+    let by_rule = |k: usize, asked: Asked| {
+        let (su, sv) = ends(k);
+        (rule.as_ref()).map_or_else(Cell::declined, |rule| rule.cell(net, su, sv, asked))
+    };
+    // A cell's flux by the rule, its area read beside it where `area` asks.
+    let cell = |k: usize, area: bool| {
+        fluxes[k].get_or_init(|| {
+            let flux = strip(k).0.is_none();
+            let read = by_rule(k, Asked { flux, area });
+            if area {
+                let _ = areas[k].set(read.area);
+            }
+            read
+        })
+    };
+    // A declined cell is charged what it was declined after and the grid's
+    // cells.
+    let work = |k: usize, area: bool, round: usize| -> usize {
+        let (flux, tried) = strip(k);
+        if flux.is_some() {
+            return tried;
+        }
+        let cell = cell(k, area);
+        let own = |reads: usize| rule.as_ref().map_or(0, |rule| rule.work(reads));
+        tried.saturating_add(match &cell.flux {
+            Some(flux) => own(flux.reads_at(round)),
+            None => {
+                let on_grid = grid_cost(ends(k), (knots_u, knots_v), round);
+                own(cell.flux_reads).saturating_add(on_grid)
+            }
+        })
+    };
+    let area_of = || -> Result<Interval, PropsError> {
+        if rule.is_none() {
+            return grid()?.area(rect, boundary_defect);
+        }
+        let mut sum = Interval::zero();
+        for (k, held) in areas.iter().enumerate() {
+            let own = held.get_or_init(|| {
+                let (flux, area) = (false, true);
+                by_rule(k, Asked { flux, area }).area
+            });
+            sum = sum
+                + match own {
+                    Some(own) => *own,
+                    None => {
+                        let ((a, b), (c, d)) = ends(k);
+                        grid()?.area(PatchRect::new((a, b, c, d))?, 0.0)?
+                    }
+                };
+        }
+        Ok(widen(sum, boundary_defect))
+    };
+    let read = |rounds: CellRounds<'_>| -> Result<CellsRun, PropsError> {
+        let whole = rounds.read_the_area();
+        let declined: Vec<Option<usize>> = slots()
+            .map(|k| {
+                let on_grid = |_: &usize| strip(k).0.is_none() && cell(k, whole).flux.is_none();
+                rounds.of(k).filter(on_grid)
+            })
+            .collect();
+        let on_grid = if declined.iter().any(Option::is_some) {
+            grid()?.flux(&declined)?
+        } else {
+            vec![None; count]
+        };
+        let mut cells = vec![None; count];
+        for (k, slot) in cells.iter_mut().enumerate() {
+            let Some(round) = rounds.of(k) else {
+                continue;
+            };
+            let spent = work(k, whole, round);
+            // A strip's flux is the same at every round: none is asked.
+            if let Some(flux) = strip(k).0 {
+                *slot = Some(CellRead {
+                    round,
+                    flux,
+                    removable: 0.0,
+                    spent,
+                    next_cost: 0,
+                });
+                continue;
+            }
+            let read = cell(k, whole);
+            let (flux, removable) = match (&rule, &read.flux, on_grid[k]) {
+                (Some(rule), Some(held), _) => rule.flux_at(read, held, round),
+                (_, _, Some(on_grid)) => on_grid,
+                _ => unreachable!("a declined cell is read on the grid"),
+            };
+            *slot = Some(CellRead {
+                round,
+                flux,
+                removable,
+                spent,
+                next_cost: work(k, whole, round + 1),
+            });
+        }
+        Ok(CellsRun {
+            cells,
+            rest,
+            area: if whole { Some(area_of()?) } else { None },
+            perimeter,
+        })
+    };
+    let gate = |area: Interval| {
+        face_extent::<T>(area, perimeter, band)?;
+        debug_assert_area_gauge(net, area, perimeter, &|| {
+            let (a, w) = (net.homogeneous(), net.weight_net());
+            let (a, w) = (
+                Ladder::build(PatchGrid::base(&a)),
+                Ladder::build(PatchGrid::base(&w)),
+            );
+            boundary_chord_perimeter_lo(
+                rect.corners(),
+                PERIMETER_CHORDS_PER_SPAN,
+                (knots_u, knots_v),
+                |u, v| a.point(&w, u, v),
+            )
+        });
+        Ok(())
+    };
+    drive(&CellLane {
+        read: &read,
+        cost: &|round| slots().fold(0, |sum: usize, k| sum.saturating_add(work(k, true, round))),
+        gate: &gate,
+    })
+}
+
+/// How far the patch over `rect` reaches from the origin, bounded: its
+/// weights are positive, so it lies in the hull of the control points of
+/// the spans that `rect` meets.
+fn position_bound(net: &PatchNet<'_>, rect: PatchRect) -> f64 {
+    let window = |kv: &KnotVector, (lo, hi): (f64, f64)| {
+        let cut = range_spans(kv.knots(), lo, hi);
+        let span = |x: Option<&(f64, f64)>| x.and_then(|(a, _)| kv.span_at(*a));
+        match (span(cut.first()), span(cut.last())) {
+            (Some(a), Some(b)) => *a.window().start()..=*b.window().end(),
+            _ => 0..=kv.control_count() - 1,
+        }
+    };
+    let (u0, u1, v0, v1) = rect.corners();
+    window(net.knots_u(), (u0, u1))
+        .flat_map(|i| window(net.knots_v(), (v0, v1)).map(move |j| (i, j)))
+        .map(|(i, j)| certified_hi(norm(net.at(i, j).0)))
+        .fold(0.0, max_bound)
+}
+
+/// **The flux's boundary pad** for a face whose boundary leaves its
+/// rectangle by `defect`, and which reaches `bound` from the origin.
+///
+/// # Errors
+///
+/// The face's flux is its cells' and this pad, so one that does not
+/// certify (a bound or a defect that is not finite) refuses the face as a
+/// cell that does not certify would.
+fn certified_rest(defect: f64, bound: f64) -> Result<Interval, PropsError> {
+    let rest = widen(Interval::zero(), defect * bound);
+    if rest.is_certified() {
+        Ok(rest)
+    } else {
+        Err(UNCERTIFIED)
+    }
+}
+
+/// An enclosure of the lane's that does not certify.
+const UNCERTIFIED: PropsError = PropsError::QuadratureUnsupported {
+    what: "a rational patch enclosure refused (a weight hull straddling zero, or a \
+           non-finite net) — refusing rather than answering wide",
+};
+
+/// A knot span's two ends.
+type Span = (f64, f64);
+
+/// The `(f_uu, f_vv)` of a span cell's hull blocks, row-major in `u`, read
+/// when the cell first is.
+type BlockHulls = OnceCell<Result<Vec<(Interval, Interval)>, PropsError>>;
+
+/// **The grid rules**: every cell read at a fixed grid a knot span, by the
+/// composite midpoint rule, set up on a rectangle of a net.
+///
+/// # The rule and the remainder
+///
+/// The composite midpoint enclosure over a per-span cut schedule (pieces
 /// per knot span double per round from
-/// [`SPAN_INIT_PIECES`](super::cells::SPAN_INIT_PIECES); which round the
-/// loop stops at is decided by the caller's acceptance and by the lane's
-/// floor and budget ([`Run`](super::run::Run)), functions of the face and the caller
-/// alone), with the two 1-D Taylor remainders per cell:
+/// [`SPAN_INIT_PIECES`](super::cells::SPAN_INIT_PIECES)), with the two 1-D
+/// Taylor remainders per cell:
 ///
 /// ```text
 /// ∫∫_cell f ∈ A_cell·f(m) + hull(f_uu)·h_u³h_v/24 + hull(f_vv)·h_u h_v³/24
@@ -281,308 +587,162 @@ pub(super) fn round_cost(
 /// caller does not accept ends at the lane's floor or its budget and
 /// says which ([`LaneEnd`](super::run::LaneEnd)); a wide answer is never returned silently.
 ///
-/// # The practical envelope (measured; every row re-measured)
+/// # What is read when
 ///
-/// The rule is O(h²) and the meter is a **LENGTH**, so the achievable
-/// width scales roughly linearly with part size while the target does
-/// not: the frontier is a part-SIZE frontier. The lane's stops do not
-/// move with ε, so each carrier stops at the same displacement on every
-/// ε row and only the `1024·ε` target moves. The width here is the one
-/// a budget of the calibrating face's work stops the lane at (14.25e6,
-/// about two ninths of [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)): on a one-span face, the
-/// composite arm's round 7 and the exact-v arm's round 11. It is the Taylor
-/// remainder's, which quarters per round (exactly where every cell
-/// splits evenly; more slowly where a cell abuts an off-grid knot); the
-/// midpoint sum's own width is a small fraction of it on these carriers,
-/// so none of them reaches its floor first. Measured
-/// (`crates/geom-brep/tests/review_r1_rational_probes.rs`, which pins
-/// each one that stops short of a row's target), against the DEFAULT
-/// target of 1.024e-6 m:
-///
-/// ```text
-/// carrier                                      width (m)   arm        @ ε = 1e-9
-/// 1 µm quarter cylinder                         3.326e-17  exact-v    certifies*
-/// 1 m × 2 m quarter cylinder, single span       3.404e-11  exact-v    certifies
-/// unit sphere octant (degenerate pole row)      5.794e-8   composite  certifies (18×)
-/// quarter torus, R = 2 m, r = 0.5 m             9.301e-8   composite  certifies (11×)
-/// 1 m × 2 m half cylinder, TWO spans            1.118e-10  exact-v    certifies
-/// 5 m C0-kink extruded wall                     exact      exact-v    certifies
-/// 1 km quarter cylinder                         3.298e-8   exact-v    certifies (31×)
-/// warped bilinear, weights 1e-1/1e1             9.882e-6   composite  STOPS SHORT
-/// Möbius quarter cylinder, weight ratio 100     1.452e-8   exact-v    certifies (71×)
-/// bilinear square, weights 1e-3/1e3             6.358e+5   composite  STOPS SHORT
-/// ```
-///
-/// \* Convergence is never the small end's problem — its width scales
-/// with the part. The FACE-EXTENT gate is: at ε = 1e-6 the 1 µm
-/// cylinder's 0.22 µm mean width is under the run's own tolerance and
-/// the same face is refused [`PropsError::DegenerateFace`].
-///
-/// Read that honestly: metre-scale parts converge at the default ε with
-/// an order or more to spare, a kilometre-scale one only by its exact-v
-/// arm's extra rounds, and a weight spread of 10² across a warped patch
-/// is enough to stop a metre-scale one short. Callers on large or
-/// extreme-weight parts should expect a bracket rather than a number.
-///
-/// The last row is the extreme of the weight spread: at 1e-3/1e3 the
-/// area element itself ranges over ten orders across the square, so
-/// its hull per block and the flux's `f_dd` hulls are genuinely that
-/// wide. What keeps the area from straddling zero — and so from
-/// leaving a plain unit square's extent undecided — is that
-/// the rule intersects the pad with the block's hull of `g`, whose
-/// lower end is a magnitude and cannot be negative. The face therefore
-/// certifies a positive extent and stops at the wall with a width. The
-/// width is useless; saying so is the point.
-///
-/// A carrier that stops short says where ([`LaneEnd`](super::run::LaneEnd)) and hands back
-/// its narrowest enclosure. The next levers, in order, are a
-/// higher-order rule (Simpson needs `A` to fifth derivatives) and a
-/// finer hull-block grid: with the cells knot-aligned the enclosure
-/// quarters cleanly per round, so a carrier under a factor of four over
-/// target is one round short of a wall that admits no further round.
-///
-/// The `w`-uniform-in-v fast path is no longer a lever — it is taken,
-/// below — but what it buys is worth stating, because it is not what
-/// the note proposing it expected. It makes the v integral EXACT and
-/// the v cell count O(1), so it is a large COST win and it removes
-/// the v direction from the error entirely; on the carriers that
-/// satisfy it (cylinders, extruded and skinned walls) the curvature
-/// is all in u and the v remainder was already near zero, so the
-/// WIDTH barely moves. Its hypothesis is also narrower than "loft
-/// walls satisfy it": geometrically they do, but a skin fit of degree
-/// ≥ 2 SOLVES for its weights and the solve returns them equal only
-/// to rounding. The test is exact `f64` structure (C6) — the arm's
-/// exactness is a soundness hypothesis, not a tolerance — so those
-/// walls take the composite arm.
-///
-/// # Errors
-///
-/// [`PropsError`] — a non-positive weight (a non-finite one never
-/// becomes a [`PatchNet`]), a weight hull that does not exclude zero,
-/// an escalated funnel decision, a degenerate face, or the driver's own
-/// refusal.
-///
-/// # The lane, set up once
-///
-/// The setup above is the face's; `drive` then reads the lane it sets up
-/// ([`CellLane`]): every cell at one round for a whole-face caller
-/// ([`super::run::drive_rounds`]), or each knot-span cell at its own.
-#[allow(clippy::too_many_lines)] // one engine, kept whole like the integral lane
-pub(super) fn rational_patch<T: Decide, R>(
-    net: &PatchNet<'_>,
-    rect: PatchRect,
-    perimeter: f64,
-    boundary_defect: f64,
-    band: Band,
-    drive: impl FnOnce(&CellLane<'_>) -> Result<R, PropsError>,
-) -> Result<R, PropsError> {
-    let (u0, u1, v0, v1) = rect.corners();
-    let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
-    net.weights_positive()?;
-    let measure = MeasureCells::build(net, rect)?;
-    // The homogeneous position net `A = w·P` and the weight net, each
-    // refined FIRST ([`RefinedNet`]): the weight hull and the
-    // position bound below are control-net facts.
-    let refuse_refine = PropsError::QuadratureUnsupported {
-        what: "a rational patch whose bracketed net would not refine (malformed knot \
-               structure) — its weight hull and position bound have no other lever",
-    };
-    let a_net = RefinedNet::of(&net.homogeneous()).ok_or(refuse_refine.clone())?;
-    let w_net = RefinedNet::of(&net.weight_net()).ok_or(refuse_refine)?;
-    let (a_ch, w_ch) = (a_net.channels(), w_net.channels());
-    // The refined `v` vector, whose spans the exact-in-v arm walks.
-    let r_v = w_ch.knots_v();
-    let a = Ladder::build(PatchGrid::base(&a_ch));
-    let w = Ladder::build(PatchGrid::base(&w_ch));
+/// What is the net's own is built here once: the refined nets with their
+/// ladders. What is a span cell's own (its quotients, and its blocks'
+/// hulls) is read when a read of the cell first asks for it. So reading
+/// some of a face's cells costs one set-up and those cells.
+struct Grid<'n> {
+    net: &'n PatchNet<'n>,
+    /// The homogeneous position net `A = w·P` and the weight net, refined.
+    a: Ladder,
+    w: Ladder,
+    /// How far the patch reaches from the origin over the rectangle:
+    /// `S = A/w`, so the homogeneous hull over the weight hull bounds it
+    /// (1-norm over-bound of the 2-norm, only an upper bound being
+    /// consumed).
+    position_bound: f64,
+    /// The knot spans that the rectangle meets.
+    spans: (Vec<Span>, Vec<Span>),
+    measure: MeasureCells<'n>,
+    /// The hull blocks' edges and the blocks as span cells.
+    ///
+    /// The Taylor remainders' `f_dd` hulls are read per coarse block
+    /// ([`HULL_BLOCKS_PER_SPAN`]) rather than over one whole-rectangle
+    /// hull: sound because a hull over a superset contains every
+    /// sub-cell's own, and tighter because the statement's coefficient
+    /// ratios converge on the quotient's range as the region shrinks.
+    ///
+    /// The block edges are KNOT-ALIGNED for the same reason the cells
+    /// are ([`knot_aligned_cuts`]), and it is the same defect: `f_dd`
+    /// is where the integrand's smoothness actually lives, so a block
+    /// spanning an interior knot hulls a function that jumps inside it
+    /// and hands every cell in that block the jump's width. Aligning
+    /// the blocks keeps each hull inside one smooth piece. The cut list at
+    /// every refinement level contains these edges, so each block owns
+    /// whole cells.
+    edges: (Vec<f64>, Vec<f64>),
+    blocks: (Vec<SpanCell>, Vec<SpanCell>),
+    /// Each span cell's, row-major in `u`.
+    hulls: Vec<BlockHulls>,
+}
 
-    // The CUT lists come from the ORIGINAL knot vectors: refinement's
-    // inserted knots are artificial (the locus and its smoothness are
-    // unchanged), so cutting on them would only cost cells. What the
-    // cells must land on is where the smoothness actually breaks.
-    let (knots_u, knots_v) = (kv_u.knots(), kv_v.knots());
-
-    let over_all = (Collapse::Over(rect.u), Collapse::Over(rect.v));
-    let g_w = w.chan(over_all.0, over_all.1);
-    let g_w_lo = lo_or_refuse(g_w);
-    if g_w_lo <= 0.0 || !g_w_lo.is_finite() {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a rational patch whose weight-function hull does not exclude zero \
-                   over the trim rectangle — the quotient's enclosures are undefined",
-        });
+impl<'n> Grid<'n> {
+    /// The set-up on `rect` of `net`, whose weights are positive.
+    fn of(net: &'n PatchNet<'n>, rect: PatchRect) -> Result<Self, PropsError> {
+        #[cfg(test)]
+        SET_UPS.with(|n| n.set(n.get() + 1));
+        const REFUSE_REFINE: PropsError = PropsError::QuadratureUnsupported {
+            what: "a rational patch whose bracketed net would not refine (malformed knot \
+                   structure) — its weight hull and position bound have no other lever",
+        };
+        let (u0, u1, v0, v1) = rect.corners();
+        let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
+        // First, as it refuses a wall that would cost too much to read.
+        let measure = MeasureCells::build(net, rect)?;
+        // Each net refined FIRST ([`RefinedNet`]): the weight hull and the
+        // position bound below are control-net facts.
+        let a_net = RefinedNet::of(&net.homogeneous()).ok_or(REFUSE_REFINE)?;
+        let w_net = RefinedNet::of(&net.weight_net()).ok_or(REFUSE_REFINE)?;
+        let a = Ladder::build(PatchGrid::base(&a_net.channels()));
+        let w = Ladder::build(PatchGrid::base(&w_net.channels()));
+        let over_all = (Collapse::Over(rect.u), Collapse::Over(rect.v));
+        let g_w = w.chan(over_all.0, over_all.1);
+        let g_w_lo = lo_or_refuse(g_w);
+        if g_w_lo <= 0.0 || !g_w_lo.is_finite() {
+            return Err(PropsError::QuadratureUnsupported {
+                what: "a rational patch whose weight-function hull does not exclude zero \
+                       over the trim rectangle — the quotient's enclosures are undefined",
+            });
+        }
+        let a_hull = a.a.vec(over_all.0, over_all.1);
+        // The CUT lists come from the ORIGINAL knot vectors: refinement's
+        // inserted knots are artificial (the locus and its smoothness are
+        // unchanged), so cutting on them would only cost cells. What the
+        // cells must land on is where the smoothness actually breaks.
+        let (knots_u, knots_v) = (kv_u.knots(), kv_v.knots());
+        let edges = (
+            knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, knots_u),
+            knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, knots_v),
+        );
+        let blocks = (span_cells(kv_u, &edges.0)?, span_cells(kv_v, &edges.1)?);
+        let spans = (range_spans(knots_u, u0, u1), range_spans(knots_v, v0, v1));
+        Ok(Self {
+            net,
+            position_bound: a_hull.iter().map(|x| (*x / g_w).mag()).sum(),
+            hulls: (0..spans.0.len() * spans.1.len())
+                .map(|_| OnceCell::new())
+                .collect(),
+            spans,
+            measure,
+            edges,
+            blocks,
+            a,
+            w,
+        })
     }
-    // Position magnitude bound over the rectangle: `S = A/w`, so the
-    // homogeneous hull over the weight hull bounds it (1-norm
-    // over-bound of the 2-norm — only an upper bound is consumed).
-    let a_hull = a.a.vec(over_all.0, over_all.1);
-    let p_bound = (a_hull[0] / g_w).mag() + (a_hull[1] / g_w).mag() + (a_hull[2] / g_w).mag();
 
-    // The Taylor remainders' `f_dd` hulls, per coarse block
-    // ([`HULL_BLOCKS_PER_SPAN`]) rather than one whole-rectangle hull: sound because a
-    // hull over a superset contains every sub-cell's own, and tighter
-    // because the statement's coefficient ratios converge on the
-    // quotient's range as the region shrinks.
-    //
-    // The block edges are KNOT-ALIGNED for the same reason the cells
-    // are ([`knot_aligned_cuts`]), and it is the same defect: `f_dd`
-    // is where the integrand's smoothness actually lives, so a block
-    // spanning an interior knot hulls a function that jumps inside it
-    // and hands every cell in that block the jump's width. Aligning
-    // the blocks keeps each hull inside one smooth piece. Built once,
-    // before the rounds; the cut list at every refinement level
-    // contains these edges, so each block still owns whole cells.
-    let edges_u = knot_aligned_cuts(u0, u1, HULL_BLOCKS_PER_SPAN, knots_u);
-    let edges_v = knot_aligned_cuts(v0, v1, HULL_BLOCKS_PER_SPAN, knots_v);
-    let nbv = edges_v.len() - 1;
-    let (cells_u, cells_v) = (span_cells(kv_u, &edges_u)?, span_cells(kv_v, &edges_v)?);
-    let blocks = measure.block_hulls(&cells_u, &cells_v)?;
-
-    // AREA: the shared [`area_midpoint_taylor`] rule with this lane's
-    // quotient integrand `g = |S_u×S_v|`, its hull the area element's
-    // norm range and its pad
-    //
-    //     G_d ⊇ sup |∂_d g| ≤ sup |∂_d(S_u×S_v)|
-    //
-    // (`| ∂_d |c| | ≤ |∂_d c|` — the magnitude is 1-Lipschitz), both
-    // read off the statement on the hull block holding the cell: a bound
-    // over a superset holds on every sub-cell, and one reading per block
-    // rather than per cell keeps the statement's restrictions off the
-    // area grid's cell count.
-    // The area pass, read only by a read of every cell
-    // ([`CellsRun::area`]): a walk refining some cells keeps the area its
-    // first reading read.
-    let area_of = || -> Result<Interval, PropsError> {
-        let area_blocks = measure.area_bounds(&cells_u, &cells_v)?;
-        // One u collapse per area column: the pass walks `u` outermost,
-        // and each column's cells `v` upward, so the blocks advance in
-        // step.
-        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
-        let (mut bu, mut bv) = (0usize, 0usize);
-        area_midpoint_taylor(
-            rect,
-            AREA_CELLS_PER_SPAN,
-            boundary_defect,
-            (knots_u, knots_v),
-            |b| {
-                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
-                    column = Some((b.umid, a.column(&w, Collapse::At(b.umid))));
-                    bv = 0;
-                }
-                let Some((_, sl)) = column.as_ref() else {
-                    unreachable!("the column was just sliced")
-                };
-                let vm = Collapse::At(b.vmid);
-                let cm = sl.cross_num(vm);
-                let wm = sl.weight(vm);
-                let g_mid = norm(cm) / wm.powi(3);
-                advance_block(&mut bu, b.u.start(), &edges_u);
-                advance_block(&mut bv, b.v.start(), &edges_v);
-                let (g_u, g_v, g_hull) = area_blocks[bu * nbv + bv];
-                Ok(AreaCell {
-                    g_mid,
-                    g_u,
-                    g_v,
-                    g_hull,
-                })
-            },
-        )
-    };
-
-    // **The `w`-uniform-in-v arm.** With the weights constant along v
-    // the quotient's denominator leaves the v integral entirely —
-    // `f = N(u,v)/w(u)³` — and `N` is a polynomial there, so the v
-    // integral is EXACT per knot span: the true analogue of
-    // [`patch_flux_exact`], available to the rational lane on the
-    // patches that satisfy the hypothesis (loft and sweep walls, whose
-    // weights come from the profile direction only, and the rational
-    // cylinder walls a STEP file states the same way).
-    //
-    // Two things follow, and the second is the surprise. The v Taylor
-    // remainder is gone, which is the tightening. And subdividing in v
-    // no longer buys anything: the surviving remainder is
-    // `hull(f_uu)·h_u³·h_v/24` with `hull(f_uu)` a per-BLOCK quantity,
-    // so splitting a v-cell inside its block leaves the sum over that
-    // block unchanged, and the exact v integrals over the pieces sum
-    // to the exact integral over the whole. The v cuts are therefore
-    // the block edges and the interior knots ONLY, and the cost drops
-    // from `pieces²` cells to `pieces × (blocks + knots)`.
-    //
-    // The hypothesis is exact `f64` structure (C6), read off the
-    // caller's weight net: nothing here is a tolerance question.
-    //
-    // The rule has `3q` intervals where `N`'s `v`-degree `3q − 1` needs
-    // `3q − 1` (the trimmed lane's inner rule takes exactly that): a
-    // closed Newton–Cotes rule of `m` intervals is exact to degree `m`
-    // (`m + 1` for even `m`), so one more interval is exact too, at one
-    // more node per span.
-    let nc_v = if net.weights_constant_along_v() {
-        newton_cotes_weights(3 * r_v.degree())
-    } else {
-        None
-    };
-
-    let perimeter_lo = || {
-        boundary_chord_perimeter_lo(
-            rect.corners(),
-            PERIMETER_CHORDS_PER_SPAN,
-            (knots_u, knots_v),
-            |cu, cv| a.point(&w, cu, cv),
-        )
-    };
-
-    let exact_v = nc_v.is_some();
-    let cost = |round: usize| round_cost(rect, (knots_u, knots_v), exact_v, round);
-    // The hulls a cell in block `(bu, bv)` reads: its `f_uu` hull, and
-    // its `f_vv` hull unless the exact-v arm carries no v remainder.
-    let block_hulls = |bu: usize, bv: usize| -> (Interval, Option<Interval>) {
-        let (b_uu, b_vv) = blocks[bu * nbv + bv];
-        (b_uu, if exact_v { None } else { Some(b_vv) })
-    };
-    let spans = (range_spans(knots_u, u0, u1), range_spans(knots_v, v0, v1));
-    let weight = if exact_v {
-        W_RATIONAL_EXACT_V
-    } else {
-        W_RATIONAL_COMPOSITE
-    };
-    let rest = widen(Interval::zero(), boundary_defect * p_bound);
-    // The face's flux is its cells' and this pad: an uncertified pad (a
-    // non-finite position bound) refuses as an uncertified cell does.
-    if !rest.is_certified() {
-        return Err(PropsError::QuadratureUnsupported {
-            what: "a rational patch enclosure refused (a weight hull straddling zero, or a \
-                   non-finite net) — refusing rather than answering wide",
-        });
+    fn knots(&self) -> (&[f64], &[f64]) {
+        (self.net.knots_u().knots(), self.net.knots_v().knots())
     }
-    // One knot-span cell's cut lists at `round` ([`span_cell_cuts`]),
-    // and their work.
-    let cell_cuts = |(su, sv): ((f64, f64), (f64, f64)), round: usize| {
-        span_cell_cuts((su, sv), (knots_u, knots_v), exact_v, round)
-    };
-    let read = |rounds: CellRounds<'_>| -> Result<CellsRun, PropsError> {
-        let nsv = spans.1.len();
-        let mut cells = vec![None; spans.0.len() * nsv];
-        for (i, &su) in spans.0.iter().enumerate() {
+
+    /// The hulls of the blocks `on_u × on_v` of the span cell `(i, j)`.
+    fn hulls_of(
+        &self,
+        (i, j): (usize, usize),
+        (on_u, on_v): (&Range<usize>, &Range<usize>),
+    ) -> Result<&[(Interval, Interval)], PropsError> {
+        let (us, vs) = &self.blocks;
+        self.hulls[i * self.spans.1.len() + j]
+            .get_or_init(|| {
+                self.measure
+                    .block_hulls(&us[on_u.clone()], &vs[on_v.clone()])
+            })
+            .as_deref()
+            .map_err(Clone::clone)
+    }
+
+    /// The cells' flux at the rounds asked and the part of its width that a
+    /// later round removes, `None` for a cell of which none is.
+    ///
+    /// # Errors
+    ///
+    /// A cell whose enclosure does not certify, or a hull with no reading.
+    fn flux(&self, rounds: &[Option<usize>]) -> Result<Vec<Option<(Interval, f64)>>, PropsError> {
+        let nsv = self.spans.1.len();
+        let mut cells = vec![None; self.spans.0.len() * nsv];
+        for (i, &su) in self.spans.0.iter().enumerate() {
             // This u span's cells read at each distinct round asked of
             // them: their columns are sliced once per u cell per round.
             let mut asked: Vec<(usize, Vec<usize>)> = Vec::new();
             for j in 0..nsv {
-                if let Some(round) = rounds.of(i * nsv + j) {
+                if let Some(round) = rounds[i * nsv + j] {
                     match asked.iter_mut().find(|(r, _)| *r == round) {
                         Some((_, js)) => js.push(j),
                         None => asked.push((round, vec![j])),
                     }
                 }
             }
+            let on_u = blocks_of(&self.edges.0, su);
             for (round, js) in asked {
                 let cuts: Vec<(Vec<f64>, Vec<f64>)> = js
                     .iter()
-                    .map(|&j| cell_cuts((su, spans.1[j]), round))
+                    .map(|&j| span_cell_cuts((su, self.spans.1[j]), self.knots(), round))
                     .collect();
+                let hulls = js
+                    .iter()
+                    .map(|&j| {
+                        let on_v = blocks_of(&self.edges.1, self.spans.1[j]);
+                        Ok((self.hulls_of((i, j), (&on_u, &on_v))?, on_v))
+                    })
+                    .collect::<Result<Vec<_>, PropsError>>()?;
                 let cuts_u = &cuts[0].0;
                 let mut sums = vec![(Interval::zero(), 0.0_f64); js.len()];
-                let mut bu = 0usize;
+                let mut bu = on_u.start;
                 for iu in 0..cuts_u.len() - 1 {
                     let (c_ulo, c_uhi) = (cuts_u[iu], cuts_u[iu + 1]);
-                    advance_block(&mut bu, c_ulo, &edges_u);
+                    advance_block(&mut bu, c_ulo, &self.edges.0);
                     // The width as an ENCLOSURE of the true cell width, not a
                     // rounded float: the cells tile the rectangle exactly
                     // (consecutive cells share a cut point), and the outward
@@ -590,105 +750,121 @@ pub(super) fn rational_patch<T: Decide, R>(
                     // enclosing too.
                     let hu = pt(c_uhi) - pt(c_ulo);
                     let um = cell_midpoint(c_ulo, c_uhi);
-                    let slice = a.flux_column(
-                        &w,
+                    let slice = self.a.flux_column(
+                        &self.w,
                         Collapse::AtSpan {
                             mid: um.0,
                             t: &um.1,
                         },
                     );
-                    // `w` does not depend on v under the exact arm, so its
-                    // cube is a per-COLUMN quantity there.
-                    let w3 = nc_v
-                        .as_ref()
-                        .map(|_| slice.weight(Collapse::At(geom::mid_param(v0, v1))).powi(3));
                     for (k, (_, cuts_v)) in cuts.iter().enumerate() {
                         let (flux, removable) = &mut sums[k];
-                        let mut bv = 0usize;
+                        let (blocks, on_v) = &hulls[k];
+                        let mut bv = on_v.start;
                         for iv in 0..cuts_v.len() - 1 {
                             let (c_vlo, c_vhi) = (cuts_v[iv], cuts_v[iv + 1]);
-                            advance_block(&mut bv, c_vlo, &edges_v);
+                            advance_block(&mut bv, c_vlo, &self.edges.1);
                             let hv = pt(c_vhi) - pt(c_vlo);
-                            let (b_uu, b_vv) = block_hulls(bu, bv);
+                            let (b_uu, b_vv) =
+                                blocks[(bu - on_u.start) * on_v.len() + bv - on_v.start];
+                            let vm = cell_midpoint(c_vlo, c_vhi);
+                            let fm = slice.integrand(Collapse::AtSpan {
+                                mid: vm.0,
+                                t: &vm.1,
+                            });
                             let r_uu = b_uu * remainder_cell_u(hu, hv);
-                            match (nc_v.as_ref(), w3, b_vv) {
-                                // The exact arm: `h_u·g(u_m) + hull(g'')·h_u³/24`
-                                // with `g(u) = ∫_cell f(u,·)` taken exactly and
-                                // `g'' = ∫_cell f_uu ⊆ h_v·hull(f_uu)`, which is
-                                // the SAME `r_uu` the midpoint arm carries.
-                                (Some(nc), Some(cube), None) => {
-                                    *removable += r_uu.width();
-                                    *flux = *flux
-                                        + hu * (slice.num_v_exact(r_v, c_vlo, c_vhi, nc) / cube)
-                                        + r_uu;
-                                }
-                                (None, None, Some(b_vv)) => {
-                                    let vm = cell_midpoint(c_vlo, c_vhi);
-                                    let fm = slice.integrand(Collapse::AtSpan {
-                                        mid: vm.0,
-                                        t: &vm.1,
-                                    });
-                                    let r_vv = b_vv * remainder_cell_v(hu, hv);
-                                    *removable += r_uu.width() + r_vv.width();
-                                    *flux = *flux + hu * hv * fm + r_uu + r_vv;
-                                }
-                                // The exact-v arm's three witnesses — the
-                                // Newton–Cotes weights, the per-column `w³`, the
-                                // dropped v hull — are one decision (`nc_v`), so a
-                                // mixed tuple is a kernel bug.
-                                _ => unreachable!("the exact-v arm's witnesses disagree"),
-                            }
+                            let r_vv = b_vv * remainder_cell_v(hu, hv);
+                            *removable += r_uu.width() + r_vv.width();
+                            *flux = *flux + hu * hv * fm + r_uu + r_vv;
                         }
                     }
                 }
-                for ((&j, (flux, removable)), cut) in js.iter().zip(sums).zip(&cuts) {
+                for (&j, (flux, removable)) in js.iter().zip(sums) {
                     if !flux.is_certified() {
-                        return Err(PropsError::QuadratureUnsupported {
-                            what: "a rational patch enclosure refused (a weight hull \
-                                   straddling zero, or a non-finite net) — refusing rather \
-                                   than answering wide",
-                        });
+                        return Err(UNCERTIFIED);
                     }
-                    let next = cell_cuts((su, spans.1[j]), round + 1);
-                    cells[i * nsv + j] = Some(CellRead {
-                        round,
-                        flux,
-                        removable,
-                        spent: weight * cell_count(cut),
-                        next_cost: weight * cell_count(&next),
-                    });
+                    cells[i * nsv + j] = Some((flux, removable));
                 }
             }
         }
-        let area = if cells.iter().all(Option::is_some) {
-            let area = area_of()?;
-            if !area.is_certified() {
-                return Err(PropsError::QuadratureUnsupported {
-                    what: "a rational patch enclosure refused (a weight hull straddling \
-                           zero, or a non-finite net) — refusing rather than answering wide",
-                });
-            }
-            Some(area)
+        Ok(cells)
+    }
+
+    /// **The area over `rect`**, a union of whole span rectangles of the
+    /// set-up's: the shared [`area_midpoint_taylor`] rule with this lane's
+    /// quotient integrand `g = |S_u×S_v|`, its hull the area element's
+    /// norm range and its pad
+    ///
+    /// ```text
+    /// G_d ⊇ sup |∂_d g| ≤ sup |∂_d(S_u×S_v)|
+    /// ```
+    ///
+    /// (`| ∂_d |c| | ≤ |∂_d c|` — the magnitude is 1-Lipschitz), both
+    /// read off the statement on the hull block holding the cell: a bound
+    /// over a superset holds on every sub-cell, and one reading per block
+    /// rather than per cell keeps the statement's restrictions off the
+    /// area grid's cell count.
+    ///
+    /// # Errors
+    ///
+    /// An area that does not certify, or a hull with no reading.
+    fn area(&self, rect: PatchRect, boundary_defect: f64) -> Result<Interval, PropsError> {
+        let (u0, u1, v0, v1) = rect.corners();
+        let on_u = blocks_of(&self.edges.0, (u0, u1));
+        let on_v = blocks_of(&self.edges.1, (v0, v1));
+        let bounds = (self.measure)
+            .area_bounds(&self.blocks.0[on_u.clone()], &self.blocks.1[on_v.clone()])?;
+        // One u collapse per area column: the pass walks `u` outermost,
+        // and each column's cells `v` upward, so the blocks advance in
+        // step.
+        let mut column: Option<(f64, ColumnSlice<'_>)> = None;
+        let (mut bu, mut bv) = (on_u.start, on_v.start);
+        let area = area_midpoint_taylor(
+            rect,
+            AREA_CELLS_PER_SPAN,
+            boundary_defect,
+            self.knots(),
+            |b| -> Result<AreaCell, PropsError> {
+                if column.as_ref().is_none_or(|(u, _)| *u != b.umid) {
+                    column = Some((b.umid, self.a.column(&self.w, Collapse::At(b.umid))));
+                    bv = on_v.start;
+                }
+                let Some((_, sl)) = column.as_ref() else {
+                    unreachable!("the column was just sliced")
+                };
+                let vm = Collapse::At(b.vmid);
+                let g_mid = norm(sl.cross_num(vm)) / sl.weight(vm).powi(3);
+                advance_block(&mut bu, b.u.start(), &self.edges.0);
+                advance_block(&mut bv, b.v.start(), &self.edges.1);
+                let (g_u, g_v, g_hull) = bounds[(bu - on_u.start) * on_v.len() + bv - on_v.start];
+                Ok(AreaCell {
+                    g_mid,
+                    g_u,
+                    g_v,
+                    g_hull,
+                })
+            },
+        )?;
+        if area.is_certified() {
+            Ok(area)
         } else {
-            None
-        };
-        Ok(CellsRun {
-            cells,
-            rest,
-            area,
-            perimeter,
-        })
-    };
-    let gate = |area: Interval| {
-        face_extent::<T>(area, perimeter, band)?;
-        debug_assert_area_gauge(area, perimeter, &perimeter_lo);
-        Ok(())
-    };
-    drive(&CellLane {
-        read: &read,
-        cost: &cost,
-        gate: &gate,
-    })
+            Err(UNCERTIFIED)
+        }
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// The grid set-ups that this thread has built ([`grids_set_up_by`]).
+    static SET_UPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// The grid set-ups `run` builds ([`Grid::of`]): each refines the whole net.
+#[cfg(test)]
+pub(super) fn grids_set_up_by(run: impl FnOnce()) -> usize {
+    let before = SET_UPS.with(core::cell::Cell::get);
+    run();
+    SET_UPS.with(core::cell::Cell::get) - before
 }
 
 #[cfg(test)]
@@ -699,14 +875,18 @@ mod tests {
     use geom_core::test_support::RawEnds as _;
 
     use super::super::cells::REFINED_PIECES_PER_SPAN;
+    use super::super::cells::areas_bounded_by;
     use super::super::net::knots_inside;
-    use super::super::patch::{nurbs_patch_face, nurbs_patch_face_rounds};
+    use super::super::patch::{nurbs_patch_face, nurbs_patch_face_cells, nurbs_patch_face_rounds};
     use super::super::run::{
         FaceCutBounds, LaneEnd, LaneRun, RoundWindow, mean_boundary_displacement,
     };
     use crate::props::bracket::mid;
-    use crate::props::quad::test_target::{self, bounds_of, encloses, patch, to_target};
+    use crate::props::quad::test_target::{
+        self, bounds_of, encloses, patch, raised_in_u, to_target,
+    };
     use geom_core::Tol;
+    use geom_core::spline::KnotVector;
 
     /// The two HONEST outcomes of an ε-coupled convergence row.
     ///
@@ -770,6 +950,48 @@ mod tests {
             }
             LaneEnd::Window => panic!("{row}: a whole-schedule call ended at a window: {run:?}"),
         }
+    }
+
+    /// **A face over a box of weights is answered by its enclosure**, also
+    /// where that is wider than the area gauge allows, which is the box's own
+    /// width and no defect. A bilinear square a unit wide, its weights `1`
+    /// over ± each per cent to 20: the area holds the square's, or the
+    /// quotient does not certify. *Breaks if* the gauge is asked over a net
+    /// of intervals.
+    #[test]
+    fn a_face_over_a_wide_box_of_weights_answers_its_enclosure() {
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let square =
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| [pt(x), pt(y), pt(0.5)]);
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let mut past_the_gauge = 0;
+        for percent in 1..=20 {
+            let half = f64::from(percent) / 100.0;
+            let w = Interval::from_bounds(1.0 - half, 1.0 + half);
+            let net = PatchNet::enclosed(&kv, &kv, &square, &[w; 4]).unwrap();
+            let read = crate::props::quad::nurbs_patch_face::<f64>(
+                &net,
+                (0.0, 1.0, 0.0, 1.0),
+                4.0,
+                0.0,
+                band,
+                &mut |_, _| Ok(true),
+            );
+            let area = match read {
+                Ok(face) => face.bounds.area,
+                Err(PropsError::QuadratureUnsupported { what }) => {
+                    assert!(what.contains("does not certify"), "{percent} %: {what}");
+                    continue;
+                }
+                Err(e) => panic!("{percent} %: {e:?}"),
+            };
+            assert!(
+                area.lo() <= 1.0 && 1.0 <= area.hi(),
+                "{percent} %: {area:?}"
+            );
+            past_the_gauge += usize::from(!crate::props::quad::area::area_gauge_ok(area, 4.0));
+        }
+        assert!(past_the_gauge > 0, "no box is wide enough to ask");
     }
 
     /// **The M8-3 flip** of `rational_patch_refuses_typed`: the same
@@ -1018,10 +1240,9 @@ mod tests {
         );
         // Anti-vacuity. The INTEGRAL rows ride the exact per-span
         // Newton–Cotes lane, whose width is outward rounding only —
-        // ε-independent. The RATIONAL rows ride the exact-v arm's O(h²)
-        // composite in u against an ε-coupled target, and every one
-        // certifies down to ε = 1e-12, the C⁰ kink's at its last
-        // round within the budget. A posture that moves is a finding.
+        // ε-independent. The RATIONAL rows' weights stand still along `v`,
+        // so they are read once along their strips, to their rounding,
+        // and every one certifies. A posture that moves is a finding.
         let certified: Vec<&str> = postures
             .iter()
             .filter(|(_, p)| *p == EpsPosture::Certified)
@@ -1362,12 +1583,187 @@ mod tests {
         bounds_of(&out)
     }
 
+    /// The rational lane's cells in one read at round `round`, `rect` as it
+    /// stands on the net.
+    fn cells_at(carrier: &Carrier, rect: (f64, f64, f64, f64), round: usize) -> CellsRun {
+        let (_, ku, kv, control, weights) = carrier;
+        nurbs_patch_face_cells::<f64>(
+            &patch(ku, kv, control, weights),
+            rect,
+            8.0,
+            0.0,
+            Band::linear(Tol::witness()).unwrap(),
+            CellRounds::Every(round),
+        )
+        .unwrap()
+    }
+
+    /// A wall of bidegree `(p, q)` on knots inside both ways, its weights
+    /// `w` along `u` alone, its points off any plane.
+    fn wall((p, q): (usize, usize), w: impl Fn(usize) -> f64) -> Carrier {
+        let clamped = |d: usize, inner: &[f64]| {
+            let mut knots = vec![0.0; d + 1];
+            knots.extend(inner);
+            knots.extend(vec![1.0; d + 1]);
+            KnotVector::clamped(knots, d).unwrap()
+        };
+        let (ku, kv) = (clamped(p, &[0.31, 0.62]), clamped(q, &[0.45]));
+        let (nu, nv) = (ku.control_count(), kv.control_count());
+        let (mut net, mut weights) = (Vec::new(), Vec::new());
+        #[allow(clippy::cast_precision_loss)]
+        for i in 0..nu {
+            for j in 0..nv {
+                let (x, y) = (i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
+                net.push([
+                    pt(x + 0.1 * (7.0 * y).sin()),
+                    pt(y + 0.1 * (5.0 * x).cos()),
+                    pt(1.0 + 0.3 * (4.0 * x + 3.0 * y).sin()),
+                ]);
+                weights.push(w(i));
+            }
+        }
+        ("wall", ku, kv, net, weights)
+    }
+
+    /// `∫∫ f` over `su × sv` by Gauss's rule of five points, off the lane's
+    /// own point evaluation: on 160 pieces along `u`, and once along `v`,
+    /// where it is exact to degree 9 and `f` has at most 8.
+    fn gauss(carrier: &Carrier, su: (f64, f64), sv: (f64, f64)) -> f64 {
+        const RULE: [(f64, f64); 5] = [
+            (0.0, 0.568_888_888_888_888_9),
+            (0.538_469_310_105_683, 0.478_628_670_499_366_47),
+            (-0.538_469_310_105_683, 0.478_628_670_499_366_47),
+            (0.906_179_845_938_664, 0.236_926_885_056_189_08),
+            (-0.906_179_845_938_664, 0.236_926_885_056_189_08),
+        ];
+        let nodes = |(lo, hi): (f64, f64), pieces: i32| {
+            let r = 0.5 * (hi - lo) / f64::from(pieces);
+            (0..pieces).flat_map(move |k| {
+                let c = lo + f64::from(2 * k + 1) * r;
+                RULE.map(|(x, w)| (c + r * x, r * w))
+            })
+        };
+        let (_, ku, kv, control, weights) = carrier;
+        let net = patch(ku, kv, control, weights);
+        let a = Ladder::build(PatchGrid::base(&net.homogeneous()));
+        let w = Ladder::build(PatchGrid::base(&net.weight_net()));
+        let mut total = 0.0;
+        for (u, wu) in nodes(su, 160) {
+            let column = a.column(&w, Collapse::At(u));
+            for (v, wv) in nodes(sv, 1) {
+                total += wu * wv * mid(column.integrand(Collapse::At(v)));
+            }
+        }
+        total
+    }
+
+    /// **A wall whose weights stand still along `v` is read once**: every
+    /// span cell holds its integral to about its rounding at round 0, is at
+    /// its floor there, and says the same at a later round; over the whole
+    /// wall and over a part of it that stands on no knot. Red where a cell is
+    /// read on another span, where it is not cut to the part, and where the
+    /// weights or the cube are lost.
+    #[test]
+    fn a_wall_of_weights_along_u_is_read_once_by_its_strips() {
+        for degrees in [(1, 1), (2, 1), (3, 2), (5, 2), (2, 3)] {
+            #[allow(clippy::cast_precision_loss)]
+            let carrier = wall(degrees, |i| 1.0 + 0.7 * (2.3 * i as f64).sin());
+            for rect in [(0.0, 1.0, 0.0, 1.0), (0.13, 0.87, 0.21, 0.8)] {
+                let read = cells_at(&carrier, rect, 0);
+                let again = cells_at(&carrier, rect, 3);
+                let spans_u = range_spans(carrier.1.knots(), rect.0, rect.1);
+                let spans_v = range_spans(carrier.2.knots(), rect.2, rect.3);
+                assert_eq!(read.cells.len(), 6, "three spans by two");
+                for (k, (cell, later)) in read.cells.iter().zip(&again.cells).enumerate() {
+                    let (cell, later) = (cell.unwrap(), later.unwrap());
+                    let what = format!("{degrees:?} {rect:?} cell {k}");
+                    let truth = gauss(&carrier, spans_u[k / 2], spans_v[k % 2]);
+                    let miss = (cell.flux.lo() - truth).max(truth - cell.flux.hi());
+                    assert!(miss <= 1e-13, "{what}: {:?} misses {truth}", cell.flux);
+                    assert!(cell.flux.width() <= 2e-12, "{what}: {:?}", cell.flux);
+                    assert!(cell.at_floor(), "{what}: {cell:?}");
+                    assert_eq!(
+                        (cell.flux.lo(), cell.flux.hi()),
+                        (later.flux.lo(), later.flux.hi()),
+                        "{what}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A cell whose strip has no answer takes the rounds**: weights a
+    /// million million apart across one span, whose series settles in no
+    /// count of panels. The cell still holds its integral, narrows with the
+    /// rounds, and its work holds what the strip spent. Red where such a cell
+    /// refuses, and where its strip is not charged.
+    #[test]
+    fn a_cell_its_strip_does_not_answer_takes_the_rounds() {
+        let carrier = wall((1, 1), |i| if i == 2 { 1e-12 } else { 1.0 });
+        let rect = (0.0, 1.0, 0.0, 1.0);
+        let (first, later) = (cells_at(&carrier, rect, 0), cells_at(&carrier, rect, 4));
+        let mut by_rounds = 0;
+        for (cell, later) in first.cells.iter().zip(&later.cells) {
+            let (cell, later) = (cell.unwrap(), later.unwrap());
+            if cell.at_floor() {
+                continue;
+            }
+            by_rounds += 1;
+            assert!(later.flux.width() < cell.flux.width(), "{cell:?} {later:?}");
+            let rounds = W_RATIONAL_COMPOSITE * 8 * 8;
+            assert!(cell.spent > rounds + 100 * series::W_PANEL, "{cell:?}");
+        }
+        assert!(by_rounds > 0, "no cell took the rounds");
+    }
+
+    /// **A face's area is read once in a call**, whatever its rounds, and
+    /// again only where a reading asks for it. The quarter torus, whose
+    /// weights vary both ways, raised past the high-order rule
+    /// ([`raised_in_u`]) and run through four rounds.
+    #[test]
+    fn a_rational_faces_area_is_read_once_over_its_rounds() {
+        let torus = rational_carriers().swap_remove(2);
+        let (_, _, kv, control, weights) = &torus;
+        let (ku, control, weights) = raised_in_u(3, control, weights);
+        let net = patch(&ku, kv, &control, &weights);
+        let (rect, band) = ((0.0, 1.0, 0.0, 1.0), Band::linear(Tol::witness()).unwrap());
+        let mut rounds = 0;
+        let read = areas_bounded_by(|| {
+            let window = RoundWindow {
+                first: 0,
+                last: 3,
+                budget: usize::MAX,
+            };
+            nurbs_patch_face_rounds::<f64>(&net, rect, 8.0, 0.0, band, window, &mut |_, _| {
+                rounds += 1;
+                Ok(false)
+            })
+            .unwrap();
+        });
+        assert_eq!((rounds, read), (4, 1));
+        for (rounds, areas) in [
+            (CellRounds::Every(1), 1),
+            (CellRounds::Each(&[Some(1)]), 0),
+            (CellRounds::Again(&[Some(1)]), 1),
+        ] {
+            let mut run = None;
+            let read = areas_bounded_by(|| {
+                run = Some(nurbs_patch_face_cells::<f64>(
+                    &net, rect, 8.0, 0.0, band, rounds,
+                ));
+            });
+            let area = run.unwrap().unwrap().area;
+            assert_eq!((read, area.is_some()), (areas, areas == 1), "{rounds:?}");
+        }
+    }
+
     /// `RefinedNet`'s width has no cliff at any distance of a stated
     /// knot from the point the refinement would take without it: with
     /// the quarter cylinder split at every offset of
     /// [`crate::grid_offsets::knot_offsets`] from the midpoint of its
-    /// span (the [`REFINED_PIECES_PER_SPAN`] split), the round-0 flux and
-    /// area widths stay within `1.25×` of the split ON it. The
+    /// span (the [`REFINED_PIECES_PER_SPAN`] split), the round-0 area
+    /// width stays within `1.25×` of the split ON it, and the flux, which
+    /// is read along its strips, to a few of its roundings. The
     /// refinement splits each span equally, so a knot beside that point
     /// moves the split points with it rather than leaving a hairline
     /// span whose derivative hulls carry an inserted point's rounding.
@@ -1394,8 +1790,7 @@ mod tests {
             encloses(b.flux, truth, &format!("flux, knot {label}"));
             encloses(b.area, truth, &format!("area, knot {label}"));
             assert!(
-                b.flux.width() <= 1.25 * on.flux.width()
-                    && b.area.width() <= 1.25 * on.area.width(),
+                b.flux.width() <= 1e-13 && b.area.width() <= 1.25 * on.area.width(),
                 "knot {label}: the width left 1.25x of on-grid{table}"
             );
         }

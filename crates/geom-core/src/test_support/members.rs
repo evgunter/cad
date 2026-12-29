@@ -199,8 +199,9 @@ fn turns(n: usize, half: f64, tol: Tol) -> Vec<f64> {
 
 /// **One box against members of it**: `over` reads the box
 /// `[-half, half]` of the pose's one parameter, and `member` a point of it.
-/// Counted where the box answers with no escalation left, which is what a
-/// leaf certifies on. The members are nine even ones, the middle one the
+/// Counted where the box answers and its record leaves nothing open
+/// ([`left_open`](crate::k_stats::Recorded::left_open)), which is what a leaf
+/// certifies on. The members are nine even ones, the middle one the
 /// witness, and some of those at which a reading of a [`Draw::moved`] place
 /// turns ([`turns`]).
 pub fn trial<O: PartialEq + core::fmt::Debug>(
@@ -216,7 +217,7 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     let Some(got) = got else {
         return;
     };
-    if !log.escalations.is_empty() {
+    if log.left_open().any() {
         tally.open += 1;
         return;
     }

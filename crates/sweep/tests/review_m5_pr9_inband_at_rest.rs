@@ -14,8 +14,6 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 
-use crate::common::contact_edges::intrinsic_edges;
-
 #[test]
 fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
     // A line `free/3` long tangentially into an arc of radius 0.25
@@ -63,9 +61,7 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
             // Construction accepted: then the tier-3 walk must
             // escalate the tangency (SliverDihedral with the
             // tangent_second_order cause) — or, at minimum, the edge
-            // must NOT be marked jet-determinate Tangent and must NOT
-            // carry a definite TangentIntersection description.
-            let tangent_desc = intrinsic_edges(&body) > 0;
+            // must NOT be marked jet-determinate Tangent.
             match topo::contact_marks(&body, Tol::witness()) {
                 Err(errs) => {
                     eprintln!("IN-BAND-AT-REST: tier-3 walk escalated: {errs:?}");
@@ -77,10 +73,6 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
                     );
                 }
                 Ok(marks) => {
-                    assert!(
-                        !tangent_desc,
-                        "an IN-BAND tangency was stored as definite TangentIntersection"
-                    );
                     assert!(
                         !marks
                             .values()

@@ -268,13 +268,14 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: frame_of(frame),
-                slope: slope.lifted(w),
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.lifted(w, frame_of)),
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
+            },
+            Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+                frame: frame_of(frame),
+                section: section.lifted(w),
             },
             Surface::Spheroid { frame, radii } => Surface::Spheroid {
                 frame: frame_of(frame),
@@ -330,7 +331,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     }
 }
 
-/// The NURBS nets and a periodic cubic in a record map: each by its own
+/// The NURBS nets and a periodic spline in a record map: each by its own
 /// structural walk.
 macro_rules! walked_by_walk_by {
     ($($family:ident),* $(,)?) => {$(
@@ -345,9 +346,16 @@ macro_rules! walked_by_walk_by {
 
 use crate::Frame;
 use crate::curves::{NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
-use crate::surfaces::NurbsSurface;
+use crate::surfaces::{NurbsSurface, Screw, SweptByScrew};
 
-walked_by_walk_by!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
+walked_by_walk_by!(
+    NurbsCurve2,
+    NurbsCurve3,
+    PeriodicNurbs3,
+    NurbsSurface,
+    Screw,
+    SweptByScrew,
+);
 
 /// A circle and an ellipse in a record map: each by its curve's walk, its
 /// frame by the frame's and its sizes by the walk.
@@ -378,7 +386,7 @@ macro_rules! walked_by_lifted {
     )*};
 }
 
-walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet);
+walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet, SpheroidRadii);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
@@ -485,6 +493,7 @@ reads!(
     Frame
 );
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for SweptByScrew<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}
 macro_rules! holds_no_direction {
@@ -521,7 +530,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.u().get(), m.v().get(), m.w().get()]
+                [m.linear().c0, m.linear().c1, m.linear().c2]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )
@@ -542,7 +551,7 @@ mod tests {
         let knots = geom_core::KnotVector::clamped(knots, 7).unwrap();
         let clamped = crate::NurbsCurve3::new(knots, points.clone(), vec![1.0; 8]).unwrap();
         let on = (0..8).map(f64::from).collect();
-        let lap = crate::PeriodicNurbs3::new(on, points, 8.0).unwrap();
+        let lap = crate::PeriodicNurbs3::new(3, on, points, 8.0).unwrap();
         let at = |p: Point3<Interval>| Point3::new(x(p.x.ends().unwrap().lo()), p.y, p.z);
         [
             Curve3::Nurbs(Arc::new(

@@ -2,10 +2,11 @@
 id: the-tour-carries-two-patch-quadratures
 kind: issue
 title: demos/tour carries two patch quadratures: teapot.rs's private patch_quadrature fn and the patch_quadrature.rs module
-status: open
+status: closed
 opened: 2026-10-24
 priority: P4
 cost: E
+closed: 2026-12-26
 ---
 
 
@@ -22,3 +23,7 @@ its two-order error estimate, and delete the private fn.
 `patch_quadrature.rs` stays in `src/`, as a `pub mod` of that lib
 (`demo_tour::patch_quadrature`); its callers are the suites under
 `tests/`, and `src/teapot.rs` can call `measure` directly.
+
+Closed 2026-12-26: the teapot's spout calls `patch_quadrature::measure`
+at 12 and 24 points a span, with the authored annuli as its caps, and the
+private function and its Gauss rule are gone.

@@ -27,3 +27,9 @@ alone: `undo_and_redo_while_a_placement_change_lands_draw_the_document`. PR
 9783's review traced the panic: the helper drew before the index worker had
 answered, 278 of 2235 runs with 16 at once. That PR's commit f686608659 makes
 the helper wait, for every row that uses it.
+
+**2026-12-26, from DOCTAIL (`doctail/slot-role`).** A fourth row with the
+same panic: `plane_marks::a_re_pick_of_a_draft_draws_its_pull`. It failed in
+two of three suite runs. With 12 of it running at once it failed 65 of 200
+runs on main at 9268d56f647, and 55 of 200 on that branch. Run alone on a quiet
+machine, it passed 25 of 25.

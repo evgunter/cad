@@ -33,7 +33,7 @@ test_utils::gated_to![
 
 use std::collections::BTreeMap;
 
-use pncad::document::{Evaluation, Frame, Operand, RecipeNodeId, VarId};
+use pncad::document::{Evaluation, Operand, RecipeNodeId, VarId};
 use pncad::geom_core::{Point3, Tol, Vec3};
 use pncad::select::{HitTestError, Ray};
 use test_utils::fuzz;
@@ -91,21 +91,20 @@ fn random_unit(rng: &mut fuzz::Rng) -> Vec3<f64> {
     }
 }
 
-/// A rotation by `angle` about the unit `axis` (Rodrigues, rounded as
-/// written), then the translation `t`: a free-move frame as a drag
-/// leaves one, near-orthonormal to its rounding.
-fn rigid(axis: Vec3<f64>, angle: f64, t: [f64; 3]) -> Frame {
-    let (s, c) = angle.sin_cos();
-    let k = 1.0 - c;
-    let [x, y, z] = [axis.x, axis.y, axis.z];
-    Frame {
-        columns: [
-            [c + x * x * k, y * x * k + z * s, z * x * k - y * s],
-            [x * y * k - z * s, c + y * y * k, z * y * k + x * s],
-            [x * z * k + y * s, y * z * k - x * s, c + z * z * k],
-        ],
-        translation: t,
-    }
+/// A rotation by `angle` about the unit `axis`, then the translation
+/// `t`: a free-move frame as a drag leaves one.
+fn rigid(axis: Vec3<f64>, angle: f64, t: [f64; 3]) -> pncad::geom_core::RigidMotion<f64> {
+    pncad::document::rotate_then_translate(axis.to_array(), angle, t, common::band())
+        .expect("a unit axis and finite numbers")
+}
+
+/// The motion that takes a copy posed at `pose` to `near`.
+fn back_to(
+    near: pncad::geom_core::RigidMotion<f64>,
+    pose: pncad::geom_core::RigidMotion<f64>,
+) -> pncad::geom_core::RigidMotion<f64> {
+    near.compose(pose.inverse().expect("a pose in the box inverts"))
+        .expect("the composition is in the box")
 }
 
 /// A translation of magnitude `scale` in a random direction.
@@ -116,7 +115,7 @@ fn shift(rng: &mut fuzz::Rng, scale: f64) -> [f64; 3] {
 
 /// A random rigid frame whose translation is `scale` long, rotated by
 /// any angle about any axis.
-fn random_rigid(rng: &mut fuzz::Rng, scale: f64) -> Frame {
+fn random_rigid(rng: &mut fuzz::Rng, scale: f64) -> pncad::geom_core::RigidMotion<f64> {
     let axis = random_unit(rng);
     let angle = rng.range(-std::f64::consts::PI, std::f64::consts::PI);
     rigid(axis, angle, shift(rng, scale))
@@ -124,7 +123,10 @@ fn random_rigid(rng: &mut fuzz::Rng, scale: f64) -> Frame {
 
 /// A landed session over one box and `copies` world copies of it, each
 /// pinned at its pose.
-fn boxes_posed(poses: &[Frame], tol: Tol) -> (DocSession, Vec<RecipeNodeId>) {
+fn boxes_posed(
+    poses: &[pncad::geom_core::RigidMotion<f64>],
+    tol: Tol,
+) -> (DocSession, Vec<RecipeNodeId>) {
     let mut session =
         common::inline_without_door(pncad::document::Doc::empty_derived("moved-copy", tol), tol);
     let body = common::xy_box_in(&mut session, SIZE);
@@ -249,7 +251,7 @@ fn yaw_pitch(u: Vec3<f64>) -> (f64, f64) {
 fn random_display(
     rng: &mut fuzz::Rng,
     copy: RecipeNodeId,
-    pose: &Frame,
+    pose: &pncad::geom_core::RigidMotion<f64>,
     scale: f64,
 ) -> (DisplayView, String) {
     match rng.below(5) {
@@ -265,7 +267,7 @@ fn random_display(
             )
         }
         1 => {
-            let frame = Frame::translation(shift(rng, scale));
+            let frame = editor_core::test_support::shift(shift(rng, scale));
             let what = format!("free-moved by {frame:?}");
             (
                 DisplayView {
@@ -290,11 +292,8 @@ fn random_display(
                 .placing(Some(PreviewedPlacement {
                     copies: BTreeMap::from([(
                         copy,
-                        PreviewedCopy {
-                            space: VarId::WORLD,
-                            drawn: *pose,
-                            stands,
-                        },
+                        PreviewedCopy::of(VarId::WORLD, *pose, stands)
+                            .expect("a pose in the box inverts"),
                     )]),
                 })),
                 what,
@@ -305,7 +304,7 @@ fn random_display(
             // pose and lands the copy within `scale` of the origin, so
             // its translation cancels the pose's.
             let near = random_rigid(rng, scale.min(1.0));
-            let back = Frame::from_affine(near.affine() * pose.affine().inverse());
+            let back = back_to(near, *pose);
             let what = format!("moved back from its pose by {back:?}");
             (
                 DisplayView {
@@ -426,7 +425,7 @@ fn a_moved_copys_edge_is_not_hidden_by_its_own_face() {
     // by its body frame even when nothing moves it.
     let reach = rng.log_uniform(1.0, farthest_pose());
     let posed = random_rigid(&mut rng, reach);
-    for pose in [Frame::IDENTITY, posed] {
+    for pose in [pncad::geom_core::RigidMotion::identity(), posed] {
         let (session, copies) = boxes_posed(&[pose], tol);
         let [copy] = copies[..] else { unreachable!() };
         let index = drawn_index(&session);
@@ -507,7 +506,7 @@ fn a_copy_moved_back_from_far_off_picks_every_edge_it_shows() {
     let tol = Tol::witness();
     let pose = rigid(unit(Vec3::new(1.0, 2.0, 3.0)), 0.7, [614.8, -101.6, 84.5]);
     let near = rigid(unit(Vec3::new(0.0, 0.0, 1.0)), 0.3, [0.2, 0.1, 0.0]);
-    let back = Frame::from_affine(near.affine() * pose.affine().inverse());
+    let back = back_to(near, pose);
     // A Fibonacci spread of eye directions.
     let golden = std::f64::consts::PI * (3.0 - 5f64.sqrt());
     let eyes: Vec<Vec3<f64>> = (0..32)
@@ -575,15 +574,9 @@ fn a_copy_moved_back_far_onto_its_twin_ties_with_it() {
     let tol = Tol::witness();
     let t = [-423.0, 395.375, 177.0];
     let turn = [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]];
-    let pose = Frame {
-        columns: turn,
-        translation: t,
-    };
-    let back = Frame {
-        columns: turn,
-        translation: [t[0], t[1], -t[2]],
-    };
-    let (session, copies) = boxes_posed(&[Frame::IDENTITY, pose], tol);
+    let pose = editor_core::test_support::pose(turn, t);
+    let back = editor_core::test_support::pose(turn, [t[0], t[1], -t[2]]);
+    let (session, copies) = boxes_posed(&[pncad::geom_core::RigidMotion::identity(), pose], tol);
     let [still, moved] = copies[..] else {
         unreachable!()
     };
@@ -631,27 +624,26 @@ fn a_moved_copy_drawn_on_its_twin_ties_with_it() {
         let t = shift(&mut rng, length).map(|x| (x * 8.0).round() / 8.0);
         let half = rng.below(2) == 0;
         let turn = if half {
-            Frame {
-                columns: [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
-                translation: [0.0; 3],
-            }
+            editor_core::test_support::pose(
+                [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
+                [0.0; 3],
+            )
         } else {
-            Frame::IDENTITY
+            pncad::geom_core::RigidMotion::identity()
         };
-        let pose = Frame {
-            translation: t,
-            ..turn
+        let at = |t| {
+            turn.standing_at(Point3::from_array(t))
+                .expect("a finite origin")
         };
+        let pose = at(t);
         // P⁻¹ = turn⁻¹ ∘ (−t); the half turn is its own inverse.
-        let back = Frame {
-            translation: if half {
-                [t[0], t[1], -t[2]]
-            } else {
-                [-t[0], -t[1], -t[2]]
-            },
-            ..turn
-        };
-        let (session, copies) = boxes_posed(&[Frame::IDENTITY, pose], tol);
+        let back = at(if half {
+            [t[0], t[1], -t[2]]
+        } else {
+            t.map(|x| -x)
+        });
+        let (session, copies) =
+            boxes_posed(&[pncad::geom_core::RigidMotion::identity(), pose], tol);
         let [still, moved] = copies[..] else {
             unreachable!()
         };

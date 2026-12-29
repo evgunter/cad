@@ -125,10 +125,7 @@ fn where_a_whole_turns_seam_stands_changes_no_meeting() {
         let line = rng.below(3) == 0;
         let (b, over) = if line {
             let along = nb.cross(ub).normalize();
-            (
-                Curve3::line(p + miss, UnitVec3::checked(along)),
-                (-1.0, 1.0),
-            )
+            (Curve3::line(p + miss, UnitVec3::along(along)), (-1.0, 1.0))
         } else {
             let from = rng.range(-3.0, 3.0);
             (circle(p - ub * rb + miss, nb, ub, rb), (from, from + TAU))

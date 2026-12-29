@@ -54,3 +54,44 @@ loop's re-homing.
 
 The pipe builds at each seam of the table, with the one volume, or refuses
 with a reason that names what the user drew.
+
+## Read 2026-12-26 (nothing run)
+
+Which reading refuses, for the first refusal: the words are
+`BooleanError::CurvedPierceUnsupported` with no `trim`. The seam is a straight
+line tangent to the pin's cylinder with both ends clear outside it, so it likely
+comes from `curved_face_arm` (`crates/topo/src/boolean/reduce.rs`), its arm for
+two positive ends. There `wall_crossing` answers `SpanVerdict::Unsettled` for a
+tangency, and the arm raises the frontier. The same answer is deferred to the
+fragments (`CurvedEvent::Deferred`) where one of the edge's faces is certified to
+lie on one side of the pin's surface (`covered`). The pipe's two wall faces beside
+the seam cross the pin, so likely neither is.
+
+The arm is a line's against any cylinder or sphere and knows nothing of seams,
+so a drawn straight edge that grazes a pin the same way likely refuses alike. The
+second refusal of the table has other words and was not traced.
+
+## A round edge that touches a wall refuses alike (2026-12-26, CPAIR, PR 11526)
+
+The reading above holds past lines and past seams. On main `3dbc1d86467` to
+`d37af72d83e`, `f64`, ε 1e-9: a donut about `y` (`R` 1.5, `r` 0.5) whose two profile arcs meet
+at the tube's top and bottom, so that it has a circle of radius 1.5 for an edge
+at `y = ±0.5`.
+
+| partner | the touch | answer |
+|---|---|---|
+| a cylinder of radius 1.7 along `y`, `y` −1 to 1, 0.2 aside in `x` | both circles touch its wall from inside at `x = −1.5` | all six ops refuse `CurvedPierceUnsupported`, `trim: None`, at that edge and wall |
+| the same, 0.2 aside in `z` | the same, at `z = −1.5` | the same |
+| a cone of radius 2 at `y = −1` and 1.2 at `y = 1`, 0.1 aside in `x` | the upper circle touches its wall from outside at `x = 1.5` | the same |
+
+**It is the edge's touch, and not the bodies'.** The two surfaces cross there,
+90° apart at the cylinder and 68° at the cone. With the profile's arcs meeting 45° off the top, the
+same solid in the same place builds at both partners: the unions are 20.527748414
+(cylinder) and 19.722538058 m³ (cone) in both orders, and each adds up with its
+intersection. So does the donut as first drawn with the cylinder 0.1 or 0.19
+aside, and the cone 0.05 or 0.15.
+
+**The band stays P1.** The dimensions are round ones that a user would type, but
+the refusal is at one exact placement, a hair to either side builds, and it names
+a recourse that works. A body whose place follows from a constraint (a ring set
+flush inside a wall) stands there by design, and one asked for would make it P0.

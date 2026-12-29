@@ -505,8 +505,8 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
         for &f in &cone {
             let surface = cup.face_surface(f);
             assert!(
-                matches!(surface, Ok(geom::Surface::Cone { frame, .. })
-                    if frame.origin().x == 0.0 && frame.origin().y == apex && frame.origin().z == 0.0),
+                matches!(surface, Ok(geom::Surface::Cone(held_cone))
+                    if held_cone.apex().equals_exactly(Point3::new(0.0, apex, 0.0))),
                 "{what}: the band wears the designated cone, got {surface:?}"
             );
         }
@@ -546,11 +546,9 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
 
 /// **A hemisphere tangent to its wall shells at the tangent circle.**
 /// The cavity's sphere and cylinder, both at `r − t`, are tangent again
-/// at the equator, and the moved corner is that circle: the meridian
-/// solve's double root, whose two computed roots tie, standing on
-/// neither side of the pair's foot, which is the corner. The same body
-/// at the tangent bullet's scale, where the pair is too ill-conditioned
-/// to solve at all, takes the same foot. Each is tier-3 valid, meshes,
+/// at the equator, and the moved corner is that circle: the old corner,
+/// carried in by both. So is the same body's at the tangent bullet's
+/// scale. Each is tier-3 valid, meshes,
 /// and its volume is the closed form; opened through the floor, the
 /// cavity runs out through it.
 #[test]
