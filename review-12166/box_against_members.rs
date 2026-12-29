@@ -203,7 +203,34 @@ fn wide(rng: &mut Rng) -> Pair {
 }
 fn draw(rng: &mut Rng, mode: &str) -> Pair {
     match mode { "author" => drawn(rng, false, false), "thin" => drawn(rng, true, false), "plane" => drawn(rng, false, true), "thinplane" => drawn(rng, true, true),
-        "tip" => tip(rng, false), "tipplane" => tip(rng, true), "wavy" => wavy(rng), "wide" => wide(rng), "touchend" => {
+        "tip" => tip(rng, false), "tipplane" => tip(rng, true), "wavy" => wavy(rng), "wide" => wide(rng), "nettouch" => {
+            // Two splines, or a spline and a round, that cross at a shallow angle or all but touch.
+            let len = rng.log_uniform(1e-2, 1.0);
+            let net = |rng: &mut Rng, bow: f64, lean: f64, off: f64| { let n = 4 + rng.below(3); let v: Vec<[f64; 2]> = (0..n).map(|i| { let u = i as f64 / (n - 1) as f64 * 2.0 - 1.0; [len * u, len * (bow * u * u + lean * u) + off + 0.02 * bow * len * rng.range(-1.0, 1.0)] }).collect(); Shape::Net(3, v, (1..n - 3).map(|i| i as f64 / (n - 3) as f64).collect()) };
+            let lean = rng.log_uniform(1e-6, 0.3); let bow = rng.range(0.05, 0.4); let off = eps() * rng.log_uniform(1e-3, 1e3);
+            let own = net(rng, bow, lean, -off);
+            let (other, span) = if rng.below(2) == 0 { (net(rng, -0.7 * bow, 0.0, 0.0), (0.0, 1.0)) } else { (Shape::Line([0.0, 0.0], 0.0), (-len, len)) };
+            Pair { curves: [own, other], spans: [(0.0, 1.0), span], moved: [Moved::X, Moved::Y, Moved::Turned][rng.below(3)], flip: false, plane: false }
+        }
+        "onecurve" => {
+            let (own, _, _) = round(rng, false, false);
+            let t = rng.range(0.0, 3.0);
+            Pair { curves: [own.clone(), own], spans: [(t, t + rng.range(0.6, 2.0)), (t + rng.range(-1.0, 0.4), t + rng.range(0.7, 2.5))],
+                moved: [Moved::X, Moved::Y, Moved::Turned, Moved::Longer][rng.below(4)], flip: false, plane: rng.below(2) == 0 }
+        }
+        "joinplane" => {
+            // A circle that runs on both ways, and an ellipse that stops some tens of zeros past the shallow root.
+            let z = eps();
+            let x = rng.log_uniform(8.0, 3000.0) * z;
+            let ((own, at, _), (other, on, so)) = (round(rng, true, false), round(rng, false, false));
+            let most = z * 0.7071067811865476 * (1.0 - rng.log_uniform(1e-4, 0.5));
+            let (s, c) = (most / x).sin_cos();
+            let own = match own { Shape::Round([p, q], ax, a) => Shape::Round([p * c - q * s, p * s + q * c], ax, a + most / x), o => o };
+            let mut spans = [(at - 0.3, at + 0.3), (on - 0.3, on + x / so)];
+            if rng.below(2) == 0 { spans[1] = (on - x / so, on + 0.3) }
+            Pair { curves: [own, other], spans, moved: [Moved::X, Moved::Y, Moved::Turned, Moved::Longer][rng.below(4)], flip: rng.below(4) == 0, plane: true }
+        }
+        "wideplane" => { let mut p = wide(rng); while p.curves.iter().any(|c| matches!(c, Shape::Net(..))) { p = wide(rng) } p.plane = true; p } "touchend" => {
             let z = eps();
             let ((own, at, sp), (other, on, so)) = (round(rng, false, false), if rng.below(3) == 0 { (Shape::Line([0.0, 0.0], 0.0), 0.0, 1.0) } else { round(rng, true, false) });
             let bend = |s: &Shape, t: f64, v: f64| match s { Shape::Round(_, [a, b], _) => a * b / (v * v * v), _ => 0.0 };
@@ -214,13 +241,26 @@ fn draw(rng: &mut Rng, mode: &str) -> Pair {
             let mut spans = [(at - 0.3, at + x / sp), (on - 0.3, on + 0.3)];
             match rng.below(3) { 0 => spans[1] = (on - x * rng.range(0.1, 1.5) / so, on + 0.3), 1 => spans[1] = (on - 0.3, on + x * rng.range(0.1, 1.5) / so), _ => {} }
             Pair { curves: [own, other], spans, moved: [Moved::X, Moved::Y, Moved::Turned, Moved::Longer][rng.below(4)], flip: rng.below(2) == 0, plane: rng.below(2) == 0 }
-        } "touch" => {
+        } "touch" | "touchplane" | "touchthin" | "touchthinplane" => {
             let c = [rng.below(2) == 0, rng.below(2) == 0];
-            let ((own, at, _), (other, on, _)) = (round(rng, c[0], false), round(rng, c[1], false));
+            let ((own, at, _), (other, on, _)) = (round(rng, c[0], mode.contains("thin")), round(rng, c[1], mode.contains("thin")));
             let off = eps() * rng.range(-0.5, 0.5);
             let own = match own { Shape::Round([x, y], ax, a) => Shape::Round([x, y + off], ax, a), o => o };
-            Pair { curves: [own, other], spans: [(at - 0.3, at + 0.3), (on - 0.3, on + 0.3)], moved: [Moved::X, Moved::Turned][rng.below(2)], flip: false, plane: false }
+            Pair { curves: [own, other], spans: [(at - 0.3, at + 0.3), (on - 0.3, on + 0.3)], moved: [Moved::X, Moved::Turned][rng.below(2)], flip: false, plane: mode.ends_with("plane") }
         } _ => panic!("{mode}") }
+}
+
+/// The text less a hit's new field.
+fn bare(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(", reach: ") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + 9..];
+        if let Some(t) = tail.strip_prefix("None") { rest = t } else if tail.starts_with("Some(Reach(") { rest = &tail[tail.find("))").unwrap() + 2..] } else { out.push_str(", reach: "); rest = tail }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn main() {
@@ -244,7 +284,7 @@ fn run(what: &str, mode: &str, seed: u64, n: usize, rng: &mut Rng) {
                 let pair = draw(rng, mode);
                 let (said, met, rec) = pair.full(0.0);
                 let mut h = std::collections::hash_map::DefaultHasher::new();
-                (met, rec).hash(&mut h);
+                (bare(&met), rec).hash(&mut h);
                 println!("{i} {said:?} {:x}", h.finish());
             }
         }
@@ -292,32 +332,32 @@ fn run(what: &str, mode: &str, seed: u64, n: usize, rng: &mut Rng) {
         // Each meeting of a box, its place as the join has it, against each member's own.
         #[cfg(feature = "head")]
         "listed" => {
-            let (mut asked, mut out, mut worst, mut shown) = (0, 0, 0.0f64, 0);
+            let (mut asked, mut out, mut worst, mut shown, mut und) = (0, [0, 0], 0.0f64, 0, 0usize);
             for i in 0..n {
                 let mut pair = draw(rng, mode);
                 pair.flip = false;
-                if pair.curves.iter().any(|c| matches!(c, Shape::Net(..))) { continue }
+                if std::env::var("NETS").is_err() && pair.curves.iter().any(|c| matches!(c, Shape::Net(..))) { continue }
                 let h = eps() * rng.log_uniform(1e-3, 0.3);
-                let places = pair.with(Interval::from_bounds(-h, h), |a, b| meet(a, b, band()).ok().map(|m| m.points.iter().map(|m| {
-                    let at = |s: &Span<'_, Interval>, hit: Hit<Interval>| { let p = geom_brep::curve_pair::review_place(s, hit, (m.point, Interval::from_f64(0.0))); (p.lo(), p.hi()) };
-                    (at(a, m.on_a), at(b, m.on_b), matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })))
+                let places = pair.with(Interval::from_bounds(-h, h), |a, b| (if pair.plane { plane(a, b) } else { meet(a, b, band()) }).ok().map(|m| m.points.iter().map(|m| {
+                    let at = |s: &Span<'_, Interval>, hit: Hit<Interval>| { let p = geom_brep::curve_pair::review_place(s, hit); (p.lo(), p.hi()) };
+                    (at(a, m.on_a), at(b, m.on_b), matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })), matches!(m.kind, geom_brep::curve_pair::MeetingKind::Undecided))
                 }).collect::<Vec<_>>()));
                 let Some(places) = places else { continue };
                 for by in [-1.0, -0.5, 0.5, 1.0] {
-                    let own = pair.with(by * h, |a, b| meet(a, b, band()).ok().map(|m| m.points.iter().map(|m| (a.at(m.on_a), b.at(m.on_b))).collect::<Vec<_>>()));
+                    let own = pair.with(by * h, |a, b| (if pair.plane { plane(a, b) } else { meet(a, b, band()) }).ok().map(|m| m.points.iter().map(|m| (a.at(m.on_a), b.at(m.on_b))).collect::<Vec<_>>()));
                     let Some(own) = own else { continue };
                     if own.len() != places.len() { continue }
                     for (o, p) in own.iter().zip(&places).filter(|(_, p)| p.2) {
-                        asked += 1;
-                        for (t, (lo, hi)) in [(o.0, p.0), (o.1, p.1)] {
+                        asked += 1; und += usize::from(p.3);
+                        for (side, t, (lo, hi)) in [(0, o.0, p.0), (1, o.1, p.1)] {
                             let past = (lo - t).max(t - hi);
-                            if past > 1e-14 && past < 0.01 { out += 1; worst = worst.max(past);
-                                if shown < 3 { shown += 1; println!("OUT #{i} by {by} of {h:e}: member {t:e}, place {lo:e}..{hi:e}, past {past:e}: {pair:?}") } }
+                            if past > 1e-15 + 4e-16 * t.abs() && past < 0.01 { out[side] += 1; worst = worst.max(past);
+                                if shown < 3 { shown += 1; println!("OUT #{i} side {side} by {by} of {h:e}: member {t:e}, place {lo:e}..{hi:e}, past {past:e}: {pair:?}") } }
                         }
                     }
                 }
             }
-            println!("listed {mode}: {asked} members' meetings asked, {out} places missed, by at most {worst:e}");
+            println!("listed {mode}: {asked} members' meetings asked ({und} of no decided kind), {out:?} places missed, by at most {worst:e}");
         }
         #[cfg(feature = "head")]
         "hold" => hold(rng, n),
@@ -392,7 +432,7 @@ fn hold(rng: &mut Rng, n: usize) {
         let point = Point3::new(k(middle.x), k(middle.y), k(middle.z)) + Vec3::new(k(way.x), k(way.y), k(way.z)) * Interval::from_bounds(-half, half);
         let Ok(Some(hit @ Hit::On { t, .. })) = span.contact(point, k(mid), band()) else { continue };
         asked[which] += 1;
-        let place = review_place(&span, hit, (point, k(0.0)));
+        let place = review_place(&span, hit);
         if !(place.lo().is_finite() && place.hi().is_finite()) { unb[which] += 1; continue }
         let wide = 0.5 * (place.hi() - place.lo());
         for by in [-1.0, -0.8, -0.6, -0.3, 0.3, 0.6, 0.8, 1.0] {

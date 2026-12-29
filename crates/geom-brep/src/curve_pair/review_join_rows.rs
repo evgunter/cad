@@ -241,3 +241,74 @@ fn review_a_box_of_no_width_answers_as_its_one_member() {
         "{met:?}"
     );
 }
+
+/// Two ellipses in one plane, the first slid along `x`: each meeting's places on
+/// both, as the join reads them.
+fn places_in_one_plane<T: StoresFoot>(slid: T, spans: [(f64, f64); 2], same: bool) -> Vec<[T; 2]> {
+    let k = T::from_f64;
+    let oval = |x: T, a: f64, b: f64| {
+        let origin = Point3::new(x, k(0.0), k(0.0));
+        let frame = Frame::new(origin, Vec3::unit_z(), Vec3::unit_x());
+        Curve3::Ellipse(Ellipse::new(
+            frame,
+            Size::fixture(k(a)),
+            Size::fixture(k(b)),
+        ))
+    };
+    let first = oval(slid, 1.0, 0.6);
+    let second = if same {
+        oval(k(0.0), 1.0, 0.6)
+    } else {
+        oval(k(0.0), 0.7, 0.9)
+    };
+    let [(a0, a1), (b0, b1)] = spans;
+    let a = Span::new(&first, (k(a0), k(a1)));
+    let b = Span::new(&second, (k(b0), k(b1)));
+    let key = crate::keys::SurfaceKey::default();
+    let frame = Frame::new(
+        Point3::new(k(0.0), k(0.0), k(0.0)),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+    );
+    let plane = super::on_surface::Charted::record(key, &geom::Surface::Plane { frame });
+    let pair = super::InOnePlane::on_record(&plane, [(key, a), (key, b)]).unwrap();
+    let met = pair.meet(Band::new(1e-9, 1e-8).unwrap()).unwrap();
+    let place = |m: &super::Meeting<T>| {
+        [
+            every_members_place(&a, m.on_a),
+            every_members_place(&b, m.on_b),
+        ]
+    };
+    met.points.iter().map(place).collect()
+}
+
+fn every_member_is_held(spans: [(f64, f64); 2], same: bool) {
+    let half = 1e-10;
+    let held = places_in_one_plane(Interval::from_bounds(-half, half), spans, same);
+    for by in [-1.0, -0.5, 0.5, 1.0] {
+        let own = places_in_one_plane(by * half, spans, same);
+        assert_eq!(own.len(), held.len());
+        for (own, held) in own.iter().zip(&held) {
+            for (side, (own, held)) in own.iter().zip(held).enumerate() {
+                assert!(
+                    held.lo() <= *own && *own <= held.hi(),
+                    "side {side} at {by}: {own:e}, held {held:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A crossing's place on the second ellipse holds each member's, two given in
+/// one plane**. Red: it is a foot's search's, and says that it reaches nowhere.
+#[test]
+fn review_a_root_in_one_plane_is_held_on_the_second_ellipse() {
+    every_member_is_held([(0.1, 1.5), (0.1, 1.5)], false);
+}
+
+/// **A shared run's middle holds each member's on the second ellipse**. Red: as
+/// above, its search's reach dropped (`runs_along`'s `read_arcs`).
+#[test]
+fn review_a_runs_middle_is_held_on_the_second_ellipse() {
+    every_member_is_held([(0.3, 1.1), (0.1, 1.4)], true);
+}
