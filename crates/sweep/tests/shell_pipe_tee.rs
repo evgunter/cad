@@ -1025,7 +1025,7 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
     let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
     let moved = a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
     let mut arcs = 0;
-    let mut curves: Vec<Vec<Point3<f64>>> = Vec::new();
+    let mut curves: Vec<Vec<[f64; 3]>> = Vec::new();
     for (edge, record) in moved.edges() {
         let walls = topo::edge_faces(&moved, edge).map(|f| moved.get_face(f).unwrap().surface);
         let curve = moved
@@ -1038,9 +1038,8 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
         assert_ne!(walls[0], walls[1], "a marched edge is between two walls");
         arcs += 1;
         // One curve, whichever way an arc runs it.
-        let mut points = marched.control().to_vec();
-        let key = |p: &Point3<f64>| [p.x, p.y, p.z];
-        points.sort_by(|p, q| key(p).partial_cmp(&key(q)).expect("finite"));
+        let mut points: Vec<_> = marched.control().iter().map(|p| [p.x, p.y, p.z]).collect();
+        points.sort_by(|p, q| p.partial_cmp(q).expect("finite"));
         if !curves.contains(&points) {
             curves.push(points);
         }
