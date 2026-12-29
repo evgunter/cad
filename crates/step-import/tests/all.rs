@@ -295,4 +295,7 @@ mod wild;
 #[path = "wrap_tip_review_witnesses.rs"]
 mod wrap_tip_review_witnesses;
 
+#[path = "gap_body_probe.rs"]
+mod gap_body_probe;
+
 test_utils::every_suite_file_is_aggregated!();

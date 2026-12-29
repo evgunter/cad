@@ -318,12 +318,13 @@ fn gap_pairs() {
         let aim = std::env::var_os("RAIM").is_some();
         let shared_edge = aim || g.k(3) != 0;
         let gam = if aim { g.r(0.3, PI - 0.3) * g.s() } else if g.k(4) == 0 { g.s() * g.lg(1e-6, 1e-1) } else { g.r(0.05, PI - 0.05) * g.s() };
-        let (alpha, beta) = if aim { (g.r(182.0, 356.0).to_radians(), g.r(182.0, 356.0).to_radians()) } else { (special(&mut g), special(&mut g)) };
+        let ends = std::env::var_os("RENDS").is_some();
+        let (alpha, beta) = if ends { (g.r(272.0, 350.0).to_radians(), g.r(182.0, 356.0).to_radians()) } else if aim { (g.r(182.0, 356.0).to_radians(), g.r(182.0, 356.0).to_radians()) } else { (special(&mut g), special(&mut g)) };
         let ez = cr(ex, ey);
         let guess = scale * g.lg(1e-4, 0.05);
         let (wa, wb) = (notch(&mut g, alpha, guess), notch(&mut g, beta, guess));
         let (ra, rb) = (g.k(2) == 0, g.k(2) == 0);
-        let (fa, fb, line): (Face, Face, V3);
+        let (mut fa, fb, line): (Face, Face, V3);
         let (ta, tb) = (theta(&mut g), theta(&mut g));
         let ls = scale * g.lg(0.1, 1.0);
         if shared_edge {
@@ -353,6 +354,20 @@ fn gap_pairs() {
         let l = [fa.out.l, fa.inn.l, fb.out.l, fb.inn.l].into_iter().fold(f64::INFINITY, f64::min);
         let h = (1.5 * eps()).max(l * g.lg((2.0 * eps() / l).min(0.1), 0.25));
         if !fa.valid(4.0 * h) || !fb.valid(4.0 * h) { continue; }
+        // `RENDS`: the first face ends across the crossing, `d` past the vertex, on an edge
+        // whose own ends are far out of the cell.
+        let (d, tilt) = (h * g.lg(0.02, 0.9), g.r(-0.4, 0.4));
+        if ends {
+            let along = [-tilt.sin(), tilt.cos()];
+            let w = |s: f64| add(add(o, ex, d + s * along[0]), ey, s * along[1]);
+            let (a, b) = (w(-40.0 * h), w(40.0 * h));
+            let (l, len) = geom::Line::chord(pt(a), pt(b));
+            fa.b.vertices.insert(key(51), pt(a)); fa.b.vertices.insert(key(52), pt(b));
+            fa.b.edges.push(Rim { key: key(50), arc: Some(run_edge((Curve3::Line(l), (at(0.0), len)))), ends: [key(51), key(52)],
+                uses: vec![Use { plus: !ra, image: None, iso: None, curve: None }], ..Rim::bare() });
+            fa.b = fa.b.clone().with_tier_3_read();
+        }
+        let cut = |p: [f64; 2]| if ends { (d - p[0]) * tilt.cos() - p[1] * tilt.sin() } else { f64::INFINITY };
         let (ca, cb) = (by_edge(&mut g, &fa, h), by_edge(&mut g, &fb, h));
         let (ba, bb) = (chart_ball(&fa.s, ca.0, ca.1), chart_ball(&fb.s, cb.0, cb.1));
         let (la, lb) = (Local::of(&fa.b, ba, band()), Local::of(&fb.b, bb, band()));
@@ -372,13 +387,22 @@ fn gap_pairs() {
             if !inside(ca, fa.chart(a)) || !inside(cb, fb.chart(b)) { continue; }
             // Off the shared edge.
             if shared_edge && sg < 0.0 { continue; }
-            depth = depth.max(fa.m(a).min(fb.m(b)) * gam.sin().abs());
+            depth = depth.max(fa.m(a).min(cut(a)).min(fb.m(b)) * gam.sin().abs());
         } }
+        // Whether the whole of the crossing is in these two cells.
+        let confined = ends && (0..=50).all(|i| { let p = add(o, line, d * f64::from(i) / 50.0); let (a, b) = (fa.local(p), fb.local(p));
+            let tol = 1e-3 * eps(); let near = |c: Cell, p: [f64; 2]| c.0.0 - tol <= p[0] && p[0] <= c.0.1 + tol && c.1.0 - tol <= p[1] && p[1] <= c.1.1 + tol;
+            near(ca, fa.chart(a)) && near(cb, fb.chart(b)) });
         let crosses = depth > 2.5 * eps();
+        if ends && crosses { *tally.entry(format!("crosses, {} | {} | {}, certified {}", if confined { "ALL OF IT IN THE CELLS" } else { "and on out of a cell" }, kind(&pa, false), kind(&pb, true), matches!(got, Outcome::Certified { .. }))).or_default() += 1; }
         *tally.entry(format!("{} | {} | {}", kind(&pa, false), kind(&pb, true), match (crosses, matches!(got, Outcome::Certified { .. })) { (true, true) => "CROSSES, CERTIFIED", (true, false) => "crosses, not certified", (false, true) => "clear, certified", _ => "clear, not" })).or_default() += 1;
         if crosses { cross += 1; crosst += usize::from(t); } else if t { free_t += 1; }
         if matches!(got, Outcome::Certified { .. }) {
             cert += 1; certt += usize::from(t);
+            if crosses && ends { let e = eps(); let rel = |f: &Face, c: Cell| [(c.0.0, c.1.0), (c.0.1, c.1.0), (c.0.1, c.1.1), (c.0.0, c.1.1)].map(|(u, v)| f.plane([u, v]).map(|x| x / e));
+                println!("CELLS #{n} confined {confined} d {:.1} tilt {tilt:.2}\n  A {:.1?}\n  B {:.1?}", d / e, rel(&fa, ca), rel(&fb, cb));
+                if let Ok(r) = present_plane(&pb, &near.side(true), &near.vertices, band()) { for q in r.pieces() { println!("  B read {:?} x {:.1?} y {:.1?} zero {}", q.map, (q.x.0 / e, q.x.1 / e), (q.y.0 / e, q.y.1 / e), format!("{:?}", q.zero).chars().take(260).collect::<String>()); } }
+                println!("  {got:?}"); }
             if crosses { println!("CERTIFIED CROSSING #{n} seed {}", std::env::var("R_SEED").unwrap_or_default()); bad.push(format!("#{n} t {t} edge {shared_edge} {} | {} depth {:.2} eps h {:.2} eps gam {gam} al {} be {} A {:?} {:?} B {:?} {:?} ta {ta} tb {tb}", kind(&pa, false), kind(&pb, true), depth / eps(), h / eps(), alpha.to_degrees(), beta.to_degrees(), fa.out, fa.inn, fb.out, fb.inn)); }
         }
     }

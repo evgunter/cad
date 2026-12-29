@@ -9272,6 +9272,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
             source: source.clone(),
         });
     }
+    if std::env::var_os("GB_TRACE").is_some() { eprintln!("PLUSV walked {walked:?} faces {:?}", faces.iter().take(4).collect::<Vec<_>>()); }
     if matches!(walked, Some(PlusVVerdict::Refuse)) {
         errors.push(ValidationError::NegativeVolume { solid });
         return errors;
@@ -9292,6 +9293,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         };
         side_at_infinity(&sel, band, volume)
     });
+    if std::env::var_os("GB_TRACE").is_some() { eprintln!("PLUSV read in={}", matches!(read, Ok(Ok(Strict::In)))); }
     match read {
         Ok(Ok(Strict::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.

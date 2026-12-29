@@ -2754,7 +2754,12 @@ pub(crate) fn certify_cells(
     faces: (&FacePoses, &FacePoses),
     kept: [&kept::KeptCells; 2],
 ) -> Outcome {
-    departure_of(x, y, near, band, true, faces, Some(kept))
+    let got = departure_of(x, y, near, band, true, faces, Some(kept));
+    if std::env::var_os("GB_TRACE").is_some() {
+        let r = |p: (f64, f64)| format!("[{:.5}, {:.5}]", p.0, p.1);
+        eprintln!("PAIR {}x{} | {}x{} near {}e {}v {}", r(x.u), r(x.v), r(y.u), r(y.v), near.edges.len(), near.vertices.len(), match &got { Outcome::Certified { .. } => "certified", Outcome::Split { .. } => "split", Outcome::Refuse(_) => "refuse", Outcome::Crosses(_) => "crosses", _ => "other" });
+    }
+    got
 }
 
 /// **The strip**: a pair of two faces that share an edge, whose two
