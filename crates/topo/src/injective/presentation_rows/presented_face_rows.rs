@@ -738,6 +738,36 @@ fn a_face_through_an_arm_inside_a_lines_enclosure_is_not_parted_from_it() {
     }
 }
 
+/// **A valid pair beside a slot narrower than its lines' enclosures, as it is read
+/// today** ([`through_an_arm`]): the flat face leaves between the two arms, in a slot
+/// half as wide as the first arm's end is enclosed. In a cell about that end the
+/// second arm may lie behind it at some values, so the cell is split. On the cylinder
+/// a smaller cell is certified. On the spline chart none is, however small: what a
+/// reading of such a cell would take is
+/// `work/embedgate/a-valid-pair-beside-a-slot-narrower-than-its-lines-enclosures-splits-at-every-depth.md`.
+/// A move to certified on the spline is that row's cure.
+#[test]
+fn a_valid_pair_beside_a_slot_inside_its_lines_enclosures_is_split_on_a_spline() {
+    let by = 1e-3;
+    let at = (0.5 * by, 0.25 * by);
+    let read = |round, k: i32| {
+        let half = by * 0.5_f64.powi(k);
+        through_an_arm(round, at, by, (-half, half))
+    };
+    let small = read(Round::Cylinder, 9);
+    assert!(matches!(small, Outcome::Certified { .. }), "{small:?}");
+    for (laid, k) in LAID
+        .into_iter()
+        .flat_map(|l| [0, 3, 6, 9, 12].map(|k| (l, k)))
+    {
+        let got = read(Round::Spline(laid), k);
+        assert!(
+            matches!(got, Outcome::Split { .. }),
+            "{laid:?}, halved {k} times: {got:?}"
+        );
+    }
+}
+
 /// A random face: a connected part of a grid of up to five places a side, with
 /// no corner of two parts meeting at a point. A third of them wind the turn.
 fn random_face(r: &mut fuzz::Rng) -> Option<Truth> {

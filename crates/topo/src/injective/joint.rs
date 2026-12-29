@@ -18,8 +18,8 @@
 
 use super::at as value;
 use super::{
-    Axis, Boundary, ChartRect, Clip, OnSide, Side, certified_hi, certified_lo, chart_ball,
-    copies_near, line_on_side, rect_jet, span_of,
+    Axis, Boundary, ChartRect, Clip, OnSide, Side, SingularEnd, certified_hi, certified_lo,
+    chart_ball, copies_near, line_on_side, rect_jet, span_of,
 };
 use crate::VertexKey;
 use geom::Surface;
@@ -95,9 +95,9 @@ impl JointEnd {
 pub(super) struct GivenUp(JointEnd);
 
 /// **None of the face lies behind a line**: in a cell, on the side of the line
-/// away from the face, up to the line, for every value of it. What narrows a
-/// presentation's rectangle to a line ([`Self::clip`]) or reads a cell past one
-/// as empty ([`super::vacuous`]) holds this.
+/// away from the face, up to the line, for every value of it. A presentation's
+/// rectangle has its side on such a line ([`Self::bound`]), and a cell past one is
+/// read as empty ([`super::vacuous`]), by this.
 ///
 /// Take a point of the face there and go straight to the line, over a place
 /// that an edge of it covers. The line is met from the side without the face, so
@@ -134,9 +134,20 @@ pub(super) struct GivenUp(JointEnd);
 ///   the cell, which is what the joint concedes there (the parent's docs, "the
 ///   joint"); and an empty cell no more.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Behind {
+pub(super) struct Behind(FaceLine);
+
+/// A line of a face's chart, with the face on `side` of it.
+#[derive(Clone, Copy, Debug)]
+struct FaceLine {
     side: Side,
     line: Interval,
+}
+
+impl FaceLine {
+    /// A rectangle's side moved to the line, its bound outward.
+    fn bound(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
+        super::move_side(x, y, self.side, self.line);
+    }
 }
 
 impl Behind {
@@ -146,10 +157,9 @@ impl Behind {
     /// none of the cell is behind it, or every line that faces it lies past it
     /// whatever the two values are. `None` else.
     ///
-    /// That `line`'s enclosure reaches across `rect`, and so cuts nothing off
-    /// it ([`CutsNothing`]), is not enough: some of the cell is behind the line
-    /// at the values inside, and a part of the face past a line facing it may be
-    /// there.
+    /// That `line`'s enclosure reaches across `rect` ([`PastTheSide`]) is not
+    /// enough: some of the cell is behind the line at the values inside, and a
+    /// part of the face past a line facing it may be there.
     pub(super) fn of(
         side: Side,
         line: Interval,
@@ -170,50 +180,46 @@ impl Behind {
             }
         };
         let clear = facing.iter().all(|&(s, at)| s != side.far() || past(at));
-        (!inside || clear).then_some(Self { side, line })
+        (!inside || clear).then_some(Self(FaceLine { side, line }))
     }
 
-    /// The door for an end of the chart, a collapsed side: `line` is where the
-    /// chart stops, the chart on `side` of it, so there is nothing behind it.
-    pub(super) fn end_of_chart(side: Side, line: Interval) -> Self {
-        Self { side, line }
+    /// The door for a singular side of the chart that the face has a vertex at
+    /// ([`super::singular_ends`]): all of the face is on the side's own side of
+    /// it, so none is behind it. A sphere's and a spline's chart stop there. A
+    /// cone's runs on past the apex, onto the other nappe, and its apex is such
+    /// an end only where every vertex of the face is on one nappe
+    /// ([`super::nappe`]).
+    pub(super) fn end_of_face(&(side, line, _): &SingularEnd) -> Self {
+        Self(FaceLine { side, line })
     }
 
-    /// A rectangle's side moved to the line, its bound outward.
-    pub(super) fn clip(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
-        super::move_side(x, y, self.side, self.line);
+    /// A rectangle's side moved to the line.
+    pub(super) fn bound(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
+        self.0.bound(x, y);
     }
 }
 
-/// **A line cuts nothing off a cell**: its outward bound is at the cell's side or
-/// past it. A rectangle moved out to it still holds all of the face that it held,
-/// and that is all it says: the face may be on either side of the line there, which
-/// only [`Behind`] tells. So such a side names nothing that the pair shares, and no
-/// other side is run on to it.
+/// **A line's far bound is at a cell's side or past it**, so a rectangle whose
+/// side is moved out to it still holds all of the face that it held. That is all
+/// this says: the face may be on either side of the line in the cell, which only
+/// [`Behind`] tells.
 ///
-/// **Why its side is read as no zero.** A presentation says two things of the face:
-/// the rectangle that holds it, which is true here, and its zero, where the separator
-/// vanishes with the face on one side of it. That second one is what is not known
-/// here. A side gets into a zero in one of two ways, by an edge of its line that the
-/// pair shares ([`super::zero_of`]'s side and corner, [`super::partial_zero`]), or by a
-/// shared vertex that such an edge ends at (the point where two clips meet, the side
-/// through a lone vertex, and the rectangle's corner, whose two lines are the vertex's
-/// own). [`super::present_chart`] takes this ground for a line only where none of its
-/// edges is shared and none ends at a shared vertex, so neither way is open. A
-/// collapsed side on the same side of the rectangle is no third way: its zero is the
-/// chart's own end, which has nothing behind it ([`Behind::end_of_chart`]).
+/// **So its side is to be read as no zero.** A presentation says two things of the
+/// face: the rectangle that holds it, which is true here, and its zero, where the
+/// separator vanishes with the face on one side of it, which is not known here. Nor
+/// is an edge of another line known to stop at it. A zero, and where its edge stops,
+/// are read only at what the pair shares, so [`super::present_chart`] takes this
+/// ground only for a line that has none of that on it ([`super::SharedHere::on_line`]).
+/// The zero is read by the same [`super::SharedHere`] ([`super::zero_of`]).
 ///
-/// The rows are `a_cell_inside_two_facing_lines_is_presented_whole`, which shares each
-/// edge and each vertex in turn, and for the edge
-/// `a_face_through_an_arm_inside_a_lines_enclosure_is_not_parted_from_it`, a pair that
-/// crosses and would be certified.
+/// The rows are `a_cell_inside_two_facing_lines_is_presented_whole`, which shares
+/// each edge and each vertex in turn, and for the edge
+/// `a_face_through_an_arm_inside_a_lines_enclosure_is_not_parted_from_it`, a pair
+/// that crosses and would be certified.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct CutsNothing {
-    side: Side,
-    line: Interval,
-}
+pub(super) struct PastTheSide(FaceLine);
 
-impl CutsNothing {
+impl PastTheSide {
     /// The one door: `line`, with the face on `side` of it, in the cell `rect`.
     pub(super) fn of(side: Side, line: Interval, rect: ChartRect) -> Option<Self> {
         let (lo, hi) = side.axis().of(rect);
@@ -222,12 +228,12 @@ impl CutsNothing {
         } else {
             certified_hi(line) >= hi
         };
-        past.then_some(Self { side, line })
+        past.then_some(Self(FaceLine { side, line }))
     }
 
-    /// A rectangle's side moved out to the line's bound.
-    pub(super) fn widen(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
-        super::move_side(x, y, self.side, self.line);
+    /// A rectangle's side moved to the line.
+    pub(super) fn bound(self, x: &mut (f64, f64), y: &mut (f64, f64)) {
+        self.0.bound(x, y);
     }
 }
 
@@ -388,11 +394,12 @@ impl Cover {
     /// rectangle that this line cuts too. The edge leaves the vertex `away` along its line
     /// (the sign), and only onto the line's face side: wherever in `end` the vertex
     /// is, a place there is then on the edge, or past the vertex and so past
-    /// the line, where `past` proves that there is none of the face. `None` for an edge that leaves the other way, which covers
-    /// nothing before its own certain start. That the end and the line meet at
+    /// the line, where `past` proves that there is none of the face. `None` for an
+    /// edge that leaves the other way, which covers nothing before its own certain
+    /// start. That the end and the line meet at
     /// one vertex is the key's, as in [`Self::across_vertex`].
     pub(super) fn past_corner(end: Interval, away: f64, past: Behind) -> Option<Self> {
-        let Behind { side, line } = past;
+        let Behind(FaceLine { side, line }) = past;
         let (lo, hi) = span_of(end);
         (if side.low() { away > 0.0 } else { away < 0.0 }).then(|| {
             if side.low() {

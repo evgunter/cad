@@ -76,6 +76,14 @@ Say a curved face C and a face Q cross, and that the pair is certified by this.
   line of C, and the crossing to be beside it. On a cylinder a plane that holds one
   ruling meets it again in a parallel ruling, which reaches no vertex of the first.
 
+**It says nothing of a crossing with no ends**, a closed curve inside both faces,
+since no third face is asked there. A plane near a torus's top meets it in two
+parallels as close as you like: one may be a shared edge along a coordinate line, and
+the other a circle that both faces cross along. The fault needs the shared line
+enclosed wider than the gap between the two, so it is over a box alone: at `f64` the
+enclosure is a rounding, and the gap of a finished body is no less than ε. No such
+body was built, and it is why this row is not said to be harmless over a box.
+
 It rests on the third face's pair being read rightly at that end, which was not
 shown for every kind of face. What it leaves open is a pair that is asked without its
 neighbours. The three doors that ask of less than a whole new body were read:
@@ -93,9 +101,12 @@ neighbours. The three doors that ask of less than a whole new body were read:
   every line that faces it lies past it.
 - `Cover::past_corner` takes that proof as its argument, so no side is run on to a
   line without it.
-- A line without it may still bound the rectangle where it cuts nothing off the cell
-  (`CutsNothing`) and nothing that the pair shares is on it. Else the cell is `Local`,
-  and is split.
+- A line without it may still bound the rectangle where its far bound is past the
+  cell's side (`PastTheSide`) and nothing that the pair shares is on it (`SharedHere`).
+  Else the cell is `Local`, and is split.
+- So a cell may be presented that was refused: one where the way past the cell to such
+  a line is not read (a curved edge there). Nothing of the face is lost by it, and the
+  line names nothing.
 
 ## Closed 2026-12-28
 
@@ -114,5 +125,6 @@ the first, 512 for the others) under both rules, and say nothing either way.
 **What that does not show.** At `f64` a line's enclosure is a rounding, and a face as
 narrow as that is not finished, so the rule has nothing to bite on. Over a box it may.
 A slotted shaft moved by a boxed motion, as wide as a millionth of the slot to three
-slots, is refused under both rules in all 72 poses, so nothing is lost there. Whether
-a cell inside two facing lines at every depth would otherwise settle is not known.
+slots, is refused under both rules in all 72 poses, so nothing is lost there. A valid
+pair of faces on a spline chart is lost, and is
+`a-valid-pair-beside-a-slot-narrower-than-its-lines-enclosures-splits-at-every-depth`.
