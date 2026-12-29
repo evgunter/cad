@@ -3489,23 +3489,10 @@ fn line_beside_conic<T: geom::StoresFoot>(
 /// *Not yet*: which test answered is the route, and no part of the answer, so a
 /// member and its box can leave two records of one pair
 /// (`work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`).
-fn shown_first(read: OneSided, by: SizedPass) -> bool {
+pub(super) fn shown_first(read: OneSided, by: SizedPass) -> bool {
     let shown = read.prunes(by).is_some();
     if shown {
         let _ = read.rests();
-    }
-    shown
-}
-
-/// [`shown_first`] of a test that is an answer of its own
-/// ([`geom_core::k_stats::OneSided::answers`]): one that some members of a box
-/// show and others do not is on the record too, beside whatever is read after it.
-pub(super) fn shown_or_parts(read: OneSided, by: SizedPass) -> bool {
-    let shown = read.prunes(by).is_some();
-    if shown {
-        let _ = read.rests();
-    } else {
-        let _ = read.answers(by);
     }
     shown
 }
@@ -3562,7 +3549,13 @@ fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
     let room = Margin::of(band.zero_width().at::<T>() - gap);
     let why = "a member that touches may list fewer meetings than its box";
     let read = prove_one_sided(EdgePairPose::TouchZero, room, why);
-    shown_or_parts(read, SizedPass::Positive)
+    let shown = read.prunes(SizedPass::Positive).is_some();
+    if shown {
+        let _ = read.rests();
+    } else {
+        let _ = read.answers(SizedPass::Positive);
+    }
+    shown
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
@@ -5199,7 +5192,7 @@ fn owed<'c, T: Decide>(
     let side = |c: &Candidate<T>| (angle(c) - r.at_hi).sin();
     let across = |c: &Candidate<T>| {
         let sides = Margin::of(side(first) * side(c));
-        let why = "a meeting whose side a box leaves open is at the extreme at some member, which is then within the zero, and `touches` keeps that";
+        let why = "a meeting whose side a box leaves open is at the extreme at some member, which is then within the zero, and `touches` keeps that; and `roots_owed_rows` draws it";
         let read = prove_one_sided(EdgePairPose::RootSide, sides, why);
         shown_first(read, SizedPass::Negative)
     };
