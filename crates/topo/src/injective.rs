@@ -62047,7 +62047,7 @@ mod presentation_rows {
     /// roundings apart along the axis. Refused: two faces on the same side of
     /// the circle, one over the other; and the second arc past ε along the
     /// axis from the first, the faces' sides on it moved with it. Red if each
-    /// plane reads its own arc alone, or lists every arc by membership.
+    /// plane reads its own arc alone.
     #[test]
     fn two_faces_of_a_turned_sphere_are_parted_by_the_plane_of_their_two_arcs() {
         const LAT: f64 = 0.4;
@@ -62329,7 +62329,7 @@ mod presentation_rows {
     /// against ε**: the value read holds the motion twice, so 0.2 ε either way
     /// parts them and 0.6 ε does not, though every member of either is one
     /// circle. Over the box too, two arcs 1.2 ε apart and two faces one over
-    /// the other are refused. Red if the other arc is listed by membership.
+    /// the other are refused. Red if a plane reads its own arc alone.
     #[test]
     fn two_arcs_moved_together_over_a_box_part_their_faces_while_it_is_narrow() {
         let e = band().zero();
