@@ -73,7 +73,7 @@ has a direction to the face's inner side, then the wedge passes through the face
 as near to the edge as one likes, and just under the face is its solid's
 material, whatever hollow comes up to the point itself. So the two overlap.
 Across a trough the edge lies on the inner side, where a hollow can hold it.
-*Not yet*: a bar in that hollow is refused as a crossing
+*Not yet*: a bar in that hollow is said to cross, with its touch on record
 (`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`).
 
 *Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part

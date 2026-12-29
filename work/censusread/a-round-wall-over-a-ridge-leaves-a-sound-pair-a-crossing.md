@@ -15,17 +15,18 @@ A block has a round trough of radius 1 along its top, and a void under it whose
 ridge touches the trough's bottom from below at one point. It is one solid at rest,
 with that touch on record. It is built by hand: cutting such a tunnel through is
 refused, since the ridge touches a round face (`CurvedPierceUnsupported`).
-Two tools share nothing with it, and each is refused as `TouchInterference`, in
-both orders:
+Two tools share nothing with it, and each is said to interfere
+(`TouchInterference`), in both orders:
 
 - **a wedge standing in the trough**, its edge along the trough's bottom. It
   crosses the ridge there (`TouchSite::EdgeCross`), and the ridge's own two faces
-  hold the trough;
+  hold the trough. The pair is refused beside it, as undecided, for its curved face;
 - **a bar in the void**, its ridge along the void's. It touches the trough's
   round face inside both (`TouchSite::EdgeAtFace`), and that face alone holds the
-  void.
+  void. Only a record of that touch has it read; without one the pair is refused as
+  undecided, for its curved face.
 
-Pinned by `a_round_trough_over_a_void_keeps_its_crossing`
+Pinned by both rows of a suite
 (`crates/sweep/tests/a_round_trough_over_a_void_keeps_its_crossing.rs`).
 
 ## Where
