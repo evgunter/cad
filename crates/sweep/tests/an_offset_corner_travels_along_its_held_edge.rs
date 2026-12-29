@@ -416,14 +416,7 @@ fn a_cut_across_a_bore_moves_along_its_loops() {
     }
     let past = moved(-0.5);
     assert!(
-        matches!(
-            past,
-            Err(ReplaceFaceError::ReanchorCollapse { .. }
-                | ReplaceFaceError::CornerSection {
-                    verdict: topo::CornerVerdict::NoRoot,
-                    ..
-                })
-        ),
+        matches!(past, Err(ReplaceFaceError::ReanchorCollapse { offset, .. }) if offset == -0.5),
         "past the bore: {past:?}"
     );
 }
@@ -456,6 +449,17 @@ fn an_end_face_and_the_top_move_together_along_one_arm() {
         let moves = [(end, 0.5 * d), (top, 0.5 * rise / 1.0225_f64.sqrt())];
         let got = moved_together(body, &moves, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         is_the_cut(&got, &arm(at + d, rise), &pose, tol);
+    }
+    // A face asked to move by less than ε leaves its corners to the other.
+    let (at, body) = &bodies[0];
+    let end = end_face(body, 0.5 * at);
+    let top = plane_face(body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
+    let eps = tol.eps();
+    for (d, rise) in [(0.0, 0.0), (0.3 * eps, -0.3 * eps), (-0.1, 0.3 * eps)] {
+        let pose = format!("the end at {at} moved {d:e}, the top {rise:e}");
+        let got = moved_together(body, &[(end, 0.5 * d), (top, rise)], tol)
+            .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        is_the_cut(&got, &arm(at + d, 0.0), &pose, tol);
     }
 }
 

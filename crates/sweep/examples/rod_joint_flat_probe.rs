@@ -9,7 +9,7 @@
 use geom_core::Tol;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use sweep::test_support::rod_joint::{RodJoint, cut_flat, push_flat};
+use sweep::test_support::rod_joint::{RodJoint, arcs, cut_flat, off_volume, push_flat, same_spans};
 use topo::{AtRestBody, ReplaceFaceError};
 
 /// One joint and its flat's height.
@@ -22,23 +22,6 @@ struct Joint {
 /// How many moves of a kind ended in an outcome, and the most that a volume
 /// among them was off.
 type Counts = BTreeMap<(&'static str, String), (usize, f64)>;
-
-/// Each arc between two round walls: its span, and whether it is a loop's.
-fn arcs(body: &AtRestBody<f64>) -> Vec<((f64, f64), bool)> {
-    let mut out: Vec<_> = body
-        .edge_views()
-        .filter_map(|view| {
-            let c = view.certified()?;
-            match c.stored_carrier().curve() {
-                geom::Curve3::Periodic(_) => Some((c.params(), true)),
-                geom::Curve3::Nurbs(_) => Some((c.params(), false)),
-                _ => None,
-            }
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.total_cmp(&b.0.1)));
-    out
-}
 
 /// What a move answered: the first words of its refusal, or how its body
 /// stands against the volume and what its arcs store.
@@ -53,12 +36,8 @@ fn said(
             (s.split(['{', '(']).next().unwrap().trim().into(), 0.0)
         }
         Ok(b) => {
-            let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol))
-                .expect("measures")
-                .enclosure;
-            let off = (m.volume - want).abs();
-            let slack = m.volume_pad + m.surface_area * tol.eps() + 1e-9;
-            let loops = arcs(b).iter().all(|a| a.1);
+            let (off, slack) = off_volume(b, want, tol);
+            let loops = arcs(b).iter().all(|a| a.on_loop);
             let right = if off <= slack {
                 "right"
             } else {
@@ -188,11 +167,7 @@ fn main() {
                         if let (Ok(a), Ok(b)) =
                             (&twice, &push_flat(&body, j.flat, on - j.flat, tol))
                         {
-                            let (a, b) = (arcs(a), arcs(b));
-                            let off = a.iter().zip(&b).fold(0.0_f64, |m, (p, q)| {
-                                m.max((p.0.0 - q.0.0).abs()).max((p.0.1 - q.0.1).abs())
-                            });
-                            let same = a.len() == b.len() && off < 1e-6 + 100.0 * tol.eps();
+                            let (off, same) = same_spans(&arcs(a), &arcs(b), tol);
                             let s = if same {
                                 "one push's spans"
                             } else {

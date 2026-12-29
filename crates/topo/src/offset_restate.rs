@@ -178,9 +178,9 @@ pub(crate) fn repin<T: geom_core::SpanLocate>(
 }
 
 /// **What a reader of an edge on `carrier` over `span` reads**, before the
-/// edge is made: what [`geom_brep::EdgeCurve::carrier`] hands of it after,
-/// a loop's clamped view over the span, and any other carrier as it is. The
-/// edge itself is stated on `carrier`, never on this.
+/// edge is made: what [`geom_brep::EdgeCurve::carrier`] hands of it after
+/// ([`geom_brep::reading_of`]), a loop's clamped view over the span, and any
+/// other carrier as it is. The edge itself is stated on `carrier`, never on this.
 ///
 /// # Errors
 ///
@@ -191,13 +191,9 @@ pub(crate) fn as_read<T: Decide>(
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> Result<std::borrow::Cow<'_, Curve3<T>>, ReplaceFaceError<T>> {
-    let Curve3::Periodic(turn) = carrier else {
-        return Ok(std::borrow::Cow::Borrowed(carrier));
-    };
-    match turn.clamped_view(span) {
-        Ok(view) => Ok(std::borrow::Cow::Owned(Curve3::Nurbs(std::sync::Arc::new(
-            view,
-        )))),
+    match geom_brep::reading_of(carrier, span) {
+        Ok(None) => Ok(std::borrow::Cow::Borrowed(carrier)),
+        Ok(Some(view)) => Ok(std::borrow::Cow::Owned(view)),
         Err(_) => Err(ReplaceFaceError::CarrierLaneUnsupported {
             edge,
             what: "its closed spline has no clamped spline over the moved edge",

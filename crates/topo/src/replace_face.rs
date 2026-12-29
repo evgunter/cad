@@ -4614,10 +4614,15 @@ type Reanchored<T> = (EdgeKey, EdgeCurveSpec<T>, Option<T>);
 /// went.** The root is sought along the loop from the parameter that the
 /// end had, over the one turn ahead, and its parameter is stored as found,
 /// never brought back by a turn. So the span between the two ends is the
-/// arc that they left, and one that runs backward or by a turn or more is
-/// refused ([`ReplaceFaceError::ReanchorCollapse`],
-/// [`ReplaceFaceError::MovedCornersPass`]). An end that no root placed is
-/// refused too ([`ReplaceFaceError::CornerSection`]).
+/// arc that they left, and one that runs backward is refused
+/// ([`ReplaceFaceError::ReanchorCollapse`]).
+///
+/// **An end that no root placed was carried with its face**, which on a loop
+/// is a move within ε: the walls that a loop lies on do not both hold a
+/// longer one. Where the corner still stands within ε of the edge's old end
+/// it went nowhere, and the end keeps its parameter. Anywhere else, which way
+/// round it went is not known, and it is refused
+/// ([`ReplaceFaceError::CornerSection`]).
 ///
 /// A clamped spline's parameter is a foot point read through
 /// `spline_foot` ([`crate::AtRestPolicy::spline_foot`]); a scalar holding
@@ -4713,11 +4718,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             // point are the point, and what differs is the stored span, by
             // a whole turn. So a box that does not say which way holds both.
             //
-            // A clamped spline has no turn to mistake, and its read is Newton from `t_old`, whose risk is a
-            // different stationary point. That is a point the gate below
-            // measures, so it refuses rather than storing a wrong span
-            // unless the carrier passes within ε of itself; one that
-            // closes on itself is where that read misnames its refusal
+            // A clamped spline has no turn to mistake, and its read is
+            // Newton from `t_old`, whose risk is a different stationary
+            // point. That is a point the gate below measures, so it refuses
+            // rather than storing a wrong span unless the carrier passes
+            // within ε of itself; one that closes on itself is where that
+            // read misnames its refusal
             // (`work/shell/reanchor-reads-a-closed-spline-carrier-from-the-seed-side-only.md`),
             // and `geom_brep`'s `foot_rows` pins that the seed is what
             // picks the foot.
@@ -4750,9 +4756,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                             (found.t, found.clamped, found.along)
                         }
                         // A point of a loop does not say which way round
-                        // the corner went, and only a root found on that way
-                        // does.
+                        // the corner went, unless it went nowhere.
                         Curve3::Periodic(_) => {
+                            let gone = carrier.eval(t_old).distance(point);
+                            if gap_within_eps_along(gone, None, tol, band)? {
+                                continue;
+                            }
                             return Err(ReplaceFaceError::CornerSection {
                                 vertex,
                                 edge,
@@ -4816,14 +4825,11 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 t1 = t_new;
             }
         }
-        // A loop has no end to run off, so the order of its two corners is
-        // asked: an edge that one end ran out of, and one whose ends met
-        // going round.
-        if matches!(*carrier, Curve3::Periodic(_)) {
-            if !is_ahead(&carrier, (t0, t1), band)? {
-                return Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d });
-            }
-            corners_in_order(body, edge, (&carrier, (t0, t1)), at, band)?;
+        // A loop has no end to run off, so whether one corner ran past the
+        // other is asked here. Two that met going round the rest of it
+        // would span a turn, which the attach door refuses.
+        if matches!(*carrier, Curve3::Periodic(_)) && !is_ahead(&carrier, (t0, t1), band)? {
+            return Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d });
         }
         // The sketch record beside the edge ends where the edge now does.
         let corner = |v: VertexKey, moved: Option<Point3<T>>| {
@@ -5307,8 +5313,10 @@ impl<S> Rooting<S> {
     /// ([`corner_of_root`]).
     ///
     /// A held edge's loop has no end for a corner to run off: one turn of it
-    /// holds every root, and a corner that goes round it and meets none has
-    /// none ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
+    /// holds every root. A corner that sets out along its edge and meets none
+    /// has used the edge up ([`ReplaceFaceError::ReanchorCollapse`]), and one
+    /// that sets out past its end has no root
+    /// ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
     fn of<T: Decide>(
         &self,
         carrier: &Curve3<T>,
@@ -5332,10 +5340,15 @@ impl<S> Rooting<S> {
             && made == Made::Kept
             && matches!(root, Ok(Ok(SplineRoot::Short { near: true, .. })))
         {
-            return Err(ReplaceFaceError::CornerSection {
-                vertex,
-                edge,
-                verdict: CornerVerdict::NoRoot,
+            return Err(match sought {
+                Sought::Along(travel) if !travel.outward => {
+                    ReplaceFaceError::ReanchorCollapse { edge, offset: d }
+                }
+                Sought::Along(_) | Sought::Beside(_) => ReplaceFaceError::CornerSection {
+                    vertex,
+                    edge,
+                    verdict: CornerVerdict::NoRoot,
+                },
             });
         }
         corner_of_root(root, (vertex, edge, made), d, self.band, self.tol)
@@ -5343,7 +5356,8 @@ impl<S> Rooting<S> {
 
     /// The root a corner travels to along the spline `carrier`, as the plane
     /// at its place on it moves from `old` to `new` ([`Travel`]), `outward`
-    /// saying whether a way along it is.
+    /// saying whether a way along it is; its old place where the plane moves
+    /// by no more than ε.
     fn travelled<T: Decide>(
         &self,
         (carrier, span): (&Curve3<T>, (T, T)),
@@ -5360,7 +5374,8 @@ impl<S> Rooting<S> {
         let travel = travel((old, new), (carrier, from), outward, arm, self.band)
             .unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
         match travel {
-            Ok(travel) => self.of(carrier, new, Sought::Along(travel), place),
+            Ok(Some(travel)) => self.of(carrier, new, Sought::Along(travel), place),
+            Ok(None) => Ok(Ok((from, None))),
             Err(verdict) if made.derived() => Ok(Err(verdict)),
             Err(verdict) => Err(ReplaceFaceError::CornerSection {
                 vertex,
@@ -5450,7 +5465,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
             let arm = geom_brep::edge_extent_inf(curve.carrier(), span.0, span.1);
             let on = (curve.carrier(), from);
             let way = crate::offset_derive::travel((old, new), on, leaves(is_start), arm, band);
-            outward |= matches!(way, Ok(Ok(travel)) if travel.outward);
+            outward |= matches!(way, Ok(Ok(Some(travel))) if travel.outward);
         }
     }
     if edges == 0 {

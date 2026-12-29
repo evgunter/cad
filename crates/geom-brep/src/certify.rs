@@ -7259,14 +7259,16 @@ fn mint_refusal<T: Real>(
 
 /// **A periodic carrier's clamped view over `span`**, as the carrier a
 /// reader reads ([`geom::PeriodicNurbs3::clamped_view`]); `None` for
-/// every other kind, which is read as it is stored. The one cutter: an
-/// edge's checks, a search's limbs and a certificate proved again read a
-/// carrier over a span through it, so they read one net.
+/// every other kind, which is read as it is stored. The one cutter of a
+/// carrier: an edge's checks, a search's limbs, a certificate proved again
+/// and an edge that a door is about to state are read over a span through
+/// it, so they read one net. A reader of the net alone asks
+/// [`Curve3::clamped_net`], which this wraps.
 ///
 /// # Errors
 ///
 /// [`CertifyError::PeriodicView`] where the span has no view.
-pub(crate) fn reading_of<T: SpanLocate>(
+pub fn reading_of<T: SpanLocate>(
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> Result<Option<Curve3<T>>, CertifyError> {

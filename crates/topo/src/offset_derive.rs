@@ -2101,6 +2101,11 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
         let g = geom_brep::implicit_gradient(surface, p);
         t = t - f / g.dot(d);
     }
+    // From near a turning point a step can go round a closed carrier many
+    // times: the root is that point of it, named beside the seed.
+    if let Some(turn) = carrier.period() {
+        t = turn.near(t, seed);
+    }
     let (p, d) = carrier.ders1(t);
     if touches_about(surface, carrier, (t, arm_at(p).length()), band) {
         return Ok(Err(CornerVerdict::Graze {
@@ -2939,7 +2944,8 @@ pub(crate) struct Travel<'a, T: Real> {
 /// to `new`**: its way is the side of `from` on which the height over `old`
 /// changes toward `new`'s, the rate levered at `arm`, and `outward` says
 /// whether a way leaves the edge. A crease reads each side by itself, and one
-/// side alone may lead there.
+/// side alone may lead there. A plane that moves by no more than ε carries
+/// the corner nowhere: `None`, and it stays at `from`.
 ///
 /// # Errors
 ///
@@ -2950,7 +2956,7 @@ pub(crate) fn travel<'a, T: Decide>(
     outward: impl FnOnce(geom::ParamSide) -> bool,
     arm: geom_core::Lever<T>,
     band: Band,
-) -> Result<Result<Travel<'a, T>, CornerVerdict<T>>, Indeterminate> {
+) -> Result<Result<Option<Travel<'a, T>>, CornerVerdict<T>>, Indeterminate> {
     use geom::ParamSide;
     let (Surface::Plane { frame: old }, Surface::Plane { frame: new }) = (old, new) else {
         return Ok(Err(CornerVerdict::Unsupported {
@@ -2967,11 +2973,7 @@ pub(crate) fn travel<'a, T: Decide>(
     {
         Sign::Positive => T::one(),
         Sign::Negative => -T::one(),
-        Sign::Zero => {
-            return Ok(Err(CornerVerdict::Unsupported {
-                what: "the plane at the corner does not move, so the corner has no way to go",
-            }));
-        }
+        Sign::Zero => return Ok(Ok(None)),
     };
     let mut leads = [false; 2];
     for (lead, (side, sense)) in leads
@@ -3003,12 +3005,12 @@ pub(crate) fn travel<'a, T: Decide>(
         }
         [false, false] => return Ok(Err(CornerVerdict::NoRoot)),
     };
-    Ok(Ok(Travel {
+    Ok(Ok(Some(Travel {
         from,
         way,
         old,
         outward: outward(way),
-    }))
+    })))
 }
 
 /// **Two planes' common line, before and after both move**
