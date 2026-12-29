@@ -3677,3 +3677,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:41Z **PR 12100's slow embedding rows at 1e-9**: sweep 433 of 439, the six red on main aae50539f22 too; topo 144 of 150 so far, all green. Its compile with today's main runs now, and the merge follows topo's last six.
 
 2026-12-29 11:42Z **PR 12164's lost loft is back** on the lane's tree, at three ε: where the distance over a range doesn't decide, each coordinate's difference may be proved zero by the algebra, never read as within the band. Not pushed yet. sweep's slow run at 2,273 of 2,844, no further loss.
+
+2026-12-29 11:48Z **PR 12179's review is in**: APPROVE-WITH-FIXES, the bound sound on 72,000 curves in 50-digit arithmetic; the gap is a row that holds it on a spiric, where three unsound mutants stay green. Nine points sent. **PR 12195's review started** on the host.
