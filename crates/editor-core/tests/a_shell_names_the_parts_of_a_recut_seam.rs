@@ -389,11 +389,15 @@ fn a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts() {
     let (mut senses, mut parted) = (Vec::new(), std::collections::BTreeMap::new());
     for (name, entry) in table.iter() {
         assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        // The shaft and its keyway keep the names they had.
+        if name.node != shell {
+            continue;
+        }
         match &name.path[..] {
             [RoleSeg::Crossing { edge, sense, .. }] => {
                 senses.push((edge.name().clone(), sense.clone()));
             }
-            [RoleSeg::Inner(of), RoleSeg::Fragment(Qualifier::Ends(_))] if name.node == shell => {
+            [RoleSeg::Inner(of), RoleSeg::Fragment(Qualifier::Ends(_))] => {
                 *parted.entry(of.name().clone()).or_insert(0) += 1;
             }
             _ => {}
