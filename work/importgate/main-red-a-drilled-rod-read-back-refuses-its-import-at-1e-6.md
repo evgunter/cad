@@ -1,15 +1,19 @@
 ---
 id: main-red-a-drilled-rod-read-back-refuses-its-import-at-1e-6
 kind: issue
-title: Main red: a drilled rod read back refuses at the import, three rows at 1e-6 and one at the default eps
+title: Main red: a drilled rod read back refuses at the import at the default eps, one row of three
 status: open
 opened: 2026-12-27
 priority: P1
 ---
 
+**At 1e-6 the rows stand down now**, and print it: `common::read_back` admits these
+two refusals at an ε over 1e-7 alone. What is red is
+`a_corner_nearer_the_far_side` at the default ε, below.
+
 All three rows of `crates/step-import/tests/a_drilled_rod_read_back_shells.rs`
-fail on main at `CAD_TOLERANCE_EPS=1e-6` and pass at 1e-9. They fail at the
-import (`:25`), before anything is shelled:
+refused on main at `CAD_TOLERANCE_EPS=1e-6`, at the import, before anything is
+shelled:
 
 - `a_corner_nearer_the_far_side` (45 degrees, a hole of 0.0015, by 0.0025):
   "the length 9.999999997953053e-6 m (step_import::Reading::EdgeSection) lies
@@ -36,4 +40,7 @@ They shell before they are written.
 
 The two refusals are the ones that
 `work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`
-describes. Either that is cured, or the rows stand down where they refuse and name it.
+describes, and its cure is this row's.
+
+**When it turned at the default ε.** `a_corner_nearer_the_far_side` passes at
+1e-9 at 0395ab8a0e8 and refuses at 2db5e2c2fe7, the merge of PR 11224.
