@@ -52,4 +52,5 @@ step onward.
 The rest of `R` is off the face where a path that meets no boundary joins it to a
 point known to be off the face: from just past the vertex to `R`'s near side, and
 along that side. So `O` is asked to be off the near side, past the band, and the
-fold-back is not taken where that is not decided (`off_the_near_side`).
+fold-back is not taken where that is not decided (`leaves_curve_as`, in the walk
+that reads which side `O` leaves to).

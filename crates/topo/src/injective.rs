@@ -20215,58 +20215,6 @@ fn leaves_curve(
     .map(|(l, _)| l)
 }
 
-/// **Whether a corner's next edge `o` is off the near side of `R`**
-/// ([`graph_read`]'s fold-back past a curved edge): the side of `R` across from
-/// the face, which lies `above` the curve or below it. The fold-back needs it
-/// from the vertex's column to the clip; it is asked of every column.
-///
-/// Each of its pieces meeting `R` is one of these, or it is not decided:
-///
-/// - **rising from the vertex**: its height off the near side grows, by the
-///   sign of its rate, and so did every piece's before it. The vertex is in
-///   `R`, so the edge is no nearer to that side than there;
-/// - **past the band** off the near side, in metres. A row of the chart at a
-///   height `d` over another is `d·|Φ_a × Φ_b| / |Φ_a|` from its tangent line
-///   at the least, by the partials enclosed over `R`.
-fn off_the_near_side(
-    (surface, o): (&Surface<Interval>, &Rim),
-    v: VertexKey,
-    (column, above): (Axis, bool),
-    vertex: [Interval; 2],
-    (r, jet): (ChartRect, RectJet),
-    band: Band,
-) -> bool {
-    let Some(next) = NextAt::of(surface, o, v, vertex, band) else {
-        return false;
-    };
-    let height = column.other();
-    let near = {
-        let (lo, hi) = height.of(r);
-        if above { lo } else { hi }
-    };
-    let up = at(if above { 1.0 } else { -1.0 });
-    let (along, _, _) = match column {
-        Axis::U => jet,
-        Axis::V => (jet.1, jet.0, jet.2),
-    };
-    let per_unit = jet.0.cross(jet.1).norm() / along.norm();
-    let mut pieces = pieces_of(next.span, PIECES);
-    if next.end == End::Finish {
-        pieces.reverse();
-    }
-    let mut rising = true;
-    pieces.into_iter().all(|t| {
-        let [u, v] = shifted(next.chart.at(t), next.k);
-        let rate = next.chart.rate(height, t) * at(next.end.away()) * up;
-        rising = rising && enclosure_sign_as(rate, InjectiveRead::Column) == Some(Sign::Positive);
-        if !meets_rect([u, v], r) || rising {
-            return true;
-        }
-        let off = (height.of((u, v)) - at(near)) * up * per_unit;
-        interval_sign_as(off, InjectiveRead::Corner, band) == Some(Sign::Positive)
-    })
-}
-
 /// **How [`leaves_curve_as`] reads a next edge along the columns.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ColumnsRead {
@@ -20288,6 +20236,20 @@ enum ColumnsRead {
 /// the face's side, which are every piece meeting `R` where the walk holds
 /// ([`walk_from_vertex`]), and the start's; under [`ColumnsRead::Advance`]
 /// the start's.
+///
+/// **Under [`ColumnsRead::Reach`] the edge is off `R`'s near side too**, the
+/// side across from the face, which [`graph_read`]'s fold-back needs from the
+/// vertex's column to its clip. It is asked of every piece meeting `R`, in the
+/// same walk. A piece is off it where its height grows, and every piece's before
+/// it did: the vertex is in `R`, so the edge is no nearer to that side than
+/// there. Else it is where its distance from that side is past the band, in
+/// metres.
+///
+/// **Where the edge's stored start is off the vertex**, which [`on_vertex`]
+/// holds to within ε on either axis: started below the near side, an edge that
+/// meets `R` in no piece at the vertex is not read, whichever way it goes
+/// ([`walk_from_vertex`]); one that climbs into `R` from there crosses the near
+/// side within ε of the vertex, or its reach is past the clip.
 #[allow(clippy::too_many_arguments)]
 fn leaves_curve_as(
     piece: &Piece<'_>,
@@ -20366,6 +20328,13 @@ fn leaves_curve_as(
     };
     // η′ at the vertex, against `g`.
     let rate_at_v = |g: &OverGraph| g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+    // `R`'s near side, across from the face, and the metres a unit of height off
+    // it is worth at the least: a row of the chart at a height `d` over another
+    // is `d·|Φ_a × Φ_b| / |Φ_a|` off its tangent line, by the partials over `R`.
+    let near = if above { b.of(r).0 } else { b.of(r).1 };
+    let up_face = at(if above { 1.0 } else { -1.0 });
+    let per_unit = jet.0.cross(jet.1).norm() / a.of((jet.0, jet.1)).norm();
+    let mut climbing = true;
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let side_read = match (order, &graph) {
@@ -20405,9 +20374,21 @@ fn leaves_curve_as(
             (AtOrder::Two, _) => None,
         };
         if let ColumnsRead::Reach { up } = columns {
-            // A piece read onto the face's side widens the reach.
+            // A piece read onto the face's side widens the reach, and is off
+            // `R`'s near side: climbing from the vertex, as every piece before
+            // it did, or past the band off it.
             if side_read == Some(Sign::Positive) {
                 let [xu, xv] = shifted(h.at(t), k);
+                let climb = h.rate(b, t) * away * up_face;
+                if !(climbing
+                    && enclosure_sign_as(climb, InjectiveRead::Column) == Some(Sign::Positive))
+                {
+                    let off = (b.of((xu, xv)) - at(near)) * up_face * per_unit;
+                    if interval_sign_as(off, InjectiveRead::Corner, band) != Some(Sign::Positive) {
+                        return None;
+                    }
+                    climbing = false;
+                }
                 let x = a.of((xu, xv));
                 reach = if up {
                     reach.max(certified_hi(x))
@@ -24390,7 +24371,7 @@ enum AtOrder {
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
 enum Walked {
     /// Every piece in `R` is on the run from the vertex, each read
-    /// rising.
+    /// rising, and the run holds the piece at the vertex, decided so.
     Holds,
     /// The piece at the vertex is read falling: a reflex corner.
     Reflex,
@@ -24410,6 +24391,18 @@ enum Walked {
 /// times at most. A falling piece
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
+///
+/// **A walk that decides no piece is [`Walked::Unread`]**, never
+/// [`Walked::Holds`]. The curve's start is held only to within ε of the
+/// vertex ([`on_vertex`]), and `R` may have the vertex on its edge: a curve
+/// that starts a rounding outside `R` and runs away from it may meet `R`
+/// nowhere, or meet it only in the enclosures of pieces that are not told,
+/// each of whose halves misses it. Its side of the corner is then read by
+/// nothing. Read as holding, a reflex corner would be presented as the curve's
+/// side alone, which leaves out the face on the curve's far side. With one
+/// piece decided, the walk holds only where that is the piece at the vertex:
+/// the pieces are read in order from it, and one meeting `R` after one that
+/// missed is refused (`gone`).
 ///
 /// The rise keeps the run from the vertex on the face's side while it
 /// is in `R`. `gone` keeps a piece that comes back into `R` after the run
@@ -24445,6 +24438,8 @@ fn walk_from_vertex(
         return Walked::Unread;
     };
     let mut images = None;
+    // Whether a piece of the copy through the vertex was decided rising.
+    let mut read_any = false;
     for c in lifts {
         if c != k {
             let images = images.get_or_insert_with(|| piece_images(h, (t0, t1)));
@@ -24486,7 +24481,7 @@ fn walk_from_vertex(
                 return Walked::Unread;
             }
             match read(t, AtOrder::First) {
-                Some(Sign::Positive) => {}
+                Some(Sign::Positive) => read_any = true,
                 Some(Sign::Negative) if end.pick((a, z)) == t_v => return Walked::Reflex,
                 // Off the vertex a decided `Negative` is refused outright.
                 // It is not reached otherwise — the rate is continuous, so
@@ -24497,7 +24492,9 @@ fn walk_from_vertex(
                 Some(Sign::Negative) => return Walked::Unread,
                 // The piece at the vertex the first order does not sign,
                 // read at order two.
-                _ if end.pick((a, z)) == t_v && read(t, AtOrder::Two) == Some(Sign::Positive) => {}
+                _ if end.pick((a, z)) == t_v && read(t, AtOrder::Two) == Some(Sign::Positive) => {
+                    read_any = true;
+                }
                 _ => {
                     if !split(&mut todo) {
                         return Walked::Unread;
@@ -24506,7 +24503,11 @@ fn walk_from_vertex(
             }
         }
     }
-    Walked::Holds
+    if read_any {
+        Walked::Holds
+    } else {
+        Walked::Unread
+    }
 }
 
 /// One lift of an edge's chart curve the cell's columns may meet: the
@@ -24927,7 +24928,8 @@ fn graph(
 ///   and along it to the clip. The curve is not on it, having no column
 ///   past the vertex's. `O` is not on its first leg, lying on the face's
 ///   side of the curve continued wherever it is in `R` (`η > 0`), and is
-///   decided off its second ([`off_the_near_side`]). Not decided, `R` is
+///   decided off its second, piece by piece in the same walk
+///   ([`leaves_curve_as`]). Not decided, `R` is
 ///   not clipped: where `O` leaves by the near side the part past the clip
 ///   is face.
 ///
@@ -25425,17 +25427,6 @@ fn graph_read(
                         Axis::V => [held, stop],
                     };
                     if !on_vertex(strip, vertex, jet, band) {
-                        return None;
-                    }
-                    // What the clip drops is off the face.
-                    if !off_the_near_side(
-                        (surface, o),
-                        th.corner.vertex,
-                        (column, above),
-                        vertex,
-                        ((x, y), jet),
-                        band,
-                    ) {
                         return None;
                     }
                     fold_at(stop)

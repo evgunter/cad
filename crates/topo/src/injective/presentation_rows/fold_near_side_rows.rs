@@ -1,5 +1,5 @@
 //! **What the fold-back past a curved next edge drops is off the face**
-//! ([`graph_read`]'s, [`off_the_near_side`]): where the vertex is on the
+//! ([`graph_read`]'s, read by [`leaves_curve_as`]): where the vertex is on the
 //! cell's edge and the next edge leaves by that edge at once, all of the cell
 //! past the clip is face.
 //!
@@ -141,9 +141,17 @@ impl Pose {
     /// The pair certified, each way round, and how many of the wall's edges its
     /// cell holds.
     fn asked(&self) -> ([bool; 2], usize) {
+        self.asked_from((0.0, 0.0))
+    }
+
+    /// [`Pose::asked`], the wall's next edge stored from `slip` off the vertex in
+    /// the chart to its own far end.
+    fn asked_from(&self, slip: P) -> ([bool; 2], usize) {
         let wall = self.surface();
         let e = ((0.0, 0.0), (0.0, 0.4));
-        let next = (self.along(0.0), self.along(self.short));
+        let (n, c) = self.lean.sin_cos();
+        let start = (c * slip.0 + n * slip.1, c * slip.1 - n * slip.0);
+        let next = (start, self.along(self.short));
         let third = (self.along(self.short), self.along(self.short + 0.1));
         let ours = boundary(
             vec![
@@ -408,6 +416,41 @@ fn a_crossing_past_the_clip_of_an_all_but_straight_corner_is_not_certified() {
             "crossing {:.1} ε deep: {pose:?}",
             pose.crossing()
         );
+    }
+    assert!(
+        corners >= 20,
+        "{corners} cells of {met} hold the corner alone"
+    );
+}
+
+/// **A next edge stored from a point off the vertex is not folded back over a
+/// crossing either**: the poses of [`a_crossing_past_the_clip_is_not_certified`],
+/// `O` stored from up to 0.95 ε off the vertex, each way on either axis of the
+/// chart. Stored from below the cell's near side it meets the cell nowhere, or in
+/// no piece that is decided, though all of the cell is face.
+///
+/// Red if the walk along `O` holds with no piece of it decided
+/// ([`walk_from_vertex`]), and red if the near side is not asked.
+#[test]
+fn a_next_edge_stored_off_the_vertex_is_not_folded_back_over_a_crossing() {
+    let (mut met, mut corners) = (0, 0);
+    for lean in [-13.0_f64, -27.0] {
+        for short_of in [1.0_f64, 12.0] {
+            for long in [40.0, 75.0] {
+                let pose = down_the_near_side(lean, short_of, long, 2.5, 0.6, -0.3);
+                if pose.crossing() < 1.5 {
+                    continue;
+                }
+                for off in [1e-11, 0.3 * EPS, 0.6 * EPS, 0.95 * EPS] {
+                    for slip in [(off, 0.0), (-off, 0.0), (0.0, off), (0.0, -off)] {
+                        met += 1;
+                        let (certified, edges) = pose.asked_from(slip);
+                        corners += usize::from(edges == 2);
+                        assert_eq!(certified, [false; 2], "from {slip:?}: {pose:?}");
+                    }
+                }
+            }
+        }
     }
     assert!(
         corners >= 20,
