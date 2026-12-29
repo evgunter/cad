@@ -67,3 +67,18 @@ does the same:
   `unreachable!("... carried a name twice")` in `product.rs`. After two, 8
   names are ties. The walls are keyed by the innermost read alone, which the
   two inner copies share, so one name says two walls.
+
+**The panic needs no instance, and two cuts are enough** (2026-12-29, run on PR
+11250's branch). In one document, let `u = ⊔(plate, a moved copy of the plate)`
+and `v = ⊔(u, a moved copy of u)`. Cut `v` by a bar through both copies, and the
+result by a second bar. Reading the product of that reaches the same
+`unreachable!`. Over an instance of a part whose product is `v` it is the same.
+One cut builds, and so do up to four intersects.
+
+The cause: what a cut makes of a piece is keyed by the piece's read
+(`names::cut_piece_view`, called in `eval::wire::distribute::assembled`), on the
+piece's own table alone. A piece that is an assembly holds pieces of its own, in
+its carry, and their tables stay as they were, without the outer key, though
+`Pieces::by` says `None`, that they are spelled as the holder's. The next cut goes
+down to those inner pieces and names from their tables, so the wall that the
+first cut left on the plate of each of the two copies of `u` has one name.
