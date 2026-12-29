@@ -2861,6 +2861,7 @@ fn in_step_run<T: geom::StoresFoot>(
             let Some(far) = in_step((a, on_a), (b, on_b), sense) else {
                 continue;
             };
+            // question-mark: which — the answer names the stretch, and one in the band may be the run
             let gap = decide(PairWalkRead::InStep, Margin::of(far), band)
                 .map_err(|gap| MeetFault::Escalated(gap.erased()))?;
             if gap == Sign::Zero {
