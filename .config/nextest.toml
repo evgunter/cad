@@ -360,18 +360,14 @@ failure-output = "immediate-final"
 #   55   s  topo replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one
 #    1.5 s  sweep::all shell_pipe_tee::an_equal_tee_shells_closed_and_open
 #   20   s  sweep::all shell_pipe_tee::a_rod_on_a_cone_shells
-#   27   s  sweep::all shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses
 #   51   s  sweep::all shell_pipe_tee::a_rod_on_a_ball_shells
 #   73   s  sweep::all shell_pipe_tee::a_pipe_tee_shells_closed_and_open
 #  135   s  sweep::all shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open
 #  154   s  sweep::all shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open
 # Read with them (this box, dev, five at a time):
 #    7   s  topo replace_face::pose_reach_rows::a_loop_that_slides_past_itself_is_not_followed_backwards
-#   24   s  sweep::all shell_pipe_tee::a_seam_that_leaves_the_loop_refuses
 #   25   s  sweep::all shell_pipe_tee::a_tees_branch_grows_alone
-#   54   s  sweep::all shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_refuses
 #   70   s  sweep::all shell_pipe_tee::a_loop_round_neither_rod_shells
-#   92   s  sweep::all shell_pipe_tee::a_drilled_rod_whose_seam_stands_clear_shells
 #   53   s  sweep::all shell_pipe_tee::a_rod_square_on_a_steep_cone_shells
 # An elliptic wall crossed by a cylinder, marched and carried (this box, dev,
 # alone, and at opt 1 for the Booleans):
@@ -391,7 +387,6 @@ failure-output = "immediate-final"
 #   51   s  sweep::all shell_pipe_tee::a_hole_whose_tips_outrun_the_edges_middle_shells
 #   45   s  sweep::all shell_pipe_tee::a_thin_hole_widened_at_a_slant_shells
 #   39   s  sweep::all shell_pipe_tee::a_corner_nearer_the_holes_far_side_keeps_its_own
-#   19   s  sweep::all shell_pipe_tee::two_seams_that_pass_on_a_slanted_loop_refuse
 # A ring's or an elbow's walls shelled with their sketch records (this box, dev, four at a time):
 #    0.35 s  sweep::all shell_pipe_tee::an_elbows_end_moves_with_its_records
 #    0.93 s  sweep::all shell_pipe_tee::a_bent_rod_shells_closed_and_open
@@ -5934,8 +5929,39 @@ failure-output = "immediate-final"
 #    3.3 s  geom-brep ssi::certify::tests::the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar
 #    0.62 s  geom-brep ssi::certify::tests::the_chain_covers_joins_and_grades_each_window_over_random_polylines (hosted gate, alone)
 #    1.8 s  geom-brep props::quad::trimmed::tests::a_lune_is_padded_by_what_its_arc_sweeps
+# Shells whose inset carries a seam past what it met, each of seconds at opt level 1:
+#   editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_recut_seams_pieces_are_named_measured_and_meshed
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_leaves_the_loop_runs_whole
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_into_a_hole_is_cut_by_it
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_past_another_shells
+#   step-import::all a_read_back_body_whose_seam_slides_shells::read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut
+#   sweep::all shell_pipe_tee::a_drilled_rod_shells_wherever_its_seam_is
+#   sweep::all shell_pipe_tee::a_hole_that_moves_alone_cuts_a_seam_and_leaves_one
+#   sweep::all shell_pipe_tee::a_rod_with_two_crossed_holes_shells
+#   sweep::all shell_pipe_tee::a_seam_that_grazes_the_hole_refuses_with_a_way_out
+#   sweep::all shell_pipe_tee::a_seam_that_leaves_the_loop_runs_whole
+#   sweep::all shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_is_cut_by_it
+#   sweep::all shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are
+#   sweep::all shell_pipe_tee::a_shell_that_slides_one_seam_past_another_builds
+#   sweep::all shell_pipe_tee::two_seams_that_pass_on_a_slanted_loop_shell
+#   editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_drilled_rod_of_three_arcs_shells_with_its_names
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_cross_keeps_its_corners_on_their_sides
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_run_of_three_arcs_with_a_hole_shells
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_run_of_three_arcs_with_two_branches_shells
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_a_far_wall_leaves_stays
+#   step-import::all a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_past_another_shells_by_either_cut
+#   sweep::all shell_pipe_tee::a_cross_with_a_hole_in_its_branch_shells_as_said
+#   sweep::all shell_pipe_tee::a_crosss_corners_are_told_apart_by_their_side
+#   sweep::all shell_pipe_tee::a_cut_whose_line_a_far_wall_leaves_stays
+#   sweep::all shell_pipe_tee::a_run_with_two_equal_holes_shells
+#   sweep::all shell_pipe_tee::two_branches_on_a_run_of_three_arcs_shell
+#   sweep::all shell_pipe_tee::two_lines_of_one_wall_are_laid_again
+#   sweep::all shell_pipe_tee::two_seams_that_pass_on_a_loop_round_both_walls_shell
 default-filter = """
 not (
+  (binary_id(editor-core::all) & (test(=a_shell_names_the_parts_of_a_recut_seam::a_recut_seams_pieces_are_named_measured_and_meshed) | test(=a_shell_names_the_parts_of_a_recut_seam::a_drilled_rod_of_three_arcs_shells_with_its_names))) |
+  (binary_id(step-import::all) & (test(=a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_leaves_the_loop_runs_whole) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_into_a_hole_is_cut_by_it) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_past_another_shells) | test(=a_read_back_body_whose_seam_slides_shells::read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_cross_keeps_its_corners_on_their_sides) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_run_of_three_arcs_with_a_hole_shells) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_run_of_three_arcs_with_two_branches_shells) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_a_far_wall_leaves_stays) | test(=a_read_back_body_whose_seam_slides_shells::a_read_back_seam_that_slides_past_another_shells_by_either_cut))) |
+  (binary_id(sweep::all) & (test(=shell_pipe_tee::a_drilled_rod_shells_wherever_its_seam_is) | test(=shell_pipe_tee::a_hole_that_moves_alone_cuts_a_seam_and_leaves_one) | test(=shell_pipe_tee::a_rod_with_two_crossed_holes_shells) | test(=shell_pipe_tee::a_seam_that_grazes_the_hole_refuses_with_a_way_out) | test(=shell_pipe_tee::a_seam_that_leaves_the_loop_runs_whole) | test(=shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_is_cut_by_it) | test(=shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are) | test(=shell_pipe_tee::a_shell_that_slides_one_seam_past_another_builds) | test(=shell_pipe_tee::two_seams_that_pass_on_a_slanted_loop_shell) | test(=shell_pipe_tee::a_cross_with_a_hole_in_its_branch_shells_as_said) | test(=shell_pipe_tee::a_crosss_corners_are_told_apart_by_their_side) | test(=shell_pipe_tee::a_cut_whose_line_a_far_wall_leaves_stays) | test(=shell_pipe_tee::a_run_with_two_equal_holes_shells) | test(=shell_pipe_tee::two_branches_on_a_run_of_three_arcs_shell) | test(=shell_pipe_tee::two_lines_of_one_wall_are_laid_again) | test(=shell_pipe_tee::two_seams_that_pass_on_a_loop_round_both_walls_shell))) |
   (binary_id(sweep::all) & (test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_extrudes) | test(=a_joint_typed_a_hair_off_tangent_builds::every_operation_takes_a_typed_tangent_joint_in_either_operand) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joints_walls_are_embedded) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_is_worked_beside) | test(=a_joint_typed_a_hair_off_tangent_builds::every_typed_tangent_joint_revolves) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joint_revolves_in_part) | test(=a_joint_typed_a_hair_off_tangent_builds::a_typed_tangent_joints_walls_are_embedded))) |
   (binary_id(step-import::all) & test(=a_joint_a_hair_off_tangent_round_trips::a_revolved_joint_round_trips)) |
   (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::a_piece_with_no_bound_is_not_served) | test(=props::quad::rational::tests::a_face_over_a_wide_box_of_weights_answers_its_enclosure) | test(=props::quad::ellipse::rows::declined_cells_share_one_grid) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
@@ -7387,7 +7413,7 @@ not (
   (binary_id(topo) & (test(=chart_region::lane_rows::a_turned_pair_touching_at_every_member_leaves_no_escalation) | test(=chart_region::lane_rows::a_pair_a_member_laps_past_its_first_shared_run_escalates) | test(=chart_region::lane_rows::a_needle_hides_no_lap_of_some_member) | test(=chart_region::lane_rows::a_shallow_touch_reads_alike_over_a_box_and_at_its_members))) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_rows::spans_near_a_turn_stand_apart_past_their_end) | test(=curve_pair::meet_rows::two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart) | test(=curve_pair::meet_rows::two_spans_stand_apart_past_a_shared_end) | test(=curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise) | test(=pcurve_cache::carrier_image_rows::a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band) | test(=props::quad::trimmed::tests::q12_a_knot_inside_the_old_sliver_guard_is_still_cut) | test(=props::quad::trimmed::tests::an_area_no_level_narrows_is_read_once) | test(=pcurve_cache::circle_lane_rows::the_torus_charge_holds_on_every_family) | test(=pcurve_cache::carrier_image_rows::the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut) | test(=pcurve_cache::speed_net_rows::a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are))) |
   (binary_id(topo) & (test(=replace_face::pose_reach_rows::a_loop_that_slides_past_itself_is_not_followed_backwards) | test(=replace_face::pose_reach_rows::an_edge_of_walls_moved_apart_refuses) | test(=replace_face::pose_reach_rows::an_edge_no_one_loop_continues_refuses) | test(=replace_face::pose_reach_rows::an_edge_on_a_marched_section_continues_on_the_moved_one) | test(=replace_face::pose_reach_rows::the_edges_of_a_pair_pick_from_one_march) | test(=replace_face::pose_reach_rows::an_edge_the_pairs_march_does_not_serve_marches_on_its_own))) |
-  (binary_id(sweep::all) & (test(=shell_pipe_tee::a_corner_nearer_the_holes_far_side_keeps_its_own) | test(=shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open) | test(=shell_pipe_tee::a_hole_whose_tips_outrun_the_edges_middle_shells) | test(=shell_pipe_tee::a_thin_hole_widened_at_a_slant_shells) | test(=shell_pipe_tee::two_seams_that_pass_on_a_slanted_loop_refuse) | test(=shell_pipe_tee::a_drilled_rod_whose_seam_stands_clear_shells) | test(=shell_pipe_tee::a_loop_round_neither_rod_shells) | test(=shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open) | test(=shell_pipe_tee::a_pipe_tee_shells_closed_and_open) | test(=shell_pipe_tee::a_rod_on_a_ball_shells) | test(=shell_pipe_tee::a_rod_on_a_cone_shells) | test(=shell_pipe_tee::a_rod_square_on_a_steep_cone_shells) | test(=shell_pipe_tee::a_seam_that_leaves_the_loop_refuses) | test(=shell_pipe_tee::a_seam_the_inset_moves_into_a_hole_refuses) | test(=shell_pipe_tee::a_shell_that_slides_one_seam_past_another_refuses) | test(=shell_pipe_tee::a_tees_branch_grows_alone) | test(=shell_pipe_tee::an_equal_tee_shells_closed_and_open) | test(=shell_pipe_tee::an_elbows_end_moves_with_its_records) | test(=shell_pipe_tee::a_bent_rod_shells_closed_and_open) | test(=shell_pipe_tee::a_ring_with_a_ball_on_its_spine_shells) | test(=shell_pipe_tee::two_rings_through_each_other_shell) | test(=shell_pipe_tee::a_ring_with_a_frustum_shells_closed_and_open) | test(=shell_pipe_tee::an_elbow_with_a_rod_shells) | test(=shell_pipe_tee::a_ring_with_a_rod_shells_closed_and_open))) |
+  (binary_id(sweep::all) & (test(=shell_pipe_tee::a_corner_nearer_the_holes_far_side_keeps_its_own) | test(=shell_pipe_tee::a_cross_with_offset_axes_shells_closed_and_open) | test(=shell_pipe_tee::a_hole_whose_tips_outrun_the_edges_middle_shells) | test(=shell_pipe_tee::a_thin_hole_widened_at_a_slant_shells) | test(=shell_pipe_tee::a_loop_round_neither_rod_shells) | test(=shell_pipe_tee::a_near_pinched_tee_shells_closed_and_open) | test(=shell_pipe_tee::a_pipe_tee_shells_closed_and_open) | test(=shell_pipe_tee::a_rod_on_a_ball_shells) | test(=shell_pipe_tee::a_rod_on_a_cone_shells) | test(=shell_pipe_tee::a_rod_square_on_a_steep_cone_shells) | test(=shell_pipe_tee::a_tees_branch_grows_alone) | test(=shell_pipe_tee::an_equal_tee_shells_closed_and_open) | test(=shell_pipe_tee::an_elbows_end_moves_with_its_records) | test(=shell_pipe_tee::a_bent_rod_shells_closed_and_open) | test(=shell_pipe_tee::a_ring_with_a_ball_on_its_spine_shells) | test(=shell_pipe_tee::two_rings_through_each_other_shell) | test(=shell_pipe_tee::a_ring_with_a_frustum_shells_closed_and_open) | test(=shell_pipe_tee::an_elbow_with_a_rod_shells) | test(=shell_pipe_tee::a_ring_with_a_rod_shells_closed_and_open))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_net_rows::a_rational_quarter_of_a_parallel_is_bounded_at_every_turn) | test(=pcurve_cache::speed_net_rows::a_net_round_the_axis_reads_each_parts_own_lever))) |
   (binary_id(geom-brep) & test(=contact::tests::a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms)) |
   (binary_id(geom) & test(=curves::nurbs::speeds::tests::a_short_ask_of_a_long_net_cuts_its_own_spans_once)) |

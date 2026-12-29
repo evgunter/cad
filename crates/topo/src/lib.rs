@@ -203,6 +203,7 @@ mod contain;
 mod contain_loop;
 pub mod containment;
 pub mod copy_out;
+mod cuts;
 mod edge_pieces;
 #[cfg(test)]
 mod ladder_site_rows;
@@ -308,6 +309,7 @@ mod made;
 pub(crate) mod meeting;
 pub mod merge_faces;
 pub mod mirror;
+mod moved_cells;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;
@@ -469,6 +471,11 @@ mod test_support_notched_dome;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod test_support_samples;
+// Whether a move's record tells the truth, a test oracle.
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+mod test_support_origins;
 // The boolean's volume relations, a test oracle the suites run on their
 // own results.
 #[cfg(any(test, feature = "test-support"))]
@@ -495,6 +502,9 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::test_support_origins::{SaidOrigins, origins_stand};
 
     /// **The side a face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
@@ -2195,6 +2205,7 @@ pub use containment::{
     Uncrossable, UncrossableCarrier, point_in_loop,
 };
 pub use cover::CoverRead;
+pub use cuts::{CutRead, CutTrouble};
 pub use draft::{
     CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, SayCell,
     draft_faces,
@@ -2227,6 +2238,7 @@ pub use least_draft::{
 pub use link::LinkRead;
 pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
+pub use moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
 pub use offset_nappe::OffsetNappeRead;

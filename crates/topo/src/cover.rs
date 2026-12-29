@@ -3196,7 +3196,7 @@ fn reach_bounds_in<T: SpanLocate>(
 
 /// [`piece_reach_bounds`] as the reach a corner's bound is built from
 /// ([`geom_brep::EdgeReach`], its one mint).
-fn piece_reach<T: SpanLocate>(
+pub(crate) fn piece_reach<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
     ends: (Point3<T>, Point3<T>),

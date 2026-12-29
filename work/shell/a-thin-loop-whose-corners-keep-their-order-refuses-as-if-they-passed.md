@@ -67,6 +67,15 @@ not traced.
 traced: 57.3°, `r` 1, `off` 0.5, `t` 2.5, one hole seam at 0.83 and two run seams
 from 0.011, 0.95 apart. The review met it as cause 4.
 
+**6. A loop with every cut off finds no place for its one corner**
+(`CornerSection`, `CornerVerdict::NoRoot`), not traced. The offset takes off
+the cuts that a move refuses on (`crates/topo/src/cuts.rs`), and here all four
+that end on the loop come off, which leaves it one closed edge with one vertex.
+A run whose outline is four arcs, the first corner at 1.6880621690890871 rad; a
+hole of `r` 1.51695653956777 at 31.434° (0.5486326783046854 rad), its axis `off`
+2.3643964491696146 in `y`, two seams from 4.233435355016305; `t`
+1.8137296696642462, closed and opened. Written to STEP and read back it shells.
+
 Where the seams do pass, the verdict of cause 4 is right to refuse and has the
 wrong words:
 `work/shell/a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through.md`.
