@@ -58,7 +58,7 @@ given. Each exists: its corners keep their order, by the closed forms.
   (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
 
 In the last of these the loop was marched over the ball that holds every edge
-of its pair (`offset_derive::section_marched`), and is whole. The edge leaves its
+of its pair (`offset_derive::section_components`), and is whole. The edge leaves its
 own ball of 19.1 mm, and is read again over one of 20.8 mm that holds its own
 points. The second ball is wider than the edge's first, and still cuts the loop.
 
@@ -69,7 +69,7 @@ Four mechanisms widen a ball, and none knows what another read over:
 - `replace_face::region_widths`, where a cut lands in the band;
 - `replace_face::past_its_reading`, for a corner outside the ball;
 - `replace_face::over_a_wider_ball`, for an edge that leaves it;
-- the ball of the whole pair, in `offset_derive::section_marched`.
+- the ball of the whole pair, in `offset_derive::section_components`.
 
 What is wanted is one place that says which ball a loop was read over, with a
 second reading wider than every reading before it.

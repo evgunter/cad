@@ -7,7 +7,6 @@ opened: 2026-12-24
 priority: P1
 cost: M
 closed: 2026-12-26
-branch: shell/drilled-rod-vertex
 pr: 11538
 ---
 

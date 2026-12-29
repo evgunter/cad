@@ -218,6 +218,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
             what,
         },
         R::ApexWindowUnknown { face } => R::ApexWindowUnknown { face },
+        R::ApexInsideFace { face } => R::ApexInsideFace { face },
         // The moved radius was decided not positive over the whole
         // bracket, so the circle collapses at either end: the supremum,
         // as the apex window's shift reads.
