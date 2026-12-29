@@ -2,8 +2,9 @@
 id: a-drilled-ball-less-a-turned-post-panics-on-an-unnamed-operand-edge
 kind: issue
 title: A ball drilled along its poles, less a post turned about its own axis, panics: an operand edge classified at a result vertex is not named
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -38,10 +39,32 @@ closed, had the same words and another shape.
 
 ## Why
 
-Not traced. The edge may be one that the kernel cut into the ball's face for
-itself, which no feature made and no name covers.
+The post's ends meet the ball's face in circles that cross no edge, so the
+Boolean cuts that face along a meridian and runs again on the cut ball. The
+meridian ends on the hole's two rims and splits each in two. The post crosses the
+new halves, and the rows that say on which side of the post an operand's edge
+lies kept the halves' keys, where they are to name the ball's own rim. The
+naming code asked the drilled ball's names for an edge that it doesn't have.
 
 ## Done when
 
 The cut builds in both orders with its volume, turned and unturned, and every
 edge of the drilled ball has a name or isn't there.
+
+## Closed
+
+A row on a half is read back to the rim that the cut split
+(`crates/topo/src/boolean/ops.rs`, `name_the_inputs_edges`), and so are the rows
+of the other two lists that name an operand's edges.
+
+At 5, 30, 45 and 60° it builds in both orders, cut, joined and met, and so do the
+unions of three that panicked. Rows:
+`a_post_across_a_balls_rims_is_classed_on_the_rims` (`crates/sweep/tests`) and
+`a_post_across_a_balls_rims_names_in_every_order` (`crates/editor-core/tests`).
+
+What still refuses, as before: the union that takes the rod and the post first
+("a closed curve that crosses no edge"), and at 0°, where the post is as wide as the
+hole and touches it, the post less the drilled ball and the two met. There the post's sides
+touch the rims, which is
+`work/oneround/a-valid-solid-with-an-exactly-tangent-junction-on-a-sphere-is-neither-built-nor-imported.md`
+or near it.

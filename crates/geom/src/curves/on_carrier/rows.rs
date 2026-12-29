@@ -458,6 +458,28 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
 }
 
+/// **A place to read on from says how far another candidate for it could lie**
+/// ([`super::Foot::sought`]): nothing of a foot in closed form, a bounded reach of
+/// one that a search admitted, and one that bounds nothing of the seed above,
+/// which none did. Red where that seed says that it has no other.
+#[test]
+fn a_seed_no_search_admitted_is_sought_with_no_bound() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real as _};
+    let reach = |foot: super::Foot<'_, f64>| foot.sought().read_by(|_, along| along);
+    let k = Interval::from_f64;
+    let bounded = |reach: Reach| reach.along(k(0.0), |_| k(1.0)).hi().is_finite();
+    let round = circle();
+    let at = round.foot(round.eval(0.7), 0.6, band());
+    assert_eq!(reach(at), None, "a closed form");
+    let c = ellipse(2.0, 1.0);
+    let found = reach(c.foot(c.eval(0.7), 0.6, band()));
+    assert!(found.is_some_and(bounded), "a search's: {found:?}");
+    let c = ellipse(1e3, 1.0);
+    let seed = reach(c.foot_within(c.eval(0.9), (0.9, 1.4), 0.9, band()));
+    assert!(seed.is_some_and(|r| !bounded(r)), "a seed: {seed:?}");
+}
+
 /// **A box that ties two branches is on at neither alone**. A hairpin's
 /// branches lie 4e-10 apart, inside the zero, and the foot is held to
 /// `(0.01, 0.92)` from the near one. A member under the middle is on at the

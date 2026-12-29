@@ -995,6 +995,28 @@ reader.
   that stretch runs from an end and the faces are decided to open steadily
   from it, and refuses any other
   (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+- **Two sides that are smooth on one stretch and folded on another are not
+  one edge.** A tangency says that the faces' tangent planes agree, and not
+  which way each face leaves the edge, so a face that turns over inside the
+  edge touches its neighbour on both sides of the place. Whether the faces go
+  on across the edge or lie folded back is therefore read over the whole
+  edge, as the class is, and the stations' reading of it is taken only where
+  that agrees. Today's means, beside a row of a spline chart: each chart's
+  normal about the edge is bounded off zero on every piece, halving where it is
+  not, and then the two
+  compared (`contact::sides_along`), and an edge where they turn refuses
+  (`MixedStations::Fold`). At an end where a chart comes to a point, the
+  order that its normal vanishes to is divided out, and a turn that shows then
+  is one only where the normal itself shows it, past the band. *Not yet*: some
+  edges end unread, and check 4 lets those stand, folded or not. Today they are
+  an edge whose chart is past the reader's degree along it (14 where the edge is
+  a line, 7 where it is a spline), one beside a curved analytic face or a face
+  whose row it is not, one with a place that the reader cannot match between the
+  faces' charts, one whose folds are too narrow or too many for the reader's work
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
+  whose wall touches it, or clears it by up to some 100 ε, other than at
+  an end, or comes to it at an end to an order past the second or not cleanly
+  (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
@@ -1022,7 +1044,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1686,12 +1712,17 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
-wall that rises from the opened face's edge ends in that face's surface too,
-facing down into the cavity. An opening of several faces that share an edge
-refuses
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
@@ -1719,7 +1750,7 @@ one's outside just touches the other's inside, since something there is exactly
   **two curved walls closer than `2t` make a body that crosses itself
   and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
-  (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+  (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
   two and on any carrier. Two that meet anywhere but at a corner they
@@ -1804,7 +1835,11 @@ What shows it is an argument about the stored numbers, written where the
 code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
-- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

@@ -28,7 +28,11 @@ fn band() -> Band {
 }
 
 /// The clamped spline of degree `d` over uniform knots.
-fn spline<T: StoresFoot>(d: usize, control: Vec<Point3<T>>, weights: &[f64]) -> Curve3<T> {
+pub(super) fn spline<T: StoresFoot>(
+    d: usize,
+    control: Vec<Point3<T>>,
+    weights: &[f64],
+) -> Curve3<T> {
     let inner = control.len() - d;
     let mut knots = vec![0.0; d + 1];
     #[allow(clippy::cast_precision_loss)]
@@ -227,8 +231,14 @@ fn a_part_beside_a_run_is_read_over_an_enclosed_cut() {
 /// beside it.
 #[test]
 fn a_parts_return_to_its_cut_is_recorded_once() {
-    use super::walk::return_records;
     use geom_core::Sign;
+    fn return_records<T: StoresFoot>(
+        c: &Curve3<T>,
+        cut: (T, T),
+    ) -> Vec<(bool, Vec<(geom_core::Predicate, Sign)>)> {
+        let read = super::walk::return_records(c, cut).into_iter();
+        read.map(|(met, log)| (met.is_ok(), log)).collect()
+    }
     let l = 0.5 + 0.1875_f64.sqrt();
     let want = [
         (PairWalkRead::Return.erased(), Sign::Zero),
@@ -246,6 +256,33 @@ fn a_parts_return_to_its_cut_is_recorded_once() {
         ),
     ] {
         assert_eq!(records, vec![(true, want.to_vec())], "{what}");
+    }
+}
+
+/// **Where a part comes back to a cut that is boxed holds where it comes back to
+/// each member's**: the self-crossing cubic again, cut within `10⁻³ ε` of
+/// its crossing's first parameter. The foot of the cut's point is one number over the
+/// box. Red where its search's reach is dropped.
+#[test]
+fn a_parts_return_over_a_box_holds_each_members() {
+    fn back<T: StoresFoot>(cut: T) -> T {
+        let c = loop_of(0.0);
+        let stop = T::from_f64(0.99);
+        let [(Ok(m), _)] = &super::walk::return_records(&c, (cut, stop))[..] else {
+            panic!("it comes back once")
+        };
+        super::every_members_place(&Span::new(&c, (cut, stop)), m.on_a)
+    }
+    let e = 0.5 - 0.1875_f64.sqrt();
+    // Inside the band: past it the walk has no piece to clear, and spends its budget.
+    let wide = 1e-3 * geom_core::Tol::witness().eps();
+    let held = back(Interval::from_bounds(e - wide, e + wide));
+    for by in [-1.0, -0.5, 0.5, 1.0] {
+        let own = back(e + by * wide);
+        assert!(
+            held.lo() <= own && own <= held.hi(),
+            "{by}: {own:e}, {held:?}"
+        );
     }
 }
 
@@ -822,7 +859,11 @@ fn is_the_copys_turned(
     label: &str,
 ) -> (usize, usize) {
     let turned = |hit: Hit<f64>| match hit {
-        Hit::On { t, margin } => Hit::On { t: -t, margin },
+        Hit::On { t, margin, members } => Hit::On {
+            t: -t,
+            margin,
+            members,
+        },
         Hit::End(SpanEnd::Start) => Hit::End(SpanEnd::Stop),
         Hit::End(SpanEnd::Stop) => Hit::End(SpanEnd::Start),
     };

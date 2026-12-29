@@ -44,11 +44,7 @@ macro_rules! pair_parts {
         let copy = crate::copy_out::copied_out(&**pair, tol()).expect("the dual body copies out");
         crate::copy_out::stored_differences(&copy, &**pair.base())
             .into_iter()
-            .filter(|line| {
-                !line.contains("certificate")
-                    && !line.contains("locus")
-                    && !line.contains("support")
-            })
+            .filter(|line| !crate::copy_out::is_derived_again(line))
             .collect::<Vec<_>>()
     }};
 }

@@ -48,8 +48,6 @@
 //! on the order of the records, which is the order the operand's own
 //! records were listed in.
 
-use std::collections::BTreeSet;
-
 use geom_brep::curve_pair::{AsOne, Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
@@ -243,7 +241,7 @@ fn first_meeting<T: Decide + crate::props::AtRestPolicy>(
             band,
             tol,
             &|v| closed.contains(&v),
-            &BTreeSet::new(),
+            &crate::edge_join::Freed::default(),
         )?;
         return Ok(Some((
             contact,

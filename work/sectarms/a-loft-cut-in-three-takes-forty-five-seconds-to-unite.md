@@ -45,8 +45,35 @@ By stack samples of the slow stages (about ten in each):
   casting rays that are read against the spline walls, two in the same
   section reading, and one in the search for sector pairs.
 
+## With walls that stand apart cleared
+
+`walk_pairs` asks whether the two faces stand apart before it reads their section
+(`census::spline_faces_apart`). The two ends of the barrel above then take 0.7 s,
+and it unites in 10 s from the bottom up and 16 to 18 s with the ends first.
+
+**That barrel's corners are exact.** With its corners computed by a cosine and a
+sine, off by an ulp, and for other lofts, the ends first still take longer.
+Release, ε 1e-9, one run of each, on a box shared for part of the time, so good
+to about a factor of two:
+
+| loft | the ends first, before | after | other orders, after |
+|---|---|---|---|
+| the barrel, computed corners | 105 and 94 s | 61 and 64 s | 13 to 17 s |
+| a waist (1, 0.7, 1) | 123 and 116 s | 74 and 96 s | 21 to 24 s |
+| the barrel with bowed sides | 87 and 81 s | 38 and 40 s | 17 to 21 s |
+| a twist (0.2 a section) | 61 and 55 s | 24 and 20 s | 13 to 14 s |
+
+**What is left is rays that run along a wall.** In the computed barrel's last
+step 55 of the 629 rays read against spline walls take 51 of its 61 s. Each spends
+the cap of the patch walk, 16,384 cells
+(`crates/geom-brep/src/curve_face/line_patch.rs`), and says nothing. The dearest
+start at a corner of the loft and run along the straight row where a wall meets
+its cap. The walk halves a cell across its longer way, so by reading, square
+cells double in number all along the ray at every halving. Why exact corners
+escape it is not known.
+
 ## Done when
 
 No union of three pieces of such a loft takes more than 20 s in release. The
-first thing to try is to ask whether the two faces' parts stand apart before
-the section is read, and to hand the fold's step what its judgement read.
+next thing to try is to halve a cell of the patch walk along the way in which the
+ray's two residuals vary more over it.
