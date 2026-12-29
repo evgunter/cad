@@ -636,3 +636,8 @@ outside the other) gets a reading, so 10424 does not wait. **A grown chamfer
 can**: two rods of radius 10 mm, axes square and 4 mm apart, its feet meet on the
 second rod at a setback of 8 mm, long before it folds. None is carved today. It
 gets its own P1 row, and carving a grown chamfer waits for it.
+
+01:15Z. `canal/far-parts` is pushed at 021d4a42775 and has no PR: the
+harness's permission check blocked the author's command that committed one more
+test change without attribution, pushed it and opened the draft. The reason given
+was oversight, and not which part. Nobody retries it. It is Ev's to decide.
