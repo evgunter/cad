@@ -690,16 +690,22 @@ fn a_focal_section_takes_one_image_wherever_the_cone_is_held() {
 }
 
 /// **A focal image off its section is charged as much from a circle as from
-/// the apex**: with its Kepler parameter, its sense or its slant moved by at most two
-/// parts in 10¹¹, on a round section and a long one, the
-/// envelope from each circle is not short of the apex's, and at most twice
-/// it. So each radius that the envelope reads is the wall's.
+/// the apex**: with its Kepler parameter, its sense or its slant moved, on a
+/// round section and a long one, the envelope from each circle is not short of
+/// the apex's, and at most twice it, but for rounding. So each radius that the
+/// envelope reads is the wall's.
+///
+/// The moves are shares of the band's zero, so that each is charged inside it at
+/// every ε: a turn of the sense, the dearest, is charged 13 times itself on
+/// the round section and 289 times on the long one. The rounding is what the
+/// image is charged unmoved.
 #[test]
 fn a_focal_image_off_its_section_is_charged_alike_wherever_the_cone_is_held() {
     let k = 0.25;
     let t = twice(k);
     let frame = t.circle.held_frame();
-    for (tilt, by) in [(0.5, 2e-11), (3.9, 2e-12)] {
+    for (tilt, share) in [(0.5, 0.02), (3.9, 0.002)] {
+        let by = share * band().zero();
         let normal = geom::stated_direction(frame.axis() + frame.u_ref() * tilt);
         let section = crate::intersect::plane_cone_section(
             &Surface::Plane {
@@ -721,29 +727,33 @@ fn a_focal_image_off_its_section_is_charged_alike_wherever_the_cone_is_held() {
             (0.0, 0.0, by, 3.0),
         ];
         for (beta, sense, slant, half) in moves {
-            let charged = thrice(k).map(|(hold, cone, _)| {
-                let on = Surface::Cone(cone);
-                let read = super::chart_pcurve_over(&carrier, -0.1, 0.1, &on, band());
-                let Ok(Pcurve::FocalSection(f)) = read else {
-                    panic!("tilt {tilt}, from {hold}: a focal section, {read:?}")
-                };
-                let span = (f.t0 - half, f.t0 + half);
-                let along = cone.axis() * (1.0 / cone.slope().cos());
-                let from = cone.held_point() - cone.axis() * slant;
-                let height = carrier.conic().unwrap().position().height(from, along);
-                let off = Pcurve::FocalSection(FocalImage {
-                    beta: f.beta + beta,
-                    sense: f.sense * (1.0 + sense),
-                    second: Channel::Along(height),
-                    ..f
-                });
-                envelope(off, &carrier, &on, span)
-                    .unwrap_or_else(|e| panic!("tilt {tilt}, from {hold}: {e:?}"))
-            });
-            let [from_circle, from_second, from_apex] = charged;
+            let charged = |beta: f64, sense: f64, slant: f64| {
+                thrice(k).map(|(hold, cone, _)| {
+                    let on = Surface::Cone(cone);
+                    let read = super::chart_pcurve_over(&carrier, -0.1, 0.1, &on, band());
+                    let Ok(Pcurve::FocalSection(f)) = read else {
+                        panic!("tilt {tilt}, from {hold}: a focal section, {read:?}")
+                    };
+                    let span = (f.t0 - half, f.t0 + half);
+                    let along = cone.axis() * (1.0 / cone.slope().cos());
+                    let from = cone.held_point() - cone.axis() * slant;
+                    let height = carrier.conic().unwrap().position().height(from, along);
+                    let off = Pcurve::FocalSection(FocalImage {
+                        beta: f.beta + beta,
+                        sense: f.sense * (1.0 + sense),
+                        second: Channel::Along(height),
+                        ..f
+                    });
+                    envelope(off, &carrier, &on, span)
+                        .unwrap_or_else(|e| panic!("tilt {tilt}, from {hold}: {e:?}"))
+                })
+            };
+            let charged = [charged(beta, sense, slant), charged(0.0, 0.0, 0.0)];
+            let [[from_circle, from_second, from_apex], unmoved] = charged;
+            let rounded = unmoved.into_iter().fold(0.0, f64::max);
             for from in [from_circle, from_second] {
                 assert!(
-                    from >= from_apex * (1.0 - 1e-3) && from <= 2.0 * from_apex,
+                    from >= from_apex - rounded && from <= 2.0 * from_apex + rounded,
                     "tilt {tilt}, moved by {beta:e}, {sense:e} and {slant:e}: {charged:?}"
                 );
             }
@@ -784,11 +794,13 @@ fn projected_envelope(
 }
 
 /// **A projected image read on a cone that it was not written for is charged
-/// what that moves.** Held `2·10⁻¹⁰` up its own axis, a cone holds the same
+/// what that moves.** Held a fifth of ε up its own axis, a cone holds the same
 /// net, and an image written for the first hold misses by that much of `v`.
-/// Written for a wall of `10⁻¹¹` more slope about one apex, its `v` is off
-/// by the held radius's change times `sin α`, which is charged from the
-/// circle, and from the apex the image is charged no less than it moves.
+/// Written for a wall of an eighth of ε more slope about one apex, its `v` is
+/// off by the held radius's change times `sin α`, which is charged from the
+/// circle, and from the apex the image is charged no less than it moves. The
+/// net is up to 4.7 m from the apex, so that slope turns the wall there by 0.6
+/// of ε at most, and each charge is inside the band.
 #[test]
 fn a_projected_image_is_charged_where_its_cone_is_held() {
     let k = 0.25;
@@ -801,7 +813,7 @@ fn a_projected_image_is_charged_where_its_cone_is_held() {
         };
         *image
     };
-    let up = 2e-10;
+    let up = band().zero() / 5.0;
     let at = t.circle.held_frame();
     let held_up = geom::Cone::at_circle(
         at.with_origin(at.origin() + at.axis() * up),
@@ -811,7 +823,7 @@ fn a_projected_image_is_charged_where_its_cone_is_held() {
     let charged = projected_envelope(written(t.circle), &net, &Surface::Cone(held_up)).unwrap();
     assert!(charged >= up, "held {up:e} up, charged {charged:e}");
 
-    let steeper = geom::ConeSlope::fixture(k + 1e-11);
+    let steeper = geom::ConeSlope::fixture(k + band().zero() / 8.0);
     let radius = geom::Radius::fixture(steeper.get() / k, Tol::witness());
     let moved = (radius.get() - 1.0) * steeper.sin();
     for (hold, stated, on) in [
@@ -895,8 +907,15 @@ fn a_moved_carriers_fidelity_is_one_wherever_the_cone_is_held() {
 
 /// **A spline's projected image is one from each hold, bounded at a
 /// rounding of the wall from a circle beside it**, however slender the
-/// wall. From its apex the bound carries the apex's distance, so a wall
-/// that parts from a cylinder by 0.12 µm a meter is refused there.
+/// wall. From its apex the bound carries four roundings of the apex's
+/// distance `1/k`: the wall's axis runs `(0, 0.6, 0.8)`, so a point's offset
+/// across it is `0.8·y - 0.6·z` of an offset from the apex whose parts reach
+/// `0.6/k` and `0.8/k`. The apex's placement, the two subtractions and the
+/// two products each round that by up to `0.48·ε/k`, `ε` the machine's, and
+/// the re-derived frame turns by a rounding about the apex. The stored apex is
+/// itself that far off the wall's, and its cone off the net. So the image may
+/// be refused from there where those reach the run's band, as on the most
+/// slender wall at the default one, and nowhere else.
 #[test]
 fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
     for k in SLOPES {
@@ -913,21 +932,20 @@ fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
                     projected_envelope((**framed).clone(), &carrier, &on)
                         .map(|bound| (image, bound))
                 });
-            let from_apex = further == t.slant;
-            if k == SLENDER && from_apex {
-                assert!(read.is_err(), "{what}: refused, and not {read:?}");
-                continue;
-            }
+            let (rounded, far) = if further == t.slant {
+                (4.0 * f64::EPSILON / k, t.far)
+            } else {
+                (0.0, 0.0)
+            };
             let (image, envelope) = match read {
                 Ok(read) => read,
+                Err(_) if rounded >= band().zero() => continue,
                 Err(e) => panic!("{what}: {e:?}"),
             };
-            let (within, far) = if from_apex {
-                (band().zero(), t.far)
-            } else {
-                (1e-13, 0.0)
-            };
-            assert!(envelope <= within, "{what}: bounded at {envelope:e}");
+            assert!(
+                envelope <= 1e-13 + rounded,
+                "{what}: bounded at {envelope:e}"
+            );
             let boxed = image.chart_box(0.0, 1.0);
             for at in [0.0, 0.3, 1.0] {
                 let read = image.eval(at);

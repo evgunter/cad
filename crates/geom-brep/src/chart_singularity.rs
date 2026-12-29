@@ -2653,10 +2653,13 @@ mod held_cone_rows {
             let plane = Surface::Plane {
                 frame: Frame::new(Point3::origin(), normal.get(), Vec3::unit_y()),
             };
+            // The region itself, whose reach from the apex holds the apex's
+            // distance: the cone's opening is read over that.
+            let reach = crate::Reach::Ball(crate::ExtentBall::fixture(Point3::origin(), 4.0));
             let section = crate::intersect::plane_cone_section(
                 &plane,
                 &Surface::Cone(circle(0.0)),
-                &crate::Reach::fixture(Point3::origin(), 4.0),
+                &reach,
                 band,
             );
             let Ok(crate::intersect::PlaneConeSection::TiltedEllipse(ellipse)) = section else {

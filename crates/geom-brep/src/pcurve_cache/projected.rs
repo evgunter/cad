@@ -4640,7 +4640,7 @@ fn apex_reading<T: Decide>(
                 sample: u32::try_from(j).unwrap_or(u32::MAX),
             },
         )?;
-        let part = (rho_hi * s * s + axial * c + d * s) / floor;
+        let part = (rho_hi * s.powi(2) + axial * c + d * s) / floor;
         ratio = ratio.max(part);
         fidelity = fidelity.max((Held::read(T::one()) + part) * d);
     }
