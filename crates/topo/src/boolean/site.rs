@@ -363,7 +363,8 @@ macro_rules! each_cited {
                 $c!(operand.other(), Vertex, *partner);
             }
             // Its finding's own keys are read back beside this table
-            // (`read_back_b`), and cited nowhere: they are on the two solids.
+            // (`read_back_b`), and cited nowhere: they are on the two solids. What
+            // the finish found is in the result's keys, which no operand has.
             BooleanError::JoinedTouchUnsettled {
                 operand,
                 solids: [s, t],

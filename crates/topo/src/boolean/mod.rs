@@ -5663,8 +5663,8 @@ pub enum BooleanError {
     /// stand within the band of each other refuse too, since that cannot be
     /// told from a touch.
     ///
-    /// A limit where the finding is definite: a Boolean records no touch
-    /// between two solids of one operand. Else the finding's own standing.
+    /// A limit where either finding is definite: a Boolean records no touch
+    /// between two solids of one operand. Else the census's own standing.
     JoinedTouchUnsettled {
         /// The operand whose solids the operation joins.
         operand: Operand,
@@ -5674,6 +5674,10 @@ pub enum BooleanError {
         faces: [FaceKey; 2],
         /// What the operand's census left open between them.
         finding: Box<crate::ValidationError>,
+        /// What the result's finish found of two faces of theirs, where it was asked:
+        /// that they meet, and where. Its faces are keys of the result, which is
+        /// not handed back.
+        met: Option<Box<crate::ValidationError>>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -7144,6 +7148,8 @@ impl BooleanError {
             // A bend with no reading ends the germ's reading, and is a limit
             // of this one.
             Self::SelfTouchUnread { why, .. } => Ok(why.refusal().unwrap_or(Refusal::Limit)),
+            // The finish's finding is definite, whatever the census could not read.
+            Self::JoinedTouchUnsettled { met: Some(_), .. } => Ok(Refusal::Limit),
             Self::JoinedTouchUnsettled { finding, .. } => {
                 Ok(finding.refusal().unwrap_or(Refusal::Limit))
             }
@@ -8201,7 +8207,26 @@ impl BooleanError {
                 },
             ),
             Self::JoinedTouchUnsettled {
-                operand, finding, ..
+                operand,
+                met: Some(met),
+                ..
+            } => {
+                write!(
+                    f,
+                    "the operation makes one solid of two pieces of the {} solid, and they \
+                     meet where no contact record says so",
+                    operand_word(*operand),
+                )?;
+                if let crate::ValidationError::BoundaryMeetsItself { witness, .. } = &**met {
+                    write!(f, ", at {witness}")?;
+                }
+                write!(f, ". {JOINED_TOUCH_RECOURSE}")
+            }
+            Self::JoinedTouchUnsettled {
+                operand,
+                finding,
+                met: None,
+                ..
             } => write!(
                 f,
                 "the operation makes one solid of two pieces of the {} solid, and {}. \

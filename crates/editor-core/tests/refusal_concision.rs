@@ -1001,6 +1001,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                     witness: String::new(),
                     margin: None,
                 }),
+                met: None,
             },
         ),
         (

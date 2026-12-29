@@ -485,14 +485,16 @@ fn the_vessel_holds() {
     );
 }
 
-/// What `shell(operand, t)` answers at `T`, whether it is `Ok`, and what it
-/// records.
+/// Whether `operand` shells by `t` at `T`, and what the shell alone records: the
+/// operand is finished before the record opens.
 fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     operand: Body<T>,
     t: f64,
 ) -> (bool, geom_core::k_stats::Recorded) {
+    let operand = finished("the operand", operand, tol());
     let bracket = Bracket::open();
-    let shelled = shell(operand, t).is_ok();
+    let one = geom_core::WorkAllowance::ONE;
+    let shelled = topo::shell(&operand, T::from_f64(t), tol(), one).is_ok();
     (shelled, bracket.finish())
 }
 
@@ -501,42 +503,55 @@ fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 /// and a block's are the same at `f64` and at `Interval`, though the gate reads
 /// each cavity at both; that a pass leaves nothing at either is
 /// `topo::shell::passing_rows`'. The vessel whose void's cavity crosses its wall is
-/// refused at both, and its record goes on with tier 3's battery, whose first
-/// reading is the session box's reach. Red where a pass leaves its readings (every shell over a box parts from
+/// refused at both, before the shelled body's own finish. Its record holds tier 3's
+/// battery, whose first reading is the session box's reach, and is the same at both.
+/// Red where a pass leaves its readings (every shell over a box parts from
 /// its nominal), and where a refusal leaves none.
 #[test]
 fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
     let side = (0.0, 1.0);
-    for (what, at_f64, at_interval) in [
+    let reach = geom_brep::SessionBoxRead::Reach.erased();
+    let reaches = |record: &geom_core::k_stats::Recorded| {
+        record
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == reach)
+            .count()
+    };
+    for (what, shells, at_f64, at_interval) in [
         (
             "the tube",
+            true,
             recorded(tube_at::<f64>(0.4, 0.8, 0.6), 0.1),
             recorded(tube_at::<Interval>(0.4, 0.8, 0.6), 0.1),
         ),
         (
             "the block",
+            true,
             recorded(brick::<f64>(side, side, side, tol()), 0.05),
             recorded(brick::<Interval>(side, side, side, tol()), 0.05),
         ),
+        (
+            "the vessel",
+            false,
+            recorded(vessel_with_void::<f64>(), 0.1),
+            recorded(vessel_with_void::<Interval>(), 0.1),
+        ),
     ] {
-        assert!(at_f64.0 && at_interval.0, "{what} shells at both");
+        assert_eq!([at_f64.0, at_interval.0], [shells; 2], "{what}");
+        println!(
+            "{what}: {} {} reaches, {} {} verdicts, {} {} escalations",
+            reaches(&at_f64.1),
+            reaches(&at_interval.1),
+            at_f64.1.verdicts.len(),
+            at_interval.1.verdicts.len(),
+            at_f64.1.escalations.len(),
+            at_interval.1.escalations.len()
+        );
         assert_eq!(at_interval.1.verdicts, at_f64.1.verdicts, "{what}");
         assert!(at_interval.1.escalations.is_empty(), "{what}");
+        assert!(shells || reaches(&at_f64.1) > 0, "{what}: the battery");
     }
-
-    let ends_in_the_battery = |(shelled, record): (bool, geom_core::k_stats::Recorded)| {
-        assert!(!shelled, "a cavity that crosses its wall is refused");
-        let reach = geom_brep::SessionBoxRead::Reach.erased();
-        record.verdicts.iter().any(|v| v.predicate == reach)
-    };
-    assert!(ends_in_the_battery(recorded(
-        vessel_with_void::<f64>(),
-        0.1
-    )));
-    assert!(ends_in_the_battery(recorded(
-        vessel_with_void::<Interval>(),
-        0.1
-    )));
 }
 
 /// **The corpus pot**: a revolved meridian of a foot, a spherical belly

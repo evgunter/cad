@@ -1305,6 +1305,9 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// operand's own census left the two open, in the operand's keys, and the
 /// finish's finding otherwise. It only chooses which refusal is given: a result
 /// that the finish refused stays refused, and any other is handed back as it is.
+/// The settling's refusal says what the finish found beside what the census
+/// left open: a census that could not look has no word on a meeting that the
+/// finish has a point of.
 ///
 /// # Errors
 ///
@@ -1324,6 +1327,7 @@ fn settles_the_piece_it_met_on<T: Decide + Bounds + crate::props::AtRestPolicy>(
             solids,
             faces,
             finding,
+            met: None,
         }) if matches!(*finding, crate::ValidationError::BoundaryMeetsItself { .. }) => {
             (operand, solids, faces, finding)
         }
@@ -1337,7 +1341,24 @@ fn settles_the_piece_it_met_on<T: Decide + Bounds + crate::props::AtRestPolicy>(
             stated: false,
         }],
     };
-    settles_the_pieces_it_joins::<T>(operands, inputs, &[met], strategy, tol)?;
+    settles_the_pieces_it_joins::<T>(operands, inputs, &[met], strategy, tol).map_err(
+        |refused| match refused {
+            BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids,
+                faces,
+                finding: open,
+                met: None,
+            } => BooleanError::JoinedTouchUnsettled {
+                operand,
+                solids,
+                faces,
+                finding: open,
+                met: Some(finding.clone()),
+            },
+            refused => refused,
+        },
+    )?;
     Ok(Err(BooleanError::result_refused(crate::NotFinished::new(
         vec![*finding],
     ))))
@@ -1428,6 +1449,7 @@ fn settles_the_pieces_it_joins<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 solids: pieces.solids,
                 faces: pair.faces,
                 finding: Box::new(finding.clone()),
+                met: None,
             });
         }
     }
@@ -8361,19 +8383,26 @@ impl<'a> Held<'a> {
     /// **A finish whose one finding is that two faces meet, of two pieces of an
     /// operand**: the op's to answer for as a touch it joined over, where the
     /// operand's own census left it open ([`settles_the_piece_it_met_on`]). The
-    /// finding stays the finish's until that is read.
+    /// finding stays the finish's until that is read. The two pieces are named in
+    /// the operand's order, as every other refusal of a pair names them
+    /// ([`Self::pieces`]), and not in the faces'.
     fn pieces_meet(&self, findings: &[crate::ValidationError]) -> Option<BooleanError> {
         let [finding @ crate::ValidationError::BoundaryMeetsItself { faces: [x, y], .. }] =
             findings
         else {
             return None;
         };
-        let (operand, solids, faces) = self.joined.every_two_pieces(*x, *y).next()?;
+        let (operand, mut solids, mut faces) = self.joined.every_two_pieces(*x, *y).next()?;
+        if solids[0] > solids[1] {
+            solids.reverse();
+            faces.reverse();
+        }
         Some(BooleanError::JoinedTouchUnsettled {
             operand,
             solids,
             faces,
             finding: Box::new(finding.clone()),
+            met: None,
         })
     }
 
@@ -11609,7 +11638,8 @@ mod tests {
     /// ([`Held::pieces_meet`]): two faces that meet, of two pieces of one
     /// operand, and that finding alone. Any other finding, a second beside it,
     /// or two faces of one piece keep the finish's own refusal. Red if the
-    /// settling is asked of a finish that refuses for another reason.
+    /// settling is asked of a finish that refuses for another reason, or the pieces
+    /// are named in the order of the faces that met.
     #[test]
     fn a_finish_is_settled_as_a_joined_touch_only_where_two_pieces_meet() {
         use super::{BTreeMap, CameFrom, Operand};
@@ -11618,11 +11648,11 @@ mod tests {
         let [x, y, f, g] = [(); 4].map(|()| keys.insert(()));
         let mut solids = slotmap::SlotMap::<crate::SolidKey, ()>::with_key();
         let [s, t] = [(); 2].map(|()| solids.insert(()));
-        let of = |solid| Held {
+        let of = |of_x, of_y| Held {
             joined: CameFrom {
                 from: BTreeMap::from([
-                    (x, vec![(Operand::B, s, f)]),
-                    (y, vec![(Operand::B, solid, g)]),
+                    (x, vec![(Operand::B, of_x, f)]),
+                    (y, vec![(Operand::B, of_y, g)]),
                 ]),
             },
             ..Held::nothing()
@@ -11641,20 +11671,26 @@ mod tests {
                 solids,
                 faces,
                 finding,
+                met: None,
             }) => Some((operand, solids, faces, *finding)),
             other => {
                 assert!(other.is_none(), "{other:?}");
                 None
             }
         };
-        let two = of(t);
+        let two = of(s, t);
         assert_eq!(
             asked(&two, core::slice::from_ref(&meets)),
             Some((Operand::B, [s, t], [f, g], meets.clone()))
         );
+        // The other way round, the pieces keep the operand's order, each with its face.
+        assert_eq!(
+            asked(&of(t, s), core::slice::from_ref(&meets)),
+            Some((Operand::B, [s, t], [g, f], meets.clone()))
+        );
         assert_eq!(asked(&two, core::slice::from_ref(&other)), None);
         assert_eq!(asked(&two, &[meets.clone(), other]), None);
-        assert_eq!(asked(&of(s), &[meets]), None);
+        assert_eq!(asked(&of(s, s), &[meets]), None);
     }
 
     /// **The result gate asks check 11.** No boolean output reaches this

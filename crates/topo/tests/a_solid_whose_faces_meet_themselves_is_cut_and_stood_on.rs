@@ -115,6 +115,15 @@ fn prisms_notched_to_where_their_walls_cross_share_no_face_area() {
             .unwrap();
         // Each solid meets itself where no record says so, and its finish
         // refuses it for that.
+        let asked = topo::finish_assembled(Assembled::of_solids(both.clone()), tol());
+        let refused = asked.map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused.as_slice(),
+                [ValidationError::BoundaryMeetsItself { .. }, ..]
+            ),
+            "{what}: {refused:?}"
+        );
         let stood = topo::test_support::answered_unasked(|| {
             topo::finish_assembled(Assembled::of_solids(both), tol())
         })

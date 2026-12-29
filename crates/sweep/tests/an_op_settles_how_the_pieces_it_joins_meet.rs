@@ -61,8 +61,9 @@ fn one_sound_solid(what: &str, ran: Ran) {
 }
 
 /// `ran` refuses the two solids of `of`, its operand `side`, for a touch that
-/// nothing states, and names a face of each. `seen` is whether the operand's
-/// census finds the touch, or only could not look.
+/// nothing states, names a face of each, and says where the result's finish found
+/// them to meet. `seen` is whether the operand's census finds the touch, or only
+/// could not look.
 fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool, ran: Ran) {
     let refused = ran.map(|_| ()).unwrap_err();
     let BooleanError::JoinedTouchUnsettled {
@@ -70,6 +71,7 @@ fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool
         solids,
         faces,
         finding,
+        met,
     } = &refused
     else {
         panic!("{what}: {refused}")
@@ -80,6 +82,16 @@ fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool
     assert_eq!(of_faces, *solids, "{what}");
     let found = matches!(**finding, topo::ValidationError::UnrecordedContact { .. });
     assert_eq!(found, seen, "{what}: {finding:?}");
+    // The finish found the two to meet, which the refusal says whatever the census
+    // could not read.
+    let Some(topo::ValidationError::BoundaryMeetsItself { witness, .. }) = met.as_deref() else {
+        panic!("{what}: {met:?}")
+    };
+    let told = refused.to_string();
+    assert!(
+        told.contains("they meet where no contact record says so") && told.contains(witness),
+        "{what}: {told}"
+    );
 }
 
 fn moved(body: &Body<f64>, by: &RigidMotion<f64>) -> Body<f64> {
@@ -178,6 +190,7 @@ fn a_refusal_of_a_tool_whose_solids_a_cut_fused_names_the_tools_own_cells() {
         solids,
         faces,
         finding,
+        ..
     } = refused
     else {
         panic!("{refused}")

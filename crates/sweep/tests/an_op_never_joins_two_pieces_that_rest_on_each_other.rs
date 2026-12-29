@@ -1510,6 +1510,15 @@ fn what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
     let plate_last = union(&union(&finished(left), right), plate());
     let touches = |solids: Body<f64>| {
         // Without its records the body's own touch refuses its finish.
+        let asked = topo::finish_assembled(Assembled::of_solids(solids.clone()), tol());
+        let refused = asked.map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused.as_slice(),
+                [ValidationError::BoundaryMeetsItself { .. }, ..]
+            ),
+            "{refused:?}"
+        );
         let stood = topo::test_support::answered_unasked(|| {
             topo::finish_assembled(Assembled::of_solids(solids), tol())
         })

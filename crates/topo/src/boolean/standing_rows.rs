@@ -311,6 +311,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         solids: [crate::SolidKey::default(); 2],
         faces,
         finding: Box::new(finding),
+        met: None,
     };
     assert_eq!(
         touch(crate::ValidationError::UnrecordedContact {
