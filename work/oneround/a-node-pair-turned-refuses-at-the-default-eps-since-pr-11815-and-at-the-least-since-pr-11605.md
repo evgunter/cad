@@ -54,8 +54,9 @@ pin out.
 
 2026-12-29 (SECTARMS): the least ε's red was a seed on the domain's side that
 settles over it, and is cured with
-`a-crossing-settled-again-past-its-side-refuses-the-section`. The row is five
-rows now, one a partner and one for the plane turned 0.7. The 15 other poses
+`a-crossing-settled-again-past-its-side-refuses-the-section`. The row is
+fourteen rows now: one a turn for the sphere, the cylinder and the torus, one for
+the plane, and one for the plane turned 0.7. The 15 other poses
 carry at 1.37e-12, in 0.7 to 266 s each.
 
 **What is left is the plane turned 0.7, at both ε.** At 1e-9 it is pinned as

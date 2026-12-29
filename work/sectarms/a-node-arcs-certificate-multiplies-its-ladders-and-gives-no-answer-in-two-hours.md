@@ -64,4 +64,5 @@ Each refuses `UnpairedLooseEnds`, at the node, as
 says. A body that does reach it makes this P0.
 
 **Done when** the pose answers, or refuses naming its cap, within a minute at
-either ε, and the row runs at both.
+either ε, and the row runs at both: its early return at the least ε comes out
+with the fix.
