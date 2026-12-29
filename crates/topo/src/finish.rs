@@ -1162,6 +1162,30 @@ pub(crate) fn complete_in_place<T: AtRestPolicy>(
     Ok(refusals(crate::pcurves::complete_pcurves(body, tol)))
 }
 
+/// **A copy of `body` with its rows completed**, for a reader inside a
+/// surgery outside this crate that reads trimmed faces before the finish
+/// ([`complete_in_place`] says why a reader needs it): a blend whose second
+/// carve reads the bands of its first. A face's cover is read off its
+/// boundary's images, and without them such a reader meets the whole of the
+/// face's surface.
+///
+/// The surgery's own body keeps the rows it has, and its finish completes
+/// and judges them. So a face whose rows do not complete is only left
+/// without them in the copy: the reader reads it as loosely as before, and
+/// the finish reports it.
+///
+/// # Errors
+///
+/// Tiers 1 and 2's findings.
+pub fn completed_to_read<T: AtRestPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Result<Body<T>, NotFinished> {
+    let mut copy = body.clone();
+    let _left_without: Vec<ValidationError> = complete_in_place(&mut copy, tol)?;
+    Ok(copy)
+}
+
 /// **The finding set of a body whose completion refused**, for a door
 /// that completed it early ([`complete_in_place`]): its finish's
 /// findings, which hold `refused` beside the verdict's own, so the door
