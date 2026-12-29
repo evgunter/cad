@@ -1984,6 +1984,12 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
         && matches!(here(&base), Some((_, Entry::Unique(_))))
     {
         offers.push(base);
+    } else if let Some(table) = new.eval.table(site) {
+        // The piece was divided, or what tells it changed: the pieces that share
+        // a wall with it.
+        let pieces = crate::names::shared_lines::pieces_sharing(table, name);
+        let one = |row: &&StableName| matches!(table.lookup(row), Some(Entry::Unique(_)));
+        offers.extend(pieces.into_iter().filter(one).cloned());
     }
 
     let minter = read.came_in(name);
@@ -2288,7 +2294,8 @@ fn cited_lines(name: &StableName, is_line: bool) -> Vec<&StableName> {
 /// run did not already publish (`carried`: an untouched sibling is not
 /// a counterpart). Among those, it is the one whose wall set differs
 /// least from the vanished one's (the size of the symmetric
-/// difference). It answers only when that nearest set is unique, and
+/// difference), a wall being the same whichever stretch of it a piece has.
+/// It answers only when that nearest set is unique, and
 /// says which walls the vanished piece bordered and that piece does
 /// not, and the reverse; no candidate, or two equally near, and the
 /// rung declines rather than pick. A group that stopped being divided
@@ -2303,7 +2310,13 @@ fn border_delta<T: topo::AtRestPolicy + Decide>(
         return None;
     };
     let base = fragment_base(name)?;
-    let was: BTreeSet<&StableName> = was.iter().collect();
+    let walls_of = |cited: &[StableName]| -> BTreeSet<StableName> {
+        cited
+            .iter()
+            .map(crate::names::shared_lines::wall_of)
+            .collect()
+    };
+    let was = walls_of(was);
     let mut now: BTreeSet<Vec<StableName>> = BTreeSet::new();
     // The site's own table: a sibling piece of another output (a
     // split's other half) is not where this reference reads.
@@ -2313,28 +2326,29 @@ fn border_delta<T: topo::AtRestPolicy + Decide>(
                 && candidate.kind == name.kind
                 && candidate.node == name.node
                 && fragment_base(candidate).as_ref() == Some(&base)
-                && walls.iter().any(|w| was.contains(w))
+                && !walls_of(walls).is_disjoint(&was)
                 && !carried(candidate)
             {
                 now.insert(walls.clone());
             }
         }
     }
-    let distance = |walls: &Vec<StableName>| {
-        let walls: BTreeSet<&StableName> = walls.iter().collect();
-        was.symmetric_difference(&walls).count()
-    };
+    let distance = |walls: &Vec<StableName>| was.symmetric_difference(&walls_of(walls)).count();
     let nearest = now.iter().map(distance).min()?;
     let mut at = now.iter().filter(|w| distance(w) == nearest);
     let walls = at.next()?;
     if at.next().is_some() {
         return None;
     }
-    let walls: BTreeSet<&StableName> = walls.iter().collect();
+    let walls = walls_of(walls);
+    // The same walls, another stretch of one: no wall came or went.
+    if walls == was {
+        return None;
+    }
     Some(Diagnosis::BorderDelta {
         node: minter,
-        gone: was.difference(&walls).map(|&w| w.clone()).collect(),
-        new: walls.difference(&was).map(|&w| w.clone()).collect(),
+        gone: was.difference(&walls).cloned().collect(),
+        new: walls.difference(&was).cloned().collect(),
     })
 }
 

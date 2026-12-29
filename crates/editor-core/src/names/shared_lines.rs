@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use topo::{Body, EdgeKey, FaceKey};
 
 use super::merged;
-use super::role::{RoleSeg, StableName};
+use super::role::{Qualifier, RoleSeg, StableName};
 use super::table::{EntityKey, EntityRef, Entry, NameTable};
 
 /// **The edges of `body` that have the same two walls beside them as another**:
@@ -151,6 +151,47 @@ pub(crate) fn rows_sharing<'t>(
         }
     }
     out
+}
+
+/// **The rows of `table` that are pieces of the face that `piece` is a piece of**
+/// and share a wall with it, for an offer where `piece` denotes none. Empty where
+/// it is no piece told by its walls.
+pub(crate) fn pieces_sharing<'t>(table: &'t NameTable, piece: &StableName) -> Vec<&'t StableName> {
+    let Some((base, was)) = told_by_walls(piece) else {
+        return Vec::new();
+    };
+    let was: Vec<StableName> = was.iter().flat_map(|w| sources(&wall_of(w))).collect();
+    let shares = |walls: &[StableName]| {
+        let mut all = walls.iter().flat_map(|w| sources(&wall_of(w)));
+        all.any(|w| was.contains(&w))
+    };
+    let rows = table.iter().map(|(row, _)| row);
+    rows.filter(|row| {
+        row.kind == piece.kind
+            && row.node == piece.node
+            && told_by_walls(row).is_some_and(|(b, walls)| b == base && shares(walls))
+    })
+    .collect()
+}
+
+/// The path of the face that `name` is a piece of, and the walls that tell it.
+fn told_by_walls(name: &StableName) -> Option<(&[RoleSeg], &[StableName])> {
+    match name.path.as_slice() {
+        [base @ .., RoleSeg::Fragment(Qualifier::Borders(walls))] => Some((base, walls)),
+        _ => None,
+    }
+}
+
+/// A wall that `Borders` cites, without the stretch of it that the piece has.
+pub(crate) fn wall_of(cited: &StableName) -> StableName {
+    let mut wall = cited.clone();
+    if matches!(
+        wall.path.last(),
+        Some(RoleSeg::Fragment(Qualifier::Ends(_)))
+    ) {
+        wall.path.pop();
+    }
+    wall
 }
 
 /// The names that `name` is `Merged` of, or itself.

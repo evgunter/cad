@@ -456,7 +456,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let t = collapse_table(node, folded)?;
     let parents = Parents::of(node, body, members, fold.holdings())?;
     let flush = Flush::of(node, body, members, &parents, bnd)?;
-    let by_parents = name_by_parents(node, &t, &parents, &flush)?;
+    let by_parents = name_by_parents(node, &t, body, &parents, &flush)?;
     let (member_edges, member_lines) = group_member_edges(by_parents.held, &flush)?;
     let t = by_parents.table;
     let lines = EdgeLines {
@@ -2777,6 +2777,7 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 fn name_by_parents<T: geom_brep::ScalarLanes>(
     union: RecipeNodeId,
     t: &NameTable,
+    body: &topo::Body<T>,
     parents: &Parents,
     flush: &Flush<'_, T>,
 ) -> Result<ByParents, NamingError> {
