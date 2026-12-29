@@ -13,4 +13,4 @@ A stage is a directory with a built `pncad.so`, made as
 - `ord.py <scene>...`: whether the two orders of an operation give one set of names
   (`STAGE=<stage>`). `w0` is a ball whose two orders keep different seam pieces.
 - `tight.py`: three volumes at finer measuring steps.
-- `EPS=1e-6` with module `bwe` runs a third of the scenes at another tolerance.
+- `CAD_TOLERANCE_EPS=1e-6 EPS=1e-6` with module `bwe` runs a third of the scenes at another tolerance.
