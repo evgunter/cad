@@ -488,6 +488,18 @@ impl EdgeInFaceGap {
     }
 }
 
+/// One vertex a parting made of an end it divided ([`Parted::copies`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct EndCopy {
+    /// The vertex made.
+    pub(super) copy: VertexKey,
+    /// The end it copies.
+    pub(super) end: VertexKey,
+    /// How many of the parting's own fusions ([`Parted::fused`]) came
+    /// before it.
+    pub(super) after: usize,
+}
+
 /// One edge the material parted ([`part_riders`]).
 #[derive(Clone, Debug)]
 pub(super) struct Parted {
@@ -502,9 +514,9 @@ pub(super) struct Parted {
     pub(super) divided: Option<FaceKey>,
     /// The edge's ends, each joined end as the vertex it joined.
     pub(super) ends: (VertexKey, VertexKey),
-    /// Each end the parting divided, as `(copy, end)`: one vertex per
-    /// wedge, on the end's point key.
-    pub(super) copies: Vec<(VertexKey, VertexKey)>,
+    /// Each end the parting divided: one vertex per wedge, on the end's
+    /// point key.
+    pub(super) copies: Vec<EndCopy>,
     /// Each end the parting joined to the vertex of the face's loop on
     /// its point, as `(dead, kept)`.
     pub(super) fused: Fusions,
@@ -1044,7 +1056,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
             parted
                 .copies
                 .iter()
-                .map(|&(copy, of)| (Cell::Vertex(of), Cell::Vertex(copy))),
+                .map(|c| (Cell::Vertex(c.end), Cell::Vertex(c.copy))),
         )
         .collect();
     let settle = |c: Cell| match c {
@@ -3585,6 +3597,12 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
             boundary.push((v, he));
         }
     }
+    // The ends on the face's own boundary part before any end joins.
+    let first = |(copy, end)| EndCopy {
+        copy,
+        end,
+        after: 0,
+    };
     let mut copies = Vec::new();
     let mut divided = None;
     // The circle that bounds the face about a disc parted off it.
@@ -3601,7 +3619,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         {
             body.kfmrh_minting(face, gusset, tol)?;
             let disc = divide_closed(body, face, (edge, made.edge), start, band, tol)?;
-            copies.push((disc.copy, start));
+            copies.push(first((disc.copy, start)));
             divided = Some(disc.piece);
             remainder = Some(disc.around);
         }
@@ -3616,7 +3634,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
                 },
                 crate::null::NewVertexSide::Above,
             )?;
-            copies.push((made_v.vertex, *v));
+            copies.push(first((made_v.vertex, *v)));
             body.kef_minting(made_v.he_minus, tol)?;
             if let [(w, out_w)] = rest {
                 let outer = body.get_face(face).ok_or_else(desync)?.outer;
@@ -3627,7 +3645,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
                     },
                     crate::null::NewVertexSide::Above,
                 )?;
-                copies.push((made_w.vertex, *w));
+                copies.push(first((made_w.vertex, *w)));
                 divided = close_strut(body, outer, made_w, tol)
                     .map_err(|e| e.unwrap_or_else(|| refused(EdgeInFaceGap::Pocket)))?;
             }
@@ -3679,7 +3697,11 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
                 MevSite::Fan { he1: hw, he2: hv },
                 crate::null::NewVertexSide::Above,
             )?;
-            copies.push((made_v.vertex, w));
+            copies.push(EndCopy {
+                copy: made_v.vertex,
+                end: w,
+                after: fused.rows().len(),
+            });
             let outer = body.get_face(face).ok_or_else(desync)?.outer;
             if let Some(piece) = close_strut(body, outer, made_v, tol)
                 .map_err(|e| e.unwrap_or_else(|| refused(EdgeInFaceGap::Pocket)))?
