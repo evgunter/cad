@@ -70,9 +70,8 @@ fn stations(body: &Body<f64>, edge: EdgeKey) -> Option<Vec<(Point3<f64>, geom_co
 /// No cell stands farther than `reach` from the one it is said to be; each
 /// face lies on the side of its edges that the old one lay on, or, where a cut
 /// of a wall has passed the wall's edge, another face of that wall does; a
-/// corner said
-/// to start or end a cut does; no two cells are said to be one; and a cut
-/// whose old edge had a sketch record has one, which runs its curve.
+/// corner said to start or end a cut does; no two cells are said to be one; and
+/// a cut whose old edge had a sketch record has one, which runs its curve.
 ///
 /// # Errors
 ///
