@@ -47,3 +47,13 @@ the default ε; its message was not read.
 cargo nextest run --profile ci -p sweep --ignore-default-filter \
   -E 'test(a_rim_near_a_node_answers_alike_in_either_operand_order)'
 ```
+
+## Read at every ε (GREEN, lane B, round 14)
+
+On main `ad477898b2b`, with a print of each refused cell:
+
+- **1e-9:** the pose is `d = 1·√escalate` (1e-4). `A ∖ B` refuses `ResultInvalid { NotFinished }` with two findings, both `EdgeIntoCornerUnparted` on edge `EdgeKey(19v3)`: at `VertexKey(11v1)` into `FaceKey(3v1)`, margin −4.99999999581e-9, and at `VertexKey(12v1)` into `FaceKey(6v1)`, margin −9.99999997912e-9, each `InBand` on `topo::TiedVertexRead::IntoCornerBend`. The two margins sit at half the band's `escalate` and at the whole of it.
+- **Least ε (1.37e-12):** the same pose, `d = √escalate` (3.70e-6), the same cell and the same two findings, at margins −6.85e-12 and −1.37e-11: again half of `escalate` and the whole of it.
+- **1e-6:** stops earlier, at `OneCapPast, 94.87 zeros off` (`0.03·√escalate`), whose cells answer by order, `[ArcTangent, ArcInBand, ArcTangent, ArcInBand, ArcTangent, ArcInBand]`. The 12-28 nightly had this same 1e-6 failure, so it is older than this row's.
+
+In the 12-28 nightly (`2d867c8eb8`) the test passed at the default and least ε.
