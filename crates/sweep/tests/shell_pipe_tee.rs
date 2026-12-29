@@ -434,17 +434,18 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
 }
 
 /// **A loop's arcs are told by the order of its corners**, with three seams
-/// on the hole: an old arc's middle is nearest the moved loop's other side.
+/// on each wall: where the walls face along the moved loop does not tell
+/// which of its arcs an old one became.
 #[test]
-fn an_arc_nearest_the_loops_other_side_shells() {
+fn a_loop_of_many_corners_is_told_by_their_order() {
     let drilled = SlantedHole {
-        degrees: 39.7,
+        degrees: 38.2,
         hole: 0.001,
-        off: 0.00593,
-        seams: (3, 2),
-        spins: (PI, 0.0),
+        off: -0.001,
+        seams: (3, 3),
+        spins: (0.67, 0.009),
     };
-    a_slanted_hole_shells(drilled, 0.0015);
+    a_slanted_hole_shells(drilled, 0.0025);
 }
 
 /// **An arc at a loop's tip keeps its loop**: its nearest place on the
@@ -460,21 +461,25 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
 /// loop's own turn would name the arc between them: it is not the old
 /// edge's. The hole's seam at 0.6 rad meets the loop at
 /// `y = 1.5·sin 0.6 = 0.85` mm and the run's at `10·sin 0.1 = 1.00`; on
-/// the walls moved by 0.5 mm they are at 1.13 and 0.95.
+/// the walls moved by 0.5 mm they are at 1.13 and 0.95, and by 2.5 mm at
+/// 2.26 and 0.75.
 #[test]
 fn two_seams_that_pass_on_a_slanted_loop_refuse() {
-    let body = SlantedHole::crossing(25.0, 0.0015, (0.6, 0.1)).body(Tol::witness());
-    let error = face_refusal("25°", &body, 0.0005);
-    assert!(
-        matches!(
-            error,
-            topo::ReplaceFaceError::MovedCornersPass {
-                cause: topo::PassCause::Seam,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    for (degrees, inset) in [(25.0, 0.0005), (60.0, 0.0025)] {
+        let label = format!("{degrees}° by {inset}");
+        let body = SlantedHole::crossing(degrees, 0.0015, (0.6, 0.1)).body(Tol::witness());
+        let error = face_refusal(&label, &body, inset);
+        assert!(
+            matches!(
+                error,
+                topo::ReplaceFaceError::MovedCornersPass {
+                    cause: topo::PassCause::Seam,
+                    ..
+                }
+            ),
+            "{label}: {error:?}"
+        );
+    }
 }
 
 /// **A seam that leaves the loop refuses with a way out.** The run's seam

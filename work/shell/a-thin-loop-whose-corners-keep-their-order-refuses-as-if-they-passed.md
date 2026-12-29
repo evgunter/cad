@@ -79,8 +79,7 @@ loop whose seams do pass still refuses.
 
 ## What mended each
 
-1. The edge is read again over a ball that holds its own points, or, where the
-   ball cut the loop open, over wider ones
+1. The edge is read again over a ball that holds its own points
    (`replace_face::over_a_wider_ball`).
 2. A loop's arcs are told by the order of its corners where it has three or
    more, and otherwise by where on the loop its walls face as they did at the

@@ -6356,8 +6356,8 @@ fn moved_region<T: Decide>(
 ///
 /// *Not yet*: a run that is not forward for another reason refuses in the
 /// same words. A loop's section that its ball cut open is not named on a
-/// turn, and [`on_its_turn`] can miss an arc that is the edge's own
-/// (`work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`).
+/// turn, nor read again over a wider ball
+/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 ///
 /// Every offset door asks this of every edge that it gives a new curve, so
 /// they refuse in one sentence. It cannot tell of a cone and cap's conic
@@ -6853,15 +6853,15 @@ fn end_at_corners<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// **An edge that was not read whole, read whole over a wider ball**: the
-/// first of [`wider_readings`] that does, `planned` and then `ended` at its
-/// corners. `None` where the edge was read whole already, and where no
-/// wider ball does better; the first reading is then what the edge is
-/// asked by, so a wider one's own refusal is not given.
+/// **An edge that was not read whole, read whole over a wider ball**: over
+/// [`its_own_points`], `planned` and then `ended` at its corners. `None`
+/// where the edge was read whole already, and where the wider ball does no
+/// better; the first reading is then what the edge is asked by, so the
+/// wider one's own refusal is not given.
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::Escalated`], where the only thing against a wider
+/// [`ReplaceFaceError::Escalated`], where the only thing against the wider
 /// reading is in the band.
 fn over_a_wider_ball<T: Decide>(
     plan: &EdgePlan<T>,
@@ -6869,30 +6869,23 @@ fn over_a_wider_ball<T: Decide>(
     ended: impl Fn(&mut EdgePlan<T>) -> Result<(), ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<Option<EdgePlan<T>>, ReplaceFaceError<T>> {
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let read = |points: &[Point3<T>]| {
-        let mut again = planned(plan.edge, points)?;
+    let Some(points) = its_own_points(plan, band)? else {
+        return Ok(None);
+    };
+    let read = || {
+        let mut again = planned(plan.edge, &points)?;
         if again.refused.is_some() {
             return Ok(None);
         }
         ended(&mut again)?;
-        // question-mark: premise — an edge's ends are read before its run between them.
         Ok(reads_whole(&again, band)?.then_some(again))
     };
-    match climb(
-        Answering::First,
-        wider_readings(plan, band)?,
-        |points| match read(&points) {
-            Ok(Some(again)) => Rung::Answers(again),
-            Err(ReplaceFaceError::Escalated { source }) if !source.margin.is_invalid() => {
-                Rung::InBand(source)
-            }
-            Ok(None) | Err(_) => Rung::Passes,
-        },
-    ) {
-        Climb::Answered { answer, .. } => Ok(Some(answer)),
-        Climb::Passed => Ok(None),
-        Climb::Undecided(source) => Err(ReplaceFaceError::Escalated { source }),
+    match read() {
+        Err(ReplaceFaceError::Escalated { source }) if !source.margin.is_invalid() => {
+            Err(ReplaceFaceError::Escalated { source })
+        }
+        Ok(again) => Ok(again),
+        Err(_) => Ok(None),
     }
 }
 
@@ -6943,56 +6936,33 @@ fn reads_whole<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, Replac
     }
 }
 
-/// **The points that a derived edge's section is read again over a ball
-/// about, in turn**, where the edge was not read whole ([`reads_whole`]);
-/// none where it was. The plan's ends are read ([`read_ends`]).
+/// **The points of a derived edge that leaves the ball its section was
+/// read across**, evenly along it, for a ball that holds them; `None` where
+/// the edge was read whole ([`reads_whole`]). The plan's ends are read
+/// ([`read_ends`]).
 ///
 /// Two corners can stand inside the ball, with the tip of a long thin loop
-/// between them outside it. Where the ball holds the loop and the edge
-/// leaves it, the edge's own points say how wide the next must be. Where
-/// the ball cut the loop open at the tip, the run between the corners is
-/// backward along what is left, which says nothing of how far the tip
-/// stands, so wider balls are tried ([`tip_widths`]).
+/// between them outside it. An edge that does not run forward has no points
+/// of its own to give, a loop that the ball cut open at the tip among them.
 ///
 /// # Errors
 ///
 /// [`ReplaceFaceError::Escalated`] for a run, or an edge against its
 /// ball, in the band.
-fn wider_readings<T: Decide>(
+fn its_own_points<T: Decide>(
     plan: &EdgePlan<T>,
     band: Band,
-) -> Result<Vec<Vec<Point3<T>>>, ReplaceFaceError<T>> {
+) -> Result<Option<Vec<Point3<T>>>, ReplaceFaceError<T>> {
     /// The arcs an edge's own points stand between.
     // work-bound: unspendable — every point is read, and the ball is held to the edge after
     const POINTS: u32 = 8;
-    let (Some(ball), Some((start, end))) = (&plan.read_over, plan.ends) else {
-        return Ok(Vec::new());
-    };
-    if reads_whole(plan, band)? {
-        return Ok(Vec::new());
-    }
     let carrier = &plan.spec.carrier;
     let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
-    if runs_forward(carrier, (t0, t1), plan.start == plan.end, band)? {
-        let along = |k| carrier.eval(t0 + (t1 - t0) * T::share(geom_core::Share::of(k, POINTS)));
-        return Ok(vec![(0..=POINTS).map(along).collect()]);
+    if reads_whole(plan, band)? || !runs_forward(carrier, (t0, t1), plan.start == plan.end, band)? {
+        return Ok(None);
     }
-    if carrier.period().is_some() {
-        return Ok(Vec::new());
-    }
-    let about = |wide: T| {
-        let far = ball.radius() * wide;
-        let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-        let reached = axes.map(|u| [ball.center() + u * far, ball.center() - u * far]);
-        reached.into_iter().flatten().chain([start, end]).collect()
-    };
-    Ok(tip_widths().into_iter().map(about).collect())
-}
-
-/// The balls, in the first one's radii, that a loop cut open at its tip is
-/// read again over ([`wider_readings`]).
-fn tip_widths<T: Real>() -> [T; 2] {
-    [T::from_f64(2.0), T::from_f64(4.0)]
+    let along = |k| carrier.eval(t0 + (t1 - t0) * T::share(geom_core::Share::of(k, POINTS)));
+    Ok(Some((0..=POINTS).map(along).collect()))
 }
 
 /// **A derived section's edge lies inside the ball its poses were read
