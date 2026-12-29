@@ -1979,15 +1979,26 @@ fn blade(slope: f64, half: f64) -> Body<f64> {
 
 /// The slopes a [`blade`]'s edge leaves the top at, and what the sides at its
 /// tied end say: whether a tie is kept, and the one finding there. Off the top by
-/// half the band is at the far end of the metre's edge.
-fn slopes() -> [(f64, (bool, &'static str)); 7] {
-    let half_band = 0.5 * band().zero();
+/// half the band is at the far end of the metre's edge. From the band's upper
+/// level, ten times its zero, the angle is past what a tie admits, and the sides
+/// still do not decide it.
+fn slopes() -> [(f64, (bool, &'static str)); 15] {
+    let zero = band().zero();
+    let half_band = 0.5 * zero;
     [
         (0.0, (true, "undecided")),
         (1e-16, (true, "undecided")),
         (-1e-16, (true, "undecided")),
         (half_band, (true, "undecided")),
         (-half_band, (true, "undecided")),
+        (1.1 * zero, (true, "undecided")),
+        (-1.1 * zero, (true, "undecided")),
+        (2.0 * zero, (true, "undecided")),
+        (-2.0 * zero, (true, "undecided")),
+        (10.0 * zero, (false, "undecided")),
+        (-10.0 * zero, (false, "undecided")),
+        (11.0 * zero, (false, "undecided")),
+        (-11.0 * zero, (false, "undecided")),
         (0.3, (false, "rests")),
         (-0.3, (false, "crosses")),
     ]

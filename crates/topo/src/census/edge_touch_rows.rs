@@ -67,7 +67,12 @@ fn stand_from(low: f64, r: f64, theta: f64, gap: f64, half: f64, deep: f64) -> S
         body.solids[keep].shells.push(sh);
     }
     body.solid_provenance.remove(gone);
-    let is_wall = |&f: &FaceKey| matches!(body.proven_face(f).surface(), Ok(geom::Surface::Cylinder { .. }));
+    let is_wall = |&f: &FaceKey| {
+        matches!(
+            body.proven_face(f).surface(),
+            Ok(geom::Surface::Cylinder { .. })
+        )
+    };
     let wall = post.iter().copied().find(is_wall).unwrap();
     let (near, rest): (Vec<FaceKey>, _) = (body.faces.keys())
         .filter(|f| !post.contains(f))
