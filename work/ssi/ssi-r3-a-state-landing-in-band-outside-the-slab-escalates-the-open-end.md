@@ -80,7 +80,7 @@ deciding at the face crossing, as "Done when" says) is this row's.
   with it. The margin is -9.549e-6 in both, inside (1e-6, 1e-5). With 9 mm and
   5 mm it is -4.499e-6. Turning the big rod's seam does not change it. Whether it
   builds moves with the small radius. This is the fixture
-  `crates/sweep/src/test_support/slid_seam.rs` with that radius set, `t` its inset
+  `crates/sweep/src/test_support/slid_seam.rs` at a tenth of its size, with that radius set, `t` its inset
   (each round is drawn `t` smaller, and the groove `t` larger), and `✗` where some
   boolean of it refused; the cause was read at 6 mm alone:
 
@@ -93,4 +93,4 @@ deciding at the face crossing, as "Done when" says) is this row's.
   | 6.2 | ✗ | ✗ | ✓ | ✗ |
   | 6.3 | ✓ | ✗ | ✓ | ✓ |
 
-  The fixture stands at 6.1 mm for the groove and 6.3 mm for the bar.
+  The fixture stands at ten times this size, at 60 mm, where it builds at all three ε.
