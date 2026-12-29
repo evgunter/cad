@@ -144,30 +144,28 @@ fn edges_in_band_of_one_run_pass_on_curves_and_refuse_on_lines() {
 }
 
 /// **A run's end that is not read refuses**, though its meeting is read
-/// clear: the partner stands a few ε higher or lower, so that each end of its
-/// edge is in band of the other edge's. Standing level, the same two pass. Red
-/// where the meeting alone is read, or an end not read is left out.
+/// clear: two edges along one spline, each divided at its middle, the one a
+/// few ε above or below the other, so that each piece ends in band of
+/// another's end. Divided at one height, the same two pass. Red where the
+/// meeting alone is read, or an end not read is left out.
 #[test]
 fn a_run_whose_end_is_in_band_refuses() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let raised = |by: f64| {
-        let (mut body, _) = prisms(&[quarter(HERE)]);
-        let [u, v] = [Vec3::new(1.0, 0.0, CLIMB), Vec3::new(0.0, 1.0, CLIMB)];
-        let at = Point3::new(0.0, 0.0, by);
-        let mut prism = mapped_cube(|a, b, c| at + u * a + v * b + Vec3::new(0.0, 0.0, c), tol);
-        splined(&mut prism, |q| q.x == 0.0 && q.y == 0.0, tol);
-        graft_disjoint_all_keyed(&mut body, &prism).unwrap();
+    let divided = |off: f64| {
+        let (mut body, edges) = prisms(&[quarter(HERE), opposite(HERE)]);
+        body.split_edge(edges[0], 0.5, tol).unwrap();
+        body.split_edge(edges[1], 0.5 + off, tol).unwrap();
         coincident_wedges_disjoint(&body, band)
     };
-    let level = raised(0.0);
+    let level = divided(0.0);
     assert!(level.is_ok(), "{level:?}");
-    for by in [4.0 * tol.eps(), -4.0 * tol.eps()] {
-        let read = raised(by);
+    for off in [4.0 * tol.eps(), -4.0 * tol.eps()] {
+        let read = divided(off);
         let asked = read.as_ref().err().and_then(BooleanError::escalated);
         assert!(
             matches!(asked, Some((BooleanDecision::CoincidentWedges, _))),
-            "{by:e}: {read:?}"
+            "{off:e}: {read:?}"
         );
     }
 }
