@@ -1621,6 +1621,13 @@ pub(crate) fn decide_transversality<const N: usize>(
 
 /// March one branch from `seed` (module docs).
 ///
+/// It is marched from where the seed settles, and from the seed itself where
+/// that is outside the domain and the seed is inside it and on the locus. A
+/// crossing of the boundary pass stands on a side, so another settle can move
+/// it over that side by a part of ε, and it was as good a state before.
+/// Nothing new is decided: a state is on the locus where its residual is
+/// within ε, as every state that the march keeps is ([`MarchTol::keep`]).
+///
 /// # Errors
 ///
 /// [`SsiError::TransversalityBand`] in the σ₂ sliver band (toward C7),
@@ -1630,7 +1637,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 /// minted from the march speed cannot be taken,
 /// [`SsiError::SeedRefinementFailed`] when the seed will not settle
 /// onto the locus, [`SsiError::SeedOffDomain`] when it settles outside
-/// the domain, and [`SsiError::StepRefinementFailed`] when a step
+/// the domain and is not on the locus itself, and [`SsiError::StepRefinementFailed`] when a step
 /// from the locus will not settle back onto it.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn march<const M: usize, const N: usize, S, E>(
@@ -1651,8 +1658,13 @@ where
             mode: mode.name(),
             unsettled,
         })?;
-    let mut x = seeded.state;
-    let mut x_residual = seeded.residual;
+    let (mut x, mut x_residual) = (seeded.state, seeded.residual);
+    if !exit.holds(&x, &ctx) && exit.holds(&seed, &ctx) {
+        let residual = worst(&sys.residual(&seed));
+        if residual <= ctx.tol.meters() {
+            (x, x_residual) = (seed, residual);
+        }
+    }
     exit.seed(sys, &x, &ctx, mode, band)?;
     let seed_state = x;
     let mut states = vec![x];
@@ -3587,6 +3599,91 @@ pub(crate) mod tests {
         for y_lo in [0.0, -5.0e-10, -0.1] {
             let t = run(y_lo).unwrap_or_else(|e| panic!("y ≥ {y_lo}: the seed is marched: {e}"));
             assert_eq!(t.states[0], [0.0; 3], "y ≥ {y_lo}: the settled seed");
+        }
+    }
+
+    /// **A seed on the locus that settles over a side is marched from where
+    /// it stands.** The wall is the unit square of its own chart, and the
+    /// locus passes a seed on its side, or at its corner, by half an ε on the
+    /// far side of it, slanting: settled, the seed is outside. Where the locus
+    /// passes on the near side, the seed is marched from where it settles, and
+    /// where it passes by two ε, there is no branch. A locus that passes a
+    /// corner outside both of its sides has less than two ε of the square
+    /// beside it: that is refused as no step, either way.
+    ///
+    /// Red against: the settled state read alone (no branch), the seed taken
+    /// wherever it is on the locus, and the seed taken off it.
+    #[test]
+    fn a_seed_on_the_locus_that_settles_over_a_side_is_marched_where_it_stands() {
+        use super::{RectExit, TraceDecision};
+        use crate::ssi::system::ImplicitChartR2;
+        use geom::{NurbsSurface, Surface};
+        use geom_core::spline::KnotVector;
+
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let control = control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        let wall = NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        // The march's first state from `seed`, the locus `off` from it along
+        // `way`.
+        let start = |seed: [f64; 2], way: [f64; 2], off: f64, ahead: f64| {
+            let normal = Vec3::new(way[0], way[1], 0.0).normalize();
+            let at = Point3::new(seed[0], seed[1], 0.0) + normal * off;
+            let along = Vec3::unit_z();
+            let level = Surface::Plane {
+                frame: geom::Frame::new(at, normal, along),
+            };
+            let sys = ImplicitChartR2::new(&level, &wall);
+            let ctx = MarchContext::<2> {
+                domain: [[0.0, 1.0]; 2],
+                extent: 1.0,
+                tol: MarchTol::of(band),
+                max_steps: 4096,
+                spent: Default::default(),
+            };
+            let mode = StepperMode::Realized;
+            let exit = RectExit::chart_with(&[]);
+            march(&sys, &exit, seed, ctx, mode, ahead, band).map(|t| t.states[0])
+        };
+        let no_step = |read: Result<[f64; 2], SsiError>| {
+            assert!(
+                matches!(
+                    read,
+                    Err(SsiError::Escalated {
+                        decision: TraceDecision::StepProgress,
+                        ..
+                    })
+                ),
+                "no step out of the square: {read:?}"
+            );
+        };
+        for (seed, out, inward) in [
+            ([0.0, 0.5], [-1.0, 0.7], 1.0),
+            ([1.0, 0.5], [1.0, 0.7], 1.0),
+            ([0.5, 0.0], [0.7, -1.0], 1.0),
+            ([0.5, 1.0], [0.7, 1.0], -1.0),
+        ] {
+            assert_eq!(start(seed, out, 5.0e-10, inward).unwrap(), seed);
+            no_step(start(seed, out, 5.0e-10, -inward));
+            let kept = start(seed, out, -5.0e-10, inward).unwrap();
+            assert!(
+                kept != seed && kept.iter().all(|x| (0.0..=1.0).contains(x)),
+                "settled at {kept:?}"
+            );
+            let off = start(seed, out, 2.0e-9, inward);
+            assert!(
+                matches!(off, Err(SsiError::SeedOffDomain { .. })),
+                "two ε off: {off:?}"
+            );
+        }
+        // At a corner, past the one side or the other, and past both.
+        let corner = [0.0; 2];
+        for off in [5.0e-10, -5.0e-10] {
+            assert_eq!(start(corner, [0.3, -1.0], off, 1.0).unwrap(), corner);
+        }
+        for ahead in [1.0, -1.0] {
+            no_step(start(corner, [-1.0, -0.7], 5.0e-10, ahead));
         }
     }
 

@@ -321,3 +321,59 @@ fn a_wall_at_its_pole_is_read_in_a_frame_that_turns_with_it() {
         assert_eq!(read, Some(true), "{by:?}");
     }
 }
+
+/// **Two walls 20 m long and a metre wide cross in one branch from end to
+/// end**, in either order and wherever they stand. The first's crossing
+/// stands on its side, and settled once more it is 7e-12 m past it at
+/// ε 1e-9.
+///
+/// Red against: a crossing marched from where it settles alone, which has no
+/// branch to start there (`SeedOffDomain`).
+#[test]
+fn long_thin_walls_section_from_end_to_end() {
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let net = |at: [[f64; 3]; 9]| {
+        let control = at.map(|[x, y, z]| pt(x, y, z)).to_vec();
+        NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
+    };
+    let level = net([
+        [-10.0, 0.069, -0.5],
+        [-10.0, 0.03, 0.0],
+        [-10.0, 0.114, 0.5],
+        [0.0, -0.038, -0.5],
+        [0.0, -0.112, 0.0],
+        [0.0, -0.101, 0.5],
+        [10.0, -0.056, -0.5],
+        [10.0, 0.009, 0.0],
+        [10.0, 0.039, 0.5],
+    ]);
+    let steep = net([
+        [-10.98, 0.714, -0.209],
+        [-10.98, 0.03, -0.008],
+        [-10.98, -0.548, 0.397],
+        [0.02, 0.661, -0.312],
+        [0.02, 0.04, 0.01],
+        [0.02, -0.615, 0.266],
+        [11.02, 0.677, -0.281],
+        [11.02, 0.005, -0.058],
+        [11.02, -0.597, 0.301],
+    ]);
+    let more = [
+        (([0.9, 0.2, -0.4], 1.9), HOME),
+        (([-0.35, 0.6, 0.7], 2.6), Vec3::new(3.0, -2.0, 5.0)),
+    ];
+    for (turn, by) in PLACED.map(|turn| (turn, HOME)).into_iter().chain(more) {
+        let [level, steep] = [&level, &steep].map(|wall| turned(wall, turn, by));
+        let about = domain_about(pt(by.x, by.y, by.z), 20.0, 40.0);
+        for (order, a, b) in [("drawn", &level, &steep), ("swapped", &steep, &level)] {
+            let read = Section::of(a, b, about, band()).and_then(|s| s.all());
+            let read = read.unwrap_or_else(|e| panic!("{order}, turned {turn:?}: {e:?}"));
+            let [branch] = &read.branches[..] else {
+                panic!("{order}: {} branches", read.branches.len());
+            };
+            let (t0, t1) = branch.params();
+            let run = (branch.carrier().eval(t1) - branch.carrier().eval(t0)).norm();
+            assert!((run - 20.0).abs() < 0.01, "{order}: {run} m end to end");
+        }
+    }
+}
