@@ -1753,18 +1753,23 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     // copy's divider walls (N2), read through the faces' obstacles. The
     // corner's faces are its parent, and its pieces are the faces that
     // hold part of them (`held_by`).
+    let corner_faces = |side: OpSide<VertexKey>| {
+        let (op, k) = side.of(a, b);
+        let faces = live_vertex_faces(
+            op.body,
+            k,
+            "its operand's table names the corner, and a table names its own body's live entities",
+        );
+        faces.into_iter().map(move |f| side.with(f))
+    };
+    // Whether a face of the corner has a part at result vertex `v`.
+    let corner_at = |side: OpSide<VertexKey>, v: VertexKey| {
+        let there = live_vertex_faces(body, v, "it is a vertex of the result being named");
+        corner_faces(side).any(|d| held_by(&d).iter().any(|f| there.contains(f)))
+    };
     let corner_walls = |sides: &BTreeSet<OpSide<VertexKey>>, copies: &[VertexKey]| {
-        let mut parent: BTreeSet<OpSide<FaceKey>> = BTreeSet::new();
-        for &side in sides {
-            let (op, k) = side.of(a, b);
-            let faces = live_vertex_faces(
-                op.body,
-                k,
-                "its operand's table names the corner, and a table names its own body's live \
-                 entities",
-            );
-            parent.extend(faces.into_iter().map(|f| side.with(f)));
-        }
+        let parent: BTreeSet<OpSide<FaceKey>> =
+            sides.iter().copied().flat_map(corner_faces).collect();
         let pieces: BTreeSet<FaceKey> = parent.iter().flat_map(&held_by).collect();
         obstacles.split_corner(body, &parent, copies, &pieces, &wall)
     };
@@ -1801,7 +1806,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         &edge_groups,
         &side_holds,
         &tool_edges,
-        &corner_walls,
+        (&corner_walls, &corner_at),
         bnd,
     )?;
     tie.flush(&mut t)?;
@@ -2915,10 +2920,13 @@ fn name_boolean_vertices<T: Decide>(
     edge_groups: &[EdgeGroup],
     side_holds: &SideHolds,
     tool_edges: &ToolEdges<'_, T>,
-    corner_walls: &impl Fn(
-        &BTreeSet<OpSide<VertexKey>>,
-        &[VertexKey],
-    ) -> Result<BTreeMap<Vec<StableName>, Vec<VertexKey>>, NamingError>,
+    (corner_walls, corner_at): (
+        &impl Fn(
+            &BTreeSet<OpSide<VertexKey>>,
+            &[VertexKey],
+        ) -> Result<BTreeMap<Vec<StableName>, Vec<VertexKey>>, NamingError>,
+        &impl Fn(OpSide<VertexKey>, VertexKey) -> bool,
+    ),
     bnd: geom_core::Band,
 ) -> Result<(), NamingError> {
     // Each edge's group: the head a vertex cites it by.
@@ -3043,6 +3051,8 @@ fn name_boolean_vertices<T: Decide>(
         // both operands each copy is the corner it leads to itself, since
         // which operand names it is not settled (`work/borders/` row
         // `which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split`).
+        // A shared corner none of whose faces reaches this copy went to
+        // the other copies whole.
         let StandsFor { own, shared } = fused.stands_for(v);
         let own_keys = keys_at(naming, inv_vertices, &fused, &own)?;
         let [own, shared] = [own, shared].map(|stand| {
@@ -3056,6 +3066,7 @@ fn name_boolean_vertices<T: Decide>(
             [(&own, &own_keys), (&shared, &keys)],
             &naming.reduction_contacts,
             |side| named_in_at(v, side),
+            |side| corner_at(side, v),
         )?;
         if !held.is_empty() {
             let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
@@ -3098,10 +3109,6 @@ fn name_boolean_vertices<T: Decide>(
             at.held.copies.push((v, ent(0, EntityKey::Vertex(v))));
             continue;
         }
-        // What the boolean classified here: the senses a crossing is
-        // named by.
-        let at = vertex_point(body, v);
-        let (at_v, fused_at_v) = senses_at(node, naming, (v, at), &keys, a, b, tool_edges)?;
         // Seam vertex: parents from incident edges' names.
         let Some(edges) = inc.vertex_edges.get(&v) else {
             unreachable!(
@@ -3109,6 +3116,30 @@ fn name_boolean_vertices<T: Decide>(
                  result, and a boolean's result is a closed body, whose every vertex bounds edges"
             )
         };
+        // What the boolean classified here: the senses a crossing is named
+        // by, at the vertex's own keys. At those it shares, what was
+        // classified can be of another copy, so they are read only where an
+        // operand's edge that it ends has no class at its own, or where it
+        // ends a seam of one operand, whose edges are known by their classes.
+        let classed = |r: OpSide<EdgeKey>| {
+            let (operand, edge) = r.of_operand();
+            naming.edge_classes.iter().any(|row| {
+                row.operand == operand
+                    && own_keys.contains(&(row.operand, row.vertex))
+                    && row.edge(naming) == topo::OperandEdge::Of(edge)
+            })
+        };
+        let own_alone = edges
+            .iter()
+            .filter_map(|e| edge_base.get(e))
+            .all(|g| match &g.of {
+                EdgeParent::Carried { edge, .. } => classed(*edge),
+                EdgeParent::Set(set) => set.iter().any(|&r| classed(r)),
+                EdgeParent::Seam { one_operand } => !one_operand,
+            });
+        let keys = if own_alone { own_keys } else { keys };
+        let at = vertex_point(body, v);
+        let (at_v, fused_at_v) = senses_at(node, naming, (v, at), &keys, a, b, tool_edges)?;
         // The parentage a seam vertex is named from is read off the
         // incident edges' HEADS (N2: never a piece's qualifier, which is
         // named from its ends): each operand's edges by their names in
@@ -4308,7 +4339,10 @@ type CornersRead<'a> = (
 /// its upstream name: none where no operand names it. Each of `read` is the
 /// operand vertices that it stands for and the operand keys there, those of
 /// its own and then those it shares with the vertex it copies
-/// ([`StandsFor`]); the second is read only where the first names nothing.
+/// ([`StandsFor`]); the second is read only where the first names nothing, and
+/// only for the named corners that `reaches` says have a part of a face at `vertex`:
+/// the record it is read from is of vertices, and a corner in it can have gone
+/// whole to another copy.
 ///
 /// Of each, the vertices it stands for come first, then the keys, then the
 /// vertex that a contact row pairs one of them with ([`contact_identity`]).
@@ -4322,6 +4356,24 @@ type CornersRead<'a> = (
 fn corners_held(
     vertex: VertexKey,
     read: [CornersRead<'_>; 2],
+    contacts: &topo::ReductionContacts,
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
+    reaches: impl Fn(OpSide<VertexKey>) -> bool,
+) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    let [own, shared] = read;
+    let own = corners_read(vertex, own, contacts, &named_in)?;
+    if !own.is_empty() {
+        return Ok(own);
+    }
+    corners_read(vertex, shared, contacts, |side| {
+        Ok(named_in(side)?.filter(|_| reaches(side)))
+    })
+}
+
+/// One reading of [`corners_held`].
+fn corners_read(
+    vertex: VertexKey,
+    (stand, keys): CornersRead<'_>,
     contacts: &topo::ReductionContacts,
     named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
 ) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
@@ -4340,20 +4392,15 @@ fn corners_held(
         }
         Ok::<_, NamingError>(found)
     };
-    for (stand, keys) in read {
-        let mut held = corners_among(stand)?;
-        if held.is_empty() {
-            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
-            held = corners_among(&joined)?;
-        }
-        if held.is_empty() {
-            held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
-        }
-        if !held.is_empty() {
-            return Ok(held);
-        }
+    let mut held = corners_among(stand)?;
+    if held.is_empty() {
+        let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
+        held = corners_among(&joined)?;
     }
-    Ok(Vec::new())
+    if held.is_empty() {
+        held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
+    }
+    Ok(held)
 }
 
 /// **The operand vertex the reduction's contact rows pair result
@@ -6240,6 +6287,8 @@ mod tests {
     /// the copy was made: the copy is `b1` alone, its original the set of
     /// both, and a copy with no corner of its own is that set too.
     ///
+    /// Of the set, a corner none of whose faces reaches the copy is not said.
+    ///
     /// Red where what a copy shares is read first, or beside its own.
     #[test]
     fn a_copy_is_its_own_corner_before_the_set_it_shares() {
@@ -6255,15 +6304,23 @@ mod tests {
                 _ => None,
             })
         };
-        let read = |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| {
+        let read_at = |own: &[OpSide<VertexKey>],
+                       shared: &[OpSide<VertexKey>],
+                       here: &[OpSide<VertexKey>]| {
             let read = [(own, &none), (shared, &none)];
-            let held = corners_held(a1, read, &contacts, named_in).unwrap();
+            let held =
+                corners_held(a1, read, &contacts, named_in, |side| here.contains(&side)).unwrap();
             held.into_iter().map(|(side, _)| side).collect::<Vec<_>>()
         };
         let set = [OpSide::B(b2), OpSide::B(b1)];
+        let read =
+            |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| read_at(own, shared, &set);
         assert_eq!(read(&[OpSide::B(b1)], &set), [OpSide::B(b1)], "the copy");
         assert_eq!(read(&set, &[]), set, "its original");
         assert_eq!(read(&[OpSide::A(a1)], &set), set, "no corner of its own");
+        let left = |here: &[OpSide<VertexKey>]| read_at(&[OpSide::A(a1)], &set, here);
+        assert_eq!(left(&set[..1]), set[..1], "one of the set reaches the copy");
+        assert!(left(&[]).is_empty(), "none of it does");
     }
 
     #[test]

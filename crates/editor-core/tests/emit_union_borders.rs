@@ -1327,6 +1327,59 @@ impl CutAndUnion {
         pieces.sort();
         pieces
     }
+
+    /// What `node` names each vertex that it holds at `at`: `post:corner`
+    /// for a corner of that member, `post:edge` and the face for a point where
+    /// an upright edge of it crosses one, and a point of a seam by the seam's
+    /// two faces.
+    fn vertices(&self, ev: &Evaluation<f64>, node: RecipeNodeId, at: [f64; 3]) -> Vec<String> {
+        assert!(failure(ev, node).is_none(), "{:?}", failure(ev, node));
+        let body = body_of(ev, node);
+        let stands = |key: EntityKey| {
+            let EntityKey::Vertex(v) = key else {
+                return false;
+            };
+            let p = topo::readback::vertex_point(&body, v).unwrap().to_array();
+            p.iter().zip(at).all(|(p, at)| (p - at).abs() < 1e-9)
+        };
+        let mut found = Vec::new();
+        for (name, entry) in table(ev, node).iter() {
+            let cells = match entry {
+                Entry::Unique(cell) => std::slice::from_ref(cell),
+                Entry::Tied(cells) => cells.as_slice(),
+            };
+            let here = cells.iter().filter(|cell| stands(cell.key)).count();
+            if here > 0 {
+                let said = self.vertex_label(ev, &parent_of(name));
+                found.extend(std::iter::repeat_n(said, here));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn vertex_label(&self, ev: &Evaluation<f64>, n: &StableName) -> String {
+        match n.path.as_slice() {
+            [RoleSeg::From { of, .. }] => self.vertex_label(ev, of),
+            [RoleSeg::CapVertex(..)] => {
+                let member = holder(&self.doc, &self.labels, n);
+                format!("{}:corner", self.labels[&member])
+            }
+            [RoleSeg::LateralEdge(..)] => {
+                let member = holder(&self.doc, &self.labels, n);
+                format!("{}:edge", self.labels[&member])
+            }
+            [RoleSeg::Crossing { edge, face, .. }] => {
+                let edge = self.vertex_label(ev, edge);
+                format!("{edge} x {}", label(ev, &self.doc, &self.labels, face))
+            }
+            [RoleSeg::Seam { a, b }] => {
+                let face = |f| label(ev, &self.doc, &self.labels, f);
+                format!("{} x {}", face(a), face(b))
+            }
+            _ => panic!("no corner, crossing or point of a seam: {n:?}"),
+        }
+    }
 }
 
 /// What the cut of [`CutAndUnion`] leaves of the plate's top is `want`, and
@@ -1497,9 +1550,9 @@ fn a_tools_face_round_a_post_is_divided_by_it() {
 /// through the wall, and divides. With the point inside the block the top is
 /// in one piece round it. With the point on the wall the strip and the top
 /// beyond the block meet at that point alone, and that is enough to make them
-/// one obstacle, so the union cites the block's walls. The cut makes a vertex
-/// there, which it does not name
-/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+/// one obstacle, so the pieces cite the block's walls. The cut holds the
+/// point as a vertex on each side of the bar's end, and each is the bar's own
+/// corner.
 #[test]
 fn a_strip_that_ends_in_a_point_on_the_blocks_wall_touches_what_lies_beyond_it() {
     let pointed = |x: f64| {
@@ -1515,16 +1568,63 @@ fn a_strip_that_ends_in_a_point_on_the_blocks_wall_touches_what_lies_beyond_it()
     ];
     check_cut_by_parts("past the wall", &pointed(-0.95), block, &want);
     check_cut_by_parts("inside", &pointed(-0.8), block, &[]);
+    check_cut_by_parts("on the wall", &pointed(-0.9), block, &want);
     for order in [[0, 1], [1, 0]] {
         let on_it = CutAndUnion::of(&pointed(-0.9), &order, block);
         let ev = run(&on_it.doc);
-        let union = on_it.pieces(&ev, on_it.union, "plate:z=0.20");
-        assert_eq!(union, wall_sets(&want), "{order:?}: the union");
-        let why = ev.node_error(on_it.cut).expect("the cut refuses");
-        let why = why.kind.to_string();
-        assert!(
-            why.contains("where parts of the cutting tool meet"),
-            "{order:?}: {why}"
+        assert_eq!(
+            on_it.vertices(&ev, on_it.cut, [-0.9, 0.0, 0.2]),
+            ["bar:corner"; 2],
+            "{order:?}"
+        );
+    }
+}
+
+/// **A vertex is no corner of a part none of whose faces reaches it.** A
+/// post stands with a corner of its foot on an upright edge of the slab beside
+/// it, and that edge lies in the block's wall. The cut holds the point as two
+/// vertices. The post's foot comes to one, which is the post's corner. The
+/// other has the slab's side and the block's wall alone, and is a point of
+/// their seam.
+#[test]
+fn a_vertex_that_no_face_of_a_parts_corner_reaches_is_not_that_corner() {
+    let post = vec![(1.0, 2.0), (2.0, 1.0), (3.0, 2.0), (2.0, 3.0)];
+    let slab = vec![(0.0, 1.0), (1.0, 0.0), (2.0, 1.0), (1.0, 2.0)];
+    let parts = [
+        ("slab", Mem::Prism(vec![slab], 0.0, 3.0)),
+        ("post", Mem::Prism(vec![post], 2.0, 2.0)),
+    ];
+    for order in [[0, 1], [1, 0]] {
+        let cut = CutAndUnion::of(&parts, &order, [(1.0, 2.0), (0.0, 2.0), (0.0, 3.0)]);
+        let ev = run(&cut.doc);
+        assert_eq!(
+            cut.vertices(&ev, cut.cut, [2.0, 1.0, 2.0]),
+            ["block:x=2.00 x slab:slant", "post:corner"],
+            "{order:?}"
+        );
+    }
+}
+
+/// **Where one vertex was parted from another, an edge of a part is named at
+/// both.** An upright edge of a post lies in a side of the wedge beside it, and
+/// runs through the block's bottom. The cut holds the point as two vertices,
+/// one on each side of the edge, and the boolean classified the edge at one of
+/// them.
+#[test]
+fn an_edge_on_another_parts_side_is_crossed_at_both_vertices_of_the_point() {
+    let post = vec![(1.0, 2.0), (2.0, 1.0), (3.0, 2.0), (2.0, 3.0)];
+    let wedge = vec![(4.0, 1.0), (3.0, 3.0), (3.0, 1.0)];
+    let parts = [
+        ("post", Mem::Prism(vec![post], 0.0, 3.0)),
+        ("wedge", Mem::Prism(vec![wedge], 0.0, 4.0)),
+    ];
+    for order in [[0, 1], [1, 0]] {
+        let cut = CutAndUnion::of(&parts, &order, [(1.0, 4.0), (1.0, 3.0), (1.0, 4.0)]);
+        let ev = run(&cut.doc);
+        assert_eq!(
+            cut.vertices(&ev, cut.cut, [3.0, 2.0, 1.0]),
+            ["post:edge x block:z=1.00"; 2],
+            "{order:?}"
         );
     }
 }
