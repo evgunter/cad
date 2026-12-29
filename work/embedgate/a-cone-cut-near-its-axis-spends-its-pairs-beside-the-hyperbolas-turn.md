@@ -49,7 +49,17 @@ now**, and none at 1e-2 or 1e-4 is embedded:
 It refuses at the vertex where the hyperbola turns and its two arcs meet, between the
 wall and the cut, each face unread in every cell that holds it.
 
-TRACE
+**Why, traced at 1e-2.** The hyperbola's two arcs are read as one run through that
+vertex, over the azimuth. The arc that the run goes on along starts there, and its speed
+is a hundred times larger at the vertex than at the rim. So the first of its 64 equal
+pieces reaches 0.019 across the turn, where the turn is 0.01 off the axis. Over so long a
+piece the azimuth's rate is enclosed between -7.8 and 1.2, so it isn't shown to go one
+way, in any cell. The other arc runs into the vertex slowly, and its last piece is fine.
+At 3e-2 the piece is short beside the turn, and the vertex is read.
+
+It is `embedchart/a-corners-next-edge-is-cut-by-its-span-and-not-by-the-cell`: the finer
+cut that PR 12036 gave the curve read is not made of the next edge. That row knew no
+body, and this is one.
 
 ## Close when
 

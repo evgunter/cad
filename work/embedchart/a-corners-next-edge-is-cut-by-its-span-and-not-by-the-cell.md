@@ -24,7 +24,10 @@ the curve itself: beside a pole, or beside a turn just outside the columns, a
 no depth helps. The finer cut (`Pieces::cut_to`) is asked only of the curve read,
 and the flag that asks for it (`Cuts::Span`) is not raised by `curve_onward`.
 
-Read in the code. No body is known that reaches it.
+Read in the code there. **The halves of two cuts of a cone reach it** (2026-12-29): a 45° cone cut
+parallel to its axis, 1e-2 and 1e-4 off it, at the vertex where the hyperbola turns
+(`embedgate/a-cone-cut-near-its-axis-spends-its-pairs-beside-the-hyperbolas-turn`). All
+four refuse `Departure` with every depth spent.
 
 ## What is needed
 
