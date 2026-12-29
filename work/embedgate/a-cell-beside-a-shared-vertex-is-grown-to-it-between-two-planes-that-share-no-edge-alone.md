@@ -36,6 +36,17 @@ the square (0,0), (0.004,0), (2,2), (0,2) to the triangle (0.5, 1), (1.5, 1 − 
 walls either side of the short side's wall share that corner alone, 4e-3 rad apart,
 and spend the pair budget. At 1e-9 the body is embedded.
 
+**At 1e-9 it takes a thinner wall.** The same loft with the triangle's second corner at
+(1.5, 1.5), by the width of the square's short side (PR 12116's head, `f64`):
+
+| wide | whole body |
+|---|---|
+| 1e-3 | embedded, 709 splits |
+| 1e-4 | refused at the shared corner, `Departure`, 4,701 |
+| 1e-6 | refused, the pair budget, 82 s |
+
+Main without that PR refuses all three, the first two at the thin wall itself.
+
 For the others none is known. The corpus PR 10395 was measured
 on has none left that a vertex between two planes would free.
 
