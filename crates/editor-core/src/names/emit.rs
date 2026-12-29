@@ -35,14 +35,17 @@ use crate::node::RecipeNodeId;
 ///    [`Self::KindMismatch`], [`Self::ShortTie`], [`Self::Unnamed`],
 ///    [`Self::MissingUpstream`], [`Self::Emission`],
 ///    [`Self::SplitLineage`], [`Self::Settle`].
-/// 2. An honest in-band escalation: [`Self::Escalated`].
+/// 2. An honest in-band escalation: [`Self::Escalated`], and
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] where a
+///    reading in band is what left them unread.
 /// 3. An ambient tolerance no discriminator can be built from:
 ///    [`Self::Band`], whose own doc draws the line the category below
 ///    stands on — *nothing about the result body is wrong here*.
 /// 4. A MISSING RULE: [`Self::UnsupportedSeamVertex`],
 ///    [`Self::UnsupportedCrossingSenses`], [`Self::UnsupportedSeamSides`],
 ///    [`Self::UnsupportedJoin`], [`Self::UnsupportedUnionName`],
-///    [`Self::HoldingsUnread`], [`Self::LostRegionsUnread`],
+///    [`Self::HoldingsUnread`] and [`Self::LostRegionsUnread`] for any
+///    other reason,
 ///    [`Self::SeamVertexPartners`], [`Self::SharedRim`],
 ///    [`Self::ChordOffRim`], [`Self::MemberEdgeTied`] and
 ///    [`Self::CarrierUnplaced`], reached from recipes nothing is wrong
@@ -63,7 +66,7 @@ use crate::node::RecipeNodeId;
 /// words.** Three framings are written once each —
 /// [`EMISSION_FRAMING`], [`UNRULED_FRAMING`] and [`LIMIT_FRAMING`] —
 /// and each opens every refusal of its category. Categories 2, 3 and 6
-/// have one variant each, with a sentence of its own, and borrow no
+/// speak a sentence of their own for each variant, and borrow no
 /// framing. So a reader tells a kernel bug from a MISSING RULE from a
 /// precision limit from everything else by the clause a refusal opens
 /// with: the first clause of this type's `Display`, which the
@@ -494,9 +497,10 @@ shapes! {
     /// Which shape a seam vertex's incident edges met
     /// ([`NamingError::UnsupportedSeamVertex`]).
     SeamVertexShape {
-        /// A seam between two faces of one operand: it lies along the
-        /// other operand's edge that filled the gap, and has no A and B
-        /// side to cross.
+        /// A seam between two faces of one operand along none of its edges
+        /// that the boolean classified there: it lies along the other
+        /// operand's edge that filled the gap, and has no A and B side to
+        /// cross.
         OneOperandSeam => "lies on a seam between two faces of one operand, which has no side of \
                            each operand to cross",
         /// A point where parts of a cut's tool meet: the cut fused them,
@@ -505,8 +509,9 @@ shapes! {
         /// tool's nor a seam between two of the parts.
         FusedToolPoint => "stands where parts of the cutting tool meet",
         /// One edge line meeting several faces across it and no seam.
-        /// With planar faces no manifold result reaches this; curved
-        /// faces are outside that argument.
+        /// With planar faces a result reaches this only where parts of an
+        /// operand touch along the line; curved faces are outside that
+        /// argument.
         LineAcrossSeveralFaces => "lies on one edge line meeting several faces across it and no \
                                    seam",
         /// Any other parentage: one operand's edge with no single face
@@ -562,14 +567,6 @@ shapes! {
 shapes! {
     /// What a joined edge's cover holds ([`NamingError::UnsupportedJoin`]).
     JoinShape {
-        /// A split joined a section chord to a piece of an operand edge.
-        ChordWithPiece => "joins a section chord to a piece of an operand edge, which no input \
-                           cell reads",
-        /// A split joined a section chord beside a merged operand face to
-        /// whole operand edges: the seam rule reads the case where the
-        /// merged face holds the section, not this mirror.
-        ChordBesideMergedFace => "joins a section chord beside a merged operand face to whole \
-                                  operand edges",
         /// A door joined an edge it minted outright (an end arc, a mitre,
         /// a slit, a remnant), which is the image of no input edge.
         Outright => "takes an edge its door minted outright, which no input cell reads",
@@ -899,24 +896,46 @@ impl crate::spoken::Say for NamingError {
                  to place a vertex on it or read its faces, but the member ties that name to \
                  several edges"
             ),
-            Self::HoldingsUnread { face, refusal } => write!(
-                f,
-                "{UNRULED_FRAMING}: which member faces {} holds area of could not be read \
-                 ({})",
-                match face {
+            Self::HoldingsUnread { face, refusal } => {
+                let held = match face {
                     Some(_) => "a face of the boolean",
                     None => "a region the boolean discarded",
-                },
-                held_refusal_text(refusal)
-            ),
-            Self::LostRegionsUnread(refusal) => write!(
-                f,
-                "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
-                 touch could not be read, and it decides which walls a piece of the face is \
-                 named by ({})",
+                };
+                // reads-at: build — the reading is the Boolean's, at the build that names it
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.in_band().and_then(|read| read.undecided(build)) {
+                    Some(undecided) => write!(
+                        f,
+                        "{held} is named for the member faces that it meets in area, and \
+                         {undecided}"
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: which member faces {held} holds area of could not be \
+                         read ({})",
+                        held_refusal_text(refusal)
+                    ),
+                }
+            }
+            Self::LostRegionsUnread(refusal) => {
                 // reads-at: build — the regions are the Boolean's, read at the build that names it
-                refusal.render(geom_brep::recourse::Reading::Build)
-            ),
+                let build = geom_brep::recourse::Reading::Build;
+                match refusal.undecided(build) {
+                    Some(undecided) => write!(
+                        f,
+                        "a piece of a face is named by whether two discarded regions beside it \
+                         touch, and {undecided}"
+                    ),
+                    None => write!(
+                        f,
+                        "{UNRULED_FRAMING}: whether two regions the boolean discarded from one face \
+                         touch could not be read, and it decides which walls a piece of the face is \
+                         named by ({})",
+                        // reads-at: build — the regions are the Boolean's, read at the build that names it
+                        refusal.render(geom_brep::recourse::Reading::Build)
+                    ),
+                }
+            }
             Self::Band(error) => write!(
                 f,
                 "the naming band could not be built from the ambient tolerance, so no \
@@ -1020,9 +1039,11 @@ impl NamingError {
             | Self::UnsupportedCrossingSenses { .. }
             | Self::UnsupportedSeamSides { .. }
             | Self::UnsupportedJoin { .. }
-            | Self::UnsupportedUnionName { .. }
-            | Self::HoldingsUnread { .. }
-            | Self::LostRegionsUnread(_) => Some(Category::Unruled),
+            | Self::UnsupportedUnionName { .. } => Some(Category::Unruled),
+            Self::LostRegionsUnread(refusal) => (!refusal.in_band()).then_some(Category::Unruled),
+            Self::HoldingsUnread { refusal, .. } => {
+                refusal.in_band().is_none().then_some(Category::Unruled)
+            }
             Self::WayInZeroBand { .. }
             | Self::BandVerdictsDisagree { .. }
             | Self::PartnerUnread { .. } => Some(Category::Limit),
@@ -1086,7 +1107,7 @@ pub(crate) fn read_held(
 }
 
 /// The kernel's reason a face's holdings went unread, in words.
-fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
+pub(crate) fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
     match refusal {
         topo::HeldRefusal::Overlap { refusal, .. }
         | topo::HeldRefusal::Accumulation { refusal, .. } => {
@@ -2046,7 +2067,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -2241,7 +2262,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
+                        predicate: crate::names::NameRead::OnMemberEdge.erased(),
                         ..escalation()
                     },
                 },
@@ -2567,6 +2588,33 @@ mod display_tests {
             let err = NamingError::BandVerdictsDisagree { vertex: vtx, shape };
             every_shape.push((err, format!("{shape}. Recourse: {}", shape.lever())));
         }
+        // What the Boolean could not read is a missing rule for most reasons,
+        // whose rows are above, and an undecided pose where a margin in band
+        // is the reason.
+        let in_band = || {
+            topo::OverlapRefusal::Meeting(geom_brep::curve_face::BoundaryRefusal::Escalated(
+                escalation(),
+            ))
+        };
+        let refusal = topo::HeldRefusal::Overlap {
+            member_face: (1, pair.0),
+            refusal: in_band(),
+        };
+        every_shape.extend([
+            (
+                NamingError::HoldingsUnread {
+                    face: Some(pair.0),
+                    refusal,
+                },
+                "a face of the boolean is named for the member faces that it meets in area, and \
+                 whether a corner of the one lies on an edge of the other is undecided"
+                    .to_owned(),
+            ),
+            (
+                NamingError::LostRegionsUnread(in_band()),
+                "two discarded regions beside it touch, and whether a corner".to_owned(),
+            ),
+        ]);
         for (err, _) in &every_shape {
             let shown = err.to_string();
             assert!(
@@ -2781,7 +2829,7 @@ mod walk_tests {
     use std::collections::BTreeSet;
 
     use topo::EntityId;
-    use topo::splitting::PlaneSide;
+    use topo::PlaneSide;
 
     use super::*;
     use crate::names::emit_topo::chord_faces;

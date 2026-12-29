@@ -25,3 +25,7 @@ Not every one of the 35 is authored, and `real` must not become the way an owed 
 ## Computed coordinates enter through `p2` too (2026-12-23)
 
 Found by `the-tour-builds-its-frames-at-its-scalar`, which built the tour's frame inputs at `S` and left its profiles alone. `pncad::authoring::p2` calls `real` on each coordinate, so a coordinate a scene computed at `f64` enters as an authored number, and no gate reads it. Sites seen (a quick read, not a census): `lily.rs` `meridian` (`r_top`, `r_mouth` and the neck's drop) and `Lance::outline` over a section eased by `Lance::lerp`; `klein.rs` `sharp_band` (`corner`); `curvedcut.rs` `c_outline` (`at`). Each is a few products, a root or a `sin_cos` that `S` can form itself.
+
+## The lily's sites (2026-12-26, `demos/lily`)
+
+`lily.rs`'s marked sites enter through `real` (or `S::zero()`): rings, radii, the mouth's roll, the foot's length and a ball's centre, each a number written in the scene or a difference of two. Its one marked site left is the eased roll's, on its own row.

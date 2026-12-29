@@ -29,7 +29,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::path::{CornerReason, CornerWindow, PathNoCornerReason, TurnLever};
-use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
+use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start, start};
 
 use crate::common;
 
@@ -286,8 +286,7 @@ fn a_construction_stage_refusal_about_the_bracketed_corner_is_not_hidden_behind_
     // the ahead crossing.
     let ahead_angle = (ahead.y - centre.y).atan2(ahead.x - centre.x);
     let next = on_circle(centre, radius, ahead_angle + 1.0);
-    let err = Open
-        .at(origin)
+    let err = start(origin)
         .toward(1.0, 0.0, tol)
         .unwrap()
         .fillet_arc(
@@ -339,8 +338,7 @@ fn a_construction_stage_refusal_about_the_bracketed_corner_is_not_hidden_behind_
 /// carriers meet at (3, 0), and r = 2.5 outruns the 2 m arrival leg.
 #[test]
 fn the_straight_pair_names_its_one_corner_point() {
-    let err = Open
-        .at(Point2::new(0.0, 0.0))
+    let err = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet(2.5, Tol::witness())
@@ -365,8 +363,7 @@ fn the_straight_pair_names_its_one_corner_point() {
 /// both are behind the incoming ray's start.
 #[test]
 fn a_gate_only_pair_lists_both_window_discarded_corners() {
-    let err = Open
-        .at(Point2::new(3.0, 0.0))
+    let err = start(Point2::new(3.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(

@@ -12,6 +12,15 @@ cost: M
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
 2026-12-24.
 
+## Since PR 10478
+
+A corner is cut clear of the partner's edges, so at 1e-6 and 1e-9 the
+cylinder answers the rod again, and its row holds it. What is left is at the
+least ε. The cylinder refuses `PierceCurvature`, on a curvature whose bound
+runs to infinity at a point, and is not followed. The ball still refuses the
+side of the divider, and why its corner is not cut clear is not followed
+either. The rest of this row is as it was found.
+
 ## What
 
 A cylinder of radius 1 about `y` (from -2 to 2) less a rod of radius 0.4

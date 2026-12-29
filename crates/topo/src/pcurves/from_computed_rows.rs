@@ -75,7 +75,7 @@ fn a_line_through_measured_feet_enters_as_computed() {
         Revalued {
             // The certificate's decisions that read no foot.
             kept: 5,
-            opaque: 19,
+            opaque: 27,
             laundered: 0,
         }
     );

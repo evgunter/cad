@@ -432,7 +432,7 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
             geom::NurbsCurve2::new(
                 image.knot_values().clone(),
                 control,
-                image.weights().to_vec(),
+                image.held_weights().to_vec(),
             )
             .unwrap()
         };

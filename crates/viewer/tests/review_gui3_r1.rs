@@ -50,7 +50,9 @@ fn depth_param() -> VarName {
 fn triangle(side: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (0.0, side)]).expect("finite corners"),
+            LoopProgram::polygon([(0.0, 0.0), (side, 0.0), (0.0, side)])
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

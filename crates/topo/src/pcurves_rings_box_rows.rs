@@ -583,10 +583,10 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
         frame,
         radius: geom::Radius::fixture(i(1.0, 1.0), Tol::witness()),
     };
-    let cone = Surface::Cone {
+    let cone = Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(i(0.4, 0.4)),
-    };
+        geom::ConeSlope::fixture_half_angle(i(0.4, 0.4)),
+    ));
     let turn = Period::new(Interval::tau());
     for (what, chart, v_turn, (v0, v1), good, wide) in [
         (

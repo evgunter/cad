@@ -1409,10 +1409,10 @@ fn a_circles_crossing_of_a_cone_is_stored_with_the_tangent_of_its_moving_centre(
                 u,
             ),
             span,
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(alpha),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            )),
         )
     });
     let (point, tangent) = at(height, read.base);

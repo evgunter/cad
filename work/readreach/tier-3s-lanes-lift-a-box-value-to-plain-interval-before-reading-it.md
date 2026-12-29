@@ -2,11 +2,10 @@
 id: tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it
 kind: issue
 title: Tier 3's certified lanes lift a box value to plain Interval through its value channel, so every read in them is the operation-by-operation interval, out of the read door's reach
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: H
-blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
 
@@ -180,3 +179,12 @@ documents cross it: `a_taken_slab_over_a_box_is_never_refused_as_a_flip`
   interim lands, and the two should be one read.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").
+
+## 2026-12-23: the bracket unit landed; open
+
+`Interval::from_certified` at a moving `Sym` hands a lane the door's
+bracket (`readreach/one-view-of-ends`), the interim this row names, marked
+owed here at `bracket_read`. The final state, the lanes computing at the
+pair, is unchanged and unbuilt. The count this row asked for once the
+bracket unit was in is not taken: which bisections are still decided at
+plain `Interval` inside a leaf is the unit's first step.

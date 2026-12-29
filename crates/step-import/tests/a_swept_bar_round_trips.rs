@@ -540,7 +540,7 @@ fn a_wall_off_its_neighbours_ruling_refuses() {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(geom_brep::SharedRulingRead::Rulings.erased()),
+                    geom_brep::SharedRulingRead::Rulings.erased(),
                     "{name}"
                 );
                 let told = e.render();
@@ -710,6 +710,35 @@ fn a_wall_off_its_ruling_by_the_files_own_band_is_the_files_ambiguity() {
                 refusal: InterpretationRefusal::SectionInBand { .. },
                 ..
             }) => {}
+            Err(e) => panic!("{name}: {e:?}"),
+            Ok(_) => panic!("{name}: imports"),
+        }
+    }
+}
+
+/// **Walls joined on a ruling at the file's uncertainty and apart at the
+/// run's refuse**: a hundred ε off, in a file that states an uncertainty of
+/// a thousand. No reading at the run's band has a curve to carry the edge
+/// on, and a cone against a plane, whose section names the tangency, says so.
+#[test]
+fn walls_on_one_ruling_in_the_file_and_off_it_in_the_run_refuse() {
+    for (name, section, legs, leg, side) in joints() {
+        let off = Off {
+            leg,
+            side,
+            out: 1e5 * tol().eps(),
+            ..Off::default()
+        };
+        let (text, _) = written(RigidMotion::world(), &section, &legs, off);
+        let eps_in = format!("1.E{}", (tol().eps() * 1e6).log10().round());
+        let stated = "LENGTH_MEASURE(1.E-6)";
+        assert!(text.contains(stated), "{name}: the file states 1.E-6 mm");
+        let text = text.replace(stated, &format!("LENGTH_MEASURE({eps_in})"));
+        match read(&text) {
+            Err(StepImportError::NotYetSupported { what, .. }) => assert!(
+                name != "a cone, then a plane" || what.contains("tangent at the file's band and"),
+                "{name}: {what}"
+            ),
             Err(e) => panic!("{name}: {e:?}"),
             Ok(_) => panic!("{name}: imports"),
         }

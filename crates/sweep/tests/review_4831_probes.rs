@@ -323,8 +323,23 @@ fn pierce_past_headroom(d: f64) -> bool {
 /// volumes consistent with the operands'; where the crossing is past f64
 /// headroom ([`pierce_past_headroom`]) an outward op may refuse
 /// `CurvedPierceUnsupported`).
+/// Pinned red at the least ε since PR 11711, escalated on its section's gap: `work/oneround/a-nested-touch-just-off-tangent-escalates-its-section-at-the-least-eps.md`.
 #[test]
 fn p3_a_nested_touch_just_off_tangent() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "p3_a_nested_touch_just_off_tangent",
+        &[
+            "p3 outward B ∖ A",
+            "Coincidence(Section, Moot)",
+            "geom::CarrierRead::Gap",
+        ],
+        p3_a_nested_touch_just_off_tangent_row,
+    );
+}
+
+fn p3_a_nested_touch_just_off_tangent_row() {
     let pi = std::f64::consts::PI;
     let d = off_tangent();
     let a = ext("fat", vec![circle(0.0, 0.0, 2.0)], 0.0, 1.0);

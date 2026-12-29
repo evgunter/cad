@@ -119,7 +119,8 @@
 //! degree are averages of these. Rounding moves either by ulps.
 //!
 //! **Equal weights are not read so.** There the higher degree is kept for
-//! its tightness over a whole cell ([`CellPointNet`]).
+//! its tightness over a whole cell ([`CellPointNet`]), and let go where the
+//! second order is read on a cell cut into pieces ("The second order").
 //!
 //! # The second order
 //!
@@ -170,6 +171,15 @@
 //! differences), each into the span's Bernstein row at its own degree,
 //! and `M` and `W³` are formed once over the span and halved into the
 //! pieces like the first order's.
+//!
+//! **At equal weights, on a cell cut into pieces**, both orders are read
+//! at their own degrees over one: `W` is one, every weight term of `M` is
+//! identically zero, and `S_u`, `S_v`, `S_u × S_v` and the second partials
+//! are `A`'s. A piece's control polygon stands off its polynomial by the
+//! square of the piece's width, so the cut tightens the reading as the
+//! higher degree would, and at far less work: at degrees `(5, 5)` the
+//! statement over `W³` holds `16 × 16` coefficients a quantity and halves
+//! each. A cell read whole keeps the higher degree.
 //!
 //! # The measure quotients
 //!
@@ -2130,6 +2140,9 @@ fn whole_pieces<T: Real>(
     counts: (usize, usize),
     area: bool,
 ) -> Option<PiecePairs<T>> {
+    if whole.polynomial() && whole.second.is_some() && counts != (1, 1) {
+        return native_pieces(whole, counts);
+    }
     // Every quotient is formed once over the cell and halved into its
     // pieces, each weight power halved once for every quotient over it
     // ([`shared_pieces`]): `S_u` and `S_v` share `W²`, and the area and
@@ -2168,6 +2181,40 @@ fn whole_pieces<T: Real>(
         .zip(area)
         .zip(second)
         .map(|(((u, v), area), second)| (CellQuotients { u, v, area }, second))
+        .collect();
+    Some(out)
+}
+
+/// [`whole_pieces`] at both orders where the weights are equal
+/// ([`CellWeight::Equal`]), each quantity its own polynomial over one at
+/// its own degree (module docs, "The second order").
+fn native_pieces<T: Real>(whole: &Homogeneous<T>, counts: (usize, usize)) -> Option<PiecePairs<T>> {
+    let cut = |numer: &Grid<T, 3>| -> Option<Vec<QuotientPiece<T, 3>>> {
+        grid_pieces(numer, counts)?
+            .iter()
+            .map(|n| {
+                let numer = n.arrays();
+                let ones = vec![T::one(); numer.len()];
+                QuotientPiece::new(numer, ones)
+            })
+            .collect()
+    };
+    let [uu, uv, vv] = whole.second_native()?;
+    let area = product(&whole.au, &whole.av, cross)?;
+    let out = cut(&whole.au)?
+        .into_iter()
+        .zip(cut(&whole.av)?)
+        .zip(cut(&area)?)
+        .zip(cut(&uu.numer)?)
+        .zip(cut(&uv.numer)?)
+        .zip(cut(&vv.numer)?)
+        .map(|(((((u, v), area), uu), uv), vv)| {
+            let area = Some(area);
+            (
+                CellQuotients { u, v, area },
+                Some(CellSecondQuotients { uu, uv, vv }),
+            )
+        })
         .collect();
     Some(out)
 }
@@ -3600,6 +3647,128 @@ mod tests {
         let boxes = rows.map(|w| Interval::from_bounds(w, w + 1e-9));
         assert_eq!(degrees(&block(&boxes, Interval::from_f64)), both, "boxes");
         assert_eq!(degrees(&block(&rows, |x| x)), both, "f64");
+    }
+
+    /// **A cell of equal weights cut into pieces is read at each quantity's
+    /// own degree, and every piece holds what it bounds.** Of the graph
+    /// `(u, v, g(u)·h(v))` of bidegree `(3, 2)` on a 4 × 4 cut: each piece's
+    /// `S_u`, `S_v`, `S_u × S_v`, `S_uu`, `S_uv` and `S_vv` holds the value at
+    /// 5 × 5 points of its own part, worked in `f64` from `g`, `h` and their
+    /// Bernstein differences; its coefficients are as many as its own degree
+    /// has, where the statement over `W³` holds `10 × 7`; and no coordinate
+    /// ranges over more than one and a half times what it does there. A cell
+    /// read whole keeps the statement over `W³`. Red where a piece is paired
+    /// with another's part, where a partial is read for another, and where
+    /// the cut cell is read at the higher degree again.
+    #[test]
+    fn a_cut_cell_of_equal_weights_is_read_at_its_own_degrees() {
+        // A Bernstein row's value and first two derivatives at `t`.
+        fn row(c: &[f64], t: f64) -> [f64; 3] {
+            let diff = |c: &[f64]| -> Vec<f64> {
+                let n = (c.len() - 1) as f64;
+                c.windows(2).map(|w| n * (w[1] - w[0])).collect()
+            };
+            let at = |c: &[f64]| {
+                let mut c = c.to_vec();
+                while c.len() > 1 {
+                    c = c.windows(2).map(|w| w[0] + (w[1] - w[0]) * t).collect();
+                }
+                c[0]
+            };
+            let d = diff(c);
+            [at(c), at(&d), at(&diff(&d))]
+        }
+        let (g, h) = ([0.3, 1.1, -0.4, 0.9], [0.5, -0.7, 1.2]);
+        let (p, q) = (g.len() - 1, h.len() - 1);
+        let bezier = |d: usize| {
+            let k: Vec<f64> = (0..2 * (d + 1)).map(|i| f64::from(i > d)).collect();
+            super::super::KnotVector::clamped(k, d).expect("a Bézier vector")
+        };
+        let (ku, kv) = (bezier(p), bezier(q));
+        let held = |k: &super::super::KnotVector| -> Vec<Interval> {
+            k.knots().iter().map(|&k| Interval::from_f64(k)).collect()
+        };
+        let (hu, hv) = (held(&ku), held(&kv));
+        let points: Vec<[Interval; 3]> = (0..=p)
+            .flat_map(|i| (0..=q).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                [i as f64 / p as f64, j as f64 / q as f64, g[i] * h[j]].map(Interval::from_f64)
+            })
+            .collect();
+        let read = |weight: Interval, splits: usize| {
+            let axes = (
+                super::CellAxis::Span(ku.span(p).expect("the span"), &hu),
+                super::CellAxis::Span(kv.span(q).expect("the span"), &hv),
+            );
+            let weights = vec![weight; points.len()];
+            let block = super::CellBlock::points_about(&points, &weights, [0.0; 3]);
+            let (counts, pieces) =
+                super::cell_second_quotients(axes, block, (splits, splits)).expect("a block");
+            assert_eq!(counts, (splits, splits));
+            pieces
+        };
+        // A box states no weight, so its block is read over `W³`.
+        let one = Interval::from_f64(1.0);
+        let boxed = Interval::from_bounds(1.0, 1.0_f64.next_up());
+        let all = |(first, second): &(super::CellQuotients<_>, super::CellSecondQuotients<_>)| {
+            [
+                first.u.clone(),
+                first.v.clone(),
+                first.area.clone().expect("the area"),
+                second.uu.clone(),
+                second.uv.clone(),
+                second.vv.clone(),
+            ]
+        };
+        let own = [
+            (p - 1, q),
+            (p, q - 1),
+            (2 * p - 1, 2 * q - 1),
+            (p - 2, q),
+            (p - 1, q - 1),
+            (p, q - 2),
+        ];
+        let (native, raised) = (read(one, 4), read(boxed, 4));
+        for (k, (piece, over)) in native.iter().zip(&raised).enumerate() {
+            let (iu, iv) = ((k / 4) as f64, (k % 4) as f64);
+            for (what, (q, over)) in all(piece).iter().zip(&all(over)).enumerate() {
+                assert_eq!(
+                    q.numer().len(),
+                    (own[what].0 + 1) * (own[what].1 + 1),
+                    "{what}"
+                );
+                let range = q.coordinate_range();
+                for (c, (r, o)) in range.iter().zip(over.coordinate_range()).enumerate() {
+                    let wide = |(lo, hi): (Interval, Interval)| hi.hi() - lo.lo();
+                    assert!(
+                        wide(*r) <= 1.5 * wide(o) + 1e-9,
+                        "piece {k}, quantity {what}, coordinate {c}: {} against {}",
+                        wide(*r),
+                        wide(o)
+                    );
+                }
+                for (a, b) in (0..25).map(|n| (f64::from(n / 5), f64::from(n % 5))) {
+                    let [z, zu, zuu] = row(&g, (iu + a / 4.0) / 4.0);
+                    let [y, yv, yvv] = row(&h, (iv + b / 4.0) / 4.0);
+                    let want = [
+                        [1.0, 0.0, zu * y],
+                        [0.0, 1.0, z * yv],
+                        [-zu * y, -z * yv, 1.0],
+                        [0.0, 0.0, zuu * y],
+                        [0.0, 0.0, zu * yv],
+                        [0.0, 0.0, z * yvv],
+                    ][what];
+                    for ((lo, hi), x) in range.iter().zip(want) {
+                        assert!(
+                            lo.lo() - 1e-9 <= x && x <= hi.hi() + 1e-9,
+                            "piece {k}, quantity {what} at ({a}, {b}): {x}"
+                        );
+                    }
+                }
+            }
+        }
+        let whole = read(one, 1);
+        assert_eq!(whole[0].1.uu.numer().len(), 10 * 7, "a cell read whole");
     }
 
     /// **The measure quotients hold the sampled area element, its

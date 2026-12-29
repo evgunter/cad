@@ -248,7 +248,7 @@ pub(crate) mod tests {
         let diag = roots_of(on_plane(&c, 0.1, 6.0, &plane_y(1.0 + 3e-9), band())).unwrap_err();
         assert_eq!(
             diag.predicate,
-            Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.erased())
+            crate::curve_face::pose::EdgeFacePose::BellyGraze.erased()
         );
     }
 
@@ -305,7 +305,7 @@ pub(crate) mod tests {
         let diag = roots_of(on_plane(&c, -5e-9, 2.0, &plane_y(0.0), band())).unwrap_err();
         assert_eq!(
             diag.predicate,
-            Some(crate::curve_pair::span::SpanRead::EndChord.erased())
+            crate::curve_pair::span::SpanRead::EndChord.erased()
         );
     }
 
@@ -509,7 +509,7 @@ pub(crate) mod tests {
         let line = |z: f64| {
             Curve3::line(
                 Point3::new(0.0, 0.0, z),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, drift)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, drift)),
             )
         };
         let plane = plane_at((Point3::origin(), Vec3::unit_z()));
