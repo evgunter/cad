@@ -584,10 +584,12 @@ fn a_bar_lying_on_its_wall_needs_no_more_on_record_than_its_ends() {
             };
             let walls = (s.body.faces().map(|(f, _)| f))
                 .filter(|&f| !matches!(s.body.face_surface(f), Ok(geom::Surface::Plane { .. })));
+            // The touches that the pair holds are found beside its two ends:
+            // its record answers for them once the ends are stated.
             let lies: Vec<_> = walls
                 .filter(|&w| {
                     let found = read(&[(Cell::Face(s.top), Cell::Face(w))]);
-                    matches!(found, Err(found) if found.len() == 2 && found.iter().all(is_end))
+                    matches!(found, Err(found) if found.iter().filter(|e| is_end(e)).count() == 2)
                 })
                 .collect();
             let [wall] = lies[..] else {
