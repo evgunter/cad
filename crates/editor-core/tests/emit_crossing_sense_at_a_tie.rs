@@ -447,27 +447,8 @@ fn zz_probe_table() {
                                     .collect(),
                             };
                         }
-                        let f = match failure(&ev, out) {
-                            None => zz_desc(&ev, out),
-                            Some(e) => {
-                                let s = format!("{e:?}");
-                                let pick: Vec<&str> = [
-                                    "ResultInvalid",
-                                    "CoincidentWedgesOverlap",
-                                    "LineWedges",
-                                    "Overlap",
-                                    "Coincidence(",
-                                    "Sectors",
-                                    "CornerBound",
-                                    "ResultNotAtRest",
-                                ]
-                                .into_iter()
-                                .filter(|k| s.contains(k))
-                                .collect();
-                                format!("{pick:?} {}", s.chars().take(90).collect::<String>())
-                            }
-                        };
-                        line += &format!(" {verb:?}: {f} ;");
+                        let f = zz_desc(&ev, out);
+                        line += &format!(" {verb:?}: {f} ;;");
                     }
                     println!("PROBE lean={lean} h={height} split={split} b={bearing} | {line}");
                 }
@@ -476,18 +457,33 @@ fn zz_probe_table() {
     }
 }
 
+/// BUILT only where the node holds a value; else the first refusals anywhere.
 fn zz_desc(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> String {
-    if std::env::var_os("ZZESC").is_some() {
-        return "ok".into();
+    if ev.value(node).is_none() {
+        let f = crate::corpus::failures(ev);
+        return format!(
+            "REFUSED {}",
+            f.iter()
+                .filter(|s| !s.contains("poisoned"))
+                .map(|s| s
+                    .split("kind: ")
+                    .last()
+                    .unwrap_or("")
+                    .chars()
+                    .take(420)
+                    .collect::<String>())
+                .collect::<Vec<_>>()
+                .join(" && ")
+        );
     }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         format!(
-            "OK v={:.7} f={}",
+            "BUILT v={:.7} f={}",
             zz_vol(ev, node),
             crate::corpus::finished_of(ev, node).faces().count()
         )
     }))
-    .unwrap_or_else(|_| "OK(nobody)".into())
+    .unwrap_or_else(|_| "UNREADABLE".into())
 }
 #[test]
 #[allow(clippy::print_stdout)]
@@ -521,11 +517,7 @@ fn zz_vol(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> f64 {
     .unwrap_or(f64::NAN)
 }
 fn zz_say(name: &str, ev: &editor_core::Evaluation<f64>, out: RecipeNodeId) {
-    let s = match failure(ev, out) {
-        None => zz_desc(ev, out),
-        Some(e) => format!("{e:?}").chars().take(230).collect(),
-    };
-    println!("RIDGE {name} | {s}");
+    println!("RIDGE {name} | {}", zz_desc(ev, out));
 }
 #[test]
 #[allow(clippy::print_stdout)]

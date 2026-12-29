@@ -11305,7 +11305,17 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             }
             CandidateRead::Stands
         };
-        read_candidate(PLANAR_FACE_PAIRS, [i, j], || (read(), ()));
+        let zz = read();
+        if std::env::var_os("ZZ").is_some() {
+            std::eprintln!(
+                "PAIR {:?} {:?} rests={:?} stands={}",
+                fa.key,
+                fb.key,
+                found.unread_rests,
+                matches!(zz, CandidateRead::Stands)
+            );
+        }
+        read_candidate(PLANAR_FACE_PAIRS, [i, j], || (zz, ()));
     }
     found
 }
