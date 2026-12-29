@@ -580,6 +580,16 @@ fn reach_over<T: Decide>(
         .reduce(T::max)
 }
 
+#[cfg(test)]
+pub(super) fn reach_over_probe<T: Decide>(
+    face: (&Surface<T>, Option<HeldImage<'_, T>>),
+    span: (T, T),
+    stretch: (T, T),
+    band: Band,
+) -> Option<T> {
+    reach_over(face, span, stretch, band)
+}
+
 /// [`reach_over`] the edge from the carrier's `t` to its `end`.
 pub(crate) fn reach_past<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),

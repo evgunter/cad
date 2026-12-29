@@ -4571,6 +4571,10 @@ fn row_pieces<T: Decide>(
 #[cfg(test)]
 mod two_walls_rows;
 
+/// The merge base's reader, for the review's comparison.
+#[cfg(test)]
+mod change_base;
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

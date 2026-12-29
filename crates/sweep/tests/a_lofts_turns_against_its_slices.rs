@@ -1183,3 +1183,52 @@ fn a_fold_at_the_end_of_a_long_strut_is_refused() {
         ["folds"; 2]
     );
 }
+
+/// Review probe of PR 12204: a loft over a box of one coordinate whose
+/// members differ in their turns. The strut's sine is a dip about 0.7 of the
+/// way up, `4(t - 0.2)²` moved by up to `w`.
+#[test]
+fn review_a_loft_over_a_wide_box_of_a_dip() {
+    use geom_core::{Decide, Interval, Point3, Real};
+    fn turns<T: topo::AtRestPolicy + Decide>(mid: T) -> Result<Vec<usize>, String> {
+        let n = T::from_f64;
+        let ring = |t: f64| {
+            let x = n(0.3 + 4.0 * t * t);
+            let e = if t == 0.0 {
+                mid
+            } else {
+                n(4.0 * (t - 0.2) * (t - 0.2))
+            };
+            vec![ProfileLoop::polygon([
+                Point2::new(n(0.0), n(0.0)),
+                Point2::new(x, e + n(t)),
+                Point2::new(n(3.0), n(10.0)),
+                Point2::new(n(-3.0), n(10.0)),
+                Point2::new(-x, e - n(t)),
+            ])]
+        };
+        let place = |z: f64| profile::SketchPlane::xy_at(Point3::new(n(0.0), n(0.0), n(z)));
+        let built = sweep::test_support::loft_body_construction::<T>(
+            &[ring(-0.5), ring(0.0), ring(0.5)],
+            &[place(0.0), place(10.0), place(20.0)],
+            &LoftMatch::InOrder,
+            2,
+            Tol::witness(),
+        )
+        .map_err(|e| format!("{e}"))?;
+        let seams = built.seam_edges[0].iter();
+        Ok(seams
+            .map(|slabs| slabs[0].own().unwrap().turns().count())
+            .collect())
+    }
+    for w in [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2] {
+        let clock = std::time::Instant::now();
+        let boxed = turns::<Interval>(Interval::from_bounds(0.16 - w, 0.16 + w));
+        println!(
+            "{w:e}: box {boxed:?} in {:.2} s; members {:?} {:?}",
+            clock.elapsed().as_secs_f64(),
+            turns::<f64>(0.16 - w),
+            turns::<f64>(0.16 + w)
+        );
+    }
+}

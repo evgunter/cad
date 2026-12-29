@@ -14,6 +14,10 @@
 )]
 
 use super::*;
+
+#[path = "turn_probes.rs"]
+mod turn_probes;
+
 use core::num::NonZeroUsize;
 use geom_core::{Interval, Point3, Tol};
 use test_utils::fuzz::Rng;
