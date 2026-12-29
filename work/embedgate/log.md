@@ -3510,3 +3510,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 07:50Z **PR 12089 (a boxed cap signed by two held numbers; main): the answer to both reviews read whole, with its merge of main, and approved.** A side is read by the held numbers only where a clip put it at its line on the stored chart; 0.6 + 0.6 ε and 0.95 + 0.3 ε refuse. The row's models are filled in (846c0473197); it merges on its kernel job. The slow refusal and embedding rows run at the lane.
 
 2026-12-29 07:50Z **PR 12121: the first review is in, the second runs.** Kept local until both are in. PR 12148's review started on the host.
+
+2026-12-29 07:54Z **PR 12150 (the boxed fillet joints embedded again; main, M, one review) is a draft, its checks running.** The plane's residual is an identity on all three, the cylinder's pass counts ε whole. It takes main with PR 12089 first, whose kept envelopes are the cylinder's real number. **PR 12121's 426 slow rows:** 423 pass, three red, all main's.
