@@ -1,7 +1,7 @@
 ---
 id: a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it
 kind: issue
-title: "A lofted boss that overhangs the rim of the loft under it does not unite with it: the guard is not told where their edges cross"
+title: A lofted boss that overhangs the rim of the loft under it does not unite with it: the guard is not told where their edges cross
 status: open
 opened: 2026-12-26
 priority: P0
