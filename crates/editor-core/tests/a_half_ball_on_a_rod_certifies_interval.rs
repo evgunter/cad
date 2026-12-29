@@ -297,13 +297,13 @@ fn the_cones_leave_nothing(doc: &ProfileDoc, half: f64) {
 /// either is: the leaf is then refused for good, since no narrower box decides
 /// them.
 ///
-/// *Not yet* at the least ε: another reading is open there
-/// (`work/attempts/a-frame-turned-by-zero-leaves-an-edge-pairs-distance-open.md`),
+/// *Not yet* at the least ε over the wide box: `profile::Gate::LineSpan` is open
+/// there (`work/attempts/a-line-spans-gate-is-open-over-a-box-at-the-least-eps.md`),
 /// so what is asked is that the cones leave nothing.
 fn a_bell_certifies(half: f64) {
     let read = move || {
         let doc = bell_on_a_stepped_rod(half);
-        if Tol::witness().eps() < 1e-10 {
+        if Tol::witness().eps() < 1e-10 && half > 1e-8 {
             return the_cones_leave_nothing(&doc, half);
         }
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());

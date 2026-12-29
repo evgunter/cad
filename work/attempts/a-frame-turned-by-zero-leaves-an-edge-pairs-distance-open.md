@@ -2,8 +2,9 @@
 id: a-frame-turned-by-zero-leaves-an-edge-pairs-distance-open
 kind: issue
 title: A solid drawn on the world's frame turned by zero leaves an edge pair's distance undecided, where one drawn on the world's frame does not
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -36,7 +37,7 @@ what makes it. The stepped rod's row asks less there for this reason.
 **To see it**: in `swept`, spin the frame whatever `from` is, and run
 `a_bell_on_a_stepped_rod_certifies_in_one_leaf`.
 
-## Traced, and a cure built (2026-12-29, branch `attempts/edge-pair-apart`)
+## Closed (2026-12-29): the ends' meeting answers
 
 The pair is a short step edge and the rim under it. An edge's line is read off its
 two vertices (`straight_edge::course`), so its direction is as wide as their
@@ -49,6 +50,7 @@ and `EndToEnd` is not asked. The turned document then certifies at ε 1e-9 at bo
 widths. At 1.37e-12 nothing is open over ±1e-9, and over ±1e-6
 `profile::Gate::LineSpan` alone is, enclosed in ±2.2e-12.
 
-**To do before its PR**: put it on `attempts/a-meeting-says-its-answer` and run
-that branch's draws with it; name the readers of `EndToEnd`; a row where the ends
-meet at the middle of a box and not at its edge; a row for `LineSpan`.
+Only `Laid::lie` and `Laid::stand` read whether two lie end to end, both of two
+lines. A box whose ends meet at some members alone has no found meeting, and asks.
+What is left at the least ε is
+`a-line-spans-gate-is-open-over-a-box-at-the-least-eps`.

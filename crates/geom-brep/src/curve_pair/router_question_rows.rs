@@ -308,3 +308,30 @@ fn a_line_and_a_conic_are_not_asked_whether_they_lie_end_to_end() {
     assert!(open.is_empty(), "{open:?}");
     assert!(answers.iter().all(|v| v.0 != row), "{answers:?}");
 }
+
+/// **An end that meets at some members alone is no found meeting of the box**: a
+/// short line up from the circle at the middle of the box, and thirty times the
+/// zero over it at one edge. The members part, so the box may not answer with
+/// nothing open. Red where a meeting that the box did not decide says no for it.
+#[test]
+fn a_box_whose_ends_meet_at_the_middle_alone_leaves_the_pair_open() {
+    fn lifted<T: geom::StoresFoot>(up: T) -> (Option<usize>, usize) {
+        let (zero, one) = (T::zero(), T::one());
+        let foot = Point3::new(one, zero, up);
+        let line = Curve3::line(foot, UnitVec3::along(Vec3::new(zero, zero, one)));
+        let bracket = Bracket::open();
+        let at = |(t0, t1): (f64, f64)| (T::from_f64(t0), T::from_f64(t1));
+        let circle = circle::<T>(1.0);
+        let (a, b) = (
+            Span::new(&line, at(SHORT)),
+            Span::new(&circle, at((-1.0, 1.0))),
+        );
+        let met = meet(&a, &b, band()).ok().map(|met| met.points.len());
+        (met, bracket.finish().escalations.len())
+    }
+    let far = 30.0 * ZERO;
+    assert_eq!(lifted(0.0_f64), (Some(1), 0), "at the middle");
+    assert_eq!(lifted(far), (Some(0), 0), "at the edge");
+    let (met, open) = lifted(Interval::from_bounds(-far, far));
+    assert!(met.is_none() || open > 0, "{met:?} with nothing open");
+}
