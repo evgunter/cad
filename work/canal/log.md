@@ -717,3 +717,8 @@ to it (no session link). Reviewers' commits and reports still name no model. The
 canal/far-parts and its draft PR, held up since 02:05Z, go ahead on it.
 
 06:44Z. PR 12137 ([ev]) takes the no-trailer rule for implementers out of the Opus-first protocol, as Ev asked in chat. It waits for Ev on the PR.
+
+06:56Z. PR 10424 is merged (f31636a2830): a fillet along a closed run of edges between
+planes, cylinders and spheres is carved, the pipe tee's among them. The second gate was
+green but for the bearing plate's red, which is main's. The viewer job had not ended; it
+passed on 5672f0af1f5, and only two lists and the review row changed after that.
