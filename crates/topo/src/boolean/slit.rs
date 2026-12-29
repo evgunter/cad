@@ -118,7 +118,8 @@
 //! name, whatever piece holds its midpoint. Where the carrier's place on
 //! the face is not read (a carrier against a spline face, or a spline or
 //! spiric carrier, that the face's surface neither clears along its
-//! whole length nor meets at isolated points only), an edge anything
+//! whole length nor meets at isolated points only, and that is not shown
+//! to meet a spline chart along one end at most), an edge anything
 //! relates to the face (an end on it, a crossing of its loops, a record
 //! of the pair) is taken to lie in it, and refuses where both its faces
 //! go into the face's material ([`EdgeInFaceGap::SplineFace`],
@@ -271,8 +272,9 @@ pub enum EdgeInFaceGap {
     /// (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
     PartsTouch,
     /// The face is a spline whose chart the curve × face table's arm does
-    /// not read meeting the edge's carrier at isolated points only: whether
-    /// the chart holds a piece of the carrier is not read
+    /// not read meeting the edge's carrier at isolated points only, nor is
+    /// it shown to meet it along one end at most: whether the chart holds a
+    /// piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
     /// The edge's carrier is not certified off the face's surface over its
@@ -1499,10 +1501,12 @@ impl CutRoots {
 /// minted between its operands. Each step deletes one live piece, the
 /// first in this order of preference, and the reading starts again:
 ///
-/// - a piece between two faces goes with one of them (`kef`). The face
-///   that survives is the one in `held`, a key the operand had before the
-///   cut, where exactly one side is; where neither or both are, the face
-///   on the piece's plus half. The dying face's rings move to the
+/// - a piece between two faces goes with one of them (`kef`). Where it bounds
+///   one of them as a hole, the other lies in that hole and goes: its outline
+///   closes the hole up, and its own holes are the survivor's. Where it is on
+///   both outlines, the face that survives is the one in `held`, a key the
+///   operand had before the cut, where exactly one side is; where neither or
+///   both are, the face on the piece's plus half. The dying face's rings move to the
 ///   survivor first (`ring_move`), as the coplanar merge drains an
 ///   absorbed face, since `kef` takes a face without rings. Either way
 ///   the closing's substitution row reads the dying key onto the
@@ -1525,7 +1529,9 @@ impl CutRoots {
 /// [`BooleanError::JoinDesync`] where a piece lies between faces on two
 /// surfaces, or as [`part_cut`], which answers
 /// [`BooleanError::CutOutlineUndecided`] where no part of a face bounded
-/// by section circles alone has its chart pole beyond it;
+/// by section circles alone has its chart pole beyond it, and where a piece
+/// bounds a hole of both its faces, so neither outline is known to be the
+/// joined face's;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
@@ -1564,16 +1570,20 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
                     what: "a chart cut's piece lies between faces on two surfaces",
                 });
             }
-            let [(_, kept), (he, dying)] =
-                if held.contains(&sides[1].1) && !held.contains(&sides[0].1) {
+            let outlines = sides.map(|(h, face)| {
+                half(body, h).parent_loop == proven(&body.faces, face, EntityId::Face).outer
+            });
+            let [(_, kept), (he, dying)] = match outlines {
+                [true, false] => [sides[1], sides[0]],
+                [false, true] => [sides[0], sides[1]],
+                [true, true] if held.contains(&sides[1].1) && !held.contains(&sides[0].1) => {
                     [sides[1], sides[0]]
-                } else {
-                    [sides[0], sides[1]]
-                };
-            // No measured pose reaches this move yet: in every cut-in row
-            // the dying piece holds no ring (PR 7664's review replaced it
-            // with a no-op and every row stayed green). The pose that does
-            // is `work/orbit/a-chart-cut-kef-onto-a-ringed-piece-has-no-row.md`.
+                }
+                [true, true] => [sides[0], sides[1]],
+                [false, false] => {
+                    return Err(BooleanError::CutOutlineUndecided { face: sides[0].1 });
+                }
+            };
             let rings = proven(&body.faces, dying, EntityId::Face).rings.clone();
             for ring in rings {
                 body.ring_move_minting(ring, kept, tol)?;
@@ -2093,7 +2103,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     }
     let on = match carrier_on_surface(body, &carrier, (t0, t1), f, band) {
         Ok(Placed::On(lies)) => Ok(Some(lies)),
-        Ok(Placed::Off) => Ok(None),
+        Ok(Placed::Off | Placed::EndOnly) => Ok(None),
         // Nothing says the edge lies along no piece of the face, and
         // something relates the two (an end on it, a crossing of its
         // boundary, a record of the pair): it is read as an in-band
@@ -2355,6 +2365,10 @@ pub(super) enum Placed {
     On(geom_core::MarginDiag),
     /// Off it along every piece of the span.
     Off,
+    /// Along one end of the face's spline chart at most ([`chart_beside`]),
+    /// so inside no face on the chart. Whether it is on that end is not
+    /// said.
+    EndOnly,
     /// Not read: the gap a reader that needs the answer refuses with.
     Unread(EdgeInFaceGap),
 }
@@ -2385,8 +2399,9 @@ pub(super) enum Placed {
 /// it) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a
 /// spiric on a curved surface. Any carrier against a spline face reads
 /// off where the curve × face table's spline-face arm meets it with the
-/// chart at isolated transverse points only ([`chart_crosses`]), and is
-/// unread otherwise ([`EdgeInFaceGap::SplineFace`]). The rider
+/// chart at isolated transverse points only ([`chart_crosses`]), is told
+/// where the two meet along an end of the chart at most ([`chart_beside`]),
+/// and is unread otherwise ([`EdgeInFaceGap::SplineFace`]). The rider
 /// reading and the germ's closed-edge reading (`sectors::closed_reach`)
 /// both ask here.
 ///
@@ -2466,6 +2481,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
+            Some(chart) if chart_beside(carrier, chart, band) => Placed::EndOnly,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
             // A spindle sheet or a spheroid, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
@@ -2501,6 +2517,111 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
             T::spline_chart_meetings(carrier, (t0.min(t1), t0.max(t1)), chart, band, None),
             Some(Ok(_))
         )
+}
+
+/// **Whether spline `chart` meets `carrier` along one end of the chart at
+/// most**, as a loft's wall meets its end rim: a plane holds the carrier,
+/// every control point of the chart off that end is definitely on one side
+/// of it, and none of the end is on the other. The carrier then lies inside
+/// no face on the chart, whatever its trim and whatever the edge's span.
+///
+/// A point of the chart is the weighted mean of its control points, the
+/// weights positive, and the points off an end have no share on that end
+/// alone. So the chart meets the plane on that end, an edge of its domain,
+/// which no face on it holds inside.
+///
+/// The end itself is read to the band's zero, so a chart that leaves the
+/// plane at a grazing angle stays within the band of it for a stretch past
+/// its end, and the answer says nothing of that stretch
+/// (`work/sectarms/a-wall-that-grazes-its-end-plane-is-beside-an-edge-within-the-band-of-it.md`).
+///
+/// A conic is held by its own plane. A line is held by a pencil of them,
+/// and the one tried stands square between the outermost two ways from the
+/// line to the points off the end and to those of the end that are clear of
+/// the line. A plane that parts them from the line exists where the ways fit
+/// in half a turn, and then this one does, up to the band: where the points
+/// stand within some bands of every plane that would do, this one can read
+/// in the band, and the answer is no. No other carrier is read.
+fn chart_beside<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    chart: &geom::NurbsSurface<T>,
+    band: Band,
+) -> bool {
+    let (nu, nv) = chart.control_counts();
+    let net = chart.control();
+    let parted = |on_end: &dyn Fn(usize, usize) -> bool| {
+        let (end, off): (Vec<_>, Vec<_>) = (0..net.len()).partition(|&k| on_end(k / nv, k % nv));
+        let points = |of: Vec<usize>| of.into_iter().map(|k| net[k]).collect::<Vec<_>>();
+        points_beside(carrier, &points(end), &points(off), band)
+    };
+    parted(&|iu, _| iu == 0)
+        || parted(&|iu, _| iu + 1 == nu)
+        || parted(&|_, iv| iv == 0)
+        || parted(&|_, iv| iv + 1 == nv)
+}
+
+/// [`chart_beside`] for one end: its control points, and the chart's others.
+fn points_beside<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    end: &[Point3<T>],
+    off: &[Point3<T>],
+    band: Band,
+) -> bool {
+    let beside = |height: &dyn Fn(Point3<T>) -> T| {
+        let side = |p: &Point3<T>| {
+            crate::validate::decide(SlitRead::RiderOnCurved, Margin::of(height(*p)), band)
+        };
+        off.iter().all(|p| matches!(side(p), Ok(Sign::Positive)))
+            && end
+                .iter()
+                .all(|p| matches!(side(p), Ok(Sign::Zero | Sign::Positive)))
+    };
+    match carrier {
+        geom::Curve3::Line(line) => {
+            // From each point's own foot, so a height keeps its digits
+            // however far along the line the point stands.
+            let from_line = |p: Point3<T>| p - line.at(line.param(p));
+            let off_line = |p: &&Point3<T>| {
+                let away = Margin::of(from_line(**p).norm());
+                let read = crate::validate::decide(SlitRead::RiderOnCurved, away, band);
+                matches!(read, Ok(Sign::Positive))
+            };
+            let ways: Vec<_> = off
+                .iter()
+                .chain(end.iter().filter(off_line))
+                .map(|p| from_line(*p).normalize())
+                .collect();
+            // Where the ways fit in half a turn, the farthest from any one
+            // is an outermost, and the farthest from that is the other. A
+            // choice of plane only: `beside` decides.
+            let turned_from = |from: geom_core::Vec3<T>| {
+                ways.iter().fold(from, |kept, way| {
+                    let less = from.dot(kept) - from.dot(*way);
+                    let pick = |kept: T, way: T| less.select_le_zero(kept, way);
+                    geom_core::Vec3::new(
+                        pick(kept.x, way.x),
+                        pick(kept.y, way.y),
+                        pick(kept.z, way.z),
+                    )
+                })
+            };
+            ways.first().is_some_and(|first| {
+                let one = turned_from(*first);
+                let other = turned_from(one);
+                // Their bisector, and where they are half a turn apart and
+                // have none, the ways square to them.
+                let square = line.dir.get().cross(one - other);
+                [one + other, square, -square].into_iter().any(|way| {
+                    let way = way.normalize();
+                    beside(&|p| way.dot(from_line(p)))
+                })
+            })
+        }
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => carrier
+            .conic()
+            .is_some_and(|c| beside(&|p| c.height_of(p)) || beside(&|p| -c.height_of(p))),
+        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => false,
+    }
 }
 
 /// **Whether `carrier` over `(t0, t1)` lies on `surface`, by the curve ×
@@ -2893,7 +3014,7 @@ mod torus_rows {
             let got = match &read {
                 super::Placed::On(_) => Some(true),
                 super::Placed::Off => Some(false),
-                super::Placed::Unread(_) => None,
+                super::Placed::Unread(_) | super::Placed::EndOnly => None,
             };
             assert_eq!(got, Some(on), "{what}: {read:?}");
         }
@@ -5832,73 +5953,305 @@ mod spline_rider {
             geom_core::Size::fixture(0.3),
             Vec3::unit_y(),
         );
-        for (what, carrier, surface, span, off) in [
+        const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::SplineFace);
+        for (what, carrier, surface, span, place) in [
             (
                 "a line through it",
                 geom::Curve3::line(Point3::new(0.4, 0.5, -0.5), geom_core::UnitVec3::exact_z()),
                 &sheet,
                 (0.0, 1.0),
-                true,
+                Placed::Off,
             ),
             (
                 "a straight spline ending on it",
                 straight(Point3::new(0.3, 0.3, 0.0), Point3::new(0.4, 0.3, 0.5)),
                 &sheet,
                 (0.0, 1.0),
-                true,
+                Placed::Off,
             ),
             (
                 "a half circle standing on it",
                 circle(Vec3::unit_x(), Vec3::unit_y()),
                 &sheet,
                 (0.0, PI),
-                true,
+                Placed::Off,
             ),
             (
                 "a line lying in it",
                 geom::Curve3::line(Point3::new(0.2, 0.3, 0.0), geom_core::UnitVec3::exact_x()),
                 &sheet,
                 (0.0, 0.6),
-                false,
+                UNREAD,
             ),
             (
                 "a circle lying in it",
                 circle(Vec3::unit_z(), Vec3::unit_x()),
                 &sheet,
                 (0.0, PI),
-                false,
+                UNREAD,
             ),
             (
                 "a line along its rim",
                 geom::Curve3::line(Point3::new(0.2, 0.0, 0.0), geom_core::UnitVec3::exact_x()),
                 &sheet,
                 (0.0, 0.6),
-                false,
+                Placed::EndOnly,
             ),
             (
                 "a line parallel to it within the band",
                 geom::Curve3::line(Point3::new(0.2, 0.3, above), geom_core::UnitVec3::exact_x()),
                 &sheet,
                 (0.0, 0.6),
-                false,
+                UNREAD,
             ),
             (
                 "a circle touching it mid-span",
                 touching,
                 &sheet,
                 (PI, 2.0 * PI),
-                false,
+                UNREAD,
             ),
-            ("the bump's own iso-curve", iso, &bump, (0.0, 1.0), false),
+            ("the bump's own iso-curve", iso, &bump, (0.0, 1.0), UNREAD),
         ] {
             let read = conic_or_line_on(&carrier, span, surface, band());
-            let agrees = match &read {
-                Ok(Placed::Off) => off,
-                Ok(Placed::Unread(EdgeInFaceGap::SplineFace)) => !off,
-                _ => false,
-            };
-            assert!(agrees, "{what}: {read:?}, off: {off}");
+            assert_eq!(read.unwrap(), place, "{what}");
         }
+    }
+}
+
+/// **A chart that meets a carrier along one of its ends alone**
+/// ([`chart_beside`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod beside_rows {
+    use super::*;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Size, Tol, UnitVec3, Vec3};
+
+    /// A wall over `y` in (−1, 1) at the control points `(x, z)`, a row
+    /// each, a Bézier arc along `u`.
+    fn wall(profile: &[(f64, f64)]) -> geom::NurbsSurface<f64> {
+        let degree = profile.len() - 1;
+        let mut along = vec![0.0; degree + 1];
+        along.extend(vec![1.0; degree + 1]);
+        geom::NurbsSurface::new(
+            KnotVector::clamped(along, degree).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            profile
+                .iter()
+                .flat_map(|&(x, z)| [-1.0, 1.0].map(|y| Point3::new(x, y, z)))
+                .collect(),
+            vec![1.0; 2 * profile.len()],
+        )
+        .unwrap()
+    }
+
+    fn beside(carrier: &geom::Curve3<f64>, chart: &geom::NurbsSurface<f64>) -> bool {
+        chart_beside(carrier, chart, Band::linear(Tol::witness()).unwrap())
+    }
+
+    /// The line along `y` through `(x, z)`.
+    fn across(x: f64, z: f64) -> geom::Curve3<f64> {
+        geom::Curve3::line(Point3::new(x, 0.0, z), UnitVec3::exact_y())
+    }
+
+    /// **The line along either end of a wall is beside it**, however the
+    /// wall bows, a wall that flares and narrows again included, whose rows
+    /// leave the end to more than a quarter turn; and so is the line down
+    /// a side that is straight.
+    #[test]
+    fn a_line_along_an_end_is_beside_the_chart() {
+        for profile in [
+            vec![(1.0, 0.0), (1.8, 1.0), (1.0, 2.0)],
+            vec![(1.0, 0.0), (0.2, 1.0), (1.0, 2.0)],
+            vec![(1.0, 0.0), (9.0, 0.5), (9.0, 1.0), (9.0, 1.5), (-4.0, 2.0)],
+        ] {
+            let chart = wall(&profile);
+            let (first, last) = (profile[0], profile[profile.len() - 1]);
+            assert!(beside(&across(first.0, first.1), &chart), "{profile:?}");
+            assert!(beside(&across(last.0, last.1), &chart), "{profile:?}");
+        }
+        let straight = wall(&[(1.0, 0.0), (2.0, 1.0)]);
+        let dir = Vec3::new(1.0, 0.0, 1.0);
+        let side = |y| {
+            let foot = Point3::new(1.0, y, 0.0);
+            geom::Curve3::Line(geom::Line::chord(foot, foot + dir).0)
+        };
+        assert!(beside(&side(1.0), &straight));
+        assert!(!beside(&side(0.5), &straight));
+    }
+
+    /// **A line that the chart holds inside it is not beside it**, nor is
+    /// one along an end that the chart comes back to: a chart closed there,
+    /// one folded back across it, and one that returns to its plane.
+    #[test]
+    fn a_line_inside_the_chart_is_not_beside_it() {
+        let bowed = wall(&[(1.0, 0.0), (1.8, 1.0), (1.0, 2.0)]);
+        for u in [0.1, 0.5, 0.9] {
+            let p = bowed.eval(u, 0.5);
+            assert!(!beside(&across(p.x, p.z), &bowed), "u = {u}");
+        }
+        let closed = wall(&[(1.0, 0.0), (2.0, 0.0), (1.5, 2.0), (1.0, 0.0)]);
+        assert!(!beside(&across(1.0, 0.0), &closed));
+        let folded = wall(&[(1.0, 0.0), (2.0, 1.0), (1.0, 2.0), (0.0, 1.0), (1.0, -1.0)]);
+        assert!(!beside(&across(1.0, 0.0), &folded));
+        let seam = geom::test_support::walls::closed_wall();
+        let ruling = geom::Curve3::line(Point3::new(1.0, 0.0, 0.0), UnitVec3::exact_z());
+        assert!(!beside(&ruling, &seam));
+    }
+
+    /// **A line is beside a wall whose rows cross it**, a flared and twisted
+    /// one, where single corners leave the line farther round than their
+    /// rows' middles do; and beside a long low wall on any turn.
+    #[test]
+    fn a_line_along_an_end_is_beside_a_twisted_chart_and_a_long_one() {
+        let bezier = |rows: &[[Point3<f64>; 2]]| {
+            let clamped = |degree: usize| {
+                let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+                KnotVector::clamped(knots, degree).unwrap()
+            };
+            let net = rows.concat();
+            let weights = vec![1.0; net.len()];
+            geom::NurbsSurface::new(clamped(rows.len() - 1), clamped(1), net, weights).unwrap()
+        };
+        let turned = |half: f64, turn: f64, z: f64| {
+            let (s, c) = turn.to_radians().sin_cos();
+            [-half, half].map(|y| Point3::new(half * c - y * s, half * s + y * c, z))
+        };
+        let twisted = bezier(&[
+            turned(1.0, 0.0, 0.0),
+            turned(2.0, 22.0, 0.5),
+            turned(3.0, 45.0, 1.0),
+        ]);
+        assert!(beside(&across(1.0, 0.0), &twisted));
+
+        for k in 0..64 {
+            let (s, c) = (0.1 * f64::from(k)).sin_cos();
+            let along = Vec3::new(c, s, 0.3).normalize();
+            let up = along.cross(Vec3::new(-s, c, 0.7)).normalize();
+            let at = |t: f64, h: f64| Point3::origin() + along * t + up * h;
+            let low = 1e7 * Tol::witness().eps();
+            let long = bezier(&[[at(0.0, 0.0), at(1e3, 0.0)], [at(0.0, low), at(1e3, low)]]);
+            let foot = geom::Curve3::Line(geom::Line::chord(at(0.0, 0.0), at(1e3, 0.0)).0);
+            assert!(beside(&foot, &long), "turn {k}");
+        }
+    }
+
+    /// **A plane that parts a chart from a line along its corner is found
+    /// wherever one is**, by a sweep of the planes that hold the line: over
+    /// scattered nets, and with the end flat in the plane and the line
+    /// crossing it.
+    #[test]
+    fn the_plane_is_found_wherever_a_sweep_finds_one() {
+        let clamped = |degree: usize| {
+            let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+            KnotVector::clamped(knots, degree).unwrap()
+        };
+        let chart = |net: Vec<Point3<f64>>| {
+            let weights = vec![1.0; net.len()];
+            geom::NurbsSurface::new(clamped(2), clamped(1), net, weights).unwrap()
+        };
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut random = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            f64::from(u32::try_from(state >> 32).unwrap()) / f64::from(u32::MAX) - 0.5
+        };
+        let foot = across(0.0, 0.0);
+        let far = 100.0 * Tol::witness().eps();
+        let (mut found, mut tried) = (0, 0);
+        while found < 300 {
+            tried += 1;
+            assert!(tried < 20_000, "the nets give {found} planes");
+            // The line runs along `y` through the end's first corner.
+            let mut net = vec![Point3::origin()];
+            net.extend((0..5).map(|_| Point3::new(random(), random(), random())));
+            let exists = (0..720).any(|k| {
+                let (s, c) = (f64::from(k) * std::f64::consts::PI / 360.0).sin_cos();
+                net[1..].iter().all(|p| p.x * c + p.z * s > far)
+            });
+            if exists {
+                found += 1;
+                assert!(beside(&foot, &chart(net)), "net {tried}");
+            }
+        }
+        let crossed = [
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (0.3, 1.0),
+            (-0.4, 1.0),
+            (2.0, 2.0),
+            (0.0, 3.0),
+        ];
+        // Its outermost ways are half a turn apart, so the plane is square
+        // to them, on whichever side the chart stands.
+        for side in [1.0, -1.0] {
+            let net = crossed.map(|(x, z)| Point3::new(x, x, side * z)).to_vec();
+            assert!(beside(&foot, &chart(net)), "side {side}");
+        }
+    }
+
+    /// **Nothing is beside on a reading in the band**: a row off the end
+    /// that leaves the plane by less than the band refuses, and so does an
+    /// end past the plane by more than its zero. An end that leaves the
+    /// plane to the chart's own side is no hindrance.
+    #[test]
+    fn a_reading_in_the_band_is_not_beside() {
+        let eps = Tol::witness().eps();
+        let foot = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        for (end, next, want) in [
+            (0.0, 20.0, true),
+            (0.0, 5.0, false),
+            (-0.5, 20.0, true),
+            (-5.0, 20.0, false),
+            (1e3, 2e3, true),
+        ] {
+            let chart = wall(&[(1.0, end * eps), (2.0, next * eps), (3.0, 1.0)]);
+            assert_eq!(beside(&foot, &chart), want, "{end} and {next}");
+        }
+    }
+
+    /// **A circle in the plane that a wall stands on is beside the wall**,
+    /// a closed one's rim included, and one in a plane across it is not.
+    #[test]
+    fn a_circle_in_the_end_plane_is_beside_the_chart() {
+        let round = geom::test_support::walls::closed_wall();
+        let ring = |z, axis| {
+            geom::Curve3::circle(
+                Point3::new(0.0, 0.0, z),
+                axis,
+                Size::fixture(1.0),
+                Vec3::unit_x(),
+            )
+        };
+        for axis in [Vec3::unit_z(), -Vec3::unit_z()] {
+            assert!(beside(&ring(0.0, axis), &round));
+            assert!(beside(&ring(1.0, axis), &round));
+            assert!(!beside(&ring(0.5, axis), &round));
+        }
+        let oval = |z| {
+            geom::Curve3::ellipse(
+                Point3::new(0.0, 0.0, z),
+                Vec3::unit_z(),
+                Size::fixture(2.0),
+                Size::fixture(0.5),
+                Vec3::unit_x(),
+            )
+            .unwrap()
+        };
+        assert!(beside(&oval(0.0), &round));
+        assert!(!beside(&oval(0.5), &round));
+        // An arc along `y` on the wall's foot, in the plane `z = 0`, which a
+        // wall that ends on it again comes back to, far from the arc.
+        let foot = ring(0.0, Vec3::unit_z());
+        assert!(beside(&foot, &wall(&[(1.0, 0.0), (2.0, 1.0), (3.0, 1.0)])));
+        assert!(!beside(&foot, &wall(&[(1.0, 0.0), (2.0, 1.0), (3.0, 0.0)])));
     }
 }
 
