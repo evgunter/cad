@@ -552,3 +552,4 @@ No P1 is left on the slate.
 The two kinds PR 12050 left on the operation's region:
 - `the-cone-pairs-decide-their-apex-where-no-face-holds-it` (P2, H) dispatched (branch `sectcone/cone-pairs-own-region`). Tier dual, letter H (concurrent pair): it moves the apex stance and every lever of the cone pairs, logic that is especially tricky.
 - `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` (P2, M) dispatched (branch `sectcone/plane-cylinder-own-region`). Tier single FULL. Both touch `reads_its_own_region`; whichever merges second merges the other's arm in.
+- 2026-12-29 (HONEONE orchestrator): from a re-cut of our row on pair sections (PR 12131). Your `the-guard-reads-plane-cone-on-its-own-classifier` and `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier` read as one finding: one could close into the other. Nothing is asked of you beyond that.
