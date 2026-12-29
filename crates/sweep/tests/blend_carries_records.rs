@@ -766,7 +766,7 @@ fn a_touch_along_a_rod_ends_where_its_rim_is_blended() {
             for (verb, out) in both_verbs(&both.body, &rim, 0.2) {
                 let what = format!("{what}, x {x:?}, z {z:?}, {verb}");
                 let out = out.unwrap_or_else(|e| panic!("{what}: {:?}", e.error));
-                let strips = &out.naming.strips;
+                let strips = &out.naming.cut_parts;
                 let trim = |c: topo::Cell| strips.iter().any(|s| topo::Cell::Edge(s.by) == c);
                 let rows = out.body.records().rows().iter();
                 let kept = rows.filter(|r| !r.record.cells().into_iter().any(trim));
