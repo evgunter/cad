@@ -1553,9 +1553,8 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// reaches the result as the reversal leaves it, so each is refused:
 /// where four or more sheets meet along one carrier, reversing each
 /// face's side always mis-pairs them. A curved pair whose one-curve
-/// reading escalates in band is not read as one here, so it is reverted;
-/// tier 3 refuses it where the two tie at a vertex (`CurveAlike`), and
-/// nothing else does.
+/// reading escalates in band is not read as one here, so it is reverted, and
+/// the result gate refuses it ([`coincident_wedges_disjoint`]).
 ///
 /// # Errors
 ///
@@ -8476,7 +8475,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     })?;
     held.apart(&body)?;
     // Two pieces found to rest on each other refuse at once. A pair that is
-    // not read waits for the line read below, whose own refusal names the
+    // not read waits for the wedges' read below, whose own refusal names the
     // edges in the way: two pieces a few ε apart along a line are in band of
     // each other for both.
     let unread = match held.joined(&body, band, tol) {
@@ -8486,7 +8485,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             None
         }
     };
-    // A wrong-side pair the line read finds refuses as the limit it is
+    // A wrong-side pair the wedges' read finds refuses as the limit it is
     // (`LineWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
     let line = match coincident_wedges_disjoint(&body, band) {
