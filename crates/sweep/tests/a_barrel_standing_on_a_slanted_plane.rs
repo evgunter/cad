@@ -293,7 +293,7 @@ fn a_million_eps_into_the_wall_builds_the_lens_or_refuses_by_name() {
 /// wall by `rise`, a third of the band's far edge or one and a half times
 /// it, and the reading of a line on a spline face has no answer that near
 /// a touch
-/// (`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
 #[test]
 fn a_face_that_ends_inside_the_near_arc_is_not_glued() {
     let far = Band::linear(tol()).unwrap().escalate();

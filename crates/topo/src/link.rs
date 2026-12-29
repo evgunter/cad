@@ -2679,7 +2679,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// read along the minor arc to a reference `w`, a wedge's centroid on
     /// one sector `T` (or, where that reads nothing, its rays' bisector)
     /// carried to `q`'s distance, or, where no reference reads there, out
-    /// to the wedge's shorter ray's reach ([`ArcReach`]), where the link's
+    /// to the wedge's shorter ray's reach ([`ArcReach`]), or, where none of
+    /// those reads, a ray of `T` between two of its wedges, where the link's
     /// material is the side behind `T`:
     /// the material holds `q` iff `q` lies behind `T` and the arc crosses
     /// the other sectors an even number of times, or in front and odd.
@@ -2882,6 +2883,18 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                         .map(move |w| (arc, t, base, w))
                 })
             });
+        // Then each ray inside a sector, between two of its wedges, where no
+        // reference inside a wedge answers. On a sheet a few ε across, one
+        // of those stands off its neighbour by a share of what the ray
+        // between them does, and that share can be in band.
+        let between = R::REACHES.iter().copied().flat_map(|arc| {
+            self.sectors.iter().enumerate().flat_map(move |(t, s0)| {
+                let base = sides_at[t].filter(|_| own_at[t]);
+                let rays = s0.wedges.iter().skip(usize::from(!s0.closed));
+                rays.filter_map(move |&(ray, _)| Some((arc, t, base?, ray.carried(p, q, arc))))
+            })
+        });
+        let references = references.chain(between);
         // Whether a tighter band may give a reference where none read: a
         // plane `q` reads in band of, a side the cone's own reading did not
         // decide, or a reference refused out at its reach.
