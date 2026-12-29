@@ -72,7 +72,7 @@ impl<T: Real> fmt::Debug for Cone<T> {
 /// MUTANT: a switch read once.
 #[doc(hidden)]
 pub fn mutant(name: &'static str) -> Option<f64> {
-    std::env::var(name).ok().and_then(|v| v.parse().ok())
+    (name == "CONE_REV").then_some(1.0)
 }
 
 impl<T: Real> Cone<T> {
