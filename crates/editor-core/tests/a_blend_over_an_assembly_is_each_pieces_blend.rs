@@ -1005,3 +1005,6 @@ fn a_piece_beside_a_band_on_a_round_wall_is_read_as_beside_a_flat_one() {
     let wrong: Vec<String> = scenes.iter().flat_map(|scene| scene.wrong(true)).collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[path = "review_c/probe.rs"]
+mod probe;
