@@ -134,3 +134,6 @@ fn a_side_with_no_image_answers_past_one_in_band() {
     assert_eq!(carried(0.0_f64, &[to(5.0), to(5.0)]), None, "in band alone");
     assert_eq!(carried(0.0_f64, &[to(5.0), to(0.0)]), Some(false));
 }
+
+#[path = "review_replace.rs"]
+mod review;

@@ -176,6 +176,8 @@ mod lane_seal {
 
 #[cfg(test)]
 mod admission_family_rows;
+#[cfg(test)]
+mod review_trial;
 pub mod attach;
 pub mod body;
 pub mod boolean;

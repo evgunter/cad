@@ -151,3 +151,6 @@ fn a_wedge_that_holds_a_point_answers_past_one_in_band() {
     assert_eq!(read(&[0.0, 2.0]), None, "in band alone");
     assert_eq!(read(&[0.0, 2.0, 4.0, 6.5]), Some(Place::Inside));
 }
+
+#[path = "../review_place.rs"]
+mod review;

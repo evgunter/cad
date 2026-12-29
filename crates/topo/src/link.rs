@@ -1379,6 +1379,7 @@ impl Answer for Place {
         match self {
             Self::Inside => Sign::Positive,
             Self::Outside => Sign::Negative,
+            Self::Bound if geom_core::k_stats::review::fault("says") => Sign::Negative,
             Self::Bound => Sign::Zero,
         }
         .says()

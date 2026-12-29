@@ -2384,7 +2384,78 @@ pub fn ask<A: Answer, V: Value, E>(
     ending: impl Fn(&E) -> AttemptEnd,
 ) -> Result<Answered<A, V>, E> {
     let ending = |refusal: &E| Ok(ending(refusal));
+    if review::watched(name.predicate().name()) {
+        if review::base() {
+            review::note(name.predicate().name(), std::any::type_name::<E>(), "base");
+            return readings();
+        }
+        let before = review::unanswered_now();
+        let outer = review::WITHIN.with(|w| w.replace(true));
+        let got = ask_in_turn(name, [readings], |readings| readings(), ending);
+        review::WITHIN.with(|w| w.set(outer));
+        let how = match (&got, review::unanswered_now() > before) {
+            (Ok(_), false) => "ok",
+            (Ok(_), true) => "ok-beside-unanswered",
+            (Err(_), false) => "escalated",
+            (Err(_), true) => "UNANSWERED",
+        };
+        review::note(name.predicate().name(), std::any::type_name::<E>(), how);
+        return got;
+    }
     ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// Review instrument, not for merging: which of the six sites are asked, by
+/// what, and a switch that reads them as the base branch did.
+pub mod review {
+    use std::cell::Cell;
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    thread_local! {
+        /// Reads the six as the base branch did: no question, the readings live.
+        pub static BASE: Cell<bool> = const { Cell::new(false) };
+    }
+    thread_local! {
+        /// Inside one of the six.
+        pub static WITHIN: Cell<bool> = const { Cell::new(false) };
+    }
+    /// Whether the fault `name` is planted.
+    pub fn fault(name: &str) -> bool {
+        std::env::var("CAD_REVIEW_FAULT").is_ok_and(|f| f == name)
+    }
+    /// Whether an undecided rung of one of the six is passed over, its record
+    /// dropped.
+    pub fn dropping() -> bool {
+        WITHIN.with(Cell::get) && fault("drop")
+    }
+    static SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    pub(super) fn watched(name: &str) -> bool {
+        ["group_wraps", "moved_walls_cross", "ringpathread::parity", "gap_past", "carried_alike", "in_sector"]
+            .iter()
+            .any(|n| name.to_lowercase().replace(['_', ' ', '-'], "").ends_with(&n.replace('_', "")))
+    }
+    pub(super) fn base() -> bool {
+        BASE.with(Cell::get) || std::env::var_os("CAD_REVIEW_BASE").is_some()
+    }
+    pub(super) fn unanswered_now() -> usize {
+        super::FRAMES.with(|f| {
+            let un = super::DoorRead::Unanswered.erased();
+            f.borrow().last().map_or(0, |top| {
+                top.recorded.verdicts.iter().filter(|v| v.predicate == un).count()
+            })
+        })
+    }
+    pub(super) fn note(name: &str, by: &str, how: &str) {
+        let Some(path) = std::env::var_os("CAD_REVIEW_LOG") else { return };
+        let line = format!("{how}\t{name}\t{by}\t{}", std::thread::current().name().unwrap_or("?"));
+        let mut seen = SEEN.lock().unwrap();
+        if seen.get_or_insert_with(HashSet::new).insert(line.clone()) {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+    }
 }
 
 /// **[`ask`] for a question of several attempts in turn**

@@ -4155,7 +4155,15 @@ fn image_alike<T: Decide>(
     let unwitnessed = climb(
         Answering::Any,
         [(a, &mut on_a), (b, &mut on_b)],
-        |(c, image)| match transport(c) {
+        |(c, image)| match {
+            let read = geom_core::k_stats::sealed(|| transport(c));
+            if read.look().is_err() && geom_core::k_stats::review::fault("carried") {
+                read.dropped_under("review fault")
+            } else {
+                read.splice()
+            }
+        } {
+            Err(_) if geom_core::k_stats::review::fault("carried") => Rung::Answers(Ok(())),
             Ok(Some(read)) => {
                 *image = Some(read);
                 Rung::Passes

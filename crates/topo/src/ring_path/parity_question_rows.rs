@@ -93,3 +93,6 @@ fn a_paths_parity_records_what_every_member_records() {
     eprintln!("parity: {said:?} {tally:?}");
     tally.holds_beside("pairs_parity", 500);
 }
+
+#[path = "../review_parity.rs"]
+mod review;

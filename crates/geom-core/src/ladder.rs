@@ -689,6 +689,18 @@ fn climb_from<I, A, E>(
     let mut rungs = rungs.into_iter();
     let mut at = 0;
     while let Some((got, log)) = next_rung(&mut rungs, &mut read) {
+        if matches!(got, Rung::InBand(_) | Rung::Blocked(_) | Rung::Unsettled(_) | Rung::Capped(_)) {
+            if crate::k_stats::review::dropping() {
+                at += 1;
+                continue;
+            }
+            if crate::k_stats::review::WITHIN.with(std::cell::Cell::get)
+                && crate::k_stats::review::fault("first")
+            {
+                let _ = held.take(got, log);
+                return Err(held.splice_all(false));
+            }
+        }
         let Some((answer, aborts)) = held.take(got, log) else {
             // The first-refusal mutant (`scripts/any-first-mutant.sh`): an
             // `Any` ladder refuses at its first kept rung, so a pin that
