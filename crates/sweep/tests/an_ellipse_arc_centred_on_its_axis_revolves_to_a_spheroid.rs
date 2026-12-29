@@ -769,18 +769,12 @@ fn a_spheroids_rim_keeps_its_row_through_each_operation() {
             let mirrored = topo::finish(topo::Built::of(mirrored), tol()).unwrap();
             keeps("mirrored", rims.len(), &mirrored);
 
-            let kept = topo::finish(topo::Built::of(body.clone()), tol()).unwrap();
-            let plane = topo::test_support::split_plane(
-                Point3::new(0.0, 0.5 * radii.1, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                tol(),
-            );
-            let cut = topo::split(&kept, &plane, tol()).unwrap();
-            let topo::SplitPart::Body(below) = &cut.below else {
-                panic!("{what}: nothing is below")
-            };
+            let solid = |body| topo::finish(topo::Built::of(body), tol()).unwrap();
+            let side = (-9.0, 9.0);
+            let above = topo::test_support::brick(side, (0.5 * radii.1, 9.0), side, tol());
+            let cut = topo::subtract(&solid(body.clone()), &solid(above), tol()).unwrap();
             // The lower rim, and the cut's own against its plane.
-            keeps("below", 2, below);
+            keeps("cut", 2, &cut.body().unwrap().body);
 
             let (rim, mut twice) = (rims[0].edge, body.clone());
             let (t0, t1) = body.edge(rim).unwrap().certified().unwrap().params();

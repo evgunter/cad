@@ -388,6 +388,58 @@ mod tests {
         first
     }
 
+    fn parallels_are_rows<T: Decide + geom_core::Bounds>() {
+        for (a, c) in RADII {
+            let wall = spheroid::<T>((a, c));
+            for v in [-0.9_f64, 0.0, 0.4, 1.2] {
+                let (sin, cos) = v.sin_cos();
+                let (rho, z) = (a * cos, c * sin);
+                let carrier = Curve3::circle(
+                    high(z),
+                    Vec3::unit_z(),
+                    geom_core::Size::fixture(T::from_f64(rho)),
+                    Vec3::unit_x(),
+                );
+                let along = if v == 0.0 {
+                    Surface::Cylinder {
+                        frame: upright(0.0),
+                        radius: radius(rho),
+                    }
+                } else {
+                    let half = (a * sin.abs() / (c * cos)).atan();
+                    Surface::Cone(geom::Cone::at_apex(
+                        upright(c / sin),
+                        geom::ConeSlope::fixture_half_angle(T::from_f64(half)),
+                    ))
+                };
+                let foot = z - rho * (a * sin) / (c * cos);
+                let sphere = |at: f64| Surface::Sphere {
+                    frame: upright(at),
+                    radius: radius(rho.hypot(z - at)),
+                };
+                let slant = Surface::Cone(geom::Cone::at_apex(
+                    upright(z + rho),
+                    geom::ConeSlope::fixture_half_angle(T::pi() * T::from_f64(0.25)),
+                ));
+                let mut cases = vec![
+                    ("the wall along its tangent", along, RowContact::Touching),
+                    ("the sphere inside", sphere(foot), RowContact::Touching),
+                    ("a cone aslant", slant, RowContact::Crossing),
+                ];
+                if v != 0.0 {
+                    let about = sphere(0.0);
+                    cases.push(("the sphere about it", about, RowContact::Crossing));
+                }
+                for (name, other, want) in &cases {
+                    let what = format!("({a}, {c}) at {v}, {name}");
+                    let walls = [&wall, other];
+                    let got = spheroids_contact(&what, walls, &carrier, HarmonicRow::AlongU);
+                    assert_eq!(got, *want, "{what}");
+                }
+            }
+        }
+    }
+
     /// **A spheroid's parallel is a row, met by its own normal**: at each
     /// latitude it touches the cone, or at the equator the cylinder, along
     /// its meridian's tangent and the sphere about the foot of its normal on
@@ -398,59 +450,14 @@ mod tests {
     /// equator's for a crossing.
     #[test]
     fn a_spheroids_parallel_is_a_row_met_by_its_own_normal() {
-        fn each<T: Decide + geom_core::Bounds>() {
-            for (a, c) in RADII {
-                let wall = spheroid::<T>((a, c));
-                for v in [-0.9_f64, 0.0, 0.4, 1.2] {
-                    let (sin, cos) = v.sin_cos();
-                    let (rho, z) = (a * cos, c * sin);
-                    let carrier = Curve3::circle(
-                        high(z),
-                        Vec3::unit_z(),
-                        geom_core::Size::fixture(T::from_f64(rho)),
-                        Vec3::unit_x(),
-                    );
-                    let along = if v == 0.0 {
-                        Surface::Cylinder {
-                            frame: upright(0.0),
-                            radius: radius(rho),
-                        }
-                    } else {
-                        let half = (a * sin.abs() / (c * cos)).atan();
-                        Surface::Cone(geom::Cone::at_apex(
-                            upright(c / sin),
-                            geom::ConeSlope::fixture_half_angle(T::from_f64(half)),
-                        ))
-                    };
-                    let foot = z - rho * (a * sin) / (c * cos);
-                    let sphere = |at: f64| Surface::Sphere {
-                        frame: upright(at),
-                        radius: radius(rho.hypot(z - at)),
-                    };
-                    let slant = Surface::Cone(geom::Cone::at_apex(
-                        upright(z + rho),
-                        geom::ConeSlope::fixture_half_angle(T::pi() * T::from_f64(0.25)),
-                    ));
-                    let mut cases = vec![
-                        ("the wall along its tangent", along, RowContact::Touching),
-                        ("the sphere inside", sphere(foot), RowContact::Touching),
-                        ("a cone aslant", slant, RowContact::Crossing),
-                    ];
-                    if v != 0.0 {
-                        let about = sphere(0.0);
-                        cases.push(("the sphere about it", about, RowContact::Crossing));
-                    }
-                    for (name, other, want) in &cases {
-                        let what = format!("({a}, {c}) at {v}, {name}");
-                        let walls = [&wall, other];
-                        let got = spheroids_contact(&what, walls, &carrier, HarmonicRow::AlongU);
-                        assert_eq!(got, *want, "{what}");
-                    }
-                }
-            }
-        }
-        each::<f64>();
-        each::<geom_core::Interval>();
+        parallels_are_rows::<f64>();
+    }
+
+    /// [`a_spheroids_parallel_is_a_row_met_by_its_own_normal`] over a box of
+    /// members.
+    #[test]
+    fn a_spheroids_parallel_is_a_row_met_by_its_own_normal_at_an_interval() {
+        parallels_are_rows::<geom_core::Interval>();
     }
 
     /// **A spheroid's meridian is a row, met by its own normal**: it touches
