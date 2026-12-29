@@ -641,3 +641,8 @@ gets its own P1 row, and carving a grown chamfer waits for it.
 harness's permission check blocked the author's command that committed one more
 test change without attribution, pushed it and opened the draft. The reason given
 was oversight, and not which part. Nobody retries it. It is Ev's to decide.
+
+01:42Z. PR 10424's fix pass is in at 1d075b37277: all 14 items are
+answered, main is merged, and the tee and the shaft pass at the other two ε for the
+first time since the faster measuring. Each wall's trim now reads its own seams
+only, and a slit starts at any crossing that serves. Both reviewers confirm it.
