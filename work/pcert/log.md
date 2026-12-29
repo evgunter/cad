@@ -1429,3 +1429,4 @@ E1c waits on the answer.
 - 2026-12-25 — **From LATHE:** a spline wall's stretch enters check 4 of the iso rows as a `T`, and at `Sym` its expression is most of a loft's build. LATHE builds the change in `pcurve_cache.rs`, on `work/lathe/a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero.md`. (LATHE, quotient-degree lane)
 
 - 2026-12-29 — **From EMBEDGATE:** `an-interval-base-cut-of-a-cone-does-not-build-at-1e-12` has four mirrored legs left at 1.37e-12 (PR 12144); every other `Interval` leg of those cuts builds and is `Embedded`. (EMBEDGATE)
+- 2026-12-29 — **From SECTARMS:** `a-split-spline-seam-on-one-wall-never-joins-or-finishes` closed. The join reads two stretches of one spline that meet end to end as one edge (`edge_join::spline_corner`), so a split seam on a round wall comes back with its own carrier and interval. (SECTARMS, the cone-pocket lane)
