@@ -32,7 +32,7 @@ cause 4 of
 `work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
 
 `ReplaceFaceError::EdgeSection` with `SectionVerdict::NoBranch` is raised for
-the edge's section (`offset_derive::section_marched`) and is returned from
+the edge's section (`offset_derive::section_components`) and is returned from
 `replace_face::offset_charts_staged` before the corners' order is read
 (`replace_face::corners_in_order`). Reading the section again over a ball that holds
 the corners finds no branch either.
