@@ -498,8 +498,12 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
 /// where both sides read of the gap between them are one code. The overlap of
 /// two sectors, neither holding the other's `On`, runs between their other
 /// bounds. Where the two codes there are of one side, the pair meets nothing.
-/// Where they part, the faces cross between them, along no bound, and the
-/// codes are left as read.
+/// Where they part, the faces cross between them, along no bound: the codes
+/// stay as read and name no ray.
+///
+/// *Not yet*: beside a sector on the touch whole, both its bounds `On`, the
+/// other's `On` names its ray though the pair does not hold it
+/// (`work/sectarms/a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault.md`).
 fn spoken(
     codes: [(SideCode, SideCode); 2],
     opposed: bool,
@@ -525,10 +529,10 @@ fn spoken(
     let off = |codes: (SideCode, SideCode)| {
         on_bound(codes).map(|at_start| if at_start { codes.1 } else { codes.0 })
     };
-    let one_side = off(codes[0])
-        .zip(off(codes[1]))
-        .is_some_and(|(a, b)| (a == b) == opposed);
-    Ok((!one_side).then_some([false; 2]))
+    let Some((a, b)) = off(codes[0]).zip(off(codes[1])) else {
+        return Ok(Some([false; 2]));
+    };
+    Ok(((a == b) != opposed).then_some(silent))
 }
 
 /// The bound that names a ray for `side`'s solid in `r`, whether its start: its
@@ -4789,7 +4793,7 @@ mod tests {
                 ([-45.0, 90.0], (Out, On)),
                 ([0.0, -90.0], (In, On)),
                 true,
-                Some([false, false]),
+                Some([true, true]),
             ),
             (
                 "one ray",
@@ -4823,6 +4827,13 @@ mod tests {
                 "two `On`s name no ray, and one inside the other's sector does",
                 ([-30.0, 90.0], (On, On)),
                 ([40.0, -20.0], (Out, On)),
+                true,
+                Some([false, false]),
+            ),
+            (
+                "a sector on the touch whole, the other's `On` outside it: as read",
+                ([-30.0, 90.0], (On, On)),
+                ([40.0, -90.0], (Out, On)),
                 true,
                 Some([false, false]),
             ),

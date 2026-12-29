@@ -45,7 +45,18 @@ direction and the slanted edge's too:
   goes through to the postcondition of `recl_edges`
   (`crates/topo/src/boolean/recl.rs`), which is the refusal.
 
-The odd counts are not traced.
+In odd counts of the rod from −3e-6, with its own seams a quarter off, a pair
+has one sector `On` whole and the other with one `On` that the first does not
+hold. `spoken` (`recl.rs`) leaves such a pair as read, so that `On` still names
+its ray. Three forms were measured on the 960:
+
+- as read: 666 build, 54 refuse;
+- the pair dropped: the same 666 and 54;
+- the `On` silent: 650 build, and 16 that build on main do not, each refused
+  as "surviving record with an On code".
+
+So the pair is not all of the cause. What of a sector that is on the touch only
+because it is short is the open part. The 5 odd counts of the 3e-5 rod are not traced.
 
 ## What would close it
 
