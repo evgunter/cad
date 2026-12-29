@@ -30288,7 +30288,13 @@ fn zero_off(psi: &Psi, p: &Presented<'_>) -> Result<Interval, Unread> {
             ) => Unread::CurvedGraph,
             (Form::Row(_), _) => Unread::Row,
             (Form::Wall { .. } | Form::Cap { .. }, Psi::Carrier(_)) => Unread::TorusUnderSphere,
-            (Form::Harmonic { .. } | Form::Wall { .. } | Form::Cap { .. }, _) => Unread::NoForm,
+            (
+                Form::Harmonic { .. }
+                | Form::Wall { .. }
+                | Form::Cap { .. }
+                | Form::Focal { .. },
+                _,
+            ) => Unread::NoForm,
         })
     };
     let off = match &p.zero {
