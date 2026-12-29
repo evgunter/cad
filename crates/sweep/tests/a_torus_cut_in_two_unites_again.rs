@@ -50,14 +50,13 @@ fn a_torus_cut_in_two_unites_again() {
             let got = built(&what, topo::union(a, b, tol));
             let read = volume_at(&what, &got, tol, WIDTH);
             let off = (read.volume - whole).abs();
-            println!(
-                "T {what}: v {} e {} f {} parts {:?} off {off:e} pad {:e}",
+            // The torus's two walls, each cut in three, and one closed handle.
+            let cells = [
                 got.vertices().count(),
                 got.edges().count(),
                 got.faces().count(),
-                [a, b].map(|x| (x.vertices().count(), x.edges().count(), x.faces().count())),
-                read.volume_pad
-            );
+            ];
+            assert_eq!(cells, [6, 12, 6], "{what}: vertices, edges, faces");
             assert!(
                 off <= read.volume_pad,
                 "{what}: {off:e} off, pad {:e}",
