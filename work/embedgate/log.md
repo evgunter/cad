@@ -3472,3 +3472,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 06:31Z **PR 12119's second review is in; PR 12121's second has started** on this machine. Coding and the joint list for 12119 wait for its first review, on the host.
 
 2026-12-29 06:32Z **PR 12116's first review is in** (saved; the coding waits for the second). The host's free place goes to PR 12121 (1).
+
+2026-12-29 06:34Z **PR 12112 (a span's channels cut on one table of ratios; main): the fix push is read, `blossom.rs` line by line**; head a5af1429aa2. Merges on its hosted kernel job.
