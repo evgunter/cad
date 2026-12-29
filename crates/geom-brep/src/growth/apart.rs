@@ -761,10 +761,9 @@ mod rows {
                         least(most) <= greatest(one) && least(one) <= greatest(most),
                         "{i}"
                     );
-                    assert!(
-                        least(whole) <= greatest(all) && least(all) <= greatest(whole),
-                        "{i}"
-                    );
+                    let rounding = 1e-9;
+                    assert!(least(whole) < least(all) + rounding, "{i}");
+                    assert!(greatest(all) < greatest(whole) + rounding, "{i}");
                     seen = (seen.0.min(least(all)), seen.1.max(greatest(all)));
                 }
                 whole.width() - (seen.1 - seen.0)
@@ -788,7 +787,45 @@ mod rows {
         let pair = [(&plate, Inner), (&hole, Outer)]
             .map(|(s, side)| Support::of(s, side, lift(c)).unwrap());
         let swept = [layer(&pair, &[c], 0.2, (3.0, 0.1))];
-        assert!(of_itself(&pair, &swept, &mut Work(FEW)).is_ok());
+        // With no cut: the bound of the hole's kind settles it.
+        assert!(of_itself(&pair, &swept, &mut Work(0)).is_ok());
+    }
+
+    /// **A band that folds in one half of a range is not passed over**,
+    /// whichever half: of a cell's stations, or of its sizes. The balls are
+    /// round the thin side of a hole of radius 3 through a shaft of 10.
+    #[test]
+    fn a_band_that_folds_in_one_half_of_a_range_is_not_passed_over() {
+        let (shaft, hole) = (round([0.0; 3], Z, X, 10.0), round([0.0; 3], X, Z, 3.0));
+        let (long, wide) = ((0.05, 0.001), (0.005, 0.02));
+        let (yes, no) = (true, false);
+        // The ball and its angle round the hole, how far the cell runs in
+        // stations and in sizes, and whether the band folds at each end of
+        // the stations, at the least size and the largest.
+        for (r, a, (h, half), folded) in [
+            (3.04, -0.04, long, [[yes, yes], [no, no]]),
+            (3.04, 0.04, long, [[no, no], [yes, yes]]),
+            (3.3, 0.15, wide, [[yes, no], [yes, no]]),
+            (3.02, 0.02, wide, [[no, yes], [no, yes]]),
+        ] {
+            let (y, z) = ((3.0 + r) * f64::cos(a), (3.0 + r) * f64::sin(a));
+            let near = Vec3::new(((10.0_f64 - r).powi(2) - y * y).sqrt(), y, z);
+            let pair = [(&shaft, Inner), (&hole, Outer)]
+                .map(|(s, side)| Support::of(s, side, lift(near)).unwrap());
+            let layer = layer(&pair, &[near], h, (r, half));
+            let cell = &layer.parts[0].cell;
+            let folds = |s: f64, size: f64| {
+                let size = Interval::point(r + size);
+                let bit = Bit::new(&pair, (0, cell), Interval::point(s), size);
+                let most = turned(&pair, (cell, bit.stations), size, (bit.x, &bit.jets)).most;
+                assert!(least(most) > 1.0 || greatest(most) < 1.0, "{most:?}");
+                least(most) > 1.0
+            };
+            let at = [-h, h].map(|s| [-half, half].map(|size| folds(s, size)));
+            assert_eq!(at, folded, "{r} {a}");
+            let bits = bits(&pair, &layer, layer.sizes);
+            assert!(room(&pair, &bits, layer.sizes, &mut Work(FEW)).is_err());
+        }
     }
 
     /// **A band that folds on the way is not passed over**, though it does
