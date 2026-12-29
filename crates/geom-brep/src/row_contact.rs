@@ -353,7 +353,7 @@ mod tests {
     /// The contact along `carrier` over `(0.2, 2.9)`, read of the spheroid
     /// `walls[0]` first and second, once its image there holds `held` and is
     /// the carrier at every point asked, and both images certify.
-    fn spheroids_contact<T: Decide>(
+    fn spheroids_contact<T: Decide + geom_core::Bounds>(
         what: &str,
         walls: [&Surface<T>; 2],
         carrier: &Curve3<T>,
@@ -398,7 +398,7 @@ mod tests {
     /// equator's for a crossing.
     #[test]
     fn a_spheroids_parallel_is_a_row_met_by_its_own_normal() {
-        fn each<T: Decide>() {
+        fn each<T: Decide + geom_core::Bounds>() {
             for (a, c) in RADII {
                 let wall = spheroid::<T>((a, c));
                 for v in [-0.9_f64, 0.0, 0.4, 1.2] {
@@ -455,7 +455,7 @@ mod tests {
     /// pole.
     #[test]
     fn a_spheroids_meridian_is_a_row_met_by_its_own_normal() {
-        fn each<T: Decide>() {
+        fn each<T: Decide + geom_core::Bounds>() {
             for (a, c) in RADII {
                 let wall = spheroid::<T>((a, c));
                 let size = |r: f64| geom_core::Size::fixture(T::from_f64(r));

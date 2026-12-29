@@ -548,12 +548,17 @@ fn a_point_off_a_spheroid_is_not_on_its_face() {
 
 /// The upper cap of a spheroid from latitude `v` up, on a wall that runs
 /// down from its rim along its meridian's tangent there: a cylinder at the
-/// equator, a cone below it. The wall's foot stands `aside` off that tangent.
-fn nosed<T: geom_core::Decide>((a, c): (f64, f64), v: f64, aside: f64) -> ProfileLoop<T> {
+/// equator, a cone below it, `long` of the meridian's rate. The wall's foot
+/// stands `aside` off that tangent.
+fn nosed<T: geom_core::Decide>(
+    (a, c): (f64, f64),
+    v: f64,
+    (long, aside): (f64, f64),
+) -> ProfileLoop<T> {
     let p = |r: f64, y: f64| Point2::new(T::from_f64(r), T::from_f64(y));
     let (sin, cos) = v.sin_cos();
     let rim = (a * cos, c * sin);
-    let foot = (rim.0 + 0.5 * a * sin + aside, rim.1 - 0.5 * c * cos);
+    let foot = (rim.0 + long * a * sin + aside, rim.1 - long * c * cos);
     RawLoop::new([
         (p(0.0, foot.1), Segment::Line),
         (p(foot.0, foot.1), Segment::Line),
@@ -573,9 +578,17 @@ fn egg<T: geom_core::Decide>(a: f64, below: f64, above: f64) -> ProfileLoop<T> {
     ])
 }
 
-/// How far off tangent the walls of a smooth join stand, in ε: read tangent,
-/// left undecided, and crossing.
-const ASIDE: [f64; 6] = [0.0, 0.25, 2.0, 5.0, 20.0, 1e3];
+/// How long a wall beside a smooth join is, and how far off tangent its foot
+/// stands, in ε. A short wall's foot a quarter of ε aside turns it by an angle
+/// that the profile reads as none and that the walls, bending on a longer
+/// radius, leave undecided.
+const ASIDE: [(f64, f64); 5] = [
+    (0.5, 0.0),
+    (0.05, 0.25),
+    (0.01, 0.25),
+    (0.5, 20.0),
+    (0.5, 1e3),
+];
 
 /// Each body with a spheroid's wall of radii `(a, c)` beside each wall that
 /// a revolve puts there, with how many latitude rims it has.
@@ -586,17 +599,20 @@ fn rimmed<T: geom_core::Decide>((a, c): (f64, f64)) -> Vec<(String, usize, Profi
         ("bud".to_owned(), 2, zone(0.0, (a, c), 0.8)),
         ("egg".to_owned(), 1, egg(a, c, 1.2 * a)),
     ];
-    for off in ASIDE {
-        let aside = off * tol().eps();
-        all.push((format!("capsule, {off} ε"), 1, nosed((a, c), 0.0, aside)));
-        all.push((format!("nose, {off} ε"), 1, nosed((a, c), -0.5, aside)));
+    for (long, off) in ASIDE {
+        let foot = (long, off * tol().eps());
+        for (name, v) in [("capsule", 0.0), ("nose", -0.5)] {
+            let name = format!("{name} on {long}, {off} ε");
+            all.push((name, 1, nosed((a, c), v, foot)));
+        }
     }
     all
 }
 
 /// The edges between a spheroid's wall and another surface that run round
-/// the axis, with whether each states the row of both, latitude held.
-fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<bool> {
+/// the axis: whether each states the row of both, latitude held, and whether
+/// how its walls meet is left undecided.
+fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<(bool, bool)> {
     let band = geom_core::Band::linear(tol()).unwrap();
     let wall = |f| body.get_face(f).unwrap().surface;
     let kind = |f| body.face_surface(f).unwrap().kind();
@@ -611,10 +627,14 @@ fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<bool> {
             continue;
         }
         let surface = body.face_surface(on).unwrap();
-        rims.push(curve.description().shared_row().is_some_and(|(pair, row)| {
+        let stated = curve.description().shared_row().is_some_and(|(pair, row)| {
             row.family_on(pair, (wall(on), surface), curve.params(), band)
                 == Ok(Some(geom_brep::IsoFamily::V))
-        }));
+        });
+        rims.push((
+            stated,
+            topo::edge_wedge(body, e, band).unwrap().is_undecided(),
+        ));
     }
     rims
 }
@@ -622,6 +642,7 @@ fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<bool> {
 fn rims_are_rows<T: Lane>() {
     let mut wrong = vec![];
     for radii in [(1.0, 0.3), (1.0, 3.0)] {
+        let mut undecided = 0;
         for (name, rims, lp) in rimmed::<T>(radii) {
             for turn in [Revolution::Full, Revolution::Partial(1.0)] {
                 let what = format!("{name}, {radii:?}, {turn:?}");
@@ -649,10 +670,14 @@ fn rims_are_rows<T: Lane>() {
                     wrong.push(format!("{what}: at rest: {e}"));
                 }
                 let got = latitude_rims(&body);
-                if got != vec![true; rims] {
+                if got.len() != rims || got.iter().any(|&(stated, _)| !stated) {
                     wrong.push(format!("{what}: rows {got:?}"));
                 }
+                undecided += got.iter().filter(|&&(_, undecided)| undecided).count();
             }
+        }
+        if undecided == 0 {
+            wrong.push(format!("{radii:?}: every rim's class is decided"));
         }
     }
     assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), wrong.join("\n"));
