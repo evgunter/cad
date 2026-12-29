@@ -2631,14 +2631,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
     // What the cut of the mouths made is no operand's twin, and has rows of
     // its own.
-    let (cut_edges, cut_vertices) = mouths.minted();
     for edge in cavity_edges {
-        if !cut_edges.contains(&edge) {
+        if !mouths.edges.contains(&edge) {
             naming.inner_edges.push((edge_twin(edge), cells.edge(edge)));
         }
     }
     for vertex in cavity_vertices {
-        if !cut_vertices.contains(&vertex) {
+        if !mouths.vertices.contains(&vertex) {
             let origin = cells.vertex(vertex);
             naming.inner_vertices.push((vertex_twin(vertex), origin));
         }

@@ -543,6 +543,10 @@ pub(super) struct Mouths<T: Real> {
     /// Each edge that a lower strip has with the wall beside it, with the
     /// strip's own edge, the vertex at its upper end, and the corner over it.
     pub(super) risers: Vec<(EdgeKey, EdgeKey, VertexKey, VertexKey)>,
+    /// Every edge that the cut made, those above among them.
+    pub(super) edges: BTreeSet<EdgeKey>,
+    /// Every vertex that the cut made.
+    pub(super) vertices: BTreeSet<VertexKey>,
 }
 
 impl<T: Real> Mouths<T> {
@@ -554,16 +558,9 @@ impl<T: Real> Mouths<T> {
             past: Vec::new(),
             struts: Vec::new(),
             risers: Vec::new(),
+            edges: BTreeSet::new(),
+            vertices: BTreeSet::new(),
         }
-    }
-
-    /// The edges and vertices that the cut made.
-    pub(super) fn minted(&self) -> (BTreeSet<EdgeKey>, BTreeSet<VertexKey>) {
-        let struts = self.struts.iter().map(|row| row.0);
-        let past = self.past.iter().map(|row| row.0);
-        let risers = self.risers.iter().map(|row| row.0);
-        let tops = self.risers.iter().map(|row| row.2);
-        (struts.chain(past).chain(risers).collect(), tops.collect())
     }
 
     /// The mouth of the opened face `face`, on the hollow that `cells` is of.
@@ -685,6 +682,8 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     if let Some(&face) = groups.iter().flatten().find(|&&f| cells.moved_face(f) != f) {
         return Err(barred(face, face, SquareEndBar::Slid));
     }
+    let had_edges: BTreeSet<EdgeKey> = hollow.edges().map(|row| row.0).collect();
+    let had_vertices: BTreeSet<VertexKey> = hollow.vertices().map(|row| row.0).collect();
     let faces = whole_mouths(hollow, &groups, site)?;
     for &face in &faces {
         for r#loop in loops_of(hollow, face) {
@@ -807,6 +806,10 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     }
     made.faces = mouth_of;
     finish(hollow, &faces, &made, (worn, laid), site)?;
+    let edges = hollow.edges().map(|row| row.0);
+    made.edges = edges.filter(|edge| !had_edges.contains(edge)).collect();
+    let vertices = hollow.vertices().map(|row| row.0);
+    made.vertices = vertices.filter(|at| !had_vertices.contains(at)).collect();
     Ok(made)
 }
 
@@ -913,6 +916,8 @@ fn flat_line<T: Decide + crate::props::AtRestPolicy>(
         site.band,
     );
     match section {
+        // Its arc is over the edge's reach, and not between the mouth's corners.
+        Ok(Ok(Curve3::Nurbs(_))) if plane_and_cone([inner, opened]).is_some() => Ok(None),
         Ok(Ok(line)) => Ok(Some(line)),
         Ok(Err(SectionVerdict::OpenConic { .. })) => Ok(None),
         Ok(Err(SectionVerdict::NoBranch)) => Err(barred(face, of, SquareEndBar::Short)),
@@ -1118,6 +1123,15 @@ fn root<T: Decide + crate::props::AtRestPolicy>(
         .map_err(|source| ShellError::Escalated { source })
 }
 
+/// `pair` as a plane and a cone, given in either order.
+fn plane_and_cone<T: Real>(pair: [&Surface<T>; 2]) -> Option<(&Surface<T>, &Surface<T>)> {
+    match pair {
+        [plane @ Surface::Plane { .. }, cone @ Surface::Cone(_)]
+        | [cone @ Surface::Cone(_), plane @ Surface::Plane { .. }] => Some((plane, cone)),
+        _ => None,
+    }
+}
+
 /// The open conic that a plane and a cone, `pair` in either order, share from
 /// `from` to `to`. `None` for any other pair or section.
 fn open_conic<T: Decide>(
@@ -1125,11 +1139,7 @@ fn open_conic<T: Decide>(
     (from, to): (Point3<T>, Point3<T>),
     site: &Site<'_, T>,
 ) -> Option<(StatedCurve<T>, (T, T))> {
-    let (plane, cone) = match pair {
-        [plane @ Surface::Plane { .. }, cone @ Surface::Cone(_)]
-        | [cone @ Surface::Cone(_), plane @ Surface::Plane { .. }] => (plane, cone),
-        _ => return None,
-    };
+    let (plane, cone) = plane_and_cone(pair)?;
     let chord = EdgeCurveSpec::line_between(from, to);
     let reach =
         geom_brep::Reach::of_span(chord.carrier.curve(), (chord.param_start, chord.param_end));
@@ -1138,9 +1148,11 @@ fn open_conic<T: Decide>(
         return None;
     };
     let branch = section.branch_at(from, site.band).ok()?;
-    let arc = branch.arc_spline(from, to, site.band).ok()?;
+    let curve = branch.arc(from, to, site.band).ok()?;
+    let Curve3::Nurbs(arc) = &curve else {
+        return None;
+    };
     let span = arc.knot_values().domain();
-    let curve = Curve3::Nurbs(std::sync::Arc::new(arc));
     Some((StatedCurve::new(curve), span))
 }
 
