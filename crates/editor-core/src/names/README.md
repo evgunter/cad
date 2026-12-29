@@ -495,9 +495,11 @@ inset can carry a round wall's seam, or a ruling between two of its faces,
 into a hole, or off one (`crates/geom-brep/README.md`, O4). The twin of the
 seam is then in pieces, each a piece of the seam's `Inner` name by its ends,
 or one edge that is several twins, their `Merged` set. A corner that only
-the cavity has is the `Crossing` of the seam's twin and the hole wall's. Its
-sense is the seam's against what lies beyond that wall: it enters where it
-ends there, and leaves where it starts.
+the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
+where the seam ends on an edge inside its own wall, as the circle that two
+lengths of one rod meet at is, the twin of the wall's next face. Its sense is
+the seam's against what lies beyond: it enters where it ends there, and leaves
+where it starts.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
