@@ -40,5 +40,6 @@ the station).
 PR 12078: `cap_pair_corner` takes a line profile, and a corner at a cone's
 own apex reads its nappe off the faces of the wall
 (`offset_axial::at_its_apex`). Wedges of a quarter and of a third of a turn
-hollow, either way up. A reflex one refuses at the crossing gate:
-`an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided`.
+hollow, either way up, and so does a reflex one
+(`an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided`, PR
+12187).
