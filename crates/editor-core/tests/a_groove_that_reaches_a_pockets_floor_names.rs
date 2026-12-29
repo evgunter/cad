@@ -170,17 +170,21 @@ fn met(s: &mut Scene, pocket: Pocket, w: (f64, f64), degrees: f64) -> [RecipeNod
 }
 
 /// The tip crosses the floor's rim at two points, each one touch of the two
-/// edges.
+/// edges. Where they lie on two edges of the rim they have names of their own.
+/// Where one arc of it is crossed twice, both edges lie in the body on both
+/// sides of either point, so nothing tells the two apart, and they are one tied
+/// name (N4).
 #[test]
 fn a_groove_to_a_pockets_floor_names_in_both_orders() {
-    for (label, pocket, rims) in [
-        ("a square pocket", Pocket::Square, [1.0, 5.0]),
-        ("a round pocket", Pocket::Round(3.0, 0.0), [1.5, 4.5]),
+    for (label, pocket, rims, tied) in [
+        ("a square pocket", Pocket::Square, [1.0, 5.0], false),
+        ("a round pocket", Pocket::Round(3.0, 0.0), [1.5, 4.5], false),
         // The seams turned, so that the tip crosses one arc of the rim twice.
         (
             "one arc crossed twice",
             Pocket::Round(3.5, 90.0),
             [1.585786, 4.414214],
+            true,
         ),
     ] {
         let mut s = Scene::new(UPRIGHT);
@@ -189,6 +193,11 @@ fn a_groove_to_a_pockets_floor_names_in_both_orders() {
         for y in rims {
             assert_eq!(held_at(&table, [3.0, y, 1.0]), [1], "{label}: y = {y}");
         }
+        let points = rims.map(|y| vec![format!("{:?}", [3.0, y, 1.0])]);
+        let both = table
+            .values()
+            .any(|stands| points.iter().all(|p| stands.contains(p)));
+        assert_eq!(both, tied, "{label}: one name for the two points");
     }
 }
 

@@ -30,6 +30,15 @@ members that it drew. Main refused these orders before that PR, as
 drawn scenes, and the scene above with the notch over y in `[1,5]`, where three of the
 orders built and gave names that differ.
 
+**A pocket's floor in place of the top** (review of PR 12287, which lets these build):
+
+- the block `[0,8] × [0,6] × [0,3]` with a pocket `[1,7] × [1,5]` from `z = 1`, a groove
+  whose tip runs along `x = 3` in the pocket's floor, and a third block that ends at
+  `y = 3.3`: two orders of the six tie two vertices at (3, 3.3, 1), and the other four
+  do not;
+- a round pocket and a third block that ends beside the tip, at `x = 3.7`: two of the
+  six orders give another table.
+
 P1: names must not follow the order of the members
 (`crates/editor-core/src/names/README.md`, N2).
 
