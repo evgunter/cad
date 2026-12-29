@@ -27,9 +27,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{extruded, finished, sketch_from_axes};
+use sweep::test_support::{extruded, finished, revolved_about_y, sketch_from_axes};
+use sweep::{Extrusion, Revolution, extrude};
 use topo::{
     AtRestBody, BooleanResult, SplitPart, intersect, split, subtract, union, validate_geometric,
     validate_pseudomanifold,
@@ -573,6 +574,12 @@ fn a_full_height_slit_in_a_full_bore_meshes() {
 /// `(1, 0, 2)`–`(1, 0, 3)` on the bore's ruling, two coincident line
 /// edges between one vertex pair with the bore's two faces either side.
 fn keel_closed_at_both_ends() -> AtRestBody<f64> {
+    let [upper, lower] = sides_of_a_keel_closed_at_both_ends();
+    body_of(union(&upper, &lower, tol()), "the two sides")
+}
+
+/// The two sides that [`keel_closed_at_both_ends`] unites.
+fn sides_of_a_keel_closed_at_both_ends() -> [AtRestBody<f64>; 2] {
     let v = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];
     let block = finished(
         "the grooved block",
@@ -629,14 +636,40 @@ fn keel_closed_at_both_ends() -> AtRestBody<f64> {
         ),
         "the lower tool",
     );
-    body_of(
-        union(
-            &body_of(intersect(&block, &upper, tol()), "the upper side"),
-            &body_of(intersect(&block, &lower, tol()), "the lower side"),
-            tol(),
-        ),
-        "the two sides",
-    )
+    [
+        body_of(intersect(&block, &upper, tol()), "the upper side"),
+        body_of(intersect(&block, &lower, tol()), "the lower side"),
+    ]
+}
+
+/// **A slit closed at both ends keeps the bore in its two sides' pieces**,
+/// whichever side is listed first. The bore does not wind, and one face of
+/// it would have the slit as a hole of no width, which no reader takes
+/// (`crates/topo/README.md`, `[topo.seams]`, *Not yet*).
+///
+/// Red if the merge glues the bore whole: the union then refuses
+/// `VolumeUncomputable { DegenerateFace }`.
+#[test]
+fn a_slit_closed_at_both_ends_keeps_the_bore_in_two_faces_in_either_order() {
+    let [upper, lower] = sides_of_a_keel_closed_at_both_ends();
+    let want = 4.0 * section().0 - TRENCH.0;
+    for (what, sum) in [
+        ("upper ∪ lower", union(&upper, &lower, tol())),
+        ("lower ∪ upper", union(&lower, &upper, tol())),
+    ] {
+        let body = body_of(sum, what);
+        holds(what, &body, want);
+        let bore = body
+            .faces()
+            .filter(|(_, f)| {
+                matches!(
+                    body.get_surface(f.surface),
+                    Ok(geom::Surface::Cylinder { .. })
+                )
+            })
+            .count();
+        assert_eq!(bore, 2, "{what}: the bore's faces");
+    }
 }
 
 /// **A keel closed at both ends meshes as two edges.** The keel's two
@@ -699,6 +732,176 @@ fn a_prism_filling_the_trench_closes_the_bore_across_the_slit() {
                 })
             });
             assert_eq!(slit.count(), 0, "{what}: nothing is left at the tip");
+        }
+    }
+}
+
+// ------------------------------------------- slits by level, on a bore
+// about y: a cylinder, or a cone whose radius grows by a quarter of y
+
+/// The trench's triangle, its keel at the origin of the section plane.
+const V: [(f64, f64); 3] = [(0.0, 0.0), (2.0, -1.0), (2.0, 1.0)];
+
+/// The section plane at `y`, its axes `+x` and `−z`.
+fn across_y(y: f64) -> SketchPlane<f64> {
+    sketch_from_axes(
+        Point3::new(0.0, y, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, -1.0),
+        tol(),
+    )
+}
+
+/// A prism over `pts` from `y0` up `h`, its origin running along the
+/// bore's ruling `x = 1 + slope·y`.
+fn along_the_ruling(pts: &[(f64, f64)], slope: f64, (y0, h): (f64, f64)) -> AtRestBody<f64> {
+    let at: Vec<_> = pts
+        .iter()
+        .map(|&(x, w)| (x + 1.0 + slope * y0, w))
+        .collect();
+    let profile = profile::Profile::new(across_y(y0), vec![polygon(&at)])
+        .validate(tol())
+        .unwrap();
+    let up = Extrusion::Vector(Vec3::new(slope * h, h, 0.0));
+    let body = extrude(&profile, up, tol()).unwrap().body;
+    finished("a prism along the ruling", body, tol())
+}
+
+/// The block `[0, 8] × [0, 4] × [−4, 4]` less the bore of radius
+/// `1 + slope·y`, in its two sides of a trench whose keel is the ruling
+/// `z = 0`, open over the levels `slits`.
+fn sides_by_level(slope: f64, slits: &[(f64, f64)]) -> [AtRestBody<f64>; 2] {
+    let square = polygon(&[(0.0, -4.0), (8.0, -4.0), (8.0, 4.0), (0.0, 4.0)]);
+    let block = finished(
+        "a block",
+        extruded(across_y(0.0), vec![square], 4.0, tol()),
+        tol(),
+    );
+    let r = |y: f64| 1.0 + slope * y;
+    let bore = [(0.0, -1.0), (r(-1.0), -1.0), (r(5.0), 5.0), (0.0, 5.0)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0));
+    // Turned, so that the seam it is revolved from is not the keel.
+    let bore = topo::transform_rigid(
+        &revolved_about_y(bore.to_vec(), Revolution::Full, tol()),
+        &RigidMotion::rotation(UnitVec3::exact_y(), 2.0).unwrap(),
+    )
+    .unwrap();
+    let block = body_of(
+        subtract(&block, &finished("a bore", bore, tol()), tol()),
+        "the bored block",
+    );
+    let upper = [
+        (0.0, 0.0),
+        (2.0, 1.0),
+        (2.0, -9.0),
+        (12.0, -9.0),
+        (12.0, 9.0),
+        (-9.0, 9.0),
+        (-9.0, 0.0),
+    ];
+    let lower = [
+        (0.0, 0.0),
+        (-9.0, 0.0),
+        (-9.0, -9.0),
+        (2.0, -9.0),
+        (2.0, -1.0),
+    ];
+    let mut tool = along_the_ruling(&lower, slope, (-1.0, 6.0));
+    let mut from = -1.0;
+    for &(bottom, top) in slits.iter().chain([&(5.0, 5.0)]) {
+        if bottom > from {
+            let filled = along_the_ruling(&V, slope, (from, bottom - from));
+            tool = body_of(union(&tool, &filled, tol()), "the lower tool");
+        }
+        from = top;
+    }
+    let upper = along_the_ruling(&upper, slope, (-1.0, 6.0));
+    [(upper, "the upper side"), (tool, "the lower side")]
+        .map(|(tool, what)| body_of(intersect(&block, &tool, tol()), what))
+}
+
+/// The volume of [`sides_by_level`]'s sides united, `open` the length of
+/// the keel that the trench leaves open.
+fn by_level(slope: f64, open: f64) -> f64 {
+    // `∫ (1 + slope·y)² dy` over `[0, 4]`, times half a disc.
+    let bore = 4.0 + 16.0 * slope + 64.0 / 3.0 * slope * slope;
+    256.0 - PI / 2.0 * bore - TRENCH.0 * open
+}
+
+/// The faces of `body` that are not flat.
+fn walls(body: &AtRestBody<f64>) -> usize {
+    body.faces()
+        .filter(|(_, f)| !matches!(body.get_surface(f.surface), Ok(geom::Surface::Plane { .. })))
+        .count()
+}
+
+/// `body` is sound, meshes shut, and has `faces` faces, `round` of them
+/// not flat.
+fn stands(what: &str, body: &AtRestBody<f64>, want: f64, (faces, round): (usize, usize)) {
+    holds(what, body, want);
+    assert_eq!(
+        (body.faces().count(), walls(body)),
+        (faces, round),
+        "{what}: its faces, and those of the bore"
+    );
+    let mesh = mesh::tessellate(body, 0.05, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "{what}: its mesh"
+    );
+}
+
+/// **A bore with a slit closed at both ends stands in its two sides'
+/// pieces**, on a cylinder and on a cone, either side listed first: one
+/// such slit, two, one beside a slit that is open at the top, and one that
+/// the last union closes. A slit that is open at one end leaves a
+/// cylinder's bore one face.
+///
+/// Red if the merge glues a wall whose slit would be a hole of no width
+/// (`[topo.seams]`, *Not yet*): the union then refuses.
+#[test]
+fn a_bore_with_a_closed_slit_stands_in_two_faces_on_a_cylinder_and_a_cone() {
+    let slits: [(&str, &[(f64, f64)], f64, (usize, usize)); 4] = [
+        ("open at the top", &[(2.0, 5.0)], 2.0, (12, 1)),
+        ("closed", &[(2.0, 3.0)], 1.0, (14, 2)),
+        ("two closed", &[(1.0, 1.5), (2.5, 3.0)], 1.0, (19, 2)),
+        (
+            "one closed, one open",
+            &[(1.0, 2.0), (3.0, 5.0)],
+            2.0,
+            (18, 2),
+        ),
+    ];
+    for slope in [0.0, 0.25] {
+        for (name, slits, open, faces) in slits {
+            let [upper, lower] = sides_by_level(slope, slits);
+            let what = |order: &str| format!("slope {slope}, {name}, {order}");
+            if name == "open at the top" {
+                // The plug closes the slit from above, in the last union.
+                let plug = along_the_ruling(&V, slope, (3.0, 1.0));
+                for (first, last, order) in [
+                    (&upper, &lower, "the upper side plugged"),
+                    (&lower, &upper, "the lower side plugged"),
+                ] {
+                    let what = what(order);
+                    let plugged = body_of(union(first, &plug, tol()), &what);
+                    for sum in [union(&plugged, last, tol()), union(last, &plugged, tol())] {
+                        stands(&what, &body_of(sum, &what), by_level(slope, 1.0), (14, 2));
+                    }
+                }
+                if slope != 0.0 {
+                    // A cone's face with an open slit is not read.
+                    continue;
+                }
+            }
+            for (sum, order) in [
+                (union(&upper, &lower, tol()), "upper first"),
+                (union(&lower, &upper, tol()), "lower first"),
+            ] {
+                let what = what(order);
+                stands(&what, &body_of(sum, &what), by_level(slope, open), faces);
+            }
         }
     }
 }

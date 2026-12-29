@@ -7141,6 +7141,7 @@ impl ValidationError {
                 | Merge::PeriodClosure { .. }
                 | Merge::CutsWait { .. }
                 | Merge::CapWithNoVertex { .. }
+                | Merge::HoleOfNoWidth { .. }
                 | Merge::WithheldRunNotWhole { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 Merge::OneRecordUncertified { error } if error.past_the_class_reading() => {

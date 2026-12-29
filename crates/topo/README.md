@@ -1385,6 +1385,10 @@ there stays, and its run with it.
   keeps it open, and stays two faces. Which rim parts them turns on the order
   of the members, and with it the names and sometimes the number of edges
   (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+- **A wall with a slit closed at both ends keeps every cut that its members
+  had**, though it does not wind. Glued into one face, it would have the slit
+  as a hole of no width, and no reader takes a face with one
+  (`work/borders/a-wall-with-a-slit-closed-at-both-ends-keeps-the-cuts-of-its-members.md`).
 - **A spline wall that is not decided open** keeps every cut that its glue
   would leave with the face on both its sides, whether it winds or not
   (a run whose two records the step makes one, which can withhold an edge

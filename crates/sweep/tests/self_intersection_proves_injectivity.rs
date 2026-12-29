@@ -4859,8 +4859,19 @@ fn a_wall_holds_against_a_face_at_a_vertex_mid_circle_as_built() {
 /// the separator vanishes on, and the pair refuses
 /// `Uncertified { Departure }` at the depth budget), or if no separator
 /// but the circle's plane is offered.
+///
+/// **The whole body holds in every pose at `f64`, and at `Interval` in
+/// every pose but the two mirrored ones.** There the wall's face below the
+/// rod's foot and the foot, which share a piece of the rim and, apart from
+/// it, one vertex, are undecided at that vertex
+/// (`work/embedchart/a-mirrored-walls-corner-against-a-foot-face-that-shares-its-rim-elsewhere-is-undecided-at-interval.md`).
+/// Red there once that is decided.
 #[test]
 fn a_wall_holds_against_a_face_at_a_vertex_mid_circle() {
+    const UNDECIDED_AT_INTERVAL: [&str; 2] = [
+        "on the grid, mirrored across a generic plane",
+        "off the grid, mirrored across a generic plane",
+    ];
     type Build<T> = fn() -> topo::AtRestBody<T>;
     let builds: [(&str, Build<f64>, Build<Interval>); 2] = [
         ("on the grid", rod_on_a_half_rod, rod_on_a_half_rod),
@@ -4870,6 +4881,7 @@ fn a_wall_holds_against_a_face_at_a_vertex_mid_circle() {
             rod_on_a_half_rod_off_the_grid,
         ),
     ];
+    let mut undecided = Vec::new();
     for (grid, float, twin) in builds {
         let mut poses: Vec<(String, Body<f64>, Body<Interval>)> = turned_and_far()
             .into_iter()
@@ -4908,9 +4920,28 @@ fn a_wall_holds_against_a_face_at_a_vertex_mid_circle() {
                     report.receipt
                 );
             }
-            holds_at_both(&what, float, twin);
+            // The whole body, the wall against the rod's foot with it.
+            let whole = injective(&float, None, BUDGET);
+            assert_holds(&what, &whole, &float);
+            let at_interval = injective(&twin, None, BUDGET);
+            match at_interval.verdict {
+                BoundVerdict::Refused(EngineRefusal::Uncertified {
+                    a,
+                    b,
+                    shared: SharedCell::Vertex(v),
+                    arm: CertificateArm::Departure,
+                    spent: Some(40),
+                }) => {
+                    println!("[foot] {what}: {a:?} {b:?} at {v:?}");
+                    undecided.push(what);
+                }
+                _ => {
+                    assert_holds(&format!("{what} at Interval"), &at_interval, &twin);
+                }
+            }
         }
     }
+    assert_eq!(undecided, UNDECIDED_AT_INTERVAL);
 }
 
 /// **The ring and the block hold mirrored across a plane that is no

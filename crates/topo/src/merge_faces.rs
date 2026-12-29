@@ -753,6 +753,17 @@ pub enum MergeCoplanarError {
         /// The first edge that the run keeps inside the cap.
         edge: EdgeKey,
     },
+    /// A curved run whose glue would leave a hole of no width: a slit
+    /// closed at both ends, two coincident edges between one vertex pair,
+    /// or a chain of such pairs. No reader takes a face with such a hole
+    /// (`geom_brep::props::PropsError::DegenerateFace`), so the run keeps
+    /// its edges, which join the slit to the wall's outline
+    /// (`work/borders/a-wall-with-a-slit-closed-at-both-ends-keeps-the-cuts-of-its-members.md`).
+    /// Always a recorded skip. No period closes.
+    HoleOfNoWidth {
+        /// The last edge that the glue would have taken out.
+        edge: EdgeKey,
+    },
     /// A run whose class is staged whole, since its act withheld an edge
     /// (`[topo.one-record.withheld]`), is one that the merge would hold
     /// back for its cap or glue in parts. Those two take a run on its own,
@@ -1770,6 +1781,12 @@ impl MergeCoplanarError {
                 "faces of a ring that meet inside a cap keep the edges between them, since a \
                  later cut round the cap starts from those: the coplanar merge does not take \
                  them out{}",
+                not_yet()
+            ),
+            Self::HoleOfNoWidth { .. } => write!(
+                f,
+                "faces of a curved wall keep the edges between them, since without those a slit \
+                 in the wall would be a hole of no width, which no face may have{}",
                 not_yet()
             ),
             Self::WithheldRunNotWhole { .. } => write!(
@@ -4709,8 +4726,50 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 };
                 core::mem::swap(&mut fm.outer, &mut fm.rings[i]);
             }
+            if matches!(doubled, Doubled::InTheChart(_))
+                && let Some(&edge) = group.killed_edges.last()
+                && self.has_a_hole_of_no_width(rep, band)
+            {
+                return Err(MergeCoplanarError::HoleOfNoWidth { edge });
+            }
         }
         Ok(group)
+    }
+
+    /// Whether `face`, on a cylinder or a cone, has a ring of no width: the
+    /// reading of a face's side ([`geom_brep::props::boundary_material_sign_loops`])
+    /// refuses one, and with it the face's area and volume. A width in band
+    /// is none here, since that reading would not settle on the face either.
+    ///
+    /// The face is asked whole, and then each ring alone. A ring of
+    /// rulings has no rim, so alone a cylinder's says nothing of its width;
+    /// and a cone's outline with a slit in it refuses before its rings are
+    /// read. A refusal of any other kind is left to the readers of the face.
+    fn has_a_hole_of_no_width(&self, face: FaceKey, band: Band) -> bool {
+        use geom_brep::props::{LoopEdge, PropsError};
+        let view = self.proven_face(face);
+        let Ok(surface) = view.surface() else {
+            return false;
+        };
+        let record = view.record();
+        let image = |l: LoopKey| -> Option<Vec<LoopEdge<T>>> {
+            let (edges, _) = crate::props::chart_image_edges(self.cycle_loop(l).ok()?).ok()?;
+            // The readers leave out a loop that is all spurs.
+            geom_brep::chart_image::bounds_area(&edges).then_some(edges)
+        };
+        let rings: Vec<_> = record.rings.iter().filter_map(|&l| image(l)).collect();
+        if rings.is_empty() {
+            return false;
+        }
+        let no_width = |loops: &[&[LoopEdge<T>]]| {
+            matches!(
+                geom_brep::props::boundary_material_sign_loops(surface, loops, band),
+                Err(PropsError::DegenerateFace | PropsError::Escalated { .. })
+            )
+        };
+        let outline = image(record.outer);
+        let whole: Vec<&[LoopEdge<T>]> = outline.iter().chain(&rings).map(Vec::as_slice).collect();
+        no_width(&whole) || rings.iter().any(|ring| no_width(&[ring]))
     }
 
     /// **Which of a bridging survivor's rings is its outline**
