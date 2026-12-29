@@ -108,17 +108,30 @@ fn a_short_post_beside_a_long_one_combines_at_every_height() {
     }
 }
 
-/// The half of `whole` over the plane `z = slope·(y − 2.5)`.
-fn over_a_slant(whole: &AtRestBody<f64>, slope: f64) -> AtRestBody<f64> {
-    let at = |y: f64| slope * (y - 2.5);
-    let below = [(0.5, -9.0), (4.5, -9.0), (4.5, at(4.5)), (0.5, at(0.5))];
-    let below = ProfileLoop::polygon(below.map(|(y, z)| Point2::new(y, z)));
+/// The part of `whole` over the plane `z = slope·(y − 2.5) + rise`, or under it.
+fn beside_a_slant(
+    whole: &AtRestBody<f64>,
+    (slope, rise): (f64, f64),
+    over: bool,
+) -> AtRestBody<f64> {
+    let at = |y: f64| slope * (y - 2.5) + rise;
+    let far = if over { -9.0 } else { 9.0 };
+    let mut off = [(0.5, far), (4.5, far), (4.5, at(4.5)), (0.5, at(0.5))];
+    if !over {
+        off.reverse();
+    }
+    let off = ProfileLoop::polygon(off.map(|(y, z)| Point2::new(y, z)));
     let side = SketchPlane::yz();
-    let cut = finished("a cut", extruded(side, vec![below], 4.0, tol()), tol());
-    let Ok(BooleanResult::Body(over)) = topo::subtract(whole, &cut, tol()) else {
+    let cut = finished("a cut", extruded(side, vec![off], 4.0, tol()), tol());
+    let Ok(BooleanResult::Body(left)) = topo::subtract(whole, &cut, tol()) else {
         panic!("the slant cut");
     };
-    over.body
+    left.body
+}
+
+/// The half of `whole` over the plane `z = slope·(y − 2.5)`.
+fn over_a_slant(whole: &AtRestBody<f64>, slope: f64) -> AtRestBody<f64> {
+    beside_a_slant(whole, (slope, 0.0), true)
 }
 
 /// **A post whose foot is cut on a slant**, over one that ends where the slant
@@ -248,6 +261,24 @@ fn beside_a_valley(
     left.body
 }
 
+/// The refusal names a round wall of each part, `a`'s first.
+fn refused_beside_an_edge(
+    out: &Result<BooleanResult<f64>, BooleanError>,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+) {
+    let Err(BooleanError::TouchEndsBesideEdge { faces: [fa, fb] }) = *out else {
+        panic!("{out:?}");
+    };
+    for (body, face) in [(a, fa), (b, fb)] {
+        let surface = body.face_surface(face).expect("a face of the part");
+        assert!(
+            matches!(surface, geom::Surface::Cylinder { .. }),
+            "{surface:?}"
+        );
+    }
+}
+
 /// **Two touches that end beside an edge at one vertex**: a post whose foot
 /// rises both ways from the touch, beside a thin slice of another that falls
 /// both ways from it. Two crossings that are not there leave an even count at
@@ -261,10 +292,7 @@ fn two_touches_that_end_at_one_vertex_are_refused_by_that_name() {
     let thin = beside_a_valley(&thin, (-1.0, 2.0 * h), false);
     for (a, b) in [(&long, &thin), (&thin, &long)] {
         let out = topo::union(a, b, tol());
-        assert!(
-            matches!(out, Err(BooleanError::TouchEndsBesideEdge { .. })),
-            "{out:?}"
-        );
+        refused_beside_an_edge(&out, a, b);
         assert!(matches!(
             topo::intersect(a, b, tol()),
             Ok(BooleanResult::Empty)
@@ -282,10 +310,7 @@ fn a_slant_beside_a_stub_about_it_is_refused_where_the_touch_ends() {
     let about = post(2.0, 0.5, 0.0, [-h, 2.0 * h]);
     for (a, b) in [(&long, &about), (&about, &long)] {
         let out = topo::union(a, b, tol());
-        assert!(
-            matches!(out, Err(BooleanError::TouchEndsBesideEdge { .. })),
-            "{out:?}"
-        );
+        refused_beside_an_edge(&out, a, b);
         assert!(matches!(
             topo::intersect(a, b, tol()),
             Ok(BooleanResult::Empty)
@@ -298,4 +323,62 @@ fn a_slant_beside_a_stub_about_it_is_refused_where_the_touch_ends() {
         let (got, want) = (volume(&left.body), volume(a));
         assert!((got - want).abs() <= 1e-9 * want, "{got}, want {want}");
     }
+}
+
+/// **An edge read in the other part's face, which ends on the touch**: a post
+/// cut on a slant a stub's height below another's seam, beside a slice of that
+/// one as thin, cut on a slant of its own. The edge that pierces the wall there
+/// takes the recorded side too; lumped on its senses the union is left with ends
+/// that pair with none.
+#[test]
+fn an_edge_that_pierces_beside_the_touch_takes_the_recorded_side() {
+    let (h, area) = (stub(), PI * 0.0625);
+    let under = beside_a_slant(&post(1.25, 0.25, FRAC_PI_2, [-3.0, 3.0]), (-0.3, -h), false);
+    let slice = beside_a_slant(&post(1.75, 0.25, 0.0, [-2.0 * h, h]), (-1.0, 0.0), true);
+    // The slice's plane passes its axis a third of the way down it.
+    let volumes = [area * (3.0 - h), area * 1.5 * h - 0.75 * h * h];
+    touch(&format!("a slice of {h:e}"), &under, &slice, volumes);
+}
+
+/// **A fault elsewhere is not laid to a touch that has no part in it**: a saddle
+/// cut by its tangent plane leaves its node's four ends unpaired, and two posts
+/// ten units off, one joined to each part, touch along their seams. The posts'
+/// touch abstains and all of its own ends pair.
+#[test]
+fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
+    let section = |s: f64| {
+        let corners = [(-1.0, -2.0), (1.0, -2.0), (1.0, s), (-1.0, -s)];
+        vec![bulge_loop(
+            corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(),
+        )]
+    };
+    let saddle = sweep::loft_body(
+        &[section(-1.0), section(1.0)],
+        &sweep::test_support::stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the saddle lofts");
+    let saddle = finished("the saddle", saddle.body, tol());
+    let half = topo::test_support::brick::<f64>((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0), tol());
+    let half = finished("the half-space", half, tol());
+    let joined = |part: &AtRestBody<f64>, cx: f64| {
+        let post = post(cx, 0.5, 0.0, [0.0, 1.0]);
+        match topo::union(part, &post, tol()) {
+            Ok(BooleanResult::Body(both)) => both.body,
+            other => panic!("a part and a post apart from it: {other:?}"),
+        }
+    };
+    let out = topo::union(&joined(&saddle, -10.5), &joined(&half, -9.5), tol());
+    let Err(BooleanError::Join(join)) = &out else {
+        panic!("{out:?}");
+    };
+    assert!(
+        matches!(
+            join.error(),
+            topo::JoinError::UnpairedLooseEnds { count: 4 }
+        ),
+        "{out:?}"
+    );
 }

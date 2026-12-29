@@ -346,10 +346,10 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 let (na, nb) = (sa.plane(Operand::A)?, sb.plane(Operand::B)?);
                 structure_ascends(na.vec().dot(nb.vec()), T::zero())
             };
-            // A tangent pair whose glue recorded one face on one side of the
-            // other's carrier crosses nowhere, however short its sectors: all
-            // `On`, none of them leaves the other face by the band, and the
-            // pair meets nothing.
+            // A tangent pair with every bound held `On`, one that the touch
+            // abstains for among them, is dropped where the glue recorded one
+            // face on one side of the other's carrier: such a pair crosses
+            // nowhere. The record gives no bound a side here.
             let on = |codes| codes == (SideCode::On, SideCode::On);
             let sided = |own: Operand, of, target| {
                 matches!(

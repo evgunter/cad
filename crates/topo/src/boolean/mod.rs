@@ -4004,6 +4004,34 @@ pub(in crate::boolean) fn vertex_at<T: Decide>(
     Ok(None)
 }
 
+/// **The vertex pairs that a crossing survived at, as they were read**: each
+/// pair's sectors, A's first, and what the glue door decided.
+#[derive(Debug)]
+pub(in crate::boolean) struct CrossedPairs<T: crate::props::AtRestPolicy> {
+    declared: GluedPairs<T>,
+    #[allow(clippy::type_complexity)] // (site, [A's sectors, B's])
+    pairs: Vec<(VvContact, [Vec<sectors::BoolSector<T>>; 2])>,
+}
+
+impl<T: crate::props::AtRestPolicy> CrossedPairs<T> {
+    /// **The two faces of a touch that does not decide a bound at `site`**,
+    /// A's first ([`sectors::abstaining_touch`]). `None` at a site that no
+    /// vertex pair was minted at: only its own touch can have left an end of
+    /// that pair without a partner.
+    pub(in crate::boolean) fn abstaining_at(
+        &self,
+        site: PairSite,
+        band: Band,
+    ) -> Option<[FaceKey; 2]> {
+        let PairSite::VertexVertex(site) = site else {
+            return None;
+        };
+        let (_, [a, b]) = self.pairs.iter().find(|(at, _)| *at == site)?;
+        let touch = |fa, fb| self.declared.touch(Operand::A, fa, Operand::B, fb);
+        sectors::abstaining_touch(a, b, touch, band)
+    }
+}
+
 /// The result of [`boolean_reduce`]: both operands' annotated clones
 /// plus every record the PR 5 joining step consumes.
 #[derive(Debug)]
@@ -4054,10 +4082,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// one: the pairs the section certificates answer without their
     /// section, the touch being all of where they meet.
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
-    /// Two faces whose glued touch does not decide a bound at one of the
-    /// op's vertex pairs, A's first ([`sectors::abstaining_touch`]): what the
-    /// join names where its loose ends do not pair.
-    pub(in crate::boolean) abstaining: Option<[FaceKey; 2]>,
+    /// The crossed vertex pairs as they were read, which the join asks
+    /// where ends are left loose ([`CrossedPairs::abstaining_at`]).
+    pub(in crate::boolean) crossed: CrossedPairs<T>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
     /// deduplicated. The whole-shell `On` verdict reads these
@@ -8023,10 +8050,11 @@ impl BooleanError {
             ),
             Self::TouchEndsBesideEdge { .. } => write!(
                 f,
-                "two faces touch along a line and do not both run on beside an edge that \
+                "two faces touch along a curve and do not both run on beside an edge that \
                  leaves it, so the touch does not say which side of the other part the edge \
                  is on, and the Boolean cannot yet read that from the next face. Recourse: \
-                 make the part whose face ends there longer along the touch"
+                 make the parts touch over a longer stretch, by lengthening the one whose \
+                 face ends there"
             ),
             Self::RimCuspArmUnbuilt { pair, .. } => write!(
                 f,
@@ -9250,7 +9278,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     }
     let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
     verified.coincidences.extend(rows);
-    let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
+    let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     let mut coincident: Vec<SettledPair> = declared.settled(a_operand, b_operand).collect();
     coincident.sort_by_key(|p| (p.a, p.b));
@@ -9913,10 +9941,6 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         &classified.iter().map(|(c, ..)| *c).collect::<Vec<_>>(),
         &crossing,
     );
-    let abstaining = classified.iter().find_map(|(_, a_sectors, b_sectors, ..)| {
-        let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
-        sectors::abstaining_touch(a_sectors, b_sectors, touch, band)
-    });
     let mut plans = classified
         .iter()
         .zip(leads)
@@ -9996,6 +10020,18 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
                 })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let sections = std::mem::take(&mut declared.sections);
+    let tangent_loci = declared.verified.loci.clone();
+    let tangent_partings = declared.verified.partings.clone();
+    let crossed = CrossedPairs {
+        declared,
+        pairs: classified
+            .into_iter()
+            .zip(crossing)
+            .filter(|(_, crosses)| *crosses)
+            .map(|((c, a, b, ..), _)| (c, [a, b]))
+            .collect(),
+    };
     Ok(BooleanReduction {
         op,
         slit_tips: tips,
@@ -10022,7 +10058,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         rest_contacts,
         junction_contacts,
         point_touches,
-        abstaining,
+        crossed,
         coincident,
         riding,
         mints,
@@ -10031,10 +10067,10 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         unread_partners,
         coincidences,
         glued,
-        tangent_loci: declared.verified.loci.clone(),
-        tangent_partings: declared.verified.partings.clone(),
+        tangent_loci,
+        tangent_partings,
         pending,
-        sections: declared.sections,
+        sections,
     })
 }
 

@@ -39,8 +39,8 @@ after it, is a stand-in that holds in band:
   bound `On` and reads no departure.
 - `sectors::tangent_lump` (at its three callers, `recl.rs` ×2 and
   `vtxfac.rs`). It holds one face, so it passes the bound as `On`: a
-  sector whose bounds all abstain lumps on its senses, as an exact zero
-  does (delta review of PR 9565, m4).
+  sector whose bounds all abstain lumps on its senses (delta review of
+  PR 9565, m4). An exact zero takes the side that the glue recorded.
 
 ## Owed
 
@@ -72,7 +72,7 @@ build; in a bore (576) 27 and 18. So 58 right bodies rest on the interim `On`, a
 count. Built with a post whose foot is cut two ways from the touch beside a stub or a
 slice cut so too (6,144 operations at each of three ε): no wrong body, on main or
 since. 66 unions had an even count and ends that the join could not pair; they are
-refused by the same name (`BooleanReduction::abstaining`). That no such count can end
+refused by the same name (`CrossedPairs::abstaining_at`). That no such count can end
 in a wrong body is not proven.
 
 ## What the reading by the neighbouring cell would take

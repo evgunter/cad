@@ -389,6 +389,11 @@ the *one-sided cover*:
   A tangency round a shared axis does count, whatever the kinds, since
   its pose proves the side.
 - **The side comes from the parent carrier**, and never from a value.
+- **A sector that no reading shows off the other face is on that side**, at a
+  tangency whose cover is recorded: its face is too short there to leave the
+  other's tangent plane by ε. A pair of sectors that both read so crosses
+  nowhere. Where the two faces do not both run beside a bound, the cover gives
+  it no side (`sectors::tangent_lump`).
 - **At a junction whose kinds prove no side**, the end's root belongs to
   the junction, and no cover is claimed. The edge has to leave on its
   own side of the rim, over a window that holds no other root

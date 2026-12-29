@@ -1529,18 +1529,12 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
                 // The side is of the other carrier's implicit form, whose
                 // gradient may run against the face's outward normal.
                 let gradient = geom_brep::implicit_gradient(other_surface, p).normalize();
-                let outward = decide(
-                    SectorPairRead::DepartureSense,
-                    Margin::of(gradient.dot(n_ref)),
-                    band,
-                )?;
-                return match outward {
-                    Sign::Zero => Err(BooleanError::ClassificationInvariant {
-                        what: "a carrier's gradient at a touch is across its face's outward normal",
-                    }),
-                    outward if outward == side => Ok(SideCode::Out),
-                    _ => Ok(SideCode::In),
-                };
+                let outward = runs_outward(gradient, n_ref, band)?;
+                return Ok(if outward == (side == Sign::Positive) {
+                    SideCode::Out
+                } else {
+                    SideCode::In
+                });
             }
             let posture = match crate::validate::decide(
                 DeclaredSectorRead::LumpSenses,
@@ -4529,6 +4523,30 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     carrier_side_code(edge, surface, normal, leaves, band)
 }
 
+/// Whether a carrier's own unit normal `up`, at a point of a face on it, runs
+/// along the face's `outward` normal there and not against it.
+///
+/// # Errors
+///
+/// `SectorPairRead::DepartureSense` in band, and its fault.
+fn runs_outward<T: geom_core::Decide>(
+    up: Vec3<T>,
+    outward: Vec3<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    match decide(
+        SectorPairRead::DepartureSense,
+        Margin::of(up.dot(outward)),
+        band,
+    )? {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(BooleanError::ClassificationInvariant {
+            what: "a face's carrier normal at a point on it is across its outward normal",
+        }),
+    }
+}
+
 /// The side code of an edge that `leaves` its vertex off `surface`: which
 /// side of the carrier is out, by the face's outward `normal` there. `None`
 /// where the carrier has no distance the reading reads.
@@ -4551,24 +4569,8 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
     let Some(near) = foot(surface, at) else {
         return Ok(None);
     };
-    let sense = decide(
-        SectorPairRead::DepartureSense,
-        Margin::of(
-            near.normal
-                .map(geom_core::Real::without_tangent)
-                .dot(normal.vec()),
-        ),
-        band,
-    )?;
-    let outward = match sense {
-        Sign::Positive => true,
-        Sign::Negative => false,
-        Sign::Zero => {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a face's carrier normal at a vertex on it is across its outward normal",
-            });
-        }
-    };
+    let up = near.normal.map(geom_core::Real::without_tangent);
+    let outward = runs_outward(up, normal.vec(), band)?;
     Ok(Some(match (leaves, outward) {
         (Leaves::On, _) => SideCode::On,
         (Leaves::Above, true) | (Leaves::Below, false) => SideCode::Out,

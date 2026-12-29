@@ -2079,7 +2079,12 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|r| r.a.iter().filter(|(_, u)| !u).count())
         .sum();
     if leftovers != 0 {
-        if let Some(faces) = red.abstaining {
+        let mut loose = open
+            .iter()
+            .zip(&red.null_pairs)
+            .filter(|(r, _)| !r.fully_used());
+        if let Some(faces) = loose.find_map(|(_, pair)| red.crossed.abstaining_at(pair.site, band))
+        {
             return Err(BooleanError::TouchEndsBesideEdge { faces });
         }
         return Err(BooleanError::from(JoinError::UnpairedLooseEnds {
