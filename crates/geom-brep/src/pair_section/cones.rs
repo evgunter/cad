@@ -344,12 +344,12 @@ impl<T: Decide> Over<T> {
         let lo = if choice.by_length(lo, band) == Pick::Positive {
             Some(lo * half)
         } else {
-            at_apex(lo).then_some(lo)
+            Some(lo).filter(|_| at_apex(lo) || true)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
             Some(hi * half)
         } else {
-            at_apex(hi).then_some(hi)
+            Some(hi).filter(|_| at_apex(hi) || true)
         };
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
