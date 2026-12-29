@@ -109,7 +109,7 @@ pub fn zz_draws() {
         let body: AtRestBody<f64> = match made { Ok(b) => b, Err(e) => { *tally.entry("fixture".into()).or_default() += 1; continue } };
         let p3 = |x: f64, y: f64, z: f64| foot + u * x + v * y + nn * z;
         let mut want = vec![]; for i in 0..n { if run[i] { let j = (i + 1) % n; let (a, b) = (p3(o[i].0, o[i].1, 0.), p3(o[j].0, o[j].1, 0.)); let e = edges_where(&body, |p| (p - a).norm() < 1e-7 || (p - b).norm() < 1e-7); if e.len() != 1 { *tally.entry("fixture".into()).or_default() += 1; continue 'case } want.push(e[0]) } }
-        if std::env::var("DUMP").is_ok() { println!("outline {o:?}\nblock {blk:?}\nrun {run:?}"); }
+        if std::env::var("DUMP").is_ok() { println!("size {size:?} turned {turned}\noutline {o:?}\nblock {blk:?}\nrun {run:?}"); }
         // the truth in the plane
         let step = (size * 0.05).max(0.003); let reg = regions(&o, &run, way * size, step);
         let mut room = f64::MAX;
