@@ -13,7 +13,8 @@ use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, frame_on};
 use editor_core::{
     Bodies, CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
-    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, ResolveError, RoleSeg, SlotId,
+    StableName, ValuePayload,
     names::{Entry, Qualifier, Sense},
     program::DrawnOn,
 };
@@ -26,7 +27,18 @@ const LONG: f64 = 0.060;
 /// The rod, its outline in `arcs` arcs from `phase` degrees round, less a
 /// hole of radius `hole`, shelled by `t`, and the distance between the
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
-fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
+fn document(t: f64, outline: (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
+    drilled(t, outline, hole, &[0.0])
+}
+
+/// [`document`], a hole at each of the heights `at` over the rod's middle, and
+/// the last of the cuts.
+fn drilled(
+    t: f64,
+    (arcs, phase): (u32, f64),
+    hole: f64,
+    at: &[f64],
+) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let mut r = corpus::Recorder::new();
     let extruded = |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, on| {
         let profile = r.insert(Node::Profile(ProfileProgram {
@@ -47,24 +59,27 @@ fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [Recip
         phase: ang(phase.to_radians()),
     };
     let rod = extruded(&mut r, round, None);
-    let across = axes_at(
-        [-LONG / 2.0, 0.0, LONG / 2.0],
-        [0.0, 1.0, 0.0],
-        [0.0, 0.0, 1.0],
-    );
-    let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
-    let bit = extruded(
-        &mut r,
-        LoopProgram::circle(0.0, 0.0, hole).unwrap(),
-        Some(DrawnOn {
-            frame,
-            faces: Vec::new(),
-        }),
-    );
-    let cut = r.insert(Node::Subtract {
-        from: rod.into(),
-        tool: bit.into(),
-    });
+    let mut cut = rod;
+    for up in at {
+        let across = axes_at(
+            [-LONG / 2.0, 0.0, LONG / 2.0 + up],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        );
+        let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
+        let bit = extruded(
+            &mut r,
+            LoopProgram::circle(0.0, 0.0, hole).unwrap(),
+            Some(DrawnOn {
+                frame,
+                faces: Vec::new(),
+            }),
+        );
+        cut = r.insert(Node::Subtract {
+            from: cut.into(),
+            tool: bit.into(),
+        });
+    }
     let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
     let ends = [CapEnd::Start, CapEnd::End].map(|end| {
         let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
@@ -454,5 +469,63 @@ fn a_joined_faces_twin_is_named_for_both() {
             panic!("{twin:?} is a twin")
         };
         assert!(source.lookup(face.name()).is_some(), "{twin:?}");
+    }
+}
+
+/// **A name for a piece of a face goes where a thicker wall leaves the face
+/// one**, and names nothing else. Two holes of 6 mm stand 9 mm apart along the
+/// rod, whose seams are 6.5 mm off its middle. With a wall of 1 mm the loops
+/// cross 5.36 off and the seam is at 5.85, so each half of the wall is two: most
+/// of it, and a small face between the holes. With one of 1.5 mm they cross at
+/// 6.0, past the seam at 5.53: the small faces are used up, and what is left of
+/// each half is its twin.
+#[test]
+fn a_piece_that_a_thicker_wall_uses_up_goes_and_names_nothing_else() {
+    let phase = 0.65_f64.asin().to_degrees();
+    let (doc, [_, _, shell, _]) = drilled(0.001, (2, phase), HOLE, &[-0.0045, 0.0045]);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    let mut pieces: std::collections::BTreeMap<StableName, Vec<StableName>> = Default::default();
+    for (name, entry) in ev.table_at(shell).expect("evaluated").iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node == shell
+            && name.kind == EntityKind::Face
+            && let [twin, RoleSeg::Fragment(Qualifier::Keeps(_))] = &name.path[..]
+        {
+            let twin = minted(EntityKind::Face, shell, twin.clone());
+            pieces.entry(twin).or_default().push(name.clone());
+        }
+    }
+    assert_eq!(pieces.len(), 2, "{pieces:#?}");
+
+    let thick = DocEdit::SetParam {
+        node: shell,
+        slot: SlotId::ShellThickness,
+        value: len(0.0015).into(),
+        fresh: Vec::new(),
+    };
+    let (doc, _) = fixture::step(doc, thick);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the thicker one:\n{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let run = editor_core::RunCtx {
+        doc: &doc,
+        eval: &ev,
+    };
+    let at = doc.output(shell, 0).expect("the shell's body");
+    for (twin, of) in &pieces {
+        assert_eq!(of.len(), 2, "{twin:?}");
+        assert!(table.lookup(twin).is_some(), "{twin:?} is one face again");
+        for piece in of {
+            assert!(table.lookup(piece).is_none(), "{piece:?} names a face");
+            let got = editor_core::resolve(run, at, piece).unwrap();
+            let gone = match &got {
+                Resolution::Failed(f) => matches!(f.error, ResolveError::Vanished { .. }),
+                Resolution::Resolved(_) => false,
+            };
+            assert!(gone, "{piece:?}: {got:?}");
+        }
     }
 }

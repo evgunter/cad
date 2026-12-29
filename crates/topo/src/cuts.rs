@@ -157,7 +157,7 @@ impl CutTrouble {
             Self::WhichFace => write!(
                 f,
                 "{CUT} is used up on the moved wall, and which of the faces beside it is left \
-                 there is not read. {NOT_YET}"
+                 there is not read. {turned}"
             ),
         }
     }

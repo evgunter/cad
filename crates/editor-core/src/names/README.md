@@ -411,6 +411,7 @@ or not, and a seam states its ends only beside another of the same name
 |---|---|
 | a face, at a boolean | `Borders`: the walls that divide it here, each cited by its parent, and with the piece's stretches where another piece shares it |
 | a face, within one half of a split | `Keeps`: which of the parent's boundary edges each holds a stretch of, and which stretches where another piece holds one too |
+| a cavity's face, among the parts that the shell left of its twin | `Keeps`: the edges that bound each, by their names on the cavity |
 | the tool plane, or a merged face that holds it, in one half (a split's section faces) | none if there is one; otherwise `Borders`, since a plane has no edges to keep |
 
 A wall is cited only where it divides. An *obstacle* is a connected part
