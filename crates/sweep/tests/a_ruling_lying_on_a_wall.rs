@@ -459,8 +459,11 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
         topo::transform_rigid(&rod_z(1.0, H), &geom_core::test_support::rigid(&spin, tol)).unwrap(),
         tol,
     );
-    // The two walls overlap all the way round, so the union's wall is one
-    // wall in two faces, as every other result's is, between two caps.
+    // The union is two caps and one wall, and the wall is two faces. The
+    // two members' walls overlap on `z ∈ [1, 2]` all the way round, so
+    // neither's rim there is a seam: six faces kept the rod's lower rim
+    // as one, though both walls run on past it. Two faces and not one,
+    // since the merge does not close a wall on itself.
     let (whole, part): (Census, Census) = ((4, 10, 8, 1), (4, 6, 4, 1));
     for (op, res, volume, census) in [
         ("t ∪ r", topo::union(&t, &r, tol), 2.5 * PI, whole),
