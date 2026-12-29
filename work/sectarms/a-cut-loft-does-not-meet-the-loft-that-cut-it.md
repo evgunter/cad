@@ -38,9 +38,9 @@ wrong is built.
 3. `Escalated`, `Coincidence(SectorSide)` or `Coincidence(Sectors)`: a side
    read 1.3 ε (cylinders) and 2.2 ε (cone) from the partner, which is the fit
    of the crossing's own edge off the wall that it was cut by.
-4. `OneRecordUncertified { OutlivesMerge, Unimplemented }`, after 23 s: every
-   chord is cut, and an edge that outlives the merge has no certificate on one
-   of its two faces. Before those PRs, `Join(SectionLoopUndecided)`.
+4. `OneRecordUncertified { OutlivesMerge, Unimplemented }`, after 23 s: the
+   merge leaves two faces on one spline record, and an edge still between them
+   does not certify in that record's chart. Before those PRs, `Join(SectionLoopUndecided)`.
 5. `ShellWitnessExhausted`, as [a loft with its own
    copy](a-loft-refuses-every-boolean-with-its-own-copy.md).
 
