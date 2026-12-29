@@ -226,6 +226,7 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+mod one_cycle;
 #[cfg(test)]
 mod one_record_seam_rows;
 mod ops;
@@ -333,7 +334,7 @@ pub use crate::contain::{
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
-pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
+pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
@@ -1214,7 +1215,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "where an edge of the body crosses an arc bounding a face of it"
             }
             R::CurvedResidual => "whether a straight edge of the body lies on a curved face of it",
-            R::SheetRun => {
+            R::SheetRun | R::WedgesAlone => {
                 "whether a face of the body runs as far from a straight edge on it as the edge is long"
             }
             R::WallOver => {
@@ -1258,6 +1259,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RaysNear | R::RaysRound => "how two edges of the body leave a point",
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
+            R::TouchesTogether => "whether a part touches itself twice at one point",
+            R::PastASeat | R::BehindASeat => "whether a part reaches past the face it rests on",
+            R::PastAWall | R::PartedByAWall | R::CrossedMaterials => {
+                "whether two parts overlap where an edge of one crosses an edge of the other"
+            }
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
@@ -1293,7 +1299,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::point::PointTouchRead as R;
         return Some(match read {
-            R::Gap | R::Centre | R::Radii | R::Kappa => {
+            R::Gap | R::Centre | R::Radii | R::Kappa | R::Side => {
                 "whether two curved faces of the body touch at a point"
             }
             R::KappaOnLine => {
@@ -4371,6 +4377,11 @@ pub enum RefusedRow {
     /// divisions and partings before rewrote it. No row reaches it with a
     /// valid input.
     PartingReread,
+    /// A record of the result naming an edge that was divided where two
+    /// cycles of a face met, read again on its pieces and refused: the
+    /// index is the result's record list's when that meeting was joined.
+    /// No row reaches it with a valid input.
+    CycleReread,
     /// A record of the result the merge after the parting carried onto
     /// the faces it merged: the index is the result's record list's as
     /// the parting left it. No row reaches it with a valid input.
@@ -4533,6 +4544,11 @@ pub enum NodeWhy {
     /// whose two lines all but coincide, as at a cone's apex on a curved
     /// face near the tilt where the face's tangent plane leaves the cone.
     SeamRaysUnparted,
+    /// No crossing of two curves, but the point where one crosses a seam
+    /// of a closed wall's chart, inside a face of each operand: the arcs
+    /// on its two sides are not joined there
+    /// ([`geom_brep::SectionJoint`]).
+    SeamUnjoined(geom_brep::Unjoined),
 }
 
 thread_local! {
@@ -6516,17 +6532,16 @@ pub enum BooleanError {
         other: FaceKey,
     },
     /// A chart cut's piece parts a sphere face bounded by section circles
-    /// alone, and neither part has the chart's pole beyond one of its
-    /// circles, so which part keeps the face's outline is not decided
-    /// (`slit::close_cuts`, `slit::part_cut`): a circle through the
-    /// chart's poles leaves none to read
-    /// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-    /// A crossings-path cut-in answering it leaves the op uncut, and the
-    /// interior-loop guard's refusal stands (`ops::interior_cuts`); the
-    /// no-crossings path's cut-ins hold the pole by construction. A
+    /// alone, neither part has the chart's pole beyond one of its circles, and
+    /// neither or both have a vertex at a pole, so which part keeps the face's
+    /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
+    /// through the chart's poles that no vertex marks leaves none to read.
+    /// Or a cut's piece bounds a hole of both the faces it parts, so neither
+    /// outline is known to be that of the face they make.
+    /// The no-crossings path's cut-ins hold the pole by construction. A
     /// construction gap, with no lever.
     ///
-    /// A limit: the closing's outline read off the pole alone.
+    /// A limit: the closing's outline read off the poles alone.
     CutOutlineUndecided {
         /// The cut face, in the result's keys.
         face: FaceKey,
@@ -7924,6 +7939,22 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::SeamUnjoined(why) => {
+                        let what = match why {
+                            geom_brep::Unjoined::Partner => {
+                                "beside another curve, or beside no end of its own"
+                            }
+                            geom_brep::Unjoined::Bend => "at a bend",
+                            geom_brep::Unjoined::Along => "all but along it",
+                        };
+                        return write!(
+                            f,
+                            "two faces meet along a curve that crosses the line a curved face \
+                             closes on {what}, and the Boolean cannot yet carry the curve across \
+                             it. Recourse: move or turn the parts so that the curve crosses that \
+                             line at a clear angle, away from any other"
+                        );
+                    }
                     NodeWhy::SeamRaysUnparted => {
                         return write!(
                             f,
@@ -8377,6 +8408,11 @@ impl BooleanError {
                     RefusedRow::PartingReread => {
                         "a contact record the parting read again on what it divided".to_owned()
                     }
+                    RefusedRow::CycleReread => {
+                        "one of the result's records on an edge divided where two cycles of a \
+                         face met"
+                            .to_owned()
+                    }
                     RefusedRow::PartingMerge => {
                         "a contact record the merge after the parting carried".to_owned()
                     }
@@ -8526,7 +8562,7 @@ impl BooleanError {
             } => write!(
                 f,
                 "the solids do not cross, and none of the {} points tried on the {} \
-                 solid (corners, edge middles, flat-face interiors) tells whether it \
+                 solid (corners, edge middles, face interiors) tells whether it \
                  is inside the other: {on_boundary} lie on the other's boundary, \
                  {in_band} too near it to tell. Recourse: if they nearly touch, move \
                  them clearly together or apart",
@@ -8686,9 +8722,8 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} parts a face bounded by \
-                 section circles alone, and neither part is read with the face's chart pole \
-                 beyond it, so which part keeps the face's outline is not decided. {}",
+                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                 boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(
@@ -9113,7 +9148,7 @@ pub(in crate::boolean) fn join_refusal(
         return Ok(None);
     }
     red.enter_join_surgery();
-    let connected = join::bool_connect(&mut red, a, b, band, tol);
+    let connected = join::bool_connect(&mut red, a, b, join::UncutLoops::Possible, band, tol);
     red.leave_join_surgery(connected.is_ok());
     Ok(connected.err())
 }
@@ -9577,6 +9612,23 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             };
             edge_classes.extend(piece_classes(body, operand, vertex, &classes, &mints)?);
         }
+    }
+
+    // The points where a section crosses a closed wall's seam inside a
+    // face of each operand, each minted in both (`node::mint_joints`).
+    let joint_pairs =
+        glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
+    for minted in node::mint_joints(
+        &declared.sections,
+        (&mut a, &mut b),
+        (a_indexed, b_indexed),
+        &joint_pairs,
+        band,
+        tol,
+    )? {
+        null_edges.extend(minted.edges)?;
+        null_pairs.extend(minted.pairs);
+        pierce_rings.extend(minted.ring);
     }
 
     // Vertex-vertex classification, every pair read before the first
@@ -10554,8 +10606,8 @@ fn tangent_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coinciden
 }
 
 /// The row a glued rim junction records: the rim's identity, on which
-/// the routed wedge, the departures and the convex rim edges were
-/// decided with it ([`GluedJunction`]), never a touch along the rim.
+/// the routed wedge, the departures and, along a length of it, the convex
+/// rim edges were decided with it ([`GluedJunction`]), never a touch along the rim.
 fn junction_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coincidence {
     crate::Coincidence {
         cells: [
@@ -10824,12 +10876,12 @@ impl<T: Real> DistinctGlue<T> {
 /// **A rim junction the glue door glued** (C4's `Junction`): two faces
 /// that both END on one circle, the outward normals aligned and the two
 /// faces leaving it on opposite sides all round (the routing's π seam,
-/// whatever its bend), each operand's own edge there a convex crease. The
-/// interiors do not meet near the rim: each face leaves the rim along the
-/// other face's backward direction, outside the other operand's
-/// material, which its convex edge closes below π. What it owes is the
-/// rim's identity and that wedge, decided once over the whole rim; it
-/// claims no touch along a locus, and no reader of a tangency reads it.
+/// whatever its bend), the
+/// operands' edges there as C4 asks. The interiors do not meet near the rim:
+/// each face leaves it along the other face's backward direction. What it
+/// owes is the rim's identity and that wedge, decided once over the whole
+/// rim; it claims no touch along a locus, and no reader of a tangency reads
+/// it.
 #[derive(Clone, Debug)]
 pub(in crate::boolean) struct GluedJunction<T: Real> {
     /// The two carriers' kinds, A's first.
@@ -10881,8 +10933,9 @@ pub(in crate::boolean) struct JunctionRim<T: Real> {
 ///    ([`geom_brep::SharedCurveTag::Sided`]), and the two types it comes in
 ///    say so: no other curve that two carriers share is taken here.
 /// 2. **A rim's junction** ([`junction_of`]), tried first on a rim: the
-///    routing's wedge π with the faces leaving on opposite sides, each
-///    operand's own rim edge a convex crease. It reads the routing's
+///    routing's wedge π with the faces leaving on opposite sides, and C4's
+///    test of the operands' rim edges. Two that share nothing of the rim are
+///    not glued ([`TangencyFailure::Unrouted`]). It reads the routing's
 ///    stations round the rim ([`crate::rim_wedge::classify_shared_rim`],
 ///    whose fold runs `second_order_walk` at each), the departures, and
 ///    each rim edge's wedge; nothing about a touch along the rim. A rim
@@ -10916,7 +10969,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     read: DeclarationRead,
     band: Band,
 ) -> Result<DistinctGlue<T>, TangencyFailure> {
-    use TangencyFailure::{NotTangent, Refused, Unsupported};
+    use TangencyFailure::{NotTangent, Refused, Unrouted, Unsupported};
     let (sa, sense_a) = glued_face(a, fa, Operand::A).map_err(Refused)?;
     let (sb, sense_b) = glued_face(b, fb, Operand::B).map_err(Refused)?;
     let kinds = (sa.kind(), sb.kind());
@@ -11014,11 +11067,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     let routing =
                         rim_routing((a, fa, &sa, sense_a), (b, fb, &sb, sense_b), rim, band);
                     let faces = [(fa, &sa), (fb, &sb)];
-                    if let Some(junction) =
-                        junction_of(a, b, faces, (rim, meet), &routing, identity, band)
-                            .map_err(Refused)?
+                    match junction_of(a, b, faces, (rim, meet), &routing, identity, band)
+                        .map_err(Refused)?
                     {
-                        return Ok(DistinctGlue::Junction(junction));
+                        RimGlue::Junction(junction) => {
+                            return Ok(DistinctGlue::Junction(junction));
+                        }
+                        RimGlue::NoContact => return Err(Unrouted),
+                        RimGlue::Unshown => {}
                     }
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     (rim.circle(), t0, t1, Some((rim, routing)), identity, None)
@@ -11300,23 +11356,37 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
     out
 }
 
+/// What [`junction_of`] reads of a rim.
+#[derive(Clone, Debug)]
+enum RimGlue<T: Real> {
+    /// The two faces are glued a junction.
+    Junction(GluedJunction<T>),
+    /// The two carriers go on smoothly into one another round the rim, and
+    /// the two faces share no part of it: nothing is glued.
+    NoContact,
+    /// Neither is shown.
+    Unshown,
+}
+
 /// **A rim's junction** (C4's `Junction`, [`verify_distinct`]'s step 2):
 /// the rim both faces end on glued where the routing reads the π seam
 /// all round ([`crate::rim_wedge::classify_shared_rim`]), the two faces
-/// leave it on opposite sides ([`crate::rim_wedge::departures`]), and
-/// each operand's own edge on the rim is a convex crease of its own body
-/// ([`crate::rim_wedge::rim_edges_convex`]). The last is what makes the
-/// junction one: a face leaves the rim along the other face's backward
-/// direction, and only the other operand's own wedge there, below π,
-/// puts that direction outside its material. A concave edge (a flange
-/// the other face lies inside) is no junction, nor is an edge whose sign
-/// is undecided.
+/// leave it on opposite sides ([`crate::rim_wedge::touch`]), and the
+/// operands' own edges there pass C4's test of convexity
+/// ([`crate::rim_wedge::rim_edges_convex`]), which C4 asks only along a
+/// length ([`crate::rim_wedge::Touch::at_points_alone`]).
 ///
-/// `None` wherever any of the three is not read so: an in-band reading,
-/// a cusp, a crossing. The
-/// door then reads the rim as it would without the junction, so nothing
-/// here refuses: what an undecided routing means is the table's, and
-/// the routing's after it ([`route_rim`]).
+/// **What the crease is for.** A face leaves the rim along the other face's
+/// backward direction, and only the other operand's own wedge, below π, puts
+/// that direction outside its material. At a point where the two faces' arcs
+/// abut, that wedge runs along the other's arc and nowhere beside this face.
+/// A reader that needs the material there refuses, since a third face of the
+/// other operand meets it (`sectors::junction_lump`).
+///
+/// Nothing here refuses: wherever one of the facts is not shown (an in-band
+/// reading, a cusp, a crossing) the rim is read as it would be without the
+/// junction ([`RimGlue::Unshown`]), and what an undecided routing means
+/// is the table's, and the routing's after it ([`route_rim`]).
 ///
 /// Of a junction, whether the two carriers meet at the rim alone is asked
 /// here once, of their pose read across `meet` ([`meet_at_the_rim_alone`]). A
@@ -11333,22 +11403,22 @@ fn junction_of<T: crate::props::AtRestPolicy>(
     routing: &RimRead,
     margin: MarginDiag,
     band: Band,
-) -> Result<Option<GluedJunction<T>>, BooleanError> {
+) -> Result<RimGlue<T>, BooleanError> {
+    use crate::rim_wedge::Departure;
     if !matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam)) {
-        return Ok(None);
+        return Ok(RimGlue::Unshown);
     }
-    let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
-        crate::rim_wedge::touch(a, fa, b, fb, rim, band)
-    else {
-        return Ok(None);
+    let touch = match crate::rim_wedge::touch(a, fa, b, fb, rim, band) {
+        Ok((Departure::Opposite, touch)) => touch,
+        Ok((Departure::Untouched, _)) => return Ok(RimGlue::NoContact),
+        Ok(_) | Err(_) => return Ok(RimGlue::Unshown),
     };
-    if !crate::rim_wedge::rim_edges_convex(a, fa, rim, band)
-        || !crate::rim_wedge::rim_edges_convex(b, fb, rim, band)
-    {
-        return Ok(None);
+    let convex = |body, face| crate::rim_wedge::rim_edges_convex(body, face, rim, band);
+    if !touch.at_points_alone() && !(convex(a, fa) && convex(b, fb)) {
+        return Ok(RimGlue::Unshown);
     }
     let alone = meet_at_the_rim_alone((sa, sb), meet, band)?;
-    Ok(Some(GluedJunction {
+    Ok(RimGlue::Junction(GluedJunction {
         kinds: (sa.kind(), sb.kind()),
         rim: JunctionRim { on: rim, alone },
         touch,
@@ -11502,9 +11572,9 @@ fn rim_unread<T: Real>(
 /// each face leaves the rim ([`crate::rim_wedge::departures`]). Wedge π
 /// with the faces leaving on opposite sides is the smooth seam, which the
 /// zip mints, glued here as a tangency: the door's junction
-/// ([`junction_of`]) took every such rim whose operands' own rim edges
-/// are convex creases, so what reaches here is one it did not. A cusp (the cusp family has no locus arm for
-/// a circle) and a junction the routing cannot place are not glued
+/// ([`junction_of`]) took every such rim that it could show, so what reaches
+/// here is one it did not. A cusp (the cusp family has no locus arm for a
+/// circle) and a junction the routing cannot place are not glued
 /// ([`TangencyFailure::Unrouted`]), and a rim whose stations disagree is
 /// refused ([`BooleanError::TangencyUnsupported`]),
 /// no reading of the pair settling it. The reading is the
@@ -11534,6 +11604,9 @@ fn route_rim<T: geom_brep::ScalarLanes>(
                 crate::rim_wedge::Departure::Same
                 | crate::rim_wedge::Departure::Mixed
                 | crate::rim_wedge::Departure::NoEdge
+                // Answered already on a decided seam, and ahead of the
+                // table, whose bend says nothing of two faces that share
+                // none of the rim (`RimGlue::NoContact`).
                 | crate::rim_wedge::Departure::Untouched
                 | crate::rim_wedge::Departure::Unread => Err(Unrouted),
             }

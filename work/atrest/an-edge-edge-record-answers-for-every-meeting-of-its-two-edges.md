@@ -14,10 +14,15 @@ A contact record of two edges names the two and no place on them. So where the
 two are on record, `pair_curved_edge_edge` (`crates/topo/src/census.rs`) says
 nothing of any meeting of theirs (`Declared::ee_recorded`): not of a second
 touch, away from the one that an op recorded, and not that the sweep gave up
-before it had them all (`answered` is false there, so
-`curved::refuse_unsettled` is not reached). The straight pairs of pass 5 read
+before it had them all (`curved::refuse_unsettled` is not reached there). The straight pairs of pass 5 read
 the record the same way, and two straight edges meet at one point or along one
 run, so there it says too much of nothing.
+
+A crossing on record is left to the touch analysis for its sides
+(`Declared::vouch`), but the site names the two edges alone too
+(`TouchSite::EdgeCross`), and where one of them is curved no reading reaches it,
+so the touch is held on its record (`VouchedBy::Records`). So that reading
+finds no second place either.
 
 **When it is silent.** Main reads it alike, but the curved walls beside two such
 edges stayed undecided there, and that kept the body loud. Now a pair of walls
