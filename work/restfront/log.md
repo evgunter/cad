@@ -1076,3 +1076,15 @@ and filed: a 12-turn thread's check is 63% dearer; edges tens of bands apart ove
 a metre stay undecided on a round wall at the finest ε, where main finishes one
 such slot. The same reviewer reads the fixes and three merges now, and the cure's
 merge last.
+
+## 2026-12-29 22:20Z — one lane takes the two collapsed-side rows
+
+`a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest` and
+`a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread`,
+branch `restfront/collapsed-side`, since they are one arm of check 6. Taken next
+because three tracks meet it: a pinned loft (LATHE), an egg (SPLINEWALL), and a
+loft that ends at a point, which Ev approved in PR 12194: a truncated pyramid
+refuses. It shares no reader with PRs 11603 and 12084. It runs in a cloud session of
+its own, the build slot here being taken by three reviews. Tier: **single, full**
+(one arm, asked where a face holds a singular point; wrong in the lax direction it
+passes a face over a pole, so it needs claims to falsify).

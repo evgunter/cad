@@ -2,7 +2,7 @@
 id: a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread
 kind: issue
 title: A piece cut off a pinned loft's wall, clear of the wall's collapsed side, refuses ChartSingularityUndecided, so a pinned loft does not finish when a brick takes its pinned corner off
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M

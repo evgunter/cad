@@ -2,7 +2,7 @@
 id: a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest
 kind: issue
 title: a Boolean that cuts a spline wall clear of its collapsed side is refused at rest, since no side is read through a spline chart
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
