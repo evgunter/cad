@@ -268,6 +268,8 @@ struct Memo<T: Real> {
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
     /// Each span's speed pieces, read ([`SpeedSpans`]).
     speed_spans: OnceLock<SpeedSpans<T>>,
+    /// [`NurbsCurve3::speeds_by_span`]; a 2-D curve's is never read.
+    speeds_by_span: OnceLock<SpeedsBySpan<T>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -298,6 +300,7 @@ impl<T: Real> Default for Memo<T> {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
             speed_spans: OnceLock::new(),
+            speeds_by_span: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -317,6 +320,7 @@ impl<T: Real> Memo<T> {
             speed,
             speed_sup,
             speed_spans,
+            speeds_by_span,
             accel,
             accel_spans,
             scale,
@@ -333,6 +337,7 @@ impl<T: Real> Memo<T> {
         filled.extend([
             ("speed", speed.get().is_some()),
             ("speed_sup", speed_sup.get().is_some()),
+            ("speeds_by_span", speeds_by_span.get().is_some()),
             ("accel", accel.get().is_some()),
             ("accel_spans", accel_spans.get().is_some()),
             ("scale", scale.get().is_some()),
@@ -3348,7 +3353,7 @@ mod tests {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        let _ = c.proved_speeds();
+        let _ = (c.proved_speeds(), c.speeds_by_span());
     }
 
     /// A read inside a symbolic session leaves every cell of the memo
@@ -3386,6 +3391,7 @@ mod tests {
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         let _ = (early.held_brackets(), early.proved_speeds());
+        let _ = c.speeds_by_span();
         for of in [&c, &early] {
             for (cell, filled) in of.memo.filled() {
                 assert!(filled, "{cell} is not shared");
