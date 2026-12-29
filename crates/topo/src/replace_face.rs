@@ -6674,8 +6674,13 @@ impl<T: Real> OverBall<T> {
 ///   ([`geom_brep::pair_section::whole_section_ball`]) is read over that ball
 ///   first. No loop of it is cut there, every edge of the pair reads the
 ///   same, and what it says of the edge's branch is final.
-/// - Otherwise, or where that section is not followed, it is read over the
-///   ball `near` the edge. Two walls that rulings run along are cut by that ball, and a cut
+/// - Otherwise it is read over the ball `near` the edge, and so is a bounded
+///   section that is not followed whole. That is where a rod a few hundred ε
+///   thick crosses another at a few degrees: at the sharp tips of its loop a
+///   step of the march does not decide its progress
+///   (`geom_brep::MarchRead::StepProgress`), and an edge along the loop's side,
+///   clear of them, is followed all the same. Such a loop is known as cut
+///   ([`OverBall::cut_open`]). Two walls that rulings run along are cut by that ball, and a cut
 ///   can land in the band wherever the ball's edge happens to fall; the ball
 ///   is this door's choice, so a wider one is read then, and the first answer
 ///   in the band is kept where every one is.
@@ -8118,11 +8123,10 @@ mod pose_reach_rows {
             Option<&crate::offset_derive::PairSection<f64>>,
         ),
     ) -> Result<crate::offset_derive::Sectioned<f64>, crate::offset_derive::SectionVerdict> {
-        read_for((a, b), (old, over), marches, true).section
+        read_for((a, b), (old, over), marches).section
     }
 
-    /// What [`super::read_across`] answers [`continued_from`]: with the whole
-    /// section followed, or refused.
+    /// What [`super::read_across`] answers [`continued_from`].
     fn read_for(
         (a, b): (&Surface<f64>, &Surface<f64>),
         (old, over): (&Curve3<f64>, (f64, f64)),
@@ -8130,7 +8134,6 @@ mod pose_reach_rows {
             Option<<f64 as crate::AtRestPolicy>::SsiLane>,
             Option<&crate::offset_derive::PairSection<f64>>,
         ),
-        followed: bool,
     ) -> super::OverBall<f64> {
         let covered = span(old, over);
         let near = || {
@@ -8138,14 +8141,7 @@ mod pose_reach_rows {
                 .expect("the dihedral is decided")
                 .expect("the walls cross at the edge's middle"))
         };
-        let read = |ball: Option<geom_brep::ExtentBall<f64>>, whole| {
-            if whole && !followed {
-                return Ok(super::OverBall {
-                    ball,
-                    section: Err(crate::offset_derive::SectionVerdict::Tangent),
-                    of_loops: false,
-                });
-            }
+        let read = |ball: Option<geom_brep::ExtentBall<f64>>, _| {
             let section = crate::offset_derive::section_of(
                 || Err::<crate::SectionLane<f64>, _>("a closed-form pair asks no spline lane"),
                 marches,
@@ -8436,57 +8432,66 @@ mod pose_reach_rows {
     }
 
     /// **A loop that its ball cut open is known as cut, and an edge that the
-    /// part does not run refuses for that**: a rod across another at 20°, and
-    /// a tenth of one of their loops. Read whole, the loop closes and is not
-    /// cut. Where the whole is not followed, it is read near the edge and is.
-    /// On that part an edge that runs forward stands; one whose ends run back,
-    /// and one with a corner off the part, refuse as
-    /// [`super::MovedEdgeCause::CutOpen`], and not as corners that passed.
+    /// part does not run refuses for that.** A rod of 300 ε crosses one of 1 cm
+    /// at 3°: at the loop's sharp tips a step of the march does not decide its
+    /// progress, so the whole loop is not followed, and along its side, clear
+    /// of the tips, it is read near the edge. On that part an edge that runs
+    /// forward stands; one whose ends run back, and one with a corner off the
+    /// part, refuse as [`super::MovedEdgeCause::CutOpen`], and not as corners
+    /// that passed. A loop with no such tip is read whole, and is not cut.
     #[test]
     fn a_loop_read_near_its_edge_is_known_as_cut() {
-        let slant = 20.0_f64.to_radians();
-        let thin = wall(0.3, Vec3::new(slant.sin(), 0.0, slant.cos()), (0.0, 0.0));
-        let big = wall(1.0, Vec3::unit_z(), (0.0, 0.0));
         let march = <f64 as crate::AtRestPolicy>::ssi_lane();
-        let components = marched(&big, &thin);
-        assert_eq!(components.len(), 2, "a loop on each side");
-        for c in &components {
-            let turn = c.carrier().period().expect("it closes").length();
-            let at = c.span().0 + 0.25 * turn;
-            let edge = (c.carrier().curve(), (at, at + 0.1 * turn));
-            let read = |followed| read_for((&big, &thin), edge, (march, None), followed);
-            assert!(!read(true).cut_open(), "read whole");
-            let near = read(false);
-            assert!(near.cut_open(), "read near the edge");
-            let part = near.section.expect("the part is followed");
-            let (t0, t1) = part.over.expect("a marched section says where it lies");
-            let seek = |ends, off: bool| {
-                let mut plan = an_arc(
-                    super::EdgeKey::default(),
-                    &part.carrier,
-                    [super::SurfaceKey::default(); 2],
-                    [super::VertexKey::default(); 2],
-                    ends,
-                );
-                super::on_the_part_read(&mut plan, band(), |plan| {
-                    let (vertex, gap) = (plan.end, CM);
-                    let gone = super::ReplaceFaceError::VertexDisagreement { vertex, gap };
-                    if off { Err(gone) } else { Ok(()) }
+        let big = wall(1.0, Vec3::unit_z(), (0.0, 0.0));
+        let leant = |degrees: f64| {
+            let slant = degrees.to_radians();
+            Vec3::new(slant.sin(), 0.0, slant.cos())
+        };
+        let whole = wall(0.3, leant(20.0), (0.0, 0.0));
+        let c = &marched(&big, &whole)[0];
+        let (t0, turn) = (c.span().0, c.carrier().period().expect("a loop").length());
+        let edge = (c.carrier().curve(), (t0, t0 + 0.1 * turn));
+        assert!(!read_for((&big, &whole), edge, (march, None)).cut_open());
+
+        let thin = 300.0 * band().zero();
+        let axis = leant(3.0);
+        let sharp = wall(thin / CM, axis, (0.0, 0.0));
+        // The loop's side, where its tangent is the big rod's ruling, and a
+        // tenth of its length there.
+        let out = (CM * CM - thin * thin).sqrt() / axis.x;
+        let side = Point3::origin() + axis * out + Vec3::unit_y() * thin;
+        let half = 0.1 * thin / axis.x;
+        let old = Curve3::line(side - Vec3::unit_z() * half, geom_core::UnitVec3::exact_z());
+        let near = read_for((&big, &sharp), (&old, (0.0, 2.0 * half)), (march, None));
+        assert!(near.cut_open(), "{:?}", near.section);
+        let part = near.section.expect("the part is followed");
+        let (t0, t1) = part.over.expect("a marched section says where it lies");
+        let seek = |ends, off: bool| {
+            let mut plan = an_arc(
+                super::EdgeKey::default(),
+                &part.carrier,
+                [super::SurfaceKey::default(); 2],
+                [super::VertexKey::default(); 2],
+                ends,
+            );
+            super::on_the_part_read(&mut plan, band(), |plan| {
+                let (vertex, gap) = (plan.end, CM);
+                let gone = super::ReplaceFaceError::VertexDisagreement { vertex, gap };
+                if off { Err(gone) } else { Ok(()) }
+            })
+        };
+        let refuses = |got: Result<(), super::ReplaceFaceError<f64>>| {
+            matches!(
+                got,
+                Err(super::ReplaceFaceError::MovedEdgeOffRegion {
+                    cause: super::MovedEdgeCause::CutOpen,
+                    ..
                 })
-            };
-            let refuses = |got: Result<(), super::ReplaceFaceError<f64>>| {
-                matches!(
-                    got,
-                    Err(super::ReplaceFaceError::MovedEdgeOffRegion {
-                        cause: super::MovedEdgeCause::CutOpen,
-                        ..
-                    })
-                )
-            };
-            assert_eq!(seek((t0, t1), false).err().map(|e| e.to_string()), None);
-            assert!(refuses(seek((t1, t0), false)), "its ends run back");
-            assert!(refuses(seek((t0, t1), true)), "a corner is off the part");
-        }
+            )
+        };
+        assert_eq!(seek((t0, t1), false).err().map(|e| e.to_string()), None);
+        assert!(refuses(seek((t1, t0), false)), "its ends run back");
+        assert!(refuses(seek((t0, t1), true)), "a corner is off the part");
     }
 
     /// The loop through `points`, evenly spread, run in their order.

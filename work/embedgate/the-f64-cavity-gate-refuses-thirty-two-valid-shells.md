@@ -383,6 +383,8 @@ rod's and its floor 0.4271 past it; `t` 0.4. The shell is 2e-4 too large.
 wrong answer, and turns into `CavityCrosses` with the switch.
 
 Of 100 random blind holes placed to come within twice the inset of the rod's side,
-8 shell so, by 2e-6 to 1e-3 of the volume. Five did before that branch. The other
-three were refused as if the mouth's corners had passed each other, which they had
-not.
+11 shell so, by 2e-6 to 1e-3 of the volume. Five did at 973ba545260, before that
+branch and before a cut could come off for a refused move. The other six were
+refused, most as if the mouth's corners had passed each other, which they had not.
+`work/shell/a-loop-that-no-edge-is-on-crosses-a-cavity-silently.md` is a narrower
+check that would catch the 11.
