@@ -864,11 +864,11 @@ fn an_open_run_whose_inset_has_other_faces_shells() {
 }
 
 /// The hoof that a plane at 45° through a diameter of its foot cuts off an
-/// upright rod, the rod's corners at 76° and 256° from its crest, with every
+/// upright rod, the rod's corners at 83° and 263° from its crest, with every
 /// wall inset by `t`: `0 ≤ z ≤ x`, at radius `r`, so `t ≤ z ≤ x − √2·t`.
 fn hoof(t: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let rod = rod_of_arcs(BIG - t, (t, 2.0 * BIG), 2, 76.0, tol);
+    let rod = rod_of_arcs(BIG - t, (t, 2.0 * BIG), 2, 83.0, tol);
     let side = 5.0 * BIG;
     let square = [(-side, -side), (side, -side), (side, side), (-side, side)];
     let square = square.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
@@ -881,38 +881,52 @@ fn hoof(t: f64) -> AtRestBody<f64> {
     }
 }
 
-/// [`hoof`]'s volume, `∫ (x − c)·2√(r² − x²) dx` over `c ≤ x ≤ r` with
-/// `c = (1 + √2)·t`, which is a closed form.
-fn hoof_volume(t: f64) -> f64 {
-    let (r, c) = (BIG - t, (1.0 + 2.0_f64.sqrt()) * t);
+/// [`hoof`]'s volume with its foot at `foot`, `∫ (x − c)·2√(r² − x²) dx` over
+/// `c ≤ x ≤ r` with `c = foot + √2·t`, which is a closed form.
+fn hoof_volume(t: f64, foot: f64) -> f64 {
+    let (r, c) = (BIG - t, foot + 2.0_f64.sqrt() * t);
     let half = (r * r - c * c).sqrt();
     2.0 / 3.0 * half.powi(3) - c * (r * r * (c / r).acos() - c * half)
 }
 
-/// **A wall that keeps no cut says which face it is.** The round wall of a
-/// hoof tapers to a tip at each side of its foot. One of the rod's corners is
-/// 76° round, where the wall is `10·cos 76° = 2.42` mm high, and the inset
-/// walls' tips are 74.4° round, where `9·cos θ = 1 + √2`. So the cut is used up
-/// for all its length and the small face past it too, and what is left has no
-/// cut that says which of the two it is.
+/// **A wall that keeps no cut says which face it is**, closed and with its foot
+/// open. The round wall of a hoof tapers to a tip at each side of its foot. One
+/// of the rod's corners is 83° round, where the wall is `10·cos 83° = 1.22` mm
+/// high, and the inset walls' tips are 74.4° round, where `9·cos θ = 1 + √2`,
+/// or with the foot open 81.0°, where `9·cos θ = √2`. So the cut is used up for
+/// all its length and the small face past it too, and what is left has no cut
+/// that says which of the two it is.
 #[test]
 fn a_wall_that_keeps_no_cut_says_which_face_it_is() {
     let (t, tol) = (0.001, Tol::witness());
     let body = hoof(0.0);
     let fine = topo::test_support::pinned_resolution(tol);
     let made = topo::mass_properties(&body, tol, fine).expect("it measures");
-    let (made, drawn) = (made.enclosure, hoof_volume(0.0));
+    let (made, drawn) = (made.enclosure, hoof_volume(0.0, 0.0));
     assert!(
         (made.volume - drawn).abs() <= made.volume_pad + 1e-9 * drawn,
         "{} within {}, drawn {drawn}",
         made.volume,
         made.volume_pad
     );
-    let want = hoof_volume(0.0) - hoof_volume(t);
-    let rel = 1e-9 + 6e-3 * tol.eps() / want;
-    let out = shells_as_said("a hoof", &body, (t, 6.0), &[], (want, rel));
-    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
-    assert_eq!(said.other_faces(&body), [0, 0, 1], "{:?}", said.faces);
+    let foot = |f: &FaceKey| {
+        let plane = body.face_surface(*f).expect("it is live");
+        matches!(plane, geom::Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.9)
+    };
+    let foot: Vec<FaceKey> = flat_ends(&body).into_iter().filter(foot).collect();
+    assert_eq!(foot.len(), 1);
+    for (label, open, at) in [("a hoof", &[][..], t), ("open at its foot", &foot, 0.0)] {
+        let want = drawn - hoof_volume(t, at);
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(label, &body, (t, 9.0), open, (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(
+            said.other_faces(&body),
+            [0, 0, 1],
+            "{label}: {:?}",
+            said.faces
+        );
+    }
 }
 
 /// **A cut comes off only where what it meets on its wall changes.** The

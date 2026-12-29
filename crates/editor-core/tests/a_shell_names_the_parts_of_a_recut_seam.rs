@@ -28,17 +28,35 @@ const LONG: f64 = 0.060;
 /// hole of radius `hole`, shelled by `t`, and the distance between the
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
 fn document(t: f64, outline: (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
-    drilled(t, outline, hole, &[0.0])
+    let (mut r, [rod, cut]) = drilled(outline, hole, &[0.0]);
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
+    let ends = [CapEnd::Start, CapEnd::End].map(|end| {
+        minted(
+            EntityKind::Face,
+            shell,
+            RoleSeg::Inner(cap(rod, end).into()),
+        )
+    });
+    let (doc, measure) = fixture::measure_node(
+        &r.doc,
+        MeasurePrimitive::Distance { a: 0, b: 1 },
+        ends.map(fixture::sited_ref).to_vec(),
+    );
+    (doc, [rod, cut, shell, measure])
 }
 
-/// [`document`], a hole at each of the heights `at` over the rod's middle, and
-/// the last of the cuts.
+/// The flat face at `end` of the extrusion `rod`.
+fn cap(rod: RecipeNodeId, end: CapEnd) -> StableName {
+    minted(EntityKind::Face, rod, RoleSeg::Cap(end))
+}
+
+/// [`document`]'s rod with a hole at each of the heights `at` over its middle:
+/// the rod, and the last of the cuts.
 fn drilled(
-    t: f64,
     (arcs, phase): (u32, f64),
     hole: f64,
     at: &[f64],
-) -> (ProfileDoc, [RecipeNodeId; 4]) {
+) -> (corpus::Recorder, [RecipeNodeId; 2]) {
     let mut r = corpus::Recorder::new();
     let extruded = |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, on| {
         let profile = r.insert(Node::Profile(ProfileProgram {
@@ -80,17 +98,32 @@ fn drilled(
             tool: bit.into(),
         });
     }
-    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
-    let ends = [CapEnd::Start, CapEnd::End].map(|end| {
-        let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
-        minted(EntityKind::Face, shell, RoleSeg::Inner(cap.into()))
-    });
-    let (doc, measure) = fixture::measure_node(
-        &r.doc,
-        MeasurePrimitive::Distance { a: 0, b: 1 },
-        ends.map(fixture::sited_ref).to_vec(),
-    );
-    (doc, [rod, cut, shell, measure])
+    (r, [rod, cut])
+}
+
+/// `body` shelled by `t`, with both flat ends of `rod` open or not: the
+/// document, and the shell. Each open end's rim is that face's `Rim`, one
+/// thing.
+fn shelled(
+    mut r: corpus::Recorder,
+    [rod, body]: [RecipeNodeId; 2],
+    t: f64,
+    open: bool,
+) -> (ProfileDoc, RecipeNodeId, editor_core::Evaluation<f64>) {
+    let ends = [CapEnd::Start, CapEnd::End].map(|end| cap(rod, end));
+    let opened = if open { ends.to_vec() } else { Vec::new() };
+    let shell = r.insert(Node::shell(Operand::output(body, 0), len(t), opened));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "open: {open}:\n{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    for end in ends {
+        let rim = minted(EntityKind::Face, shell, RoleSeg::Rim(end.clone().into()));
+        let twin = minted(EntityKind::Face, shell, RoleSeg::Inner(end.into()));
+        let held = [rim, twin].map(|name| matches!(table.lookup(&name), Some(Entry::Unique(_))));
+        assert_eq!(held, [open, !open], "a rim, or a twin");
+    }
+    (r.doc, shell, ev)
 }
 
 /// What a rod of radius `r` and one of radius `hole`, their axes crossing
@@ -356,10 +389,14 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
 /// that the hole goes through are in two pieces each, one to an end of the rod.
 #[test]
 fn a_parted_faces_pieces_are_named_for_the_edges_they_keep() {
-    let (doc, [_, cut, shell, _]) = document(0.001, (4, 45.0), HOLE);
-    let ev = eval::<f64>(&doc);
-    let bad = failures(&ev);
-    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    for open in [false, true] {
+        parted_faces_are_named(open);
+    }
+}
+
+fn parted_faces_are_named(open: bool) {
+    let (r, [rod, cut]) = drilled((4, 45.0), HOLE, &[0.0]);
+    let (_, shell, ev) = shelled(r, [rod, cut], 0.001, open);
     let table = ev.table_at(shell).expect("evaluated");
     let source = ev.table_at(cut).expect("evaluated");
     let mut pieces: std::collections::BTreeMap<StableName, Vec<Vec<StableName>>> =
@@ -381,6 +418,7 @@ fn a_parted_faces_pieces_are_named_for_the_edges_they_keep() {
                     .or_default()
                     .push(lines.clone());
             }
+            [RoleSeg::Rim(_)] => {}
             _ => panic!("{name:?} is a twin or a piece of one"),
         }
     }
@@ -407,6 +445,12 @@ fn a_parted_faces_pieces_are_named_for_the_edges_they_keep() {
 /// one round it.
 #[test]
 fn a_joined_faces_twin_is_named_for_both() {
+    for open in [false, true] {
+        joined_faces_are_named(open);
+    }
+}
+
+fn joined_faces_are_named(open: bool) {
     let mut r = corpus::Recorder::new();
     let rod = |r: &mut corpus::Recorder, radius, (n, phase): (u32, f64), long, on| {
         let round = LoopProgram::CircleSplit {
@@ -441,10 +485,7 @@ fn a_joined_faces_twin_is_named_for_both() {
     let tee = r.insert(Node::Union {
         members: Bodies::spelled(vec![run.into(), branch.into()]),
     });
-    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(0.001), Vec::new()));
-    let ev = eval::<f64>(&r.doc);
-    let bad = failures(&ev);
-    assert!(bad.is_empty(), "the shelled tee:\n{}", bad.join("\n"));
+    let (_, shell, ev) = shelled(r, [run, tee], 0.001, open);
     let table = ev.table_at(shell).expect("evaluated");
     let source = ev.table_at(tee).expect("evaluated");
     let mut joined = Vec::new();
@@ -456,6 +497,7 @@ fn a_joined_faces_twin_is_named_for_both() {
         match &name.path[..] {
             [RoleSeg::Inner(of)] => assert!(source.lookup(of.name()).is_some(), "{name:?}"),
             [RoleSeg::Merged(of)] => joined.push(of.clone()),
+            [RoleSeg::Rim(_)] => {}
             _ => panic!("{name:?} is a twin or a set of them"),
         }
     }
@@ -481,11 +523,15 @@ fn a_joined_faces_twin_is_named_for_both() {
 /// each half is its twin.
 #[test]
 fn a_piece_that_a_thicker_wall_uses_up_goes_and_names_nothing_else() {
+    for open in [false, true] {
+        a_used_up_piece_goes(open);
+    }
+}
+
+fn a_used_up_piece_goes(open: bool) {
     let phase = 0.65_f64.asin().to_degrees();
-    let (doc, [_, _, shell, _]) = drilled(0.001, (2, phase), HOLE, &[-0.0045, 0.0045]);
-    let ev = eval::<f64>(&doc);
-    let bad = failures(&ev);
-    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    let (r, nodes) = drilled((2, phase), HOLE, &[-0.0045, 0.0045]);
+    let (doc, shell, ev) = shelled(r, nodes, 0.001, open);
     let mut pieces: std::collections::BTreeMap<StableName, Vec<StableName>> = Default::default();
     for (name, entry) in ev.table_at(shell).expect("evaluated").iter() {
         assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
