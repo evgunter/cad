@@ -27,3 +27,9 @@ Found by a designer of the fork on PR 12232.
 
 A plane and an axis along it make the flag that holds the plane whole, or the
 row says why the other order is enough.
+
+## 2026-12-29
+
+The other order is one press in the placement editor, `hold mate 2 first`
+(`Says::First` in `crates/viewer/src/one_mate.rs`). The flats' row then says
+how far apart they stand.
