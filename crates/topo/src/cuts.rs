@@ -1037,7 +1037,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             } else {
                 [minus, plus]
             };
-            for &p in &l.pieces {
+            for &p in l.pieces.iter().take(if crate::r2_mut("M9") { 1 } else { usize::MAX }) {
                 let was = self.lines[l.line].pieces[p].sides;
                 for (part, old) in [left, right].into_iter().zip(was) {
                     are.entry(part).or_default().insert(old);
@@ -1062,6 +1062,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
     fn alone(&self, (whole, part): (FaceKey, FaceKey)) -> Result<FaceKey, ReplaceFaceError<T>> {
         let mut old = self.stands.iter().filter(|&(_, &into)| into == whole);
         match (old.next(), old.next()) {
+            (Some((&only, _)), Some(_)) if crate::r2_mut("M1") => Ok(only),
             (Some((&only, _)), None) => Ok(only),
             _ => Err(refused(part, CutTrouble::WhichFace)),
         }

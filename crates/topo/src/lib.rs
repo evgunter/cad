@@ -484,6 +484,8 @@ mod test_support_samples;
 #[doc(hidden)]
 #[allow(missing_docs)]
 mod test_support_origins;
+/// Review mutant switch.
+pub fn r2_mut(k: &str) -> bool { std::env::var("MUT").is_ok_and(|v| v == k) }
 // The boolean's volume relations, a test oracle the suites run on their
 // own results.
 #[cfg(any(test, feature = "test-support"))]
@@ -512,7 +514,7 @@ pub mod test_support {
     use crate::body::Body;
 
     #[cfg(any(test, feature = "test-support"))]
-    pub use crate::test_support_origins::{SaidOrigins, origins_stand};
+    pub use crate::test_support_origins::{SaidOrigins, dense, origins_stand};
 
     /// **The side a face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):

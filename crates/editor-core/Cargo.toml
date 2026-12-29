@@ -192,3 +192,12 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "r2_names"
+path = "tests/r2_names.rs"
+harness = false
+
+[[test]]
+name = "r2_seam"
+path = "tests/r2_seam.rs"

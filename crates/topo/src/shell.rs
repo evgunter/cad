@@ -2366,7 +2366,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             .map(|(k, shell)| {
                 let opens = shell.faces.iter().any(|&f| {
                     let of = cells.face(f);
-                    of.faces().iter().any(|f| open_faces.contains(f))
+                    of.faces().iter().take(if crate::r2_mut("M6") { 1 } else { usize::MAX }).any(|f| open_faces.contains(f))
                 });
                 let sign = if opens { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
@@ -2514,7 +2514,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let sources: Vec<FaceKey> = group
             .iter()
             .flat_map(|&f| cells.became(f))
-            .filter(|&moved| seen.insert(moved))
+            .filter(|&moved| seen.insert(moved) || crate::r2_mut("M7"))
             .map(|moved| {
                 inserted
                     .face(moved)

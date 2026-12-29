@@ -171,7 +171,7 @@ impl MovedCells {
         let of = |origin: &FaceOrigin| origin.faces().contains(&old);
         let rows = self.faces.iter().filter(|(_, origin)| of(origin));
         let told: Vec<FaceKey> = rows.map(|(&moved, _)| moved).collect();
-        if told.is_empty() && !self.gone.contains(&Cell::Face(old)) {
+        if told.is_empty() && (crate::r2_mut("M5") || !self.gone.contains(&Cell::Face(old))) {
             return vec![old];
         }
         told
@@ -203,7 +203,7 @@ impl MovedCells {
         };
         for (&moved, origin) in &self.faces {
             for &old in origin.faces() {
-                if matches!(origin, FaceOrigin::PartOf(_)) {
+                if matches!(origin, FaceOrigin::PartOf(_)) && !crate::r2_mut("M3") {
                     part_of(Cell::Face(old), Cell::Face(moved));
                 } else {
                     held.insert(Cell::Face(old), Cell::Face(moved));
@@ -365,7 +365,7 @@ impl Trace {
         let gone = |cell: Cell, there: bool| (!there).then_some(cell);
         // A wall's old face is there where a part is of it, whoever has its
         // key.
-        let is_there = |k: &FaceKey| match self.walls.contains_key(k) {
+        let is_there = |k: &FaceKey| match self.walls.contains_key(k) && !crate::r2_mut("M2") {
             true => self.faces.values().any(|of| of.contains(k)),
             false => after.get_face(*k).is_some(),
         };
@@ -398,7 +398,7 @@ impl Trace {
         let whole = of.iter().all(|f| parts(f) == 1);
         match (of.first(), of.len()) {
             (Some(&face), 1) if whole => FaceOrigin::Face(face),
-            _ if whole => FaceOrigin::Whole(of.iter().copied().collect()),
+            _ if whole || (crate::r2_mut("M4") && of.len() > 1) => FaceOrigin::Whole(of.iter().copied().collect()),
             _ => FaceOrigin::PartOf(of.iter().copied().collect()),
         }
     }

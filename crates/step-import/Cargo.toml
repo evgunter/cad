@@ -92,3 +92,8 @@ slotmap = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "r2_probe"
+path = "tests/r2_probe.rs"
+harness = false
