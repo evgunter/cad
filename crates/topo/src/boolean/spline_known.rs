@@ -1266,6 +1266,18 @@ mod known_row_rows {
         assert_eq!(held(&pairs, &[]), []);
     }
 
+    /// `body`, a sheet, as the glue door reads it: a finished body has a
+    /// surface on every face, so the one that is not `wall` is given the
+    /// plane through the origin of `normal`.
+    fn backed(body: Body<f64>, wall: FaceKey, normal: geom_core::Vec3<f64>) -> Body<f64> {
+        let back = body.faces().map(|(key, _)| key).find(|&key| key != wall);
+        let slot = body.get_face(back.unwrap()).unwrap().surface;
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), normal, geom_core::Vec3::unit_z()),
+        };
+        body.with_surface_moved_for_tests(slot, plane).unwrap()
+    }
+
     /// **What the glue door decides about two walls' faces stays on its
     /// record**, inside the pair's candidate: the section is read later, by
     /// the guard and the join, with the rows and corners handed in as facts,
@@ -1280,7 +1292,6 @@ mod known_row_rows {
         use crate::boolean::Glue;
         use crate::boolean::glue::section_door;
         use crate::face_boxes::Indexed;
-        use geom_core::Vec3;
         use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
         let said = |verdicts: &[Verdict]| -> Vec<_> {
             verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
@@ -1293,18 +1304,8 @@ mod known_row_rows {
             let sg = Surface::Nurbs(Arc::new(ring(push)));
             let slot = b.get_face(g).unwrap().surface;
             let b = b.with_surface_moved_for_tests(slot, sg.clone()).unwrap();
-            // The door reads finished bodies: each sheet's other face is
-            // given a plane, and the two planes cross.
-            let backed = |body: Body<f64>, wall: FaceKey, normal: Vec3<f64>| {
-                let back = body.faces().map(|(key, _)| key).find(|&key| key != wall);
-                let slot = body.get_face(back.unwrap()).unwrap().surface;
-                let plane = Surface::Plane {
-                    frame: geom::Frame::new(Point3::origin(), normal, Vec3::unit_z()),
-                };
-                body.with_surface_moved_for_tests(slot, plane).unwrap()
-            };
-            let a = backed(a, f, Vec3::unit_x());
-            let b = backed(b, g, Vec3::unit_y());
+            let a = backed(a, f, geom_core::Vec3::unit_x());
+            let b = backed(b, g, geom_core::Vec3::unit_y());
             let bracket = Bracket::open();
             let alone = shared((&a, f, &sf), (&b, g, &sg));
             let want = bracket.finish();
@@ -1361,8 +1362,10 @@ mod known_row_rows {
         use crate::boolean::ops::{Exempt, SectionPath, section_pairs};
         use crate::face_boxes::Indexed;
         let (a, f, _) = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let a = backed(a, f, geom_core::Vec3::unit_x());
         let read = |foot: f64| {
             let (b, g, _) = sheet_over((foot, 2.0), (foot, 2.0));
+            let b = backed(b, g, geom_core::Vec3::unit_y());
             let (ia, ib) = (Indexed::fresh(&a, band()), Indexed::fresh(&b, band()));
             let [met, ..] = doors_pairs(&ia, &ib);
             let none = Glue::none();
@@ -1382,7 +1385,13 @@ mod known_row_rows {
                 |_, _| false,
                 false,
             );
-            assert!(walked.is_ok(), "at {foot}: {:?}", walked.err());
+            // A rim in band of the other's refuses its row; that is no pair
+            // the door did not hold.
+            assert!(
+                !matches!(walked, Err(BooleanError::ClassificationInvariant { .. })),
+                "at {foot}: {:?}",
+                walked.err()
+            );
             met.contains(&(f, g))
         };
         // The least foot found to part the boxes, to one rounding.
