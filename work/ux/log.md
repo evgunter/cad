@@ -5223,3 +5223,4 @@ picks the track up:
 - 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `the-button-that-joins-two-mates-is-lost-under-the-refusals-text` is filed, P1: Ev saw only error text where two mates overlap, and missed the button that makes them one.
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `two-sweeps-along-one-curve-have-no-visible-way-to-be-lined-up-edge-by-edge` is filed, P1: Ev could not see how to mate two sweeps of one curved path by a pair of their edges. A way by a frame mate is in the row, read and not run.
 - 2026-12-29 — **From BORDERS, at Ev's word in chat:** `orbit-and-pan-have-no-touch-gesture` is P1 now, with the gestures that Ev named (as on a map), and is given to a lane on `ux/touch-navigation`.
+- 2026-12-29 — **From BORDERS, for Ev (in chat):** `a-traced-face-is-hard-to-change` filed, P1: how to change what a profile on a face traces is not clear, in the form or after.

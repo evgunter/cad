@@ -417,6 +417,11 @@ the *one-sided cover*:
   A tangency round a shared axis does count, whatever the kinds, since
   its pose proves the side.
 - **The side comes from the parent carrier**, and never from a value.
+- **A sector that no reading shows off the other face is on that side**, at a
+  tangency whose cover is recorded: its face is too short there to leave the
+  other's tangent plane by ε. A pair of sectors that both read so crosses
+  nowhere. Where the two faces do not both run beside a bound, the cover gives
+  it no side (`sectors::tangent_lump`).
 - **At a junction whose kinds prove no side**, the end's root belongs to
   the junction, and no cover is claimed. The edge has to leave on its
   own side of the rim, over a window that holds no other root
@@ -836,7 +841,13 @@ promises. Here is how each is checked.
   of exactly half a turn is a face going on, and the sectors are
   disjoint. So a doubled cusp is two edges at one place. A face that
   touches an edge from outside its wedge leaves one edge, and a contact.
-  No face passes through an edge's material.
+  No face passes through an edge's material. *Not yet*: a Boolean whose
+  join would pair the sheets otherwise, on a line or on a curve, refuses
+  (`BooleanError::CoincidentWedges`,
+  `work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`);
+  and two curved edges pass whose meeting is not read, or whose sheets are
+  not proved apart between the points read
+  (`work/sectarms/the-result-gate-passes-two-curved-edges-whose-meeting-is-not-read.md`).
 - **Such a line that ends inside a face** is a ring of that face with no
   area, which bounds nothing. Where it reaches the face's boundary it is
   a slit of that loop. Where it closes inside the face, it cuts the face

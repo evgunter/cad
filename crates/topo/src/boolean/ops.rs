@@ -139,7 +139,7 @@ use crate::separating::PairHolds;
 use crate::voids;
 
 pub(super) mod interior_cuts;
-use super::{BooleanDecision, LineWedgeFault};
+use super::{BooleanDecision, WedgeFault, WedgeRun};
 use super::{
     BooleanError, BooleanInputs, BooleanOp, BooleanReduction, Cell, Glue, GlueVerdict, Operand,
     OperandRecords, ReductionContacts, SweepStrategy,
@@ -148,6 +148,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::carve::{carve, single_solid};
 use crate::census::Restated;
+use crate::chart_region::RegionLaneOf;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contain::{ContainError, FaceContainment, contfp};
 #[cfg(test)]
@@ -1623,11 +1624,11 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     // cover-reader: prunes — the curved edges' padded boxes pick the pairs the one-curve reading is asked of before ∖ reverts its operand part: a loose box only asks more pairs
     let boxed = |e| crate::boxes::edge_box(body, e, pad);
     match crate::census::curved_overlaps(body, band, boxed).first() {
-        Some(&(edges, at)) => Err(BooleanError::Revert {
+        Some(arcs) => Err(BooleanError::Revert {
             operand: Operand::B,
             source: crate::revert::RevertError::CoincidentArcs {
-                edges,
-                at: crate::census::witness(at),
+                edges: arcs.edges,
+                at: crate::census::witness(arcs.at()),
             },
         }),
         None => Ok(()),
@@ -1644,9 +1645,11 @@ pub(super) fn collinear_escalated(
 }
 
 /// **The result's coincident edges bound disjoint material**: on each
-/// line where two or more of the result's edges lie along a length
-/// ([`crate::census::collinear_overlaps`]), their material wedges
-/// ([`crate::census::line_wedges`]) do not overlap. D1 admits coincident
+/// line and each curve where two or more of the result's edges lie along a
+/// length ([`crate::census::collinear_overlaps`],
+/// [`crate::census::curved_overlaps`]), their material wedges
+/// ([`crate::census::line_wedges`], [`crate::census::curved_wedges`]) do not
+/// overlap. D1 admits coincident
 /// distinct edges only as each classifying its own wedge; where four or
 /// more sheets meet on a line the material decides which pair into
 /// edges, and an op that pairs them otherwise (a join that pairs each
@@ -1654,15 +1657,35 @@ pub(super) fn collinear_escalated(
 /// operand's pairing) counts the line's material twice, with the
 /// volume still right and every tier passing.
 ///
+/// An overlap anywhere is answered ahead of a reading not taken. What is
+/// not read is answered by the kind of edge:
+///
+/// - Two straight edges in band of one line refuse, though they be a
+///   bystander's.
+/// - Two curved edges whose meeting is not read pass, as
+///   [`no_unjoined_coincidence`] passes them: most are two curves close
+///   beside each other, which overlap nowhere, and a refusal would lose a
+///   body that is right.
+/// - Two curved edges read to run along one curve, one of whose wedges is
+///   not read or is in band at a point of the run, refuse.
+/// - Two curved edges whose wedges are disjoint at every point read pass
+///   ([`crate::census::curved_wedges`]), with no proof between the points.
+///
+/// *Not yet*: a pair that passes unread may lie along one curve all the same
+/// (`work/sectarms/the-result-gate-passes-two-curved-edges-whose-meeting-is-not-read.md`),
+/// and a straight edge beside a curved edge that runs straight is not
+/// read (`work/sectarms/the-result-gate-reads-no-straight-edge-against-a-curve-that-runs-straight.md`).
+///
 /// # Errors
 ///
-/// [`BooleanError::LineWedges`]: an overlap, whose re-pairing is not
+/// [`BooleanError::CoincidentWedges`]: an overlap, whose re-pairing is not
 /// built; or a wedge the reading cannot take, a face with no sheet on
 /// the line, a cusp or slit edge (D1: a consumer with no wedge-end
 /// answer refuses typed), or an edge too long or short to measure.
 /// [`BooleanError::Escalated`]: a reading in band, of whether two of the
-/// result's straight edges lie on one line ([`BooleanDecision::LineEdges`])
-/// or of their wedges ([`BooleanDecision::LineWedges`]). Both read where
+/// result's straight edges lie on one line ([`BooleanDecision::LineEdges`]),
+/// or of the wedges of two that lie along one line or curve
+/// ([`BooleanDecision::CoincidentWedges`]). Both read where
 /// the operands' faces meet: the result carries their surfaces
 /// unchanged, and a vertex minted where they meet carries the rounding
 /// of its computation, far inside the band (where a minted pair's gap is
@@ -1676,28 +1699,53 @@ fn coincident_wedges_disjoint<T: geom::StoresFoot + Bounds>(
     result: &Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
-    let pairs = crate::census::collinear_overlaps(result, band).map_err(collinear_escalated)?;
-    let (i, fault) = match crate::census::line_wedges(result, &pairs, band) {
+    let on_lines = crate::census::collinear_overlaps(result, band)
+        .map_err(collinear_escalated)
+        .and_then(|lines| {
+            wedges_disjoint(crate::census::line_wedges(result, &lines, band), |i| {
+                let [from, to] = lines[i].ends.map(crate::census::witness);
+                (lines[i].edges, WedgeRun::Line { from, to })
+            })
+        });
+    // An overlap on a curve outranks what is not read on a line.
+    if matches!(&on_lines, Err(refused) if refused.is_wedge_overlap()) {
+        return on_lines;
+    }
+    let pad = crate::boxes::sweep_pad(band);
+    // cover-reader: prunes — the curved edges' padded boxes pick the pairs the one-curve reading is asked of: a loose box only asks more pairs
+    let boxed = |e| crate::boxes::edge_box(result, e, pad);
+    let overlaps = crate::census::curved_overlaps(result, band, boxed);
+    let on_curves = wedges_disjoint(crate::census::curved_wedges(result, &overlaps, band), |i| {
+        let at = crate::census::witness(overlaps[i].at());
+        (overlaps[i].edges, WedgeRun::Curve { at })
+    });
+    match on_curves {
+        Err(refused) if refused.is_wedge_overlap() => Err(refused),
+        on_curves => on_lines.and(on_curves),
+    }
+}
+
+/// A wedge test of coincident pairs as the result gate answers it, `pair`
+/// naming a pair's edges and the run they lie along.
+fn wedges_disjoint(
+    read: crate::census::WedgeTest,
+    pair: impl Fn(usize) -> ([EdgeKey; 2], WedgeRun),
+) -> Result<(), BooleanError> {
+    let (fault, run) = match read {
         Ok(None) => return Ok(()),
-        Ok(Some(i)) => (
-            i,
-            LineWedgeFault::Overlap {
-                edges: pairs[i].edges,
-            },
-        ),
+        Ok(Some(i)) => {
+            let (edges, run) = pair(i);
+            (WedgeFault::Overlap { edges }, run)
+        }
         Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
         Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
             return Err(AskedReading::of_line_wedges(margin).raise());
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
-            (i, LineWedgeFault::Unread { edge, why })
+            (WedgeFault::Unread { edge, why }, pair(i).1)
         }
     };
-    Err(BooleanError::LineWedges {
-        fault,
-        from: crate::census::witness(pairs[i].ends[0]),
-        to: crate::census::witness(pairs[i].ends[1]),
-    })
+    Err(BooleanError::CoincidentWedges { fault, run })
 }
 
 /// Which side of a line's wedge a direction leaves to: whether the
@@ -1711,7 +1759,7 @@ impl super::refusal_routes::OneQuestion for crate::census::LineWedgeRead {
             | Self::Straight
             | Self::Straddle
             | Self::Bend
-            | Self::BendStraddle => BooleanDecision::LineWedges,
+            | Self::BendStraddle => BooleanDecision::CoincidentWedges,
         }
     }
 }
@@ -3628,10 +3676,12 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 
 /// **The section certificate over pairs of rows**: every `(A row, B
 /// row)` pair of `pairs`, whose certified boxes overlap, which the narrow
-/// phase ([`crate::separating::apart`]) does not part and which `admit`
-/// takes, in the order given, each [`pair_verdict`]'s. A pair comes with its
-/// place in the caller's search [`WALK_PAIRS`]. `coincident` is the
-/// face pairs the operation settled one carrier. `evented` says whether
+/// phase ([`crate::separating::apart`]) does not part, whose two faces are not
+/// shown apart where one is on a spline ([`crate::census::spline_faces_apart`]),
+/// and which `admit` takes, in the order given, each [`pair_verdict`]'s. A
+/// pair comes with its place in the caller's search [`WALK_PAIRS`].
+/// `coincident` is the face pairs the operation settled one carrier.
+/// `evented` says whether
 /// the reduction recorded an event on the pair `(A face, B face)`;
 /// `named` says whether A's face is the one a refusal names. With
 /// `stop` the walk returns at the first refusing pair.
@@ -3697,6 +3747,18 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     pad,
                     band,
                 )
+            {
+                return (CandidateRead::Clear, Ok(None));
+            }
+            // Two faces that stand apart hold no point of a section. A spline
+            // face's cover is its whole wall's, so the narrow phase leaves two
+            // that do. Here each is read by a part of its wall that holds it,
+            // and a gap parts them past the band's escalation width. The
+            // question only clears: a pair not shown apart, or not read, has its
+            // section read. A pair the reduction settled one carrier that clears
+            // is not held for the shells' verdicts ([`OnDeferred`]): they are
+            // read as they would be, and a held pair only adds a refusal.
+            if T::region_lane().is_some_and(|lane| lane.spline_apart(a, fa.face, b, fb.face, band))
             {
                 return (CandidateRead::Clear, Ok(None));
             }
@@ -8719,7 +8781,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     })?;
     held.apart(&body)?;
     // Two pieces found to rest on each other refuse at once. A pair that is
-    // not read waits for the line read below, whose own refusal names the
+    // not read waits for the wedges' read below, whose own refusal names the
     // edges in the way: two pieces a few ε apart along a line are in band of
     // each other for both.
     let unread = match held.joined(&body, band, tol) {
@@ -8729,19 +8791,13 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
             None
         }
     };
-    // A wrong-side pair the line read finds refuses as the limit it is
-    // (`LineWedges`) ahead of the finish, which would read the same pair
+    // A wrong-side pair the wedges' read finds refuses as the limit it is
+    // (`CoincidentWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
-    let line = coincident_wedges_disjoint(&body, band);
-    if let Err(
-        overlap @ BooleanError::LineWedges {
-            fault: LineWedgeFault::Overlap { .. },
-            ..
-        },
-    ) = line
-    {
-        return Err(overlap);
-    }
+    let line = match coincident_wedges_disjoint(&body, band) {
+        Err(overlap) if overlap.is_wedge_overlap() => return Err(overlap),
+        line => line,
+    };
     if let Some(unread) = unread {
         line?;
         return Err(unread);
@@ -11177,6 +11233,10 @@ mod cut_in_point_ring_rows {
         }
     }
 }
+
+/// The result gate's reading of curved edges along one curve.
+#[cfg(test)]
+mod coincident_wedge_rows;
 
 #[cfg(test)]
 mod tests {
