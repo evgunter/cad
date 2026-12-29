@@ -64,3 +64,12 @@ ONEHOME's PR 6327 retired the name, its split-point raise now reading
 ## The volume backstop left the operation path (2026-10-27)
 
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. The invariant lane's `volume_backstop*` predicates are no longer decided, so `edit_refusal_recourse`'s `WORDLESS` drops them.
+
+## 2026-12-26: seen by a user who raises a wall
+
+An L opened at an inner side by a shell, and then an edit that raises a wall at
+the side's far end: the rim's part of the side is now two faces, so a selection
+held on it is gone, and its report says that "the margin of an unnamed decision
+flipped". The edit moved a wall, and the report names neither it nor a decision.
+The case is `a_rim_that_an_edit_cuts_in_two_loses_its_name`
+(`crates/editor-core/tests/lib_g17_shell_node.rs`).

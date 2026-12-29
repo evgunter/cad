@@ -14,22 +14,24 @@
 //! | `inner`, a [`FaceOrigin::Whole`] | the one twin of several faces | a [`RoleSeg::Merged`] set of their `Inner` names |
 //! | `inner`, a [`FaceOrigin::PartOf`] | a piece of a face the inset parted, or of several run together | their name, one `Inner` or a `Merged` set, + `Fragment(Keeps)` over the lines of the piece's own edges |
 //! | a source face in no row of `inner` | nothing, the inset used it up | nothing |
+//! | `rims[i].parts[j].face`, a part of the opened face | the rim there | [`RoleSeg::Rim`] or [`RoleSeg::HoleRim`] of `sources[0]`'s name, or a [`RoleSeg::RimStrip`] of its edges' names (the hollow's by their `Inner`), by the outline it stands at, `parts[j].place`: [`RoleSeg::Rim`] has the rule. `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
+//! | `rims[i].parts[j].face`, any other part | the end of a wall that rises beside the opened face | [`RoleSeg::WallEnd`] of the same names |
 //! | `inner_edges`, an [`EdgeOrigin::Whole`] | the one twin of several edges | a [`RoleSeg::Merged`] set of their `Inner` names |
 //! | `inner_edges`, an [`EdgeOrigin::PartOf`] | a piece of a run the inset parted anew | the run's name, one `Inner` or a `Merged` set, + `Fragment(Ends)` |
 //! | `inner_vertices`, a [`VertexOrigin::Crossing`] | a corner only the cavity has | [`RoleSeg::Crossing`] of the cut's `Inner` name and the face's, the whole `Merged` set where the face is several; the cut [`Sense::Enters`] what lies across where it ends, and [`Sense::Leaves`] it where it starts |
-//! | `rims[i].rim` | the chart's annular rim face | [`RoleSeg::Rim`] of `sources[0]`'s name — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
 //! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
-//! | `rims[i].ring_edges` / `ring_vertices` | the rim's ring | rows of `inner_edges` / `inner_vertices` verbatim, so `Inner` of the boundary edge — no second role |
-//! | `rims[i].holes[j].face` | a promoted hole annulus, or the second band of a chart that wraps between two boundaries | [`RoleSeg::HoleRim`], `j` in pairing order |
+//! | `rims[i].parts[j].hollow_edges` / `hollow_vertices` | the hollow's boundary of a part | rows of `inner_edges` / `inner_vertices` verbatim, or pieces of one — no second role |
 //! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
+//! | `rims[i].crossings` | a vertex where two outlines cross | [`RoleSeg::RimCrossing`] of its two edges' names |
+//! | `rims[i].cut_edges`, `rims[i].cut_twins` | the pieces that the crossings divide an edge into | as `seam_pieces`, on the divided edge's own name or its twin's `Inner` |
 //! | `dead` | nothing | nothing — a designated face's own name VANISHES |
 //! | `edge_joins` | an edge the closing join made | its input edges' names: the one it covers, or a [`RoleSeg::Merged`] set of each covered edge's name by the rows above |
 //!
 //! Every surviving edge and vertex is a source entity under its own
-//! name: the rim face keeps its designated face's
-//! outer loop, so those edges are the operand's, and every other
-//! surviving edge or vertex is the outer wall's — save a divided seam's
-//! pieces, which its `seam_pieces` row names as pieces.
+//! name: the opened face's own boundary bounds the rim, so those edges are
+//! the operand's, and every other surviving edge or vertex is the outer
+//! wall's — save a divided edge's
+//! pieces, which its `seam_pieces` or `cut_edges` row names as pieces.
 //!
 //! # Covariance
 //!
@@ -157,6 +159,24 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         Ok(())
     };
 
+    // The names made of edges' names. Two entities under one are a tie (N2).
+    let mut by_edges: Vec<(EntityKey, RoleSeg, bool)> = Vec::new();
+
+    // The run of twins `sources` make: one edge's twin, or the flat set of
+    // several.
+    let twin_run = |sources: &[EdgeKey]| -> Result<(StableName, bool), NamingError> {
+        let twins = sources
+            .iter()
+            .map(|&e| {
+                let s = up_e(e)?;
+                Ok((
+                    name1(EntityKind::Edge, node, RoleSeg::Inner(s.name)),
+                    s.tied,
+                ))
+            })
+            .collect::<Result<Vec<_>, NamingError>>()?;
+        Ok(super::join_names::joined_name(node, twins))
+    };
     // The rims come first so a designated face's twin — listed in
     // `inner` and then killed by the rim surgery — cannot claim the
     // rim's key: the rim IS the designated face's own key, and the
@@ -167,43 +187,94 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             unreachable!(
                 "the shell recorded rim {:?} with no designated face, though a rim row is \
                  written per designated chart and lists the chart's faces",
-                rim.rim
+                rim.parts
             );
         };
         let f = up_f(*first)?;
-        put(
-            EntityKey::Face(rim.rim),
-            RoleSeg::Rim(f.name.clone()),
-            f.tied,
-        )?;
+        // What is left of the opened face. On a void the hollow is round it,
+        // and the rim is of the hollow's section.
+        let rim_of = match rim.side {
+            topo::RimShell::Outer => topo::RimOutline::Opened,
+            topo::RimShell::Void => topo::RimOutline::Hollow,
+        };
+        for part in &rim.parts {
+            let key = EntityKey::Face(part.face);
+            if part.of == rim_of {
+                match part.place {
+                    topo::RimPlace::Hole => {
+                        let (of, hole) = (f.name.clone(), 0);
+                        put(key, RoleSeg::HoleRim { of, hole }, f.tied)?;
+                        continue;
+                    }
+                    topo::RimPlace::Between => {}
+                    topo::RimPlace::Round => {
+                        put(key, RoleSeg::Rim(f.name.clone()), f.tied)?;
+                        continue;
+                    }
+                }
+            }
+            let mut names = Vec::new();
+            let mut tied = false;
+            for &(_, source) in &part.edges {
+                let e = up_e(source)?;
+                tied |= e.tied;
+                names.push((*e.name).clone());
+            }
+            for (_, origin) in &part.hollow_edges {
+                let (name, of_tie) = twin_run(origin.edges())?;
+                tied |= of_tie;
+                names.push(name);
+            }
+            let seg = if part.of == rim_of {
+                RoleSeg::RimStrip(names)
+            } else {
+                RoleSeg::WallEnd(names)
+            };
+            by_edges.push((key, super::canonical::minted_segment(seg), tied));
+        }
+        for at in &rim.crossings {
+            let edge = up_e(at.edge)?;
+            let run = at.hollow.edges().iter().map(|&of| {
+                let of = up_e(of)?;
+                Ok(((*of.name).clone(), of.tied))
+            });
+            let run = run.collect::<Result<Vec<_>, NamingError>>()?;
+            let (hollow, tied) = super::join_names::joined_name(node, run);
+            let seg = RoleSeg::RimCrossing {
+                edge: edge.name,
+                hollow: NameRef::new(hollow),
+                enters: at.enters,
+            };
+            by_edges.push((EntityKey::Vertex(at.vertex), seg, edge.tied || tied));
+        }
         // A seamed band keeps every face of its chart: each designated
         // face that survives besides the first is a branch of the same
         // rim, named for its own source.
         for &branch in &rim.sources[1..] {
-            if branch != rim.rim && body.get_face(branch).is_some() {
+            let part = rim.parts.iter().any(|part| part.face == branch);
+            if !part && body.get_face(branch).is_some() {
                 let b = up_f(branch)?;
                 put(EntityKey::Face(branch), RoleSeg::Rim(b.name), b.tied)?;
             }
         }
-        for (j, hole) in rim.holes.iter().enumerate() {
-            put(
-                EntityKey::Face(hole.face),
-                RoleSeg::HoleRim {
-                    of: f.name.clone(),
-                    hole: super::emit::to_u32(
-                        j,
-                        "a shell rim's hole index, one per hole face of the body",
-                    ),
-                },
-                f.tied,
-            )?;
-        }
+    }
+    let mut held: BTreeMap<RoleSeg, usize> = BTreeMap::new();
+    for (_, seg, _) in &by_edges {
+        *held.entry(seg.clone()).or_default() += 1;
+    }
+    for (key, seg, tied) in by_edges {
+        let tied = tied || held.get(&seg).is_some_and(|&n| n > 1);
+        put(key, seg, tied)?;
     }
     // The twins. A designated face's twin is listed here too and dies
     // in the rim surgery; it never appears in the body, so its row is
     // read and never consulted. On a void designation the rim IS a
     // twin, and its rim role, minted above, is the one it carries.
-    let rim_faces: BTreeSet<FaceKey> = rec.rims.iter().map(|rim| rim.rim).collect();
+    let rim_faces: BTreeSet<FaceKey> = rec
+        .rims
+        .iter()
+        .flat_map(|rim| rim.parts.iter().map(|part| part.face))
+        .collect();
     // What the twin of `sources` is called: one face's twin, or the flat set
     // of several.
     let twin_faces = |sources: &[FaceKey]| -> Result<(StableName, bool), NamingError> {
@@ -241,21 +312,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         let row = (rec.inner.iter())
             .find(|(twin, origin)| origin.faces().contains(&face) && there.contains(twin));
         row.map_or_else(|| vec![face], |(_, origin)| origin.faces().to_vec())
-    };
-    // The run of twins `sources` make: one edge's twin, or the flat set of
-    // several.
-    let twin_run = |sources: &[EdgeKey]| -> Result<(StableName, bool), NamingError> {
-        let twins = sources
-            .iter()
-            .map(|&e| {
-                let s = up_e(e)?;
-                Ok((
-                    name1(EntityKind::Edge, node, RoleSeg::Inner(s.name)),
-                    s.tied,
-                ))
-            })
-            .collect::<Result<Vec<_>, NamingError>>()?;
-        Ok(super::join_names::joined_name(node, twins))
     };
     // A run the inset parted anew: its pieces are named once their ends
     // are, below.
@@ -298,7 +354,36 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     // `Inner` of its source for a cavity twin, the operand's own name for
     // a survivor. The killed vertex and the absorbed edge are no longer
     // in the body, so their rows are never consulted.
+    // A piece of an edge that a crossing divides lies along that edge.
+    let own = rec.rims.iter().flat_map(|rim| &rim.cut_edges);
+    let cut_edges: BTreeMap<EdgeKey, EdgeKey> = own.copied().collect();
+    let twins = rec.rims.iter().flat_map(|rim| &rim.cut_twins);
+    let cut_twins: BTreeMap<EdgeKey, &EdgeOrigin> = twins.map(|(piece, of)| (*piece, of)).collect();
+    // A piece of a run that the inset parted anew is one of that run's, whatever
+    // parts it.
+    for (&piece, origin) in &cut_twins {
+        if let EdgeOrigin::PartOf(run) = origin {
+            let run = parted.entry(run).or_default();
+            if !run.contains(&piece) {
+                run.push(piece);
+            }
+        }
+    }
     let joined = super::join_names::name_joins(node, body, &rec.edge_joins, |m| {
+        if let Some(&of) = cut_edges.get(&m) {
+            let u = up_e(of)?;
+            return Ok(super::join_names::Member::Image {
+                lineage: Lineage::minted(u.tied),
+                name: u.name,
+            });
+        }
+        if let Some(origin @ (EdgeOrigin::Edge(_) | EdgeOrigin::Whole(_))) = cut_twins.get(&m) {
+            let (name, tied) = twin_run(origin.edges())?;
+            return Ok(super::join_names::Member::Image {
+                lineage: Lineage::minted(tied),
+                name: NameRef::new(name),
+            });
+        }
         Ok(match minted.get(&EntityKey::Edge(m)) {
             Some((name, lineage)) => super::join_names::Member::Image {
                 name: name.clone(),
@@ -316,6 +401,11 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             }
         })
     })?;
+    // A piece that a join took is named by the join.
+    let taken: BTreeSet<EdgeKey> = topo::join_covers(&rec.edge_joins)
+        .into_iter()
+        .flat_map(|(kept, cover)| core::iter::once(kept).chain(cover))
+        .collect();
     // The joined names replace whatever the rows gave the kept edge.
     minted.extend(joined);
 
@@ -326,6 +416,11 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     for rim in &rec.rims {
         if rim.side == topo::RimShell::Outer {
             for &(piece, source) in &rim.seam_pieces {
+                edges.push(source, Stretch::Part(piece));
+            }
+        }
+        for &(piece, source) in &rim.cut_edges {
+            if !taken.contains(&piece) {
                 edges.push(source, Stretch::Part(piece));
             }
         }
@@ -342,33 +437,33 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     rows.extend(body.faces().map(|(k, _)| EntityKey::Face(k)));
     rows.extend(body.edges().map(|(k, _)| EntityKey::Edge(k)));
     rows.extend(body.vertices().map(|(k, _)| EntityKey::Vertex(k)));
-    // A DIVIDED seam's pieces are named as pieces once their ends are
-    // named, below; the row pass skips them. Each source seam's pieces,
-    // in the record's order, and the name the divided edge carried.
-    let mut divided: BTreeMap<EdgeKey, (NameRef, bool, Vec<EdgeKey>)> = BTreeMap::new();
+    // A DIVIDED edge's pieces are named as pieces once their ends are
+    // named, below; the row pass skips them. Each source edge's pieces, or
+    // its twin's, and the name the divided edge carried.
+    let mut divided: BTreeMap<(Vec<EdgeKey>, bool), Vec<EdgeKey>> = BTreeMap::new();
     for rim in &rec.rims {
-        for &(piece, source) in &rim.seam_pieces {
-            let entry = match divided.entry(source) {
-                std::collections::btree_map::Entry::Occupied(o) => o.into_mut(),
-                std::collections::btree_map::Entry::Vacant(v) => {
-                    let u = up_e(source)?;
-                    let name = match rim.side {
-                        topo::RimShell::Outer => u.name,
-                        topo::RimShell::Void => {
-                            NameRef::new(name1(EntityKind::Edge, node, RoleSeg::Inner(u.name)))
-                        }
-                    };
-                    v.insert((name, u.tied, Vec::new()))
-                }
-            };
-            entry.2.push(piece);
+        let on_void = rim.side == topo::RimShell::Void;
+        let seams = rim.seam_pieces.iter();
+        let seams = seams.map(|&(piece, of)| (piece, (vec![of], on_void)));
+        let own = rim.cut_edges.iter();
+        let own = own.map(|&(piece, of)| (piece, (vec![of], false)));
+        let twins = rim
+            .cut_twins
+            .iter()
+            .filter_map(|(piece, origin)| match origin {
+                EdgeOrigin::PartOf(_) => None,
+                whole => Some((*piece, (whole.edges().to_vec(), true))),
+            });
+        let cuts = own.chain(twins).filter(|(piece, _)| !taken.contains(piece));
+        for (piece, of) in seams.chain(cuts) {
+            divided.entry(of).or_default().push(piece);
         }
     }
-    // A band's divided seam is one twin of its own already, so no edge is in
-    // both.
+    // A twin that is part of a run is in the second, however it is divided, so
+    // no edge is in both.
     let pieces: BTreeSet<EdgeKey> = divided
         .values()
-        .flat_map(|d| &d.2)
+        .flatten()
         .chain(parted.values().flatten())
         .copied()
         .collect();
@@ -421,16 +516,20 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     for (of, faces) in &parted_faces {
         let (base, tied) = twin_faces(of)?;
         let line = |e: EdgeKey| -> Result<NameRef, NamingError> {
-            if let Some((name, _, _)) = divided.values().find(|d| d.2.contains(&e)) {
+            if let Some((name, _)) = minted.get(&EntityKey::Edge(e)) {
                 return Ok(name.clone());
             }
-            if let Some((run, _)) = parted.iter().find(|(_, edges)| edges.contains(&e)) {
+            let cut = divided.iter().find(|(_, edges)| edges.contains(&e));
+            if let Some(((of, twin), _)) = cut
+                && (*twin || of.len() > 1)
+            {
+                return Ok(NameRef::new(twin_run(of)?.0));
+            }
+            let run = parted.iter().find(|(_, edges)| edges.contains(&e));
+            if let Some((run, _)) = run {
                 return Ok(NameRef::new(twin_run(run)?.0));
             }
-            match minted.get(&EntityKey::Edge(e)) {
-                Some((name, _)) => Ok(name.clone()),
-                None => Ok(up_e(e)?.name),
-            }
+            Ok(up_e(cut.map_or(e, |((of, _), _)| of[0]))?.name)
         };
         let pieces = faces
             .iter()
@@ -439,7 +538,17 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         super::emit_topo::mint_qualified(&mut t, &mut tie, tied, &base, pieces)?;
     }
     let mut named_pieces = super::emit_topo::EdgePieces::default();
-    for (name, tied, edges) in divided.into_values() {
+    for ((of, twin), edges) in divided {
+        let (name, tied) = match of[..] {
+            [of] if !twin => {
+                let of = up_e(of)?;
+                (of.name, of.tied)
+            }
+            _ => {
+                let (name, tied) = twin_run(&of)?;
+                (NameRef::new(name), tied)
+            }
+        };
         super::emit_topo::name_edge_pieces(
             &mut named_pieces,
             &t,
