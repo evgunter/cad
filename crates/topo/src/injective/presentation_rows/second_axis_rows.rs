@@ -139,12 +139,13 @@ fn a_straight_spline_edge_parts_two_tangent_faces_by_one_distance() {
 }
 
 /// How much steeper than its columns the shared edge of [`dipping`] runs.
-const STEEP: f64 = 8.0;
+const STEEP: f64 = 32.0;
 
-/// A face over the unit square, `(u, v, k·s·(s − c))` for a wall that dips by
+/// A face over the unit square, `(u, v, s·(s − c))` for a wall that dips by
 /// `c`, or the plane `z = 0` for none, beside the line `s = 0`, `s` being
-/// `u − ½ − (v − ½)/STEEP`. The line is edge 1. The wall leaves the plane downward
-/// on the line's far side and comes back up through it at `s = c`.
+/// `u − ½ − (v − ½)/STEEP`. The line is edge 1, and the face is on `s > 0`, or with
+/// `plus` on `s < 0`. A wall whose `c` is on the face's side leaves the plane
+/// downward there and comes back up through it at `s = c`.
 fn dipping(dip: Option<f64>, plus: bool) -> (Surface<Interval>, Boundary) {
     let ends = [(0.5 - 0.5 / STEEP, 0.0), (0.5 + 0.5 / STEEP, 1.0)];
     let points = [ends[0], (0.5, 0.5), ends[1]];
@@ -196,18 +197,20 @@ fn dipping(dip: Option<f64>, plus: bool) -> (Surface<Interval>, Boundary) {
 /// inside the wall, [`dipping`]. Beside the edge a leaning separator parts
 /// the two, up to where the wall turns.
 ///
-/// - In a cell a fifth as wide as the dip the first reading's region, eight cells
+/// - In a cell a fifth as wide as the dip the first reading's region, many cells
 ///   tall, reaches past the turn, and nothing parts it. The second's does not,
 ///   and the pair is certified by it alone.
 /// - In a cell that holds the wall's way back through the face, the second region
 ///   holds it too, and the pair is refused.
 ///
-/// The last region cut to a strip beside the edge is parted: so a second
-/// reading that dropped what lies further off would hide the crossing, and this
-/// row would be red. It is red too with no second reading.
+/// That last region cut to the edge and a strip a tenth of the dip wide beside it is
+/// parted: so a second reading that dropped what lies further off than that would
+/// hide the crossing, and this row would be red. One cut to half its width is parted
+/// no more than the whole, and the row does not see it. It is red too with no
+/// second reading.
 #[test]
 fn a_curve_read_over_its_other_axis_hides_no_crossing() {
-    let dip = 0.05;
+    let dip = 0.01;
     let local = on_the_edge();
     let near = Near {
         edges: vec![(0, 0)],
@@ -216,7 +219,8 @@ fn a_curve_read_over_its_other_axis_hides_no_crossing() {
     let poses = FacePoses::default();
     let poses = Poses::none(&poses);
     for plus in [false, true] {
-        let (wall, flat) = (dipping(Some(dip), plus), dipping(None, plus));
+        let away = if plus { -1.0 } else { 1.0 };
+        let (wall, flat) = (dipping(Some(away * dip), plus), dipping(None, plus));
         for (half, reads) in [(0.2 * dip, true), (1.2 * dip, false)] {
             let cell = (0.5 - half, 0.5 + half);
             let x = cell_keyed(1, &wall, &local, cell, cell);
@@ -243,12 +247,14 @@ fn a_curve_read_over_its_other_axis_hides_no_crossing() {
             assert_eq!(apart(&second), reads, "{half}: the second");
             assert_eq!(parted(&x, &y), reads, "{half}: the pair");
             if !reads {
-                let wide = 0.1 * (strip.x.1 - strip.x.0);
-                match &strip.zero {
-                    Zero::Curve(Side::XLo, _) => strip.x.1 = strip.x.0 + wide,
-                    Zero::Curve(Side::XHi, _) => strip.x.0 = strip.x.1 - wide,
-                    other => panic!("read over its other axis: {other:?}"),
-                }
+                // The edge's own run across the cell, a little over it, and the strip.
+                let run = 1.01 * half / STEEP;
+                let far = run + 0.1 * dip;
+                strip.x = if plus {
+                    (0.5 - far, 0.5 + run)
+                } else {
+                    (0.5 - run, 0.5 + far)
+                };
                 assert!(apart(&strip), "{half}: the strip beside the edge");
             }
         }

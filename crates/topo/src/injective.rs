@@ -34524,7 +34524,8 @@ const PLANE_LEAN: f64 = 1e-9;
 /// plane, which it does wherever some two runs' cross product is not zero as
 /// computed: a middle point off the line by a rounding, 4e-16 m, gets a plane
 /// chosen from that rounding, which is no plane across the faces and may part
-/// nothing. *Not yet*: such a net is straight to the band and is not read as so.
+/// nothing. *Not yet*: such a net is straight to the band and is not read as so
+/// (`work/embedgate/a-spline-edge-straight-but-for-a-rounding-gets-a-plane-chosen-from-it.md`).
 ///
 /// It chooses a direction and decides nothing, as [`spline_plane`]'s does.
 fn straight_net(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<f64>)> {
