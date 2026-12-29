@@ -136,7 +136,7 @@ impl<'s, T: Decide> Variety<'s, T> {
         let residuals = points.iter().map(|&q| {
             (
                 site,
-                Margin::of(crate::implicit::search_residual(self.carrier, q)),
+                Margin::of(crate::implicit::implicit_residual(self.carrier, q)),
             )
         });
         read_identity(residuals, band)

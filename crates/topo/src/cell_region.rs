@@ -225,9 +225,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> CellRegion {
     let v = match surface.cone().map(|cone| certified_lo(cone.apex_v())) {
-        Some(end) if v.1 < end => return CellRegion::Outside,
-        Some(end) => (max_bound(v.0, end), v.1),
-        None => v,
+        Some(end) if max_bound(v.0, end) < f64::NEG_INFINITY => return CellRegion::Outside,
+        _ => v,
     };
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);

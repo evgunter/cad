@@ -4673,7 +4673,7 @@ fn behind_the_apex<T: Decide>(axis: geom::Line<T>, p: Point3<T>, band: Band) -> 
     let height = Margin::of((p - axis.origin).dot(axis.dir.get()));
     matches!(
         decide(SolidPointRead::RayConeNappe, height, band),
-        Ok(Sign::Negative)
+        Ok(Sign::Negative) if band.zero() < 0.0
     )
 }
 
