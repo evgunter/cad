@@ -198,6 +198,11 @@ const END_DEPTH: u8 = 52;
 // work-bound: unsettled — as `DEPTH`: the piece is undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const READS: usize = 513;
 
+/// How many orders of a zero are divided out of a chart's normal at an end of
+/// the edge ([`Sides::first`]).
+// work-bound: unsettled — as `DEPTH`: an end that vanishes to a higher order is undecided, and a body at rest stands on it (work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero)
+const END_ORDERS: usize = 2;
+
 /// How many pieces a conic's span is cut into first: a whole turn's
 /// eighths, so each piece's half-angle stays within `tan(π/16)`.
 // work-bound: unspendable — every piece is read, and how flat each is turns on how many
@@ -4697,7 +4702,7 @@ struct Sides<T> {
 
 impl<T: Decide> Sides<T> {
     /// A first cut's, each chart's normal divided at an end of the edge
-    /// (`at`) by the order it vanishes to there, two at most: in Bernstein form
+    /// (`at`) by the order it vanishes to there, [`END_ORDERS`] at most: in Bernstein form
     /// `x·Bᵢⁿ⁻¹(x) = (i + 1)/n · Bᵢ₊₁ⁿ(x)`, so the quotient's coefficients are
     /// the form's own, but the one at the end, each over that factor.
     ///
@@ -4736,7 +4741,7 @@ impl<T: Decide> Sides<T> {
                 if !held {
                     continue;
                 }
-                for _ in 0..2 {
+                for _ in 0..END_ORDERS {
                     let n = normal[0]
                         .degree()
                         .min(normal[1].degree())

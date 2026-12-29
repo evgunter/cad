@@ -58,5 +58,8 @@ fn a_loft_whose_wall_folds_over_its_cap_is_refused() {
         );
     }
     let outside = lofted(-0.2);
-    assert!(outside.is_ok(), "the middle section all outside: {outside:?}");
+    assert!(
+        outside.is_ok(),
+        "the middle section all outside: {outside:?}"
+    );
 }
