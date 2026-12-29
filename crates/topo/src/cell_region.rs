@@ -1589,9 +1589,10 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
     };
     let [from, to] = path.places;
     let both_nappes = surface.cone().is_some_and(|cone| {
-        let radii = path
-            .places
-            .map(|(_, v)| cone.radius_along(Interval::from_certified(v)).ends());
+        let radii = path.places.map(|(_, v)| {
+            let _ = cone;
+            Interval::from_certified(v).ends()
+        });
         let on = |side: fn(geom_core::Ends) -> bool| radii.into_iter().flatten().any(side);
         on(|radius| radius.hi() < 0.0) && on(|radius| radius.lo() > 0.0)
     });
