@@ -327,13 +327,13 @@ fn a_crossing_past_the_clip_is_not_certified_in_one_pose() {
 }
 
 /// **A cell whose vertex is on the side the next edge leaves by is not
-/// folded back over a crossing.** `O` is 40 to 75 ε long and leaves the cell
+/// folded back over a crossing.** `O` is 40 to 180 ε long and leaves the cell
 /// down its near side at once, no more than ε of it onward, so the clip is at
 /// the vertex and drops the whole cell, all of it face. The plane meets the wall
 /// there again, more than 1.5 ε clear of `E`, of the faces' other edges and of
 /// the cells.
 ///
-/// Red if the fold-back asks nothing of the near side: 50 of the 62 pairs whose
+/// Red if the fold-back asks nothing of the near side: 42 of the 92 pairs whose
 /// cell holds `E` and `O` alone are then certified, crossing up to 23 ε deep. A
 /// cell that holds the third edge too is read by no corner, so those poses ask
 /// nothing.
@@ -342,7 +342,7 @@ fn a_crossing_past_the_clip_is_not_certified() {
     let (mut met, mut corners) = (0, 0);
     for lean in [-6.0_f64, -13.0, -27.0] {
         for short_of in [1.0_f64, 12.0] {
-            for long in [40.0, 60.0, 75.0] {
+            for long in [40.0, 75.0, 110.0, 180.0] {
                 for wide in [1.5, 2.5] {
                     for (across, foot) in [(0.3, 0.1), (0.3, -0.3), (0.6, 0.1), (0.6, -0.3)] {
                         let pose = down_the_near_side(lean, short_of, long, wide, across, foot);

@@ -25,15 +25,21 @@ from the face: then all of the rest is face. A partner that crosses the face
 there is certified apart from it.
 
 **What it takes on main.** `O` is read over 1/64 of itself, and may stray onward
-by ε, so an edge up to about 80 ε long qualifies at any corner angle. A longer one
-would if its parameter ran slowly beside the vertex (by reading, not tried). The
-cell has the vertex on its side, and holds no other vertex.
+by ε. An edge up to about 64 ε long never strays farther, and a longer one does
+not where it runs nearly square to the columns. The cell has the vertex on or by
+its side, and holds no other vertex.
 
 **Measured.** A curved wall and a plane that cross clear of their shared edge, of
-the faces' other edges and of the cells: with the vertex on the cell's side, 50
-of the 62 pairs whose cell holds the corner alone are certified, both ways round,
-crossing up to 23 ε deep, at ε 1e-9. The same body, sized in ε, is certified at
-1e-6 and 1.37e-12 too.
+the faces' other edges and of the cells: with the vertex on the cell's side, 42
+of the 92 pairs whose cell holds the corner alone are certified, both ways round,
+crossing up to 23 ε deep, with next edges of 40 to 180 ε. The bodies are sized in
+ε, and the count is the same at 1e-9, 1e-6 and 1.37e-12.
+
+**A second oracle**, the turned-corner lane's (`probe_fold`, on
+`scratch/embedgate/probe-fold`), asks a presentation which points of the face it
+leaves out. Over 6,000 draws at 1e-9, 11 of main's 1,132 fold-backs leave out
+part of the face, up to 87 ε deep, and 8 of 997 over a turned axis. With the fix
+none does, and 1,119 and 984 are left: 2 and 5 sound ones are lost.
 
 **Not shown: a whole body falsely embedded.** The crossing has to lie in cells of
 that one kind. None was looked for.
