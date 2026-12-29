@@ -14698,6 +14698,270 @@ mod junction_end_rows {
         );
     }
 
+    /// `leaves_on_its_side` as the merge base (19e14d6803) has it, with
+    /// `head` its parts as PR 12243 has them, and `blind` two planted faults.
+    fn side_variant<T: Decide>(
+        q: &JunctionEnd<'_, T>,
+        conormal: Vec3<T>,
+        (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+        spread: T,
+        band: Band,
+        blind: (bool, bool),
+        base: bool,
+    ) -> bool {
+        let (rim, p) = (q.rim, q.p);
+        let at_end = |t: T| {
+            geom_core::k_stats::decide(
+                ReduceUnraisedRead::JunctionBoundaryAtEnd,
+                Margin::of((carrier.eval(t) - p).norm()),
+                band,
+            ) == Ok(Sign::Zero)
+        };
+        let (t_end, t_far, forward) = if at_end(t0) {
+            (t0, t1, true)
+        } else if at_end(t1) {
+            (t1, t0, false)
+        } else {
+            return false;
+        };
+        let speed = if base {
+            geom::carrier_speed::speed_hi(carrier)
+        } else {
+            geom::carrier_speed::ProvedSpeed::of(carrier).map(|s| s.sup().get())
+        };
+        let Some(speed) = speed else { return false };
+        let toward = if forward { T::one() } else { -T::one() };
+        let near = spread * T::from_f64(NEAR_PIECE);
+        let split = t_end + toward * near / speed;
+        let bend = if blind.0 {
+            T::zero()
+        } else {
+            geom::carrier_speed::curvature_hi_over(carrier, (t_end.min(split), t_end.max(split)))
+        };
+        let reach = geom_brep::one_sheet_radius(q.surface, p, near);
+        let (_, d) = carrier.ders1(t_end);
+        let into = -(d * toward).normalize().dot(conormal);
+        let held = junction_side_premises(near, rim.radius(), reach)
+            && junction_side(into, bend, rim.radius(), near, band) == Ok(Sign::Positive);
+        let rest_left = geom_core::k_stats::prove(
+            ReduceUnraisedRead::JunctionBoundarySplit,
+            Margin::sign_of((t_far - split) * toward),
+        ) == Ok(Sign::Positive);
+        let rest = if forward { (split, t_far) } else { (t_far, split) };
+        held && (!rest_left
+            || blind.1
+            || super::super::carrier_touch::arc_clear_of_ball(carrier, rest, p, spread, band)
+                == Some(true))
+    }
+
+    fn probe_pose<'a, T: Decide>(
+        carrier: &'a geom::Curve3<T>,
+        bend: &'a geom::Surface<T>,
+    ) -> JunctionEnd<'a, T> {
+        let f = T::from_f64;
+        JunctionEnd {
+            carrier,
+            span: (f(0.0), f(2.0)),
+            end: SpanEnd::Stop,
+            p: Point3::new(f(1.0), f(0.0), f(2.0)),
+            surface: bend,
+            rim: crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+                geom::Frame::new(
+                    Point3::new(f(0.0), f(0.0), f(2.0)),
+                    Vec3::new(f(0.0), f(0.0), f(1.0)),
+                    Vec3::new(f(1.0), f(0.0), f(0.0)),
+                ),
+                geom_core::Size::fixture(f(1.0)),
+            )),
+            normal: Vec3::new(f(1.0), f(0.0), f(0.0)),
+            rides: Sign::Negative,
+        }
+    }
+
+    /// REVIEW 12243, claim 2: a random spline that leaves the end is never
+    /// answered `true` with a point of it inside the spread on the other side.
+    #[test]
+    fn review_12243_a_splines_side_is_never_read_wrong() {
+        let bend = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(3.0, 0.0, 2.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+        };
+        let ruling = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let q = probe_pose(&ruling, &bend);
+        let conormal = junction_conormal(&q).expect("a ride");
+        let p = q.p;
+        let run = |seed: u64| {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+            let mut u = move || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 11) as f64 / (1u64 << 53) as f64
+            };
+            let mut out = [[0_usize; 3]; 4];
+            for _ in 0..6000 {
+                let eps = [1e-6, 1e-9, 1.37e-12][(u() * 3.0) as usize];
+                let b = Band::linear_at(Tol::witness(), eps).unwrap();
+                let degree = 2 + (u() * 3.0) as usize;
+                let inner = (u() * 5.0) as usize;
+                let mut knots = vec![0.0; degree + 1];
+                let mut at = 0.0;
+                for _ in 0..inner {
+                    at += u().powi(3) + 1e-3;
+                    let times = if u() < 0.2 { 1 + (u() * degree as f64) as usize } else { 1 };
+                    knots.extend(std::iter::repeat_n(at, times.min(degree)));
+                }
+                at += u() + 1e-3;
+                knots.extend(std::iter::repeat_n(at, degree + 1));
+                let n = knots.len() - degree - 1;
+                let spread = 10_f64.powf(-3.5 + 2.6 * u());
+                let step = spread * 10_f64.powf(-0.7 + 2.0 * u());
+                let wild = u() < 0.4;
+                let w = if u() < 0.5 { 0.0 } else { 6.0 * u() };
+                let mut net = vec![p];
+                let kink = 1 + (u() * n as f64) as usize;
+                for i in 1..n {
+                    let last = net[i - 1];
+                    let lift = if wild || i >= kink { 2.0 * u() - 1.0 } else { u() * 1.2 - 0.05 };
+                    let side = if wild { 2.0 } else { 0.6 };
+                    let mut to = last
+                        + Vec3::new(side * (u() - 0.5), side * (u() - 0.5), lift) * step;
+                    // Some come back to the end.
+                    if i + 1 == n && u() < 0.2 {
+                        to = p + Vec3::new(u() - 0.5, u() - 0.5, u() - 0.5) * spread;
+                    }
+                    net.push(to);
+                }
+                let weights: Vec<f64> = (0..n).map(|_| 10_f64.powf(w * (u() - 0.5))).collect();
+                let back = u() < 0.5;
+                if back {
+                    net.reverse();
+                    knots.iter_mut().for_each(|k| *k = at - *k);
+                    knots.reverse();
+                }
+                let Ok(kv) = geom_core::spline::KnotVector::clamped(knots, degree) else {
+                    continue;
+                };
+                let Ok(c) = geom::NurbsCurve3::new(kv, net, weights) else { continue };
+                let c = geom::Curve3::Nurbs(std::sync::Arc::new(c));
+                // Short pieces too.
+                let kept = if u() < 0.4 { u().powi(3) * at } else { at };
+                let span = if back { (at - kept, at) } else { (0.0, kept) };
+                if !(span.0 < span.1) {
+                    continue;
+                }
+                let ask = (&c, span);
+                let got = [
+                    leaves_on_its_side(&q, conormal, ask, spread, b),
+                    side_variant(&q, conormal, ask, spread, b, (false, false), true),
+                    side_variant(&q, conormal, ask, spread, b, (true, false), false),
+                    side_variant(&q, conormal, ask, spread, b, (false, true), false),
+                ];
+                if got == [false; 4] {
+                    continue;
+                }
+                let end = if back { span.1 } else { span.0 };
+                let far = if back { span.0 } else { span.1 };
+                let low = (0..=4000)
+                    .map(|i| {
+                        let s = f64::from(i) / 4000.0;
+                        c.eval(end + (far - end) * s * s)
+                    })
+                    .filter(|x| (*x - p).norm() <= spread)
+                    .map(|x| x.z - p.z)
+                    .fold(f64::INFINITY, f64::min);
+                for (row, yes) in out.iter_mut().zip(got) {
+                    row[0] += usize::from(yes);
+                    row[1] += usize::from(yes && low < -b.zero());
+                    row[2] += usize::from(yes && low < -1e-3 * spread);
+                }
+            }
+            out
+        };
+        let sums = std::thread::scope(|s| {
+            let run = &run;
+            let hands: Vec<_> = (1..=4u64).map(|i| s.spawn(move || run(i))).collect();
+            let mut sums = [[0_usize; 3]; 4];
+            for h in hands {
+                for (a, b) in sums.iter_mut().zip(h.join().unwrap()) {
+                    for (a, b) in a.iter_mut().zip(b) {
+                        *a += b;
+                    }
+                }
+            }
+            sums
+        });
+        eprintln!("REV12243 [yes, wrong past the band, wrong by 1e-3 spread]");
+        for (what, row) in ["head", "base", "no bend", "rest unread"].iter().zip(sums) {
+            eprintln!("REV12243 {what}: {row:?}");
+        }
+        assert!(sums[0][0] > 200, "the search answers");
+        assert_eq!(sums[0][1], 0, "a side read wrong");
+        assert!(sums[2][1] > 0 && sums[3][1] > 0, "the search has power");
+    }
+
+    /// REVIEW 12243, claim 1: what base and head answer over a box that
+    /// leaves the rest undecided, and what each leaves on the record.
+    #[test]
+    fn review_12243_an_undecided_rest() {
+        use geom_core::Interval;
+        let f = <Interval as geom_core::Real>::from_f64;
+        let bend = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(f(3.0), f(0.0), f(2.0)),
+                Vec3::new(f(0.0), f(1.0), f(0.0)),
+                Vec3::new(f(1.0), f(0.0), f(0.0)),
+            ),
+            ring: geom::RingTorus::fixture(f(3.0), f(1.0), geom_core::Tol::witness()),
+        };
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(f(1.0), f(0.0), f(2.0)),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let round = geom::Curve3::circle(
+            Point3::new(f(1.2), f(0.0), f(2.0)),
+            Vec3::new(f(0.0), f(1.0), f(0.0)),
+            geom_core::Size::fixture(f(0.2)),
+            Vec3::new(f(-1.0), f(0.0), f(0.0)),
+        );
+        let tau = core::f64::consts::TAU;
+        for (what, c, lo, hi) in [
+            ("line, thin about the split", &line, 0.025 - 1e-15, 0.025 + 1e-15),
+            ("line, 1e-9 about the split", &line, 0.025 - 1e-9, 0.025 + 1e-9),
+            ("line, 1e-3 about the split", &line, 0.024, 0.026),
+            ("line, wide", &line, 0.021, 0.9),
+            ("line, short", &line, 0.01, 0.0249),
+            ("line, past", &line, 0.0251, 0.9),
+            ("circle, thin about the split", &round, 0.125 - 1e-12, 0.125 + 1e-12),
+            ("circle, some members come round", &round, 0.12, tau - 0.01),
+            ("circle, short of that", &round, 0.12, 3.0),
+        ] {
+            let q = probe_pose(c, &bend);
+            let conormal = junction_conormal(&q).expect("a ride");
+            let ask = (c, (f(0.0), Interval::from_bounds(lo, hi)));
+            for base in [true, false] {
+                let bracket = geom_core::k_stats::Bracket::open();
+                let got = if base {
+                    side_variant(&q, conormal, ask, f(0.02), band(), (false, false), true)
+                } else {
+                    leaves_on_its_side(&q, conormal, ask, f(0.02), band())
+                };
+                let log = bracket.finish();
+                let left: Vec<_> = (log.escalations.iter())
+                    .map(|e| (format!("{:?}", e.predicate()), e.source.terminal_sliver))
+                    .collect();
+                eprintln!("REV12243 {what}, base {base}: {got} {left:?}");
+            }
+        }
+    }
+
     /// **A cone's reach stops short of its other nappe.** A cone opened
     /// to 89° lies within `sin 2°` of its other nappe at unit distance
     /// from its apex, far inside its parallel's radius there.
