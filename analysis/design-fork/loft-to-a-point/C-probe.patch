@@ -1,0 +1,91 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 5a9cd73270b..7ef9b739d5b 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "tip_probe"
++path = "tests/tip_probe.rs"
+diff --git a/crates/sweep/src/loft.rs b/crates/sweep/src/loft.rs
+index 025eee14f96..a7358092f93 100644
+--- a/crates/sweep/src/loft.rs
++++ b/crates/sweep/src/loft.rs
+@@ -1659,9 +1659,13 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
+     // starts the side leaving a vertex names it: piece `q` its own start,
+     // and where its wall comes to a corner, the first piece of the wall
+     // that leaves there.
++    let tip = std::env::var("TIP").is_ok();
+     let is_corner =
+-        |li: usize, section: usize, q: usize| struts.round(li, section).is_corner(owner[li][q].0);
++        |li: usize, section: usize, q: usize| (tip && section == k - 1) || struts.round(li, section).is_corner(owner[li][q].0);
+     let names_vertex = |li: usize, section: usize, q: usize| {
++        if tip && section == k - 1 {
++            return owner[li].len() - 1;
++        }
+         if !is_corner(li, section, q) {
+             return q;
+         }
+@@ -1888,6 +1892,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
+                 slab_seams[j] = Seam::Edge(EdgeRun::whole(laid.0));
+                 leaving[j] = Some(laid.1);
+             }
++            if tip && s + 1 == slabs {
++                slab_faces[n - 1] = Some(top_face);
++            }
+             for j in 0..n {
+                 // A segment pinned at both ends and the same curve in
+                 // both sections is the edge both hold: no wall, and its
+@@ -1938,9 +1945,13 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
+     // ---- Phase 5: the swept seed face survives as the top cap. ----
+     body.set_face_surface(
+         top_face,
+-        FaceSurface::New {
+-            surface: cap_plane(place_top.frame(), false, CapEnd::End),
+-            sense: geom_brep::FaceSense::ALONG,
++        if tip {
++            wall_surface(0, walls[0].len() - 1, slabs - 1)
++        } else {
++            FaceSurface::New {
++                surface: cap_plane(place_top.frame(), false, CapEnd::End),
++                sense: geom_brep::FaceSense::ALONG,
++            }
+         },
+     )?;
+ 
+@@ -1948,7 +1959,9 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
+     // stop leaning on the scaffolding door they had to be minted
+     // through (D3's transience fence).
+     describe_face_rim_at_rest(&mut body, bottom_face, tol)?;
+-    describe_face_rim_at_rest(&mut body, top_face, tol)?;
++    if !tip {
++        describe_face_rim_at_rest(&mut body, top_face, tol)?;
++    }
+     // A segment held flat through every slab is a hinge: the edge both
+     // caps hold, between two planes, so it rests as their wedge demands.
+     for (li, base) in bases.iter().enumerate() {
+diff --git a/crates/sweep/src/strut.rs b/crates/sweep/src/strut.rs
+index 4ea4919380b..7d1133356c7 100644
+--- a/crates/sweep/src/strut.rs
++++ b/crates/sweep/src/strut.rs
+@@ -1662,7 +1662,16 @@ pub(crate) fn cut_sections<T: Real>(
+             section
+                 .iter()
+                 .enumerate()
+-                .map(|(l, lp)| cut_loop(lp, struts.round(l, i)))
++                .map(|(l, lp)| {
++                    let cut = cut_loop(lp, struts.round(l, i));
++                    if std::env::var("TIP").is_ok() && i + 1 == sections.len() {
++                        return cut
++                            .iter()
++                            .map(|_| RimPiece::Corner(Point2::new(T::zero(), T::zero())))
++                            .collect();
++                    }
++                    cut
++                })
+                 .collect()
+         })
+         .collect()

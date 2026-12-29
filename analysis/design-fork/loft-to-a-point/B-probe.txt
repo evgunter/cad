@@ -1,0 +1,216 @@
+with-build-slot: waiting for a slot (0s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 7m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 43m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (60s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 8m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 44m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (120s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 9m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 45m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (180s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 10m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 46m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (240s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 11m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 47m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (300s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 12m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 48m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (360s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 13m57s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 49m47s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (420s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 14m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 50m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (480s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 15m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 51m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (540s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 16m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 52m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (600s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 17m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 53m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (660s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 18m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 54m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (720s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 19m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 55m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (780s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 20m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 56m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (840s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 21m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 57m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (900s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 22m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 58m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (960s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 23m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 59m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1020s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 24m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 60m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1080s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 25m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 61m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1140s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 26m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 62m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1200s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 27m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 63m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1260s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 28m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 64m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1320s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 29m58s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 65m48s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1380s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 30m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 66m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1440s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 31m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 67m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1500s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 32m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 68m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1560s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 33m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 69m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1620s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 34m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 70m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1680s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 35m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 71m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1740s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 36m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 72m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1800s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 37m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 73m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1860s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 38m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 74m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1920s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 39m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 75m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1980s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 40m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 76m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2040s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 41m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 77m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2100s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 42m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 78m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2160s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 43m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 79m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2220s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 44m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 80m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2280s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 45m59s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 81m49s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2340s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 47m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 82m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2400s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 48m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 83m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2460s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 49m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 84m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2520s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 50m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 85m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2580s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 51m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 86m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2640s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 52m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 87m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2700s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 53m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 88m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2760s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 54m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 89m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2820s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 55m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 90m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2880s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 56m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 91m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (2940s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 57m0s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 92m50s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3000s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 58m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 93m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3060s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 59m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 94m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3120s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 60m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 95m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3180s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 61m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 96m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3240s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 62m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 97m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3300s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 63m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 98m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3360s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 64m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 99m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3420s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 65m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 100m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (3480s; holding: slot-1: pid 6076 since 09:13:06 (@1798535586): shared, budget 7200s [held 66m1s of a 120m budget]; express: pid 1903 since 08:37:15 (@1798533436): express(500s) [held 101m51s] [record is stale (pid 1903 dead); this shared request never polls express at width 1])
+   Compiling libm v0.2.16
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.46
+   Compiling autocfg v1.5.1
+   Compiling crossbeam-utils v0.8.22
+   Compiling crossbeam-epoch v0.9.20
+   Compiling num-traits v0.2.19
+   Compiling crossbeam-deque v0.8.7
+   Compiling libc v0.2.186
+   Compiling rayon-core v1.13.0
+   Compiling syn v2.0.119
+   Compiling num-integer v0.1.46
+   Compiling heck v0.5.0
+   Compiling either v1.16.0
+   Compiling cfg-if v1.0.4
+   Compiling num-bigint v0.4.8
+   Compiling rayon v1.12.0
+   Compiling quantity v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/quantity)
+   Compiling interval-transcendentals v0.1.0 (/root/.local/share/cad-work/lm-pt-b/interval-transcendentals)
+   Compiling version_check v0.9.5
+   Compiling slotmap v1.1.1
+   Compiling getrandom v0.3.4
+   Compiling zerocopy v0.8.54
+   Compiling getrandom v0.4.3
+   Compiling rand_core v0.9.5
+   Compiling bitflags v2.13.1
+   Compiling rustix v1.1.4
+   Compiling rand_core v0.10.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling syn v3.0.3
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.4.1
+   Compiling equivalent v1.0.2
+   Compiling allocator-api2 v0.2.21
+   Compiling foldhash v0.2.0
+   Compiling hashbrown v0.16.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.9.0
+   Compiling tempfile v3.27.0
+   Compiling rand v0.9.5
+   Compiling wait-timeout v0.2.1
+   Compiling fnv v1.0.7
+   Compiling bit-vec v0.8.0
+   Compiling robust v1.2.0
+   Compiling smallvec v1.15.2
+   Compiling quick-error v1.2.3
+   Compiling spade v2.15.1
+   Compiling rusty-fork v0.3.1
+   Compiling bit-set v0.8.0
+   Compiling rand_xorshift v0.4.0
+   Compiling regex-syntax v0.8.11
+   Compiling memchr v2.8.3
+   Compiling unarray v0.1.4
+   Compiling proptest v1.11.0
+   Compiling test-utils v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/test-utils)
+   Compiling strum_macros v0.28.0
+   Compiling scalar-map-derive v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/scalar-map-derive)
+   Compiling dev-externals v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/dev-externals)
+   Compiling strum v0.28.0
+   Compiling geom-core v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/geom-core)
+   Compiling bvh v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/bvh)
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/geom-brep)
+   Compiling topo v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/topo)
+   Compiling profile v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/profile)
+   Compiling step-export v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/step-export)
+   Compiling sweep v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/sweep)
+   Compiling mesh v0.0.0 (/root/.local/share/cad-work/lm-pt-b/crates/mesh)
+    Finished `dev` profile [unoptimized] target(s) in 3m 11s
+     Running `/home/user/lm-pt-b-target/debug/examples/tip_probe`
+== square on axis
+  finished V5 E8 F5
+  volume Ok((2.6666666666666665, 2.8125649957170635e-15)) want Some(2.6666666666666665)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((1.1250000000000004, 1.0373581411777987e-13))
+  embedded 98.78718155s: Ok(Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(5v1) }))
+== square off axis (3,1)
+  finished V5 E8 F5
+  volume Ok((2.6666666666666674, 4.440892098500626e-15)) want Some(2.6666666666666665)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((1.1250000000000002, 1.403713810852847e-13))
+  embedded 103.555232342s: Ok(Refused(BandGap { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(2v1), b: FaceKey(5v1), separation: (9.481206790160068e-9, 1.3408451349228302e-8), near: Some(NearPart { shared: Edge(EdgeKey(1v1)), of: First, stranger: Rest(EdgeKey(2v1)), length: (9.481206790160068e-9, 1.3408451349228302e-8
+== triangle
+  finished V4 E6 F4
+  volume Ok((0.1666666666666667, 2.405483220021173e-16)) want Some(0.16666666666666666)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(5v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((0.020833333333333332, 7.306967559148885e-15))
+  embedded 99.283945452s: Ok(Refused(BandGap { predicate: "topo::ClearanceRead::SelfGap", a: FaceKey(1v1), b: FaceKey(3v1), separation: (8.945201703108498e-9, 1.549354422536453e-8), near: Some(NearPart { shared: Edge(EdgeKey(4v1)), of: First, stranger: Rest(EdgeKey(3v1)), length: (8.945201703108498e-9, 1.549354422536453e-8) 
+== L
+  finished V7 E12 F7
+  volume Ok((2.0, 2.0018708912772354e-15)) want Some(2.0)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(8v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((0.84375, 8.6220229106612e-14))
+  embedded 89.443542446s: Ok(Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(3v1), b: FaceKey(4v1) }))
+== L, tip outside the kernel
+  finished V7 E12 F7
+  volume Ok((2.0000000000000004, 4.755455288811088e-15)) want Some(2.0)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(8v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((0.8437500000000001, 1.1548416104515496e-13))
+  embedded 113.370476948s: Ok(Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(3v1) }))
+== circle of 2 on axis
+  finished V5 E8 F5
+  volume Ok((2.0943951023931953, 1.8540724511240114e-14)) want Some(2.0943951023931953)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((0.8835729350454665, 5.331271524799952e-7))
+  embedded 14.633860904s: Ok(Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(3v1), shared: Edge(EdgeKey(5v1)), arm: Departure, spent: Some(40) }))
+== circle of 4 off axis
+  finished V5 E8 F5
+  volume Ok((2.0943951023931953, 1.7763568394002505e-14)) want Some(2.0943951023931953)
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((0.8835729346090094, 5.325545956632225e-7))
+  embedded 168.08138792s: Ok(Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(3v1) }))
+== two squares then tip, deg 1
+  finished V9 E16 F9
+  volume Ok((4.1066666666666665, 3.76550642518699e-15)) want None
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Ok((1.8066666666666666, 7.937351420475556e-14))
+  cut above 0.5: Ok((2.3000000000000003, 1.0328919291788745e-13))
+  embedded 86.538774544s: Ok(Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v1), b: FaceKey(7v1) }))
+== two squares then tip, deg 2
+  finished V5 E8 F5
+  volume Ok((4.608069053328543, 1.1842378929335005e-14)) want None
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((2.6995210004657735, 2.2296979077888562e-13))
+  embedded 1.072028496s: Ok(Embedded)
+== two circles then tip, deg 2
+  finished V5 E8 F5
+  volume Ok((3.616782680264512, 2.1094237467877974e-14)) want None
+  mesh 0.1: Ok("watertight")
+  mesh 0.01: Ok("watertight")
+  cut below 0.5: Err(ResultInvalid { findings: NotFinished { findings: [ChartSingularityUndecided { face: FaceKey(1v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSingularityUndecided { face: FaceKey(6v1), point: Side(ChartSide { fixed: V, end: High }), reading: SplineSide }, ChartSi
+  cut above 0.5: Ok((2.103335513083027, 6.664817919036874e-7))
+  embedded 4.207011845s: Ok(Embedded)
+== tip in the plane
+  REFUSED DegenerateStacking { slab: 0 }
+  loft sections 1 and 2 do not step along section 1's normal at tolerance (they coincide, or the corners that move between them have no mean step along it), so the loft has no direction. Recourse: move section 2 along section 1's normal
+== tip under the plane
+  REFUSED ReversedStacking { slab: 0 }
+  loft sections 1 and 2 stack AGAINST section 1's plane normal, and a loft does not guess its direction. Recourse: reorder the sections so they stack forward; this is the first reversed pair, and a wholly reversed list lofts the same solid once reversed

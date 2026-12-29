@@ -1,0 +1,52 @@
+#![allow(clippy::all)]
+use geom_core::{Point2, Tol, Point3};
+use profile::test_support::bulge_loop;
+use profile::SketchPlane;
+use sweep::{LoftMatch, loft_body};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, embedded};
+type O = Vec<(f64,f64,f64)>;
+fn area(o:&O)->f64{ let n=o.len(); (0..n).map(|k|{let a=o[k];let b=o[(k+1)%n];
+  let c=(b.0-a.0).hypot(b.1-a.1); let seg=if a.2==0.0{0.0}else{let h=2.0*a.2.atan();let r=c/(2.0*h.sin());r*r*(h-h.sin()*h.cos())};
+  (a.0*b.1-a.1*b.0)/2.0+seg}).sum() }
+fn circ(r:f64,n:usize,x:f64)->O{(0..n).map(|k|{let a=std::f64::consts::TAU*k as f64/n as f64;(x+r*a.cos(),r*a.sin(),(std::f64::consts::TAU/n as f64/4.0).tan())}).collect()}
+fn shape(o:&O)->Vec<profile::ProfileLoop<f64>>{vec![bulge_loop(o.iter().map(|&(x,y,b)|(Point2::new(x,y),b)).collect())]}
+#[test] fn tips(){
+ let tol=Tol::witness();
+ let p=|v:&[(f64,f64)]|->O{v.iter().map(|&(x,y)|(x,y,0.0)).collect()};
+ let sq=p(&[(-1.,-1.),(1.,-1.),(1.,1.),(-1.,1.)]);
+ let ell=p(&[(0.,0.),(3.,0.),(3.,1.),(1.,1.),(1.,3.),(0.,3.)]);
+ let lens:O=vec![(-1.,0.,0.3),(1.,0.,0.2)];
+ let cases:Vec<(&str,O,(f64,f64,f64))>=vec![
+  ("square on",sq.clone(),(0.,0.,3.)),("square off",sq.clone(),(4.,1.,3.)),("triangle",p(&[(0.,0.),(2.,0.),(0.,2.)]),(0.,0.,1.)),
+  ("ell concave",ell.clone(),(0.5,0.5,2.)),("ell far",ell,(5.,5.,2.)),
+  ("circle2 on",circ(1.,2,0.),(0.,0.,3.)),("circle2 off",circ(1.,2,0.),(2.5,0.5,3.)),("circle4 off",circ(1.,4,0.),(0.5,0.,3.)),
+  ("lens",lens,(0.,0.,3.)),
+  ("stadium",vec![(-1.,-1.,0.),(1.,-1.,1.),(1.,1.,0.),(-1.,1.,1.)],(0.,0.,3.)),
+ ];
+ for (w,o,(x,y,z)) in cases { run(w,&[o.clone(),o.clone()],&[(0.,0.,0.),(x,y,z)],tol,area(&o)*z/3.0,1); }
+ // two slabs: prism-ish then a tip
+ let small:O=sq.iter().map(|&(a,b,c)|(a*0.8,b*0.8,c)).collect();
+ let v=|a:f64,b:f64,h:f64|h/3.*(a+b+(a*b).sqrt());
+ run("square house",&[sq.clone(),small.clone(),small.clone()],&[(0.,0.,0.),(0.,0.,2.),(0.,0.,3.)],tol,v(4.,2.56,2.)+2.56/3.,1);
+ let (a,b)=(circ(1.,2,0.),circ(0.8,2,0.)); let pi=std::f64::consts::PI;
+ run("circle house",&[a,b.clone(),b],&[(0.,0.,0.),(0.,0.,2.),(0.,0.,3.)],tol,pi*(v(1.,0.64,2.)+0.64/3.),1);
+}
+fn run(w:&str,o:&[O],at:&[(f64,f64,f64)],tol:Tol,want:f64,deg:usize){
+  let places:Vec<_>=at.iter().map(|&(x,y,z)|SketchPlane::xy_at(Point3::new(x,y,z))).collect();
+  let secs:Vec<_>=o.iter().map(shape).collect();
+  let t=std::time::Instant::now();
+  let l=match loft_body::<f64>(&secs,&places,&LoftMatch::InOrder,deg,tol){Ok(l)=>l,Err(e)=>{println!("PROBE {w}: REFUSED {e}");return}};
+  let m=topo::mass_properties(&l.body,tol,topo::test_support::pinned_resolution(tol)).map(|m|(m.enclosure.volume-want,m.enclosure.volume_pad));
+  let mesh=match mesh::tessellate(&l.body,5e-2,tol){Ok(m)=>format!("{:?}",mesh::validate::check_mesh(&m).is_ok()),Err(e)=>format!("ERR {e}")};
+  println!("PROBE {w}: finished, volume off {m:?} (want {want}), watertight {mesh}, {:?}",t.elapsed());
+  let g=&l.body;
+  println!("PROBE {w}: V{} E{} F{}", g.vertices().count(), g.edges().count(), g.faces().count());
+  emb(w,&l.body,tol);
+}
+fn emb(w:&str,b:&topo::AtRestBody<f64>,tol:Tol){
+  let band=geom_core::Band::linear(tol).unwrap();
+  let budgets=Budgets{max_cell_depth:DEFAULT_MAX_CELL_DEPTH,max_cell_pairs:65_536};
+  let faces:Vec<_>=b.faces().map(|(k,_)|k).collect();
+  let r=embedded(&b.geometric(),faces,band,budgets);
+  println!("PROBE {w}: embedded {:?}",format!("{:?}",r.verdict).chars().take(400).collect::<String>());
+}

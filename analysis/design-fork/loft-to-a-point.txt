@@ -6,3 +6,4 @@ arm byte: 9 (below 86 means three designers)
 label byte: 108
 three designers; Fable's label is byte mod 3 = 0 (0 A, 1 B, 2 C)
 exact versions: filled in from the reports
+tokens, first report, as the harness gave them: A 139,432; B 321,481; C 287,116
