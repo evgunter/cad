@@ -938,6 +938,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    /// `faces` opened flat, or `None`, a closed shell, where there are none.
+    pub fn flat<K>(faces: Vec<K>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces, crate::OpeningMode::Flat)
+    }
+
     pub use crate::test_support_closed_wall::{
         barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
         barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
@@ -2370,8 +2375,9 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    RimCrossing, RimNaming, RimOutline, RimPart, RimPlace, RimShell, ShellError, ShellNaming,
-    ShellRetired, Shelled, ThicknessRefusal, ThicknessVerdict, shell, shell_open,
+    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
+    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

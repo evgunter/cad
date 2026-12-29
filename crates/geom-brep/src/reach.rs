@@ -228,6 +228,118 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     }
 }
 
+/// **A reach as a certificate holds it**: every number of it that a reading
+/// is levered at while no cover is read, and whether it is known exactly,
+/// which a Zero is decided by ([`decide_past_a_zero`]). The shorter face's
+/// run is one of them, where the reach has one: a cut can shorten that face
+/// and leave the rest of the reach as it was.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct HeldReach<T: Real> {
+    points: Lever<T>,
+    cap: Option<Lever<T>>,
+    exact: bool,
+    run: Option<Lever<T>>,
+}
+
+impl<T: Real> HeldReach<T> {
+    pub(crate) fn of(reach: ReachBounds<'_, T>) -> Self {
+        let ReachBounds {
+            points,
+            cap,
+            above,
+            run: _,
+        } = reach;
+        Self {
+            points,
+            cap,
+            exact: matches!(above, Above::Exact),
+            run: reach.run(),
+        }
+    }
+
+    /// Whether `reach` is this one, its cover aside. A reach with a run is
+    /// never one without, and the run is read last, since it is read off the
+    /// faces' boundaries.
+    pub(crate) fn is(&self, reach: &ReachBounds<'_, T>) -> bool {
+        let Self {
+            points,
+            cap,
+            exact,
+            run,
+        } = *self;
+        let asked = Self::of(reach.alone());
+        let same = |a: Lever<T>, b: Lever<T>| a.length().same_value(b.length());
+        let alike = |a: Option<Lever<T>>, b: Option<Lever<T>>| match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => same(a, b),
+            _ => false,
+        };
+        exact == asked.exact
+            && same(points, asked.points)
+            && alike(cap, asked.cap)
+            && alike(run, reach.run())
+    }
+}
+
+/// **A reach that says whether its cover was asked for**: the same bounds,
+/// for a caller that keeps a reading only where it rests on none. A reach
+/// that no cover bounds counts as asked where a reading comes to that,
+/// since the reading of another whose cover does bound it would differ. How far
+/// the two faces get from each other ([`ReadRun::stand`]) is no part of what is
+/// held ([`HeldReach`]), so a reading that asks it counts as one that asked too.
+pub(crate) struct CoverWatch<'r, T: Real> {
+    reach: ReachBounds<'r, T>,
+    asked: core::cell::Cell<bool>,
+}
+
+impl<'r, T: Real> CoverWatch<'r, T> {
+    pub(crate) fn of(reach: ReachBounds<'r, T>) -> Self {
+        Self {
+            reach,
+            asked: core::cell::Cell::new(false),
+        }
+    }
+
+    /// The reach's own bounds, its cover read through this.
+    pub(crate) fn bounds(&self) -> ReachBounds<'_, T> {
+        ReachBounds {
+            above: match self.reach.above {
+                Above::Exact => Above::Exact,
+                Above::Lazy(_) | Above::Missing => Above::Lazy(self),
+            },
+            run: self.reach.run.is_some().then_some(self),
+            ..self.reach
+        }
+    }
+
+    /// Whether the cover has been asked for, or how far the faces get from
+    /// each other.
+    pub(crate) fn read(&self) -> bool {
+        self.asked.get()
+    }
+}
+
+impl<T: Real> ReadAbove<T> for CoverWatch<'_, T> {
+    fn above(&self) -> Option<Lever<T>> {
+        self.asked.set(true);
+        match self.reach.above {
+            Above::Lazy(read) => read.above(),
+            Above::Exact | Above::Missing => None,
+        }
+    }
+}
+
+impl<T: Real> ReadRun<T> for CoverWatch<'_, T> {
+    fn run(&self) -> Lever<T> {
+        self.reach.run.map_or(self.reach.points, ReadRun::run)
+    }
+
+    fn stand(&self) -> Option<[T; 2]> {
+        self.asked.set(true);
+        self.reach.stand()
+    }
+}
+
 /// **A reach read on the value channel**
 /// ([`geom_core::real::Real::without_tangent`]): the same reach, each
 /// bound without its tangent, for a reading whose coefficient is read

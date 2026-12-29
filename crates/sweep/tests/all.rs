@@ -205,6 +205,8 @@ mod a_flat_frustum_revolves;
 mod a_flat_on_a_round_rimmed_disc_moves;
 #[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
+#[path = "a_flat_wall_has_no_end_there.rs"]
+mod a_flat_wall_has_no_end_there;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
 #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
@@ -575,6 +577,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_holds_how_its_faces_meet.rs"]
+mod an_edge_holds_how_its_faces_meet;
 #[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
 mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_is_legal_where_its_faces_part.rs"]

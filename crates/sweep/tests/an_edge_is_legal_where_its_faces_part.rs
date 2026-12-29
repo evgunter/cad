@@ -76,6 +76,34 @@ fn a_strip_is_a_crease_by_its_own_width() {
     }
 }
 
+/// **A cut that shortens an edge's shorter face reads its class again**: two
+/// walls that part by `30ε` over the shorter one's unit are a crease, and once
+/// that wall is cut back to a tenth of it they part by `3ε` and are none. The
+/// edge itself is untouched, and so is its faces' reach, which is the other
+/// wall's three. *Breaks if* the class is read off anything kept of the edge that
+/// does not hold how far the shorter face runs.
+#[test]
+fn a_cut_that_shortens_the_shorter_face_reads_the_class_again() {
+    let tol = Tol::witness();
+    let whole = swept(&[
+        (-3.0, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+        (1.0, 30.0 * tol.eps(), 0.0),
+        (1.0, 1.0, 0.0),
+        (-3.0, 1.0, 0.0),
+    ])
+    .expect("the walls run on");
+    let at = |body| class_over(body, (0.0, 0.0));
+    assert!(matches!(at(&whole), EdgeClass::Crease(_)));
+    let tool = sweep::test_support::brick((0.1, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
+    let tool = sweep::test_support::at_rest(&tool, tol);
+    let cut = match topo::subtract(&whole, &tool, tol).unwrap() {
+        topo::BooleanResult::Body(cut) => cut.body,
+        other => panic!("one body: {other:?}"),
+    };
+    assert_eq!(at(&cut), EdgeClass::Open);
+}
+
 /// **A wall that bends back within the band is no crease**: a millimetre's
 /// round wall that leaves the flat at `1e-4` parts from it by
 /// `sin²θ·r/2 = ε/200` and no more, where `sin θ·r` is `100ε`. It stands, its
