@@ -193,7 +193,7 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
 fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
     let tol = Tol::witness();
     let mut draw = Draw(0x10f7_0002);
-    let (mut tally, mut wide, mut turned) = (Tally::default(), 0, 0);
+    let (mut tally, mut wide, mut grown, mut turned) = (Tally::default(), 0, 0, 0);
     for moves in MOVES {
         for n in 0..test_utils::fuzz::scaled(40) {
             let (u, v) = spot(&mut draw, tol);
@@ -211,6 +211,7 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
                 let ball = Interval::from_bounds(r, r + grows * half);
                 let got = clear(moves, p, q, ball);
                 wide += usize::from(got.is_some() && half > tol.eps());
+                grown += usize::from(got.is_some() && grows > 0.0);
                 got
             };
             let what = || format!("{moves:?} at {q:?} within {r:e} (grows {grows}) ±{half:e}");
@@ -232,6 +233,7 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
     tally.answers_alike("a ball beside a moving wall", 60);
     assert!(turned >= 10, "{turned} boxes end at a turn");
     assert!(wide >= 20, "{wide} boxes wider than the tolerance");
+    assert!(grown >= 10, "{grown} balls that grow with the box");
 }
 
 /// **A ball that a member's walk stops short of showing clear is not shown
