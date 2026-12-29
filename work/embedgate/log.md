@@ -3729,3 +3729,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:11Z **PR 12193 is frozen** (dc442f3be56, a side that runs on over two arcs lies on the surface that holds both) and both its reviews are started, on this machine. PR 12182's random rows are done: 24,000 runs, all pass. The near-axis cone cut embeds all four halves on a prototype, one of them at 26,000 to 32,000 splits.
 
 2026-12-29 13:11Z **PR 12195's list is done locally.** Ruled: its limit refuses only rows decided more than 2 ε apart; the hull, which holds what both rows read, carries the soundness and gets its rows. No real body with a wide arc end was found.
+
+2026-12-29 13:12Z **PR 10686 loses no solid** in 620 slow tests at 1e-9 (614 pass, main's own six red). The five long `tongue_rows`, the crowns and the rows that pin a refusal are running; it merges when they are in.
