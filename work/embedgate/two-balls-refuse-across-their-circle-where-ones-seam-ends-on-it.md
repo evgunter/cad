@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-29
 priority: P1
 cost: M
-refs: [the-at-rest-gate-certifies-embedding, a-reflex-visit-with-a-curve-is-read-at-no-depth]
+refs: [the-at-rest-gate-certifies-embedding, an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact]
 ---
 
 ## Finding
@@ -51,12 +51,49 @@ refused. The landing census's trace of 24 December, on the gate's tip
 `be8ea023f5`, had one ball's cell beside the arc unread down to 2e-5
 (`present_posed`, `present_chart_in`); it was not taken again.
 
-**Not traced:** which end the walk is stuck at, and whether the 270° is what
-stops it. `a-reflex-visit-with-a-curve-is-read-at-no-depth` is near, but is of
-a vertex shared alone; here the faces share an edge.
+## Traced (29 December)
+
+On main `549f255621d`, `f64`, ε 1e-9, every cell of the three pairs logged.
+
+**The 270° corner is read by the separator meant for it, and one fact is
+missing.** The cells split to the depth limit at both ends of the arc
+(`12v1`, `11v1`; in the second body `20v1`, `19v1`), on both sides of the unit
+ball's seam. There:
+
+- The unit ball's cell is not presented, at the vertex, down to 2.3e-8 across:
+  the reflex corner, as `sides_are_the_faces` says of one. That is expected, and
+  no loss: the corner is for the unit ball's **own surface** to read, against the
+  small ball's cell.
+- The small ball's cell is presented, its zero the curve along the shared arc.
+- The unit ball's surface leaves that cell to one side: the rate across it is
+  0.265 in every deep cell, and the corner's gaps are under 1.5e-15 m.
+- It is still not used, in any of these cells. The arc's image on the small
+  ball is a row read by its enclosures (`Form::Row`), so it counts as zero under
+  the unit ball's surface only by tier 3's fact that it lies there
+  (`edges_on_its_surface`, `Facts::on_surface`), and tier 3 kept none for this
+  edge.
+
+**Why none was kept:** the arc is a circle on a sphere, which
+`within_band::stages` answers by a closed form, handing on `OffBy::Pass` and no
+distance. No sum that holds a `Pass` is within ε. This is
+`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`.
+
+**Tried, in a scratch tree only:** the closed form's answer handing on limb 2's
+bound as well (`limb2_offset_sup`; the sums came to 1.3e-11 m or less). All three
+bodies are `Embedded`, and the test's other 20 questions stay so:
+
+| body | splits before | splits after |
+|---|---|---|
+| 9 faces, `5v1` / `11v1` | 687, refused | 206 |
+| 9 faces, `9v3` / `7v1` | 687, refused | 206 |
+| 4 faces, `5v1` / `7v3` | 434, refused | 192 |
+
+PR 12089's branch (`6e9bab4ab7c`), which reads two spheres at a corner on a
+seam, refuses all three still.
 
 ## What to do
 
-Trace the 4-face body: which ball's cell is unread, and at which vertex. If it
-is the unit ball's 270° corner, it needs a reading of a face that passes a
-vertex twice, once straight on, beside a shared edge.
+A bound where the closed form reads a circle on a sphere, as the row above asks
+for. The scratch change runs limb 2's enclosure for every edge a closed form
+answers; its cost on other bodies was not measured, nor any other test run with
+it.

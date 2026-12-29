@@ -6,7 +6,6 @@ should a profile that is part straight and part curved.
 ## Order
 
 All five are on main (PRs 10667, 10694, 10577 with 10979, 10888 and 11021).
-What is left at P1 is `tier-3-passes-a-fold-once-its-edge-is-cut-there`.
 
 1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
    as a required field, with `in_order` and `struts`.
