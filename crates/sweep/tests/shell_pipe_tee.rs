@@ -1592,3 +1592,52 @@ fn a_bent_rod_shells_closed_and_open() {
         shells_and_meshes(&label, &bent, (t, open), (want, 1e-9));
     }
 }
+
+/// Temporary, out before review: seconds and refusals, with and without the
+/// longer search for a cut.
+#[test]
+fn zz_time_used_up() {
+    let tol = Tol::witness();
+    let rod = |arcs, seam, r, z: f64| {
+        let crosses = [-z, z].map(|z| Cross {
+            r,
+            through: true,
+            ..crossing(true, z, 0.0)
+        });
+        Run {
+            half: REACH,
+            arcs,
+            seam,
+            crosses: &crosses,
+        }
+        .inset(0.0, tol)
+        .map_err(|e| format!("{e:?}"))
+    };
+    let mut bodies = vec![("hoof".to_string(), Ok(hoof(0.0)))];
+    for (arcs, seam, r, z) in [
+        (2, 30.0, 0.006, 0.005),
+        (4, 30.0, 0.006, 0.005),
+        (6, 25.0, 0.006, 0.005),
+        (3, 20.0, 0.004, 0.0035),
+    ] {
+        bodies.push((
+            format!("{arcs} arcs at {seam}, holes {r} at {z}"),
+            rod(arcs, seam, r, z),
+        ));
+    }
+    for (name, body) in bodies {
+        let Ok(body) = body else {
+            println!("ROW {name}: no body {body:?}");
+            continue;
+        };
+        for t in [0.0005, 0.0015, 0.0025, 0.0035, 0.0045] {
+            let from = std::time::Instant::now();
+            let got = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).map(|_| "shells");
+            println!(
+                "ROW {name}, {t}: {:.2} s, {}",
+                from.elapsed().as_secs_f64(),
+                format!("{got:?}").chars().take(330).collect::<String>()
+            );
+        }
+    }
+}
