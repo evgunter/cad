@@ -5098,11 +5098,11 @@ impl PlacementEditor {
     /// keeps the key it had there, and no other takes one of its keys.
     pub(crate) fn take_over(&mut self, was: &Self) {
         self.made = was.made;
-        let on = |tool: &Self| tool.door().map(|door| door.placement);
-        let same = on(self) == on(was);
         if let Some(draft) = &mut self.draft {
-            let held = was.draft.as_ref().filter(|_| same);
-            draft.key_after(held.map_or(&[], |was| &was.loaded_rows), &mut self.made);
+            // No two placements hold one constraint, so another's rows match
+            // none of these.
+            let held = was.draft.as_ref().map_or(&[][..], |was| &was.loaded_rows);
+            draft.key_after(held, &mut self.made);
         }
     }
 

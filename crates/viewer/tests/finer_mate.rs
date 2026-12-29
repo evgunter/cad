@@ -1462,22 +1462,30 @@ fn an_end_opens_level_beside_a_post_and_opposed_into_it() {
         }
     }
     // Drawn off the end of an L's base, beside whose whole length its wall
-    // stands: the wall it is brought to is still beside it there.
-    let mut scene = ell();
-    let mut tool = scene.editor();
-    let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
-    scene.pick_pair(&mut tool, foot);
-    let along = Coord::slide(pncad::document::TargetAxis::Z);
-    assert!(scene.values(&tool).iter().any(|(coord, _)| *coord == along));
-    tool.type_value(along, len(0.3));
-    scene.lands(&mut tool);
-    let wall = vec![scene.face(RIGHT, X), scene.inner(X)];
-    scene.pick_pair(&mut tool, wall);
-    let middle = scene.at([0.0; 3])[0] - (MATING_AT[LEFT] - HALF[LEFT] + WALL);
-    assert!(
-        (middle - HALF[RIGHT]).abs() < 1e-9,
-        "against the wall: {middle}"
-    );
+    // stands, and turned or not: the wall is still beside it there.
+    for (degrees, side) in [(0.0_f64, X), (90.0, BACK_X), (180.0, BACK_X)] {
+        for off in [0.3, -0.1] {
+            let what = format!("turned {degrees}, {off} along");
+            let mut scene = ell();
+            let mut tool = scene.editor();
+            let foot = vec![scene.face(RIGHT, FRONT), scene.inner(REAR)];
+            scene.pick_pair(&mut tool, foot);
+            let along = Coord::slide(pncad::document::TargetAxis::Z);
+            assert!(scene.values(&tool).iter().any(|(coord, _)| *coord == along));
+            tool.type_value(along, len(off));
+            let spin = viewer::test_support::ang(degrees.to_radians());
+            tool.type_value(Coord::SPIN, spin);
+            scene.lands(&mut tool);
+            let wall = vec![scene.face(RIGHT, side), scene.inner(X)];
+            scene.pick_pair(&mut tool, wall);
+            let middle = scene.at([0.0, 0.0, MATING_HEIGHT[RIGHT] / 2.0])[0];
+            let middle = middle - (MATING_AT[LEFT] - HALF[LEFT] + WALL);
+            assert!(
+                (middle - HALF[RIGHT]).abs() < 1e-9,
+                "{what}: against the wall, {middle}"
+            );
+        }
+    }
 }
 
 /// **An upright edge and a side beside it make one mate, whichever is picked
