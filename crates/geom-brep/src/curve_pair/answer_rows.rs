@@ -363,6 +363,70 @@ fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
     is_left_open(&boxed, &[slid(0.0), slid(3.0 * Z)]);
 }
 
+/// **The same of two arcs about one centre, one grown about a zero past the
+/// other**: apart along the circle, in space and given in one plane, and end to
+/// end at one vertex, where the carriers refuse and the spans answer. Red where
+/// either answer drops the one-curve reading: in space where the spans are shown
+/// clear, and in the plane where they are read apart past their vertex.
+#[test]
+fn whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box() {
+    #[derive(Clone, Copy, Debug)]
+    enum Held {
+        InSpace,
+        InOnePlane,
+        AtAVertex,
+    }
+    fn grown<T: StoresFoot>(p: T, held: Held, eps: f64) -> Said {
+        let k = T::from_f64;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let radius = k(1.0 + 1.1 * eps) + p;
+        let from = if matches!(held, Held::AtAVertex) {
+            0.5
+        } else {
+            1.0
+        };
+        if matches!(held, Held::InSpace) {
+            let (a, b) = (circle([k(0.0); 3], k(1.0)), circle([k(0.0); 3], radius));
+            let a = Span::new(&a, (k(0.0), k(0.5)));
+            let b = Span::new(&b, (k(from), k(from + 0.5)));
+            return heard(|| meet(&a, &b, band));
+        }
+        let centre = Point2::new(k(0.0), k(0.0));
+        let at = |r: T, t: f64| centre + Vec2::new(k(t).cos(), k(t).sin()) * r;
+        let arc = |r, start, from: f64| {
+            let round = Arc2 {
+                centre,
+                radius: r,
+                sweep: k(0.5),
+            };
+            SketchSpan::arc(start, at(r, from + 0.5), round).unwrap()
+        };
+        let one = arc(k(1.0), at(k(1.0), 0.0), 0.0);
+        if matches!(held, Held::AtAVertex) {
+            // The vertex is the first's end, a zero off the second's circle.
+            let other = arc(radius, at(k(1.0), 0.5), from);
+            let shared = [(SpanEnd::Stop, SpanEnd::Start)];
+            let pair = InOnePlane::in_sketch(one, other).sharing(&shared, band);
+            return heard(|| pair.meet(band));
+        }
+        let other = arc(radius, at(radius, from), from);
+        heard(|| InOnePlane::in_sketch(one, other).meet(band))
+    }
+    for eps in [1e-9, 1e-6] {
+        for held in [Held::InSpace, Held::InOnePlane, Held::AtAVertex] {
+            let half = 0.2 * eps;
+            let boxed = over_a_box(0.0, half, |p| grown(p, held, eps));
+            let wide = grown(Interval::from_bounds(-half, half), held, eps);
+            let members = [-half, half].map(|p| grown(p, held, eps));
+            for (over, said) in [("a leaf", boxed), ("a box", wide)] {
+                assert!(members[0].answer != members[1].answer, "{members:?}");
+                assert!(members.iter().all(|m| m.answer.is_some()), "{members:?}");
+                assert!(said.open > 0, "{held:?}, ε {eps}, {over}: {said:?}");
+            }
+        }
+    }
+}
+
 /// **The same of two segments of one sketch line with a gap between that a box
 /// carries past the escalation**: past it the two stand apart, and nothing asks
 /// whether they are one line; short of it they are one. The one starts nearly a
