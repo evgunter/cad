@@ -1493,7 +1493,7 @@ pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
         let fit = body
             .face_surface(face)
             .ok()
-            .and_then(Surface::spline_chart)
+            .and_then(geom::Surface::spline_chart)
             .expect("the seed face is fitted");
         fit.eval(
             fit.knot_values_u().domain().0,

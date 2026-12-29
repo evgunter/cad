@@ -1145,7 +1145,7 @@ it.
   less.
 - The error of the shared vertex or edge itself is held within ε
   separately. Tier 3 holds a vertex within ε of every face it bounds, flat or
-  curved, and an edge within ε of both its faces.
+  curved.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way
