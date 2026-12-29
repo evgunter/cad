@@ -58,6 +58,7 @@ permissions:
 
 env:
   NEXTEST_VERSION: "0.9.140"
+  CAD_FUZZ_SEED: "0x00f96e7c0c5fa25e"
 
 jobs:
   probe:
