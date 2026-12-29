@@ -871,6 +871,25 @@ impl<T: Real> Occupant<T> {
     }
 }
 
+/// **The ball that holds two crossing cylinders' whole section**
+/// ([`super::whole_section_ball`]): `None` where their axes are not decided
+/// to cross over `reach`.
+pub(super) fn whole_ball<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: &Reach<T>,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    let ((l1, s1), (l2, s2)) = (Section::of(a)?, Section::of(b)?);
+    let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band).ok()?;
+    if parallel.sign != Sign::Positive {
+        return None;
+    }
+    let greatest = [s1.greatest(), s2.greatest()];
+    let (_, ball) = ExtentBall::of_crossing_cylinders([l1, l2], greatest, reach);
+    Some(ball)
+}
+
 /// **Where an occupant stands against `region`** ([`RegionPlacement`]), the one
 /// reading every listing of the pair takes: the crossing loops are none
 /// where the region is clear of the pair's ball, and the ruling sweep's

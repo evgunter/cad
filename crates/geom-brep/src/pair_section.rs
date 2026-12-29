@@ -2137,6 +2137,35 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     }
 }
 
+/// **A ball that holds the whole section of two ruled walls**, each a
+/// cylinder of either kind or a cone, where the section is bounded; `None`
+/// for any other pair, and where it is not read as bounded over `reach`.
+///
+/// A section runs off without bound only along a direction that a ruling of
+/// each wall has. Two cylinders have none where their axes cross, and lie
+/// in the ball of their two slabs
+/// ([`ExtentBall::of_crossing_cylinders`]). With a cone, the least angle `δ`
+/// between a ruling of the one and a ruling of the other bounds how far from
+/// the cone's apex they meet ([`cones::whole_ball`]).
+///
+/// A reader that asks for a loop of the section reads it over this ball, and
+/// no loop is then cut. It is a quarter wider than what it holds, so the
+/// section stands clear of its edge.
+#[must_use]
+pub fn whole_section_ball<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: &crate::Reach<T>,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    let ball = match arm(a.kind(), b.kind()) {
+        Arm::CylinderCylinder => cylinders::whole_ball(a, b, reach, band),
+        Arm::ConeRuled => cones::whole_ball(a, b, reach, band),
+        _ => None,
+    }?;
+    Some(ball.widened(T::from_f64(1.25)))
+}
+
 /// **Whether the section of kinds `a` and `b` is read across the region
 /// its reader hands**, read off the one dispatch ([`arm`]): a pair with no
 /// bounded side, a plane, cylinder or cone against another (the value's

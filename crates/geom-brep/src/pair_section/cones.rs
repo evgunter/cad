@@ -111,6 +111,9 @@ geom_core::decisions! {
         /// `|d·â| − cos α` levered across the region, a generator
         /// along the cylinder's axis at `Zero`.
         GeneratorAlongAxis,
+        /// The least angle between a cone's rulings and its partner's,
+        /// levered across the region: positive, their section is bounded.
+        RulingsApart,
         /// Two cones' apexes' distance.
         ApexesApart,
         /// Two cones' `‖â₁ × â₂‖` levered across the region.
@@ -320,6 +323,61 @@ fn carrier<T: Decide>(
         slope,
         sc,
     }))
+}
+
+/// **The ball about a cone's apex that holds its whole section with a
+/// cylinder of either kind or another cone** ([`super::whole_section_ball`]):
+/// `None` where a ruling of the one is not decided to stand off every ruling
+/// of the other's direction, levered across `reach`.
+///
+/// With the lines of the axes at `β ≤ π/2` and the half-angles `α₁` and `α₂`,
+/// `0` for a cylinder, the least angle between the two walls' rulings is
+/// `β − α₁ − α₂` where the walls open apart, `|α₁ − α₂| − β` where the one
+/// opens inside the other, and nothing where neither is positive. A point `t`
+/// along a ruling from the apex stands `t·sin δ` or more off the line through
+/// the apex along any ruling of the partner, and within the partner's reach
+/// from there: its radius and its axis's distance from the apex for a
+/// cylinder, the apexes' distance for a cone.
+pub(super) fn whole_ball<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: &crate::extent::Reach<T>,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    let (cone, partner) = match (a, b) {
+        (Surface::Cone(cone), partner) | (partner, Surface::Cone(cone)) => (cone, partner),
+        _ => return None,
+    };
+    let half_angle = |c: &geom::Cone<T>| c.slope().sin_cos().1.acos();
+    let apex = cone.apex();
+    let (axis, open, beside) = match partner {
+        Surface::Cone(other) => (other.axis(), half_angle(other), other.apex().distance(apex)),
+        Surface::Cylinder { frame, radius } => (
+            frame.axis(),
+            T::zero(),
+            radius.get() + (apex - frame.origin()).cross(frame.axis()).norm(),
+        ),
+        Surface::EllipticCylinder { frame, section } => (
+            frame.axis(),
+            T::zero(),
+            section.greatest() + (apex - frame.origin()).cross(frame.axis()).norm(),
+        ),
+        _ => return None,
+    };
+    let own = half_angle(cone);
+    let between = cone.axis().dot(axis).abs().min(T::one()).acos();
+    let apart = (between - own - open).max((own - open).abs() - between);
+    let lever = reach.ball().lever_from(apex);
+    let decided = read(
+        ConeDecision::RulingsApart,
+        Margin::levered(apart, lever),
+        band,
+    )
+    .ok()?;
+    if decided.sign != Sign::Positive {
+        return None;
+    }
+    Some(ExtentBall::of_rulings_apart(apex, beside, apart.sin()))
 }
 
 /// The cone's rulings against `partner`, the ruling angle from the

@@ -734,28 +734,21 @@ pub(crate) struct PairSections<T: Real> {
 }
 
 impl<T: Real> PairSections<T> {
-    /// Empty slots for the pairs that more than one of `edges` stands on:
-    /// each edge's two surfaces, and the ball its section is read over, or
-    /// `None` where the pair's section reads none
-    /// ([`geom_brep::pair_section::reads_region`]).
-    pub(crate) fn new(
-        edges: impl IntoIterator<Item = ([SurfaceKey; 2], Option<geom_brep::ExtentBall<T>>)>,
-    ) -> Self {
-        let mut balls: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for ([a, b], ball) in edges {
-            balls.entry((a.min(b), a.max(b))).or_default().push(ball);
+    /// Empty slots for the pairs that more than one of `edges` stands on,
+    /// each edge given by its two surfaces.
+    pub(crate) fn new(edges: impl IntoIterator<Item = [SurfaceKey; 2]>) -> Self {
+        let mut counts: BTreeMap<_, u32> = BTreeMap::new();
+        for [a, b] in edges {
+            *counts.entry((a.min(b), a.max(b))).or_default() += 1;
         }
-        let slots = balls
-            .into_iter()
-            .filter(|(_, balls)| balls.len() > 1)
-            .map(|(key, balls)| {
-                let balls: Vec<_> = balls.into_iter().flatten().collect();
-                let over = geom_brep::ExtentBall::enclosing(&balls);
-                let marched = OnceCell::new();
-                (key, PairSection { over, marched })
-            })
-            .collect();
-        Self { slots }
+        let empty = |key| {
+            let marched = OnceCell::new();
+            (key, PairSection { marched })
+        };
+        let shared = counts.into_iter().filter(|&(_, edges)| edges > 1);
+        Self {
+            slots: shared.map(|(key, _)| empty(key)).collect(),
+        }
     }
 
     /// The slot of the pair of `a` and `b`.
@@ -764,12 +757,12 @@ impl<T: Real> PairSections<T> {
     }
 }
 
-/// A pair's section, marched once ([`PairSections`]).
+/// **A pair's section, marched once** ([`PairSections`]), over a ball that
+/// holds the whole of it: that of the pair's section
+/// ([`geom_brep::pair_section::whole_section_ball`]), or of the wall it is
+/// read on. A section read near one edge is not put here.
 #[derive(Debug)]
 pub(crate) struct PairSection<T: Real> {
-    /// The ball holding every one of the pair's edges' balls, which its
-    /// section is read over; `None` where it reads none.
-    over: Option<geom_brep::ExtentBall<T>>,
     marched: OnceCell<Marched<T>>,
 }
 
@@ -1523,12 +1516,9 @@ const SPAN_STEPS: u32 = 8;
 /// of the two moved analytic surfaces ([`march_pair`]), its closed forms
 /// among its components.
 ///
-/// **It is marched once for all the pair's edges**, into `pair`. A section
-/// that reads no region is the same for each of them. One that does is
-/// read over a ball holding every edge's own, and where that reading gives
-/// this edge no component it is read again over the ball about `region`
-/// alone: a wider ball levers its readings longer and may hold a branch
-/// that the edge's own does not.
+/// **It is marched once for all the pair's edges**, into `pair`, where
+/// `region` holds the whole section: it is then the same for each of them.
+/// Without a slot it is marched over `region` for this edge alone.
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
@@ -1557,36 +1547,15 @@ fn section_marched<T: geom_brep::ScalarLanes>(
     region: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<Result<Sectioned<T>, SectionVerdict>, Indeterminate> {
-    use geom_core::ladder::{Answering, Climb, Rung, climb};
     let picked = |marched: &Marched<T>| match marched {
         Ok(Ok(carried)) => continuing(carried, walls, seed, band),
         Ok(Err(verdict)) => Ok(Err(verdict.clone())),
         Err(diag) => Err(*diag),
     };
-    let own = || picked(&march_pair(march, walls, region.ball(), band));
-    let Some(pair) = pair else { return own() };
-    let in_slot = || {
-        let over = pair.over.unwrap_or_else(|| region.ball());
-        let marched = pair
-            .marched
-            .get_or_init(|| march_pair(march, walls, over, band));
-        picked(marched)
-    };
-    if pair.over.is_none() {
-        return in_slot();
-    }
-    match climb(Answering::First, [true, false], |whole| {
-        if !whole {
-            return Rung::Answers(own());
-        }
-        match in_slot() {
-            got @ Ok(Ok(_)) => Rung::Answers(got),
-            Ok(Err(_)) => Rung::Passes,
-            Err(diag) => Rung::InBand(diag),
-        }
-    }) {
-        Climb::Answered { answer, .. } => answer,
-        Climb::Passed | Climb::Undecided(_) => unreachable!("the edge's own march answers"),
+    let marched = || march_pair(march, walls, region.ball(), band);
+    match pair {
+        Some(pair) => picked(pair.marched.get_or_init(marched)),
+        None => picked(&marched()),
     }
 }
 
