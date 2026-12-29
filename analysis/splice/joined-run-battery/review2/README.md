@@ -69,3 +69,22 @@ number):
 - `rv9_random` with `RV_SLOT=slot`, `notch` or `both` cuts the base's top, and lays
   a ridge across the cuts. `RV_DRUM=seamless` puts a drum in the base's place:
   the boolean refuses most of those scenes itself.
+
+## `rv13_box`: a record's edge over a box, against its members
+
+A module of `census.rs`, for `581d2df46`. `rv13_box` asks `on_plane` and
+`rests_in_planar_face`, and `on_plane_at_both` alone, over boxes of heights and
+at the members of each. It counts boxes that answer with nothing on the record
+while a member goes another way (`PARTS-SILENT`: none), and boxes whose first
+escalation is a terminal sliver where a member answers (332). `rv13_upright`
+prints what an edge well inside a face leaves: at a sine of 0.21 or more, `SpanGap`
+as a terminal sliver beside the answer "stale".
+
+Three mends together leave none of the 332, and nothing silent:
+
+- `rests_in_planar_face`: a `longest` that is in band throughout answers without
+  `rests()`, since every member says the same; one shown not positive still rests.
+- the same: a `longest` that is undecided and not in band throughout goes on the
+  record before the cuts are read, since some member is short and answers there.
+- `on_plane_at_both`: both ends that are not shown off go into one `Wanting`, in
+  place of `rests()?` on the first.
