@@ -28,7 +28,8 @@ before that PR:
 | 1e-6 | 2e-3, 1e-3, 5 | 0 | 7 | 0 |
 | 1e-6 | 2e-4, 4e-4, 2 | 0 | 5 | 5 |
 
-Upright spikes close after one lap. The older rule was wrong here too: it
+In all, 107 of these 2,160 marches go wrong, and the older rule closed 30 of
+the 107 after one full lap. Upright spikes close after one lap. The older rule was wrong here too: it
 refused others as self-crossings, and closed some at under a hundredth of a
 lap.
 
@@ -40,9 +41,8 @@ step shorter. An upright spike's seed has its plane cross under the foot, where
 the approximant is off the locus.
 
 **Not known.** Whether such a two-lap trace certifies; a trace that goes round
-twice can (`a-carrier-that-runs-its-arc-twice-certifies`). Whether two surfaces
-that a body can hold make such a spike: the system here is written for the
-test.
+twice can (`a-carrier-that-runs-its-arc-twice-certifies`). No pair of surfaces
+is known to make such a locus: the system here is written for the test.
 
 **Fix.** Not designed. A lap that comes back beside its seed without meeting it
 could be walked there by shorter steps.
