@@ -381,6 +381,11 @@ fn the_short_corner(d: f64, crossing: bool, pose: Pose) -> Built {
     } else {
         ([-1.0, 0.5, -0.75], [0.875, 0.375, 0.75])
     };
+    corner_with(d, (q1, q2), pose)
+}
+
+/// [`the_short_corner`], `G`'s two free ends at `q1` and `q2`.
+fn corner_with(d: f64, (q1, q2): (P, P), pose: Pose) -> Built {
     polyhedron(
         &[
             ("V", [0.0, 0.0, 0.0]),
@@ -535,7 +540,9 @@ fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
 /// 40ε it is shown in every pose; at 17ε one pose refuses instead. Red
 /// where a cell that holds the corner answers for the crossing past it: the
 /// certificate is then given, and only the distance of the edge that
-/// leaves the corner refuses the pair.
+/// leaves the corner refuses the pair. Red too where the walk takes one pair
+/// down first from its first split past the depth budget (`FINE_BY_LEVEL`):
+/// a pair in the band refuses before the crossing is reached.
 #[test]
 fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
     for pose in short_corner_poses("a crossing past a short edge") {
@@ -551,6 +558,190 @@ fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
                 };
                 assert!(as_said, "{}, {d}ε, {faces:?}: {pair:?}", pose.name);
             }
+        }
+    }
+}
+
+/// **[`the_short_corner`] crossing, with its triangle's far end low**: `G` is
+/// six short edges across, and its free end `Q2` a fifth of that up.
+fn the_low_corner(d: f64, pose: Pose) -> Built {
+    let at = |p: P| p.map(|x| 6.0 * d * x);
+    let (q1, q2) = (at([-0.5, 0.0, -0.75]), at([0.875, -0.375, 0.2]));
+    corner_with(d, (q1, q2), pose)
+}
+
+/// **A short corner on a triangle**: `F` has three sides, two units long each
+/// and joined by short ones, and [`the_short_corner`]'s corner is in the
+/// middle of the first. `G` crosses `F`, six short edges across.
+fn the_corner_on_a_triangle(d: f64, pose: Pose) -> Built {
+    let r = 1.0 / (core::f64::consts::PI / 3.0).tan() + 0.6;
+    let side = |i: usize, x: f64| {
+        #[allow(clippy::cast_precision_loss)] // one or two
+        let (s, c) = (core::f64::consts::TAU * i as f64 / 3.0).sin_cos();
+        [c * x - s * r, s * x + c * r - r, 0.0]
+    };
+    let at = |p: P| p.map(|x| 6.049 * d * x);
+    polyhedron(
+        &[
+            ("V", [0.0, 0.0, 0.0]),
+            ("W", [0.0, -d, 0.0]),
+            ("X", [1.0, -d, 0.0]),
+            ("E", [-1.0, 0.0, 0.0]),
+            ("Q1", at([-0.5, 0.0, -0.75])),
+            ("Q2", at([0.875, -0.412, 0.238])),
+            ("X1", side(1, 1.0)),
+            ("E1", side(1, -1.0)),
+            ("X2", side(2, 1.0)),
+            ("E2", side(2, -1.0)),
+            ("N", [0.125, 0.1 - r, -1.375]),
+        ],
+        &[
+            ("F", &["X", "W", "V", "E", "X1", "E1", "X2", "E2"]),
+            ("S", &["V", "W", "Q2"]),
+            ("G", &["V", "Q2", "Q1"]),
+            ("B", &["V", "Q1", "E"]),
+            ("T", &["W", "X", "Q2"]),
+            ("n1", &["Q2", "X", "N"]),
+            ("n2", &["E", "Q1", "N"]),
+            ("n3", &["Q1", "Q2", "N"]),
+            ("n4", &["X1", "E", "N"]),
+            ("n5", &["E1", "X1", "N"]),
+            ("n6", &["X2", "E1", "N"]),
+            ("n7", &["E2", "X2", "N"]),
+            ("n8", &["X", "E2", "N"]),
+        ],
+        pose,
+    )
+}
+
+/// **[`the_short_corner`] crossing twice on one `F`**: at `V` with a short edge
+/// of `d[0]`, and mirrored across `y = -1` at `V2` with one of `d[1]`, where the
+/// triangle is `G2`.
+fn two_short_corners(d: [f64; 2], pose: Pose) -> Built {
+    let mirrored = |p: P| [p[0], -2.0 - p[1], p[2]];
+    let ends =
+        |d: f64| [[-0.5, 0.0, -0.75], [0.875, -0.375, 0.75]].map(|p| p.map(|x| 20.0 * d * x));
+    let ([q1, q2], [r1, r2]) = (ends(d[0]), ends(d[1]).map(mirrored));
+    polyhedron(
+        &[
+            ("V", [0.0, 0.0, 0.0]),
+            ("W", [0.0, -d[0], 0.0]),
+            ("X", [1.0, -d[0], 0.0]),
+            ("E", [-1.0, 0.0, 0.0]),
+            ("Q1", q1),
+            ("Q2", q2),
+            ("V2", mirrored([0.0, 0.0, 0.0])),
+            ("W2", mirrored([0.0, -d[1], 0.0])),
+            ("X2", mirrored([1.0, -d[1], 0.0])),
+            ("E2", mirrored([-1.0, 0.0, 0.0])),
+            ("R1", r1),
+            ("R2", r2),
+            ("N", [0.625, -1.1, -1.375]),
+        ],
+        &[
+            ("F", &["V", "E", "E2", "V2", "W2", "X2", "X", "W"]),
+            ("S", &["V", "W", "Q2"]),
+            ("G", &["V", "Q2", "Q1"]),
+            ("B", &["V", "Q1", "E"]),
+            ("T", &["W", "X", "Q2"]),
+            ("S2", &["R2", "W2", "V2"]),
+            ("G2", &["R1", "R2", "V2"]),
+            ("B2", &["E2", "R1", "V2"]),
+            ("T2", &["R2", "X2", "W2"]),
+            ("n1", &["X", "X2", "N"]),
+            ("n2", &["Q2", "X", "N"]),
+            ("n3", &["E2", "E", "N"]),
+            ("n4", &["E", "Q1", "N"]),
+            ("n5", &["Q1", "Q2", "N"]),
+            ("n6", &["N", "X2", "R2"]),
+            ("n7", &["N", "R1", "E2"]),
+            ("n8", &["N", "R2", "R1"]),
+        ],
+        pose,
+    )
+}
+
+/// **A crossing that takes many splits past the depth budget is told as one, and
+/// so in either order of the faces**: a corner whose crossing takes 130 in its one
+/// pair of faces, and two corners on one face, whose splits come to 137 and 146
+/// between them, where the order is all by level. Red where the walk takes a pair of
+/// two faces down first after 128 of theirs (`FINE_BY_LEVEL`): the first is then
+/// refused. Red too where the 128 are the question's: the last two are then refused in
+/// one order of the faces and not in the other.
+#[test]
+fn a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces() {
+    let eps = tol().eps();
+    let row = "a crossing deep past the depth budget";
+    if eps > 1.1e-9 {
+        test_utils::vacuity::stood_down(row, "no split is past the depth budget at so large an ε");
+        return;
+    }
+    let generic = [POSES[1].name, POSES[3].name];
+    for pose in short_corner_poses(row) {
+        let two = |d: [f64; 2]| two_short_corners(d.map(|d| d * eps), pose);
+        let bodies: [(&str, Built, &[&str]); 3] = [
+            (
+                "the low corner",
+                the_low_corner(60.0 * eps, pose),
+                &["F", "G"],
+            ),
+            (
+                "corners of 30ε and 40ε",
+                two([30.0, 40.0]),
+                &["F", "G", "G2"],
+            ),
+            (
+                "corners of 40ε and 17ε",
+                two([40.0, 17.0]),
+                &["F", "G", "G2"],
+            ),
+        ];
+        for (what, built, names) in bodies {
+            let faces: Vec<_> = names.iter().map(|name| built.faces[name]).collect();
+            let back = faces.iter().rev().copied().collect();
+            for of in [faces, back] {
+                let got = ask(pose.name, &built, of);
+                // On a generic frame an ask holds a refusal of the low corner,
+                // and the walk ends at a pair it cannot settle before it comes
+                // to the crossing, in any order.
+                let lost = what == "the low corner" && generic.contains(&pose.name);
+                let as_said = if lost {
+                    matches!(got, Embedding::Refused(_))
+                } else {
+                    matches!(got, Embedding::Crosses(_))
+                };
+                assert!(as_said, "{what}, {}: {got:?}", pose.name);
+            }
+        }
+    }
+}
+
+/// **A crossing that takes more than its two faces' splits by level may be told as
+/// a refusal**, which is what [`the_corner_on_a_triangle`] takes: 294 past the depth
+/// budget, either face first, where the order is all by level. The walk then ends at
+/// a pair within the band that it took down first. Turned or mirrored the same
+/// crossing takes 125 at most and is told. Never `Embedded` in any. Red where the
+/// count (`FINE_BY_LEVEL`) is 294 or more, which is a crossing gained, or under 125.
+#[test]
+fn a_crossing_past_the_splits_by_level_is_told_as_a_refusal() {
+    let row = "a crossing past the splits by level";
+    let eps = tol().eps();
+    if eps > 1.1e-9 {
+        test_utils::vacuity::stood_down(row, "no split is past the depth budget at so large an ε");
+        return;
+    }
+    let generic = [POSES[1].name, POSES[3].name];
+    for pose in short_corner_poses(row) {
+        let built = the_corner_on_a_triangle(74.087 * eps, pose);
+        for faces in [["F", "G"], ["G", "F"]] {
+            let of = faces.map(|name| built.faces[name]).to_vec();
+            let got = ask(pose.name, &built, of);
+            let as_said = if generic.contains(&pose.name) {
+                matches!(got, Embedding::Crosses(_))
+            } else {
+                matches!(got, Embedding::Refused(_))
+            };
+            assert!(as_said, "{}, {faces:?}: {got:?}", pose.name);
         }
     }
 }

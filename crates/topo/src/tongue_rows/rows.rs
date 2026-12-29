@@ -683,12 +683,26 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
 /// built, the far corner a band short (9ε) and a band past (11ε). Red if
 /// a routed pair is certified without being asked, or if a grown
 /// rectangle drops the cell it was grown from.
+///
+/// The splits each takes are pinned at the ε where the walk splits past the
+/// depth floor. The corner a band short is refused by one pair of cells, 101
+/// splits above the floor at `1e-9`, and the rest is what that refusal takes
+/// past it: red where the walk cuts the other pairs as fine first
+/// (`clearance`'s `FINE_BY_LEVEL`), at a thousand and more. The corner a band
+/// past parts the two faces whole, before a cell is cut.
 #[test]
 fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
     let ((t, y0), xt) = (CORNER[1], CORNER_XT[1]);
-    for gap in [CORNER_GAP[1], CORNER_GAP[2]] {
+    let splits = [CORNER_GAP[1], CORNER_GAP[2]].map(|gap| {
         let got = the_pair_asked(&the_far_corner(t, y0, gap, xt, AS_BUILT));
         assert_the_far_corner(t, y0, gap, xt, "as built", &got);
+        got.receipt.splits
+    });
+    let eps = tol().eps();
+    for (at, want) in [(1e-9, [365, 0]), (test_utils::least_eps(), [363, 0])] {
+        if (at / eps - 1.0).abs() < 1e-9 {
+            assert_eq!(splits, want, "{SCALAR}, ε {eps:e}: the splits");
+        }
     }
 }
 

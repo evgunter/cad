@@ -2,8 +2,10 @@
 id: contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 kind: issue
 title: ContactRecords and its vocabulary are declared under boolean/ while the finished body at the crate root holds them: [topo.homes] puts them at the root
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-27
+pr: 9482
 priority: P2
 cost: M
 ---
@@ -59,5 +61,5 @@ From CIW's privacy plan. `Contact`, `ContactKind`, `ContactRecords`,
 `CarryRefusal` and the carry (`landings`) are in `contact_records.rs`; `Cell` is
 in `cell.rs`. The cut fell at one function: `ContactRecords::carried`, which
 makes an operand's records of a body's, stays beside `OperandRecords` in the
-Boolean. Left of this row: `Operand` and `OperandRecords`, public types of the
-Boolean's that `coincidence.rs` and the replay switch name.
+Boolean. `Operand` is in `operand.rs`. `OperandRecords` stays
+the Boolean's: no root module names it. Nothing is left of this row.
