@@ -3751,3 +3751,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:31Z **PR 10686 didn't merge**: main's tip conflicts with it in one line, a list of test modules. Its lane merges main, as PR 12100 also changed a reading it uses, and pushes; it merges on that head's hosted run.
 
 2026-12-29 13:31Z **Two cones on one axis from one apex, traced** (P1): in each refusal the corner asked holds the wall's whole turn, which its two bounds, one edge, already say. Ruled local, with two neighbours (several corners at the apex, by azimuth; leaning seams), one PR after 12099, one reviewer. Nested cones of different half-angles build today, none of 192 operations refused.
+
+2026-12-29 13:34Z **Threads, the asks' time**: a wall's derivative kept by knot span takes a 6-turn rod from 109 to 41 s, and the time then grows as the turns do (6, 20, 41 s at 1, 3, 6). Same answers on four bodies. Ruled: that alone; reading hulls first adds nothing on the rods and is dropped. Owed before the draft: what it keeps at 20 turns, and the fast sets with it on and off.
