@@ -3679,3 +3679,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:42Z **PR 12164's lost loft is back** on the lane's tree, at three ε: where the distance over a range doesn't decide, each coordinate's difference may be proved zero by the algebra, never read as within the band. Not pushed yet. sweep's slow run at 2,273 of 2,844, no further loss.
 
 2026-12-29 11:48Z **PR 12179's review is in**: APPROVE-WITH-FIXES, the bound sound on 72,000 curves in 50-digit arithmetic; the gap is a row that holds it on a spiric, where three unsound mutants stay green. Nine points sent. **PR 12195's review started** on the host.
+
+2026-12-29 11:49Z **The bar less the wedge at the corner is embedded by the gate** at 1e-9 and 1e-6 (asked with line edges on merge 6): the recorded touch frees it. At 1.37e-12 tier 3 stops first. The cubic body is asked after merge 7. **The bar's "across" union** stops at an edge 21 ε long: a cell lists what stands within about 10 ε, so none sees one corner alone at any size; P3 row with 12159's list. PR 12100 compiles with today's main and waits for topo's last six rows.
