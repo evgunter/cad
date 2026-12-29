@@ -2789,7 +2789,7 @@ const FLUSH_REFUSALS: [BooleanErrorKind; 12] = [
     BooleanErrorKind::HeldPierceUnbuilt,
     BooleanErrorKind::VertexReadTwice,
     BooleanErrorKind::PartnerAlongFace,
-    BooleanErrorKind::LineWedges,
+    BooleanErrorKind::CoincidentWedges,
     BooleanErrorKind::ClassificationInvariant,
     BooleanErrorKind::LineageRow,
     BooleanErrorKind::CarryRefused,

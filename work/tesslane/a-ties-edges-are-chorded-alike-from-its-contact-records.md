@@ -52,3 +52,50 @@ reaches it. The volumes and both refusals are pinned in
 `crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`
 (`a_block_less_a_loft_that_reaches_its_face`), which asks for a closed mesh
 once these mesh.
+
+## Two pockets and a corner cut off (BORDERS, 2026-12-29)
+
+Straight edges on planes reach it too. The block [0, 4] × [0, 4] × [0, 3], less two
+pockets on the square with corners (2, 0), (4, 2), (2, 4), (0, 2), from z = 1 to 3
+and from 0.5 to 1, less a box over one corner of the plan that ends above the
+pocket's foot. As three tools of one `Subtract`, three of the six orders refuse to
+mesh (`Triangulation`) and three mesh. Main at `1e0d0553fc` and PR 12237 have the
+same three, whether the scene is turned or not. The volume is the same in all six
+by the review of that PR, which found the scene.
+
+**The cause, read off the refused face.** In each refusal it is a plane wall of the
+block, whose outline runs down a pocket's corner line and back up it to the box's
+corner: (2, 0, 3), (2, 0, 1), (2, 0, 1.2), (0, 0, 1.2) and on. The vertex at 1.2 rests
+on the inside of the edge from 3 to 1, as a vertex–edge record says, and the edge's
+chord does not stop there. So a constraint runs past a point that lies on it but for
+rounding. Where the point rounds to the wrong side, the chord that leaves it crosses
+the long one, and `try_add_constraint` (`crates/mesh/src/planar.rs`) refuses. That
+last step is by reading.
+
+**It is luck which body meets it.** The kernel scenes of the review, at a chord
+tolerance of 0.05, each solid turned and moved:
+
+| | main | PR 12237 |
+|---|---|---|
+| two pockets and a box, 1 order | meshes | refuses |
+| pockets at two walls and a box, 4 orders | mesh | refuse |
+| the same, 2 other orders | mesh | mesh |
+| pockets that overlap, and a box, 2 orders | refuse | mesh |
+| the same, a third order | refuses | refuses |
+
+The refused face has the same outline on both sides, on edges that the PR does not
+join in the pockets at two walls. What differs is the order of the keys. PR 12180
+changes none of these.
+
+## Done of this row (PR 12237): a corner on a straight edge
+
+`crates/mesh/src/rests.rs` lays each vertex that a vertex–edge record rests on a
+straight edge on that edge's chords, at the vertex's own position to the bit. The
+two sides of the slit then fall on one another, and the lane reads them from
+incidence. All of the scenes above mesh, in every order. Of 24 slits read in 12
+poses, 9 mesh on main and 24 with it.
+
+**Left:** the two edges of an edge–edge record chorded alike (the spline slits
+above), and a vertex that rests on a curved edge. There the chord takes a point at
+the corner's foot where the lens reads it (`crate::lens`), a rounding off the corner,
+and on a rim a point moves the run's division.
