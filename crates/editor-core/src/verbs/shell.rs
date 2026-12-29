@@ -271,6 +271,8 @@ pub(super) fn fold_replace_face_error<T: Real>(
             why,
         },
         R::CutNotLaid { face, why } => R::CutNotLaid { face, why },
+        R::MovedWallsCross { face, other } => R::MovedWallsCross { face, other },
+        R::MovedWallsUnread { face, other } => R::MovedWallsUnread { face, other },
         R::MovedEdgeMeetsItself { wall, face, edge } => {
             R::MovedEdgeMeetsItself { wall, face, edge }
         }

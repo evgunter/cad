@@ -1,0 +1,281 @@
+//! **Two moved faces meet only along the edges between them**: the reading
+//! that every door which moves a body's faces asks of each two it made that
+//! share an edge ([`crate::replace_face::moved_boundary_holds`]).
+//!
+//! The surfaces of two such faces can meet in more than the edges between
+//! them: a drilled hole's wall and its rod's meet where the hole goes in and
+//! where it would come out, and a flat wall cuts a round one in two lines. A
+//! hole that stops short of the far wall has no edge on the second loop. Moved
+//! in, the far wall can pass the hole's floor. The two faces then cross on that
+//! loop, and nothing else in the move reads it: every edge is where it should
+//! be, and tier 3 reads no two faces against each other.
+//!
+//! So the section of the two surfaces is read whole, and what of it runs along
+//! none of their edges is read against the two faces
+//! ([`crate::line_runs::line_through_both_faces`]). A stretch of it strictly
+//! inside both is where they cross.
+//!
+//! **What it does not read.** Two faces that share no edge, which cross as
+//! silently, and two flat ones, which the shell reads for itself
+//! (`shell::walls_cross`). A pair whose section is not at hand: one with a
+//! spline wall, one that only a march gives and the move has not marched whole
+//! (`replace_face::read_across`). The cavity gate reads every pair, and at
+//! `f64` it does not ask yet
+//! (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use geom_brep::CarriedComponent;
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, ask_of_several};
+use geom_core::{Band, Indeterminate, Margin, Sign};
+
+use crate::body::Body;
+use crate::entity::{EdgeKey, FaceKey};
+use crate::geometry::SurfaceKey;
+use crate::line_runs::{FaceUnread, line_through_both_faces};
+use crate::replace_face::ReplaceFaceRead;
+use crate::validate::decide;
+
+/// Two moved faces that are not shown to meet at their edges alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WallsMeet {
+    /// The two.
+    pub(crate) faces: [FaceKey; 2],
+    /// What the reading came to.
+    pub(crate) how: HowWallsMeet,
+}
+
+/// What two faces that refuse read as ([`WallsMeet`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HowWallsMeet {
+    /// They cross.
+    Cross,
+    /// A decision of the reading fell in the band.
+    Undecided(Indeterminate),
+    /// The reading did not run to an answer.
+    Unread,
+}
+
+/// **What the question answers**: whether two faces cross, and which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum WallsStand {
+    /// No two do.
+    Clear,
+    /// These do.
+    Cross([FaceKey; 2]),
+}
+
+impl Answer for WallsStand {
+    fn says(self) -> Says {
+        match self {
+            Self::Clear => Sign::Negative,
+            Self::Cross(_) => Sign::Positive,
+        }
+        .says()
+    }
+}
+
+/// **Whether two faces of `body` that share an edge of `moved` cross
+/// anywhere off their edges** (module docs). `marched` gives an edge's pair's
+/// section where the move followed it whole; any other is read here where it
+/// has a closed form.
+///
+/// Faces that cross refuse ahead of any left undecided.
+///
+/// # Errors
+///
+/// The two faces.
+pub(crate) fn walls_meet_at_their_edges<'m, T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    moved: &BTreeSet<EdgeKey>,
+    marched: &dyn Fn(EdgeKey) -> Option<&'m [CarriedComponent<T>]>,
+    band: Band,
+) -> Result<(), WallsMeet> {
+    let answer = ask_of_several(
+        ReplaceFaceRead::MovedWallsCross,
+        || match pairs_stand_clear(body, moved, marched, band) {
+            Ok(()) => Ok(Answered::<_, ()>::bare(WallsStand::Clear)),
+            Err(WallsMeet {
+                faces,
+                how: HowWallsMeet::Cross,
+            }) => Ok(Answered::bare(WallsStand::Cross(faces))),
+            Err(open) => Err(open),
+        },
+        |open| match open.how {
+            HowWallsMeet::Undecided(source) => AttemptEnd::Undecided(source),
+            HowWallsMeet::Unread | HowWallsMeet::Cross => AttemptEnd::Unsettled,
+        },
+        |mut open| {
+            if let HowWallsMeet::Undecided(source) = &mut open.how {
+                *source = source.a_split_may_decide();
+            }
+            open
+        },
+    );
+    match answer?.answer {
+        WallsStand::Clear => Ok(()),
+        WallsStand::Cross(faces) => Err(WallsMeet {
+            faces,
+            how: HowWallsMeet::Cross,
+        }),
+    }
+}
+
+/// The pairs of [`walls_meet_at_their_edges`], in turn.
+fn pairs_stand_clear<'m, T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    moved: &BTreeSet<EdgeKey>,
+    marched: &dyn Fn(EdgeKey) -> Option<&'m [CarriedComponent<T>]>,
+    band: Band,
+) -> Result<(), WallsMeet> {
+    let on = |face: FaceKey| body.proven_face(face).record().surface;
+    // The pairs of surfaces that `moved` has an edge between, with the first
+    // such edge, and all the edges between any two.
+    let mut pairs: BTreeMap<[SurfaceKey; 2], EdgeKey> = BTreeMap::new();
+    let mut between: BTreeMap<[SurfaceKey; 2], Vec<EdgeKey>> = BTreeMap::new();
+    for view in body.edge_views() {
+        let edge = view.key();
+        let [a, b] = crate::edge_faces(body, edge).map(on);
+        if a == b {
+            continue;
+        }
+        let pair = [a.min(b), a.max(b)];
+        between.entry(pair).or_default().push(edge);
+        if moved.contains(&edge) {
+            pairs.entry(pair).or_insert(edge);
+        }
+    }
+    let mut worn: BTreeMap<SurfaceKey, Vec<FaceKey>> = BTreeMap::new();
+    for view in body.face_views() {
+        worn.entry(on(view.key())).or_default().push(view.key());
+    }
+    let mut undecided: Option<WallsMeet> = None;
+    for (pair, edge) in pairs {
+        let sides = crate::edge_faces(body, edge);
+        let Some(section) = section_of_pair(body, sides, marched(edge), band) else {
+            continue;
+        };
+        for component in section.iter() {
+            for stretch in off_the_edges(body, component, &between[&pair], band) {
+                for &a in &worn[&pair[0]] {
+                    for &b in &worn[&pair[1]] {
+                        if body.solid_of_face(a) != body.solid_of_face(b) {
+                            continue;
+                        }
+                        let read = line_through_both_faces(
+                            [(body, a), (body, b)],
+                            component.carrier().curve(),
+                            stretch,
+                            band,
+                            |_, why: FaceUnread, held: &mut Vec<HowWallsMeet>| {
+                                let how = why.reading();
+                                held.push(
+                                    how.map_or(HowWallsMeet::Unread, HowWallsMeet::Undecided),
+                                );
+                            },
+                        );
+                        let faces = [a, b];
+                        match read {
+                            Ok(false) => {}
+                            Ok(true) => {
+                                let how = HowWallsMeet::Cross;
+                                return Err(WallsMeet { faces, how });
+                            }
+                            Err(why) => {
+                                let how = why.first().copied().unwrap_or(HowWallsMeet::Unread);
+                                undecided.get_or_insert(WallsMeet { faces, how });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    undecided.map_or(Ok(()), Err)
+}
+
+/// The section of two faces' surfaces: `marched`, or its closed form over a
+/// ball that holds one of the two; `None` for two flat faces, and where
+/// neither gives one (module docs).
+fn section_of_pair<'m, T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    sides: [FaceKey; 2],
+    marched: Option<&'m [CarriedComponent<T>]>,
+    band: Band,
+) -> Option<std::borrow::Cow<'m, [CarriedComponent<T>]>> {
+    if let Some(marched) = marched {
+        return Some(marched.into());
+    }
+    let [a, b] = sides.map(|face| body.proven_face(face).surface().ok());
+    let (a, b) = (a?, b?);
+    let flat = |s: &geom::Surface<T>| matches!(s, geom::Surface::Plane { .. });
+    if flat(a) && flat(b) || !geom_brep::pair_section::serves(a.kind(), b.kind()) {
+        return None;
+    }
+    let ball = sides.into_iter().find_map(|face| {
+        let cover = crate::cover::face_cover(body, face, band).ok()?;
+        Some(geom_brep::Reach::Region(cover).ball())
+    })?;
+    let no_march = None::<geom_core::NoLane>;
+    let read = geom_brep::pair_section(a, b, Some(ball), no_march, band);
+    let Ok(geom_brep::SectionRead::Built(section)) = read else {
+        return None;
+    };
+    let carried = section.carry(no_march, band).ok()?;
+    Some(carried.components().to_vec().into())
+}
+
+/// **The stretches of `component` that run along none of `edges`**: it is cut
+/// where an edge on it ends, and a stretch is along an edge where its middle is
+/// on one.
+fn off_the_edges<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+    body: &Body<T>,
+    component: &CarriedComponent<T>,
+    edges: &[EdgeKey],
+    band: Band,
+) -> Vec<(T, T)> {
+    use crate::offset_derive::passes_nearest;
+    let (carrier, (lo, hi)) = (component.carrier().curve(), component.span());
+    let near = |gap| {
+        matches!(
+            decide(ReplaceFaceRead::SectionBesideEdge, Margin::of(gap), band),
+            Ok(Sign::Zero)
+        )
+    };
+    let curves = edges.iter().filter_map(|&edge| {
+        let curve = body.edge(edge)?.certified()?;
+        Some((curve.carrier(), curve.params()))
+    });
+    let along: Vec<_> = curves
+        .filter(|(curve, (t0, t1))| {
+            near(passes_nearest(carrier, (lo, hi), curve.mid_point(*t0, *t1), band).1)
+        })
+        .collect();
+    let mut cuts = vec![lo, hi];
+    for (curve, (t0, t1)) in &along {
+        for t in [*t0, *t1] {
+            let at = passes_nearest(carrier, (lo, hi), curve.eval(t), band).0;
+            cuts.push(at.max(lo).min(hi));
+        }
+    }
+    // `min` and `max` order any scalar.
+    for i in 0..cuts.len() {
+        for j in (i + 1)..cuts.len() {
+            let (a, b) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
+            cuts[i] = a;
+            cuts[j] = b;
+        }
+    }
+    let on_an_edge = |t| {
+        let at = carrier.eval(t);
+        along.iter().any(|&(curve, span)| {
+            let near = geom::mid_param(span.0, span.1);
+            let edge = geom_brep::curve_pair::Span::new(curve, span);
+            matches!(edge.contact(at, near, band), Ok(Some(_)))
+        })
+    };
+    cuts.windows(2)
+        .map(|w| (w[0], w[1]))
+        .filter(|&(a, b)| !on_an_edge(geom::mid_param(a, b)))
+        .collect()
+}

@@ -12,8 +12,8 @@ A blind hole near a rod's side can clear the rod's far wall, and on the walls mo
 in run through it. `topo::shell` then answers `Ok` with a cavity that crosses
 itself. Tier 3 passes, and the volume is too large. Of 100 blind holes drawn to
 come within twice the inset of the rod's side, 11 shell so, by 2e-6 to 1e-3 of the
-volume. `shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently`
-holds one.
+volume. A ball drilled from one side to near the other does the same, down its own
+axis or beside it.
 
 The moved hole's wall and the moved rod's meet in two loops: the mouth, whose
 edges the shell has, and the far one, which is on no edge. In each of the 11 the
@@ -48,3 +48,19 @@ both, the cavity crosses itself, and the shell refuses, naming the two faces.
 ## Done when
 
 The 11 refuse, and every row of `shell_pipe_tee` that shells still does.
+
+## What closed it
+
+`topo/src/walls_meet.rs`, asked by every door that offsets a solid's faces
+(`replace_face::moved_boundary_holds`): the two surfaces' whole section, cut where
+their edges end, and each part that no edge runs along read against both faces.
+Where any of it is inside both, `MovedWallsCross` names the two.
+
+- A loop inside both faces for a part of it is cut where it meets either's
+  boundary, so the part is read by itself.
+- A loop with an edge on part of it is read on the rest. The end wall of a
+  slanted slot and its rod meet in one ellipse, and cross on it so.
+- A reading in the band refuses, `Escalated`.
+- What it does not read is
+  `work/shell/two-moved-faces-whose-section-is-not-at-hand-are-not-read.md`, and two
+  faces with no edge in common are the cavity gate's.

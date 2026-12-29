@@ -171,8 +171,10 @@
 //! planar gates above run first, as the closed-form refusal.
 //!
 //! The shell asks it at `Interval` and `Sym` over it. At `f64`, `Probe`
-//! and `Sym<f64>` it does not yet ([`CavityGate`]), and there **a curved
-//! crossing shells silently wrong**.
+//! and `Sym<f64>` it does not yet ([`CavityGate`]). There two walls that share
+//! an edge are read by the offset door, off their surfaces' section
+//! ([`crate::walls_meet`]), and refuse where they cross; **a curved crossing of
+//! two walls that share none shells silently wrong**.
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -1132,6 +1134,19 @@ impl<T: Real> AsShelled<'_, T> {
                  where the two share no corner, and the shell adds none. Recourse: \
                  {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
                  so that the seam stands clear of the other"
+            ),
+            R::MovedWallsCross { .. } => write!(
+                f,
+                "a wall this thick carries one face of the cavity through a face beside it, away \
+                 from the edges between the two: the body is too thin there for a wall on either \
+                 side. Recourse: {THINNER_WALL}, or, where one of them is a hole's wall, a hole \
+                 that is not so deep"
+            ),
+            R::MovedWallsUnread { .. } => write!(
+                f,
+                "whether a wall this thick carries one face of the cavity through a face beside \
+                 it, away from the edges between the two, was not settled. Recourse: \
+                 {THINNER_WALL}"
             ),
             R::MovedEdgeMeetsItself { .. } => write!(
                 f,
@@ -4904,6 +4919,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MovedEdgeMeetsItself { wall: face, .. }
         | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
+        | ReplaceFaceError::MovedWallsCross { face, .. }
+        | ReplaceFaceError::MovedWallsUnread { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }

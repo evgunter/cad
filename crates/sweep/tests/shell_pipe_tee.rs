@@ -55,6 +55,13 @@ fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     }
 }
 
+fn cut_by(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    match topo::subtract(a, b, Tol::witness()) {
+        Ok(BooleanResult::Body(cut)) => cut.body,
+        other => panic!("the cut builds: {other:?}"),
+    }
+}
+
 fn volume(body: &AtRestBody<f64>) -> f64 {
     let tol = Tol::witness();
     topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
@@ -1208,35 +1215,74 @@ fn a_hole_that_breaks_out_of_the_side_refuses() {
     }
 }
 
-/// **A blind hole whose floor runs through the cavity's far wall shells
-/// silently into a body that crosses itself**: the floor clears the rod's
-/// wall by 0.03 mm and not the inset one, and the two faces share no edge. This row
-/// holds the defect. What closes it is the cavity gate at `f64`
-/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
-/// and it refuses `CavityCrosses` from then on.
+/// **A blind hole that comes through the cavity's far wall refuses**: the
+/// hole's floor clears the body's far side and not the one moved in, and the
+/// hole's wall, moved out, crosses that side on the loop where a deeper hole
+/// would come out. No edge is on that loop, so every edge of the cavity is
+/// where it should be, and tier 3 passes it. Red where the loop is not read.
+///
+/// The rod's hole goes through the general door. The ball's is moved in closed
+/// form where it runs down the ball's own axis, and not where it is beside it.
+/// A hole that stops well short shells, its far loop past its floor.
 #[test]
-fn a_floor_through_the_cavitys_far_wall_shells_silently() {
+fn a_hole_that_comes_through_the_cavitys_far_wall_refuses() {
     let (t, tol) = (0.004, Tol::witness());
-    let drilled = |inset: f64| {
-        let still = Vec3::new(0.0, 0.0, 0.0);
-        let run = rod_z(0.02 - inset, (-0.1 + inset, 0.1 - inset));
-        let run = placed(&run, Vec3::unit_z(), 3.2346, still);
-        let aside = Vec3::new(0.0, 0.008_771, 0.0);
-        let to = (-0.2, 0.004_271 + inset);
-        let hole = rod_x(0.003_127 + inset, to, 0.7562, aside);
-        match topo::subtract(&run, &hole, tol) {
-            Ok(BooleanResult::Body(cut)) => cut.body,
-            other => panic!("the cut builds: {other:?}"),
-        }
+    let crosses = |label: &str, body: &AtRestBody<f64>, t: f64| {
+        let error = face_refusal(label, body, t);
+        let crossed = matches!(error, topo::ReplaceFaceError::MovedWallsCross { face, other } if face != other);
+        assert!(crossed, "{label}: {error:?}");
     };
-    let body = drilled(0.0);
-    let out = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
-        .expect("it builds silently")
-        .body;
-    assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3 passes");
-    let want = volume(&body) - volume(&drilled(t));
-    let over = volume(&out) / want - 1.0;
-    assert!(1e-4 < over && over < 3e-4, "too large by {over}");
+    let aside = Vec3::new(0.0, 0.008_771, 0.0);
+    let rod = placed(
+        &rod_z(0.02, (-0.1, 0.1)),
+        Vec3::unit_z(),
+        3.2346,
+        Vec3::new(0.0, 0.0, 0.0),
+    );
+    let hole = rod_x(0.003_127, (-0.2, 0.004_271), 0.7562, aside);
+    crosses("a rod", &cut_by(&rod, &hole), t);
+
+    let middle = Vec3::new(0.0, 0.0, 0.0);
+    let ball = finished("a ball", ball_poled_z(0.010, middle, tol), tol);
+    for off in [0.0, 0.0013] {
+        let drilled = |floor: f64| {
+            let hole = rod_z(0.003, (floor, 0.020));
+            let to = Vec3::new(off, 0.0, 0.0);
+            cut_by(&ball, &placed(&hole, Vec3::unit_z(), 0.3, to))
+        };
+        let label = format!("a ball drilled {off} beside its middle");
+        // The moved wall is 8.98 mm down beside the hole on the axis, and the
+        // moved floor 9.2.
+        crosses(&label, &drilled(-0.0088), 0.0004);
+        let short = drilled(-0.006);
+        let shelled = topo::shell(&short, 0.0004, tol, geom_core::WorkAllowance::ONE);
+        assert!(shelled.is_ok(), "{label}, a shorter hole: {shelled:?}");
+    }
+}
+
+/// **A slot at a slant that comes through the cavity's far wall refuses**: its
+/// end wall and the rod's meet in one ellipse, with an edge along the part of
+/// it at the slot's mouth, and it is on the rest that the two cross. Red where
+/// a loop with an edge on it is taken as read.
+#[test]
+fn a_slanted_slot_that_comes_through_the_cavitys_far_wall_refuses() {
+    let (t, tol) = (0.0008, Tol::witness());
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let rod = placed(&rod_z(0.010, (-0.030, 0.030)), Vec3::unit_z(), 0.9, still);
+    let slotted = |floor: f64| {
+        let slot = topo::test_support::brick::<f64>(
+            (-0.030, floor),
+            (-0.003, 0.003),
+            (-0.009, 0.009),
+            tol,
+        );
+        cut_by(&rod, &placed(&slot, Vec3::unit_x(), 0.2, still))
+    };
+    let error = face_refusal("a slot", &slotted(0.008), t);
+    let crossed = matches!(error, topo::ReplaceFaceError::MovedWallsCross { .. });
+    assert!(crossed, "{error:?}");
+    let shelled = topo::shell(&slotted(0.004), t, tol, geom_core::WorkAllowance::ONE);
+    assert!(shelled.is_ok(), "a shallower slot: {shelled:?}");
 }
 
 /// **A mouth that the walls swallow takes no other mouth's place.** A bar of

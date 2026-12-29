@@ -375,16 +375,16 @@ at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here say
 ## A drilled rod reaches it (SHELL `shell/one-reach`, 2026-12-29)
 
 A blind hole's flat floor clears the rod's far wall, and runs through the inset
-one. The two faces share no edge, so no offset door sees it: at `f64` `shell`
-answers `Ok`, tier 3 passes, and the volume is wrong. The smallest body found: a
+one. The two faces share no edge. At `f64` `shell` answered `Ok`, tier 3 passed,
+and the volume was wrong. The smallest body found: a
 rod of radius 2 mm; a hole of radius 0.3127 square to it, its axis 0.8771 off the
 rod's and its floor 0.4271 past it; `t` 0.4. The shell is 2e-4 too large.
-`shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently` pins the
-wrong answer, and turns into `CavityCrosses` with the switch.
+The offset doors now refuse it (`topo/src/walls_meet.rs`), since the hole's own
+wall comes through there too and shares the mouth's edges with the rod's.
 
 Of 100 random blind holes placed to come within twice the inset of the rod's side,
 11 shell so, by 2e-6 to 1e-3 of the volume. Five did at 973ba545260, before that
 branch and before a cut could come off for a refused move. The other six were
 refused, most as if the mouth's corners had passed each other, which they had not.
-`work/shell/a-loop-that-no-edge-is-on-crosses-a-cavity-silently.md` is a narrower
-check that would catch the 11.
+That check reads faces with an edge in common, and refuses all 11. A floor that
+comes through where its hole's wall does not is still this row's.
