@@ -2537,13 +2537,16 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
 /// no face on the chart, whatever its trim and whatever the edge's span.
 ///
 /// A point of the chart is the weighted mean of its control points, the
-/// weights positive, and the points off an end have no share on that end
-/// alone. So the chart meets the plane on that end, an edge of its domain,
-/// which no face on it holds inside.
+/// weights positive ([`geom::NurbsSurface::new`] refuses any other), and the
+/// points off an end have no share on that end alone. So the chart meets the
+/// plane on that end, an edge of its domain, which no face on it holds
+/// inside.
 ///
-/// The end itself is read to the band's zero, so a chart that leaves the
-/// plane at a grazing angle stays within the band of it for a stretch past
-/// its end, and the answer says nothing of that stretch
+/// The end itself is read to the band's zero, and so is a spline carrier. How
+/// far the end falls short of the plane and how far the carrier leaves it come
+/// off the height of the points off the end before that is read. A chart that
+/// leaves the plane at a grazing angle stays within the band of it for a
+/// stretch past its end, and the answer says nothing of that stretch
 /// (`work/sectarms/a-wall-that-grazes-its-end-plane-is-beside-an-edge-within-the-band-of-it.md`).
 ///
 /// A conic is held by its own plane. A line is held by a pencil of them,
@@ -2552,7 +2555,15 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
 /// the line. A plane that parts them from the line exists where the ways fit
 /// in half a turn, and then this one does, up to the band: where the points
 /// stand within some bands of every plane that would do, this one can read
-/// in the band, and the answer is no. No other carrier is read.
+/// in the band, and the answer is no.
+///
+/// A spline lies in the hull of its control points, so a plane that holds
+/// those holds it. Where they all lie on their chord the pencil about the
+/// chord is tried, as for a line. Where one is clear of the chord, the plane
+/// through the chord and the farthest of them is, and it has to hold the
+/// others. Between the two, where the farthest is in the band, the plane would
+/// turn on its noise, and the answer is no. A spline whose ends meet has no
+/// chord and is not read, nor is any other carrier.
 fn chart_beside<T: Decide>(
     carrier: &geom::Curve3<T>,
     chart: &geom::NurbsSurface<T>,
@@ -2578,61 +2589,99 @@ fn points_beside<T: Decide>(
     off: &[Point3<T>],
     band: Band,
 ) -> bool {
-    let beside = |height: &dyn Fn(Point3<T>) -> T| {
-        let side = |p: &Point3<T>| {
-            crate::validate::decide(SlitRead::RiderOnCurved, Margin::of(height(*p)), band)
-        };
-        off.iter().all(|p| matches!(side(p), Ok(Sign::Positive)))
+    let read = |h: T| crate::validate::decide(SlitRead::RiderOnCurved, Margin::of(h), band);
+    // The plane given by its heights, holding the carrier's points `held`.
+    let beside = |held: &[Point3<T>], height: &dyn Fn(Point3<T>) -> T| {
+        let short = end.iter().fold(T::zero(), |k, p| k.max(-height(*p)));
+        let left = held.iter().fold(T::zero(), |k, p| k.max(height(*p).abs()));
+        let past = |p: &Point3<T>| read(height(*p) - short - left);
+        let at_zero = |p: &Point3<T>| read(height(*p));
+        held.iter().all(|p| matches!(at_zero(p), Ok(Sign::Zero)))
+            && off.iter().all(|p| matches!(past(p), Ok(Sign::Positive)))
             && end
                 .iter()
-                .all(|p| matches!(side(p), Ok(Sign::Zero | Sign::Positive)))
+                .all(|p| matches!(at_zero(p), Ok(Sign::Zero | Sign::Positive)))
+    };
+    let about = |line: &geom::Line<T>, held: &[Point3<T>]| {
+        let off_line =
+            |p: &&Point3<T>| matches!(read(from_line(line, **p).norm()), Ok(Sign::Positive));
+        let ways: Vec<_> = off
+            .iter()
+            .chain(end.iter().filter(off_line))
+            .map(|p| from_line(line, *p).normalize())
+            .collect();
+        // Where the ways fit in half a turn, the farthest from any one
+        // is an outermost, and the farthest from that is the other. A
+        // choice of plane only: `beside` decides.
+        let turned_from = |from: geom_core::Vec3<T>| {
+            ways.iter().fold(from, |kept, way| {
+                kept_where(from.dot(kept) - from.dot(*way), kept, *way)
+            })
+        };
+        ways.first().is_some_and(|first| {
+            let one = turned_from(*first);
+            let other = turned_from(one);
+            // Their bisector, and where they are half a turn apart and
+            // have none, the ways square to them.
+            let square = line.dir.get().cross(one - other);
+            [one + other, square, -square].into_iter().any(|way| {
+                let way = way.normalize();
+                beside(held, &|p| way.dot(from_line(line, p)))
+            })
+        })
     };
     match carrier {
-        geom::Curve3::Line(line) => {
-            // From each point's own foot, so a height keeps its digits
-            // however far along the line the point stands.
-            let from_line = |p: Point3<T>| p - line.at(line.param(p));
-            let off_line = |p: &&Point3<T>| {
-                let away = Margin::of(from_line(**p).norm());
-                let read = crate::validate::decide(SlitRead::RiderOnCurved, away, band);
-                matches!(read, Ok(Sign::Positive))
+        geom::Curve3::Line(line) => about(line, &[]),
+        geom::Curve3::Nurbs(spline) => {
+            let net = spline.control();
+            let (first, chord) = (net[0], net[net.len() - 1] - net[0]);
+            if !matches!(read(chord.norm()), Ok(Sign::Positive)) {
+                return false;
+            }
+            let line = geom::Line {
+                origin: first,
+                dir: geom_core::UnitVec3::along(chord),
             };
-            let ways: Vec<_> = off
-                .iter()
-                .chain(end.iter().filter(off_line))
-                .map(|p| from_line(*p).normalize())
-                .collect();
-            // Where the ways fit in half a turn, the farthest from any one
-            // is an outermost, and the farthest from that is the other. A
-            // choice of plane only: `beside` decides.
-            let turned_from = |from: geom_core::Vec3<T>| {
-                ways.iter().fold(from, |kept, way| {
-                    let less = from.dot(kept) - from.dot(*way);
-                    let pick = |kept: T, way: T| less.select_le_zero(kept, way);
-                    geom_core::Vec3::new(
-                        pick(kept.x, way.x),
-                        pick(kept.y, way.y),
-                        pick(kept.z, way.z),
-                    )
-                })
-            };
-            ways.first().is_some_and(|first| {
-                let one = turned_from(*first);
-                let other = turned_from(one);
-                // Their bisector, and where they are half a turn apart and
-                // have none, the ways square to them.
-                let square = line.dir.get().cross(one - other);
-                [one + other, square, -square].into_iter().any(|way| {
-                    let way = way.normalize();
-                    beside(&|p| way.dot(from_line(p)))
-                })
-            })
+            let farthest = net.iter().fold(geom_core::Vec3::zero(), |kept, p| {
+                let way = from_line(&line, *p);
+                kept_where(way.dot(way) - kept.dot(kept), kept, way)
+            });
+            match read(farthest.norm()) {
+                Ok(Sign::Zero) => about(&line, net),
+                Ok(Sign::Positive) => {
+                    let square = line.dir.get().cross(farthest).normalize();
+                    [square, -square]
+                        .into_iter()
+                        .any(|way| beside(net, &|p| way.dot(p - first)))
+                }
+                Ok(Sign::Negative) | Err(_) => false,
+            }
         }
         geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => carrier
             .conic()
-            .is_some_and(|c| beside(&|p| c.height_of(p)) || beside(&|p| -c.height_of(p))),
-        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => false,
+            .is_some_and(|c| beside(&[], &|p| c.height_of(p)) || beside(&[], &|p| -c.height_of(p))),
+        geom::Curve3::Spiric { .. } | geom::Curve3::Periodic(_) => false,
     }
+}
+
+/// `p` from its own foot on `line`, so that a height read of it keeps its
+/// digits however far along the line `p` stands.
+fn from_line<T: geom_core::Real>(line: &geom::Line<T>, p: Point3<T>) -> geom_core::Vec3<T> {
+    p - line.at(line.param(p))
+}
+
+/// `kept` where `less` is zero or below, and `other` past it.
+fn kept_where<T: geom_core::Real>(
+    less: T,
+    kept: geom_core::Vec3<T>,
+    other: geom_core::Vec3<T>,
+) -> geom_core::Vec3<T> {
+    let pick = |kept: T, other: T| less.select_le_zero(kept, other);
+    geom_core::Vec3::new(
+        pick(kept.x, other.x),
+        pick(kept.y, other.y),
+        pick(kept.z, other.z),
+    )
 }
 
 /// **Whether `carrier` over `(t0, t1)` lies on `surface`, by the curve ×
@@ -6258,6 +6307,141 @@ mod beside_rows {
         ] {
             let chart = wall(&[(1.0, end * eps), (2.0, next * eps), (3.0, 1.0)]);
             assert_eq!(beside(&foot, &chart), want, "{end} and {next}");
+        }
+    }
+
+    /// The spline of one span whose control points stand at `net`.
+    fn arc(net: &[Point3<f64>]) -> geom::Curve3<f64> {
+        let degree = net.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        let knots = KnotVector::clamped(knots, degree).unwrap();
+        let weights = vec![1.0; net.len()];
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, net.to_vec(), weights).unwrap(),
+        ))
+    }
+
+    /// A wall with a side in the plane `x = 1`: a rung a point of `side`
+    /// from it to `reach` past it, a Bézier arc along `u`.
+    fn beside_it(side: &[Point3<f64>], reach: &[f64]) -> geom::NurbsSurface<f64> {
+        let degree = side.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        geom::NurbsSurface::new(
+            KnotVector::clamped(knots, degree).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            side.iter()
+                .zip(reach)
+                .flat_map(|(&p, &by)| [p, p + Vec3::unit_x() * by])
+                .collect(),
+            vec![1.0; 2 * side.len()],
+        )
+        .unwrap()
+    }
+
+    /// **A spline along a chart's end is beside it where a plane holds the
+    /// spline**: a straight one, by the pencil about it, and one that bows
+    /// in a plane, by that plane. One that no plane holds is not read, nor
+    /// one whose ends meet.
+    #[test]
+    fn a_spline_along_an_end_is_beside_the_chart_where_a_plane_holds_it() {
+        let at = |x, y, z| Point3::new(x, y, z);
+        let straight = [at(1.0, 0.0, 0.0), at(1.0, 0.0, 1.0), at(1.0, 0.0, 2.0)];
+        let bowed = [at(1.0, 0.0, 0.0), at(1.0, 0.8, 1.0), at(1.0, 0.0, 2.0)];
+        for side in [&straight, &bowed] {
+            for reach in [[1.0, 2.0, 1.0], [-1.0, -0.1, -2.0]] {
+                assert!(beside(&arc(side), &beside_it(side, &reach)), "{reach:?}");
+            }
+            // One rung to the other side.
+            let reach = [1.0, -1.0, 1.0];
+            assert!(!beside(&arc(side), &beside_it(side, &reach)));
+        }
+        // The spline down the middle of the wall lies inside it.
+        let middle = bowed.map(|p| p + Vec3::unit_x() * 0.5);
+        assert!(!beside(&arc(&middle), &beside_it(&bowed, &[1.0; 3])));
+
+        let twisted = [
+            at(1.0, 0.0, 0.0),
+            at(1.0, 0.8, 1.0),
+            at(1.3, 0.0, 2.0),
+            at(1.0, 0.3, 3.0),
+        ];
+        assert!(!beside(&arc(&twisted), &beside_it(&twisted, &[1.0; 4])));
+        let closed = [at(1.0, 0.0, 0.0), at(1.0, 0.8, 1.0), at(1.0, 0.0, 0.0)];
+        assert!(!beside(&arc(&closed), &beside_it(&closed, &[1.0; 3])));
+    }
+
+    /// **A spline's plane is read to the band**: a control point half a zero
+    /// off it is held and one and a half off is not. So is its chord: a
+    /// middle point half a zero off it leaves the spline to the pencil, and
+    /// one in the band leaves no plane to try, though the plane `x = 1`
+    /// holds the spline.
+    #[test]
+    fn a_spline_a_little_off_its_plane_or_its_chord_is_read_to_the_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = band.zero();
+        let bowed = |off: f64| {
+            [
+                (0.0, 0.0, 0.0),
+                (0.0, 0.8, 1.0),
+                (off, 0.3, 2.0),
+                (0.0, 0.0, 3.0),
+            ]
+            .map(|(x, y, z)| Point3::new(1.0 + x, y, z))
+        };
+        for (zeros, want) in [(0.5, true), (-0.5, true), (1.5, false), (-1.5, false)] {
+            let side = bowed(zeros * zero);
+            assert_eq!(
+                beside(&arc(&side), &beside_it(&bowed(0.0), &[1.0; 4])),
+                want,
+                "{zeros} zeros off its plane"
+            );
+        }
+        for (zeros, want) in [(0.5, true), (1.5, false), (5.0, false), (1e3, true)] {
+            let side =
+                [(0.0, 0.0), (zeros * zero, 1.0), (0.0, 2.0)].map(|(y, z)| Point3::new(1.0, y, z));
+            assert_eq!(
+                beside(&arc(&side), &beside_it(&side, &[1.0; 3])),
+                want,
+                "{zeros} zeros off its chord"
+            );
+        }
+    }
+
+    /// **What a chart's end falls short of the plane, and what the carrier
+    /// leaves it by, come off the height of the next row**, which one
+    /// control point on the other side brings to nothing.
+    #[test]
+    fn the_next_row_is_read_past_what_the_end_and_the_carrier_are_off() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, past) = (band.zero(), band.escalate());
+        let side = |off: f64| {
+            [
+                (0.0, 0.0, 0.0),
+                (0.0, 0.8, 1.0),
+                (off, 0.3, 2.0),
+                (0.0, 0.0, 3.0),
+            ]
+            .map(|(x, y, z)| Point3::new(1.0 + x, y, z))
+        };
+        let near = past + 0.6 * zero;
+        let chart = |end: f64, least: f64| {
+            // The third rung ends at `least` past the plane, wherever it starts.
+            beside_it(&side(end), &[1.0, 1.0, least - end, 1.0])
+        };
+        for (carrier, end, least, want) in [
+            (0.0, 0.0, near, true),
+            (0.0, -0.5 * zero, near, true),
+            (0.0, -0.9 * zero, near, false),
+            (0.5 * zero, 0.0, near, true),
+            (0.9 * zero, 0.0, near, false),
+            (0.5 * zero, -0.5 * zero, near, false),
+            (0.0, 0.0, -1.5 * zero, false),
+        ] {
+            assert_eq!(
+                beside(&arc(&side(carrier)), &chart(end, least)),
+                want,
+                "the carrier {carrier:e} and the end {end:e} off, the next row at {least:e}"
+            );
         }
     }
 

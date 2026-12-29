@@ -5,7 +5,9 @@
 //!
 //! The loft has square sections of half-width 1, 1.4 and 1 at `z = 0, 1, 2`,
 //! so its half-width at `z` is `h(z) = 1 + 0.8 z − 0.4 z²`. Its end rims run
-//! along `x = 1`, where the block's side stands.
+//! along `x = 1`, where the block's side stands. The last rows ask the same
+//! of a tool whose side holds part of a corner edge, where two of the loft's
+//! walls meet.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::roots::Unsettled;
@@ -478,4 +480,95 @@ fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {
         ),
         "{refused:?}"
     );
+}
+
+/// A prism along z over `z` whose section is the triangle from the axis to
+/// `p` and `q`, the side to `p` in the plane of the loft's corner edge there.
+fn wedge(p: Span, q: Span, z: Span) -> Solid {
+    let at = |(x, y): Span| (Point2::new(x, y), 0.0);
+    let foot = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z.0)));
+    let made = prism_on(foot, vec![at((0.0, 0.0)), at(p), at(q)], z.1 - z.0, tol());
+    finished("the wedge", made, tol())
+}
+
+/// What a wedge over an eighth of the plane takes of a square of half-width
+/// `h`, `part` of it.
+fn eighth(z: Span, half: impl Fn(f64) -> f64, part: f64) -> f64 {
+    part * integral(z, |z| 0.5 * half(z) * half(z))
+}
+
+/// **A wedge whose side holds part of a loft's corner edge** is united with
+/// the loft, taken from it and kept in common with it. The corner edge is a
+/// spline in the plane of that side, straight here, and both walls that meet
+/// there are on one side of the plane.
+#[test]
+fn a_wedge_on_a_frustums_corner_edge() {
+    let frustum = loft_of_degree(1, [1.0, 1.5].map(square), &[0.0, 2.0]);
+    let half = |z: f64| 1.0 + 0.25 * z;
+    for (top, end) in [(1.0, 1.0), (2.0, 2.0), (2.5, 2.0)] {
+        let wedge = wedge((3.0, 3.0), (0.0, 3.0), (0.5, top));
+        let shared = eighth((0.5, end), half, 1.0);
+        pocket(&format!("to {top}"), &frustum, &wedge, shared);
+    }
+}
+
+/// As [`a_wedge_on_a_frustums_corner_edge`], for corner edges that bow in the plane, below the loft's middle and across
+/// it, at two corners, and in the side of a wedge that is sharper.
+#[test]
+fn a_wedge_on_a_barrels_corner_edge() {
+    for (told, p, q, z, part) in [
+        ("across the middle", (3.0, 3.0), (0.0, 3.0), (0.5, 1.5), 1.0),
+        ("below the middle", (3.0, 3.0), (0.0, 3.0), (0.5, 0.9), 1.0),
+        ("another corner", (-3.0, 3.0), (-3.0, 0.0), (0.5, 1.5), 1.0),
+        (
+            "a sharp wedge",
+            (3.0, 3.0),
+            (1.0, 3.0),
+            (0.5, 1.5),
+            2.0 / 3.0,
+        ),
+    ] {
+        let shared = eighth(z, half_width, part);
+        pocket(told, &barrel(), &wedge(p, q, z), shared);
+    }
+}
+
+/// **The corner edge of a loft that turns**, straight between two sections,
+/// in the slanted side of a block that stands inside the loft there: the
+/// walls that meet at the edge turn about it.
+#[test]
+fn a_block_on_a_turned_frustums_corner_edge() {
+    let (s, c) = 20.0_f64.to_radians().sin_cos();
+    let foot = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
+    let head = foot.map(|(x, y): Span| (1.5 * (x * c - y * s), 1.5 * (x * s + y * c)));
+    let ring = |of: [Span; 4]| RawLoop::polygon(of.map(|(x, y)| Point2::new(x, y)));
+    let turned = loft_of_degree(1, [foot, head].map(ring), &[0.0, 2.0]);
+    let corner_at = |k: usize, z: f64| {
+        let ((x, y), (u, v)) = (foot[k], head[k]);
+        (x + 0.5 * z * (u - x), y + 0.5 * z * (v - y))
+    };
+    // The block runs along x from 0 to 3, its section over (y, z).
+    let at = |y: f64, z: f64| (Point2::new(y, z), 0.0);
+    let (low, high) = (0.5, 1.5);
+    let section = vec![
+        at(0.0, low),
+        at(corner_at(0, low).1, low),
+        at(corner_at(0, high).1, high),
+        at(0.0, high),
+    ];
+    let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::origin()));
+    let block = finished("the block", prism_on(plane, section, 3.0, tol()), tol());
+    let shared = integral((low, high), |z| {
+        let mut ring: Vec<Span> = (0..4).map(|k| corner_at(k, z)).collect();
+        let top = corner_at(0, z).1;
+        for inside in [&(|p: Span| p.0) as &dyn Fn(Span) -> f64, &|p| p.1, &|p| {
+            top - p.1
+        }] {
+            ring = clipped(&ring, inside);
+        }
+        let next = ring.iter().cycle().skip(1);
+        let twice = ring.iter().zip(next).map(|(p, q)| p.0 * q.1 - q.0 * p.1);
+        0.5 * twice.sum::<f64>()
+    });
+    pocket("a turned frustum", &turned, &block, shared);
 }
