@@ -1872,3 +1872,4 @@ Ev said go.
 - 2026-12-29 17:32Z — PR 12174 frozen again at a8d9a0b579e (gate green); its delta is with the same reviewer. PR 12255 (tests only: three drilled rods stand down at 1e-6 where the import cannot read them) read and accepted, waits on one fold.
 - 2026-12-29 17:34Z — PR 12255 merged (tests only, own read).
 - 2026-12-29 17:35Z — PR 12209 (`shell/one-reach`, M, one full review) frozen at 49b1b77b93c and with its reviewer. On merged main 11 of 100 blind holes shell to a wrong volume in silence; the check that tells them, `a-loop-that-no-edge-is-on-crosses-a-cavity-silently` (P0, M; dual, since it adds a refusal before every curved shell), is dispatched to the same lane, stacked on it.
+- 2026-12-29 18:27Z — PR 12187: the fixes are done in its lane (7d6a820debd, local); the ruling on an unshared corner costs no body (400 bodies and 660 poses, three eps). The push is part of a step that the lane's permissions refused, and waits on the user there.
