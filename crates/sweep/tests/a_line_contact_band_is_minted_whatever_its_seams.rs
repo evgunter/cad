@@ -222,12 +222,14 @@ fn a_plate_top_split_inside_the_crescent_builds() {
 
 /// **The seam at the foot** (and a hair either side of it): within the
 /// tolerance of the foot the contact refuses typed
-/// (`ContactUnbuilt::Foot`); a micron off it the band builds.
+/// (`ContactUnbuilt::Foot`); a thousand tolerances off it, a micron at the
+/// default one, the band builds.
 #[test]
 fn a_seam_at_the_foot_refuses_typed() {
     let r = 0.05_f64;
     let alpha = (r * r + 2.0 * r).sqrt().atan();
-    for d in [0.0, 1e-9, -1e-9, 1e-6, -1e-6] {
+    let eps = tol().eps();
+    for d in [0.0, eps, -eps, 1e3 * eps, -1e3 * eps] {
         let a = slab(vec![circle_at(
             (0.0, 0.0),
             1.0,
@@ -240,7 +242,7 @@ fn a_seam_at_the_foot_refuses_typed() {
             panic!("rr07: one line contact, {lcs:?}");
         };
         let what = format!("rr07 seam at foot{d:+e}");
-        if d.abs() <= 1e-9 {
+        if d.abs() <= eps {
             let refused = fillet_edges(&kiss, &[Meet::Contact(c)], r, tol())
                 .expect_err("a seam at the foot refuses");
             assert!(
