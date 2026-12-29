@@ -2,10 +2,9 @@
 id: a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part
 kind: issue
 title: a piece of a face that an earlier cut divides keeps its name on one part, and a selection of it carries over silently
-status: dispatched
+status: open
 opened: 2026-12-25
 priority: P1
-branch: borders/divided-names
 ---
 
 **A silent wrong answer, on main too.** Found by the second review of PR
@@ -61,3 +60,6 @@ or in pieces, so nothing in the name tells a part of the land from the land.
 **Reproduce:** `d7_a_land_divided_upstream`, on the branch
 `analysis/opus-first/perf-1224` at `7138177d2c7`, in
 `opus-first/perf-1224/pr-10961/probes/r1_second_d3.rs`.
+
+**The plan, and a draft of it,** are in
+`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`.
