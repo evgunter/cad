@@ -1,12 +1,12 @@
 ---
 id: two-cylinder-faces-along-a-tied-circle-are-refused-on-the-gate-and-main-stops-short-of-them
 kind: issue
-title: Two faces of one bore that meet along a slit's circle are refused Departure at the at-rest gate; main's question stops at a recorded touch first
+title: Two faces of one bore that meet along a slit's circle are refused Departure at Interval at the at-rest gate; main's question stops at a recorded touch first
 status: open
 opened: 2026-12-29
 priority: P1
 cost: M
-refs: [the-at-rest-gate-certifies-embedding, the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid]
+refs: [the-at-rest-gate-certifies-embedding, the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid, two-arcs-of-one-circle-are-one-plane-only-as-one-value-and-not-to-the-band]
 ---
 
 ## Finding
@@ -52,7 +52,35 @@ The landing census traced the stop before this one on `be8ea023f5`:
 `SelfContactUnread`, `EdgeCurve`, two arcs of one circle; that tie has since
 been read, and this refusal came out behind it.
 
+## Traced (29 December)
+
+The pair asked alone, on the gate's tip `cba753801f6` and on main
+`549f255621d`, ε 1e-9.
+
+| | `f64` | `Interval` |
+|---|---|---|
+| the gate, the pair alone | `Embedded`, 0 splits | refused, 609 splits |
+| the gate, the whole body | `Embedded`, 86 splits | refused, 769 splits |
+| main, the pair alone | `Crosses` on the circle | `Crosses` on the circle |
+
+- **The gate reads the tie.** The loss is at `Interval` alone. Main reads no
+  tie, so it takes the flush circle for a crossing.
+- **Where it stops:** at the two vertices where the circle's arcs join, 451 of
+  610 cells at `(1, 0.5, 0)` and 150 at `(0.540302, 0.5, -0.841471)`, down to the
+  depth limit. Both faces' cells are presented there, and each has its side along
+  both arcs.
+- **Why:** at `Interval` the circle's centre and axis are brackets, so
+  `planes_through` gave each arc a plane of its own, and neither plane read a
+  cell that holds both. That is
+  `two-arcs-of-one-circle-are-one-plane-only-as-one-value-and-not-to-the-band`,
+  closed on main by PR 12092, which the gate's tip `04990b3bc3b` does not hold.
+- **Tried, in a scratch tree only:** that row's fix written on the gate's tip
+  (the other arc held to the first one's plane by the band; not PR 12092's own
+  code). At `Interval` the pair is `Embedded` with 0 splits, the body with 108,
+  and the test passes.
+
 ## What to do
 
-Ask the pair alone, on main and on the gate, with the records' ties read, and
-trace which corner its cells stop at.
+Take PR 12092 into the gate with the next merge of main, and run
+`a_parted_edges_crossing_moves_with_the_model` there. If it passes, this row is
+closed.

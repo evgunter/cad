@@ -107,3 +107,12 @@ planar S, flipped with it (`TestSDuct`). What this row still holds is
   SweepMotion.screw(ScrewStance.beside(axis), climb, turns))`. Left here:
   `TestProjectbox` building `projectbox`'s spring with it, and the audit's
   row 40.
+
+- 2026-12-29 (LOFTMATCH, the tour's spring cell): the spring is out of
+  `projectbox`, so the audit's row 40 is YES. The tour has two springs now,
+  in `springs` (`demos/tour/src/springs.rs`, row 59). The one swept along a
+  screw is a document, and `TestSprings` builds it from Python. The other
+  is swept along a helix, on purpose, by the frame that turns about no
+  tangent, so a screw does not write it. That one and the twisted cubic of
+  `twisted_duct` are what this row still holds: a path that leaves its
+  plane.

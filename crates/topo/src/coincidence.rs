@@ -34,7 +34,7 @@
 use geom_core::MarginDiag;
 
 use crate::Cell;
-use crate::boolean::Operand;
+use crate::Operand;
 
 /// One cell of an operation's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -181,8 +181,8 @@ pub enum DecisionSite {
     /// circle, joined there in the routing's π wedge. The margin is the
     /// rim's identity (`RimWedgeRead::Radius`, `RimWedgeRead::Center`,
     /// `RimWedgeRead::AxisParallel`, jointly); the wedge, the departures and
-    /// each operand's convex rim edge are decided with it, and no touch
-    /// is read along the rim.
+    /// what C4 asks of the operands' rim edges are decided with it, and no
+    /// touch is read along the rim.
     RimJunction,
     /// The cylinder×sphere pair's coaxial classification: the sphere's
     /// centre on the cylinder's axis.

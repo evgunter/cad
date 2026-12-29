@@ -649,6 +649,28 @@ fn a_next_edge_that_leaves_the_cell_is_read_from_its_start() {
     }
 }
 
+/// **The gap at the vertex and the next edge's stray past it are one distance**,
+/// held within ε. `O` starts a part of an ε past the vertex the way the clip is,
+/// bows as far again past that and comes back, up the cell: at 0.3 ε and 0.3 more
+/// the corner is folded back, and at 0.56 ε and 0.56 more it is not, though each
+/// part is within ε.
+///
+/// Red if the two are each held to ε alone.
+#[test]
+fn a_next_edges_gap_and_its_stray_are_one_distance() {
+    let h = 1e-2;
+    let cell = ((0.5 - 0.3 * h, 0.5 + h), (0.5, 0.5 + h));
+    for (part, folded) in [(0.3 * EPS, true), (0.56 * EPS, false)] {
+        // Half way along it is `2·part` past the vertex.
+        let bow = [(-part, 0.0), (-3.0 * part, 1.5 * h), (-part, 3.0 * h)];
+        for end in [End::Start, End::Finish] {
+            let got = flat(-core::f64::consts::FRAC_PI_2, (2, &bow), cell, end);
+            let is = got == Reading::FoldedBack(Axis::U);
+            assert_eq!(is, folded, "{part} twice, {end:?}: {got:?}");
+        }
+    }
+}
+
 /// How the cell of a flat wall is presented, `E` leaving the vertex `lean` off
 /// the chart's `v`, `O` the chain `chain` of Béziers of `degree` in the chart from
 /// the vertex.
