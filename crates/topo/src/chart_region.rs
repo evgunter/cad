@@ -1234,6 +1234,12 @@ mod wiring_rows {
         ) {
             return Err("shares_along is not `shares_a_point_along`");
         }
+        if !std::ptr::fn_addr_eq(
+            lane.spline_apart,
+            crate::census::spline_faces_apart::<T> as fn(_, _, _, _, _) -> _,
+        ) {
+            return Err("spline_apart is not `spline_faces_apart`");
+        }
         Ok(())
     }
 
