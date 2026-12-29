@@ -3697,3 +3697,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:13Z **PR 12098's fifth sweep red is main's**: the rounded pocket's fillets escalate on `FaceTrims` on 8e8afd57a5, just before it, too. sweep is settled; topo's last 9 slow rows are left.
 
 2026-12-29 12:18Z **`b₁` from the bend's own form, measured and ruled local** (S, after PR 12167): about 2.2 times narrower and never wider over 836 readings; no answer moves at 1e-9 or 1e-6; at 1e-12 one valid rest is certified and eight refusals name another reason. It frees the line's end 57 m from the origin. Ladder: 9 of 72 far poses freed, 11 still refused.
+
+2026-12-29 12:22Z **PR 12148's fix pass is read and accepted** (638e40ac7e6): two near points that show no direction parts a pair spare the search, and discharge nothing. topo fast 7,641 at three ε, nine mutants red. It merges on its hosted run. The nearest-corner direction follows on it.
