@@ -38550,7 +38550,7 @@ mod presentation_rows {
         let e = band().zero();
         let cone = Surface::Cone(geom::Cone::at_circle(
             geom::Frame::new(origin() + ez() * iv0(0.75), ez(), ex()),
-            geom::Radius::fixture(iv0(0.75), Tol::witness()),
+            geom::Radius::fixture(iv0(0.75), geom_core::Tol::witness()),
             geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         ));
         let d = 0.75 / core::f64::consts::FRAC_PI_4.cos();
@@ -82183,7 +82183,7 @@ mod focal_rows {
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
-            geom::Radius::fixture(iv0(0.75 * alpha.tan()), Tol::witness()),
+            geom::Radius::fixture(iv0(0.75 * alpha.tan()), geom_core::Tol::witness()),
             geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         ))
     }
