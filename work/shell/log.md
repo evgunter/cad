@@ -1857,3 +1857,4 @@ Ev said go.
 - 2026-12-29 12:36Z — Dispatched `a-slot-narrower-than-two-walls-refuses-a-shell` to the agent of PR 12174 while that is under review. Tier: single, one full review, since it removes a refusal ahead of the crossing that `f64` does not check.
 - 2026-12-29 12:37Z — PR 12209 (`shell/one-reach`, one full review) is up; not frozen, since it conflicts with main in `replace_face.rs` (12190) and so its gate never ran. Its brief is written.
 - After compaction: standing documents read again; nothing in them changed since 10:19Z.
+- 2026-12-29 13:30Z — PR 12214 merged: the row of 12102 that was red at 1e-6 says what ε does; six slanted-hole rows assert that no cut comes off; a P1 row for a bar across a tight ring. Its gate was green, and clippy on it merged with main; `shell_pipe_tee` on that merged tree is running. EMBEDGATE has not answered on PR 12106 yet.
