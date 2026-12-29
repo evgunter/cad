@@ -1279,7 +1279,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// carry is halved: a station is read at its middle, which must read
     /// the crease's sign definitely, and each half is carried on its own,
     /// up to [`SPAN_HALVINGS`] times and [`SPAN_STATIONS`] new stations
-    /// over the walk.
+    /// over the walk, or a band's own caps on its edge
+    /// ([`Self::span_caps`]).
     ///
     /// **Both are caps, and the walk's floor is a span that no cut
     /// carries.** A shorter span turns less, so its bound rises to the
@@ -1316,7 +1317,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 .map(|&(_, station, faces)| sine_reading(&station, faces, reach))
                 .reduce(SineReading::least)
         };
-        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
+        let [_, new_stations] = self.span_caps();
+        let mut budget = Counter::new(Allowed::fixed(new_stations.cap()));
         for span in &self.spans() {
             let reads = span.read.map(|i| i.and_then(at));
             let Some(sample) = span.read.iter().flatten().next().copied() else {
@@ -1339,9 +1341,19 @@ impl<T: Decide> WedgeWalk<'_, T> {
         Ok(())
     }
 
+    /// The caps that [`Self::covers`] halves a span under, and reads its new
+    /// stations under.
+    fn span_caps(&self) -> [SpanCap; 2] {
+        if self.described.is_some() {
+            [SpanCap::BandHalvings, SpanCap::BandStations]
+        } else {
+            [SpanCap::Halvings, SpanCap::Stations]
+        }
+    }
+
     /// [`Self::covers`] over one span `ends`, its ends read `reads` (an
     /// edge's own end unread), `depth` halvings into its span, under
-    /// [`SPAN_HALVINGS`] and the walk's `budget` of [`SPAN_STATIONS`].
+    /// the walk's caps ([`Self::span_caps`]), its `budget` the stations'.
     fn carry(
         &self,
         ends: [Station<T>; 2],
@@ -1421,10 +1433,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
-        let ran_out = if depth >= Allowed::fixed(SPAN_HALVINGS).limit() {
-            Some(SpanCap::Halvings)
+        let [halvings, stations] = self.span_caps();
+        let ran_out = if depth >= Allowed::fixed(halvings.cap()).limit() {
+            Some(halvings)
         } else {
-            (!budget.admits(1)).then_some(SpanCap::Stations)
+            (!budget.admits(1)).then_some(stations)
         };
         if let Some(out) = ran_out {
             let _ = went_without.rests();
@@ -1729,16 +1742,36 @@ pub(crate) const SPAN_HALVINGS: Cap = Cap::new(
         name: "wedge_span_halvings",
         unit: "halvings",
     },
-    10,
+    6,
 );
 
-/// How many middle stations [`WedgeWalk::covers`] reads over one walk. The
-/// edge of a fitted band has some hundred knot spans, and each piece has to be
-/// about as short as one before its faces' turn is bounded closely.
+/// How many middle stations [`WedgeWalk::covers`] reads over one walk.
 // work-bound: unsettled — as `SPAN_HALVINGS`: undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 pub(crate) const SPAN_STATIONS: Cap = Cap::new(
     &Counted {
         name: "wedge_span_stations",
+        unit: "stations",
+    },
+    64,
+);
+
+/// [`SPAN_HALVINGS`] on the edge of a band that its description answers for
+/// (a chamfer's). Its fit has some hundred knot spans, and a piece has to be
+/// about as short as one before its faces' turn is bounded closely.
+// work-bound: unsettled — as `SPAN_HALVINGS`: undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
+pub(crate) const BAND_HALVINGS: Cap = Cap::new(
+    &Counted {
+        name: "band_edge_halvings",
+        unit: "halvings",
+    },
+    10,
+);
+
+/// [`SPAN_STATIONS`] on such an edge.
+// work-bound: unsettled — as `SPAN_HALVINGS`: undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
+pub(crate) const BAND_STATIONS: Cap = Cap::new(
+    &Counted {
+        name: "band_edge_stations",
         unit: "stations",
     },
     256,

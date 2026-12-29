@@ -4,7 +4,7 @@ kind: issue
 title: The edge of a wide chamfer beside a ring or a cone is refused, its curve's length having no bound
 status: open
 priority: P2
-cost: S
+cost: E
 opened: 2026-12-29
 refs: [a-chamfer-along-two-crossing-cylinders-refuses]
 ---

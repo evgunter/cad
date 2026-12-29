@@ -23,9 +23,11 @@ edge read whole and in two pieces:
 | Ordinary | 897 | 6 | 0 |
 | Steep or wide | 719 | 31 | 4 |
 
-The difference is the walk's two caps (`SPAN_HALVINGS` and `SPAN_STATIONS`,
-`crates/geom-brep/src/edge_wedge.rs`), which PR 12083 raised from 6 and 64 to 10
-and 256. The four that are left are two edges:
+The difference is work. The walk halved a piece 6 times and read 64 more places
+on an edge (`SPAN_HALVINGS` and `SPAN_STATIONS`,
+`crates/geom-brep/src/edge_wedge.rs`). PR 12083 gives the edge of a band its own
+limits, 10 and 256 (`BAND_HALVINGS` and `BAND_STATIONS`). The four that are left
+are two edges:
 
 - **A reading with no number** (`ContactRead::Crossing`): a ring out of a plane,
   the plane's edge. Ring about (−1.8281, −0.4060, −0.8045), axis

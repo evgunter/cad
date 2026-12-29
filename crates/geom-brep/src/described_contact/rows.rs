@@ -246,13 +246,14 @@ fn little_wrong(edge: &Edge, what: &str) {
     assert!(read.is_err(), "{what}: the other foot's row");
 }
 
-/// **A chamfer's edge that turns both ways is no one crease**: a ring out of
-/// a wall, whose chamfer leans over the ring on one side and stands clear of
-/// it on the other, so that its chord goes through the ring's tangent plane
-/// on the way. The stations here agree on one side, and what is not proved
-/// is the stretch between them ([`WedgeRung::Span`]). A piece with no such place in it is a crease of its own turn.
-/// *Breaks if* the stations' one sign is taken for the whole edge's, or the
-/// description's word that a chamfer crosses for a proof that it does.
+/// **A chamfer's edge that turns both ways is no one crease**: a ring out of a
+/// wall, whose chamfer leans over the ring on one side and stands clear of it
+/// on the other, so that its chord goes through the ring's tangent plane on
+/// the way. The stations here agree on one side, and what is not proved is the
+/// stretch between them ([`WedgeRung::Span`]). A piece with no such place in
+/// it is a crease of its own turn. *Breaks if* the stations' one sign is taken
+/// for the whole edge's, or the description's word that a chamfer crosses for
+/// a proof that it does.
 #[test]
 fn a_chamfers_edge_that_turns_both_ways_is_no_one_crease() {
     let ring = Body::Ring(
