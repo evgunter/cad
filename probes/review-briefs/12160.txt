@@ -1,0 +1,23 @@
+You are the reviewer of evgunter/cad PR 12160 (a Rust B-rep CAD kernel), frozen head 27950b63b44c72872472cac45018f92eaee0ff5b (`git fetch origin refs/pull/12160/head`), merge base with `main` aae50539f226f8c6fd48249bba869cd96b5bd514. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12160 --jq .body`); in `crates/topo/src/injective.rs`, `planes_through` whole, `line_alike`, `one_line`, `one_stored_line`, `split_on`, `banded_on`, `Banded` and every reader of it, `one_spread`, `chained`; the rows in `presentation_rows/chain_rows.rs`; the tracker rows the PR edits.
+
+Background. The embedding question certifies pairs of faces apart cell by cell. A plane through what they share must have one strict sign on each face's part of the cell. What two faces may overlap by is one distance within ε for the pair, all errors added. Where the shared edges are a chain on one line, the plane is built through the first. The PR widens which chains are taken: from directions that are one value to directions whose enclosures may hold one line. Any edge not on the first's line as a value is held to it by the band.
+
+**A pair whose faces overlap by more than ε, or cross, must not be certified apart. What was certified should not be lost.**
+
+Falsify:
+1. **`line_alike` is loose.** Two enclosures that overlap may belong to lines a real angle apart, when the enclosures are wide (a boxed or `Interval` body, a short edge far from the origin). Does the band then hold every edge of the chain over all of its part of the cell, and its ends?
+2. **The one ε.** Is a banded edge's distance from the first's line in the pair's one spread with everything else (the faces' own image errors, a third vertex, the far end of the chain)? Plant several at 0.3 to 0.9 ε in one direction, with two, three and five edges, the first edge in the middle of the chain, and either face first.
+3. **Rates.** A face is signed by its rate off the plane from its banded side. Is that right where the side runs off the plane within ε and the face leaves it slowly? Is the lever that turns a slope into a distance the pair's?
+4. **"Nothing certified before is lost."** The argument is that the old arm's cross product holds zero for every pair newly taken. Check it where the chain has more than two edges, where the old path went to another arm, and where the first line is a poor choice and another edge's would do.
+5. **`chained`.** A chain that folds back on itself, a gap, a closed loop of two edges, a third edge at a middle vertex that belongs to one face only.
+6. **Your own oracle**, written before you read the PR's rows: two faces, plane and spline, along a straight edge in two to four pieces, stored in turned directions, moved by up to 1.5 ε; the true overlap against the answer, at 1e-9, 1e-6 and 1.37e-12, and at `Interval` with a box.
+7. **Rows**: does each go red for what it says? Mutants: every edge listed as exact; none banded; each edge held to its neighbour's line. The body says one existing test cannot kill the first: is that so?
+8. **The body's claims**: the table of splits, that no existing test takes the new arm, and what it says was not run.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12160-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12160". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
