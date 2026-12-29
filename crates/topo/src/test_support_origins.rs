@@ -329,8 +329,7 @@ impl Back {
                 let nappe = (at - new.apex()).dot(axis).signum();
                 let (sin, cos) = old.slope().sin_cos();
                 let slid = (new.apex() - old.apex()).dot(axis);
-                let by = -nappe * slid * sin;
-                (by * cos, -nappe * by * sin)
+                (-nappe * slid * sin * cos, slid * sin.powi(2))
             }
             _ => return None,
         };
@@ -359,7 +358,8 @@ impl Back {
 
     /// The points round `p`, `by` to either side of it about the axis.
     fn near(&self, p: Point3<f64>, by: f64) -> [Point3<f64>; 2] {
-        let arm = (p - self.origin).reject_from(self.axis).norm();
+        let (axis, _) = geom::Line::chord(self.origin, self.origin + self.axis);
+        let arm = axis.distance(p);
         [by, -by].map(|by| self.turned(p, by / arm))
     }
 

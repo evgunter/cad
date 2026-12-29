@@ -899,8 +899,15 @@ fn hoof_volume(t: f64) -> f64 {
 fn a_wall_that_keeps_no_cut_says_which_face_it_is() {
     let (t, tol) = (0.001, Tol::witness());
     let body = hoof(0.0);
-    let made = (volume(&body), hoof_volume(0.0));
-    assert!((made.0 - made.1).abs() < 1e-9 * made.1, "{made:?}");
+    let fine = topo::test_support::pinned_resolution(tol);
+    let made = topo::mass_properties(&body, tol, fine).expect("it measures");
+    let (made, drawn) = (made.enclosure, hoof_volume(0.0));
+    assert!(
+        (made.volume - drawn).abs() <= made.volume_pad + 1e-9 * drawn,
+        "{} within {}, drawn {drawn}",
+        made.volume,
+        made.volume_pad
+    );
     let want = hoof_volume(0.0) - hoof_volume(t);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
     let out = shells_as_said("a hoof", &body, (t, 6.0), &[], (want, rel));
