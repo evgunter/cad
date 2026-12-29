@@ -620,8 +620,8 @@ fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64>
 /// - every oracle sign change outside every window is a found meeting,
 ///   and no found meeting lies in a window (W1);
 /// - every sample within the zero band of the plane lies in a window, or
-///   by a found crossing, or on the run, within the zero band throughout,
-///   from an end that is found as a meeting (W2);
+///   by a found crossing, or in a found touch's arc, or on the run, within
+///   the zero band throughout, from an end that is found as a meeting (W2);
 /// - each window lies on the span, and they ascend apart (W3, W4);
 /// - no window is a fault.
 #[test]
@@ -669,6 +669,20 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             ts.iter()
                 .any(|&f| (net.eval(t) - net.eval(f)).norm() <= within)
         };
+        // A touch states the arc it stands for, and no point past it.
+        let touched = |t: f64| {
+            (found.iter()).any(|m| {
+                matches!(m.kind, crate::curve_face::MeetingKind::Touch { arc } if arc.0 <= t && t <= arc.1)
+            })
+        };
+        let crossed = |t: f64| {
+            (found.iter()).any(|m| {
+                matches!(
+                    (m.on_span, m.kind),
+                    (OnSpan::Inside, crate::curve_face::MeetingKind::Cross)
+                ) && (net.eval(t) - net.eval(m.place.value())).norm() <= 1e3 * band.escalate()
+            })
+        };
         for root in sign_changes(plane, &net, (span, FUZZ_SAMPLES), 100.0 * band.escalate()) {
             if !in_window(root) && !by_found(root, 10.0 * band.escalate()) {
                 bad.push(format!(
@@ -692,7 +706,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             FUZZ_SAMPLES,
         );
         for t in near(plane, &net, about, band.zero()) {
-            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !by_end(t) {
+            if !in_window(t) && !crossed(t) && !touched(t) && !by_end(t) {
                 bad.push(format!(
                     "{label}: t {t} within the zero band is in no window ({ts:?}, {windows:?})"
                 ));
