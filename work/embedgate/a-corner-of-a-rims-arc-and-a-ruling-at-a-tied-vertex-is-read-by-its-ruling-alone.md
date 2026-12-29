@@ -39,7 +39,8 @@ vertex along its conic, where the ruling leaves onto the arc's face side
 
 ## What it does not reach
 
-- A corner of two curves, or one that runs round its ruling.
+- A corner that runs round its ruling. (A corner of two curves is read since
+  `embedgate/rim-corner-of-two-arcs`.)
 - The crossing rims (`sheets_part_on_slanted_rims`), but at three of the row's
   nine tilts, (0, 0.3), (0, 1) and (0, −0.5), where the lower rod is cut flat:
   its rim is then straight in the wall's chart, and `A ∪ B` is embedded. At the

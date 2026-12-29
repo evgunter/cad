@@ -108,7 +108,7 @@ where the row wants the refusal at the shared vertex (`Uncertified`, `Departure`
 
 Read whole at 1e-6 (2026-12-28), five of the six other `A ∪ B` stop so, and (0.45, 0.5) refuses `Departure`. No `B ∖ A` does: since PR 11495 each refuses at the vertex at once, as a `TangentContact` against the side tier 3 kept.
 
-**Three of those are read since the corner of two arcs is** (`embedgate/rim-corner-of-two-arcs`): at 1e-6 `A ∪ B` is embedded at six tilts of nine. The pin is on the next stop, two cells about 6e-3 from the vertex that do not hold it:
+**Three of those are read since the corner of two arcs is** (`embedgate/rim-corner-of-two-arcs`): at 1e-6 `A ∪ B` is embedded at six tilts of nine. At (−0.3, 0.6) it is refused in two cells about 6e-3 from the vertex that do not hold it:
 
     tilts (-0.3, 0.6) A∪B: Refused(Uncertified { a: FaceKey(5v1), b: FaceKey(8v7), shared: Vertex(VertexKey(10v1)), arm: Departure, spent: Some(40) })
 

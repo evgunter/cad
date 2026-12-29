@@ -203,7 +203,8 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// own readings, from points of the walls' edges: a wall is straight along
 /// `z`, so its height over the plane is greatest and least on its edges.
 fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
-    const FUZZ: f64 = 1e-9;
+    // Two of the narrowest ε: the edges on the cut are on it to a rounding.
+    let fuzz = 2.0 * tol().eps();
     let mut sampled = [0, 0];
     let mut apart = true;
     for (_, edge) in body.edges() {
@@ -225,10 +226,10 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
                 let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 200.0);
                 let over = p.z - p.y * t_b.tan();
                 sampled[usize::from(inner)] += 1;
-                apart &= if inner { over <= FUZZ } else { over >= -FUZZ };
+                apart &= if inner { over <= fuzz } else { over >= -fuzz };
                 // On the plane, a point of `A`'s wall is on `B`'s cylinder
                 // only at the crossing: `4 − x² − y² = 2(2 − x)` on `A`'s.
-                if inner && over.abs() <= FUZZ && (p - Point3::new(2.0, 0.0, 0.0)).norm() > 1e-3 {
+                if inner && over.abs() <= fuzz && (p - Point3::new(2.0, 0.0, 0.0)).norm() > 1e-3 {
                     apart &= p.x.hypot(p.y) < 2.0;
                 }
             }
@@ -366,6 +367,23 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
+                    // The pair refused there is the flat cap and a wall.
+                    "A∪B" => {
+                        let kinds = match &verdict {
+                            Embedding::Refused(EngineRefusal::Uncertified { a, b, .. }) => [*a, *b]
+                                .map(|k| {
+                                    of.body()
+                                        .faces()
+                                        .find(|(f, _)| *f == k)
+                                        .and_then(|(_, f)| of.body().get_surface(f.surface).ok())
+                                        .map(|s| matches!(s, geom::Surface::Plane { .. }))
+                                }),
+                            _ => [None; 2],
+                        };
+                        let cap_and_wall =
+                            matches!(kinds, [Some(true), Some(false)] | [Some(false), Some(true)]);
+                        assert!(at_the_vertex && cap_and_wall, "{what}: {verdict:?}");
+                    }
                     _ => assert!(at_the_vertex, "{what}: {verdict:?}"),
                 }
             }

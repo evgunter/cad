@@ -5195,7 +5195,9 @@ fn at_the_tie(
 ///
 /// It is asked only of two faces that each have a presentation of their own:
 /// [`first_order`] answers for a pair with an unpresented face before it.
-/// That is a choice of where to ask, and no premise.
+/// That is a choice of where to ask, and no premise: [`tied_rim`]'s region
+/// holds the face's part of the cell by its own argument, with no other
+/// presentation of the face read.
 ///
 /// Only a parting is taken. Where the reading fails at the vertex
 /// ([`Depth::Refuse`]) the pair is left to the separators not yet asked, and
@@ -5255,12 +5257,15 @@ struct TiedRim<'a>(Presentation<'a>);
 /// **The region holds the face's part of the cell.** [`present_corner`]
 /// argues that for a corner read from its shared curve, the other edge decided
 /// to leave onto the curve's face side: from the boundary in reach alone. What
-/// the pair shares names only the zero.
+/// the pair shares names only the zero. The other edge is decided so only where
+/// its walk from the vertex reads it: one that meets the rectangle nowhere, as
+/// one starting a rounding off a vertex on the rectangle's edge may, is read by
+/// nothing ([`walk_from_vertex`]), and the corner with it.
 ///
 /// **That side is decided strictly, at first order** ([`Through::strict`]).
 /// A straight angle and a horn, which [`leaving`], [`leaves_curve`] and
-/// [`horn_graph`] read at order two, concede a depth of their own, and the arm concedes one already:
-/// a pair is granted one distance (`crates/topo/README.md`, "A side is read
+/// [`horn_graph`] read at order two, concede a depth of their own, and the arm
+/// concedes one already: a pair is granted one distance (`crates/topo/README.md`, "A side is read
 /// at the order of contact").
 ///
 /// **The zero past `v` is no boundary of the face**, and the tied-vertex arm
@@ -24693,11 +24698,13 @@ fn graph_read(
                         .edges
                         .get(ei)
                         .is_some_and(|e| walls_run(surface, e, o));
-                let alone = th.corner.on != OnShared::Alone || th.strict;
-                if leaves == Some(Leaves::Face) && !th.stops && alone {
+                let may_read_alone = th.corner.on != OnShared::Alone || th.strict;
+                if leaves == Some(Leaves::Face) && !th.stops && may_read_alone {
                     None
                 } else if th.strict {
-                    // The curve read on, and nothing else.
+                    // The curve read on, and nothing else ([`tied_rim`]). A
+                    // defence, which no row reaches: [`present_curved_as`]
+                    // refuses any run read for that arm.
                     return None;
                 } else if leaves == Some(Leaves::Undecided) {
                     // A tied horn left to a smaller cell ([`leaves_curve`]),

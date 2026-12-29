@@ -323,6 +323,67 @@ impl Pair {
         f(&x, &y)
     }
 
+    /// Whether the first wall's corner is read from its rim ([`tied_rim`]) in
+    /// its cells reaching each of [`SIZES`].
+    fn rim_read(&self) -> [bool; 2] {
+        SIZES.map(|s| {
+            self.cells(s, |x, _| {
+                let tie = &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
+                tied_rim(x, vertex(V), tie, band()).is_some()
+            })
+        })
+    }
+
+    /// `read` of the first wall over the cell `u × v`, its edges and the
+    /// vertex in reach.
+    fn first_in<R>(
+        &self,
+        (u, v): ((f64, f64), (f64, f64)),
+        read: impl FnOnce(&Piece<'_>) -> R,
+    ) -> R {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(V)],
+        };
+        read(&Piece {
+            toward: None,
+            face: face(1),
+            surface: &self.surfaces[0],
+            whole: false,
+            boundary: &self.walls[0],
+            u,
+            v,
+            local: &local,
+            ball: chart_ball(&self.surfaces[0], u, v),
+        })
+    }
+
+    /// This pair with the first wall's ruling a second arc on the rim's own
+    /// side of the vertex, `v = slip.1 + slope·sin(u − slip.0)`, its start a
+    /// slip off the vertex, which tier 3 admits within ε: the wall is the rest
+    /// of the cylinder about the corner where the arc is under the rim from the
+    /// wall, and the wedge between the two where it is over it.
+    fn with_arc_beside(mut self, slope: f64, slip: (f64, f64)) -> Self {
+        let forward = self.to[0] > 0.0;
+        let (ends, span) = if forward {
+            ([V, 11], (0.0, 1.0))
+        } else {
+            ([11, V], (-1.0, 0.0))
+        };
+        let image = harmonic([slip.0, slip.1], 1.0, (0.0, slope, 0.0));
+        let mut arc = harmonic_rim(11, ends, image, span);
+        arc.uses[0].plus = !self.walls[0].edges[0].uses[0].plus;
+        self.walls[0].edges[1] = arc;
+        let (u, w) = (self.to[0], self.to[0] + slip.0);
+        for (key, p) in [
+            (10, on_cyl(u, M * u.sin())),
+            (11, on_cyl(w, slip.1 + slope * self.to[0].sin())),
+        ] {
+            self.walls[0].vertices.insert(vertex(key), p);
+        }
+        self
+    }
+
     /// Whether the pair's cells reaching `s` are certified, in both orders.
     fn certified(&self, s: f64) -> [bool; 2] {
         let near = Near {
@@ -574,16 +635,21 @@ fn a_rims_corner_is_read_over_what_the_cell_reaches() {
 /// The slopes of a second arc that leaves the vertex onto the first wall's
 /// side of the rim run on, and of one that leaves it off that side: the wall
 /// stands above the rim.
-fn slopes(along: f64) -> (f64, f64) {
-    // On the rim's other side `u` has the sign of `-along`, and over the rim
-    // run on is over `M*sin(u)`.
-    (M - along * 0.4, M + along * 0.4)
+fn slopes(along: f64, stands: Stands) -> (f64, f64) {
+    // On the rim's other side `u` has the sign of `-along`, and the wall's
+    // side of the rim run on is past `M*sin(u)` the way it stands.
+    let lean = along * stands.sign() * 0.4;
+    (M - lean, M + lean)
 }
+
+/// The first wall below its rim, the second above.
+const TURNED: [Stands; 2] = [Stands::Below, Stands::Above];
 
 /// **A wall's corner of two arcs is parted at the tie of the one**, the other
 /// arc decided onto the wall's side of the rim run on: the second cylinder
-/// outside the first, round it and inside it. Red if a curved second edge is
-/// read on only as one run with the rim ([`Through::strict`]).
+/// outside the first, round it and inside it, the first wall over its rim and
+/// under it. Red if a curved second edge is read on only as one run with the
+/// rim ([`Through::strict`]).
 #[test]
 fn a_corner_of_two_arcs_is_parted_at_the_tie_of_one() {
     for (second, along) in [
@@ -592,11 +658,14 @@ fn a_corner_of_two_arcs_is_parted_at_the_tie_of_one() {
         (ROUND, 1.0),
         (INSIDE, -1.0),
     ] {
-        let p = pair(second, along, APART, Ruling::Onto)
-            .with_arc(slopes(along).0, 0.0)
-            .tied(RIMS, second.parting());
-        for s in SIZES {
-            assert_eq!(p.certified(s), [true; 2], "{second:?}, {along}, {s}");
+        for stands in [APART, TURNED] {
+            let p = pair(second, along, stands, Ruling::Onto)
+                .with_arc(slopes(along, stands[0]).0, 0.0)
+                .tied(RIMS, second.parting());
+            for s in SIZES {
+                let got = p.certified(s);
+                assert_eq!(got, [true; 2], "{second:?}, {along}, {stands:?}, {s}");
+            }
         }
     }
 }
@@ -609,8 +678,9 @@ fn a_corner_of_two_arcs_is_parted_at_the_tie_of_one() {
 #[test]
 fn a_corner_of_two_arcs_is_never_parted_from_a_wall_that_meets_it() {
     for (second, along) in [(OUTSIDE, 1.0), (ROUND, 1.0), (INSIDE, -1.0)] {
-        let made =
-            |stands| pair(second, along, stands, Ruling::Onto).with_arc(slopes(along).0, 0.0);
+        let made = |stands: [Stands; 2]| {
+            pair(second, along, stands, Ruling::Onto).with_arc(slopes(along, stands[0]).0, 0.0)
+        };
         let parting = second.parting();
         for s in SIZES {
             let meeting = made([Stands::Above; 2]).tied(RIMS, parting);
@@ -629,25 +699,241 @@ fn a_corner_of_two_arcs_is_never_parted_from_a_wall_that_meets_it() {
 /// **The second arc is asked to leave onto the wall's side strictly, at order
 /// one**: not an arc on the rim's far side, where the wall has more than a
 /// straight angle, nor one that goes on along the rim's own tangent and bends
-/// onto the wall's side past it. Red if its side is not asked, or is read at
-/// order two ([`Through::strict`]).
+/// onto the wall's side past it. The pair is not certified with the arc off
+/// the wall's side. Red if its side is not asked, or is read at order two
+/// ([`Through::strict`]).
 #[test]
 fn a_second_arc_is_read_off_the_rim_only_where_it_leaves_onto_the_walls_side() {
     for along in [1.0, -1.0] {
-        let read = |slope: f64, bend: f64| {
-            let p = pair(OUTSIDE, along, APART, Ruling::Onto)
-                .with_arc(slope, bend)
-                .tied(RIMS, OUTSIDE.parting());
-            SIZES.map(|s| {
-                p.cells(s, |x, _| {
-                    let tie = &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
-                    tied_rim(x, vertex(V), tie, band()).is_some()
-                })
-            })
+        for stands in [APART, TURNED] {
+            let made = |slope: f64, bend: f64| {
+                pair(OUTSIDE, along, stands, Ruling::Onto)
+                    .with_arc(slope, bend)
+                    .tied(RIMS, OUTSIDE.parting())
+            };
+            let what = format!("{along}, {stands:?}");
+            let (onto, off) = slopes(along, stands[0]);
+            assert_eq!(made(onto, 0.0).rim_read(), [true; 2], "{what}: onto");
+            assert_eq!(made(off, 0.0).rim_read(), [false; 2], "{what}: off");
+            for s in SIZES {
+                assert_eq!(made(off, 0.0).certified(s), [false; 2], "{what}, {s}: off");
+            }
+            let tangent = made(M, 0.5 * stands[0].sign()).rim_read();
+            assert_eq!(tangent, [false; 2], "{what}: along the rim's tangent");
+        }
+    }
+}
+
+/// Whether `read` holds the chart point `(u, v)`: in a rectangle, and on its
+/// side of a curve zero, a graph over `u` whose parameter is `u`, or over `v`
+/// whose parameter at `v` is `over_v(v)`.
+fn holds(read: &Presentation<'_>, (u, v): (f64, f64), over_v: impl Fn(f64) -> f64) -> bool {
+    let pieces: Vec<&Presented<'_>> = match read {
+        Presentation::Of(q) => vec![&**q],
+        Presentation::Pair(a, b) => vec![&**a, &**b],
+        _ => Vec::new(),
+    };
+    pieces.iter().any(|q| {
+        let side = |past: f64, low: bool| (if low { past } else { -past }) >= -1e-15;
+        within(iv0(u), q.x)
+            && within(iv0(v), q.y)
+            && match &q.zero {
+                Zero::Curve(s, c) if s.axis() == Axis::V => {
+                    let [_, cv] = c.form.chart().at(iv0(u));
+                    side(v - mid(cv), s.low())
+                }
+                Zero::Curve(s, c) => {
+                    let [cu, _] = c.form.chart().at(iv0(over_v(v)));
+                    side(u - mid(cu), s.low())
+                }
+                _ => true,
+            }
+    })
+}
+
+/// **A corner whose second arc starts a hair off the vertex and meets the cell
+/// nowhere is read by nothing, or holds the face**: the second arc on the rim's
+/// own side under it, so that the wall is the rest of the cylinder about the
+/// corner, in cells on the rim's far side whose edge is at the vertex or a
+/// hair short of it. The arc's start is slipped along `u` toward the rim's
+/// side or along `v`, by nothing, a rounding, or 0.3 to 0.95 ε, as tier 3 admits.
+/// Every point of such a cell is the face's, and is in the region read from
+/// the rim ([`tied_rim`]) and in the corner presented with the rim shared
+/// ([`present`]). Red if a walk that reads no piece of the arc holds
+/// ([`walk_from_vertex`]).
+#[test]
+fn a_second_arc_that_meets_the_cell_nowhere_is_read_by_nothing() {
+    let eps = band().zero();
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    for along in [1.0, -1.0] {
+        for stands in [APART, TURNED] {
+            // Under the rim from the wall.
+            let slope = M - along * stands[0].sign() * 0.4;
+            for slip in [0.0, 1e-16, 0.3 * eps, 0.6 * eps, 0.95 * eps] {
+                for slip in [(along * slip, 0.0), (0.0, slip), (0.0, -slip)] {
+                    let p = pair(OUTSIDE, along, stands, Ruling::Onto)
+                        .with_arc_beside(slope, slip)
+                        .tied(RIMS, OUTSIDE.parting());
+                    for s in SIZES {
+                        for short in [0.0, 1e-15, 1e-3 * s] {
+                            let u = if along > 0.0 {
+                                (-s, -short)
+                            } else {
+                                (short, s)
+                            };
+                            let what = format!("{along}, {stands:?}, {slip:?}, {s}, {short}");
+                            p.first_in((u, (-s, s)), |x| {
+                                let tie =
+                                    &x.boundary.facts.as_ref().expect("a tie").ties[&vertex(V)][0];
+                                let read = [
+                                    tied_rim(x, vertex(V), tie, band()).map(|r| r.0),
+                                    present(x, &[0], &[vertex(V)], band(), &unposed).ok(),
+                                ];
+                                for (at, read) in ["tied_rim", "present"].iter().zip(&read) {
+                                    let Some(read) = read else { continue };
+                                    for i in 0..=8 {
+                                        for j in 0..=8 {
+                                            let pu = u.0 + (u.1 - u.0) * f64::from(i) / 8.0;
+                                            let pv = s * (f64::from(j) / 4.0 - 1.0);
+                                            if pu.hypot(pv) < 2.0 * eps {
+                                                continue;
+                                            }
+                                            assert!(
+                                                holds(read, (pu, pv), |v| (v / M).asin()),
+                                                "{what}, {at}: ({pu}, {pv})"
+                                            );
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A plane face's corner of a circle and a second edge is read from the
+/// circle, as a wall's is**: [`quarter`]'s arc on [`floor`], tied at `(1, 0)`,
+/// its other edge a circle or a spline section leaving the vertex along `−x`,
+/// into the arc's face side. The corner is read from the arc run on past the
+/// vertex, and every face point of the cell is in the region, with the vertex
+/// inside the cell or on its edge. A circle that leaves along `+x`, off the
+/// face's side, is not read. Red if the region drops the face, or a corner whose
+/// other edge leaves off the face's side is read.
+#[test]
+fn a_plane_faces_corner_of_a_circle_is_read_from_it_as_a_walls_is() {
+    let eps = band().zero();
+    let surface = floor();
+    let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+    let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+    let bare = Use {
+        plus: false,
+        image: None,
+        iso: None,
+        curve: None,
+    };
+    let below = Point3::new(iv0(1.0), iv0(-1.0), iv0(0.0));
+    // The circle about `(1, −1)` through the vertex, at its top, over `span`.
+    let circle = |ends: [u64; 2], span: (f64, f64), plus: bool| {
+        circle_rim(11, ends, (below, z, x, 1.0), span, Use { plus, ..bare })
+    };
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    let left = circle([1, 3], (half_pi, core::f64::consts::PI), false);
+    let right = circle([3, 1], (0.0, half_pi), true);
+    // A quadratic Bézier from `(0, 0.3)` into the vertex along `+x`.
+    let ctrl = [(0.0, 0.3), (0.6, 0.0), (1.0, 0.0)];
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("knots"),
+        ctrl.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+        vec![1.0; 3],
+    )
+    .expect("the curve");
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+    let spline = Rim {
+        key: edge(11),
+        arc: Some(RunEdge::new(carrier, (iv0(0.0), iv0(1.0)))),
+        ends: [vertex(3), vertex(1)],
+        uses: vec![Use { plus: true, ..bare }],
+        ..Rim::bare()
+    };
+    // Over the second edge, where it is there: its height at `x` against the
+    // face's least height.
+    let over_circle =
+        |x: f64, y: f64| (x - 1.0).powi(2) + (y + 1.0).powi(2) >= (1.0 + 2.0 * eps).powi(2);
+    let over_spline = |x: f64, y: f64| {
+        // `x(t) = 1.2·t − 0.2·t²`, `y(t) = 0.3·(1 − t)²`.
+        let t = (1.2 - (1.44 - 0.8 * x).max(0.0).sqrt()) / 0.4;
+        y >= 0.3 * (1.0 - t).powi(2) + 2.0 * eps
+    };
+    let tied = |other: Rim| {
+        let b = quarter(other, Vec::new());
+        Boundary {
+            facts: Some(Facts::default()),
+            ..b
+        }
+        .with_tie_between(
+            vertex(1),
+            [edge(10), edge(20)],
+            Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
+            x,
+        )
+    };
+    let read = |b: &Boundary, (u, v): ((f64, f64), (f64, f64))| {
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
         };
-        let (onto, off) = slopes(along);
-        assert_eq!(read(onto, 0.0), [true; 2], "{along}: onto");
-        assert_eq!(read(off, 0.0), [false; 2], "{along}: off");
-        assert_eq!(read(M, 0.5), [false; 2], "{along}: along the rim's tangent");
+        let piece = Piece {
+            toward: None,
+            face: face(1),
+            surface: &surface,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: chart_ball(&surface, u, v),
+        };
+        let tie = &b.facts.as_ref().expect("a tie").ties[&vertex(1)][0];
+        tied_rim(&piece, vertex(1), tie, band()).map(|r| r.0)
+    };
+    for s in SIZES {
+        for cell in [((1.0 - s, 1.0 + s), (-s, s)), ((1.0 - s, 1.0), (0.0, s))] {
+            for (what, b, over) in [
+                (
+                    "a circle",
+                    tied(left.clone()),
+                    &over_circle as &dyn Fn(f64, f64) -> bool,
+                ),
+                ("a spline", tied(spline.clone()), &over_spline),
+            ] {
+                let got = read(&b, cell);
+                let Some(got) = got else {
+                    panic!("{what}, {s}, {cell:?}: read from the arc");
+                };
+                let ((u0, u1), (v0, v1)) = cell;
+                for i in 0..=8 {
+                    for j in 0..=8 {
+                        let pu = u0 + (u1 - u0) * f64::from(i) / 8.0;
+                        let pv = v0 + (v1 - v0) * f64::from(j) / 8.0;
+                        let face = pu.hypot(pv) <= 1.0 - 2.0 * eps && over(pu, pv);
+                        if face && (pu - 1.0).hypot(pv) > 2.0 * eps {
+                            assert!(
+                                holds(&got, (pu, pv), f64::asin),
+                                "{what}, {s}, {cell:?}: ({pu}, {pv})"
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(
+                read(&tied(right.clone()), cell).is_none(),
+                "{s}, {cell:?}: off"
+            );
+        }
     }
 }
