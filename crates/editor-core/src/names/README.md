@@ -135,7 +135,18 @@ tells apart only what that variable holds.
   itself, not the first operation that reads it.
   - A placement, a mirror and an instance mark every name of the copy with
     the id of their own node. So the mark holds when the source is
-    re-pointed. Within an instance's mark the ids are the part's.
+    re-pointed. The current means is one segment, `OfPart(of)`
+    (`names::PlacedPart`), which the instance writes on each name of its
+    part's product as it comes in, a piece's of an assembled product too.
+    The segment says that what stands under it is a part's, so whose a name
+    is can be read off the name alone, with the instance deleted too.
+    Within an instance's mark the ids are the part's, and nothing reads them
+    as this document's: a part and its host can mint one id. A part that
+    holds a part has the inner mark under the outer one. A name that leaves
+    a mark out is asked of the body's table (`names::left_out`): where the
+    marks are all that it lacks, the refusal says so and offers the name that
+    has them, if one does. It is taken for this document's own where the
+    document minted every id that this would read as the part's.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
@@ -165,19 +176,14 @@ tells apart only what that variable holds.
     A cut of a `⊔` keys what it mints by the piece's read, since one wall of
     one tool can stand on several pieces. The work is
     `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
-  - An instance's own table holds its part's names bare, and a placement
-    and a mirror mark nothing. The first cut, blend or shell of an
-    instance's copy writes the instance's mark, `Copy(of)`
-    (`names::PlacedPart`), so an operation put in after the part renames
-    nothing above that one. A selection read at the instance itself breaks,
-    and an edit that moves a selection between the two spellings respells it.
-    A piece picked out of a copy holds the mark of every instance between
-    that copy and the piece, so a name past it says which piece of which copy.
-    A family of either holds the part's names in `Member` without the copy's
-    mark, so a family re-pointed to another copy of the part carries a
-    selection over in silence.
-    A split of the copy names what it divides by the part's bare name
-    (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  - Over a copy of a part that is an assembly, what a cut makes is keyed by
+    the part's read of the piece, and so is every name of an intersect, with
+    no mark over it. So a selection past an intersect goes over to the other
+    copy without a word when the intersect is re-pointed
+    (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+  - A placement and a mirror mark nothing: their copies hold the source's
+    names as it spells them
+    (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
   - A member read alone answers without `Member`, so an operation put
     between it and its reader renames what the reader selected
     (`work/refs/a-selection-on-a-member-read-alone-breaks-when-a-cut-goes-in-before-its-reader.md`).
@@ -395,8 +401,12 @@ names of its two end vertices.
 - It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
   of flush edges. Two walls are the same wall where they hold a member face
   in common: `Merged` of two tools' walls, and the wall of one of the two.
-- Two edges lie along one line where each face beside the one is the same
-  wall as a face beside the other, however either edge is named.
+- Whether another edge has a part of the thing is asked of what the name
+  cites. A seam is cited by its two walls, so an edge with the same two walls
+  beside it lies along it, however that edge is named. A member's edge is
+  cited itself, so only an edge that runs along that same edge has a part of
+  it. A member's whole edge therefore has its name to itself, though another
+  edge has the same two walls beside it, or begins where it ends.
 - A thing that is only trimmed keeps its name while it has what the name
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
@@ -416,7 +426,10 @@ or not, and a seam states its ends only beside another of the same name
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of
@@ -505,9 +518,18 @@ consumed. A lump whose parts touch along a line holds two edges there and
 shares neither, so where it is cut from a slab, the walls left on either side
 of the line meet in such an edge. Nothing in the names asks why an edge lies
 past the end of the one that its faces share: that the body is right is the
-kernel's to say. *Not yet:* an edge that a cut joined from an
-edge of its tool and a seam between the tool's parts refuses
-(`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+kernel's to say.
+
+**A cut that united its tool's parts** (`[topo.cut-material]`) reads each
+edge it keeps of the united tool by the same rule, over the parts' edges
+(`tool_edges.rs`). A stretch within one part's edge is a piece of it, a
+stretch along several that cover it is their `Merged` set, and any other is
+the seam of its two faces. So one edge of the united tool can leave pieces
+of both kinds in the cut. A part's edge that the union took is no edge to
+lie on, though its two faces meet along it still in the part. *Not yet*: on
+a spline, where more than one of the parts' edges may be the one, the cut
+refuses its names
+(`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's
@@ -531,7 +553,8 @@ the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
 where the seam ends on an edge inside its own wall, as the circle that two
 lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
-where it starts.
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
@@ -553,10 +576,6 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- where a region was lost from several members' tops that had merged, and the
-  part of it that one of this face's members held is in two pieces. They are
-  taken for one obstacle, and a wall of the one that divides nothing is cited
-  (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the
@@ -584,6 +603,20 @@ fragment's identity changes only at a recorded flip.
 - **Where nothing covariant discriminates, the table records a tie.**
   Naming one succeeds, and referencing it is `Ambiguous`. Ties propagate
   downstream, and a filter takes a tied name whole or not at all.
+- **A name that fits several places is a tie, however many of them the body
+  still has.** It is asked of the things that the name cites, as they were
+  made, so neither a later cut nor the order of the steps has a part in it.
+  - What is left of a trimmed face or a shortened edge is part of what was
+    picked, and keeps its name (N1). One corner is no part of another.
+  - It ends where the reference itself says which place it means. Today that
+    is a read of one half of a split: the half holds the place, and sliding
+    the plane never puts the other place there instead.
+  - *Not yet:* a tie is asked of the finished body, so a corner whose twin
+    was cut away resolves, and its selection can move to the twin in silence
+    (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
+  - Saying which place is meant should be a short step, above all where one
+    place is left. *Not yet:* outside a split it takes a change of the part
+    (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 - **A tie is repaired in the recipe**, by a feature that tells the
   candidates apart or a `Rebind` to a name that already does. There is
   no choice of candidate, because a candidate's number is storage order
@@ -625,9 +658,9 @@ GUI never sees an arena key.
 
 **A tie's candidates keep their identity.** The node that mints a tie
 numbers its candidates, and a row that narrows to one, as in the split
-half holding it, keeps that number. So an edit that moves the
-discriminator to another candidate moves the names with their roles. The
-number is not part of the name, and reaches no digest.
+half holding it, keeps that number. An operation that leaves one candidate
+leaves it tied, and a reference to it says that the others were removed (N2).
+The number is not part of the name, and reaches no digest.
 
 **The table also keeps what is left of an edge that was shortened.** An
 operation that continues a body knows what it made of each edge

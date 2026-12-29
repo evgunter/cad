@@ -335,9 +335,6 @@ pub(crate) struct Reads {
     pub(crate) ports: BTreeMap<crate::VarId, (RecipeNodeId, u8)>,
     /// Each read and the output reads of the operations that read it.
     pub(crate) feeds: BTreeMap<crate::VarId, Vec<crate::VarId>>,
-    /// The keys whose name is a part's where it is read, spelled in the
-    /// part's ids ([`crate::doc::ReadIn`]).
-    pub(crate) parted: std::collections::BTreeSet<AppearanceKey>,
 }
 
 impl Reads {
@@ -419,13 +416,7 @@ pub(crate) fn resolve(
             resolution.losses.push(loss(AppearanceLossCause::ReadGone));
             continue;
         };
-        // A part's name is no node of this document: its node is the
-        // part's, and the body read is the one rung it has.
-        let target = if reads.parted.contains(key) {
-            at
-        } else if let Some(target) = states.get(&name.node) {
-            target
-        } else {
+        let Some(target) = states.get(&name.node) else {
             resolution.losses.push(loss(AppearanceLossCause::NodeGone));
             continue;
         };
@@ -558,7 +549,6 @@ mod tests {
                 .map(|&node| (crate::VarId(node.0), (node, 0)))
                 .collect(),
             feeds: BTreeMap::new(),
-            parted: std::collections::BTreeSet::new(),
         }
     }
 
