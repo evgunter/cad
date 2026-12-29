@@ -5,11 +5,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Cone, ConeReading, Dir, Fan, Material, Place, Sector};
+use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material, Place, Sector};
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::fixture;
 use geom_core::test_support::members::{Tally, trial};
-use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, ParamSymbol, Point3, Sign, Sym, SymBudget, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 type P = [f64; 3];
@@ -58,22 +58,31 @@ fn quarter<T: Decide>([x, y]: [T; 2]) -> (Sector<T, Dir<T>>, Dir<T>) {
 /// `y = 1`; and the mirror of that across the wedge. The box moves how far along
 /// it stands.
 ///
-/// Red where a wedge's two rays both stay on the record, and, at `y = 1`, where
-/// the one the answer needs is dropped too.
+/// Red where a wedge's two rays both stay on the record, or the one that says
+/// the point is out does and not that it is; and, at `y = 1`, where the one the
+/// answer needs is dropped too.
 #[test]
 fn a_ray_that_the_answer_needs_not_leaves_nothing() {
-    fn read<T: Decide>(t: T, along: f64, swapped: bool) -> [(bool, usize); 2] {
+    /// Whether `out`, what is left open, and whether the record holds one
+    /// verdict, that the point is out of the wedge.
+    fn said(read: impl FnOnce() -> bool) -> (bool, usize, bool) {
+        let bracket = Bracket::open();
+        let out = read();
+        let log = bracket.finish();
+        let says: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        let once = says == [(LinkRead::Wedge.erased(), Sign::Negative)];
+        (out, log.escalations.len(), once)
+    }
+    fn read<T: Decide>(t: T, along: f64, swapped: bool) -> [(bool, usize, bool); 2] {
         let c = fixture::<T>;
         let off = c(5.0 * band().zero());
         let point = [off, c(along) + t];
         let at = if swapped { [point[1], point[0]] } else { point };
         let (quarter, x) = quarter(at);
         let (o, rd) = (Point3::origin(), ConeReading::ByApexes(band()));
-        let (place, open) = left(|| quarter.place(o, x, rd));
-        let (missed, beside) = left(|| quarter.misses(o, (x, x), rd));
         [
-            (matches!(place, Ok(Place::Outside)), open),
-            (missed, beside),
+            said(|| matches!(quarter.place(o, x, rd), Ok(Place::Outside))),
+            said(|| quarter.misses(o, (x, x), rd)),
         ]
     }
     for swapped in [false, true] {
@@ -82,6 +91,7 @@ fn a_ray_that_the_answer_needs_not_leaves_nothing() {
             for got in [point, over(0.1, |t| read(t, along, swapped))].concat() {
                 assert_eq!(got.0, out, "{along}, {swapped}");
                 assert_eq!(got.1 == 0, out, "{along}, {swapped}: {} open", got.1);
+                assert!(!out || got.2, "{along}, {swapped}: it says so, once");
             }
         }
     }
