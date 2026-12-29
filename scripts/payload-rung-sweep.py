@@ -192,6 +192,14 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                   "declaration in crates/sweep/src/strut.rs; the carry "
                   "is the facade crate's row and owes the CUR3 property "
                   "row plus a Python word"),
+    "LoftSlab": ("argued", "non-carriage with its falsifier, beside the "
+                 "declaration in crates/sweep/src/strut.rs; the carry "
+                 "is the facade crate's row and owes the CUR3 property "
+                 "row plus a Python word"),
+    "CapEnd": ("argued", "non-carriage with its falsifier, beside the "
+               "declaration in crates/sweep/src/swept.rs; the carry "
+               "is the facade crate's row and owes the CUR3 property "
+               "row plus a Python word"),
     "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
                      "declaration in crates/topo/src/one_record.rs; the carry "
                      "is the facade crate's row and owes the CUR3 property "

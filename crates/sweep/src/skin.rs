@@ -101,7 +101,6 @@ use geom::curves::fit::{
 };
 use geom_brep::SketchSegment;
 use geom_core::Tol;
-use geom_core::decision::Escalation;
 use geom_core::spline::{Built, KnotAlgebraError, Knots, SpanLocate, SplineError};
 use geom_core::{
     Arc2, Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, KERNEL_LIMIT_RECOURSE,
@@ -2244,14 +2243,12 @@ pub(crate) fn one_row_beside_points<T: Decide>(
                 .zip(side.control())
             {
                 let apart = (*own - *w) / *w * at.distance(*pole);
-                let source = match crate::swept::decide(LoftRead::OneRow, Margin::of(apart), band)
-                    .map_err(Escalation::erased)
-                {
-                    Ok(Sign::Zero) => continue,
-                    Ok(Sign::Positive | Sign::Negative) => None,
-                    Err(source) => Some(source),
-                };
-                return Err(SkinError::PointDegree { end, wall, source });
+                let refused = |source| SkinError::PointDegree { end, wall, source };
+                let sign = crate::swept::decide(LoftRead::OneRow, Margin::of(apart), band)
+                    .map_err(|source| refused(Some(source.erased())))?;
+                if sign != Sign::Zero {
+                    return Err(refused(None));
+                }
             }
         }
     }

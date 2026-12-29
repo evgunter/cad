@@ -1265,6 +1265,11 @@ pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
 /// Which end of a sweep a cap closes, or a loft's point does. The start
 /// cap's loop runs the swept chain reversed (the closing `mef` of the start
 /// lamina), the end cap's runs it forward (the swept face that survives).
+///
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: the façade's `CapEnd` is the
+/// naming vocabulary's, and a loft's refusal says which end in its
+/// sentence. A caller that has to branch on it makes this false.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapEnd {
     /// The end at the sketch's own station: a cap's outward normal is

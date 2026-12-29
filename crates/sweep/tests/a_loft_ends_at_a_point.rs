@@ -172,7 +172,7 @@ fn holds(what: &str, l: &Lofted<f64>, ends: LoftEnds<f64>, want: f64, slack: f64
                 let stored = body
                     .get_point(body.get_vertex(vertex).unwrap().point)
                     .unwrap();
-                assert_eq!(stored.to_array(), at.to_array(), "{what}: the vertex");
+                assert!(stored.same_bits(at), "{what}: the vertex");
                 for walls in l.side_faces[0].iter().flatten() {
                     let slab = if last { walls.last() } else { walls.first() };
                     let wall = slab.copied().flatten().expect("a wall at the point");
@@ -183,7 +183,7 @@ fn holds(what: &str, l: &Lofted<f64>, ends: LoftEnds<f64>, want: f64, slack: f64
                     let row = if last { nv - 1 } else { 0 };
                     for iu in 0..nu {
                         let pole = net.control()[iu * nv + row];
-                        assert_eq!(pole.to_array(), at.to_array(), "{what}: the net's end row");
+                        assert!(pole.same_bits(at), "{what}: the net's end row");
                     }
                 }
             }

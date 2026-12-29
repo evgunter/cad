@@ -25,6 +25,6 @@ crates/geom/src/cover/readings.rs 1 products and sums
 crates/geom/src/curves/nurbs.rs 2 products and sums
 crates/geom/src/surfaces/inversion.rs 1 products and sums over its enclosure
 crates/geom/src/surfaces/nearest.rs 1 products and sums over its enclosure
-crates/sweep/src/skin.rs 10 a row is constant across the sections where they are copies of one, by its numbers, or as one symbol, else solved with its weights; what a constant row's weight moves by; copied beside a corner, on pinned knots and into a slab's two rows; one row stated for the wall where every section holds a copy
+crates/sweep/src/skin.rs 12 a row is constant across the sections where they are copies of one, by its numbers, or as one symbol, else solved with its weights; what a constant row's weight moves by; copied beside a corner, on pinned knots and into a slab's two rows; one row stated for the wall where every section holds a copy; two sections' rows beside a point are one where what parts them moves the wall by a length decided zero, else refused
 crates/topo/src/cover/cut_net.rs 1 products and sums; no hull where a cut weight is not positive for every member
 crates/topo/src/spline_trim.rs 3 products and sums; a cell whose weights are not positive for every member is not formed
