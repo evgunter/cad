@@ -22,28 +22,24 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// One wall beside the edge, in the frame of the straight barrel's generator
-/// at 0.2: it leaves the generator along `run` times the barrel's tangent
-/// there, bent by `bend` off it, turned out by `slope`, and its side stands
-/// `off` metres out from the generator. One that runs `past` it is as wide on
-/// its other side, the generator its chart's middle line.
+/// One wall beside the edge, from the straight barrel's generator at 0.2 to
+/// its generator at 0.7, a quadratic between the two. It leaves the first
+/// along `run` times the barrel's tangent there, and its side stands `off`
+/// metres back from that generator, away from the wall. One that runs `past`
+/// the generator goes on beyond it, and has it as its chart's middle line.
 #[derive(Clone, Copy)]
 struct Wall {
     run: f64,
-    bend: f64,
-    slope: f64,
     off: f64,
     past: bool,
 }
 
 const ON: Wall = Wall {
-    run: 0.1,
-    bend: 0.01,
-    slope: 0.0,
+    run: 1.0,
     off: 0.0,
     past: false,
 };
-const BACK: Wall = Wall { run: -0.1, ..ON };
+const BACK: Wall = Wall { run: -1.0, ..ON };
 
 /// The barrel's solid with the two faces at its generator `u = 0.2` on
 /// `walls`, two records, each with the generator as its chart's side `u = 0`.
@@ -63,8 +59,7 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
     let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
     let tangent = barrel.eval(0.2 + 1e-4, 0.5) - barrel.eval(0.2 - 1e-4, 0.5);
     let tangent = Vec3::new(tangent.x, tangent.y, 0.0).normalize();
-    let up = Vec3::new(0.0, 0.0, 1.0);
-    let out = tangent.cross(up);
+    let far = barrel.eval(0.7, 0.0) - barrel.eval(0.2, 0.0);
     // A wall's chart turns its normal over with the way it leaves the edge, and
     // a face lies to the left of its half-edge. So the sense that puts a wall
     // on its own side of the edge is its half-edge's, whichever way it leaves.
@@ -72,22 +67,23 @@ fn edge_of(walls: [Wall; 2]) -> (Body<f64>, EdgeKey) {
         (sides.plus, walls[0], FaceSense::AGAINST),
         (sides.minus, walls[1], FaceSense::ALONG),
     ] {
+        let ahead = tangent * wall.run;
+        let back = (ahead + far).normalize();
+        // The columns of control from the edge's own line. The far one is the
+        // body's far generator, so the net holds every corner of its face.
         let net = |off: f64| {
-            let column = |k: f64| {
-                tangent * (wall.run * k)
-                    + out * (off + wall.slope * wall.run * k - wall.bend * k * (k - 1.0))
+            let columns = if wall.past {
+                [far - ahead, (ahead - far * 2.0) * 0.5, far]
+            } else {
+                [back * -off, ahead - back * off, far]
             };
             NurbsSurface::new(
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
                 KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
-                if wall.past {
-                    [-2.0, 0.0, 2.0]
-                } else {
-                    [0.0, 1.0, 2.0]
-                }
-                .iter()
-                .flat_map(|&k| [p0, p0 + (p1 - p0) * 0.5, p1].map(|p| p + column(k)))
-                .collect(),
+                columns
+                    .iter()
+                    .flat_map(|&c| [p0, p0 + (p1 - p0) * 0.5, p1].map(|p| p + c))
+                    .collect(),
                 vec![1.0; 9],
             )
             .unwrap()
@@ -133,11 +129,11 @@ fn is_row(body: &Body<f64>, edge: EdgeKey) -> bool {
 }
 
 /// **A smooth edge that is a side of both its walls is their shared row**,
-/// in either order of the two, one wall flat beside it or both bent.
+/// in either order of the two, bent alike or one more than the other.
 #[test]
 fn a_smooth_edge_on_a_side_of_both_walls_is_their_row() {
-    let flat = Wall { bend: 0.0, ..BACK };
-    for walls in [[ON, BACK], [BACK, ON], [ON, flat], [flat, ON]] {
+    let bent = Wall { run: -0.5, ..ON };
+    for walls in [[ON, BACK], [BACK, ON], [ON, bent], [bent, ON]] {
         let (mut body, edge) = edge_of(walls);
         let got = describe(&mut body, edge);
         assert!(got.is_ok(), "{got:?}");
@@ -145,18 +141,22 @@ fn a_smooth_edge_on_a_side_of_both_walls_is_their_row() {
     }
 }
 
-/// **The row stands on its certificate**: a wall whose side is within ε of
-/// the edge certifies, and one 5 ε or 30 ε off it, to either side, refuses
-/// at the edge's description, though the edge reads smooth all the same.
+/// **The row stands on its certificate**: where one wall's side is within ε
+/// of the edge it certifies, and where it is 5 ε or 30 ε off, the edge's
+/// description refuses, though the edge reads smooth all the same.
 #[test]
 fn a_row_off_a_smooth_edge_refuses_at_its_certificate() {
     let eps = band().zero();
     for (times, holds) in [(0.5, true), (5.0, false), (30.0, false)] {
-        for off in [times * eps, -times * eps] {
-            let (mut body, edge) = edge_of([ON, Wall { off, ..BACK }]);
+        let off = Wall {
+            off: times * eps,
+            ..BACK
+        };
+        for walls in [[ON, off], [off, ON]] {
+            let (mut body, edge) = edge_of(walls);
             let got = describe(&mut body, edge);
             if holds {
-                assert!(got.is_ok() && is_row(&body, edge), "{off:e} off: {got:?}");
+                assert!(got.is_ok() && is_row(&body, edge), "{times} ε off: {got:?}");
             } else {
                 assert!(
                     matches!(
@@ -167,7 +167,7 @@ fn a_row_off_a_smooth_edge_refuses_at_its_certificate() {
                             ..
                         })
                     ),
-                    "{off:e} off: {got:?}"
+                    "{times} ε off: {got:?}"
                 );
             }
         }
@@ -186,7 +186,7 @@ fn wedge(body: &Body<f64>, edge: EdgeKey) -> Option<geom_brep::WedgeClass> {
 /// of two walls that run on into one another and no seam of these.
 #[test]
 fn two_walls_on_one_side_of_the_edge_are_no_smooth_seam() {
-    let deep = Wall { bend: 0.03, ..ON };
+    let deep = Wall { run: 2.0, ..ON };
     for (walls, runs_on) in [
         ([ON, BACK], true),
         ([BACK, ON], true),
@@ -209,11 +209,7 @@ fn two_walls_on_one_side_of_the_edge_are_no_smooth_seam() {
 /// and refuses.
 #[test]
 fn a_smooth_edge_inside_one_walls_chart_refuses() {
-    let on_past = Wall {
-        past: true,
-        bend: 0.0,
-        ..BACK
-    };
+    let on_past = Wall { past: true, ..BACK };
     for walls in [[ON, on_past], [on_past, ON]] {
         let (mut body, edge) = edge_of(walls);
         let got = describe(&mut body, edge);
