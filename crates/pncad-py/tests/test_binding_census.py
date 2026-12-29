@@ -1374,6 +1374,10 @@ BOUND_AS = {
     # A loft's later section: `Node.loft`'s `then` entries, a profile
     # and its `StationMove`s.
     "LoftSection": "Node.loft",
+    # A point a loft ends at, and the two ends it may stand at:
+    # `Node.loft`'s `start` and `end`, each a list of `StationMove`s.
+    "LoftPoint": "Node.loft",
+    "LoftPoints": "Node.loft",
     # A strut of a match: a `LoftMatch.struts` entry, its ends and the id
     # it keeps.
     "LoftStrut": "LoftMatch.struts",
@@ -3331,6 +3335,11 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # What a loft's station places, a section or an end point, and the
+    # station's slots read as the moves a tool draws: the Loft tool's
+    # reading. Python reads a station's slots by name.
+    "Stationed": INTERIOR,
+    "stated_station": INTERIOR,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
     # What a wrapped loft's strut faces as, and where a part between two
