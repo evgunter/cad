@@ -57,22 +57,3 @@ both pins are out of the row. The rows they cited have the readings:
 `work/germ/a-glued-tangencys-bisector-reads-its-curving-at-its-sectors-short-arm.md`
 and `work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`.
 One test is left here, `a_face_through_two_vertices_on_one_point_tessellates`.
-
-## 2026-12-29: the rim near a node is red again, at another pose
-
-`bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` is
-red on main `9d6cc2903a` at ε 1e-9, in a tree whose one change logs a
-question at each finish and refuses nothing:
-
-```
-RimVertexBeyond, 100000 zeros off: every operation and order answers alike:
-[Built, Built, Built, Built, Refused(ResultInvalid), Built]
-```
-
-The fifth cell is `A ∖ B`. The note of 2026-12-24 above hands this test to
-ONEROUND's
-`main-red-a-rim-near-a-node-answers-differently-by-operand-order-since-pr-9446`,
-which is closed. The first red here was at the same `RimVertexBeyond`, 30,000
-zeros off, where all six built. What `ResultInvalid` holds was not read, nor
-which change brought it. So two tests are left here, this one and
-`a_face_through_two_vertices_on_one_point_tessellates`.
