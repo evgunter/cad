@@ -8,7 +8,7 @@
 //! - **Where the ray passes the edge.** Each carrier crossing of either
 //!   face is read against the edge's carrier first, and one definitely
 //!   off it is clear of the edge there. From one that is not, the search
-//!   goes to where the ray passes nearest the edge ([`approach`]), by the
+//!   goes to where the ray passes nearest the edge ([`fn@approach`]), by the
 //!   edge's tangent and the point's foot on the carrier
 //!   ([`geom::Curve3::foot`], the one foot reading). Near the carrier the
 //!   foot is well placed; far from it (a point on a circle's axis) it
@@ -373,7 +373,7 @@ fn narrow<T: geom::StoresFoot>(
 /// docs): clear of the edge where the seed is past the band from the
 /// carrier, and otherwise what the point-on-span reading
 /// ([`geom_brep::curve_pair::Span::read`]) says where the ray comes nearest
-/// the edge ([`approach`]).
+/// the edge ([`fn@approach`]).
 ///
 /// **What it leaves on the record.**
 /// - **The seed's distance**, only where some members of a box are past the
@@ -411,7 +411,7 @@ fn passes<T: geom::StoresFoot>(
 }
 
 /// **[`passes`] of a seed not shown past the edge**: read where the ray comes
-/// nearest the edge ([`approach`]).
+/// nearest the edge ([`fn@approach`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, superseded: a reading the answer rests on none of goes, and is spliced whole otherwise"
@@ -590,7 +590,7 @@ fn at_an_end<T: Decide>(
     )
 }
 
-/// **A passage with no place settled** ([`approach`]): its gap has no value,
+/// **A passage with no place settled** ([`fn@approach`]): its gap has no value,
 /// so nothing says whether the ray meets the edge there, at any scalar.
 fn unsettled(band: Band) -> Indeterminate {
     match Reach::under(geom::CarrierRead::Gap, f64::NAN, band) {
