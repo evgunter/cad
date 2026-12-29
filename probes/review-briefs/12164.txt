@@ -1,0 +1,24 @@
+You are a reviewer of evgunter/cad PR 12164 (a Rust B-rep CAD kernel), frozen head f199cf7465eb03d45dd20537ca009013bee5b666 (`git fetch origin refs/pull/12164/head`), merge base with `main` 021bb18829493398ffee556ee77ea6a3902f775c. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12164 --jq .body`), whose question at the top is the maintainer's to answer and not yours; `[tolerance.residuals]` and `[topology.tiers]` in `docs/DESIGN.md`; in `crates/topo/src/validate.rs`, `vertex_on_surface`, `place_of_corner`, check 3 and check 2; in `crates/geom-brep/src/pcurve_cache.rs`, `read_point_incidence_held`, `at_its_place`, `point_incidence`, `kept_distance`; every reader of `Tier3Facts::vertices_on_surface`, `within_by_facts` above all.
+
+Background. Tier 3 is the last check on a finished solid. Its check 3 read the corners of flat faces against their plane; the PR reads the corners of every face against its surface, and keeps the distance as a fact.
+
+**A solid with a corner past ε off one of its faces must not pass. A valid solid that passes on main should not be refused. A kept fact must be true of the body it is carried to.**
+
+Falsify:
+1. **The place in the chart.** For a spline face the point of the surface at the edge's image is tried first and can only show a corner to be on. Is the distance it keeps a true bound at `Interval` and over a box, with the place clamped into the net's domain? A periodic chart, a pole or collapsed side, a rational net, a fitted (offset) face whose stored surface stands off the one it approximates.
+2. **The distance on analytic surfaces**: a cone near and past its apex and on its other half, a sphere's pole, a torus near its tube's centre line and its axis, very large and very small radii, a corner far from the surface's anchor.
+3. **Kept facts.** Residuals are now held for curved faces. Which readers used an absent fact as "this face is no plane", or use a held one as an offset off a plane? `present_plane`, `corner_on_its_anchor`, `within_by_facts`, the facts carried by a motion, a graft, a scale. The last is where the PR may accept more: plant a wall and an edge for which the sum passes and the overlap is over ε.
+4. **Valid solids lost.** The body counts none in the tests. Make your own: fillets and blends, lofts and sweeps with fitted walls, shells, imports with loose vertices, solids far from the origin, at 1e-9, 1e-6 and 1.37e-12, moved and turned several times. How near ε does the worst corner come?
+5. **Which corners are read.** A lone vertex, a ring, a vertex met twice, an edge used twice by one face; a face with no surface; every door that finishes a solid, at every scalar. Is any curved face skipped, or a finding said twice?
+6. **Errors downstream.** The renamed findings, their family, their words and their endings: does every exhaustive list, repair offer or count that read "planar" still say something true?
+7. **Cost.** 0.7 % in the body: which bodies does it fall on, and what does a spline face with many corners and no image take?
+8. **Rows**: does each go red for what it says? `approx_faced_body` had its vertex moved onto its face: is that a repair or a weakening? Mutants: curved faces skipped; a miss at the place taken as off; the distance kept for a corner that was refused; the place read unclamped.
+9. **The body's counts and claims**, "three asks, and none is a solid" above all.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12164-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12164". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
