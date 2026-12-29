@@ -3128,7 +3128,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     )?;
     let moved = corners.moved_points();
     let vertex_groups = corners.groups.clone();
-    let wall = |key| as_moved(body, (&charts, &slots), key);
+    let wall = |key| as_moved(body, (charts, &slots), key);
     let loops: Vec<Option<OnLoop<'_, T>>> = plans
         .iter()
         .map(|plan| on_loop(body, plan, &plans, &moved, wall))
