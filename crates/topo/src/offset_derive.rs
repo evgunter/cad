@@ -1547,18 +1547,23 @@ const SPAN_STEPS: u32 = 8;
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
-/// ([`SectionVerdict::BranchesPart`]). At each, a component is a
-/// candidate where it runs **with** the old edge once the two are turned
-/// alike about the surfaces: the section is oriented by the cross product
-/// of the two surfaces' normals, which an offset keeps, and the crossings
-/// either side of one run the other way. Of the candidates the one shown
-/// nearest over its whole run is taken ([`shown_nearest`]). One whose way
-/// is not read stays among them, and refuses where it is that nearest one:
-/// where it stands farther, its way is no matter. None running
-/// with the edge is [`SectionVerdict::NoBranch`]. How far one may stand is
-/// the bound of the edge's own ball: it is the old edge's, inflated by how
-/// far the section may slide (`replace_face`'s `moved_region`), and the
-/// moved edge is held inside it (`replace_face`'s `inside_its_reading`).
+/// ([`SectionVerdict::BranchesPart`]). At each it is the component shown
+/// nearest over its whole run ([`shown_nearest`]), and it is run the way
+/// the old edge turns about the surfaces, by the cross product of their
+/// normals, which an offset keeps. One whose way is not read refuses where
+/// it is that nearest one: where it stands farther, its way is no matter.
+///
+/// Which way a marched component runs at its nearest place says nothing
+/// against it: a thin loop can slide past itself, and that place is then on
+/// its flank, or on the side that runs back. A plane and a cone's open conic
+/// has no such side. A hyperbola's two branches are on the two nappes and
+/// run opposite ways, and the other nappe's can stand nearer than the
+/// edge's own, so there a component is passed over that does not run with
+/// the old edge. No component left is [`SectionVerdict::NoBranch`]. How
+/// far one may stand is the bound of the edge's own ball: it is the old
+/// edge's, inflated by how far the section may slide (`replace_face`'s
+/// `moved_region`), and the moved edge is held inside it (`replace_face`'s
+/// `inside_its_reading`).
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
@@ -1672,8 +1677,9 @@ fn continuing<T: geom::StoresFoot>(
 /// the point and the tangent there, and whether it is run back to turn
 /// about the surfaces as the old edge does: the sign of its tangent on the
 /// cross product of the surfaces' normals, against the old edge's own
-/// ([`section_components`] states the rule). The turn and the sense are read
-/// at the least of its knot spans' feet ([`passes_nearest`]).
+/// ([`section_components`] states the rule). The turn, and the sense where it
+/// is asked, are read at the least of its knot spans' feet
+/// ([`passes_nearest`]).
 pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
@@ -1705,6 +1711,10 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
     let Some(old_back) = turn_of(d, p)? else {
         return Ok(Err(SectionVerdict::Tangent));
     };
+    let nappes = matches!(
+        (a, b),
+        (Surface::Plane { .. }, Surface::Cone(_)) | (Surface::Cone(_), Surface::Plane { .. })
+    );
     let mut passing = Vec::with_capacity(components.len());
     for (component, c) in components.iter().enumerate() {
         let (t, gap) = passes_nearest(c.carrier(), c.span(), p, band);
@@ -1715,6 +1725,9 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
                 return Ok(Err(SectionVerdict::Tangent));
             };
             let back = its_back != old_back;
+            if !nappes {
+                return Ok(Ok(Some(back)));
+            }
             let cosine = along(if back { -tangent } else { tangent }, d);
             // question-mark: not-a-search — it ends this component's own reading, which is kept
             // beside it, and every component is read; shown_nearest takes one from them all.
