@@ -2629,8 +2629,8 @@ failure-output = "immediate-final"
 # A cylinder split at Interval (0.57 s alone, locally):
 #    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
 # A drum cut a hair off its wall at eight poses, the ends asked against the
-# wall on both sides (this box, opt 1, beside other tests):
-#    2 s     sweep::all a_rigid_turn_keeps_a_slivers_volume::a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it
+# wall on both sides, at rest and turned (this box, opt 1, beside other tests):
+#    3.8 s   sweep::all a_rigid_turn_keeps_a_slivers_volume::a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle read lying on its torus, and limb 2 alone on the lying
 # carriers its closed forms are kept for (timed before the rows were
