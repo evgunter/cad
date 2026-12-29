@@ -2,11 +2,12 @@
 id: a-shell-does-not-say-how-its-walls-end
 kind: unit
 title: The author of an opened shell cannot say how its walls end, in the kernel, the document, Python or the GUI
-status: dispatched
+status: review
 opened: 2026-12-28
 priority: P0
 cost: M
 branch: shell/opening-mode
+pr: 12068
 ---
 
 `crates/geom-brep/README.md` (O4, *Opened*), decided on PR 10989: an opened
