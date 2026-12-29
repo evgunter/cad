@@ -81,5 +81,9 @@ it. Where the two parts are far apart in size, one edge decides the pair.
   take the hyperbola. It is
   `a_pair_that_its_near_edges_decide_takes_the_hyperbola`.
 
+On 432 poses of six such frustums, 9 newly refuse at ε = 1.37e-12, all four
+rulings before, and 7 newly build. At 1e-9 and at 1e-6 none does either, and the
+62 that built with two choices build with one.
+
 **What is left** is a plane that is two records:
 `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
