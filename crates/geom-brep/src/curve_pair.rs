@@ -1446,11 +1446,8 @@ impl<T: Decide> Seat<T> {
     fn members(self, m: Point3<T>, band: Band) -> Option<FarEdge> {
         let (_, members) = self.pair.filter(|_| !one_member::<T>())?;
         let own = self.own(m);
-        Some(geom_core::k_stats::step(
-            "decided, it is the ring's answer, and one left open is held apart",
-            || Self::near((own - members).enclosure_hull(own + members), band),
-            |_| true,
-        ))
+        let every = (own - members).enclosure_hull(own + members);
+        Some(Self::near(every, band))
     }
 
     /// It and every member's, against the ring of the meeting `m`.
@@ -1582,7 +1579,12 @@ fn first_unanswered<T: Decide>(
                 false
             }
             Ring::In(at) => {
-                if let Some(FarEdge::Open(member)) = seat.members(points[at].point, band) {
+                let members = geom_core::k_stats::step(
+                    "its own reading is on the record, and one left open is held apart",
+                    || seat.members(points[at].point, band),
+                    |_| true,
+                );
+                if let Some(FarEdge::Open(member)) = members {
                     member.stands();
                 }
                 true

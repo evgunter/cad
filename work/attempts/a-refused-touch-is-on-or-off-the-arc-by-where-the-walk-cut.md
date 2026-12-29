@@ -28,13 +28,31 @@ nothing left open, and the member refuses with a `Touch`.
 member. It is the member that refuses for nothing. But `curve_pair`'s module docs
 ("What the record holds") ask that every member of such a box answers.
 
-COUNT
+**The count** (2026-12-29, ε 1e-9, pairs drawn beside a turn of their answer, one
+quantity boxed): of 4,053 boxes of a circle and an ellipse that answer with nothing
+open, 2 hold a member that refuses, and of 947 of two ellipses, 2. All four are this
+touch: it lies past an arc's end by 2e-4 to 1e-3 m, and the member's refusal is
+`Touch`. None among 5,504 boxes of two circles, 7,036 of a conic against itself
+moved, and 16,162 of a line and a conic. Main has the same four.
 
-The middle of the box below refuses too, so the driver would not certify that
-leaf: its witness does not build. A box whose middle answers and whose edge refuses
-is not ruled out.
+**In one of the four the box's middle answers** and members at both its edges
+refuse. So the driver would certify that leaf, and a value inside it does not
+build. In the other three, the pose below among them, the middle refuses too, and
+no such leaf is certified. The one:
 
-**The pose**, at ε 1e-9, the ellipse given first:
+| | |
+|---|---|
+| first ellipse, centre | (-1.9663894319236235 sin t, 1.9663894319236235 cos t, 0), axis z |
+| first ellipse, semi-axes | 1.9663894319236235 along (sin t, -cos t, 0), and 0.1667179100781082 of that |
+| first ellipse, span | -2.3737963904749413 to 0.26861406369145285 |
+| second ellipse, centre | (-0.4364664718310441, 0.09904416017185658, 0), axis z |
+| second ellipse, semi-axes | 0.7936119626927921 along (-0.9975781239461147, 0.06955491804430519, 0), 0.08243557864676457 |
+| second ellipse, span | 0.3919968676425878 to 2.160251122611582 |
+
+`t` is boxed: 8.296090486052418e-7 ± 1.3760071111016908e-4, the second ellipse given
+first.
+
+**A pose whose middle refuses**, at ε 1e-9, the ellipse given first:
 
 | | |
 |---|---|
@@ -54,4 +72,4 @@ Offer the walk the arc's two ends as cuts, where the residual is definite there.
 A piece is then on the arc or off it at the box and at its member alike. The walk
 is shared with the curves that meet a surface, whose pins would be read again.
 
-**Closes when** the pose is a row that holds the box to its members.
+**Closes when** both poses are rows that hold the box to its members.

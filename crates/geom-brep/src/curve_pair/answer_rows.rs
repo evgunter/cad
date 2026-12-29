@@ -337,15 +337,15 @@ fn whether_two_circles_apart_are_one_is_left_open_over_a_box() {
 }
 
 /// **The same of two arcs of one sketch, which the carriers refuse and the spans
-/// answer**: two that follow one another round a circle with fifteen zeros
-/// between, one slid. Red where the answer that the spans give leaves the
+/// answer**: two that follow one another round a circle with a hair past the
+/// escalation between, one slid square to the gap. Red where the answer that the spans give leaves the
 /// carriers' refusal behind it unsaid.
 #[test]
 fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
     fn slid<T: StoresFoot>(p: T) -> Said {
         let k = T::from_f64;
-        let arc = |y: T, (from, to): (f64, f64)| {
-            let centre = Point2::new(k(0.0), y);
+        let arc = |x: T, (from, to): (f64, f64)| {
+            let centre = Point2::new(x, k(0.0));
             let round = Arc2 {
                 centre,
                 radius: k(0.14),
@@ -354,12 +354,12 @@ fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
             let at = |t: f64| centre + Vec2::new(k(t).cos(), k(t).sin()) * k(0.14);
             SketchSpan::arc(at(from), at(to), round).unwrap()
         };
-        let gap = 15.0 * Z / 0.14;
-        let pair = InOnePlane::in_sketch(arc(k(0.0), (-2.8, 0.0)), arc(p, (gap, 1.3)));
+        let gap = 10.2 * Z / 0.14;
+        let pair = InOnePlane::in_sketch(arc(k(0.0), (-0.5, 0.0)), arc(p, (gap, 0.5)));
         heard(|| pair.meet(band()))
     }
-    let boxed = over_a_box(0.0, 1.6 * Z, slid);
-    is_left_open(&boxed, &[slid(0.0), slid(1.6 * Z)]);
+    let boxed = over_a_box(0.0, 3.0 * Z, slid);
+    is_left_open(&boxed, &[slid(0.0), slid(3.0 * Z)]);
 }
 
 /// **The same of two segments of one sketch line with a gap between that a box
