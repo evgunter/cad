@@ -155,9 +155,9 @@ fn keel(rippled: bool) -> (Curve3<f64>, NurbsCurve2<f64>) {
     )
 }
 
-/// The C over the outline that touches itself at the keel, and the records of
-/// the two keels on each other.
-fn touching() -> (Body<f64>, crate::ContactRecords) {
+/// The C over the outline that touches itself at the keel, and the touches of
+/// the two keels on each other, for the record.
+fn touching() -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
     let outline = [
         (0.0, 0.0),
         (1.0, 0.0),
@@ -198,12 +198,11 @@ fn touching() -> (Body<f64>, crate::ContactRecords) {
         }
     }
     assert_eq!((keels.len(), pairs.len()), (2, 3));
-    let records = crate::test_support::records(&body, pairs);
-    (body, records)
+    (body, pairs)
 }
 
-fn body(rippled: bool) -> (Body<f64>, crate::ContactRecords) {
-    let (mut body, records) = touching();
+fn body(rippled: bool) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
+    let (mut body, touches) = touching();
     assert_eq!((body.solids().count(), body.shells().count()), (1, 1));
     let normal = |body: &Body<f64>, f| {
         crate::face_normal::face_outward_normal(body, f)
@@ -291,7 +290,7 @@ fn body(rippled: bool) -> (Body<f64>, crate::ContactRecords) {
         body.set_edge_curve(edge, spec, tol()).unwrap();
     }
     crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
-    (body, records)
+    (body, touches)
 }
 
 /// Whatever tier 3′ refuses it for. And the proof of the run says nothing of
@@ -301,7 +300,8 @@ fn body(rippled: bool) -> (Body<f64>, crate::ContactRecords) {
 /// then ends, after 14,918 pairs at ε = 1e-6, and calls the two walls apart.
 #[test]
 fn jaws_that_overlap_between_the_points_read_do_not_pass() {
-    let (body, records) = body(true);
+    let (body, touches) = body(true);
+    let records = crate::test_support::records(&body, touches);
     crate::validate_geometric(&body, tol()).unwrap();
     assert!(
         crate::validate_pseudomanifold(&body, &records, tol()).is_err(),

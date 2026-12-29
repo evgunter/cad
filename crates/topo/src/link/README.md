@@ -116,6 +116,10 @@ own side of a crease
 The arm is read over the chart's whole reach, or as much of it as no crease lies
 within.
 
+Where a chart closes and the edge's image runs past its seam, the image is named
+in the net's domain (`geom_brep::named_in_domain`), here and for a row below: the
+net's extension is no part of the face.
+
 **An edge that is a row of its faces' nets** (`ground::row_way`,
 `ground::one_row`). Where the edge's image on a chart is a row of it, one
 parameter held and the other at a steady rate, the face ends at that row. The
