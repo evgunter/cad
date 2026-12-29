@@ -525,7 +525,7 @@ the face, and only its own run holds it. The wall is *clear* where, over it:
 - `bend` is zero or in band, and `lean·run` is clearly positive; or
 - `bend` is clearly negative, and the wall parts from the face by more than the
   band before it bends back;
-- or the second order ties, and the two whole carriers are known to keep to
+- or `lean·run` is zero, and the two whole carriers are known to keep to
   one side of each other: both materials are convex, so their common tangent
   plane parts them, or the two are tangent along a line or a circle and so
   meet nowhere else.

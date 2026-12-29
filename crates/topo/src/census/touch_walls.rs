@@ -80,8 +80,8 @@ impl<T: super::Decide> Sheet<'_, T> {
 /// A crossing where the edge bends into the face's material, where the
 /// direction straight behind the face lies strictly inside the edge's wedge,
 /// or where a wall dips behind the face. A rest where none does. The rest
-/// hold wherever the two carriers' second order does, so where it ties the
-/// carriers are asked whole ([`one_closed_side`]).
+/// hold wherever the two carriers' second order does, and where that says
+/// nothing the carriers are asked whole ([`one_closed_side`]).
 pub(super) fn walls_over<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -368,12 +368,9 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
             }
             ClearBy::OneSide => {
                 let leans = decide(CensusRead::TouchWallLeans, Margin::of(lean * run), band)?;
-                if leans != Sign::Zero
-                    || decide(CensusRead::TouchWallBends, fall(bend), band)? == Sign::Negative
-                {
-                    return Ok(None);
-                }
-                Ok(clear(self.one_closed_side(body, band)))
+                Ok(clear(
+                    leans == Sign::Zero && self.one_closed_side(body, band),
+                ))
             }
         })
         .map(|_| ())
@@ -401,8 +398,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
     }
 
     /// **Whether the wall keeps to one closed side of the face's carrier**, of
-    /// two that are tangent at the touch, where their second order says nothing
-    /// along the wall. It is asked of a wall that faces the face there: one that
+    /// two that are tangent at the touch, whatever their second order says. It is asked of a wall that faces the face there: one that
     /// faces the same way has material straight behind the face beside it, which
     /// the edge's wedge or its other wall says. What does say it is that
     ///
@@ -429,8 +425,8 @@ enum ClearBy {
     BendingUp,
     /// It leans off the face, and parts from it before it bends back.
     Parting,
-    /// Second order ties, and the whole carriers keep to one side of each
-    /// other.
+    /// It lies along the face's tangent plane, and the whole carriers keep to
+    /// one side of each other.
     OneSide,
 }
 
