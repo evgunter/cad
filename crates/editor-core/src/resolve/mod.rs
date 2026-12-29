@@ -1950,8 +1950,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     let mut offers = Vec::new();
     // An edge that is in several pieces, or a piece that is gone: the
     // surviving pieces of its line are offered (N5, "A cited line"), the
-    // undivided edge among them where it is one row, and what else is left
-    // of it, under whatever name an operation gave that.
+    // undivided edge among them where it is one row, what else is left
+    // of it, under whatever name an operation gave that, and what shares its
+    // line under another name.
     if name.kind == EntityKind::Edge
         && let Some(table) = new.eval.table(site)
     {
@@ -1962,7 +1963,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             .into_iter()
             .flat_map(|edge| table.stretches_of(edge))
             .filter_map(|edge| table.name_of(edge));
-        for row in rows.chain(left) {
+        let body = |ix| new.eval.read_body(site, ix).ok()?.ok().map(|b| b.body());
+        let sharing = crate::names::shared_lines::rows_sharing(table, body, line);
+        for row in rows.chain(left).chain(sharing) {
             if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
                 offers.push(row.clone());
             }

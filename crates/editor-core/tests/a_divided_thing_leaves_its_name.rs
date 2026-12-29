@@ -9,8 +9,9 @@ use crate::fixture::{desc, ends, face_vertices, insert, len, len2, out, point, r
 use crate::resolve_group_membership::{Placed, moved};
 use editor_core::names::{EntityKey, Entry, Qualifier};
 use editor_core::{
-    Bodies, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SplitHalf, StableName, VarId,
+    Bodies, EntityKind, Evaluation, LoopProgram, NamePat, Node, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Resolution, RoleSeg, RunCtx, SegPat,
+    SegTag, SplitHalf, StableName, VarId, resolve,
 };
 use geom_core::Tol;
 
@@ -131,7 +132,7 @@ fn name_at(ev: &Evaluation<f64>, read: VarId, edge: bool, at: Box3) -> StableNam
 }
 
 /// **`what`, selected over `whole`, is on nothing once `mover` has gone `by` and
-/// divided it into `parts`.**
+/// divided it into `parts`**, and the refusal offers both.
 fn leaves(
     what: &str,
     (doc, read, mover): (ProfileDoc, VarId, Placed),
@@ -139,18 +140,33 @@ fn leaves(
     edge: bool,
     whole: Box3,
     parts: [Box3; 2],
-) {
+) -> [StableName; 3] {
     let before = run(&doc, &Default::default());
     let name = name_at(&before, read, edge, whole);
-    let after = run(&moved(doc, &mover, by), &Default::default());
-    for part in parts {
-        name_at(&after, read, edge, part);
-    }
+    let doc = moved(doc, &mover, by);
+    let after = run(&doc, &Default::default());
+    let parts = parts.map(|part| name_at(&after, read, edge, part));
     let on = holds(&after, read, &name);
     assert!(
         on.is_empty(),
         "{what}: the name of the whole {whole:?} is on {on:?}"
     );
+    let ctx = RunCtx {
+        doc: &doc,
+        eval: &after,
+    };
+    let Resolution::Failed(refused) = resolve(ctx, read, &name).unwrap() else {
+        panic!("{what}: a selection of the whole resolves");
+    };
+    for part in &parts {
+        let offers = &refused.offers;
+        assert!(
+            offers.contains(part),
+            "{what}: {part:?} is not among {offers:?}"
+        );
+    }
+    let [one, other] = parts;
+    [name, one, other]
 }
 
 /// The one body of `node`.
@@ -314,7 +330,7 @@ fn a_seam_along_a_partly_merged_wall() {
     let (doc, second) = block(doc, a, [(7.0, 13.0), (-1.0, 5.0), (-0.5, 1.5)]);
     let (doc, end) = cut(doc, stepped, second.placement);
     let top = |y| [(7.0, 7.0), y, (1.0, 1.0)];
-    leaves(
+    let names = leaves(
         "a seam along a partly merged wall",
         of_one(doc, end, bore),
         [4.0, 0.5, 0.0],
@@ -322,6 +338,12 @@ fn a_seam_along_a_partly_merged_wall() {
         top((0.0, 4.0)),
         [top((0.0, 1.5)), top((3.5, 4.0))],
     );
+    // A pattern leaves out which stretch a name is of, so it finds all three.
+    let seam = SegPat::tag(SegTag::Seam).of([NamePat::any(), NamePat::any()]);
+    let seam = NamePat::of_kind(EntityKind::Edge).seg(seam);
+    for name in &names {
+        assert!(seam.matches(name), "{name:?}");
+    }
 }
 
 /// A comb of two prongs is split across them, and one prong has a round notch in

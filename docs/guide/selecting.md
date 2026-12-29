@@ -265,6 +265,9 @@ and `SegTag::RimEdge` every piece of their rims. Write
 The joint between two pieces is no piece, and is matched by
 `[SegTag::LoftWall, SegTag::SubArcJoint]`.
 
+A pattern of a seam between two faces likewise finds each stretch of it. A
+name says which stretch it is wherever another edge lies along the same line.
+
 Not yet: a rim or a seam that ends where its two faces turn from a convex
 corner to a concave one is also in pieces, and `SegTag::RimEdge` or
 `SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`

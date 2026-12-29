@@ -111,13 +111,11 @@ tells apart only what that variable holds.
     says so. The current means, for an edge: a piece states its ends (N2),
     and the table keeps what is left of an edge that was shortened (N4).
 
-    *Not yet:* a divided face or edge can leave its name on one piece, in
+    *Not yet:* a divided face can leave its name on one piece, in
     silence (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`),
-    as a piece of a face that an earlier cut divides
-    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`)
-    and a seam that a cut divides do
-    (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
-    N2's rule on what a name cites bare is the cure, and is not built. It
+    as a piece of a face that an earlier cut divides does
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
+    N2's rule on what a name cites bare is the cure, and is built for edges. It
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
@@ -343,6 +341,8 @@ author wrote one thing, the loop, and the body says what is in it.
   a name is, at any depth of the name and whatever follows the piece: a
   pattern of a wall matches its pieces, and one of a wall's fragments the
   fragments of its pieces.
+  - A pattern of a seam, or of a set of flush edges, finds each stretch of it,
+    since a name says its stretch wherever the line is shared (N2).
   - `SubArc` and `Between` say a piece today (`RoleSeg::is_piece`). A joint,
     a strut's end and a turn are other things, so a pattern of the whole
     matches none of them.
@@ -401,8 +401,8 @@ names of its two end vertices.
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
 
-*Not yet:* today a wall, an edge or a set is cited alike whether it is shared
-or not, and a seam states its ends only beside another of the same name
+*Not yet:* today a wall in `Borders` and an edge in `Keeps` are cited alike
+whether they are shared or not
 (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`).
 
 **Faces.**
@@ -424,8 +424,6 @@ the whole keeps its name, and a selection of the piece resolves to that
 part in silence. The walls differ where the cut has several, and where
 another cut made part of the one
 (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
-A seam has the like where two cuts made part of its wall
-(`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 
 A piece that crosses to the other half when a split's plane moves leaves
 one variable's table for the other's. It is not renamed, and N5 reads
@@ -603,8 +601,6 @@ one.
   it. Which operand a side came from is in the side's own name. Where the
   merged face is divided, the seam's pieces can lie along different
   constituents. They share a line all the same, and state their ends (N2).
-  *Not yet:* one piece can keep the whole seam's name, in silence
-  (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish

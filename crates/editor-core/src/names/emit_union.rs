@@ -134,6 +134,7 @@ use crate::names::role::{
     StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
+use crate::names::shared_lines::{Listed, beside_the_same_walls};
 use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable};
 use crate::node::RecipeNodeId;
 use crate::node::{SectionId, StrutId};
@@ -579,22 +580,14 @@ fn group_member_edges<T: geom_core::Decide>(
         group.1.push(k);
         group.2 &= whole;
     }
-    let in_sets: BTreeSet<MemberEntity> = groups
-        .keys()
-        .filter_map(|k| match k {
-            Along::Set(set) => Some(set.iter().cloned()),
-            Along::One(_) => None,
-        })
-        .flatten()
-        .collect();
+    let listed = Listed::of(groups.keys().map(Along::edges));
     let groups = groups
         .into_iter()
         .map(|(key, (from_tie, edges, whole))| PieceGroup {
-            lone: match &key {
-                Along::One(e) if in_sets.contains(e) => Lone::Piece,
-                Along::One(_) if !(whole && edges.len() == 1) => Lone::Piece,
-                _ => Lone::Whole,
-            },
+            lone: Lone::unless(
+                listed.shares(key.edges())
+                    || matches!(key, Along::One(_)) && !(whole && edges.len() == 1),
+            ),
             base: NameRef::new(match key {
                 Along::One(e) => entity_name(flush.union, &e),
                 Along::Set(set) => crate::names::merged::edge_set(
@@ -633,6 +626,15 @@ struct EdgeLines<'g> {
 enum Along {
     One(MemberEntity),
     Set(Vec<MemberEntity>),
+}
+
+impl Along {
+    fn edges(&self) -> &[MemberEntity] {
+        match self {
+            Self::One(e) => core::slice::from_ref(e),
+            Self::Set(set) => set,
+        }
+    }
 }
 
 /// One row into a table, through the door its entry's shape takes.
@@ -2779,7 +2781,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
 
     // ---- Edges: pieces of member edges, and seams. ----
     let mut seams: BTreeSet<topo::EdgeKey> = BTreeSet::new();
-    // A unique seam row's collapsed spelling → its edge.
+    // A unique seam row's collapsed spelling, and its line's where it is all
+    // of it → its edge.
     let mut respelled: BTreeMap<StableName, topo::EdgeKey> = BTreeMap::new();
     for (name, entry) in t.iter() {
         if name.kind != EntityKind::Edge {
@@ -2816,6 +2819,11 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             }
         }
         if let ([k], [_]) = (row_seams.as_slice(), entry.entities()) {
+            // A vertex cites the line, so a lone piece of one answers for it.
+            let line = edge_line(&NameRef::new(name.clone()));
+            if t.on_line(&line).len() == 1 {
+                respelled.insert((*line).clone(), *k);
+            }
             respelled.insert(name.clone(), *k);
         }
         seams.extend(row_seams);
@@ -2861,6 +2869,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         slot.0 |= p0.tied || p1.tied;
         slot.1.push(k);
     }
+    let shared = beside_the_same_walls(body, |f| Some(&parents.face(f).entities));
     // Edge → its seam's head, for the rows that cite it.
     let mut seam_head: BTreeMap<topo::EdgeKey, StableName> = BTreeMap::new();
     let mut groups = Vec::with_capacity(seam_groups.len());
@@ -2876,8 +2885,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         groups.push(PieceGroup {
             base: NameRef::new(base),
             from_tie: tied,
+            lone: Lone::unless(keys.iter().any(|k| shared.contains(k))),
             edges: keys,
-            lone: Lone::Whole,
         });
     }
 

@@ -720,7 +720,7 @@ fn segment_fits<'a>(
 
 /// Whether the patterns match `segs` in order, `fits[i][j]` saying whether
 /// pattern `i` fits segment `j`: every segment is taken by a pattern of its
-/// own, or is a piece the pattern leaves out ([`RoleSeg::is_piece`]). Any
+/// own, or is one the pattern leaves out ([`RoleSeg::left_out_after`]). Any
 /// choice of what is left out will do. The head is never left out, since
 /// it says what the pieces are pieces of.
 fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
@@ -728,7 +728,7 @@ fn fits_in_order(fits: &[Vec<bool>], segs: &[RoleSeg]) -> bool {
     let mut taken = vec![false; fits.len() + 1];
     taken[0] = true;
     for (j, seg) in segs.iter().enumerate() {
-        let left_out = j > 0 && seg.is_piece();
+        let left_out = j > 0 && seg.left_out_after(&segs[j - 1]);
         for i in (0..taken.len()).rev() {
             taken[i] = (left_out && taken[i]) || (i > 0 && taken[i - 1] && fits[i - 1][j]);
         }
@@ -835,8 +835,10 @@ pub struct NamePat {
     /// is** (`names/README.md`, N1): it matches where some choice of the
     /// name's pieces, left out, leaves one segment for each pattern.
     /// `[LoftWall]` matches `[LoftWall, SubArc(q)]`, and both that and
-    /// `[LoftWall, SubArc]` match `[LoftWall, Between(..), SubArc(q)]`.
-    /// Nothing else is left out, so `[LoftWall]` matches no joint.
+    /// `[LoftWall, SubArc]` match `[LoftWall, Between(..), SubArc(q)]`. Nor
+    /// need it say which stretch of a seam, or of a set of flush edges, a name
+    /// is: `[Seam]` matches `[Seam, Fragment(Ends)]`. Nothing else is left out,
+    /// so `[LoftWall]` matches no joint.
     ///
     /// A seam junction's run of lines is a set, where each segment
     /// pattern matches a distinct line in any order. `None` matches any

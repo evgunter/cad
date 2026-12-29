@@ -30,6 +30,7 @@ use super::role::{
     EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, SplitHalf, StableName, edge_line,
 };
 use super::seam_pair;
+use super::shared_lines::{Listed, beside_the_same_walls};
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
 use crate::node::RecipeNodeId;
@@ -2514,7 +2515,13 @@ fn name_boolean_edges<T: Decide>(
     for (e, r) in joined_one {
         groups.entry(r).or_default().push(e);
     }
-    let in_sets: BTreeSet<OpSide<EdgeKey>> = joined_sets.keys().flatten().copied().collect();
+    let listed = Listed::of(
+        joined_sets
+            .keys()
+            .map(Vec::as_slice)
+            .chain(groups.keys().map(core::slice::from_ref)),
+    );
+    let shared = beside_the_same_walls(body, |f| held_faces.get(&f).map(|h| &h.holds));
     let mut out = Vec::with_capacity(seam_groups.len() + groups.len() + joined_sets.len());
     for (set, edges) in joined_sets {
         for r in &set {
@@ -2536,8 +2543,8 @@ fn name_boolean_edges<T: Decide>(
             base: NameRef::new(base),
             lineage: Lineage::minted(tied),
             edges,
+            lone: Lone::unless(listed.shares(&set)),
             of: EdgeParent::Set(set),
-            lone: Lone::Whole,
         });
     }
     for ((fa, fb, _), (from_tie, one, edges)) in seam_groups {
@@ -2550,11 +2557,11 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(from_tie),
+            lone: Lone::unless(edges.iter().any(|e| shared.contains(e))),
             edges,
             of: EdgeParent::Seam {
                 one_operand: one.is_some(),
             },
-            lone: Lone::Whole,
         });
     }
     for (root, edges) in groups {
@@ -2575,11 +2582,7 @@ fn name_boolean_edges<T: Decide>(
             }
             _ => false,
         };
-        let lone = if in_sets.contains(&root) || !whole {
-            Lone::Piece
-        } else {
-            Lone::Whole
-        };
+        let lone = Lone::unless(!whole || listed.shares(&[root]));
         // An edge left whole has no entry where the names pass on: the
         // result holds it under its name. A fold's step keeps one, since
         // the step after it reads the edge by key.
@@ -5614,12 +5617,19 @@ impl EdgePieces {
 }
 
 /// What a lone piece of a parent edge is named for: the parent whole,
-/// or, where a set-named edge holds the rest of the parent, a piece of
-/// it by its ends (the parent is not the piece's cell; N3).
+/// or, where another edge lies along part of it ([`super::shared_lines`])
+/// or some of it is gone, a piece of it by its ends (N2, N3).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Lone {
     Whole,
     Piece,
+}
+
+impl Lone {
+    /// A piece where `parted`, and else the parent whole.
+    pub(super) fn unless(parted: bool) -> Self {
+        if parted { Self::Piece } else { Self::Whole }
+    }
 }
 
 /// Mints each piece as `base` + `Fragment(q)` over its qualifier, the
@@ -5803,7 +5813,7 @@ fn live_vertex_faces<T: geom_core::Real>(
 /// Where `e` is not live in `body` (`topo::readback::edge_sides`
 /// refuses only a stale key): `held` says why the caller holds it live.
 #[track_caller]
-fn live_edge_sides<T: geom_core::Real>(
+pub(super) fn live_edge_sides<T: geom_core::Real>(
     body: &Body<T>,
     e: EdgeKey,
     held: &'static str,

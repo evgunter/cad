@@ -44,6 +44,7 @@ mod plane_pieces;
 pub(crate) mod role;
 mod seam_pair;
 mod select;
+pub(crate) mod shared_lines;
 mod split_crossings;
 mod successor;
 mod table;
