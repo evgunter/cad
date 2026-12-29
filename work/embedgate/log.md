@@ -3424,3 +3424,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 05:05Z **`wall_row` widened becomes a PR:** at 1e-9, 140 bodies compared, four balls across lofted walls gain, none lost (H, dual, when frozen). **The boxed fillet's joint is not PR 12100's loss:** refused at its base c8dd1fbfa51 too, embedded at b547c719aa6; PR 12028 suspected of the four merges between, being bisected. PR 12100 has the walk and the cell's widening built.
 
 2026-12-29 05:08Z **PR 12099 reviewed twice** (H, dual), both not mergeable as it is. No wrong volume in some 2,900 operations, but a split along the leaning seam's own plane that main builds is refused: the splitter's germ still reads the raw slope, and on main two errors cancelled. One also finds coaxial copies of a cone refused that main unites, and one wrong record that survives. Coded blind, the joint list sent.
+
+2026-12-29 05:09Z **PR 12106 (merge 6), first review in**, held until the second. **PR 12051 pushed at 2a4ce41365e**: I read the change; the corner of 294 splits is pinned as a known loss. Undrafted; merges on its hosted kernel job.
