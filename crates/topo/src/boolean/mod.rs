@@ -6516,17 +6516,16 @@ pub enum BooleanError {
         other: FaceKey,
     },
     /// A chart cut's piece parts a sphere face bounded by section circles
-    /// alone, and neither part has the chart's pole beyond one of its
-    /// circles, so which part keeps the face's outline is not decided
-    /// (`slit::close_cuts`, `slit::part_cut`): a circle through the
-    /// chart's poles leaves none to read
-    /// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-    /// A crossings-path cut-in answering it leaves the op uncut, and the
-    /// interior-loop guard's refusal stands (`ops::interior_cuts`); the
-    /// no-crossings path's cut-ins hold the pole by construction. A
+    /// alone, neither part has the chart's pole beyond one of its circles, and
+    /// neither or both have a vertex at a pole, so which part keeps the face's
+    /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
+    /// through the chart's poles that no vertex marks leaves none to read.
+    /// Or a cut's piece bounds a hole of both the faces it parts, so neither
+    /// outline is known to be that of the face they make.
+    /// The no-crossings path's cut-ins hold the pole by construction. A
     /// construction gap, with no lever.
     ///
-    /// A limit: the closing's outline read off the pole alone.
+    /// A limit: the closing's outline read off the poles alone.
     CutOutlineUndecided {
         /// The cut face, in the result's keys.
         face: FaceKey,
@@ -8686,9 +8685,8 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} parts a face bounded by \
-                 section circles alone, and neither part is read with the face's chart pole \
-                 beyond it, so which part keeps the face's outline is not decided. {}",
+                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                 boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(

@@ -1415,6 +1415,30 @@ fn role<'n, 's>(
         RoleSeg::HoleRim { of, hole } => {
             vec![text(format!("the rim of hole {hole} in ")), cites.one(of)]
         }
+        RoleSeg::RimStrip(edges) => {
+            let mut items = vec![text("the part of the shell rim on ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::WallEnd(edges) => {
+            let mut items = vec![text("the end of the shell wall on ")];
+            items.extend(cites.list(edges));
+            items
+        }
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters,
+        } => vec![
+            text("the point where "),
+            cites.one(edge),
+            text(if *enters {
+                " runs over the cavity at the cavity twin of "
+            } else {
+                " leaves the cavity at the cavity twin of "
+            }),
+            cites.one(hollow),
+        ],
         // A carry or a qualifier is a role only inside a path no
         // operation mints: the walk looks through a lone carry, and a
         // qualifier never ends the head. Each still has words of its

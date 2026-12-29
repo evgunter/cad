@@ -531,7 +531,8 @@ the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
 where the seam ends on an edge inside its own wall, as the circle that two
 lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
-where it starts.
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar

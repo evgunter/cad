@@ -16,7 +16,9 @@ use test_utils::fuzz::{Rng, effort, replay, scaled, start};
 use topo::{Body, Draft, FaceKey, NeutralPlane, ReplaceFaceError, ShellError, Shelled};
 use topo::{draft_faces, shell_open};
 
-use crate::flat_parts::{Done, Flat, Outline, Polyhedron, at_rest, part, rect, slab, star, tol};
+use crate::flat_parts::{
+    Done, Flat, Outline, Polyhedron, at_rest, part, rect, slab, star, tol, winding,
+};
 
 test_utils::gated_to![
     "crates/topo/src/shell.rs",
@@ -44,6 +46,36 @@ fn leaned(
         angle: Angle::radians(degrees.to_radians()),
     };
     draft_faces(body, walls, draft, tol()).map(|out| out.body)
+}
+
+/// A place of the opened `face` that the cavity's own face there lies over,
+/// if one of many read does.
+fn overlap(
+    before: &Polyhedron,
+    cavity: &Polyhedron,
+    face: FaceKey,
+    rng: &mut Rng,
+) -> Option<Point3<f64>> {
+    let of = |all: &Polyhedron| all.faces.iter().position(|f| f.key == face).unwrap();
+    let (own, hollow) = (&before.faces[of(before)], &cavity.faces[of(cavity)]);
+    let corners: Vec<Point3<f64>> = own.loops.iter().flatten().map(|v| before.at[v]).collect();
+    let mut inside = 0;
+    for _ in 0..4000 {
+        // Between three corners, so on the face's plane.
+        let mut pick = || corners[rng.below(corners.len())];
+        let (a, b, c) = (pick(), pick(), pick());
+        let (s, t) = (rng.range(0.0, 1.0), rng.range(0.0, 1.0));
+        let at = a + (b - a) * s + (c - a) * t;
+        if winding(&own.seen_from(&before.at, at)) == 0 {
+            continue;
+        }
+        inside += 1;
+        if winding(&hollow.seen_from(&cavity.at, at)) != 0 {
+            return Some(at);
+        }
+    }
+    assert!(inside > 0, "no place of {face:?} was read");
+    None
 }
 
 /// A block and a post through its top, their union, and its wall at `x`.
@@ -252,7 +284,16 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         ShellError::Escalated { .. } => ("in band", false),
                         ShellError::OpenFaceChartPartial { .. }
                         | ShellError::OpenFacesDisconnect { .. }
+                        | ShellError::OpeningTouched { .. }
                         | ShellError::OpenFaceRimNotExpressible { .. } => ("the rim", false),
+                        ShellError::OpeningFilled { face } => {
+                            let clear = overlap(&before, &want, *face, &mut rng);
+                            assert!(
+                                clear.is_none(),
+                                "{what}: said to be filled, and open at {clear:?}"
+                            );
+                            ("filled", false)
+                        }
                         _ => ("another", true),
                     };
                     *refused.entry(kind.into()).or_default() += 1;

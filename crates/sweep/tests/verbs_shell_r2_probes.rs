@@ -399,10 +399,10 @@ fn r2_my_own_annulus_splits_into_two_rims() {
     );
 }
 
-/// **The deliberate single-hole limitation.** A designated face with
-/// TWO holes must refuse typed, not guess.
+/// **A designated face with two holes opens**, with a part of the rim at
+/// each boundary.
 #[test]
-fn r2_two_holed_designation_refuses_typed() {
+fn r2_two_holed_designation_opens() {
     let tol = Tol::witness();
     let outer = poly(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]);
     let body = extruded(
@@ -425,30 +425,17 @@ fn r2_two_holed_designation_refuses_typed() {
     )
     .map(|shelled| shelled.body);
     report("two-holed designation", &opened);
-    match opened {
-        Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
-            println!("  typed refusal: {what}");
-            assert!(
-                what.contains("single hole"),
-                "the refusal must name the single-hole limitation, got {what}"
-            );
-        }
-        // A door AHEAD of the pairing may take the operand first, and
-        // that is a pass for this row too: the claim is "refuses
-        // typed, never a wrong body", not "reaches the pairing". The
-        // offset door's mapped-description lane is epsilon-shielded —
-        // it lets this operand through at the default band and refuses
-        // `CarrierLaneUnsupported` at 1e-12 — and that lane is the
-        // tangent-adjacent third door the spec puts OUT of PR-1's
-        // scope.
-        Err(ShellError::Face { error, .. }) => {
-            println!(
-                "  refused earlier, typed, at the offset door: {error_at}",
-                error_at = error.render(geom_brep::recourse::Reading::Build)
-            );
-        }
-        other => panic!("a two-holed designation must refuse typed; got {other:?}"),
-    }
+    let cup = opened.expect("the twice-holed rectangle opens");
+    assert_eq!(topo::validate_geometric(&cup, tol), Ok(()));
+    let circles = |r: f64| 2.0 * core::f64::consts::PI * r * r;
+    let want = (2.0 - circles(0.18)) * 0.6 - (1.9 * 0.9 - circles(0.23)) * 0.55;
+    let got = topo::mass_properties(&cup, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props")
+        .enclosure;
+    assert!(
+        (got.volume - want).abs() <= 1e-9 + got.volume_pad,
+        "{got:?}, want {want}"
+    );
 }
 
 /// **The ONE-holed control** (extruded, not revolved): the door's
