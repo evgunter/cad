@@ -741,6 +741,10 @@ pub fn meet<T: geom::StoresFoot>(
 /// [`meet`], and **what it was read by beside it**, off the record: for a reader
 /// that asks what the pair's own readings left open, where the answer does not
 /// say it. What it takes from there it owes the record itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the run is spliced whole into the question that `said` asks, and a copy of what it recorded goes to the caller"
+)]
 pub fn meet_with_route<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
