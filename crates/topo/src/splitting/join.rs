@@ -250,6 +250,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                     partner_key: section.plane_key,
                     lever: run.lever,
                     nodes: run.nodes.clone(),
+                    joints: run.joints,
                 };
                 let lane = JoinLane::Carried(&mut ctx);
                 let curve = joiner.segment_curve(&mut red.body, &plan, lane, leave)?;
@@ -1941,6 +1942,7 @@ mod torn_hop_rows {
                     plane,
                     sides: SecondaryMap::new(),
                     on_vertices: Vec::new(),
+                    whole: None,
                     null_edges: null_edges.clone(),
                     section_germs: SecondaryMap::new(),
                     wall_runs: Default::default(),

@@ -283,6 +283,25 @@ class TestBenchLayout(BenchWorkspace):
             delta=1e-12,
         )
 
+    def test_a_pattern_without_the_mark_is_refused_at_an_instance(self):
+        """The part's own pattern matches nothing at its instance, whose
+        names all have the mark, and an empty list would say that the copy
+        has no cap."""
+        doc = Doc("pncad-unmarked-pattern")
+        post_i = self.pinned(doc, self.post_ref)
+        ev = evaluate(doc, resolver=self.ws)
+        for ask in (
+            lambda pat: ev.select(post_i, pat),
+            lambda pat: ev.select_where(post_i, pat, []),
+        ):
+            with self.assertRaises(pncad.SelectRefusal) as caught:
+                ask(cap_selector(CapEnd.End))
+            self.assertEqual(caught.exception.reason, "unmarked")
+            self.assertIn("OfPart", str(caught.exception))
+            self.assertEqual(
+                ask(cap_selector(CapEnd.End, PART_FACE)), [caught.exception.name]
+            )
+
     def test_a_mate_head_stands_on_a_patterned_copy(self):
         """The mate side of the scene's placed family, measured — NOT
         the scene, which declares nothing.
@@ -305,7 +324,7 @@ class TestBenchLayout(BenchWorkspace):
         first = doc.place(family[0], doc.world, Placed.identity())
         shelf_i = doc.insert(Node.instantiate_part(self.shelf_ref, doc.world))
         ev = evaluate(doc, resolver=self.ws)
-        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member])))
+        cap = one(ev.select(first, cap_selector(CapEnd.End, [SegTag.Member, SegTag.OfPart])))
         bottom = one(ev.select(shelf_i, cap_selector(CapEnd.Start, PART_FACE)))
         joint, values = rest(
             doc, shelf_i, (shelf_i, bottom), (first, cap), SHELF_ON_POST
@@ -1682,15 +1701,15 @@ class TestAPoseFollowsItsFace(BenchWorkspace):
         self.assertNotEqual(plus, MateValue(Coord.slide("y"), 0.1 * m))
 
     def test_a_vanished_face_refuses_where_the_placement_evaluates(self):
-        # The post's own cap, as the instance's copy carries it verbatim,
-        # re-headed at a node the post does not have: the shape of a
+        # The post's own cap under the instance's mark, re-headed there
+        # at a node the post does not have: the shape of a
         # name whose face an edit removed.
         import json
 
         probe = Doc("from-face-vanished-probe")
         probe_i = self.pinned(probe, self.post_ref)
         spelled = json.loads(self.instance_face(probe, probe_i, CapEnd.End))
-        spelled["node"] = "0:0000000000000063"
+        spelled["path"][0]["OfPart"]["node"] = "0:0000000000000063"
         # The door is structural, so the mate is admitted; the pose it
         # reads does not evaluate, which is the placement's refusal.
         doc, _, shelf_i, mate, _ = self.seated(

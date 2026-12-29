@@ -755,8 +755,10 @@ class SelectRefusal(PncadError):
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
     read whole: a selection reads one body, so ask one member,
-    `xs[i]`), `no_member` (`xs[i]` at values the read holds no member
-    at), `read_not_an_output` (`Evaluation.resolve` asked in a read
+    `xs[i]`), `unmarked` (every name of the read is an instance's copy's,
+    and the pattern matches `name` only with the mark left off: put it
+    under an `OfPart` segment), `no_member` (`xs[i]` at values the read
+    holds no member at), `read_not_an_output` (`Evaluation.resolve` asked in a read
     that is no body output, so no table to ask), or `node_not_held`
     (`Evaluation.resolve` at a node handle the document no longer
     holds, for a name it did not mint). The other attributes are the
@@ -2628,6 +2630,29 @@ class AssertionRelation:
     def symbol(self) -> str:
         """The relation as a report reads it: `">="`, `"<="` or `"="`."""
 
+class OpeningMode:
+    """How a shell's walls end beside a face it opens. Every `Opening`
+    states one. `Flat` puts every rim in the opened face, and is the one
+    built today; `Square` (straight in from the edge, square to the wall)
+    and `Mitred` (where the wall meets the opened face moved in as well)
+    refuse at `evaluate`."""
+
+    Flat: Final[OpeningMode]
+    Square: Final[OpeningMode]
+    Mitred: Final[OpeningMode]
+
+class Opening:
+    """The faces a shell opens, by name in designation order, and how its
+    walls end beside them: what `Node.shell` takes. Raises `ValueError`
+    for no faces, since a closed shell takes `None`."""
+
+    def __init__(self, faces: list[str], mode: OpeningMode) -> None: ...
+    @property
+    def faces(self) -> list[str]: ...
+    @property
+    def mode(self) -> OpeningMode: ...
+    def __eq__(self, other: object) -> bool: ...
+
 class Node:
     """A recipe node, before insertion."""
 
@@ -2772,15 +2797,18 @@ class Node:
         """
 
     @staticmethod
-    def shell(target: _BodyArg, thickness: _LengthArg, open: list[str]) -> Node:
-        """Hollow `target` to a wall of `thickness`, opening the faces in
-        `open` into rims.
+    def shell(target: _BodyArg, thickness: _LengthArg, open: Opening | None) -> Node:
+        """Hollow `target` to a wall of `thickness`, opening the faces of
+        `open` into rims, or none of them for `None`, the SEALED hollow.
 
-        `open` is face names as TEXT — materialized or minted — IN
-        THE ORDER GIVEN: a chart's
+        An `Opening` is the faces and the `OpeningMode` the walls end in
+        beside them, which has no default. The faces are names as TEXT —
+        materialized or minted — IN THE ORDER GIVEN: a chart's
         rim is its FIRST designated face, so name first the face that
         should carry the rim's identity. A repeat keeps its first
-        occurrence; an EMPTY list is the SEALED hollow, which is legal.
+        occurrence. A mode that is not built yet refuses at `evaluate`
+        (`shell`, inner `mode_not_built`), and `DocEdit.set_shell_open`
+        changes the mode of a live shell.
         Every face of one solid on a chart is named together (naming
         only some of them refuses). An unresolvable name, a name that is not a
         face, a non-positive or unaffordable wall, or a curved
@@ -2819,9 +2847,9 @@ class Node:
         wall is parallel to the pull.
 
         The drafted body keeps `target`'s names for every face, edge and
-        vertex. A name of the wrong kind, or a plane or pull of the wrong
-        kind, refuses at the insert; an unresolvable name
-        (`select_resolve`), an empty selection, a curved wall or
+        vertex. An empty selection, a name of the wrong kind, or a plane
+        or pull of the wrong kind, refuses at the insert; an unresolvable
+        name (`select_resolve`), a curved wall or
         neighbour, a plane that misses a wall, or walls that run into
         each other (`draft`) refuse typed at `evaluate`, each naming its
         walls as the document does. `angle` mints a literal in the node's
@@ -4469,6 +4497,16 @@ class DocEdit:
         with no frame."""
 
     @staticmethod
+    def set_shell_open(node: NodeId, target: _BodyArg, open: Opening | None) -> DocEdit:
+        """Write what a live shell opens, whole: the body hollowed and the
+        `Opening`, or `None` for a closed shell, as `Node.shell` takes
+        them. The edit that changes how the walls end beside the open
+        faces, opens a closed shell, or closes an opened one; the
+        thickness is kept. Every check `Doc.insert` makes of a shell is
+        remade. A node that is no shell refuses
+        `set_shell_open_on_non_shell`."""
+
+    @staticmethod
     def set_loft_sections(
         node: NodeId,
         first: tuple[_Operand, SectionId | None],
@@ -5013,10 +5051,14 @@ class Doc:
         mate. `held` is held whole, and `by` places only what `held`
         leaves open. A pivot mate keeps `held`'s sense; in a flag or a
         frame mate, a `to` pose is flipped where its mate is opposed.
-        Three plane mates are one frame mate, asked twice.
+        Three plane mates are one frame mate, asked twice. A plane mate and
+        an axis mate read off an edge of each plane's own face are a flag
+        mate.
 
         It evaluates the document and writes the mate only where every
-        place it leaves the copy holds both. `resolver=` reads an
+        place it leaves the copy holds both. The one exception is that
+        flag where the plane mate stands off: its two edges stand off by
+        as much, one over the other, and are not on one line. `resolver=` reads an
         instance's part. Raises NoFinerMate."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
@@ -6031,7 +6073,7 @@ class SegTag:
     Member: Final[SegTag]
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
-    Copy: Final[SegTag]
+    OfPart: Final[SegTag]
     RimStrip: Final[SegTag]
     RimCrossing: Final[SegTag]
     WallEnd: Final[SegTag]
@@ -6041,7 +6083,7 @@ class OpGroup:
 
     `Shared` groups `OutputBody`; `From`, an entity carried in through
     a read (a union's or intersect's operand entities, a subtract's
-    tools'); `ConventionalVertex`; and `Copy`, a placed part's entity.
+    tools'); `ConventionalVertex`; and `OfPart`, a placed part's entity.
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
@@ -7376,6 +7418,13 @@ class Evaluation:
         `all_edges`' exact contract (canonical order, the caller
         stores it, frozen thereafter), answering in the same opaque
         alphabet `Node.fillet` reads. Empty when nothing matches.
+
+        An instance marks each name of its copy, so a pattern asked there
+        is put under an `OfPart` segment. One that matches nothing for
+        want of it raises `SelectRefusal` (`reason="unmarked"`). Where the
+        body has names of the document's own too (past a cut, at a union,
+        an assembly or a split's half), a pattern without the segment
+        answers for those alone, and leaves the copy's out.
 
         A selection reads one body. One member of a family is read as
         `xs[i]`, each index a count the document holds (a count, or a

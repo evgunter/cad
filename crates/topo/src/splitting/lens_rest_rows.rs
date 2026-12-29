@@ -181,12 +181,9 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
 
 /// **Every rest of the sliver holds against its closed-form distance, and
 /// clears**: at `f64` as built, turned, a hundred units out and mirrored,
-/// and as built with the section's ellipse re-carried on a spline. At
-/// `Interval` no pose splits: the drum turned off its axis refused already
-/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
-/// and since PR 11053 the drum as built and a hundred units out refuse at
-/// the ring path's turn too, its margin in band and no terminal sliver, which
-/// an agreeing ladder no longer passes over a box.
+/// and as built with the section's ellipse re-carried on a spline; and at
+/// `Interval` as built and a hundred units out ([`Pose::turns_the_axis`]
+/// says why the other two are not asked).
 /// By the oracle's assertions no sampled point of a head is past the
 /// level, and each head reaches `0.99` of its leave: the rim's, against
 /// the section, near a chord of `2.4e-4`.
@@ -199,7 +196,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
     let tol = Tol::witness();
     let mut read = 0;
     for p in every_pose::<f64>("f64", tol) {
-        let body = sliver(&p, false, above).expect("every f64 pose builds");
+        let body = sliver(&p, above);
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         if p.pose == Pose::AsBuilt {
@@ -209,21 +206,16 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         }
         read += 1;
     }
-    let mut built = Vec::new();
     for p in every_pose::<Interval>("Interval", tol) {
         if p.pose.turns_the_axis() {
             continue;
         }
-        let Some(body) = sliver(&p, true, above) else {
-            continue;
-        };
+        let body = sliver(&p, above);
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
-        built.push(p.pose);
         read += 1;
     }
-    assert!(built.is_empty(), "no pose splits at Interval: {built:?}");
-    assert_eq!(read, 4, "four poses at f64");
+    assert_eq!(read, 6, "four poses at f64, two at Interval");
 }
 
 /// **A line leaving the section beside its ellipse at an ordinary angle is
@@ -238,7 +230,7 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
 #[test]
 fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
     let p = &every_pose::<f64>("f64", Tol::witness())[0];
-    let body = sliver(p, false, above).expect("this pose builds");
+    let body = sliver(p, above);
     let section = |body: &Body<f64>| {
         let found = sides(p, body)
             .into_iter()

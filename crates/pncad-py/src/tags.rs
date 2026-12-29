@@ -325,6 +325,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::Band(e) => band_error_tag(e),
         R::Family { .. } => "family",
         R::NoMember { .. } => "no_member",
+        R::Unmarked { .. } => "unmarked",
         _ => unmirrored_select_tag(UnmirroredSelect::Refusal),
     }
 }
@@ -663,6 +664,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
         EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
+        EditError::SetShellOpenOnNonShell { .. } => "set_shell_open_on_non_shell",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -1281,7 +1283,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Naming(inner) => Some(naming_error_tag(inner)),
         // The step's own refusal crosses in the message.
         NodeErrorKind::FoldStep { .. } => None,
-        NodeErrorKind::Shell(inner) => Some(shell_error_tag(inner)),
+        NodeErrorKind::Shell { error, .. } => Some(shell_error_tag(error)),
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,
@@ -1340,6 +1342,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
         EditError::SetDrawnOnNonProfile { .. } => None,
+        EditError::SetShellOpenOnNonShell { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1778,6 +1781,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::Escalated => "escalated",
         BooleanErrorKind::PoisonedCarrierDatum => "poisoned_carrier_datum",
         BooleanErrorKind::TangencyUnsupported => "tangency_unsupported",
+        BooleanErrorKind::TouchEndsBesideEdge => "touch_ends_beside_edge",
         BooleanErrorKind::RimCuspArmUnbuilt => "rim_cusp_arm_unbuilt",
         BooleanErrorKind::RimOverlapArmUnbuilt => "rim_overlap_arm_unbuilt",
         BooleanErrorKind::HeldPierceUnbuilt => "held_pierce_unbuilt",
@@ -1843,7 +1847,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
-        BooleanErrorKind::LineWedges => "line_wedges",
+        BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }
 
@@ -2222,6 +2226,7 @@ pub fn naming_error_tag(err: &NamingError) -> &'static str {
 /// witness.
 pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
     match err {
+        ShellError::ModeNotBuilt { .. } => "mode_not_built",
         ShellError::Band { .. } => "band",
         ShellError::Thickness { .. } => "thickness",
         ShellError::NoSolid => "no_solid",
@@ -2233,6 +2238,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::CavityCrosses { .. } => "cavity_crosses",
         ShellError::CavityUncertified { .. } => "cavity_uncertified",
         ShellError::Face { .. } => "face",
+        ShellError::NoFlatEnd { .. } => "no_flat_end",
         ShellError::OpenFaceStale { .. } => "open_face_stale",
         ShellError::OpenFaceRepeated { .. } => "open_face_repeated",
         ShellError::OpenFacesExhaustShell { .. } => "open_faces_exhaust_shell",
@@ -3654,6 +3660,9 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::PlanarBoundaryEscalated { .. } => "planar_boundary_escalated",
         ValidationError::SliverDihedral { .. } => "sliver_dihedral",
         ValidationError::MixedDihedral { .. } => "mixed_dihedral",
+        ValidationError::EdgeTurnFolds { .. } => "edge_turn_folds",
+        ValidationError::TurnFolds { .. } => "turn_folds",
+        ValidationError::TurnUndecidedAtRest { .. } => "turn_undecided_at_rest",
         ValidationError::NoDihedralArm { .. } => "no_dihedral_arm",
         ValidationError::TransverseNotIntrinsic { .. } => "transverse_not_intrinsic",
         ValidationError::ScaffoldAtRest { .. } => "scaffold_at_rest",
