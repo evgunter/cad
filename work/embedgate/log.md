@@ -3276,3 +3276,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:31Z **PR 12093 (gate: place and depth in one ε at every tangent reading) is frozen** at e3a666e6583; M, one reviewer, brief written, first free place after 12051's fix.
 
 2026-12-29 00:42Z **PR 12081: one of its two reviews is in;** nothing of it goes to anyone until the other is. **PR 12093 is in review** (M, one reviewer), in the place that freed. PR 10175's demos red is main's bearing plate, on file and already named on the PR.
+
+2026-12-29 00:45Z **PR 12094 (tracker, merging):** crossing washers' two unions and two differences are refused at a 270° corner of a fitted crossing and an ellipse; P2, ours. A named loss for the landing until then.
