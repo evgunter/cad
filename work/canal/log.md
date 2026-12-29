@@ -703,3 +703,9 @@ gate runs. PR 12115 put the tracker on main.
 name `UnbuiltRun`, and a renamed row kept its old name in the slow set. Put right; the
 third red, the bearing plate's in the demos, is main's. The gate runs again. For the next
 brief: a new public type means the binding census, and a renamed row the slow set.
+
+06:23Z. PR 12083's fix pass is in at 67f5bb4ddbe: a described chamfer's edge has to be
+proved one crease over the whole edge, as a measured one is. The drawn second review
+is out on that head. The PR rewords half a sentence of C7 ("a chamfer's crosses them").
+Ruled: it lands with the PR. What Ev decided in PR 10289 is that a smooth contact is known
+from the description, which stands; the half about a chamfer stated a fact, and it is false.
