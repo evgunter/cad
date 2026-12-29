@@ -314,10 +314,7 @@ fn tally(rng: &mut Rng, family: usize, depth: f64, boxes: usize) -> Tally {
 /// a reference lost on no margin is gone past without a word.
 #[test]
 fn a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class() {
-    let boxes = std::env::var("PASSED_BOXES").map_or_else(
-        |_| test_utils::fuzz::scaled(12),
-        |n| n.parse().expect("a count"),
-    );
+    let boxes = test_utils::fuzz::scaled(12);
     let mut rng = test_utils::fuzz::start("a_box_that_lost_a_reference_is_split");
     let depths = [-3.0, 0.0, 0.95, 3.0, 30.0, 1e3, 1e6, 1e8];
     let families = [(0, 0.0), (2, 0.0)].into_iter();
