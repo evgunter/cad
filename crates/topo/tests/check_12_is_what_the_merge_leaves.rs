@@ -233,52 +233,82 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
     reads_no_cover_at_a_finish(&body);
 }
 
-/// **An island whose one vertex is the chart's pole stays**: a dome poled
-/// inside its cap, and a circle through the pole cut out of it, its one
-/// vertex there. The circle gone, the cap would hold its chart's pole at no
+/// **An island with a corner on the chart's pole stays**: a dome poled inside
+/// its cap, and a triangle cut out of it by two meridians and a parallel, one
+/// corner on the pole. The rim gone, the cap would hold its chart's pole at no
 /// vertex, which tier 3 refuses. The same island goes from the same cap with
 /// the sphere poled at the rim's corner, where the outline holds the pole.
 ///
-/// *Breaks if* a closed rim's vertex goes with its ring wherever it stands,
-/// or never does.
+/// *Breaks if* the last edge of a ring goes and only one of its ends is asked,
+/// or if it never goes.
 #[test]
-fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
+fn an_island_with_a_corner_on_the_pole_stays() {
     let tol = Tol::witness();
-    let tilt = 0.2f64;
+    let turn = core::f64::consts::PI;
+    let (sin, cos) = (turn / 3.0).sin_cos();
     let corner = Vec3::new(0.75f64.sqrt(), 0.0, 0.5);
     for (axis, seam, stays) in [
-        (Vec3::unit_z(), Vec3::unit_x(), true),
+        (Vec3::unit_z(), -Vec3::unit_y(), true),
         (corner, Vec3::unit_y(), false),
     ] {
         let (mut body, [he0, _]) = dome(axis, seam);
-        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::unit_z());
-        let axis = x * tilt.sin() + z * tilt.cos();
-        let centre = Point3::origin() + axis * tilt.cos();
-        let top = Point3::new(0.0, 0.0, 1.0);
-        // The great circle from the rim's corner over the top.
-        let turn = core::f64::consts::PI;
-        let spec = |curve, from, to| {
-            geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(curve), from, to)
-                .unwrap()
+        let circle = |centre, normal, radius, from| {
+            geom::Curve3::circle(centre, normal, geom_core::Size::fixture(radius), from)
         };
-        let strut = body
-            .mev(
-                MevSite::Fan { he1: he0, he2: he0 },
-                top,
-                spec(upright(), turn / 6.0, turn / 2.0),
-                tol,
-            )
-            .unwrap();
-        let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
-        let arm = (top - centre) / tilt.sin();
-        let circle = geom::Curve3::circle(centre, -axis, geom_core::Size::fixture(tilt.sin()), arm);
+        let round = circle(
+            Point3::new(0.0, 0.0, sin),
+            Vec3::unit_z(),
+            cos,
+            Vec3::unit_x(),
+        );
+        let across = circle(Point3::origin(), Vec3::unit_x(), 1.0, Vec3::unit_y());
+        let mut strut = |at, to, curve, from, until| {
+            let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(curve),
+                from,
+                until,
+            );
+            let site = MevSite::Fan { he1: at, he2: at };
+            body.mev(site, to, spec.unwrap(), tol).unwrap()
+        };
+        // Up to the parallel, along it, and up to the pole.
+        let bridge = strut(
+            he0,
+            Point3::new(cos, 0.0, sin),
+            upright(),
+            turn / 6.0,
+            turn / 3.0,
+        );
+        let base = strut(
+            bridge.he_minus,
+            Point3::new(0.0, cos, sin),
+            round,
+            0.0,
+            turn / 2.0,
+        );
+        let up = strut(
+            base.he_minus,
+            Point3::new(0.0, 0.0, 1.0),
+            across,
+            turn / 3.0,
+            turn / 2.0,
+        );
         body.mef(
-            MefSite::Lone { r#loop: ring },
-            spec(circle, 0.0, 2.0 * turn),
+            MefSite::Chords {
+                he1: base.he_plus,
+                he2: up.he_minus,
+            },
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(upright()),
+                turn / 3.0,
+                turn / 2.0,
+            )
+            .unwrap(),
             FaceSurface::Inherit,
             tol,
         )
         .unwrap();
+        body.kemr(bridge.he_plus, bridge.he_minus).unwrap();
         let mut body = described(body);
         assert_eq!(
             topo::validate_geometric(&body, tol),
@@ -286,7 +316,7 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
             "a finished body"
         );
         let was = |b: &Body<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
-        assert_eq!(was(&body), (3, 3, 3), "the cap, the island and the disc");
+        assert_eq!(was(&body), (3, 5, 5), "the cap, the island and the disc");
         let outcome = body.merge_coplanar_faces(tol).expect("a curved run skips");
         if stays {
             assert!(
@@ -297,7 +327,7 @@ fn an_island_that_holds_the_pole_at_its_one_vertex_stays() {
                     ),
                 "{outcome:?}"
             );
-            assert_eq!(was(&body), (3, 3, 3), "the island stays");
+            assert_eq!(was(&body), (3, 5, 5), "the island stays");
         } else {
             assert!(outcome.skipped.is_empty(), "{outcome:?}");
             assert_eq!(was(&body), (2, 2, 2), "the cap and the disc");
