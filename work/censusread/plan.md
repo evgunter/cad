@@ -23,15 +23,12 @@ once.
 | `thorn-in-the-gap` (PR 11243) | `a-thorn-inside-a-voids-gap-is-called-a-crossing` | stacked on `edge-direction-error`, whose readings it shares (`rest::lensed`); reviewed |
 | `runs-cover-way` (PR 11375) | a spline run's way along an edge (P3) | stacked on `edge-direction-error`; reviewed |
 | `touch-ends` (PR 11102) | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
+| `gate-edge-face-sides` | `the-gate-reads-no-side-where-an-edge-touches-another-solids-face` | |
+| `solid-cells-at-an-edge` | `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` | |
 
 Then, not dispatched:
-
-- `the-gate-reads-no-side-where-an-edge-touches-another-solids-face` and
-  `a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided`,
-  both left by `record-sides`;
-- `a-solids-material-about-an-edge-is-read-without-its-other-wall-there`, on
-  the same link code;
-- `two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly`.
+`a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided`,
+of which PR 11081 decided a part.
 
 `tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall`
 (P0) is parked on EMBEDGATE's gate.
