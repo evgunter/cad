@@ -414,6 +414,13 @@ fn a_loft_goes_through_its_outlines_to_the_point() {
         let l = built(what, &turned, &down.0, down.1, 2);
         holds(what, &l, down.1, want, 1e-4);
     }
+    // Two knot spans along each wall, and the smooth joint of its two arcs
+    // runs through both to a point off the axis.
+    let outlines = [circle(1.0, 2), circle(0.9, 2), circle(0.7, 2)];
+    let (planes, ends) = (stacked_at(&[0.0, 1.0, 2.0]), to_point((0.5, 0.2, 3.0)));
+    let l = built("three circles", &outlines, &planes, ends, 2);
+    let want = integrated(&outlines, &planes, ends, &l.section_params);
+    holds("three circles", &l, ends, want, 1e-4);
 }
 
 /// **A tilted outline beside the point**: the point is past the outline's

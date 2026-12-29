@@ -930,7 +930,7 @@ impl LoftError {
                 "{}",
                 source.undecided(
                     format_args!(
-                        "whether two walls between loft {slab} lie flat where the corner between \
+                        "whether two walls of a loft between {slab} lie flat where the corner between \
                          them turns from convex to concave"
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
