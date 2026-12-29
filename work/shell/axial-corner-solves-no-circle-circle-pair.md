@@ -2,11 +2,12 @@
 id: axial-corner-solves-no-circle-circle-pair
 kind: issue
 title: the axial corner solve has no circle-circle pair, so a sphere or torus tangent to another circle profile has no tangency arm
-status: open
+status: dispatched
 opened: 2026-10-08
-priority: P3
+priority: P1
 cost: M
 refs: [shell-of-a-tangent-dome-refuses-at-the-axial-corner]
+branch: shell/axial-corner-pairs
 ---
 
 
