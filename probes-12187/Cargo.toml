@@ -1,0 +1,14 @@
+[package]
+name = "probes-12187"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+geom-core = { path = "../crates/geom-core", features = ["test-support"] }
+geom = { path = "../crates/geom", features = ["test-support"] }
+geom-brep = { path = "../crates/geom-brep" }
+topo = { path = "../crates/topo", features = ["test-support"] }
+[profile.dev]
+opt-level = 1
+debug = 0

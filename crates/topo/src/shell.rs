@@ -5913,7 +5913,7 @@ pub(crate) fn walls_cross<T: Decide>(
 
 /// One moved planar face as [`moved_walls_cross`] reads it: its plane,
 /// its boundary edges, its vertices and the box holding its boundary.
-pub(crate) struct MovedWall<T: Real> {
+pub struct MovedWall<T: Real> {
     pub(crate) face: FaceKey,
     pub(crate) solid: SolidKey,
     origin: geom_core::Point3<T>,
@@ -6038,12 +6038,36 @@ impl<T: Decide> ArcPiece<T> {
     fn sure_height(&self, m: geom_core::Vec3<T>, at_start: bool) -> T {
         let (t0, t1) = self.window;
         let width = (t1 - t0).abs();
+        let at_start = at_start != (rvm() == 16);
         let slope = self.carrier.deriv(if at_start { t0 } else { t1 }).dot(m);
+        let slope = match rvm() {
+            3 => slope * T::from_f64(2.0),
+            15 => T::from_f64(1e9),
+            20 => self.carrier.deriv(if at_start { t0 } else { t1 }).norm(),
+            _ => slope,
+        };
+        let halfm = match rvm() {
+            4 => 0.0,
+            5 => 0.25,
+            6 => 1.0,
+            _ => 0.5,
+        };
+        if rvm() == 2 {
+            return (slope
+                - T::from_f64(0.5)
+                    * geom::carrier_speed::accel_hi_over(
+                        &self.carrier,
+                        geom_brep::curve_face::ascending((t0, t1)),
+                    )
+                    * width)
+                * width;
+        }
         let bend = geom::carrier_speed::accel_hi_over(
             &self.carrier,
             geom_brep::curve_face::ascending((t0, t1)),
         );
-        (slope.abs() - T::from_f64(0.5) * bend * width) * width
+        (slope.abs() - T::from_f64(halfm) * bend * width)
+            * if rvm() == 18 { T::one() } else { width }
     }
 
     /// The two halves of this piece and the carrier point between them, each
@@ -6053,6 +6077,7 @@ impl<T: Decide> ArcPiece<T> {
         let mid = geom::mid_param(t0, t1);
         let half = |window: (T, T)| Self {
             speed: match &self.spans {
+                _ if rvm() == 21 => self.speed,
                 Some(spans) => spans
                     .over(window)
                     .map_or(self.speed, geom_core::SupSpeed::new),
@@ -6143,7 +6168,7 @@ impl<T: Decide> MovedWall<T> {
             let sign = read.map_err(geom_core::decision::Escalation::erased)?;
             let s = Stand {
                 up: up(sign),
-                on_line: sign == Sign::Zero,
+                on_line: sign == Sign::Zero && rvm() != 11,
                 clear: sign != Sign::Zero,
             };
             sides.push((v, s));
@@ -6156,10 +6181,22 @@ impl<T: Decide> MovedWall<T> {
         let crossing = |(a, p): (Stand, geom_core::Point3<T>),
                         (b, q): (Stand, geom_core::Point3<T>),
                         root: &dyn Fn() -> T| {
-            (a.up != b.up).then(|| match (a.on_line, b.on_line) {
-                (true, _) => line.height(p),
-                (_, true) => line.height(q),
-                _ => root(),
+            (a.up != b.up).then(|| {
+                if rvm() == 7 {
+                    root()
+                } else if rvm() == 8 && (a.on_line || b.on_line) {
+                    if a.on_line {
+                        line.height(q)
+                    } else {
+                        line.height(p)
+                    }
+                } else {
+                    match (a.on_line, b.on_line) {
+                        (true, _) => line.height(p),
+                        (_, true) => line.height(q),
+                        _ => root(),
+                    }
+                }
             })
         };
         let chord = |p: geom_core::Point3<T>, q: geom_core::Point3<T>| {
@@ -6270,6 +6307,17 @@ impl<T: Decide> MovedWall<T> {
                 while let Some((piece, a, b)) = work.pop_front() {
                     let (s_a, s_b) = (side_of(a)?, side_of(b)?);
                     let corner = match (s_a, s_b) {
+                        _ if rvm() == 17 => None,
+                        (Stand { on_line: true, .. }, Stand { on_line: false, .. })
+                            if rvm() == 14 =>
+                        {
+                            Some(true)
+                        }
+                        (Stand { on_line: false, .. }, Stand { on_line: true, .. })
+                            if rvm() == 14 =>
+                        {
+                            Some(false)
+                        }
                         (Stand { on_line: true, .. }, Stand { clear: true, .. }) => Some(true),
                         (Stand { clear: true, .. }, Stand { on_line: true, .. }) => Some(false),
                         _ => None,
@@ -6287,6 +6335,9 @@ impl<T: Decide> MovedWall<T> {
                             let (read, margin) = match way {
                                 PieceWay::Leaves(at_start) => {
                                     (ShellRead::WallArcLeaves, piece.sure_height(m, at_start))
+                                }
+                                PieceWay::Misses if rvm() == 19 => {
+                                    (ShellRead::WallBallMisses, T::one())
                                 }
                                 PieceWay::Misses => (ShellRead::WallBallMisses, perp - rho),
                             };
@@ -6314,6 +6365,14 @@ impl<T: Decide> MovedWall<T> {
                             decide(ShellRead::WallBallRadius, Margin::of(rho), band),
                             Ok(Sign::Zero)
                         );
+                        let wide = match rvm() {
+                            9 => false,
+                            10 => matches!(
+                                decide(ShellRead::WallBallRadius, Margin::of(rho), band),
+                                Ok(Sign::Positive)
+                            ),
+                            _ => wide,
+                        };
                         if wide && splits < ARC_SPLIT_BUDGET {
                             let (left, mid, right) = piece.split();
                             splits += 1;
@@ -8355,5 +8414,1226 @@ mod a_band_corner_names_its_face {
             offending_face(&body, &ReplaceFaceError::Escalated { source }).is_none(),
             "a bare escalation names none"
         );
+    }
+}
+
+/// REVIEW PROBE (12187): flat data in, the gate's own answers out.
+#[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
+pub mod rv {
+    use super::*;
+    use geom_core::{Point3, Vec3};
+
+    #[derive(Clone, Debug)]
+    pub enum PCurve {
+        Line,
+        Carrier(geom::Curve3<f64>, (f64, f64), bool),
+    }
+    #[derive(Clone, Debug)]
+    pub struct PEdge {
+        pub edge: u64,
+        pub start: (u64, Point3<f64>),
+        pub end: (u64, Point3<f64>),
+        pub curve: PCurve,
+    }
+    fn vk(n: u64) -> VertexKey {
+        slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
+    }
+    fn ek(n: u64) -> EdgeKey {
+        slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
+    }
+    pub fn wall(origin: Point3<f64>, normal: Vec3<f64>, es: &[PEdge]) -> MovedWall<f64> {
+        let mut pts: Vec<Point3<f64>> = Vec::new();
+        let mut vertices = Vec::new();
+        let edges = es
+            .iter()
+            .map(|e| {
+                pts.push(e.start.1);
+                if !vertices.contains(&vk(e.start.0)) {
+                    vertices.push(vk(e.start.0));
+                }
+                let curve = match &e.curve {
+                    PCurve::Line => EdgeArc::Line,
+                    PCurve::Carrier(c, (t0, t1), plus) => {
+                        for i in 0..=64 {
+                            pts.push(c.eval(t0 + (t1 - t0) * f64::from(i) / 64.0));
+                        }
+                        let (v0, v1) = if *plus {
+                            (vk(e.start.0), vk(e.end.0))
+                        } else {
+                            (vk(e.end.0), vk(e.start.0))
+                        };
+                        match c {
+                            geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => EdgeArc::Conic {
+                                carrier: c.clone(),
+                                from: (*t0, v0),
+                                to: (*t1, v1),
+                            },
+                            _ => EdgeArc::Arc(ArcPiece::along(
+                                c,
+                                geom::carrier_speed::speed_sup(c),
+                                None,
+                                (*t0, *t1),
+                                *plus,
+                            )),
+                        }
+                    }
+                };
+                BoundaryEdge {
+                    edge: ek(e.edge),
+                    start: (vk(e.start.0), e.start.1),
+                    end: (vk(e.end.0), e.end.1),
+                    curve,
+                }
+            })
+            .collect();
+        let f = |g: fn(f64, f64) -> f64| {
+            pts.iter().skip(1).fold(pts[0], |a, p| {
+                Point3::new(g(a.x, p.x), g(a.y, p.y), g(a.z, p.z))
+            })
+        };
+        MovedWall {
+            face: FaceKey::default(),
+            solid: SolidKey::default(),
+            origin,
+            normal,
+            edges,
+            vertices,
+            lo: f(f64::min),
+            hi: f(f64::max),
+        }
+    }
+    /// The gate's answer: `Ok(None)` clear, `Ok(Some)` crosses, `Err` in band.
+    pub fn pair(a: &MovedWall<f64>, b: &MovedWall<f64>, band: Band) -> Result<Option<f64>, String> {
+        walls_cross(a, b, band).map_err(|e| format!("{e:?}"))
+    }
+    /// The wall's cut by the line through `o` along `d`.
+    pub fn cut(
+        a: &MovedWall<f64>,
+        o: Point3<f64>,
+        d: Vec3<f64>,
+        band: Band,
+    ) -> Result<Vec<(f64, f64)>, String> {
+        a.cut(
+            geom::Line {
+                origin: o,
+                dir: UnitVec3::along(d),
+            },
+            band,
+        )
+        .map_err(|e| format!("{e:?}"))
+    }
+}
+
+/// REVIEW PROBE: which mutant runs, 0 for none.
+#[allow(clippy::all, clippy::disallowed_methods)]
+fn rvm() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("RV_MUT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
+/// REVIEW PROBE: this file's own rows on the walls, callable outside a test build.
+#[allow(missing_docs, clippy::all, clippy::disallowed_methods, unused)]
+pub mod rv_rows {
+    use super::*;
+    use geom_core::Tol;
+    type Corner = (u64, (f64, f64), Option<(f64, f64)>);
+    const SHALLOW: f64 = 1e-3;
+    fn a_cut_beside_a_discs_crest_keeps_its_half_chord() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        for r in [1e2, 1e3] {
+            let c = Point3::new(-3.25, 7.5 - r, 0.0);
+            let frame = geom::Frame::new(c, z, Vec3::new(0.6, 0.8, 0.0));
+            let carrier =
+                geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+            let east = (key(1), carrier.eval(0.0));
+            let u = carrier.conic().expect("a circle").plane_basis().0;
+            let disc = MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: c,
+                normal: z,
+                edges: vec![BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: east,
+                    end: east,
+                    curve: EdgeArc::Conic {
+                        carrier,
+                        from: (0.0, east.0),
+                        to: (core::f64::consts::TAU, east.0),
+                    },
+                }],
+                vertices: Vec::new(),
+                lo: c,
+                hi: c,
+            };
+            for k in [10, 16, 20, 24] {
+                let delta = (-f64::from(k)).exp2();
+                // The stored circle's radius is `r·|u|`: half² is
+                // `r²·(|u|² − 1) + δ·(2r − δ)`, the first term exact.
+                let unit_less_one = {
+                    let mut e = geom_core::exact::Expansion::dot([u.x, u.y, u.z], [u.x, u.y, u.z]);
+                    e.add(-1.0);
+                    e.estimate()
+                };
+                let half = (r * r * unit_less_one + delta * (2.0 * r - delta)).sqrt();
+                let got = disc
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(c.x, 7.5 - delta, 0.0),
+                            dir: geom::stated_direction(x),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                let off = got
+                    .iter()
+                    .map(|&(lo, hi)| (lo + half).abs().max((hi - half).abs()))
+                    .fold(0.0_f64, f64::max);
+                assert!(
+                    off <= 1e-15 * (r + 10.0),
+                    "r {r:e}, δ {delta:e}: the cut's ends stand {off:e} off ±{half:e}"
+                );
+            }
+        }
+    }
+
+    fn the_tilted_cut_reads_a_conic_at_its_roots() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let pi = core::f64::consts::PI;
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let (x, y, z) = (
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        );
+        let wall = |edges| MovedWall {
+            face: FaceKey::default(),
+            solid: SolidKey::default(),
+            origin: o,
+            normal: z,
+            edges,
+            vertices: Vec::new(),
+            lo: o,
+            hi: o,
+        };
+        let frame = geom::Frame::new(o, z, x);
+        let conic = |carrier, from, to| EdgeArc::Conic { carrier, from, to };
+        let circle = |radius| {
+            geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(radius)))
+        };
+        let close = |got: Vec<(f64, f64)>, want: &[(f64, f64)], what: &str| match want {
+            [] => assert!(got.is_empty(), "{what}: got {got:?}"),
+            [one] => covers_exactly(&got, *one, 1e-12, what),
+            _ => unreachable!("each case covers one interval or none"),
+        };
+
+        let east = (key(1), Point3::new(1.0, 0.0, 0.0));
+        let disc = wall(vec![BoundaryEdge {
+            edge: EdgeKey::default(),
+            start: east,
+            end: east,
+            curve: conic(circle(1.0), (0.0, east.0), (2.0 * pi, east.0)),
+        }]);
+        close(
+            disc.cut(
+                geom::Line {
+                    origin: Point3::new(0.0, 0.6, 0.0),
+                    dir: geom::stated_direction(x),
+                },
+                band,
+            )
+            .unwrap(),
+            &[(-0.8, 0.8)],
+            "the disc at y = 0.6",
+        );
+        close(
+            disc.cut(
+                geom::Line {
+                    origin: Point3::new(0.0, 1.5, 0.0),
+                    dir: geom::stated_direction(x),
+                },
+                band,
+            )
+            .unwrap(),
+            &[],
+            "the disc at y = 1.5",
+        );
+
+        let west = (key(2), Point3::new(-1.0, 0.0, 0.0));
+        let half = wall(vec![
+            BoundaryEdge {
+                edge: EdgeKey::default(),
+                start: east,
+                end: west,
+                curve: conic(circle(1.0), (0.0, east.0), (pi, west.0)),
+            },
+            BoundaryEdge {
+                edge: EdgeKey::default(),
+                start: west,
+                end: east,
+                curve: EdgeArc::Line,
+            },
+        ]);
+        let top = 0.91_f64.sqrt();
+        close(
+            half.cut(
+                geom::Line {
+                    origin: Point3::new(0.3, 0.0, 0.0),
+                    dir: geom::stated_direction(y),
+                },
+                band,
+            )
+            .unwrap(),
+            &[(0.0, top)],
+            "the half disc at x = 0.3",
+        );
+        close(
+            half.cut(
+                geom::Line {
+                    origin: Point3::new(0.3, 0.0, 0.0),
+                    dir: geom::stated_direction(-y),
+                },
+                band,
+            )
+            .unwrap(),
+            &[(-top, 0.0)],
+            "the half disc at x = 0.3, run down",
+        );
+
+        let tip = (key(3), Point3::new(2.0, 0.0, 0.0));
+        let ellipse = wall(vec![BoundaryEdge {
+            edge: EdgeKey::default(),
+            start: tip,
+            end: tip,
+            curve: conic(
+                geom::Curve3::Ellipse(geom::Ellipse::new(
+                    frame,
+                    geom_core::Size::fixture(2.0),
+                    geom_core::Size::fixture(1.0),
+                )),
+                (0.0, tip.0),
+                (2.0 * pi, tip.0),
+            ),
+        }]);
+        let h = 0.75_f64.sqrt();
+        close(
+            ellipse
+                .cut(
+                    geom::Line {
+                        origin: Point3::new(1.0, 0.0, 0.0),
+                        dir: geom::stated_direction(y),
+                    },
+                    band,
+                )
+                .unwrap(),
+            &[(-h, h)],
+            "the ellipse at x = 1",
+        );
+    }
+
+    fn a_piece_crossing_answers_past_a_piece_in_band() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let m = 0.5 * (band.zero() + band.escalate());
+        let v = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let e = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let ring = |k: u64, pts: [(f64, f64); 8]| -> Vec<(VertexKey, (f64, f64), EdgeKey)> {
+            pts.iter()
+                .enumerate()
+                .map(|(i, &p)| (v(k + i as u64), p, e(k + i as u64)))
+                .collect()
+        };
+        let a = ring(
+            1,
+            [
+                (0.0, -1.0),
+                (1.0, -1.0),
+                (1.0, 1.0),
+                (2.0, 1.0),
+                (2.0, -1.0),
+                (3.0, -1.0),
+                (3.0, 2.0),
+                (0.0, 2.0),
+            ],
+        );
+        for (label, b) in [
+            (
+                "sliver late",
+                ring(
+                    21,
+                    [
+                        (-1.0, -1.0),
+                        (0.8, -1.0),
+                        (0.8, 1.0),
+                        (3.0 - m, 1.0),
+                        (3.0 - m, -1.0),
+                        (3.5, -1.0),
+                        (3.5, 2.0),
+                        (-1.0, 2.0),
+                    ],
+                ),
+            ),
+            (
+                "sliver early",
+                ring(
+                    41,
+                    [
+                        (1.0 - m, -1.0),
+                        (1.5, -1.0),
+                        (1.5, 1.0),
+                        (2.2, 1.0),
+                        (2.2, -1.0),
+                        (4.0, -1.0),
+                        (4.0, 2.0),
+                        (1.0 - m, 2.0),
+                    ],
+                ),
+            ),
+        ] {
+            let (wa, wb) = axis_walls(&a, &b);
+            let got = walls_cross(&wa, &wb, band);
+            assert!(
+                matches!(got, Ok(Some(o)) if (o - 0.8).abs() < 1e-12),
+                "{label}: {got:?}"
+            );
+        }
+        let alone = ring(
+            61,
+            [
+                (1.0 - m, -1.0),
+                (1.5, -1.0),
+                (1.5, 1.0),
+                (1.6, 1.0),
+                (1.6, -1.0),
+                (1.7, -1.0),
+                (1.7, 2.0),
+                (1.0 - m, 2.0),
+            ],
+        );
+        let (wa, wb) = axis_walls(&a, &alone);
+        assert!(
+            walls_cross(&wa, &wb, band).is_err(),
+            "the sliver alone reads in band"
+        );
+    }
+
+    fn axis_walls(
+        on_z: &[(VertexKey, (f64, f64), EdgeKey)],
+        on_y: &[(VertexKey, (f64, f64), EdgeKey)],
+    ) -> (MovedWall<f64>, MovedWall<f64>) {
+        use geom_core::{Point3, Vec3};
+        let wall = |normal: Vec3<f64>,
+                    ring: &[(VertexKey, (f64, f64), EdgeKey)],
+                    lift: fn(f64, f64) -> Point3<f64>| {
+            let at = |i: usize| (ring[i].0, lift(ring[i].1.0, ring[i].1.1));
+            let edges = (0..ring.len())
+                .map(|i| BoundaryEdge {
+                    edge: ring[i].2,
+                    start: at(i),
+                    end: at((i + 1) % ring.len()),
+                    curve: EdgeArc::Line,
+                })
+                .collect();
+            let points: Vec<Point3<f64>> = (0..ring.len()).map(|i| at(i).1).collect();
+            let fold = |f: fn(f64, f64) -> f64| {
+                points.iter().skip(1).fold(points[0], |p, q| {
+                    Point3::new(f(p.x, q.x), f(p.y, q.y), f(p.z, q.z))
+                })
+            };
+            MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: Point3::new(0.0, 0.0, 0.0),
+                normal,
+                edges,
+                vertices: ring.iter().map(|r| r.0).collect(),
+                lo: fold(f64::min),
+                hi: fold(f64::max),
+            }
+        };
+        (
+            wall(Vec3::new(0.0, 0.0, 1.0), on_z, |x, y| {
+                Point3::new(x, y, 0.0)
+            }),
+            wall(Vec3::new(0.0, 1.0, 0.0), on_y, |x, z| {
+                Point3::new(x, 0.0, z)
+            }),
+        )
+    }
+
+    fn the_tilted_read_takes_an_adjacent_pair_less_its_common_edge() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let v = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let e = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (p, q) = (v(1), v(2));
+        let common = e(1);
+        let u_shape = [
+            (p, (0.0, 0.0), common),
+            (q, (1.0, 0.0), e(2)),
+            (v(3), (1.0, 1.0), e(3)),
+            (v(4), (2.0, 1.0), e(4)),
+            (v(5), (2.0, -0.5), e(5)),
+            (v(6), (3.0, -0.5), e(6)),
+            (v(7), (3.0, 2.0), e(7)),
+            (v(8), (0.0, 2.0), e(8)),
+        ];
+        let notched = |from: f64| {
+            [
+                (q, (1.0, 0.0), common),
+                (p, (0.0, 0.0), e(12)),
+                (v(13), (0.0, -2.0), e(13)),
+                (v(14), (4.0, -2.0), e(14)),
+                (v(15), (4.0, 0.5), e(15)),
+                (v(16), (from, 0.5), e(16)),
+                (v(17), (from, -1.0), e(17)),
+                (v(18), (1.0, -1.0), e(18)),
+            ]
+        };
+        let (a, b) = axis_walls(&u_shape, &notched(2.5));
+        let got = walls_cross(&a, &b, band).unwrap();
+        assert!(
+            got.is_some_and(|o| (o - 0.5).abs() < 1e-12),
+            "the walls cross over [2.5, 3], away from their edge: got {got:?}"
+        );
+        let (a, b) = axis_walls(&u_shape, &notched(3.5));
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            None,
+            "[2, 3] and [3.5, 4] clear"
+        );
+
+        let below_z = [
+            (p, (0.0, 0.0), common),
+            (q, (1.0, 0.0), e(22)),
+            (v(23), (1.0, -2.0), e(23)),
+            (v(24), (0.0, -2.0), e(24)),
+        ];
+        let below_y = [
+            (q, (1.0, 0.0), common),
+            (p, (0.0, 0.0), e(32)),
+            (v(33), (0.0, -2.0), e(33)),
+            (v(34), (1.0, -2.0), e(34)),
+        ];
+        let (a, b) = axis_walls(&below_z, &below_y);
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            None,
+            "both cuts are the common edge [0, 1], which is taken out"
+        );
+    }
+
+    fn the_tilted_read_accepts_a_touch_only_at_a_shared_vertex() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let v = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let e = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let corner = v(1);
+        let triangle = [
+            (corner, (-1.0, 0.0), e(1)),
+            (v(2), (0.5, -1.0), e(2)),
+            (v(3), (0.5, 1.0), e(3)),
+        ];
+        let notched = |at: f64| {
+            [
+                (corner, (-1.0, 0.0), e(11)),
+                (v(12), (at, -1.0), e(12)),
+                (v(13), (at, 1.0), e(13)),
+                (v(14), (2.0, 1.0), e(14)),
+                (v(15), (2.0, -2.0), e(15)),
+                (v(16), (-1.5, -2.0), e(16)),
+            ]
+        };
+        let (a, b) = axis_walls(&triangle, &notched(0.5));
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            Some(0.0),
+            "the walls touch at 0.5, away from their shared vertex"
+        );
+        let (a, b) = axis_walls(&triangle, &notched(0.75));
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            None,
+            "the walls meet only at their shared vertex"
+        );
+    }
+
+    fn corner_walls(on_z: &[Corner], on_y: &[Corner]) -> (MovedWall<f64>, MovedWall<f64>) {
+        use geom_core::{Point3, Vec3};
+        let vertex = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let edge = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let wall = |normal: Vec3<f64>,
+                    ring: &[Corner],
+                    first: u64,
+                    lift: fn((f64, f64)) -> Point3<f64>| {
+            let at = |i: usize| {
+                let (n, p, _) = ring[i % ring.len()];
+                (vertex(n), lift(p))
+            };
+            let edges = (0..ring.len())
+                .map(|i| {
+                    let (start, end) = (at(i), at(i + 1));
+                    let curve = ring[i].2.map_or(EdgeArc::Line, |by| {
+                        let arc = geom::Curve3::Nurbs(std::sync::Arc::new(
+                            geom::NurbsCurve3::new(
+                                geom_core::spline::KnotVector::clamped(
+                                    vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+                                    2,
+                                )
+                                .unwrap(),
+                                vec![start.1, lift(by), end.1],
+                                vec![1.0; 3],
+                            )
+                            .unwrap(),
+                        ));
+                        EdgeArc::Arc(ArcPiece::along(
+                            &arc,
+                            geom::carrier_speed::speed_sup(&arc),
+                            None,
+                            (0.0, 1.0),
+                            true,
+                        ))
+                    });
+                    BoundaryEdge {
+                        edge: edge(first + i as u64),
+                        start,
+                        end,
+                        curve,
+                    }
+                })
+                .collect();
+            MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: Point3::new(0.0, 0.0, 0.0),
+                normal,
+                edges,
+                vertices: ring.iter().map(|c| vertex(c.0)).collect(),
+                lo: Point3::new(-2.0, -2.0, -2.0),
+                hi: Point3::new(2.0, 2.0, 2.0),
+            }
+        };
+        (
+            wall(Vec3::new(0.0, 0.0, 1.0), on_z, 1, |(x, y)| {
+                Point3::new(x, y, 0.0)
+            }),
+            wall(Vec3::new(0.0, 1.0, 0.0), on_y, 101, |(x, z)| {
+                Point3::new(x, 0.0, z)
+            }),
+        )
+    }
+
+    fn a_corner_on_the_line_counts_once_at_its_own_place() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let slack = 1e-3 * band.zero();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        let cut = |ring: &[Corner]| corner_walls(ring, ring).0.cut(line, band).unwrap();
+        for off in [0.5 * band.zero(), 0.0, -0.5 * band.zero()] {
+            for arc in [true, false] {
+                let by = arc.then_some((0.5, 0.5 * SHALLOW));
+                let what = format!("corner {off:e} off, arc {arc}");
+                let rise = 2.0 * SHALLOW;
+                let through = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, -1.0), None),
+                ];
+                covers_exactly(
+                    &cut(&through),
+                    (0.0, 1.0),
+                    slack,
+                    &format!("{what}: through"),
+                );
+                let touch = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, 1.0), None),
+                ];
+                covers_exactly(&cut(&touch), (0.0, 0.0), slack, &format!("{what}: touch"));
+                let dip = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, -1.0), None),
+                    (4, (-1.0, -1.0), None),
+                    (5, (-1.0, 1.0), None),
+                ];
+                covers_exactly(&cut(&dip), (-1.0, 1.0), slack, &format!("{what}: dip"));
+            }
+        }
+    }
+
+    fn a_shallow_arc_at_a_corner_is_no_crossing() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let arc = Some((0.5, 0.5 * SHALLOW));
+        let ring = |last: f64| {
+            [
+                (1, (0.0, 0.0), arc),
+                (2, (1.0, 2.0 * SHALLOW), None),
+                (3, (1.0, last), None),
+            ]
+        };
+        let shared = [
+            (1, (0.0, 0.0), None),
+            (12, (1.0, -1.0), None),
+            (13, (1.0, 1.0), None),
+        ];
+        let from = 200.0 * band.zero();
+        let own = [
+            (11, (from, -1.0), None),
+            (12, (1.0, -1.0), None),
+            (13, (1.0, 1.0), None),
+            (14, (from, 1.0), None),
+        ];
+        for (what, other) in [("shared", &shared[..]), ("one wall's own", &own[..])] {
+            for swap in [false, true] {
+                let read = |last: f64| {
+                    let (a, b) = corner_walls(&ring(last), other);
+                    let (a, b) = if swap { (b, a) } else { (a, b) };
+                    walls_cross(&a, &b, band).unwrap()
+                };
+                assert_eq!(read(1.0), None, "{what}, swapped {swap}: a touch");
+                let got = read(-1.0);
+                assert!(
+                    got.is_some_and(|o| (o - 1.0).abs() <= from + band.escalate()),
+                    "{what}, swapped {swap}: into the face, got {got:?}"
+                );
+            }
+        }
+    }
+
+    fn only_a_band_deep_overlap_is_a_touch_at_the_corner() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = band.zero();
+        let other = |from: f64, to: f64| {
+            [
+                (11, (from, -1.0), None),
+                (12, (to, -1.0), None),
+                (13, (to, 1.0), None),
+                (14, (from, 1.0), None),
+            ]
+        };
+        let read = |ring: &[Corner], from: f64, to: f64| {
+            let (a, b) = corner_walls(ring, &other(from, to));
+            walls_cross(&a, &b, band).unwrap()
+        };
+        let under = -0.9 * zero;
+        let shallow = [
+            (1, (0.0, under), Some((0.5, under + 0.5 * SHALLOW))),
+            (2, (1.0, 2.0 * SHALLOW), None),
+            (3, (0.0, 1.0), None),
+        ];
+        assert_eq!(read(&shallow, 200.0 * zero, 1.0), None, "a band deep");
+
+        // `y = −s·x·(1 − x/back)`, deepest at `s·back/4`.
+        let back = 400.0 * zero / SHALLOW;
+        let top = 12.0 * SHALLOW * back;
+        let deep = [
+            (1, (0.0, 0.0), Some((2.0 * back, -2.0 * SHALLOW * back))),
+            (2, (4.0 * back, top), None),
+            (3, (0.0, top), None),
+        ];
+        let got = read(&deep, 0.5 * back, 4.0 * back);
+        assert!(
+            got.is_some_and(|o| o > band.escalate()),
+            "a hundred deep, back at {back:e}: {got:?}"
+        );
+    }
+
+    fn an_arc_that_crosses_the_line_is_cut_beside_its_crossing() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        for by in [-0.2, -0.13, -0.07, 0.03, 0.08, 0.11, 0.17, 0.21] {
+            // `y = −0.3 + (0.6 + 2·by)·x − 2·by·x²`, by its root in `[0, 1]`.
+            let slope: f64 = 0.6 + 2.0 * by;
+            let at = 0.6 / (slope + (slope * slope - 2.4 * by).sqrt());
+            let ring = [
+                (1, (0.0, -0.3), Some((0.5, by))),
+                (2, (1.0, 0.3), None),
+                (3, (1.0, -1.0), None),
+            ];
+            let cut = corner_walls(&ring, &ring).0.cut(line, band).unwrap();
+            let steep = slope - 4.0 * by * at;
+            let reach = (band.escalate() + band.zero()) / steep + band.zero();
+            covers_exactly(&cut, (at, 1.0), reach, &format!("by {by}"));
+        }
+    }
+
+    fn an_arc_that_meets_the_line_again_is_read_there() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let back = [
+            (1, (0.0, 0.0), Some((0.55, 0.55))),
+            (2, (1.1, -0.05), None),
+            (3, (1.1, 1.0), None),
+            (4, (0.0, 1.0), None),
+        ];
+        let at_the_end = [
+            (11, (1.075, -1.0), None),
+            (12, (1.5, -1.0), None),
+            (13, (1.5, 1.0), None),
+            (14, (1.075, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&back, &at_the_end);
+        let got = walls_cross(&a, &b, band).unwrap();
+        assert!(
+            got.is_some_and(|o| (o - 0.025).abs() < 1e-6),
+            "the arc comes back over the line: {got:?}"
+        );
+        let under_the_arc = [
+            (11, (0.5, -1.0), None),
+            (12, (0.6, -1.0), None),
+            (13, (0.6, 1.0), None),
+            (14, (0.5, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&back, &under_the_arc);
+        assert_eq!(
+            walls_cross(&a, &b, band).unwrap(),
+            None,
+            "the face is above the arc, and the line under it"
+        );
+        let along = [
+            (1, (0.0, 0.0), Some((0.5, 0.0))),
+            (2, (1.0, 1.0), None),
+            (3, (0.0, 1.0), None),
+        ];
+        let from = (0.5 * band.zero()).sqrt();
+        let near = [
+            (11, (from, -1.0), None),
+            (12, (1.0, -1.0), None),
+            (13, (1.0, 1.0), None),
+            (14, (from, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&along, &near);
+        let got = walls_cross(&a, &b, band);
+        assert!(
+            !matches!(got, Ok(None)),
+            "an arc along the line is not cleared: {got:?}"
+        );
+    }
+
+    fn covers_exactly(got: &[(f64, f64)], (lo, hi): (f64, f64), slack: f64, what: &str) {
+        let mut sorted = got.to_vec();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(
+            !sorted.is_empty() && (sorted[0].0 - lo).abs() <= slack,
+            "{what}: starts at {lo}, got {sorted:?}"
+        );
+        let mut reach = sorted[0].1;
+        for &(a, b) in &sorted[1..] {
+            assert!(
+                a <= reach + slack,
+                "{what}: a hole before {a}, got {sorted:?}"
+            );
+            reach = reach.max(b);
+        }
+        assert!(
+            (reach - hi).abs() <= slack,
+            "{what}: ends at {hi}, got {sorted:?}"
+        );
+    }
+
+    fn arc_and_chord(
+        carrier: &geom::Curve3<f64>,
+        params: (f64, f64),
+        (a, b): (geom_core::Point3<f64>, geom_core::Point3<f64>),
+        normal: geom_core::Vec3<f64>,
+        plus: bool,
+    ) -> MovedWall<f64> {
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (a, b) = ((key(1), a), (key(2), b));
+        let (start, end) = if plus { (a, b) } else { (b, a) };
+        MovedWall {
+            face: FaceKey::default(),
+            solid: SolidKey::default(),
+            origin: a.1,
+            normal,
+            edges: vec![
+                BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start,
+                    end,
+                    curve: EdgeArc::Arc(ArcPiece::along(
+                        carrier,
+                        geom::carrier_speed::speed_sup(carrier),
+                        carrier
+                            .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
+                            .ok()
+                            .map(|c| c.ball()),
+                        params,
+                        plus,
+                    )),
+                },
+                BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: end,
+                    end: start,
+                    curve: EdgeArc::Line,
+                },
+            ],
+            vertices: vec![a.0, b.0],
+            lo: a.1,
+            hi: b.1,
+        }
+    }
+
+    fn weighted_parabola(w: f64) -> geom::Curve3<f64> {
+        use geom_core::Point3;
+        geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .unwrap(),
+                vec![
+                    Point3::new(-1.0, 0.0, 0.0),
+                    Point3::new(0.0, 2.0, 0.0),
+                    Point3::new(1.0, 0.0, 0.0),
+                ],
+                vec![1.0, w, 1.0],
+            )
+            .unwrap(),
+        ))
+    }
+
+    fn the_spline_speed_bound_covers_a_strongly_rational_arc() {
+        use geom_core::Point3;
+        let spline = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 0.1, 0.0),
+                Point3::new(-0.6, 1.7, 0.0),
+            ],
+            vec![1.0, 4.0, 0.57],
+        )
+        .unwrap();
+        let bound = spline.speed_upper_bound().get();
+        let fastest = (0..=20_000)
+            .map(|k| spline.deriv(k as f64 / 20_000.0).norm())
+            .fold(0.0_f64, f64::max);
+        assert!(fastest > 23.9, "the arc peaks near 23.95, got {fastest}");
+        assert!(
+            bound >= fastest,
+            "the bound {bound} covers the fastest sample {fastest}"
+        );
+    }
+
+    fn a_rational_spline_piece_is_read_in_its_control_ball() {
+        let carrier = weighted_parabola(40.0);
+        let geom::Curve3::Nurbs(spline) = &carrier else {
+            unreachable!("built a spline")
+        };
+        let speed = spline.speed_upper_bound();
+        let hull = carrier
+            .cover_over(geom::cover::ParamWindow::new(0.0, 1.0))
+            .ok()
+            .map(|c| c.ball());
+        let piece = ArcPiece::along(&carrier, speed, hull, (0.0, 1.0), true);
+        let (centre, radius) = piece.ball();
+        assert!(
+            speed.get() * 0.5 > 50.0,
+            "the speed ball is wide, radius {}",
+            speed.get() * 0.5
+        );
+        // The cover's ball is the meet's: no wider than the control net's
+        // `√2` about `(0, 1)`, and narrower where the window's pieces'
+        // box is (`geom::cover::Cover::ball`).
+        assert!(
+            radius <= 2.0_f64.sqrt() + 1e-12 && centre.x.abs() < 1e-12,
+            "the piece is read in its cover's ball, at most the control ball's √2, got \
+             {centre:?}, {radius}"
+        );
+        for k in 0..=2_000 {
+            let p = carrier.eval(f64::from(k) / 2_000.0);
+            assert!(
+                (p - centre).norm() <= radius + 1e-12,
+                "the piece's point {p:?} lies outside its ball about {centre:?}, radius {radius}"
+            );
+        }
+    }
+
+    fn a_contact_on_the_line_is_read_from_either_side_in_either_order() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let v = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let e = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let ring = |base: u64, pts: &[(f64, f64)]| -> Vec<(VertexKey, (f64, f64), EdgeKey)> {
+            pts.iter()
+                .enumerate()
+                .map(|(i, &p)| (v(base + i as u64), p, e(base + i as u64)))
+                .collect()
+        };
+        let both_orders = |on_z: &[(VertexKey, (f64, f64), EdgeKey)],
+                           on_y: &[(VertexKey, (f64, f64), EdgeKey)],
+                           want: f64,
+                           what: &str| {
+            let (a, b) = axis_walls(on_z, on_y);
+            for (first, second, order) in [(&a, &b, "a, b"), (&b, &a, "b, a")] {
+                let got = walls_cross(first, second, band).unwrap();
+                assert!(
+                    got.is_some_and(|o| (o - want).abs() < 1e-12),
+                    "{what}, order {order}: overlap {want}, got {got:?}"
+                );
+            }
+        };
+        let narrow = ring(20, &[(0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0)]);
+        let wide = ring(20, &[(0.0, -1.0), (2.0, -1.0), (2.0, 1.0), (0.0, 1.0)]);
+        for sign in [1.0, -1.0] {
+            let tip = ring(10, &[(0.5, 0.0), (1.0, sign), (0.0, sign)]);
+            both_orders(
+                &tip,
+                &narrow,
+                0.0,
+                &format!("a corner touching from y {sign:+}"),
+            );
+            let past = -sign * 0.5 * band.zero();
+            let slab = ring(10, &[(0.0, past), (2.0, past), (2.0, sign), (0.0, sign)]);
+            both_orders(
+                &slab,
+                &wide,
+                2.0,
+                &format!("an edge on the line from y {sign:+}"),
+            );
+        }
+    }
+
+    fn the_tilted_cut_reads_a_spline_on_its_carrier() {
+        use geom_core::spline::KnotVector;
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (west, east) = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let parabola = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![west, Point3::new(0.0, 2.0, 0.0), east],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        // A leaf's ball is within the band, and its cut lies within
+        // twice its radius of the arc the ball holds.
+        let slack = 4.0 * band.escalate();
+        for plus in [true, false] {
+            let wall = arc_and_chord(
+                &parabola,
+                (0.0, 1.0),
+                (west, east),
+                Vec3::new(0.0, 0.0, 1.0),
+                plus,
+            );
+            for c in [0.3, 0.5, 0.8] {
+                let got = wall
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(c, 0.0, 0.0),
+                            dir: geom::stated_direction(up),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                covers_exactly(
+                    &got,
+                    (0.0, 1.0 - c * c),
+                    slack,
+                    &format!("plus {plus}: the parabola at x = {c}"),
+                );
+            }
+            let past = wall
+                .cut(
+                    geom::Line {
+                        origin: Point3::new(1.5, 0.0, 0.0),
+                        dir: geom::stated_direction(up),
+                    },
+                    band,
+                )
+                .unwrap();
+            assert!(
+                past.is_empty(),
+                "plus {plus}: the parabola at x = 1.5 covers nothing, got {past:?}"
+            );
+        }
+    }
+
+    fn a_reversed_spline_wall_crossing_a_rectangle_refuses() {
+        use geom_core::spline::KnotVector;
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (west, east) = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let parabola = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![west, Point3::new(0.0, 2.0, 0.0), east],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let cap = arc_and_chord(
+            &parabola,
+            (0.0, 1.0),
+            (west, east),
+            Vec3::new(0.0, 0.0, 1.0),
+            false,
+        );
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let corners = [(0.28, -1.0), (0.34, -1.0), (0.34, 1.0), (0.28, 1.0)]
+            .map(|(y, z)| Point3::new(0.5, y, z));
+        let ring: Vec<(VertexKey, Point3<f64>)> =
+            (0..4).map(|i| (key(10 + i as u64), corners[i])).collect();
+        let rectangle = MovedWall {
+            face: FaceKey::default(),
+            solid: SolidKey::default(),
+            origin: corners[0],
+            normal: Vec3::new(1.0, 0.0, 0.0),
+            edges: (0..4)
+                .map(|i| BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: ring[i],
+                    end: ring[(i + 1) % 4],
+                    curve: EdgeArc::Line,
+                })
+                .collect(),
+            vertices: ring.iter().map(|r| r.0).collect(),
+            lo: Point3::new(0.5, 0.28, -1.0),
+            hi: Point3::new(0.5, 0.34, 1.0),
+        };
+        let cap = MovedWall {
+            lo: Point3::new(-1.0, 0.0, 0.0),
+            hi: Point3::new(1.0, 1.0, 0.0),
+            ..cap
+        };
+        let got = walls_cross(&cap, &rectangle, band).unwrap();
+        assert!(
+            got.is_some_and(|o| (o - 0.06).abs() < 1e-9),
+            "the walls overlap by 0.06, got {got:?}"
+        );
+    }
+
+    fn the_tilted_cut_reads_a_spiric_on_its_carrier() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (big, small, d) = (2.0_f64, 1.0_f64, 0.5_f64);
+        let oval = geom::Curve3::Spiric {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            offset: d,
+        };
+        let pi = core::f64::consts::PI;
+        let wall = |plus| {
+            arc_and_chord(
+                &oval,
+                (0.0, pi),
+                (oval.eval(0.0), oval.eval(pi)),
+                Vec3::new(1.0, 0.0, 0.0),
+                plus,
+            )
+        };
+        let slack = 4.0 * band.escalate();
+        for plus in [true, false] {
+            let wall = wall(plus);
+            for c in [1.4, 2.0, 2.6] {
+                let cos_v = ((c * c + d * d).sqrt() - big) / small;
+                let top = small * (1.0 - cos_v * cos_v).sqrt();
+                let got = wall
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(d, c, 0.0),
+                            dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                covers_exactly(
+                    &got,
+                    (0.0, top),
+                    slack,
+                    &format!("plus {plus}: the oval at y = {c}"),
+                );
+            }
+        }
+    }
+
+    pub fn all() -> Vec<(&'static str, fn())> {
+        vec![
+            (
+                "a_cut_beside_a_discs_crest_keeps_its_half_chord",
+                a_cut_beside_a_discs_crest_keeps_its_half_chord as fn(),
+            ),
+            (
+                "the_tilted_cut_reads_a_conic_at_its_roots",
+                the_tilted_cut_reads_a_conic_at_its_roots as fn(),
+            ),
+            (
+                "a_piece_crossing_answers_past_a_piece_in_band",
+                a_piece_crossing_answers_past_a_piece_in_band as fn(),
+            ),
+            (
+                "the_tilted_read_takes_an_adjacent_pair_less_its_common_edge",
+                the_tilted_read_takes_an_adjacent_pair_less_its_common_edge as fn(),
+            ),
+            (
+                "the_tilted_read_accepts_a_touch_only_at_a_shared_vertex",
+                the_tilted_read_accepts_a_touch_only_at_a_shared_vertex as fn(),
+            ),
+            (
+                "a_corner_on_the_line_counts_once_at_its_own_place",
+                a_corner_on_the_line_counts_once_at_its_own_place as fn(),
+            ),
+            (
+                "a_shallow_arc_at_a_corner_is_no_crossing",
+                a_shallow_arc_at_a_corner_is_no_crossing as fn(),
+            ),
+            (
+                "only_a_band_deep_overlap_is_a_touch_at_the_corner",
+                only_a_band_deep_overlap_is_a_touch_at_the_corner as fn(),
+            ),
+            (
+                "an_arc_that_crosses_the_line_is_cut_beside_its_crossing",
+                an_arc_that_crosses_the_line_is_cut_beside_its_crossing as fn(),
+            ),
+            (
+                "an_arc_that_meets_the_line_again_is_read_there",
+                an_arc_that_meets_the_line_again_is_read_there as fn(),
+            ),
+            (
+                "the_spline_speed_bound_covers_a_strongly_rational_arc",
+                the_spline_speed_bound_covers_a_strongly_rational_arc as fn(),
+            ),
+            (
+                "a_rational_spline_piece_is_read_in_its_control_ball",
+                a_rational_spline_piece_is_read_in_its_control_ball as fn(),
+            ),
+            (
+                "a_contact_on_the_line_is_read_from_either_side_in_either_order",
+                a_contact_on_the_line_is_read_from_either_side_in_either_order as fn(),
+            ),
+            (
+                "the_tilted_cut_reads_a_spline_on_its_carrier",
+                the_tilted_cut_reads_a_spline_on_its_carrier as fn(),
+            ),
+            (
+                "a_reversed_spline_wall_crossing_a_rectangle_refuses",
+                a_reversed_spline_wall_crossing_a_rectangle_refuses as fn(),
+            ),
+            (
+                "the_tilted_cut_reads_a_spiric_on_its_carrier",
+                the_tilted_cut_reads_a_spiric_on_its_carrier as fn(),
+            ),
+        ]
     }
 }
