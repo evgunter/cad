@@ -17,11 +17,12 @@
 //! Every classifying door — [`decide`], [`decide_reported`],
 //! [`decide_flagged`], [`decide_magnitude`], the
 //! gates ([`decide_positive`], [`decide_negative`], [`decide_nonzero`]),
-//! the one-sided doors ([`decide_bound`], [`decide_bound_flagged`]), the
-//! band's own ([`decide_past`]), and
+//! the one-sided doors ([`decide_bound`], [`decide_bound_reaching`],
+//! [`decide_bound_flagged`]), the band's own ([`decide_past`]), a lower
+//! bound's ([`decide_apart`]), and
 //! the least-band doors [`prove`] (a proof's inequality, logged) and
 //! [`respell`] and [`steer`] (a pick off the record, unlogged) —
-//! delegates to one private body, `classify_as`. The name write and the verdict
+//! delegates to one private body, `classify_saying`. The name write and the verdict
 //! push therefore happen in exactly one place, so no door can carry one
 //! channel and miss the other, and the doors classify identically
 //! because they are the same code and not because several bodies are
@@ -191,10 +192,10 @@
 //! reopens the hole the gate doors closed — a site minting an
 //! escalation the log never sees. Each records what it returns in the
 //! same call, through `record_escalation`, so no caller can hold an
-//! escalation from either that the open frame does not; and each takes
-//! [`Decided`] verdicts and refuses one its margin does not support, so
-//! what it records is a reading the funnel classified, not a margin a
-//! site made up.
+//! escalation from either that the open frame does not; and each
+//! refuses a verdict its margin does not support. The first takes
+//! [`Decided`] verdicts; the second takes a bound built from several
+//! readings too, as the [`SettledSign`] its site states.
 //!
 //! **BOTH channels are empty wherever no bracket is open, and that is
 //! load-bearing rather than incidental.** The frame stack is this
@@ -251,8 +252,8 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
-    Sign, SizedPass, UpperBound,
+    Against, Band, Decide, Decided, DistanceFloor, FloorTerms, Indeterminate, Margin, MarginDiag,
+    MarginTerms, OpenSign, SettledSign, Sign, SizedPass, UpperBound,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -296,6 +297,10 @@ thread_local! {
     /// Whether the innermost attempt open here kept a reading that did not
     /// settle and left no escalation to say so ([`note_unsettled`]).
     static UNSETTLED: Cell<bool> = const { Cell::new(false) };
+    /// Whether a question asked in the innermost attempt open here, or in the
+    /// rung of an agreeing ladder ([`unshown_in`]), had an attempt end on no
+    /// margin beside the one whose escalation it left.
+    static BESIDE_NO_MARGIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// **What a decision does where it is taken**: whether another sign
@@ -365,18 +370,21 @@ fn in_attempt() -> bool {
 /// the outer count restored on exit and on unwind: [`Spawner::run`] hands
 /// a job its spawner's count, and the door raises it by one per attempt.
 /// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
-/// nothing that ran on its thread before it.
+/// nothing that ran on its thread before it. [`BESIDE_NO_MARGIN`] does the
+/// same.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
-    struct Restore(usize, bool);
+    struct Restore(usize, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             ATTEMPTS.with(|a| a.set(self.0));
             UNSETTLED.with(|u| u.set(self.1));
+            BESIDE_NO_MARGIN.with(|b| b.set(self.2));
         }
     }
     let _restore = Restore(
         ATTEMPTS.with(Cell::get),
         UNSETTLED.with(|u| u.replace(false)),
+        BESIDE_NO_MARGIN.with(|b| b.replace(false)),
     );
     ATTEMPTS.with(|a| a.set(depth));
     work()
@@ -389,6 +397,25 @@ fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
 /// hides the others.
 pub(crate) fn note_unsettled() {
     UNSETTLED.with(|u| u.set(true));
+}
+
+/// **`work`, and whether it left something undecided that its record does not
+/// show**: a reading that did not settle ([`note_unsettled`]), or a question
+/// one of whose attempts ended on no margin beside another's escalation. An
+/// agreeing ladder reads it of each rung, since a rung whose record shows only
+/// readings in band may hold more. What the thread was told before stays told,
+/// and what `work` told is told on.
+pub(crate) fn unshown_in<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let before = [&UNSETTLED, &BESIDE_NO_MARGIN].map(|flag| flag.with(|f| f.replace(false)));
+    let out = work();
+    let mut unshown = false;
+    for (flag, before) in [&UNSETTLED, &BESIDE_NO_MARGIN].into_iter().zip(before) {
+        flag.with(|f| {
+            unshown |= f.get();
+            f.set(f.get() || before);
+        });
+    }
+    (out, unshown)
 }
 
 /// **`work` recorded as `role`, for a reader that states its use of an
@@ -553,8 +580,9 @@ struct LeftOnce {
     rests: Rests<bool>,
 }
 
-/// What a stretch of a frame rests on undecided: an escalation, or a
-/// candidate left unread. With `usize`, how many asks for a held reading
+/// What a stretch of a frame rests on undecided: an escalation, or what
+/// [`LeftOpen`] holds beside one (a candidate or a question without an
+/// answer). With `usize`, how many asks for a held reading
 /// rested on each.
 #[derive(Clone, Copy, Default)]
 struct Rests<N> {
@@ -564,6 +592,7 @@ struct Rests<N> {
 
 /// Where a stretch of a frame begins ([`Frame::rests_since`]).
 struct Since {
+    verdicts: usize,
     escalations: usize,
     marks: usize,
     again: Rests<usize>,
@@ -572,6 +601,7 @@ struct Since {
 impl Frame {
     fn here(&self) -> Since {
         Since {
+            verdicts: self.recorded.verdicts.len(),
             escalations: self.recorded.escalations.len(),
             marks: self.recorded.marks.len(),
             again: self.again,
@@ -582,12 +612,22 @@ impl Frame {
     /// the held readings asked for again, whose record stands with their
     /// first asker.
     fn rests_since(&self, since: &Since) -> Rests<bool> {
-        let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
-        let marks = self.recorded.marks.get(since.marks..).unwrap_or_default();
+        let Recorded {
+            verdicts,
+            escalations,
+            marks,
+        } = &self.recorded;
+        let open = LeftOpen::over(
+            verdicts.get(since.verdicts..).unwrap_or_default(),
+            escalations.get(since.escalations..).unwrap_or_default(),
+            marks.get(since.marks..).unwrap_or_default(),
+        );
         Rests {
-            escalated: self.recorded.escalations.len() != since.escalations
-                || self.again.escalated != since.again.escalated,
-            unread: marks.iter().any(unread) || self.again.unread != since.again.unread,
+            escalated: open.escalated.is_some() || self.again.escalated != since.again.escalated,
+            unread: open.unread.is_some()
+                || open.undecided.is_some()
+                || open.unanswered
+                || self.again.unread != since.again.unread,
         }
     }
 }
@@ -622,15 +662,9 @@ impl Drop for Named {
     }
 }
 
-/// The one classification body, and the one place a door reads a margin.
-/// [`classify`] is this with the escalation left as classified,
-/// [`classify_bound`] with the band read as a claim's and [`decide_past`]
-/// with it read for its far edge; a row whose
-/// refusal quotes another reading of the same decision
-/// ([`decide_across`]'s far row, which quotes the bracket's floor) has it
-/// minted as `quote` restates it. `quote` keeps the predicate, the band
-/// and the classifier's verdict on subdivision, and the verdict channel
-/// never sees it.
+/// **One margin read as itself**: [`classify_as`] over the margin's own
+/// decision, which most doors are. [`classify`] is this with the escalation
+/// left as classified ([`classify_saying`] says which door reads by which).
 fn classify_quoting<T: Decide, A: MarginTerms>(
     name: Predicate,
     margin: Margin<T, A>,
@@ -640,12 +674,38 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     classify_as(name, || margin.sign_within(against), quote)
 }
 
-/// [`classify_quoting`]'s body, over the reading `read` of the decision's
-/// margin.
+/// [`classify_saying`], its verdict the reading's own sign.
 fn classify_as(
     name: Predicate,
-    read: impl FnOnce() -> Result<Decided, Indeterminate>,
+    read: impl FnOnce() -> Result<SettledSign, OpenSign>,
     quote: impl FnOnce(Indeterminate) -> Indeterminate,
+) -> Result<Decided, Indeterminate> {
+    classify_saying(name, read, quote, |decided| decided.sign)
+}
+
+/// **The one classification body**: every door's name, record and outcome
+/// are written here.
+///
+/// A door comes by one of three ways, each the next with one thing fixed:
+///
+/// - [`classify_quoting`], for a door that reads one margin and records its
+///   sign;
+/// - [`classify_as`], for one whose reading is more than a margin's
+///   ([`decide_past`], [`decide_measured`]) and whose verdict is still its
+///   sign;
+/// - this, for one whose verdict is an answer and not the margin's sign
+///   ([`classify_bound`]'s claim).
+///
+/// `read` is the reading. `quote` restates the refusal where a row's quotes
+/// another reading of the same decision ([`decide_across`]'s far row, which
+/// quotes the bracket's floor): it keeps the predicate, the band and the
+/// classifier's verdict on subdivision, and the verdict channel never sees
+/// it. `said` is the sign that the record holds for what was decided.
+fn classify_saying(
+    name: Predicate,
+    read: impl FnOnce() -> Result<SettledSign, OpenSign>,
+    quote: impl FnOnce(Indeterminate) -> Indeterminate,
+    said: impl FnOnce(&Decided) -> Sign,
 ) -> Result<Decided, Indeterminate> {
     // The name is SCOPED to this classification: it is restored on the
     // way out, so a decision taken outside any named door (a bare
@@ -656,7 +716,9 @@ fn classify_as(
     // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let outcome = {
         let _named = Named(CURRENT.with(|c| c.replace(name)));
-        read().map_err(|e| e.with_predicate(name))
+        read()
+            .map(|settled| settled.named(name))
+            .map_err(|open| open.named(name))
     };
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
@@ -667,6 +729,7 @@ fn classify_as(
         Err(e) if identity_pass(name) => Ok(Decided {
             sign: Sign::Zero,
             margin: e.margin,
+            predicate: name,
         }),
         o => o,
     };
@@ -686,7 +749,7 @@ fn classify_as(
         Ok(decided) => {
             record_verdict(Verdict {
                 predicate: name,
-                sign: decided.sign,
+                sign: said(&decided),
                 role: current_role(),
             });
             Ok(decided)
@@ -743,6 +806,13 @@ struct Watches {
 
 #[cfg(feature = "test-support")]
 impl Watches {
+    /// No watch open.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    const NONE: Self = Self {
+        margin: None,
+        door: None,
+    };
+
     /// The watches open on this thread.
     fn current() -> Self {
         Self {
@@ -757,6 +827,43 @@ impl Watches {
             margin_watch::carried(self.margin.clone()),
             door_watch::carried(self.door.clone()),
         )
+    }
+}
+
+/// **Whether this thread is inside the check of a held value**
+/// ([`replay_or_derive`]), which a release build does not have. A counter
+/// of the kernel's work asks it, and counts nothing there: the check
+/// derives again what a release build only reads. For a counter of one
+/// thread: a job run on another does not hear of it.
+#[cfg(any(test, feature = "test-support", feature = "read-pins-testing"))]
+pub mod held_check {
+    use std::cell::Cell;
+
+    thread_local! {
+        static RUNNING: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether what runs now is run for the check alone.
+    #[must_use]
+    pub fn running() -> bool {
+        RUNNING.with(Cell::get)
+    }
+
+    /// Restores on drop, an unwind's too, what stood before [`enter`].
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) struct Restore(bool);
+
+    /// The check begins.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(super) fn enter() -> Restore {
+        Restore(RUNNING.with(|r| r.replace(true)))
+    }
+
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNING.with(|r| r.set(self.0));
+        }
     }
 }
 
@@ -938,7 +1045,7 @@ pub mod margin_watch {
 /// from `7.812e2 · ε` to `2.630e8 · ε` — four identity residuals, of
 /// which the first three were worth 2× between them and the fourth
 /// 1.68·10⁵×, and then a REAL assertion margin
-/// (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`); with the
+/// (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`); with the
 /// form-level algebra (rule D with A1's `atan2` fold for the chart's
 /// phase) all four are discharged and the shipped tier sits AT the
 /// walk's end — 0.2368, 0.2630, 0.2631 of the real study at the three
@@ -1086,7 +1193,7 @@ pub fn gate_rejection<N: Names>(
     passes: SizedPass,
 ) -> N::Escalation {
     let key = name.predicate();
-    let Decided { sign, margin } = decided;
+    let Decided { sign, margin, .. } = decided;
     if !margin.admits_verdict(sign, band) || passes.admits(sign) {
         unreachable!(
             "`{key}` handed the gate a {sign:?} verdict on {margin:e} against the band \
@@ -1106,17 +1213,18 @@ fn mint_rejection(
     band: Band,
     passes: SizedPass,
 ) -> Indeterminate {
-    let Decided { sign, margin } = decided;
+    let Decided { sign, margin, .. } = decided;
     record_escalation(Indeterminate {
         margin: margin.rejected_by(sign, passes),
         band,
-        predicate: Some(name),
+        predicate: name,
         terminal_sliver: false,
     })
 }
 
 /// **The straddle door**: a `lower` and an `upper` bound on ONE quantity,
-/// each decided through the funnel, that straddle the band — the lower
+/// each decided through the funnel (a [`Decided`], or the [`SettledSign`]
+/// of one built from several), that straddle the band — the lower
 /// decided below the upper's verdict: Zero against Positive, Negative
 /// against Zero, or Negative against Positive. No verdict of either
 /// bound answers for the quantity, so the pair is an indeterminacy, and
@@ -1133,7 +1241,13 @@ fn mint_rejection(
 /// against `band`, or the lower bound's verdict is not below the
 /// upper's: two bounds that agree leave the quantity decided, and a lower
 /// bound decided above its upper one is no bound.
-pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -> N::Escalation {
+pub fn straddle<N: Names>(
+    name: N,
+    lower: impl Into<SettledSign>,
+    upper: impl Into<SettledSign>,
+    band: Band,
+) -> N::Escalation {
+    let (lower, upper): (SettledSign, SettledSign) = (lower.into(), upper.into());
     let key = name.predicate();
     let margin = lower
         .margin
@@ -1159,7 +1273,7 @@ pub fn straddle<N: Names>(name: N, lower: Decided, upper: Decided, band: Band) -
     let source = record_escalation(Indeterminate {
         margin,
         band,
-        predicate: Some(key),
+        predicate: key,
         terminal_sliver: false,
     });
     name.escalation(source, Mint(()))
@@ -1379,6 +1493,9 @@ fn push_mark(site: Site, item: MarkItem) {
 /// there. "Not certainly clear" is no yes, and a search that can say no
 /// more answers through [`screen_candidate`].
 ///
+/// A question inside `work` that ended without an answer on no margin
+/// ([`unanswered`]) counts as such a candidate does.
+///
 /// An unread candidate is a question left undecided with no escalation to
 /// say so. Handed on by a wide leaf's boxes alone, its name is what says the
 /// leaf did not decide it, and the leaf is split (`editor_core::drive`).
@@ -1483,15 +1600,7 @@ pub fn screen_candidate<R>(
     work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
-        let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
-        let (clear, out) = work();
-        let undecided = FRAMES.with(|f| {
-            let frames = f.borrow();
-            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
-                let Rests { escalated, unread } = top.rests_since(since);
-                escalated || unread
-            })
-        });
+        let ((clear, out), undecided) = rests_undecided(work);
         let read = match clear {
             Some(true) => CandidateRead::Clear,
             Some(false) if !undecided => CandidateRead::Stands,
@@ -1621,18 +1730,14 @@ pub fn unlogged_but_escalations<R>(
 /// **What a run left undecided**, held by [`undecided_in`] for the readings
 /// that later rest on what the run made.
 #[derive(Clone, Debug)]
-pub struct Undecided(Vec<Escalation>);
+pub struct Undecided(Recorded);
 
 impl Undecided {
-    /// Records the escalations in the scope open now, in the order they
-    /// were made. Any number of readings may rest on one run, each in a
-    /// scope of its own, so each records them.
+    /// Records what was left open in the scope open now, all that
+    /// [`Recorded::left_open`] reads of the run. Any number of readings may
+    /// rest on one run, each in a scope of its own, so each records it.
     pub fn stand(&self) {
-        relog(&Recorded {
-            verdicts: Vec::new(),
-            escalations: self.0.clone(),
-            marks: Vec::new(),
-        });
+        self.0.leaves_open(|read| !read.answered());
     }
 }
 
@@ -1640,14 +1745,80 @@ impl Undecided {
 /// and what it left undecided where it left anything. The run records as it
 /// would by itself. A cache that hands the value to a second reading has it
 /// record the rest too ([`Undecided::stand`]): the first reading's scope may
-/// have been set aside, and the escalations with it.
+/// have been set aside, and what it left open with it.
 pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     let scope = Bracket::open();
     let out = work();
-    let recorded = scope.finish();
+    let mut recorded = scope.finish();
     relog(&recorded);
-    let left = recorded.escalations;
-    (out, (!left.is_empty()).then_some(Undecided(left)))
+    recorded.keep_open();
+    (
+        out,
+        recorded.left_open().any().then_some(Undecided(recorded)),
+    )
+}
+
+/// **Whether a run rests on anything undecided**, beside its value: any of what
+/// [`LeftOpen`] holds. The run records in the frame open
+/// now as it would by itself, so a reading that several runs share is left
+/// once ([`leave_once`]), and each run that asks for it rests on what it left
+/// undecided, whichever asked first.
+///
+/// `false` with no frame open: nothing is recorded there, so nothing says what
+/// was left.
+pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let since = FRAMES.with(|f| f.borrow().last().map(Frame::here));
+    let out = work();
+    let undecided = FRAMES.with(|f| {
+        let frames = f.borrow();
+        (frames.last().zip(since.as_ref())).is_some_and(|(top, since)| {
+            let Rests { escalated, unread } = top.rests_since(since);
+            escalated || unread
+        })
+    });
+    (out, undecided)
+}
+
+/// **A run behind a test that was asked before it**, `test` held off the record
+/// ([`Wanting::reading`]). `keeps`, handed the run's value and whether it rests
+/// on anything undecided ([`rests_undecided`]), says whether the answer rests on
+/// the test as well. Where it does, the test's reading stands ahead of all that
+/// the run left undecided, as it was asked. So it does where the run
+/// rests on a shared reading that an earlier run left already and adds nothing
+/// of its own: the test stands after that reading and where it was asked. A run
+/// behind a test inside another keeps the outer order, each test ahead of its
+/// own run.
+///
+/// **What the order gives.** The subdivision driver goes by the first opening
+/// alone, which says whether a smaller box may decide. So a test that a split may
+/// settle is not hidden behind a sliver of the run's own.
+///
+/// *Not yet*: the test and the run are two ways to one answer, so what they leave
+/// open is final only where both are, as [`read_in_turn`] has it of several
+/// attempts. A test that is a sliver stands ahead of a run that a smaller box may
+/// settle, and the leaf is refused whole
+/// (`work/leafrecord/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+///
+/// The run is read in the frame open now and not in one of its own, which would
+/// leave a reading that two such runs share once for each ([`leave_once`]). With
+/// no frame open nothing is recorded, as by plain asking.
+pub fn read_behind<R>(
+    test: Wanting,
+    run: impl FnOnce() -> R,
+    keeps: impl FnOnce(&R, bool) -> bool,
+) -> R {
+    let ahead = FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let (out, undecided) = rests_undecided(run);
+    if keeps(&out, undecided)
+        && let Some((ahead, source)) = ahead.zip(test.speaks())
+    {
+        FRAMES.with(|f| {
+            if let Some(top) = f.borrow_mut().last_mut() {
+                (top.recorded.escalations).insert(ahead, Escalation { source });
+            }
+        });
+    }
+    out
 }
 
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
@@ -1978,15 +2149,18 @@ impl Answer for bool {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
+/// them, and for no `bool` or bare `Option`, so an unrecorded choice does not
+/// fit it by accident: a value that may be absent is a type of its own, whose
+/// doc says that no choice is taken on its absence unrecorded. An enum is one
+/// only where the [`Answer`] it stands beside says which variant it is, and
+/// its `impl` says that.
 /// What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
 pub trait Value {}
 impl<T: Real> Value for T {}
 impl Value for MarginDiag {}
+impl Value for ProofSought {}
 impl Value for () {}
 impl<A: Value, B: Value> Value for (A, B) {}
 impl<A: Value, B: Value, C: Value> Value for (A, B, C) {}
@@ -2025,9 +2199,15 @@ impl<A, V> Answered<A, V> {
 /// and the record holds exactly those, once, in the caller's role: the
 /// question's under `name`, then the ones beside it. The value an attempt
 /// computed comes back beside the answer, off the record ([`Value`]).
-/// What the answer rests on undecided stands beside it: an escalation, and
-/// a candidate that a search left unread with none
-/// ([`CandidateRead::Unread`]). Everything else is [`read_in_turn`]'s.
+/// What the answer rests on undecided stands beside it: an escalation, a
+/// candidate that a search left unread with none ([`CandidateRead::Unread`]),
+/// and a question that ended on no margin ([`unanswered`]). A candidate left
+/// on an escalation ([`CandidateRead::Undecided`]) is not named again: the
+/// escalation speaks for it, and where the attempt read past that one, what
+/// took its place is on the record (`topo`'s
+/// `a_witness_on_a_shell_leaves_no_name_of_one_in_band`). A refusal is on the
+/// record itself, so what is left open beside it needs no word of its own.
+/// Everything else is [`read_in_turn`]'s.
 ///
 /// # Errors
 ///
@@ -2056,14 +2236,20 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     let mut in_band = true;
     // Whether some ending did not settle, for the attempt around this one.
     let mut open = false;
+    // Whether some ending left no margin, for an agreeing ladder around it.
+    let mut no_margin = false;
     for item in attempts {
         #[cfg(feature = "sym-revalue-testing")]
         off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
-        let ((read, unsettled), run) = detached(|| {
+        let ((read, unsettled, beside), run) = detached(|| {
             with_attempts(depth, || {
                 let read = attempt(item, Earlier(&ended));
-                (read, UNSETTLED.with(Cell::get))
+                (
+                    read,
+                    UNSETTLED.with(Cell::get),
+                    BESIDE_NO_MARGIN.with(Cell::get),
+                )
             })
         });
         let Detached {
@@ -2102,22 +2288,10 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                     read.answer.carries() == read.value.is_some(),
                     "{name}: an answer's value is there exactly where the answer carries one"
                 );
-                // An answer over a reading the funnel did not decide rests
-                // on it: its escalations stand on the frame beside the
-                // answer, so no leaf certifies on it.
-                for escalation in recorded.escalations {
-                    record_escalation(escalation.source);
-                }
-                // So does one over a candidate that a search left unread
-                // with no margin to say so: its name stands there. One left
-                // undecided on a margin has its escalation, which went where
-                // the attempt read past it.
-                for mark in &recorded.marks {
-                    if matches!(mark.item, MarkItem::Named(CandidateRead::Unread, _)) {
-                        push_mark(mark.site, mark.item);
-                        push_mark(mark.site, MarkItem::Closed);
-                    }
-                }
+                // An answer over a reading that was left open rests on it: it
+                // stands on the frame beside the answer, so no leaf certifies
+                // on it.
+                recorded.leaves_open(|read| read == CandidateRead::Unread);
                 let Says { sign, beside } = read.answer.says();
                 for (predicate, sign) in
                     core::iter::once((name, sign)).chain(beside.into_iter().flatten())
@@ -2143,6 +2317,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
         terminal &= last && all_final;
         in_band &= inside && all_in_band;
         open |= unsettled || matches!(ending, AttemptEnd::Unsettled);
+        no_margin |= beside || matches!((ending, undecided), (AttemptEnd::Unread, None));
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -2154,20 +2329,23 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     if open {
         note_unsettled();
     }
+    if no_margin {
+        BESIDE_NO_MARGIN.with(|b| b.set(true));
+    }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
         AttemptEnd::Unsettled | AttemptEnd::Unread => None,
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(
-                match (terminal, in_band) {
+            escalation: record_escalation(Indeterminate {
+                predicate: name,
+                ..match (terminal, in_band) {
                     (true, _) => first,
                     (false, true) => first.a_split_may_decide(),
                     (false, false) => first.beside_unsettled(),
                 }
-                .with_predicate(name),
-            ),
+            }),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -2205,24 +2383,87 @@ pub fn ask<A: Answer, V: Value, E>(
     readings: impl FnOnce() -> Result<Answered<A, V>, E>,
     ending: impl Fn(&E) -> AttemptEnd,
 ) -> Result<Answered<A, V>, E> {
-    let read = read_in_turn_with(name, [readings], |readings, _| {
-        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
-            ending: ending(&report),
-            report,
-        }))
-    });
+    let ending = |refusal: &E| Ok(ending(refusal));
+    ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// **[`ask`] for a question of several attempts in turn**
+/// ([`read_in_turn_with`]): the first that answers does, past each that
+/// refused ahead of it, and none of their readings stays on the record. The
+/// attempts have to read one fact, which is the caller's to argue. Where none
+/// answers, the last one's refusal is the question's.
+///
+/// `ending` says how a refusal ended its attempt, or that it is of the whole
+/// question ([`crate::ladder::Aborts`]): no later attempt is asked, and that
+/// refusal comes back.
+///
+/// # Errors
+///
+/// The last attempt's refusal, or the one that aborts.
+///
+/// # Panics
+///
+/// With no attempts.
+pub fn ask_in_turn<I, A: Answer, V: Value, E>(
+    name: impl Names,
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> Result<AttemptEnd, crate::ladder::Aborts>,
+) -> Result<Answered<A, V>, E> {
+    let read = read_in_turn_with(name, attempts, |attempt, _| match read(attempt) {
+        Ok(answered) => Ok(Ok(answered)),
+        Err(report) => match ending(&report) {
+            Ok(ending) => Ok(Err(Ended { ending, report })),
+            Err(crate::ladder::Aborts) => Err(report),
+        },
+    })?;
     let ended = match read {
-        Ok(Ok(answered)) => return Ok(answered),
-        Ok(Err(ended)) => ended,
-        Err(never) => match never {},
+        Ok(answered) => return Ok(answered),
+        Err(ended) => ended,
     };
     if matches!(ended, Unanswered::Unrecorded { .. }) {
         unanswered();
     }
     let Some((_, refusal)) = ended.into_attempts().pop() else {
-        unreachable!("the question's one attempt ended")
+        unreachable!("a question has an attempt")
     };
     Err(refusal)
+}
+
+/// **[`ask`] for a question that takes several readings and refuses on one
+/// of them**: a pair of edges, two loops. What `readings` leaves undecided is
+/// one escalation ([`Wanting`]), and it stands beside an answer as beside a
+/// refusal: a reading that the answer goes past is dropped where it is gone
+/// past, by the code that can say why ([`one_sided`], [`Wanting::reading`]).
+///
+/// A refusal is final only where all that was left undecided is, in what the
+/// caller is told as on the record: where a narrower box may decide another
+/// of the readings, `soften` says so on the refusal's own.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_of_several<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+    soften: impl FnOnce(E) -> E,
+) -> Result<Answered<A, V>, E> {
+    ask(
+        name,
+        || {
+            let (read, left) = Wanting::reading(
+                "the readings are the question's, and what they leave open is kept below",
+                readings,
+            );
+            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+            read.map_err(|refusal| match ending(&refusal) {
+                AttemptEnd::Undecided(source) if source.terminal_sliver && open => soften(refusal),
+                _ => refusal,
+            })
+        },
+        &ending,
+    )
 }
 
 /// **[`ask`] for a question whose refusals are its own readings'**: a
@@ -2262,9 +2503,9 @@ pub fn asked_bare<A: Answer, E>(
 /// recorder, classifies `margin` against `band`, and names any
 /// indeterminate outcome. Every deciding crate routes its predicates
 /// through this function (directly or via a thin crate-local wrapper).
-/// Outside [`Probe`] a margin's sign is read inside the one private
-/// `classify_quoting` these doors delegate to, and nowhere else. That is
-/// what makes the funnel greppable.
+/// Outside [`Probe`] a margin's sign is read inside the one private body
+/// that these doors delegate to (`classify_saying`), and nowhere else. That
+/// is what makes the funnel greppable.
 ///
 /// The margin is a [`Margin<T>`] **by signature** (D4's margin
 /// dimensional convention, clause (i)): the caller states its
@@ -2282,8 +2523,8 @@ pub fn asked_bare<A: Answer, E>(
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] from [`Decide::sign_within`], with `name`
-/// attached.
+/// The [`OpenSign`] from [`Decide::sign_within`], named `name`
+/// ([`OpenSign::named`]).
 pub fn decide<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -2343,10 +2584,11 @@ pub enum Kept {
 /// **How it reads.** Once, by each scalar's one classifier, against the
 /// band with its allowed side read as Zero
 /// ([`Against`]), and by no comparison of this
-/// door's. Where [`decide`] would answer, the sign is `decide`'s; where
-/// the claim holds and `decide` would not answer, it is `Zero`; what stays
-/// undecided is `decide`'s own refusal, whose
-/// [`Indeterminate::terminal_sliver`] is then a sliver past the bound.
+/// door's. Where [`decide`] would answer, this answers as its sign says:
+/// `Negative` fails, and the other two hold. Where `decide` would not and the
+/// claim holds, this answers besides. What stays undecided is `decide`'s own
+/// refusal, whose [`Indeterminate::terminal_sliver`] is then a sliver past
+/// the bound.
 ///
 /// **What it leaves** is what one decision leaves at every instrument: one
 /// verdict or one escalation under `name`, one sample at a probe build,
@@ -2358,10 +2600,15 @@ pub enum Kept {
 /// tally of how much of ε a zero uses, and `margin_watch` reads it as
 /// one hit at that margin.
 ///
-/// **So `Holds` is logged by either sign**, and a node that places
-/// something and read this door would part from its witness
-/// (ERROR-DESIGN E6) over a box that reaches the bound; a claim checks
-/// and places nothing, and is not in that comparison.
+/// **The verdict is the answer**: `Zero` where the claim holds, and
+/// `Negative` where it fails. So a box that reaches the bound leaves what its
+/// members leave, on whichever side of it they stand.
+///
+/// It takes a length read at the scalar alone. One read at a solved place is
+/// [`decide_bound_reaching`]'s. No other bound's margin is taken, since none
+/// is read rightly here: one that says no more than a side of a length
+/// (`Margin::at_most`, `Margin::at_least`) shows a claim by one end, and a
+/// decision over two ends asks both.
 ///
 /// # Errors
 ///
@@ -2375,9 +2622,29 @@ pub fn decide_bound<T: Decide, N: Names>(
     classify_bound(name.predicate(), within, band).map_err(|e| name.escalation(e, Mint(())))
 }
 
+/// **[`decide_bound`] of a length read at a solved place, at every candidate
+/// within `reach` of it** ([`Margin::either_way`]): the claim holds, or
+/// fails, where it does at all of them. The refusal is final only where every
+/// length within the reach of this one is a sliver past the bound. `None` is
+/// a place with no other candidate, read as itself.
+///
+/// # Errors
+///
+/// [`decide_bound`]'s, over the two ends of the reach.
+pub fn decide_bound_reaching<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T>,
+    reach: Option<crate::solved::Reach>,
+    band: Band,
+) -> Result<Kept, N::Escalation> {
+    classify_bound(name.predicate(), within.either_way(reach), band)
+        .map_err(|e| name.escalation(e, Mint(())))
+}
+
 /// [`decide_bound`] on the finding lane: for a comparand whose ledger row
 /// says that no construction door fits it, as [`decide_flagged`] is
-/// [`decide`]'s. The obligation is [`decide_flagged`]'s.
+/// [`decide`]'s. It takes the bare length for that reason: a margin is what
+/// a construction door makes. The obligation is [`decide_flagged`]'s.
 ///
 /// # Errors
 ///
@@ -2394,16 +2661,21 @@ pub fn decide_bound_flagged<T: Decide, N: Names>(
 }
 
 /// The one-sided doors' body, over the one classification body.
-fn classify_bound<T: Decide>(
+fn classify_bound<T: Decide, A: MarginTerms>(
     name: Predicate,
-    within: Margin<T>,
+    within: Margin<T, A>,
     band: Band,
 ) -> Result<Kept, Indeterminate> {
-    let claim = Against::a_claim(band);
-    classify_quoting(name, within, claim, |source| source).map(|decided| match decided.sign {
+    let kept = |decided: &Decided| match decided.sign {
         Sign::Positive | Sign::Zero => Kept::Holds,
         Sign::Negative => Kept::Fails,
-    })
+    };
+    let said = |decided: &Decided| match kept(decided) {
+        Kept::Holds => Sign::Zero,
+        Kept::Fails => Sign::Negative,
+    };
+    let read = || within.sign_within(Against::a_claim(band));
+    classify_saying(name, read, |source| source, said).map(|decided| kept(&decided))
 }
 
 /// **Which side of the band's far edge a length lies on** ([`decide_past`]).
@@ -2498,7 +2770,7 @@ pub fn decide_past<T: Decide, A: MarginTerms, N: Names>(
 ///
 /// So over a box a floor read loosely costs nothing where the upper bound
 /// answers at every member. The floor is held in `T`, where
-/// [`Margin::floor`] takes an `f64`. A poisoned one shows nothing.
+/// [`Margin::at_least`] takes an `f64`. A poisoned one shows nothing.
 ///
 /// # Errors
 ///
@@ -2519,24 +2791,22 @@ pub fn decide_past_between<T: Decide, N: Names>(
 /// within, its sign, off the record.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: the sign of a length that was read for its side of the band"
+    reason = "reader door, home: the sign of a length that was read for its side of the band (ledger row F92)"
 )]
 fn past_by<N: Names>(
     name: N,
     band: Band,
-    read: impl Fn(Against) -> Result<Decided, Indeterminate>,
+    read: impl Fn(Against) -> Result<SettledSign, OpenSign>,
 ) -> Result<BandSide, N::Escalation> {
     let predicate = name.predicate();
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         classify_as(predicate, || read(Against::past(band)), |source| source)
             .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match sign {
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
-            let (sign, _) = detached(|| read(band.into()));
-            BandSide::Within(InBandSign(
-                sign.err().map(|open| open.with_predicate(predicate)),
-            ))
+            let sign = sealed(|| read(band.into())).dropped_under("F92");
+            BandSide::Within(InBandSign(sign.err().map(|open| open.named(predicate))))
         }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",
@@ -2546,33 +2816,88 @@ fn past_by<N: Names>(
     })
 }
 
-/// **Whether a floor on a distance shows a miss** ([`decide_miss`]). It is
-/// not a sign: a floor that shows no miss does not say that the distance is
-/// zero.
+/// **What a lower bound on a distance shows** ([`decide_apart`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Miss {
-    /// The floor lies past the band, at this margin: a miss.
+#[must_use]
+pub enum Apart {
+    /// Past the band, at this margin: the two are apart.
     Shown(MarginDiag),
-    /// The floor shows none.
-    NotShown,
+    /// Not past it. It says nothing of the geometry: a lower bound never
+    /// shows that things touch or overlap.
+    NotShown(ShortFloor),
 }
 
-/// **Whether the floor `floor` shows a miss**, decided and logged under
-/// `name` as [`decide`] logs. A floor at zero shows none, which is an answer
-/// and no refusal.
+/// **A floor that shows nothing apart** ([`Apart::NotShown`]), kept for a
+/// reader whose question is whether the distance is within ε.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShortFloor {
+    /// Its escalation where it lies past ε, off the record.
+    past_zero: Option<Indeterminate>,
+}
+
+impl ShortFloor {
+    /// **Escalates on a floor past ε**: its escalation goes on this thread's
+    /// open frame and is handed back. `None` where the floor may lie at ε or
+    /// under it, which leaves none.
+    ///
+    /// The distance is then past ε as well, so no nearer upper bound shows it
+    /// within: a reader that needs it there refuses on the reading, and not on
+    /// a limit of its own. A reader that asks only whether things are apart has
+    /// its answer, and does not call this.
+    #[must_use]
+    pub fn escalate_past_zero(self) -> Option<Indeterminate> {
+        self.past_zero.map(record_escalation)
+    }
+}
+
+/// **Whether two things are shown apart** (DESIGN `[verdicts.apart]`): whether
+/// `floor`, a lower bound on their distance less the error its reading may be
+/// out by, lies past the run's band.
+///
+/// - shown, where every member is `escalate` or more;
+/// - not shown, where every member is less, zero and negative with them, which
+///   is an answer and no refusal;
+/// - undecided, where the members lie on both sides of `escalate`, which a
+///   smaller box may decide.
+///
+/// **[`decide_past`] is another question.** A length within the band is
+/// decided to be there, and its reader may act on it: a ray within the band of
+/// an edge meets the edge. A lower bound within the band leaves the distance
+/// anything at all above it. A caller that holds one says so in its type,
+/// [`DistanceFloor`], which that door does not take.
+///
+/// **What it leaves** is one verdict or one escalation under `name`:
+/// [`Sign::Positive`] shown and [`Sign::Zero`] not. Its sample where nothing is
+/// shown is a `SampleOutcome::NotShown`, on which no rule of `tools/k-lint`
+/// speaks.
 ///
 /// # Errors
 ///
-/// [`decide`]'s, for a floor in the band or one that is no number.
-pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
+/// An enclosure across the band's escalation, or a floor that is no number.
+pub fn decide_apart<T: Decide, A: FloorTerms, N: Names>(
     name: N,
-    floor: Margin<T, A>,
+    floor: DistanceFloor<T, A>,
     band: Band,
-) -> Result<Miss, N::Escalation> {
-    let decided = decide_reported(name, floor.for_a_miss(), band)?;
+) -> Result<Apart, N::Escalation> {
+    let floor = floor.for_apart();
+    let shown = |settled: SettledSign| SettledSign {
+        sign: match settled.sign {
+            Sign::Positive => Sign::Positive,
+            Sign::Zero | Sign::Negative => Sign::Zero,
+        },
+        ..settled
+    };
+    let read = || floor.sign_within(Against::apart(band)).map(shown);
+    let decided = classify_as(name.predicate(), read, |source| source)
+        .map_err(|e| name.escalation(e, Mint(())))?;
     Ok(match decided.sign {
-        Sign::Positive => Miss::Shown(decided.margin),
-        Sign::Zero | Sign::Negative => Miss::NotShown,
+        Sign::Positive => Apart::Shown(decided.margin),
+        Sign::Zero | Sign::Negative => {
+            let open = OpenSign::of_a_short_floor(decided.margin, A::HELD, band, T::WITNESS);
+            Apart::NotShown(ShortFloor {
+                past_zero: open.map(|open| open.named(name.predicate())),
+            })
+        }
     })
 }
 
@@ -2595,9 +2920,19 @@ pub fn decide_measured<T: Decide, N: Names>(
     measured: impl FnOnce() -> T,
     band: Band,
 ) -> Result<Decided, N::Escalation> {
+    decide_measured_against(name, within, measured, band.into())
+}
+
+/// [`decide_measured`]'s body, against what its caller asks.
+fn decide_measured_against<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    against: Against,
+) -> Result<Decided, N::Escalation> {
     classify_as(
         name.predicate(),
-        || within.measured_within(measured, band.into()),
+        || within.measured_within(measured, against),
         |source| source,
     )
     .map_err(|e| name.escalation(e, Mint(())))
@@ -2730,10 +3065,10 @@ pub fn respell<T: Decide, A: MarginTerms>(
 /// A choice made inside a reader that decides several margins against a
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
-/// inside [`unlogged`] under its row, at [`Band::least`]. Its margins are
-/// that reader's decisions and are asked as decisions are, proof and all:
-/// the door sees none of them, and what the reader does at a zero is the
-/// reader's own.
+/// inside [`unlogged`] under its row, at [`Band::least`]. The door sees none
+/// of its margins, and what the reader does at a zero is the reader's own.
+/// One that does the same at a zero and at an undecided margin asks for no
+/// proof of it ([`side_of_a_pick`]).
 pub fn steer<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2742,9 +3077,16 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names, for an order that is read on
-/// another than the least (`geom-brep`'s `chart_singularity` order of two
-/// distances, F53, on [`Band::enclosure_sign`]).
+/// [`steer`] on a band the caller names. Two uses:
+///
+/// - an order that is read on another band than the least (`geom-brep`'s
+///   `chart_singularity` order of two distances, F53, on
+///   [`Band::enclosure_sign`]);
+/// - which of two true wordings an answer already settled is given in,
+///   where one of them claims more, and claims it only past the caller's
+///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
+///   refused either way, and says that there is no trace only where a miss
+///   is shown).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -2752,6 +3094,19 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     band: Band,
 ) -> Pick {
     pick_off_the_record(name, margin, ledger_row, band)
+}
+
+/// **One margin of a compound pick** ([`steer`]'s doc), for the reader that
+/// runs inside [`unlogged`] under its own row and answers alike at a zero and
+/// at an undecided margin: asked for no proof, as a [`Pick`]'s is
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)). On [`Band::least`], as the
+/// picks are.
+pub(crate) fn side_of_a_pick<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+) -> Result<Decided, Indeterminate> {
+    let against = Against::a_pick(Band::least());
+    classify_quoting(name.predicate(), margin, against, |e| e)
 }
 
 /// The one classification of a pick off the record.
@@ -2777,6 +3132,36 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
     }
 }
 
+/// **A margin quoted and not decided**: `margin` as `name`'s decision on
+/// `band` would have read it, to stand in a report beside a fact.
+///
+/// **Use it only where something else has already decided that fact**, and
+/// name what did at the site. A question that is still open is
+/// [`decide_reported`]'s.
+///
+/// Outside the log under its ledger row, as a pick is ([`Pick`]), though
+/// it picks nothing. The reading's sign, or that it did not decide, is not
+/// handed out, so nothing can turn on it; an undecided one is quoted like
+/// any other. What the margin does carry is whether the symbolic tier
+/// proved it zero ([`MarginDiag::marked_proven`]), which only a classification
+/// says. Its K samples still reach the sink under `name`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a reading whose margin alone is handed out, to be quoted (its ledger row), outside the log"
+)]
+pub fn quote<T: Decide, A: MarginTerms>(
+    name: impl Names,
+    margin: Margin<T, A>,
+    band: Band,
+    ledger_row: &'static str,
+) -> MarginDiag {
+    let key = name.predicate();
+    match unlogged(ledger_row, || classify(key, margin, band)) {
+        Ok(read) => read.margin,
+        Err(undecided) => undecided.margin,
+    }
+}
+
 /// [`decide`], keeping the reporting margin the classifier decided on
 /// ([`Decided`]): for a decision whose refusal quotes it — a sized
 /// decision's tolerance offer (D4 ¶1 (i)), and a residual's definite
@@ -2794,6 +3179,68 @@ pub fn decide_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band).map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **A decision whose caller keeps the proof of its zero**: every attempt
+/// that might prove it was made, the symbolic tier's at a wider ring among
+/// them ([`Asks::KeptProof`](crate::sym::Asks::KeptProof)). Made by the two
+/// doors that ask so ([`decide_keeping_proof`],
+/// [`decide_measured_keeping_proof`]) and nowhere else, so what keeps or
+/// answers otherwise for a proof can take this and be sure that one was
+/// sought. Any other decision's [`MarginDiag::marked_proven`] is to be told and
+/// recorded: over a narrow box its number may be a zero, and the dearest
+/// attempt is then not made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProofSought(Decided);
+
+impl ProofSought {
+    /// The decision.
+    #[must_use]
+    pub const fn decided(self) -> Decided {
+        self.0
+    }
+
+    /// Whether the margin was proved zero.
+    #[must_use]
+    pub const fn proven(self) -> bool {
+        self.0.margin.marked_proven()
+    }
+}
+
+/// **[`decide_reported`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same classification, record and answer.
+///
+/// # Errors
+///
+/// As [`decide`].
+pub fn decide_keeping_proof<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    classify_quoting(
+        name.predicate(),
+        margin,
+        Against::keeping_proof(band),
+        |source| source,
+    )
+    .map(ProofSought)
+    .map_err(|e| name.escalation(e, Mint(())))
+}
+
+/// **[`decide_measured`] for a caller that keeps the proof of a zero**
+/// ([`ProofSought`]): the same decision, record and answer.
+///
+/// # Errors
+///
+/// As [`decide_measured`].
+pub fn decide_measured_keeping_proof<T: Decide, N: Names>(
+    name: N,
+    within: Margin<T, UpperBound>,
+    measured: impl FnOnce() -> T,
+    band: Band,
+) -> Result<ProofSought, N::Escalation> {
+    decide_measured_against(name, within, measured, Against::keeping_proof(band)).map(ProofSought)
 }
 
 /// The classify seam's **finding lane** — [`decide`] for a shipped
@@ -3056,7 +3503,7 @@ pub fn decide_magnitude_reported<T: Decide, A: MarginTerms, N: Names>(
     band: Band,
 ) -> Result<(Magnitude, MarginDiag), N::Escalation> {
     let key = name.predicate();
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         classify(key, margin, band).map_err(|e| name.escalation(e, Mint(())))?;
     match sign {
         Sign::Zero => Ok((Magnitude::Zero, margin)),
@@ -3163,13 +3610,13 @@ fn across<T: Decide, N: Names>(
 ) -> Result<(Decided, MarginDiag), N::Escalation> {
     let swing = swing.abs();
     let far_key = far.predicate();
-    let Decided { sign, margin } =
+    let decided @ Decided { sign, margin, .. } =
         classify_quoting(far_key, Margin::of(datum.abs() + swing), band, |source| {
             quoting_floor(source, (datum.abs() - swing).max(T::zero()), band)
         })
         .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
-        Sign::Zero => Ok((Decided { sign, margin }, margin)),
+        Sign::Zero => Ok((decided, margin)),
         Sign::Positive => {
             let near = (datum - swing).max(T::zero()) + (datum + swing).min(T::zero());
             let (side, near) = decide_nonzero_reported(floor, Margin::of(near), band)?;
@@ -3177,7 +3624,14 @@ fn across<T: Decide, N: Names>(
                 NonzeroSign::Positive => Sign::Positive,
                 NonzeroSign::Negative => Sign::Negative,
             };
-            Ok((Decided { sign, margin: near }, margin))
+            Ok((
+                Decided {
+                    sign,
+                    margin: near,
+                    predicate: floor.predicate(),
+                },
+                margin,
+            ))
         }
         Sign::Negative => unreachable!(
             "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
@@ -3198,7 +3652,7 @@ fn quoting_floor<T: Decide>(source: Indeterminate, floor: T, band: Band) -> Inde
         return source;
     }
     let floor = match Margin::of(floor).sign_within(band) {
-        Ok(Decided { margin, .. }) => margin,
+        Ok(SettledSign { margin, .. }) => margin,
         Err(in_band) => in_band.margin,
     };
     let quoted = source.on(floor);
@@ -3230,7 +3684,7 @@ pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name.predicate()),
+            predicate: name.predicate(),
             terminal_sliver: false,
         }));
     }
@@ -3262,7 +3716,7 @@ pub struct Verdict {
 ///
 /// The predicate's name rides `source.predicate`: the funnel attaches
 /// the name it was called with before recording, so on a recorded
-/// escalation it is always present ([`Escalation::predicate`] reads
+/// escalation it is the deciding call's ([`Escalation::predicate`] reads
 /// it), and a second copy beside it would be a second thing to keep
 /// equal.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -3273,12 +3727,10 @@ pub struct Escalation {
 
 impl Escalation {
     /// The predicate that escalated (the funnel's static name, the same
-    /// key [`Verdict::predicate`] carries). `classify` attaches it
-    /// before recording, so the fallback is unreachable through the
-    /// funnel and exists only because the field is an `Option`.
+    /// key [`Verdict::predicate`] carries).
     #[must_use]
     pub fn predicate(&self) -> Predicate {
-        self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
+        self.source.predicate
     }
 }
 
@@ -3448,7 +3900,93 @@ impl Mark {
     }
 }
 
+/// **What a record leaves open** ([`Recorded::left_open`]): the three ways
+/// that a question ends without an answer. ERROR-DESIGN E6 certifies over
+/// none of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[must_use = "a record that leaves something open certifies nothing"]
+pub struct LeftOpen {
+    /// The first margin that no sign was read of.
+    pub escalated: Option<Indeterminate>,
+    /// The search of the first candidate left with no answer on no
+    /// escalation ([`CandidateRead::Unread`]).
+    pub unread: Option<Site>,
+    /// The search of the first candidate left on an escalation
+    /// ([`CandidateRead::Undecided`]). The escalation may have been
+    /// superseded since, and the candidate's name is left.
+    pub undecided: Option<Site>,
+    /// Whether a question ended without an answer on no margin
+    /// ([`unanswered`]).
+    pub unanswered: bool,
+}
+
+impl LeftOpen {
+    /// Whether anything is left open.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.escalated.is_some()
+            || self.unread.is_some()
+            || self.undecided.is_some()
+            || self.unanswered
+    }
+
+    /// Whether anything is left open with no escalation to say so. A
+    /// candidate left on an escalation is not: that one speaks for it.
+    #[must_use]
+    pub const fn on_no_margin(&self) -> bool {
+        self.unread.is_some() || self.unanswered
+    }
+
+    /// What a record leaves open, by its channels, for one that is not held
+    /// as a [`Recorded`]: a stretch of a frame, or a node's log.
+    pub fn over(verdicts: &[Verdict], escalations: &[Escalation], marks: &[Mark]) -> Self {
+        let left = |read| {
+            let of = |m: &&Mark| m.candidate().is_some_and(|(came, _)| came == read);
+            marks.iter().find(of).map(|m| m.site)
+        };
+        let unanswered = DoorRead::Unanswered.erased();
+        Self {
+            escalated: escalations.first().map(|e| e.source),
+            unread: left(CandidateRead::Unread),
+            undecided: left(CandidateRead::Undecided),
+            unanswered: verdicts.iter().any(|v| v.predicate == unanswered),
+        }
+    }
+}
+
 impl Recorded {
+    /// **What this record leaves open**: the one reading of it, whoever asks.
+    pub fn left_open(&self) -> LeftOpen {
+        LeftOpen::over(&self.verdicts, &self.escalations, &self.marks)
+    }
+
+    /// **Leaves what this record leaves open in the scope open now**, and
+    /// nothing else of it, in the caller's role: each escalation, the name of
+    /// each candidate that `named` says to name, and one word for the questions
+    /// that ended on no margin.
+    fn leaves_open(&self, named: impl Fn(CandidateRead) -> bool) {
+        for escalation in &self.escalations {
+            record_escalation(escalation.source);
+        }
+        for mark in &self.marks {
+            if mark.candidate().is_some_and(|(read, _)| named(read)) {
+                push_mark(mark.site, mark.item);
+                push_mark(mark.site, MarkItem::Closed);
+            }
+        }
+        if self.left_open().unanswered {
+            unanswered();
+        }
+    }
+
+    /// Drops all of this record but what [`Self::left_open`] reads.
+    fn keep_open(&mut self) {
+        let unanswered = DoorRead::Unanswered.erased();
+        self.verdicts.retain(|v| v.predicate == unanswered);
+        self.marks
+            .retain(|m| m.candidate().is_some_and(|(read, _)| !read.answered()));
+    }
+
     /// Appends `other`'s channels after this record's, its marks placed
     /// after this record's verdicts.
     pub fn extend(&mut self, other: &Self) {
@@ -3617,6 +4155,15 @@ impl Detached {
         &self.recorded
     }
 
+    /// Every escalation of the run as one that a smaller box may decide
+    /// ([`Indeterminate::a_split_may_decide`]): the run is one of several
+    /// that a question rests on, and another of them may turn.
+    pub(crate) fn a_split_may_decide(&mut self) {
+        for left in &mut self.recorded.escalations {
+            left.source = left.source.a_split_may_decide();
+        }
+    }
+
     /// The margin samples this run recorded, in decision order.
     #[cfg(feature = "probe")]
     #[must_use]
@@ -3686,6 +4233,74 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A run's answer, sealed with its recording** ([`sealed`]): the answer
+/// comes out by the way the recording goes, so no caller takes the one and
+/// forgets the other. A caller that has to see the answer before it chooses
+/// looks at it ([`Self::look`]).
+///
+/// It does not hold a caller that looks, copies what it saw, and lets the
+/// rest go.
+#[must_use = "a sealed run's recording reaches no channel, and its answer no caller, until it is spliced or dropped"]
+#[derive(Debug)]
+pub struct Sealed<R> {
+    out: R,
+    recording: Detached,
+}
+
+/// [`detached`], its answer and its recording sealed together ([`Sealed`]).
+/// Where the answer goes on before its recording is settled, [`detached`]
+/// hands the two apart.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the run is sealed with its answer, and leaves by a way that says where its recording goes"
+)]
+pub fn sealed<R>(work: impl FnOnce() -> R) -> Sealed<R> {
+    let (out, recording) = detached(work);
+    Sealed { out, recording }
+}
+
+impl<R> Sealed<R> {
+    /// The answer, before the choice of where its recording goes.
+    pub fn look(&self) -> &R {
+        &self.out
+    }
+
+    /// What the run recorded, before that choice.
+    pub fn recorded(&self) -> &Recorded {
+        self.recording.recorded()
+    }
+
+    /// The answer, its recording [spliced](splice) whole.
+    pub fn splice(self) -> R {
+        splice(self.recording);
+        self.out
+    }
+
+    /// The answer, its recording [spliced superseded](splice_superseded):
+    /// the caller owes that door's argument.
+    pub fn superseded(self) -> R {
+        splice_superseded(self.recording);
+        self.out
+    }
+
+    /// [`Self::splice`] where the answer `rests` on what the run recorded,
+    /// and [`Self::superseded`] where it does not.
+    pub fn splice_where(self, rests: impl FnOnce(&R) -> bool) -> R {
+        if rests(&self.out) {
+            self.splice()
+        } else {
+            self.superseded()
+        }
+    }
+
+    /// The answer, its recording dropped, samples and all: the ledger row
+    /// argues why nobody has to see it.
+    pub fn dropped_under(self, ledger_row: &'static str) -> R {
+        let _ = ledger_row;
+        self.out
+    }
+}
+
 /// **A trial run whose every per-node record is dropped**: `work` framed
 /// by [`detached`] (verdicts, escalations, marks and samples) and by
 /// [`crate::sym::trial`] (the symbolic node state, its mints under a
@@ -3693,12 +4308,14 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
 /// all of it dropped on the way out. The one door for a run whose
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
-/// missed in one place only.
+/// missed in one place only. The row argues why nobody has to see it, as
+/// [`Sealed::dropped_under`]'s does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"
 )]
-pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+pub fn trial<R>(words: &[u64], ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
+    let _ = ledger_row;
     crate::sym::trial(words, || {
         let (out, recorded) = detached(work);
         drop(recorded);
@@ -3759,6 +4376,102 @@ pub fn supersede(recording: Detached, why: &'static str) {
     splice_superseded(recording);
 }
 
+/// **Runs held off the record until an outcome says whether it rests on what
+/// they left open.** One answer for them all: the outcome rests on them
+/// ([`Self::stands`]), or it does not ([`Self::passed`]).
+///
+/// **Dropped with neither said, they stand**: an escalation is never lost in
+/// silence, and a leaf that owes nobody an answer about one is refused, which
+/// is the safe side. A holder that goes with an early refusal says the same
+/// thing, since a refusal rests on what was open.
+///
+/// Three holders are not this one, and each says why: `ladder`'s `Held` settles
+/// each rung's run by itself, [`Wanting`] holds no run, and `geom-brep`'s
+/// `carrier_image::Proposed` holds the run beside the image that it placed, and
+/// drops it whole where that image's certificate holds.
+#[must_use = "runs held open are on no record until they stand or are passed"]
+#[derive(Debug, Default)]
+pub struct OpenRuns {
+    /// The first margin that a reading was held on ([`Self::hold_on`]).
+    first: Option<Indeterminate>,
+    runs: Vec<Detached>,
+}
+
+impl OpenRuns {
+    /// What `work` gives, its run held whatever it leaves.
+    pub fn hold<R>(&mut self, work: impl FnOnce() -> R) -> R {
+        self.hold_where(work, |_| true)
+    }
+
+    /// What `work` gives, its run held where it is `open`, and on the record in
+    /// its place where it is not.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, home: a run held until the outcome says whether it rests on it"
+    )]
+    pub fn hold_where<R>(&mut self, work: impl FnOnce() -> R, open: impl FnOnce(&R) -> bool) -> R {
+        let (out, run) = detached(work);
+        if open(&out) {
+            self.runs.push(run);
+        } else {
+            splice(run);
+        }
+        out
+    }
+
+    /// [`Self::hold_where`], open where `margin` names what it was left open on.
+    pub fn hold_on<R>(
+        &mut self,
+        work: impl FnOnce() -> R,
+        margin: impl FnOnce(&R) -> Option<Indeterminate>,
+    ) -> R {
+        let mut on = None;
+        let out = self.hold_where(work, |out| {
+            on = margin(out);
+            on.is_some()
+        });
+        self.first = self.first.or(on);
+        out
+    }
+
+    /// `later`'s runs after these, to be settled with them.
+    pub fn append(&mut self, mut later: Self) {
+        self.first = self.first.or(later.first);
+        self.runs.append(&mut later.runs);
+    }
+
+    /// **The outcome does not rest on them**, and `why` says what it rests on.
+    ///
+    /// *Not yet*: they leave their verdicts and marks on the record, where an
+    /// abandoned attempt leaves no step (`docs/ERROR-DESIGN.md` E6). That is
+    /// `work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`,
+    /// and this is its place for every run held here.
+    pub fn passed(mut self, why: &'static str) {
+        for run in core::mem::take(&mut self.runs) {
+            supersede(run, why);
+        }
+    }
+
+    /// **The outcome rests on them**: their records go where this is said, in
+    /// the order they were read, and the first margin held on is handed back.
+    pub fn stands(mut self) -> Option<Indeterminate> {
+        self.put_back();
+        self.first
+    }
+
+    fn put_back(&mut self) {
+        for run in core::mem::take(&mut self.runs) {
+            splice(run);
+        }
+    }
+}
+
+impl Drop for OpenRuns {
+    fn drop(&mut self) {
+        self.put_back();
+    }
+}
+
 /// **A step that leaves nothing where `settled` says the question's answer
 /// does not rest on it**, and `why` says what the answer rests on then: its
 /// verdicts and its escalations go, since both are route (DESIGN
@@ -3784,13 +4497,22 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 /// whichever way the test would have gone. So the test is a lane choice
 /// (DESIGN `[verdicts.consumers]`) and leaves no verdict and no escalation:
 /// a box halves a piece that the nominal value shows clear whole, and
-/// neither record may say so. `why` says what holds where the test shows
-/// nothing. Its K samples reach the sink under `name`.
+/// neither record may say so. Its K samples reach the sink under `name`.
 ///
-/// **Two things the door cannot check, and the caller owes:**
+/// **`why` is said once, here**: what holds where the test shows nothing. Of
+/// a test that [prunes](OneSided::prunes) it answers one question, **may a
+/// member that shows the test end otherwise than the box that does not, or
+/// refuse?** That the box's own answer is right is no answer to it. A reason
+/// that is a proof says so; one that is not names the draw beside it.
 ///
-/// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
-///   undecided reading, and a site that builds on `None` as if the opposite
+/// **Three things the door cannot check, and the caller owes:**
+///
+/// - **Which of two it is.** Where the longer road finds what the test would
+///   have shown, it asks [`OneSided::prunes`]. Where the test shown is an
+///   answer, or a stop, of its own, it asks [`OneSided::answers`], which puts a
+///   reading that parts the box's members on the record.
+/// - **"Not shown" is not "false".** Every question of it answers `None` for
+///   an undecided reading, and a site that builds on `None` as if the opposite
 ///   had been shown is silent here. It is a site for [`decide`].
 /// - **A search that stops on a test, and refuses or hands the reading on,
 ///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
@@ -3807,11 +4529,25 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 ) -> OneSided {
     let _ = why;
     let frame = Bracket::open();
+    let under_a_bound = !margin.holds_its_members();
     let read = decide_reported(name, margin, band).map_err(N::erase);
     OneSided {
         read,
+        over_a_box: T::WITNESS == crate::Witness::Exact,
+        under_a_bound,
         recorded: frame.finish(),
+        left: last_sample(),
     }
+}
+
+/// Whether some value that an undecided reading holds would be decided a
+/// sign that `by` admits, at the band's edges as [`Decide`] reads them. A
+/// poisoned reading holds nothing, and may be any.
+fn reaches(open: &Indeterminate, by: SizedPass) -> bool {
+    let reach = open.edge_reach();
+    (reach.above && by.admits(Sign::Positive))
+        || (reach.below && by.admits(Sign::Negative))
+        || (open.may_be_zero() && by.admits(Sign::Zero))
 }
 
 /// **A one-sided test's reading, off the record** ([`one_sided`]), until
@@ -3820,21 +4556,105 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
 #[must_use = "a test read and not asked prunes nothing"]
 pub struct OneSided {
     read: Result<Decided, Indeterminate>,
+    /// Whether the scalar holds every member of a box, or one number.
+    over_a_box: bool,
+    /// Whether an `f64` bound went into the margin, whose reading over a box
+    /// then does not hold what its members read.
+    under_a_bound: bool,
     recorded: Recorded,
+    left: SampleAt,
 }
 
 impl OneSided {
-    /// The sign the test shows, `None` where it is undecided.
+    /// **The sign that shows the test, where the longer road finds the same**:
+    /// `None` is "not shown", which may be shown otherwise, and leaves nothing.
+    ///
+    /// The caller goes one way where the test is shown and another where it is
+    /// not. Over a box that straddles the test, some members go the first way
+    /// and the box goes the second, and the record does not say so. That is
+    /// sound only where
+    ///
+    /// - the shown way has no answer that the longer road may contradict, and
+    /// - the shown way does not stop the search, or refuse, where the longer
+    ///   road goes on.
+    ///
+    /// A piece dropped that its halves would be dropped for too is the case in
+    /// point. [`one_sided`]'s `why` says why the two agree. **A reason that is
+    /// not a proof has a draw beside it**, boxes whose ends sit where the test
+    /// turns against their members (`test_support::members`), and names it. So
+    /// does a margin made of what an earlier reading chose (a piece, a window, a
+    /// speed): a member may have chosen another, and its margin is not in the
+    /// box's. Any other test asks through [`Self::answers`].
+    ///
+    /// A search that refuses for want of the test still rests on it
+    /// ([`Self::rests`], [`Wanting`]).
     #[must_use]
-    pub fn shows(&self) -> Option<Sign> {
-        self.read.ok().map(|decided| decided.sign)
+    pub fn prunes(&self, by: SizedPass) -> Option<Sign> {
+        self.shows().filter(|&sign| by.admits(sign))
     }
 
-    /// Whether the test shows its margin past the band, the question most
-    /// searches ask. `false` is "not shown", and not "shown otherwise".
+    /// **The sign that shows the test, where that is an answer or a stop of
+    /// its own**: a reading that some members of the box show, and the box does
+    /// not, goes on the record here, so that the box is split and no leaf
+    /// certifies over members that went the other way.
+    ///
+    /// - What goes there is an undecided reading that holds a value decided a
+    ///   sign `by` holds. One that holds none, wholly in the band among them,
+    ///   takes every member the longer road, and leaves nothing.
+    /// - A reading under an `f64` bound does not hold what its members read,
+    ///   whose own bounds are less, so any undecided one goes there.
+    /// - A scalar that holds one number leaves nothing: it is its own one
+    ///   member.
+    ///
+    /// **What the caller owes: a margin that holds every member's.** A box
+    /// decided a sign that shows nothing may otherwise still hold a member that
+    /// shows the test, and leaves nothing, there being no undecided reading to
+    /// leave. Two margins do not hold them, and the door sees the first alone:
+    ///
+    /// - one with an `f64` bound in it. A floor on a distance is read as
+    ///   [`Margin::lower_bound`], which is undecided wherever it is not shown
+    ///   past, and holds every distance above it;
+    /// - one made of what an earlier reading chose, a piece's speed among them
+    ///   (`geom::SpeedsBySpan::over`), where a member may choose another. What
+    ///   the members may choose goes into the margin, or that earlier reading is
+    ///   what is asked here.
+    ///
+    /// `by` names the signs that answer, and not every sign the site acts on. A
+    /// test shown one way that prunes and another that answers is asked twice of
+    /// one reading: [`Self::prunes`] by the first, then this by the second. This
+    /// one takes the reading, since it is left once.
     #[must_use]
-    pub fn shows_positive(&self) -> bool {
-        self.shows() == Some(Sign::Positive)
+    pub fn answers(self, by: SizedPass) -> Option<Sign> {
+        if self.parts(by) {
+            relog(&self.recorded);
+        }
+        self.shows().filter(|&sign| by.admits(sign))
+    }
+
+    /// **[`Self::answers`] of a test that a search asks of each piece**: a
+    /// reading that it would leave goes into `parted`, and the search leaves one
+    /// for them all where it ends ([`Wanting::rests`]). A box may straddle the
+    /// test at thousands of pieces, and one says that its members part.
+    #[must_use]
+    pub fn answers_among(&self, by: SizedPass, parted: &mut Wanting) -> Option<Sign> {
+        if self.parts(by) {
+            parted.note(self);
+        }
+        self.shows().filter(|&sign| by.admits(sign))
+    }
+
+    /// Whether the reading is undecided over a box that may hold a member which
+    /// shows the test.
+    fn parts(&self, by: SizedPass) -> bool {
+        self.over_a_box
+            && self
+                .undecided()
+                .is_some_and(|open| self.under_a_bound || reaches(&open, by))
+    }
+
+    /// The sign the test shows, `None` where it is undecided.
+    fn shows(&self) -> Option<Sign> {
+        self.read.ok().map(|decided| decided.sign)
     }
 
     /// The undecided reading, where it is one: still off the record.
@@ -3863,12 +4683,12 @@ impl OneSided {
 /// attempts ([`read_in_turn_with`]): the first that was read speaks, and it
 /// is final, or in the band, only where every one of them is, since a
 /// narrower box that settles any of them may answer.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[must_use = "a refusal that drops what the search went without claims it met nothing undecided"]
 pub struct Wanting(Option<Want>);
 
 /// [`Wanting`]'s readings, where there are any.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Want {
     first: Indeterminate,
     terminal: bool,
@@ -3876,12 +4696,14 @@ struct Want {
     /// Whether one is an enclosure that a narrower box may decide: no box
     /// narrows a point.
     may_settle: bool,
+    /// Where the first one's K sample is.
+    left: SampleAt,
 }
 
 impl Wanting {
     /// Adds `read` after those held, where it is undecided.
     pub fn note(&mut self, read: &OneSided) {
-        *self = self.then(Self::over(read.undecided()));
+        *self = self.then(Self::over(read.undecided().map(|e| (e, read.left))));
     }
 
     /// **A one-sided test of several readings, off the record**: what `work`
@@ -3889,23 +4711,44 @@ impl Wanting {
     /// route, and leave nothing. `why` is [`one_sided`]'s.
     pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
         let _ = why;
+        let from = next_sample();
         let frame = Bracket::open();
         let out = work();
         let undecided = frame.finish().escalations;
-        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+        let left = undecided
+            .first()
+            .map_or_else(SampleAt::default, |e| sample_of(&e.source, from));
+        (
+            out,
+            Self::over(undecided.into_iter().map(|e| (e.source, left))),
+        )
+    }
+
+    /// **What a run left undecided, by its record** ([`Sealed::recorded`]): for
+    /// a search whose whole run is held apart until its answer is known.
+    pub fn left_by(recorded: &Recorded) -> Self {
+        Self::over(
+            recorded
+                .escalations
+                .iter()
+                .map(|e| (e.source, SampleAt::default())),
+        )
     }
 
     /// These readings, in order.
-    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
-        undecided.into_iter().fold(Self::default(), |held, first| {
-            held.then(Self(Some(Want {
-                first,
-                terminal: first.terminal_sliver,
-                in_band: first.in_band(),
-                may_settle: !first.terminal_sliver
-                    && first.margin.kind() != crate::MarginKind::Value,
-            })))
-        })
+    fn over(undecided: impl IntoIterator<Item = (Indeterminate, SampleAt)>) -> Self {
+        undecided
+            .into_iter()
+            .fold(Self::default(), |held, (first, left)| {
+                held.then(Self(Some(Want {
+                    first,
+                    terminal: first.terminal_sliver,
+                    in_band: first.in_band(),
+                    may_settle: !first.terminal_sliver
+                        && first.margin.kind() != crate::MarginKind::Value,
+                    left,
+                })))
+            })
     }
 
     /// These readings, and `later`'s after them.
@@ -3916,6 +4759,7 @@ impl Wanting {
                 terminal: a.terminal && b.terminal,
                 in_band: a.in_band && b.in_band,
                 may_settle: a.may_settle || b.may_settle,
+                left: a.left,
             }),
             (a, b) => a.or(b),
         })
@@ -3928,6 +4772,22 @@ impl Wanting {
         self.0.is_some_and(|want| want.may_settle)
     }
 
+    /// **`read` after those held, where it is undecided**: for a walk that
+    /// asks [`decide`] at each step, whose readings are on its own record.
+    pub fn note_undecided<D>(&mut self, read: &Result<D, Indeterminate>) {
+        *self = self.then(Self::over(read.as_ref().err().map(|&e| (e, last_sample()))));
+    }
+
+    /// **The search ends unanswered on them, and says so to the K samples
+    /// alone**: the first of them is a judged sample again
+    /// ([`search_step`]). For a refusal that names no margin, whose record
+    /// already holds what the walk decided; any other is [`Self::rests`]'s.
+    pub fn rests_in_samples(self) {
+        if let Some(want) = self.0 {
+            judged(&want.first, want.left);
+        }
+    }
+
     /// The first of them, still off the record.
     #[must_use]
     pub fn undecided(&self) -> Option<Indeterminate> {
@@ -3936,20 +4796,195 @@ impl Wanting {
 
     /// **The search refuses on them**: their one escalation goes on this
     /// thread's open frame, and is handed back. `None` where every test was
-    /// decided.
+    /// decided. The first of them is a judged K sample ([`search_step`]).
     pub fn rests(self) -> Option<Indeterminate> {
+        self.rests_in_samples();
+        self.speaks().map(record_escalation)
+    }
+
+    /// The one escalation that they leave.
+    fn speaks(self) -> Option<Indeterminate> {
         self.0.map(|want| {
             let Want { first, .. } = want;
             let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
-            record_escalation(if alone {
+            if alone {
                 first
             } else if want.in_band {
                 first.a_split_may_decide()
             } else {
                 first.beside_unsettled()
-            })
+            }
         })
     }
+}
+
+/// **One step of a search**: what `work` settles, or `None`, on which the
+/// search goes on to a half, a part or another ray. Where it is `None`, the
+/// K samples it left under `name` are [`SampleOutcome::NotShown`]: they
+/// steered the search, and decided nothing.
+///
+/// **The answer and the choice are one call's**: a site that is handed
+/// `None` is handed nothing of what was read. `work` may still write to what
+/// it captures, and is to write there only what the search went without
+/// ([`Wanting`]). A search that ends unanswered rests on that
+/// ([`Wanting::rests`]), and the reading that it rests on is judged again.
+/// One that gives up with nothing in the gap says so with
+/// [`rests_on_the_last`].
+///
+/// A margin that is no number stays [`SampleOutcome::Invalid`], one that the
+/// symbolic tier decided stays [`SampleOutcome::Symbolic`], and an infinite
+/// one stays as it was read.
+///
+/// It touches the samples alone: no verdict, no escalation, and under a
+/// scalar that records no sample, nothing.
+pub fn search_step<N: Names, R>(name: N, work: impl FnOnce() -> Option<R>) -> Option<R> {
+    #[cfg(feature = "probe")]
+    let mark = sink_mark();
+    let settled = work();
+    #[cfg(feature = "probe")]
+    if let (None, Some(mark)) = (&settled, mark) {
+        let name = name.predicate();
+        SINK.with(|s| {
+            let mut sink = s.borrow_mut();
+            for sample in sink.iter_mut().flatten().skip(mark) {
+                if sample.predicate == name
+                    && sample.margin.is_finite()
+                    && !matches!(
+                        sample.outcome,
+                        SampleOutcome::Invalid | SampleOutcome::Symbolic
+                    )
+                {
+                    sample.outcome = SampleOutcome::NotShown;
+                    SET_ASIDE.with(|any| any.set(true));
+                }
+            }
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = name;
+    settled
+}
+
+/// Where in the sink a reading left its K sample.
+#[cfg(feature = "probe")]
+type SampleAt = Option<usize>;
+#[cfg(not(feature = "probe"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SampleAt {}
+
+/// Where the last K sample is.
+#[cfg(feature = "probe")]
+fn last_sample() -> SampleAt {
+    sink_mark().and_then(|len| len.checked_sub(1))
+}
+#[cfg(not(feature = "probe"))]
+const fn last_sample() -> SampleAt {
+    SampleAt {}
+}
+
+/// Where the next K sample will be.
+#[cfg(feature = "probe")]
+fn next_sample() -> SampleAt {
+    sink_mark()
+}
+#[cfg(not(feature = "probe"))]
+const fn next_sample() -> SampleAt {
+    SampleAt {}
+}
+
+#[cfg(feature = "probe")]
+thread_local! {
+    /// Whether [`search_step`] has set a sample of this thread's aside, ever:
+    /// where it has not, there is none to look for.
+    static SET_ASIDE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Whether `sample` is the one that `open` left.
+#[cfg(feature = "probe")]
+fn is_sample_of(open: &Indeterminate, sample: &MarginSample) -> bool {
+    let margin = sample.margin.to_bits();
+    sample.predicate == open.predicate
+        && (open.margin.bounds())
+            .is_some_and(|(a, b)| margin == a.to_bits() || margin == b.to_bits())
+}
+
+/// Where the K sample that `open` left is, among those from `from` on.
+#[cfg(feature = "probe")]
+fn sample_of(open: &Indeterminate, from: SampleAt) -> SampleAt {
+    let from = from.filter(|_| SET_ASIDE.with(core::cell::Cell::get))?;
+    SINK.with(|s| {
+        let sink = s.borrow();
+        let at = (sink.as_ref()?.get(from..)?.iter()).position(|x| is_sample_of(open, x))?;
+        Some(from + at)
+    })
+}
+#[cfg(not(feature = "probe"))]
+const fn sample_of(_: &Indeterminate, at: SampleAt) -> SampleAt {
+    at
+}
+
+/// **A reading that a search ends on is a judged sample again**, where
+/// [`search_step`] set it aside. One that was never set aside is judged
+/// already.
+///
+/// The sample is the one at `left`. A run that was spliced into another sink
+/// since ([`splice`]) moved it, and it is then looked for by its name and its
+/// margin, from the last sample back.
+fn judged(open: &Indeterminate, left: SampleAt) {
+    #[cfg(feature = "probe")]
+    judge_again(|sink| {
+        left.filter(|&at| sink.get(at).is_some_and(|x| is_sample_of(open, x)))
+            .or_else(|| {
+                sink.iter()
+                    .rposition(|x| x.outcome == SampleOutcome::NotShown && is_sample_of(open, x))
+            })
+    });
+    #[cfg(not(feature = "probe"))]
+    let _ = (open, left);
+}
+
+/// **A search gives up on what its last step read, none of it in the band's
+/// gap**: the last sample that [`search_step`] set aside under `name` is
+/// judged again, as what it read. Where a reading is in the gap, the search
+/// rests on that ([`Wanting::rests`]).
+pub fn rests_on_the_last<N: Names>(name: N) {
+    #[cfg(feature = "probe")]
+    {
+        let name = name.predicate();
+        judge_again(|sink| {
+            sink.iter()
+                .rposition(|x| x.outcome == SampleOutcome::NotShown && x.predicate == name)
+        });
+    }
+    #[cfg(not(feature = "probe"))]
+    let _ = name;
+}
+
+/// The sample that `find` picks is what its margin reads in its band, where
+/// it was set aside.
+#[cfg(feature = "probe")]
+fn judge_again(find: impl FnOnce(&[MarginSample]) -> Option<usize>) {
+    if !SET_ASIDE.with(core::cell::Cell::get) {
+        return;
+    }
+    SINK.with(|s| {
+        let mut sink = s.borrow_mut();
+        let Some(sink) = sink.as_mut() else { return };
+        let Some(sample) = find(sink).and_then(|at| sink.get_mut(at)) else {
+            return;
+        };
+        if sample.outcome == SampleOutcome::NotShown {
+            sample.outcome = if sample.margin.abs() <= sample.band_zero {
+                SampleOutcome::Definite(Sign::Zero)
+            } else if sample.margin >= sample.band_escalate {
+                SampleOutcome::Definite(Sign::Positive)
+            } else if sample.margin <= -sample.band_escalate {
+                SampleOutcome::Definite(Sign::Negative)
+            } else {
+                SampleOutcome::Indeterminate
+            };
+        }
+    });
 }
 
 /// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
@@ -3968,17 +5003,33 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// since the answer is read off it, and an undecided one is not: "not
 /// proved" either way is the caller's to say, and `why` says what is asked
 /// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign are on the record too. A question that is
+/// answered the second way has shown its first way negative, and that sign
+/// is all that says so: without it both answers leave one record, a positive
+/// sign, and a leaf where the answer has turned reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why) == Some(Sign::Positive)
+}
+
+/// **The sign `margin` is shown to have**, on the record where it is, and
+/// `None`, leaving nothing, where it is undecided: for a search whose answer
+/// is read off the signs shown, and which goes on past one that is not.
+/// `why` is [`one_sided`]'s, and what the caller owes is that door's.
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(name, margin, band, why);
+    let sign = read.shows()?;
+    let _ = read.rests();
+    Some(sign)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for
@@ -4024,6 +5075,27 @@ pub struct Replayable {
     /// Whether the derivation left a sample.
     #[cfg(feature = "probe")]
     sampled: bool,
+    /// What a test build checks a held value against ([`Reference`]).
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    reference: Option<std::sync::Arc<Reference>>,
+}
+
+/// **A second derivation, made where the held one was**, for a test build to
+/// compare a later one with ([`replay_or_derive`]).
+///
+/// The held value itself is not compared: a derivation names what it mints
+/// by the scope it runs in ([`crate::sym::MintScope`]), so one made at a later
+/// ask names every value with no expression otherwise, and every expression
+/// over one. The reference and the later derivation run in one scope that
+/// gives its names back ([`crate::sym::trial_anew`]), so they name alike what
+/// they derive alike.
+#[cfg(any(test, feature = "read-pins-testing"))]
+#[derive(Debug, PartialEq)]
+struct Reference {
+    scope: crate::sym::MintScope,
+    /// The value's.
+    text: String,
+    record: Replayable,
 }
 
 /// `work`, run under its own frame, its record spliced where this
@@ -4051,6 +5123,8 @@ fn held_replayable<R>(work: impl FnOnce() -> R) -> (R, Detached, Replayable) {
         in_attempt: in_attempt(),
         #[cfg(feature = "probe")]
         sampled: !recording.samples().is_empty(),
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        reference: None,
     };
     (out, recording, record)
 }
@@ -4095,17 +5169,24 @@ impl Replayable {
     /// - **The open mint scope's ordinal.** A derivation that mints an
     ///   unknown ([`crate::sym::MintScope`]) advances it and a replay does
     ///   not, so what is minted after it bears another name. A name says
-    ///   only which unknown is which, and no value held today carries one
-    ///   out of its derivation.
-    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a
-    ///   derivation and no replay. They are instruments of test builds
-    ///   that answer what was read, and nothing was.
+    ///   only which unknown is which. A held value can carry one out of its
+    ///   derivation (a marched section's witness point does), and it is the
+    ///   same unknown for every reader.
+    /// - **The watches** ([`margin_watch`], [`door_watch`]) see a derivation,
+    ///   and no replay. They are instruments of test builds that answer what
+    ///   was read, and nothing was.
     #[must_use]
     pub fn here(&self) -> Option<Recorded> {
         let role = self.role_here()?;
         let mut recorded = Recorded::default();
         recorded.extend_as(&self.recorded, role);
         Some(recorded)
+    }
+
+    /// Whether this record is a derivation's here ([`Self::here`]).
+    #[must_use]
+    pub fn stands_here(&self) -> bool {
+        self.role_here().is_some()
     }
 
     /// The rule of [`Self::here`]: `None` where a replay is not exact, and
@@ -4235,7 +5316,7 @@ pub fn read_or_derive<H, R>(
 ///
 /// *Not yet* the one door: three holders keep a raw [`Recorded`] and
 /// [`relog`] it, asking nothing of the scope
-/// (`work/boxfinish/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
+/// (`work/leafrecord/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
 ///
 /// Where nothing is `held`, or its record is not what deriving would
 /// record in this scope ([`Replayable::here`]), `derive` runs under its
@@ -4245,30 +5326,156 @@ pub fn read_or_derive<H, R>(
 /// derivation's place ([`relog`]), so the frame holds exactly what
 /// deriving it would have left.
 ///
+/// The caller keeps what is derived where it held nothing, and hands that in
+/// at each later ask. A holder that would rather keep a later derivation hands
+/// in nothing for it ([`Replayable::stands_here`]).
+///
 /// The caller owes that the held value is one `derive` would return: it
 /// compares what the derivation reads, or holds the inputs fixed. In every
 /// test build (`cfg(test)` here, and `read-pins-testing` for the crates
-/// that depend on this one) the door checks it: a held value is derived
-/// again in a [`trial`]'s frame, so that a build with the check and one
-/// without leave the same records, and the two must `agree` and record the
-/// same decisions. A release build carries no such check.
+/// that depend on this one) the door checks it, by three derivations:
+///
+/// - the held one;
+/// - in a symbolic session, a [`Reference`] made right after it. That the two
+///   are one value is what the check assumes: it looks for what moved since;
+/// - another at each ask that the record serves. It must record what the held
+///   one did, and give the reference's value and record, name for name.
+///   Outside a session nothing is named by a scope, and it must give the held
+///   value itself.
+///
+/// The last two run in a [`trial`]'s frame, so that a build with the check and
+/// one without leave the same records. All are compared by text, since a
+/// margin that is no number is not equal to itself, and a Zero that a
+/// deferring session keeps ([`crate::sym::deferred`]) is there what it defers
+/// and not its entry's number, which no two derivations share. A release
+/// build carries no such check.
 ///
 /// # Panics
 ///
-/// In a test build, where the value derived again does not agree with the
-/// held one, or records other decisions.
+/// In a test build, where the value derived again is not the held one's, or
+/// records other decisions.
+pub fn replay_or_derive<H: core::fmt::Debug, R: core::fmt::Debug>(
+    held: Option<(H, &Replayable)>,
+    derive: impl Fn() -> R,
+) -> Got<H, R> {
+    // A holder that hands in a value keeps that one, so what is derived beside
+    // it needs no reference.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    let scope = held
+        .is_none()
+        .then(|| crate::sym::MintScope::checking(PIN))
+        .flatten();
+    match serve(held, &derive) {
+        Ok((held, record, _)) => {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            check_held(&held, record, &derive);
+            #[cfg(not(any(test, feature = "read-pins-testing")))]
+            let _ = record;
+            Got::Held(held)
+        }
+        Err((derived, record)) => {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            let record = Replayable {
+                reference: scope.map(|s| std::sync::Arc::new(Reference::made(s, &derive))),
+                ..record
+            };
+            Got::Derived(derived, record)
+        }
+    }
+}
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl Reference {
+    /// `derive` run in `scope`, its text and record.
+    fn made<R: core::fmt::Debug>(scope: crate::sym::MintScope, derive: impl Fn() -> R) -> Self {
+        // The check's reading is none of the caller's, so no watch sees it, and
+        // no counter of work counts it.
+        let _check = held_check::enter();
+        #[cfg(feature = "test-support")]
+        let _unwatched = Watches::NONE.carry();
+        let (text, _, record) = crate::sym::trial_anew(scope, || {
+            let (value, recording, record) = held_replayable(derive);
+            (text_of(&value), recording, record)
+        });
+        Self {
+            scope,
+            text,
+            record,
+        }
+    }
+}
+
+/// `value`'s text, a deferred Zero in it written as what it defers.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn text_of(value: &impl core::fmt::Debug) -> String {
+    crate::sym::deferred::spelling_entries(|| format!("{value:?}"))
+}
+
+/// [`replay_or_derive`]'s check of `held`, whose `record` was served.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn check_held<R: core::fmt::Debug>(
+    held: &impl core::fmt::Debug,
+    record: &Replayable,
+    derive: impl Fn() -> R,
+) {
+    let differs = "a held value differs from the one derived again";
+    // As a reference's ([`Reference::made`]).
+    let _check = held_check::enter();
+    #[cfg(feature = "test-support")]
+    let _unwatched = Watches::NONE.carry();
+    let Some(reference) = &record.reference else {
+        let again = crate::sym::trial(&[PIN], || {
+            let (value, recording, record) = held_replayable(derive);
+            (text_of(&value), recording, record)
+        });
+        check_recorded(record, &again.2.recorded, text_of);
+        assert!(again.0 == text_of(held), "{differs}");
+        return;
+    };
+    let again = Reference::made(reference.scope, derive);
+    // What the held one recorded, a deferred Zero as only that.
+    let recorded = &again.record.recorded;
+    check_recorded(record, recorded, |r| format!("{r:?}"));
+    check_recorded(&reference.record, recorded, text_of);
+    assert!(again.text == reference.text, "{differs}");
+}
+
+/// Whether `record`, as it stands here, is `recorded` by `text`.
+#[cfg(any(test, feature = "read-pins-testing"))]
+fn check_recorded(record: &Replayable, recorded: &Recorded, text: impl Fn(&Recorded) -> String) {
+    let here = record
+        .here()
+        .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
+    assert!(
+        text(recorded) == text(&here),
+        "a held value's record is not what deriving it again records: {} verdicts, {} \
+         escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
+        here.verdicts.len(),
+        here.escalations.len(),
+        here.marks.len(),
+        recorded.verdicts.len(),
+        recorded.escalations.len(),
+        recorded.marks.len(),
+        here.verdicts
+            .iter()
+            .zip(&recorded.verdicts)
+            .find(|(a, b)| a != b)
+    );
+}
+
+/// **[`replay_or_derive`] for a value held from another derivation than the
+/// one that checks it** (a certificate proved on a wider span). In a test build
+/// `derive` proves it again at each ask that the record serves, `agree` judges
+/// the two, and their records must be the same.
+///
+/// # Panics
+///
+/// In a test build, where the two do not agree or record other decisions.
 #[cfg_attr(
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
 )]
-#[cfg_attr(
-    any(test, feature = "read-pins-testing"),
-    expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: a re-derivation checked against the held value; its decisions are discarded with its Sym logs"
-    )
-)]
-pub fn replay_or_derive<R>(
+pub fn replay_or_prove<R>(
     held: Option<(R, &Replayable)>,
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
@@ -4279,28 +5486,9 @@ pub fn replay_or_derive<R>(
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
-        let here = record
-            .here()
-            .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
-        let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
-        let recorded = recording.recorded();
-        // By text where not by value: a margin that is no number is not
-        // equal to itself.
-        assert!(
-            *recorded == here || format!("{recorded:?}") == format!("{here:?}"),
-            "a held value's record is not what deriving it again records: {} verdicts, {} \
-             escalations and {} marks held, {}, {} and {} derived; first verdicts apart: {:?}",
-            here.verdicts.len(),
-            here.escalations.len(),
-            here.marks.len(),
-            recorded.verdicts.len(),
-            recorded.escalations.len(),
-            recorded.marks.len(),
-            here.verdicts
-                .iter()
-                .zip(&recorded.verdicts)
-                .find(|(a, b)| a != b)
-        );
+        let _check = held_check::enter();
+        let (again, _, proved) = crate::sym::trial(&[PIN], || held_replayable(derive));
+        check_recorded(record, &proved.recorded, text_of);
         assert!(
             agree(&held, &again),
             "a held value differs from the one derived again"
@@ -4390,6 +5578,11 @@ pub enum SampleOutcome {
     /// answers and its sign would not. The threshold it was read against is
     /// the escalation, so it is evidence about K.
     Within,
+    /// **A lower bound on a distance that is not past the band**
+    /// ([`decide_apart`]), wherever short of it, or a step of a search that
+    /// settled nothing ([`search_step`]): neither rests on a threshold being
+    /// cleared, so neither is evidence about K.
+    NotShown,
     /// The margin landed in the ambiguity band.
     Indeterminate,
     /// The margin was poisoned (NaN).
@@ -4417,11 +5610,12 @@ impl SampleOutcome {
     /// prove the list is complete, so adding one without listing it
     /// here reds a test rather than leaving a silent hole in whatever
     /// derives from it.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Definite(Sign::Negative),
         Self::Definite(Sign::Zero),
         Self::Definite(Sign::Positive),
         Self::Within,
+        Self::NotShown,
         Self::Indeterminate,
         Self::Invalid,
         Self::Symbolic,
@@ -4446,6 +5640,7 @@ impl SampleOutcome {
             Self::Definite(Sign::Zero) => "zero",
             Self::Definite(Sign::Positive) => "positive",
             Self::Within => "within",
+            Self::NotShown => "not_shown",
             Self::Indeterminate => "indeterminate",
             Self::Invalid => "invalid",
             Self::Symbolic => "symbolic",
@@ -4574,8 +5769,8 @@ pub(crate) fn retag_at(mark: Option<usize>, outcome: SampleOutcome) {
 /// [`Probe`] records none. The re-valuation recorder keeps every margin, each
 /// with whether this decision was answered.
 pub(crate) fn one_sample(
-    ask: impl FnOnce() -> (usize, Result<Decided, Indeterminate>),
-) -> Result<Decided, Indeterminate> {
+    ask: impl FnOnce() -> (usize, Result<SettledSign, OpenSign>),
+) -> Result<SettledSign, OpenSign> {
     #[cfg(feature = "probe")]
     let mark = sink_mark();
     #[cfg(feature = "sym-revalue-testing")]
@@ -4692,6 +5887,11 @@ impl Real for Probe {
         false
     }
 
+    /// `f64`'s verbatim.
+    fn same_number(self, other: Self) -> bool {
+        self.0.same_number(other.0)
+    }
+
     /// **INEXACT**, `f64`'s verbatim: the recording scalar's value
     /// channel IS an `f64` and every comparison it makes is that
     /// `f64`'s.
@@ -4738,7 +5938,7 @@ impl Real for Probe {
         Self(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         Self(x)
     }
 
@@ -4797,6 +5997,14 @@ impl Real for Probe {
 
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
         f64::nearest_unit(v.map(|x| x.0)).map(Self)
+    }
+
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        f64::unit_along(v.map(|x| x.0)).map(Self)
+    }
+
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        f64::cross_of_units(u.map(|x| x.0), v.map(|x| x.0)).map(Self)
     }
 
     fn axis_foot(
@@ -4912,6 +6120,10 @@ impl Real for Probe {
         Self(Real::atan2(self.0, x.0))
     }
 
+    fn direction_angle(self, x: Self) -> Self {
+        Self(self.0.direction_angle(x.0))
+    }
+
     fn min(self, other: Self) -> Self {
         Self(Real::min(self.0, other.0))
     }
@@ -4926,6 +6138,10 @@ impl Real for Probe {
 
     fn copysign(self, sign: Self) -> Self {
         Self(Real::copysign(self.0, sign.0))
+    }
+
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(Real::between(lo.0, hi.0))
     }
 
     fn select_le_zero(self, when_le: Self, when_gt: Self) -> Self {
@@ -4959,13 +6175,6 @@ impl Bounds for Probe {
 impl crate::real::CertifiedEnclosure for Probe {
     fn bracket_read(self) -> crate::Interval {
         crate::real::CertifiedEnclosure::bracket_read(self.0)
-    }
-
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
@@ -5014,8 +6223,24 @@ impl crate::spline::SpanLocate for Probe {
         crate::spline::SpanLocate::point_value(self.0)
     }
 
+    fn same_in_every_channel(self, other: Self) -> bool {
+        crate::spline::SpanLocate::same_in_every_channel(self.0, other.0)
+    }
+
     fn plain_constant(self) -> Option<f64> {
         crate::spline::SpanLocate::plain_constant(self.0)
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
@@ -5029,12 +6254,15 @@ impl Decide for Probe {
         self.0.reach_over()
     }
 
-    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<SettledSign, OpenSign> {
         let against = against.into();
         let outcome = self.0.sign_within(against);
         let sample = match &outcome {
             Ok(decided) if against.asks_past() && decided.sign == Sign::Zero => {
                 SampleOutcome::Within
+            }
+            Ok(decided) if against.asks_apart() && decided.sign != Sign::Positive => {
+                SampleOutcome::NotShown
             }
             Ok(decided) => SampleOutcome::Definite(decided.sign),
             Err(e) => SampleOutcome::of_undecided(e),
@@ -5044,7 +6272,7 @@ impl Decide for Probe {
     }
 
     /// The sample is of the end that is a bound, and not of a side left open.
-    fn undecided_between((lo, hi): (f64, f64), against: Against) -> Indeterminate {
+    fn undecided_between((lo, hi): (f64, f64), against: Against) -> OpenSign {
         let undecided = f64::undecided_between((lo, hi), against);
         let bound = if hi.is_finite() { hi } else { lo };
         let sample = SampleOutcome::of_undecided(&undecided);
@@ -5056,7 +6284,7 @@ impl Decide for Probe {
 #[cfg(feature = "probe")]
 impl SampleOutcome {
     /// The outcome of a decision that ended undecided.
-    fn of_undecided(e: &Indeterminate) -> Self {
+    fn of_undecided(e: &OpenSign) -> Self {
         if e.margin.is_invalid() {
             Self::Invalid
         } else {
@@ -5294,9 +6522,10 @@ mod tests {
         );
     }
 
-    /// **A claim logs one decision**, under its site's name: the sign the
-    /// margin has, `Zero` where it holds with no sign of its own, and an
-    /// escalation where the claim is undecided.
+    /// **A claim logs one decision**, under its site's name: its answer,
+    /// `Zero` where it holds on whichever side of the bound and `Negative`
+    /// where it fails, and an escalation where it is undecided. Red where the
+    /// margin's own sign is logged.
     #[test]
     fn a_claim_logs_one_decision() {
         let eps = Tol::witness().eps();
@@ -5309,7 +6538,7 @@ mod tests {
         };
         assert_eq!(
             log(40.0),
-            (vec![(StatsAsked::Claim.erased(), Sign::Positive)], 0)
+            (vec![(StatsAsked::Claim.erased(), Sign::Zero)], 0)
         );
         assert_eq!(
             log(3.0),
@@ -5341,6 +6570,7 @@ mod tests {
                 | SampleOutcome::Definite(Sign::Zero)
                 | SampleOutcome::Definite(Sign::Positive)
                 | SampleOutcome::Within
+                | SampleOutcome::NotShown
                 | SampleOutcome::Indeterminate
                 | SampleOutcome::Invalid
                 | SampleOutcome::Symbolic => true,
@@ -5452,7 +6682,7 @@ mod tests {
         assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            StatsAsked::VlogE.erased()
         );
         assert_eq!(open_frames(), 0);
     }
@@ -5540,8 +6770,8 @@ mod tests {
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
-            let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+            let want: &[Predicate] = if refused {
+                &[StatsAsked::RouteEscalation.erased()]
             } else {
                 &[]
             };
@@ -5624,6 +6854,102 @@ mod tests {
         }
     }
 
+    /// **A record is open in each of the three ways, alone and together**
+    /// ([`Recorded::left_open`]), and a candidate read clear over any one of
+    /// them is kept, with no answer ([`read_candidate`]). Red with any way
+    /// left out of the reading.
+    #[test]
+    fn a_record_says_each_way_that_it_is_open() {
+        const OUTER: SearchSite = SearchSite::new("outer_search", "the test's outer search");
+        const INNER: SearchSite = SearchSite::new("inner_search", "the test's inner search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for ways in 0..8u8 {
+            let [margin, candidate, question] = [1, 2, 4].map(|way| ways & way != 0);
+            let run = || {
+                decide(CandidateRow::First, Margin::of(1.0f64), b).unwrap();
+                if margin {
+                    decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                }
+                if candidate {
+                    read_candidate(INNER, [0, 1], || (CandidateRead::Unread, ()));
+                }
+                if question {
+                    unanswered();
+                }
+            };
+            let bracket = Bracket::open();
+            run();
+            let log = bracket.finish();
+            let open = log.left_open();
+            assert_eq!(open.any(), ways != 0, "{ways}");
+            assert_eq!(open.escalated, log.escalations.first().map(|e| e.source));
+            assert_eq!(open.unread, candidate.then_some(INNER.0), "{ways}");
+            assert_eq!(
+                (open.undecided, open.unanswered),
+                (None, question),
+                "{ways}"
+            );
+
+            let bracket = Bracket::open();
+            read_candidate(OUTER, [2, 3], || (CandidateRead::Clear, run()));
+            let log = bracket.finish();
+            let named = log.marks.first().and_then(Mark::candidate);
+            let want = match (margin, candidate || question) {
+                (true, _) => Some(CandidateRead::Undecided),
+                (false, true) => Some(CandidateRead::Unread),
+                (false, false) => None,
+            };
+            assert_eq!(named.map(|(read, _)| read), want, "{ways}");
+            assert_eq!(log.left_open().any(), ways != 0, "{ways}");
+        }
+    }
+
+    /// **A second reading of a kept value leaves open what the first did**
+    /// ([`undecided_in`]): an escalation, a candidate left unread, one left on
+    /// an escalation since read past, and a question, alone and together.
+    #[test]
+    fn a_kept_values_second_reading_leaves_open_what_its_first_did() {
+        const SEARCH: SearchSite = SearchSite::new("kept_search", "the test's kept search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for ways in 0..16u8 {
+            let [margin, unread, read_past, question] = [1, 2, 4, 8].map(|way| ways & way != 0);
+            let first = Bracket::open();
+            let ((), left) = undecided_in(|| {
+                decide(CandidateRow::First, Margin::of(1.0f64), b).unwrap();
+                if margin {
+                    decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                }
+                if unread {
+                    read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ()));
+                }
+                if read_past {
+                    let ((), run) = detached(|| {
+                        read_candidate(SEARCH, [0, 2], || {
+                            decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                            (CandidateRead::Clear, ())
+                        });
+                    });
+                    splice_superseded(run);
+                }
+                if question {
+                    unanswered();
+                }
+            });
+            let first = first.finish();
+            assert_eq!(first.left_open().undecided.is_some(), read_past, "{ways}");
+            assert_eq!(left.is_some(), ways != 0, "{ways}");
+            let second = Bracket::open();
+            if let Some(left) = &left {
+                left.stand();
+            }
+            let second = second.finish();
+            assert_eq!(second.left_open(), first.left_open(), "{ways}");
+            assert_eq!(second.verdicts.len(), usize::from(question), "{ways}");
+        }
+    }
+
     /// A clear candidate's margins are samples like any other: each
     /// reaches the sink under its own name.
     #[cfg(feature = "probe")]
@@ -5664,9 +6990,17 @@ mod tests {
         7
     }
 
-    fn replayed(held: &Replayable, derive: impl FnOnce() -> u32) -> (Got<u32>, Recorded) {
+    /// A value as a holder first takes it: derived, with its record.
+    fn first(derive: impl Fn() -> u32) -> (u32, Replayable) {
+        match replay_or_derive(None::<((), _)>, derive) {
+            Got::Derived(value, record) => (value, record),
+            Got::Held(()) => unreachable!("nothing is held"),
+        }
+    }
+
+    fn replayed(held: &Replayable, derive: impl Fn() -> u32) -> (Got<u32>, Recorded) {
         let bracket = Bracket::open();
-        let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+        let got = replay_or_derive(Some((7, held)), derive);
         (got, bracket.finish())
     }
 
@@ -5676,7 +7010,7 @@ mod tests {
     #[test]
     fn a_held_value_replays_every_channel() {
         let bracket = Bracket::open();
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let first = bracket.finish();
         assert_eq!(first.verdicts.len(), 2, "the premise");
         assert_eq!(first.escalations.len(), 1, "the premise");
@@ -5707,15 +7041,15 @@ mod tests {
         };
         let derived = |held: &Replayable| matches!(replayed(held, derivation).0, Got::Derived(..));
 
-        let (_, outside) = run_replayable(derivation);
+        let (_, outside) = first(derivation);
         assert!(!derived(&outside), "the premise");
-        let (_, checked) = checking(|| run_replayable(derivation));
+        let (_, checked) = checking(|| first(derivation));
         assert!(derived(&checked));
         assert!(!checking(|| derived(&checked)));
 
         let mut inside = Replayable::default();
         in_an_attempt(&mut || {
-            inside = run_replayable(derivation).1;
+            inside = first(derivation).1;
             assert!(derived(&outside));
             assert!(!derived(&inside));
         });
@@ -5735,18 +7069,39 @@ mod tests {
             let _ = decide(ReplayRow::Read, Margin::of(Probe(1.0)), band());
             7
         };
-        let (_, sampled) = run_replayable(sampling);
+        let (_, sampled) = first(sampling);
         assert!(matches!(replayed(&sampled, sampling).0, Got::Derived(..)));
         assert_eq!(take_samples().len(), 2);
-        let (_, silent) = run_replayable(derivation);
+        let (_, silent) = first(derivation);
         assert!(matches!(replayed(&silent, derivation).0, Got::Held(7)));
+    }
+
+    /// **The derivation run for the check says so, and no other does.** Red
+    /// where the check does not set the mark, and where one that panics
+    /// leaves it set.
+    #[test]
+    fn the_check_of_a_held_value_is_told_apart() {
+        let seen = RefCell::new(Vec::new());
+        let derive = || {
+            seen.borrow_mut().push(held_check::running());
+            7
+        };
+        let (_, record) = run_replayable(derive);
+        assert!(matches!(replayed(&record, derive).0, Got::Held(7)));
+        derive();
+        assert_eq!(*seen.borrow(), [false, true, false]);
+
+        let refused =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| replayed(&record, || 8)));
+        assert!(refused.is_err(), "the premise");
+        assert!(!held_check::running());
     }
 
     /// **The door's check refuses a held value deriving does not give.**
     #[test]
     #[should_panic(expected = "a held value differs from the one derived again")]
     fn a_held_value_that_differs_is_refused() {
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let _ = replayed(&record, || derivation() + 1);
     }
 
@@ -5754,7 +7109,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "a held value's record is not what deriving it again records")]
     fn a_held_record_that_differs_is_refused() {
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let _ = replayed(&record, || 7);
     }
 
@@ -5774,15 +7129,15 @@ mod tests {
         let read = |held: &Replayable, derive: fn() -> u32| {
             let bracket = Bracket::open();
             read_candidate(SEARCH, [0, 1], || {
-                let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+                let got = replay_or_derive(Some((7, held)), derive);
                 assert!(matches!(got, Got::Held(7)));
                 (CandidateRead::Clear, ())
             });
             bracket.finish()
         };
-        let (_, record) = run_replayable(decided);
+        let (_, record) = first(decided);
         assert_eq!(read(&record, decided), Recorded::default());
-        let (_, record) = run_replayable(derivation);
+        let (_, record) = first(derivation);
         let kept = read(&record, derivation);
         assert_eq!((kept.verdicts.len(), kept.escalations.len()), (2, 1));
         let items: Vec<_> = kept.marks.iter().map(|m| m.item).collect();
@@ -5792,6 +7147,44 @@ mod tests {
         );
         assert_eq!(items.last(), Some(&MarkItem::Closed));
         assert_eq!(items.len(), 5, "its name, the replay's three and its close");
+    }
+
+    /// **Runs held open stand where they are dropped**, and leave what they left
+    /// in the order they were read, as where they are said to stand. Passed, they
+    /// leave no escalation. Red where a holder dropped unsettled loses its runs.
+    #[test]
+    fn runs_held_open_stand_where_nothing_is_said_of_them() {
+        let mid = 0.5 * (band().zero() + band().escalate());
+        let read = |x: f64| decide(ReplayRow::Read, Margin::of(x), band());
+        let left = |settle: fn(OpenRuns)| {
+            let bracket = Bracket::open();
+            let mut open = OpenRuns::default();
+            let _ = open.hold_on(|| read(mid), |r| r.as_ref().err().map(|e| *e.source()));
+            let _ = open.hold_on(|| read(1.0), |r| r.as_ref().err().map(|e| *e.source()));
+            let mut later = OpenRuns::default();
+            let _ = later.hold(|| (read(-1.0), read(mid)));
+            open.append(later);
+            settle(open);
+            bracket.finish()
+        };
+        let signs = |r: &Recorded| r.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>();
+        let dropped = left(drop);
+        // The one decided on no open margin went on the record at once.
+        assert_eq!(signs(&dropped), [Sign::Positive, Sign::Negative]);
+        assert_eq!(dropped.escalations.len(), 2);
+        assert_eq!(left(|open| assert!(open.stands().is_some())), dropped);
+        let passed = left(|open| open.passed("a row says so"));
+        assert_eq!(signs(&passed), signs(&dropped));
+        assert_eq!(passed.escalations.len(), 0);
+        // An early way out of the function that holds them is a drop too.
+        let early = left(|open| {
+            let refused = || -> Result<(), ()> {
+                let _open = open;
+                Err(())
+            };
+            assert!(refused().is_err());
+        });
+        assert_eq!(early, dropped);
     }
 
     /// The K stream does not move across the scope: its samples reach
@@ -6233,6 +7626,7 @@ mod tests {
         Decided {
             sign,
             margin: MarginDiag::value(m),
+            predicate: StatsAsked::LaneGate.erased(),
         }
     }
 
@@ -6270,7 +7664,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
+            assert_eq!(got.predicate, StatsAsked::LaneStraddle.erased());
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(
@@ -6292,10 +7686,12 @@ mod tests {
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::enclosure(-0.5 * z, 0.25 * z),
+                predicate: StatsAsked::LaneGate.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::enclosure(2.0 * p, 3.0 * p),
+                predicate: StatsAsked::LaneGate.erased(),
             },
             band,
         )
@@ -6322,6 +7718,7 @@ mod tests {
                 Decided {
                     sign: Sign::Zero,
                     margin: MarginDiag::INVALID,
+                    predicate: StatsAsked::LaneGate.erased(),
                 },
                 read(Sign::Positive, past),
             ),
@@ -6386,6 +7783,7 @@ mod tests {
                 Decided {
                     sign: Sign::Zero,
                     margin: MarginDiag::INVALID,
+                    predicate: StatsAsked::LaneGate.erased(),
                 },
                 SizedPass::Positive,
             ),

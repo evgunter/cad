@@ -24,6 +24,11 @@ full review found (its NOTE N-1, `review/PR-9032/report.md` on
 `origin/main` at `59a5012296` merged in (2026-12-18). The PR touches no
 file the row reads, so it is main's.
 
+**2026-12-27: still red, on another refusal.** On main at `c1b0de8e9ad` the
+every-door row ends on `Refused(Sliver { predicate:
+"topo::ClearanceRead::SelfGap", .. })` at the same line, and the interval row
+on the cell-pair budget as before.
+
 ## Reproduction
 
 ```
@@ -105,3 +110,25 @@ budget there. When the refusal changed is not bisected.
 `asymmetric_keels_subtract_as_a_valid_slit` no longer spends its cell pairs:
 it refuses as a `Sliver` at `SelfGap`, on main at `25653778f81` and already at
 `eceb1b21f0e`, with the same keys. The other two rows read as above.
+
+## Two of the three refuse otherwise now (2026-12-25)
+
+On main at `1669d975848`, run alone at the default ε, all three rows are still
+red, and two no longer spend the budget:
+
+- `every_door_s_slit_reads_crossing_its_floor` (closed at both ends, at rest,
+  slab ∖ trench) and `asymmetric_keels_subtract_as_a_valid_slit` (at rest,
+  shallow+steep, ring) read `Refused(Sliver { predicate:
+  "topo::ClearanceRead::SelfGap", … })`, near a shared edge and a stranger's
+  whole edge, over a length of 0 to 1.1e-8.
+- `the_slit_reads_crossing_its_floor_at_interval` still reads
+  `Refused(Budget { … max_cell_pairs: 65536 … })`.
+
+Not looked into. Seen on PR 11121's run of `topo`'s fast set, which holds all
+three. (SCALAR)
+
+## Still so (2026-12-27)
+
+On main at `bc19e36a7bc`, all three are red in the words above: two a `Sliver` at `SelfGap` over a
+length of 0 to 1.1e-8 near a shared edge, and `the_slit_reads_crossing_its_floor_at_interval` the
+cell-pair budget. So the title's cause is one row's now.

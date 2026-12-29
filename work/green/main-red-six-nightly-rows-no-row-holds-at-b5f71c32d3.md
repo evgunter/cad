@@ -44,7 +44,10 @@ bisected merge.
 ## Closed (2026-12-25)
 
 All six are green on main, and none traces to nearpoint's PRs.
-- The three editor-core tests pass on main `56c7fdcc43` at every ε (GREEN, lane A; the fixing merge was not bisected).
+- The three editor-core tests pass on main `56c7fdcc43` at every ε (GREEN, lane A). Bisected locally over first-parent merges:
+  the flush pair's union and intersection came back with BOXFINISH's PR 10008 (`101e25b51f`), which rewrote that row to box a slide
+  on the placement (red "the node read a gap" at `3ce826a0c5`, green at `101e25b51f`); the prune row and the two-schedule fold came
+  back with SCALAR's PR 10173 (`a10af2512f`), which moved both rows' claims (red at `2a947c9313`, green at `a10af2512f`).
 - The sheath guard: CIW's PR 10327 moved the row tangency's key, and CIW's PR 10379 brought the test along.
 - The two wedges at 1e-12: ONEROUND's PR 10718.
 - The viewer's settled-side line: UX's PR 10235 changed the wording, and UX's PR 10272 updated the row.

@@ -486,7 +486,7 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
                 decision: BlendDecision::SpineRegularity,
                 source,
                 ..
-            } if source.predicate == Some(geom::RingConvention::Ring.erased())
+            } if source.predicate == geom::RingConvention::Ring.erased()
         ),
         "the link escalates on the ring half: {:?}",
         refusal.error
@@ -501,10 +501,10 @@ fn a_spine_whose_ring_half_is_in_band_escalates_at_its_link() {
 // predicate 1.
 // ---------------------------------------------------------------------
 
-/// A barrel with a torus wall under a rod of radius `0.5`:
+/// A barrel with a spindle wall under a rod of radius `0.5`:
 /// `(0,0) (1,0)[wall] (1,1) (0.5,1) (0.5,1.5) (0,1.5)` revolved fully,
-/// with its base rim (torus × plane, a pair no arm of either verb
-/// covers) and the rod's top rim (cylinder × plane, radius `0.5`).
+/// with its base rim (spindle × plane, a pair no arm of either verb
+/// covers, and whose growth is not read) and the rod's top rim (cylinder × plane, radius `0.5`).
 fn rodded_barrel() -> (
     <f64 as topo::AtRestPolicy>::Finished,
     Vec<EdgeKey>,
@@ -513,9 +513,9 @@ fn rodded_barrel() -> (
     const BASE: usize = 1;
     const ROD_TOP: usize = 4;
     let t = Tol::witness();
-    // The wall's arc, centred off the axis at `(0.8, 0.5)`, the short
-    // way round from `(1, 0)` to `(1, 1)`.
-    let wall = (2.0 * (0.5f64 / 0.2).atan() / 4.0).tan();
+    // The wall's arc, centred nearer the axis than its own radius, at
+    // `(0.3, 0.5)`, the short way round from `(1, 0)` to `(1, 1)`.
+    let wall = (2.0 * (0.5f64 / 0.7).atan() / 4.0).tan();
     let made = keyed::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -531,8 +531,8 @@ fn rodded_barrel() -> (
     let body = sweep::test_support::finished("the rodded barrel", made.body.clone(), t);
     assert!(
         body.faces()
-            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Torus { .. }))),
-        "the barrel's wall is a torus"
+            .any(|(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Spindle { .. }))),
+        "the barrel's wall is a sheet of a spindle"
     );
     let (base, rod) = (made.rim_in(&body, 0, BASE), made.rim_in(&body, 0, ROD_TOP));
     (body, base, rod)
@@ -611,8 +611,9 @@ fn an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair() {
 /// their shared vertex, so the walk makes it a JUNCTION — and a box
 /// corner is not G1, so predicate 4 reads a definite turn. Between two
 /// plane–plane links that breaks the chain into two, and predicate 6
-/// reads the vertex as the turn, isosceles on a box. Where a CURVED link meets another at a kink —
-/// a prism's top edge and the half-round arc it runs into — predicate 4
+/// reads the vertex as the turn, isosceles on a box. Where a CURVED link
+/// meets one that rounds the other way — a boss's base arc and the
+/// boss's side under it — no plan builds the turn, and predicate 4
 /// itself refuses, with its definite margin. (Request all twelve and
 /// the shared vertex has three links and becomes a corner instead: the
 /// junction/termination rule is structural.)
@@ -650,32 +651,12 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
         }
         other => panic!("expected the turn, got {other:?}"),
     }
-    let (round, front) = crate::common::operands::half_round_end();
-    let arc = topo::query::all_edges(&round)
-        .into_iter()
-        .find(|&e| {
-            let ed = round.get_edge(e).unwrap();
-            let (s, t) = round.edge_vertices(e).unwrap();
-            let z = |v| {
-                round
-                    .get_point(round.get_vertex(v).unwrap().point)
-                    .unwrap()
-                    .z
-            };
-            matches!(
-                round
-                    .get_curve_geom(ed.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Circle(..))
-            ) && z(s) > 0.5
-                && z(t) > 0.5
-        })
-        .expect("the half-round's top arc");
+    let round = crate::band_mixed_corner::disc_corner();
+    let corner = crate::band_mixed_corner::at(&round, (0.0, -1.0, 0.0));
     let req = BlendRequest {
         body: &round,
         records: &topo::ContactRecords::default(),
-        meets: sweep::blend::Meet::edges(vec![front, arc]),
+        meets: sweep::blend::Meet::edges(corner[..2].to_vec()),
         size: geom_core::Size::fixture(0.1),
     };
     match run_battery(&req, band()) {

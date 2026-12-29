@@ -152,10 +152,11 @@ pub use eval::{
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
     Framed, Halted, Held, KeptResults, LeftOutFault, NaryAt, NodeError, NodeErrorClass,
     NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault,
-    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunOf,
-    RunWatch, Site, SiteEntry, SiteName, SiteOn, SiteOperand, SkinSection, SplitSide, Stand,
-    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenLoop, WrittenLoops,
-    WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen, failure_notation,
+    PathPlace, PathSweepRefusal, PathValue, Piece, Pieces, PoseValue, PriorRun, ProfilePieces,
+    RunOf, RunWatch, ScrewSweepRefusal, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
+    SkinSection, SplitSide, Stand, StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload,
+    WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_kept, evaluate_seen,
+    failure_notation,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -204,25 +205,27 @@ pub use mint::MintId;
 pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
-    EntityKind, EntityNamed, FaceName, GeomPred, InterrogateError, JoinShape, KindMismatch,
-    LeafRole, Lean, LeanSet, LeanUnread, Level, LoftRim, MemberAt, MeridianEnd, NameOrigin,
-    NamePat, NameRef, NameTable, NameTextError, NamingError, NotAFaceName, OpGroup, PieceRole,
-    PieceRun, ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
+    EdgeTurn, EdgeTurnSet, EdgeTurnTo, EntityKind, EntityNamed, FaceName, GeomPred,
+    InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, Level,
+    LoftFacing, LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
+    NameTextError, NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
     SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
     SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet,
-    TagPat, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces, all_vertices,
-    attribute, band, band_rim, boundary_corners, carried, denotation, edge_carrier_kind,
-    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
-    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
-    select_member, select_where, select_where_member, vertex_position,
+    TagPat, TurnUnread, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces,
+    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
+    edge_carrier_kind, edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside,
+    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
+    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
+    vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
     LoftMatch, LoftSection, LoftStrut, LoftStrutEnd, Node, OutputPort, PortKind, RecipeNodeId,
-    SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
-    StepId, StrutId, StrutIdFault, TubeWindow, straight,
+    ScrewExtent, ScrewStance, SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension,
+    SlotId, StationMove, StepArg, StepId, StrutId, StrutIdFault, SweepMotion, TubeWindow, straight,
 };
-pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
+pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SeatRead, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{
@@ -232,8 +235,10 @@ pub use persist::{
     PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
     load_refusal_said, save,
 };
-pub use placement::{AxisRefusal, Frame, FrameFault};
-pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use placement::{
+    AxisRefusal, PlacementRefusal, rotate_by_turns_then_translate, rotate_then_translate,
+};
+pub use pose2::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{
@@ -241,11 +246,11 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramRefusal, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat,
-    TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
+    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
+    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,

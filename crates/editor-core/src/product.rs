@@ -57,9 +57,10 @@
 //! and overlap between copies are decided by the tier-3′ census
 //! ([`topo::validate_pseudomanifold`]), and the gather runs it too,
 //! through the census's recording door ([`topo::record_at_rest`], each
-//! copy its own group): a touch between two copies no record backs is
-//! a `CensusAtRest` row of the product and a record citing it (D1 (iii),
-//! D10), and every other finding is kept on the product
+//! copy its own group): a touch between two copies that no record backs
+//! and at which they rest is a `CensusAtRest` row of the product and a
+//! record citing it (D1 (iii), D10), whether or not they overlap
+//! elsewhere, and every other finding is kept on the product
 //! ([`Product::census`]) for the at-rest check ([`crate::checks::at_rest`]),
 //! which reads it and runs no census again.
 //!
@@ -96,7 +97,7 @@ use geom_core::Decide;
 use topo::{AtRestPolicy, Body, ContactRecords, ValidationError};
 
 use crate::doc::Doc;
-use crate::eval::{Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
+use crate::eval::{DecidedPairs, Evaluation, NodeStanding, NodeValue, SplitSide, ValuePayload};
 use crate::names::{CarriedRows, EntityKey, NameTable, SplitHalf};
 use crate::node::RecipeNodeId;
 use crate::sentence::{Labelled, Labels, Staged};
@@ -544,18 +545,17 @@ impl ProductError {
 }
 
 /// **The body-denoting sources of `node`**, as [`sources_of`] reads a
-/// value's: a value's own, or a family of bodies' — the bodies its read
-/// gathers at port 0 through the one door
-/// ([`crate::eval::FamilyResult::bodies`]), member `i` at output body
-/// `i` with its own carry, an empty member contributing nothing and
-/// shifting no other's index. `Ok(None)` for a value that denotes no
-/// body.
+/// value's: a value's own, or a family's — the bodies its reads gather
+/// through the one door ([`crate::eval::FamilyResult::bodies`]), each at
+/// its output-body index with its own carry
+/// ([`crate::eval::FamilyResult::indexed`]), an empty member or half
+/// contributing nothing and shifting no other's index. `Ok(None)` for a
+/// value that denotes no body.
 ///
 /// # Errors
 ///
-/// The node's standing where it has no value and is no family of
-/// bodies (a family of splits, whose halves are two ports, or of
-/// measures, is no one value).
+/// The node's standing where it has no value and is no family whose
+/// members hold bodies (a family of measures is no one value).
 pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
     ev: &crate::Evaluation<T>,
     node: RecipeNodeId,
@@ -564,34 +564,22 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Ok(value) => return Ok(sources_of(value)),
         Err(standing) => standing,
     };
-    let Some(Ok(bodies)) = ev
+    let Some(held) = ev
         .stand(node)
         .ok()
         .and_then(crate::eval::Stand::family)
-        .map(|family| family.bodies_of_family())
+        .and_then(crate::eval::FamilyResult::indexed)
     else {
         return Err(standing);
     };
-    // The bodies a family holds, each at its place: an empty place holds
-    // none and shifts no later one, as [`sources_of`] lists an empty
-    // boolean or an empty half, and as the product gathers a family
-    // (`gather_family`).
+    // The bodies a family holds, each at its index: as [`sources_of`]
+    // lists an empty boolean or an empty half, and as the product gathers
+    // a family (`gather_family`).
     Ok(Some(
-        bodies
-            .places
-            .iter()
-            .enumerate()
-            .filter_map(|(i, place)| {
-                let body = place.body.as_ref()?;
-                let ix = crate::names::narrow(i, crate::names::Numbered::OutputBody)
-                    .unwrap_or_else(|e| {
-                        unreachable!("member {i} outlived its family's place refusal: {e}")
-                    });
-                Some((
-                    ix,
-                    body.clone(),
-                    Arc::new(place.carry.contacts(body.holding().records()).into_owned()),
-                ))
+        held.into_iter()
+            .map(|(ix, body, carry)| {
+                let records = carry.contacts(body.holding().records()).into_owned();
+                (ix, body.clone(), Arc::new(records))
             })
             .collect(),
     ))
@@ -927,7 +915,7 @@ pub fn product_named<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy
 /// the boolean pipeline's substitution door (`carry`) states: a record's new key
 /// is the key the graft says its old entity BECAME, never a key
 /// re-derived by looking at the gathered geometry. Re-derivation is
-/// the scan-to-bless move F1 bans. The touches the census finds between
+/// the scan-to-bless move F1 bans. The rests the census finds between
 /// copies are recorded beside the carried records, never in place of
 /// them: each is a row of its own decision ([`topo::record_at_rest`]),
 /// and a carried record is never re-derived from one.
@@ -1101,7 +1089,7 @@ pub struct AssembleGather<T: topo::AtRestPolicy + Decide> {
 /// ([`crate::Carry::census`]; D10 `[assertions]`, "The census is
 /// each `⊔`'s door"): its pieces grafted side by side, gated, and
 /// censused one group per arrival ([`topo::record_at_rest`],
-/// `flush_at_rest`), each piece's records carried and each touch
+/// `flush_at_rest`), each piece's records carried and each rest
 /// between two arrivals recorded. A copy or a pick of the door's body
 /// carries the same census, so every reader of one census reads one
 /// verdict ([`Self::verdict`]): the product's gather, the at-rest
@@ -1485,15 +1473,18 @@ fn census_of<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
             Some(_) => node,
             None => doc.read_operation(piece.read).unwrap_or(node),
         };
-        // Each piece's names as the door keys them, by its read.
-        let keyed = if repeated(piece.read) {
-            crate::names::repeated_member_view(pieces.by, piece.read, &piece.table, &mut next)
-        } else {
-            crate::names::member_view(pieces.by, piece.read, &piece.table)
+        // Each piece's names as the door's table spells them.
+        let keyed_by = pieces.by.map(|by| (by, piece.read));
+        let keyed = match keyed_by {
+            _ if repeated(piece.read) => {
+                crate::names::repeated_member_view(keyed_by, &piece.table, &mut next).map(Arc::new)
+            }
+            Some((by, read)) => crate::names::member_view(by, read, &piece.table).map(Arc::new),
+            None => Ok(Arc::clone(&piece.table)),
         };
-        let keyed = Arc::new(keyed.unwrap_or_else(|e| {
+        let keyed = keyed.unwrap_or_else(|e| {
             unreachable!("a member's table keyed by its read stays a table: {e:?}")
-        }));
+        });
         for (i, body) in piece.bodies.iter().enumerate() {
             // A place that is ∅ brings no body.
             let Some(body) = body else { continue };
@@ -2146,19 +2137,31 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // door's (D10 `[assertions]`): a `⊔`'s pieces were censused at its
     // own door, and an instance's copy at its part's. The kernel's
     // census has no group scope, so it still computes such a meeting;
-    // this door discards what it found there.
-    let decided: std::collections::BTreeSet<u32> = grafted
+    // this door discards what it found there. `DecidedPairs` reads which
+    // of an arrival's meetings its doors decided.
+    let decided: Vec<DecidedPairs> = grafted
+        .iter()
+        .map(|(source, _)| DecidedPairs::of(source.censused, &source.body))
+        .collect();
+    let arrived: std::collections::BTreeMap<topo::SolidKey, (usize, topo::SolidKey)> = grafted
         .iter()
         .enumerate()
-        .filter(|(_, (source, ..))| source.censused)
-        .map(|(group, _)| crate::names::to_u32(group, GRAFTED_WITHIN_U32))
+        .flat_map(|(k, (source, keys))| {
+            let solids = source.body.body().solids();
+            let own = solids.zip(keys.solids());
+            own.map(move |((solid, _), &at)| (at, (k, solid)))
+        })
         .collect();
-    if !decided.is_empty() {
-        census.retain(|finding| {
-            crate::checks::at_rest::finding_group(&*aggregate, &groups, finding)
-                .is_none_or(|group| !decided.contains(&group))
-        });
-    }
+    census.retain(|finding| {
+        let Some((a, b)) = topo::census_finding_solids(&*aggregate, finding) else {
+            return true;
+        };
+        let (Some(&(of_a, a)), Some(&(of_b, b))) = (arrived.get(&a), arrived.get(&b)) else {
+            return true;
+        };
+        let inside = decided.get(of_a).filter(|_| of_a == of_b);
+        !inside.is_some_and(|decided| decided.between(a, b))
+    });
     Ok(Product {
         sym: Arc::default(),
         document,

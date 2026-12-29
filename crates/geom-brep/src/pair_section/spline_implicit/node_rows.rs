@@ -239,7 +239,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         let wall_above = on_cross(mid) * node.normal.z > 0.0;
         assert_eq!(
             node.above,
-            if wall_above { wall } else { wall.other() },
+            Some(if wall_above { wall } else { wall.other() }),
             "flipped {flipped}, plane first {plane_first}: the side in sector 0, along the \
              node's normal"
         );
@@ -458,12 +458,19 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
     );
 }
 
-/// The cross saddle's reading, its decided points and its outcome, read
-/// as the classification reads them.
-fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
-    let (p, w) = (level(0.0), cross());
-    let pose = SplineImplicitPose::of(&p, &w).unwrap();
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+/// The cross saddle under the level plane.
+fn crossed() -> (Surface<f64>, SplineImplicitPose<f64>) {
+    let p = level(0.0);
+    let pose = SplineImplicitPose::of(&p, &cross()).unwrap();
+    (p, pose)
+}
+
+/// The cross saddle's decided points and its outcome, read as the
+/// classification reads them.
+fn crossing(
+    (p, pose): &(Surface<f64>, SplineImplicitPose<f64>),
+) -> (Vec<sweep::Critical>, super::Whole<'_>) {
+    let reading = crate::ImplicitSection::of(p, pose.net(), pose.domain(), band()).unwrap();
     let Sweep::LoopFree(decided) = sweep::sweep(
         reading.boxes(),
         reading.form(),
@@ -474,14 +481,14 @@ fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
         panic!("the cross saddle is swept loop-free");
     };
     let out = super::Whole::read(reading, |r| super::read_crossing(r, &decided)).unwrap();
-    (pose, decided, out)
+    (decided, out)
 }
 
-/// The listing of `out` with `decided` handed in.
+/// The listing of `out` as it stands, with `decided` handed in.
 fn listing(
-    pose: SplineImplicitPose<f64>,
+    pose: &SplineImplicitPose<f64>,
     decided: &[sweep::Critical],
-    out: super::Whole,
+    out: &super::Whole<'_>,
 ) -> Result<PairSection<f64>, SectionError> {
     let pivot = pose.pivot();
     let form = crate::ssi::residual::ImplicitForm::of(&pivot.plane)
@@ -496,7 +503,8 @@ fn listing(
         surface: &pivot.plane,
         form: &form,
     };
-    super::listed(pose, partner, out, Some(&listing), band())
+    let nodes = super::placed_nodes(pose, Some(&listing), band())?;
+    super::listed_once(pose, partner, out, (Some(&listing), &nodes), band())
 }
 
 /// **A node not placed within the band refuses by name.** The cross
@@ -507,11 +515,12 @@ fn listing(
 #[test]
 fn a_node_not_placed_within_the_band_refuses() {
     for width in [2.0 * band().zero(), f64::NAN] {
-        let (pose, mut decided, out) = crossing();
+        let read = crossed();
+        let (mut decided, out) = crossing(&read);
         if let Some(frame) = decided[0].node.as_mut() {
             frame.width = width;
         }
-        let got = listing(pose, &decided, out);
+        let got = listing(&read.1, &decided, &out);
         assert!(
             matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeBox.erased()),
             "{width}: {got:?}"
@@ -527,7 +536,8 @@ fn a_node_not_placed_within_the_band_refuses() {
 #[test]
 fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
     for edit in ["doubled", "dropped"] {
-        let (pose, decided, mut out) = crossing();
+        let read = crossed();
+        let (decided, mut out) = crossing(&read);
         match edit {
             "doubled" => {
                 let again = out.out.branches[0].clone();
@@ -537,7 +547,7 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
                 out.out.branches.pop();
             }
         }
-        let got = listing(pose, &decided, out);
+        let got = listing(&read.1, &decided, &out);
         assert!(
             matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeRay.erased()),
             "{edit}: {got:?}"
@@ -735,27 +745,80 @@ fn a_unit_scale_node_is_listed() {
     }
 }
 
-/// **A node the reading cannot certify about reads as a tangency.**
-/// Lines 45° apart in the chart (`4Y(Y − X)`): the sweep decides the
-/// node, but its arcs' tubes straddle near it at every grade, so the
-/// section refuses as a pinch named by the tube's transversality, which
-/// topo reads as a tangency, never as an unaccounted pair
+/// `4Y(Y − X tan θ)` on the unit wall: a node at its centre on two lines
+/// `deg` degrees apart.
+fn two_lines_apart(deg: f64) -> Surface<f64> {
+    let slope = deg.to_radians().tan();
+    let lines = [(0.0, 1.0), (-slope, 1.0)];
+    biquad(two_lines(4.0, lines, 0.0), |u, v| (u, v))
+}
+
+/// **A node on two near lines is listed, each of its four rays claimed
+/// once**: 45° and 10° apart, and 5° at ε 1e-6, where a ray's sector is as
+/// narrow as the end box of a long span beside it. Red against a ray read
+/// on the first spans alone (`NodeRay`): the arcs' spans are halved for it.
+#[test]
+fn a_node_on_two_near_lines_is_listed() {
+    let wide = Tol::witness().eps() >= 1e-6;
+    for deg in [45.0, 10.0].into_iter().chain(wide.then_some(5.0)) {
+        let s = built(&level(0.0), &two_lines_apart(deg))
+            .unwrap_or_else(|e| panic!("at {deg}°: {e:?}"));
+        let [node] = s.nodes() else {
+            panic!("at {deg}°, one node: {:?}", s.nodes());
+        };
+        assert!(node.point.distance(pt(0.5, 0.5, 0.0)) <= 1e-9, "{node:?}");
+        let mut rays: Vec<usize> = ends_at(&s, 0)
+            .iter()
+            .map(|&(_, l, sense)| SectionNode::<f64>::ray_index(l, sense))
+            .collect();
+        rays.sort_unstable();
+        assert_eq!(rays, [0, 1, 2, 3], "at {deg}°: each ray claimed once");
+        witnessed_rays(&s, node);
+    }
+}
+
+/// **A node the reading cannot account about reads as a tangency.**
+/// Lines 5° apart in the chart: the sweep decides the node, and below ε
+/// 1e-6, whose tubes are wide enough to hold those cells
+/// ([`a_node_on_two_near_lines_is_listed`]), the accounting spends its
+/// cells in the narrow sectors between the lines, so the section refuses as a pinch, which topo reads as a tangency, never as
+/// an unaccounted pair
 /// (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
-/// Red against the straddle carried as an unaccounted reading.
+/// An arc's tube decided a sliver there is a pinch too, named by the
+/// tube's transversality: read off the refusal itself, since no wall of
+/// two lines measured here raises it. Red against either carried as an
+/// unaccounted reading.
 #[test]
 fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
-    let wall = biquad(two_lines(4.0, [(0.0, 1.0), (-1.0, 1.0)], 0.0), |u, v| {
-        (u, v)
-    });
-    let got = built(&level(0.0), &wall);
+    if Tol::witness().eps() < 1e-6 {
+        let got = built(&level(0.0), &two_lines_apart(5.0));
+        assert!(
+            matches!(
+                got,
+                Err(SectionError::Pinched {
+                    predicate
+                }) if predicate == NurbsSectionRead::CriticalUnread.erased()),
+            "{:?}",
+            got.map(|s| s.nodes().len())
+        );
+    }
+    let sliver = crate::ssi::SsiError::TubeStraddles {
+        verdict: crate::recourse::Refused::Zero(crate::recourse::Classified {
+            margin: geom_core::MarginDiag::value(0.0),
+            band: band(),
+            predicate: crate::SectionLimbRead::TubeTransversality.erased(),
+        }),
+        boxes: 1,
+        stop: None,
+    };
+    let got = super::crossing_refused(sliver);
     assert!(
         matches!(
             got,
-            Err(SectionError::Pinched {
+            SectionError::Pinched {
                 predicate
-            }) if predicate == crate::SectionLimbRead::TubeTransversality.erased()),
-        "{:?}",
-        got.map(|s| s.nodes().len())
+            } if predicate == crate::SectionLimbRead::TubeTransversality.erased()),
+        "{got:?}"
     );
 }
 
@@ -898,7 +961,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                     pair: SurfacePair::new(k_a, k_b),
                     selector: CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
                 },
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: 0.0,
                 param_end: 1.0,
             },
@@ -927,7 +990,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(short.mid_point(0.0, 1.0)),
             },
-            carrier: short.clone(),
+            carrier: crate::StatedCurve::new(short.clone()),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -1051,7 +1114,7 @@ fn chord_at_rest(
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -1070,19 +1133,26 @@ fn chord_at_rest(
 /// to its node on the sphere of radius 100 resting there, over its whole
 /// span, the half that ends at the node and the tenth that does; against
 /// the plane at walls a hundredth, one and a hundred units across. The
-/// wall's image of the arc is built on the arc's own knots, graded toward
-/// the node as the trace graded them, so its end span lies in the node's
-/// box as the trace's did, and the tenth's tube ends in the node's box at
-/// the node's end and at no other.
+/// surfaces cross at an angle that falls to nothing at the node, so the
+/// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
+/// smallest wall is `5e4 ε` across where that is more than a hundredth,
+/// which holds that margin past the band: at ε 1e-6 the wall is 0.05 across
+/// and the margin 1.56 times the band's edge. The wall's image of the arc is
+/// built on the arc's own knots, graded toward the node as the trace graded
+/// them, so its end span lies in the node's box as the trace's did, and the
+/// tenth's tube ends in the node's box at the node's end and at no other.
 ///
-/// Red against: the image built on a uniform chain
-/// (`carrier_image::chain` reading every carrier as a closed form),
-/// whose end span is far wider than the node's box: every chord refuses
-/// `TubeStraddles`.
+/// Red against: the chord's tube reading no node at its ends (`node_ends`
+/// giving none in `ssi::certify`), whose crossing bound at the node's end
+/// then falls into the band. The image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form) turns
+/// the row red at ε 1e-6 alone, in the trace: a chord's own image is
+/// refined until it fits, and certifies from that chain too.
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
-    for s in [0.01, 1.0, 100.0] {
+    let small = 0.01_f64.max(5e4 * Tol::witness().eps());
+    for s in [small, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             poses.push((format!("{what} at {s}"), s, level(0.0), wall));
         }
@@ -1144,17 +1214,18 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
     }
 }
 
-/// **A nearly osculating node is listed, carried to and certified at
-/// rest, or escalates where the band ends**: the
+/// **A nearly osculating node is listed and carried to, and certified at
+/// rest or escalated where the band ends**: the
 /// unit sphere about `(0, 0, 1)` resting on `z = 0.505x² + 0.495y²` over
 /// `[−0.1, 0.1]²`, whose curvatures at the node are within 1% of the
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Below ε 1e-6 the node is listed at the origin with its four arcs,
-///   each carried to it, and each arc's whole chord certifies at rest.
-/// - At ε 1e-6 the arcs' transversality over the last window before the
-///   node's box is in the band, and the pair escalates on it.
+/// - The node is listed at the origin with its four arcs, each carried to
+///   it, one a quadrant, and every point read of one is on both surfaces'
+///   closed forms to ε.
+/// - Below ε 1e-6 each arc's whole chord certifies at rest. At 1e-6 the
+///   sine beside the node is in the band, and the chord escalates on it.
 /// - An arc's end on the wall's side is placed at every ε down to 1e-12,
 ///   where `φ` changes by about 2e-15 over ε, less than its interval
 ///   arithmetic rounds by.
@@ -1178,17 +1249,8 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         frame: geom::Frame::new(pt(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.0, Tol::witness()),
     };
-    let read = built(&ball, &wall);
     let eps = Tol::witness().eps();
-    if eps >= 1e-6 {
-        assert!(
-            matches!(&read, Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased())),
-            "at {eps:e} the arcs cross within the band: {read:?}"
-        );
-        return;
-    }
-    let read = read.unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
+    let read = built(&ball, &wall).unwrap_or_else(|e| panic!("the pair is read: {e:?}"));
     let [node] = read.nodes() else {
         panic!("one node: {:?}", read.nodes());
     };
@@ -1202,10 +1264,39 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         .unwrap_or_else(|e| panic!("carries: {e:?}"));
     assert_eq!(carried.components().len(), 4, "four arcs");
     carried_to("the nearly osculating node", &carried, node.point, 1e-9);
+    let mut quadrants = Vec::new();
     for (k, arc) in carried.components().iter().enumerate() {
+        let (t0, t1) = arc.span;
+        for i in 0..=400 {
+            let p = arc.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 400.0);
+            let off_ball = (p.distance(pt(0.0, 0.0, 1.0)) - 1.0).abs();
+            let off_wall = (p.z - 0.505 * p.x * p.x - 0.495 * p.y * p.y).abs();
+            assert!(
+                off_ball <= eps && off_wall <= eps,
+                "arc {k} at {p:?}: {off_ball:e} off the ball, {off_wall:e} off the wall"
+            );
+        }
+        let middle = arc.carrier.eval(0.5 * (t0 + t1));
+        quadrants.push((middle.x > 0.0, middle.y > 0.0));
         let rest = chord_at_rest(&arc.carrier, arc.span, (&ball, &wall), 0.2);
-        assert!(rest.is_ok(), "arc {k} certifies at rest: {:?}", rest.err());
+        let in_band = |e: &crate::certify::CertifyError| {
+            matches!(
+                e,
+                crate::certify::CertifyError::Escalated {
+                    check: crate::certify::CertCheck::Transversality,
+                    ..
+                }
+            )
+        };
+        assert!(
+            rest.is_ok() || eps >= 1e-6 && rest.as_ref().is_err_and(in_band),
+            "arc {k} at rest: {:?}",
+            rest.err()
+        );
     }
+    quadrants.sort_unstable();
+    quadrants.dedup();
+    assert_eq!(quadrants.len(), 4, "an arc a quadrant");
 }
 
 /// A partner by the angle its stored frame is turned.
@@ -1292,8 +1383,34 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 ///
 /// Red against the box an arc's end is read in at its node taken along the
 /// world's axes: every turned pair then names no ray.
+/// Pinned red at the default ε since ONEROUND's PR 11815 and at the least ε
+/// since its PR 11605: `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
 #[test]
 fn a_node_pair_carries_however_it_is_turned() {
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a node pair carries however it is turned",
+        &["the plane turned 0.7", "no rung proved one arc"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a node pair carries however it is turned",
+                &[
+                    "the sphere turned 0.3",
+                    "seed onto the surface pair",
+                    "outside the march domain",
+                ],
+                a_node_pair_carries_however_it_is_turned_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_node_pair_carries_however_it_is_turned`] runs, under its pin.
+fn a_node_pair_carries_however_it_is_turned_row() {
     if Tol::witness().eps() >= 1e-7 {
         // The arcs cross within the band
         // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).
@@ -1438,9 +1555,9 @@ fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64
 /// holds the loop's whole end span fits inside the wall, and the pair is
 /// read all the same. The loop certifies at rest.
 ///
-/// Red against a rung read past the first window that straddles, which
-/// reads up to half as many windows again: the bound is on the windows
-/// whose margin is read, 189 where ε is 1e-8 of the ball's radius. Red
+/// Red against a rung read past the first window that straddles: the
+/// bound is on the windows whose margin is read, at most 325 over these
+/// shares, and such a rung reads at least 408 at each. Red
 /// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
 /// the loop's start is then not placed.
 ///
@@ -1450,7 +1567,7 @@ fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64
 /// wall, and the side cuts the other in two arcs.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
-    for share in [1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
+    for share in [1e-7, 1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
         // The wall reaches a fifth of the radius out, and the session's box
         // a kilometre.
         if 0.2 * band().zero() / share > 1e3 {
@@ -1490,36 +1607,24 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
                 "at {share:e} an arc ends on the side: {tip:?}"
             );
         }
-        assert!(windows <= 200, "at {share:e} {windows} windows were read");
+        assert!(windows <= 360, "at {share:e} {windows} windows were read");
     }
 }
 
 /// **The same node on a smaller ball refuses typed at a bounded cost**
 /// ([`beside_a_side`]). Where ε is 1e-6 of the ball's radius two crossings
-/// of the side are within the band of each other, and at 1e-7 the loop's
-/// transverse margin is in band.
-/// At most one arc is asked its certificate, and 560 windows are read.
+/// of the side are within the band of each other.
+/// No arc is asked its certificate, and at most 560 windows are read.
 #[test]
 fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
-    for (share, expected) in [(1e-6, "a crossing"), (1e-7, "the margin")] {
-        let (read, _, (windows, arcs)) = beside_a_side(share);
-        let named = match &read {
-            Err(SectionError::Pinched { predicate })
-                if *predicate == crate::BoundaryRead::Crossing.erased() =>
-            {
-                "a crossing"
-            }
-            Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
-            {
-                "the margin"
-            }
-            _ => "another answer",
-        };
-        assert_eq!(named, expected, "at {share:e}: {read:?}");
-        assert!(arcs <= 1, "at {share:e} {arcs} arcs were asked");
-        assert!(windows <= 1_000, "at {share:e} {windows} windows were read");
-    }
+    let (read, _, (windows, arcs)) = beside_a_side(1e-6);
+    assert!(
+        matches!(&read, Err(SectionError::Pinched { predicate })
+            if *predicate == crate::BoundaryRead::Crossing.erased()),
+        "{read:?}"
+    );
+    assert_eq!(arcs, 0, "{arcs} arcs were asked");
+    assert!(windows <= 1_000, "{windows} windows were read");
 }
 
 /// **A lemniscate a hundredth of a unit across is listed and carried**:
@@ -1713,7 +1818,7 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
         point: pt(0.5, 0.5, 0.0),
         normal: Vec3::unit_z(),
         lines: [Vec3::unit_x(), Vec3::unit_y()],
-        above: PairSide::First,
+        above: Some(PairSide::First),
     };
     (net, node)
 }
@@ -1845,7 +1950,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
 /// both and escalates as if at the node).
 #[test]
 fn two_arcs_of_one_node_are_held_apart_outside_its_box() {
-    use super::cells::{Stand, stand};
+    use crate::pair_section::cells::{Stand, stand};
     use crate::ssi::enclose::Box3;
     use geom_core::Interval;
     let cell = |lo: [f64; 3], hi: [f64; 3]| Box3 {

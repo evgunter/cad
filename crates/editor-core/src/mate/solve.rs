@@ -36,15 +36,13 @@ use super::MateRead;
 use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::linalg::Affine3;
-use geom_core::{Decide, Real};
+use geom_core::{Decide, Real, RigidMotion};
 
 use super::coset::{Arm, Coset, PoseSymmetry, SubgroupFamily, every, stands_on};
 use super::reach::Reached;
 use super::{MateFault, MateRef, MateSide};
 use crate::doc::Doc;
 use crate::node::{Node, RecipeNodeId};
-use crate::placement::Frame;
 use crate::pose::PoseValue;
 
 /// **The scalar a mate solve runs at** (`ASSEMBLY.md` A11 (5)): the
@@ -116,23 +114,6 @@ pub trait SolveScalar: Decide {
         false
     }
 
-    /// **Values read to be `exact`, moving as `read` moves**: a
-    /// tightening of the value alone, for a reading whose value
-    /// [`Self::exactly_zero`] or [`Self::zero_everywhere`] settled. A
-    /// scalar with no tangent is `exact`, and `read` is not run; a dual
-    /// takes `exact`'s value and `read`'s tangent, of which no reading of
-    /// a value says anything. A scalar wrapping one with a tangent and no
-    /// door to it alone is `read`, untightened. Each scalar states its
-    /// own: a default of `exact` would drop a tangent unseen.
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N];
-
-    /// Whether this scalar carries a tangent, itself or in what it wraps
-    /// ([`Self::read_exactly`]).
-    fn holds_a_tangent() -> bool;
-
     /// **Whether this scalar is zero at every point it stands for**: an
     /// `f64` (or `Probe`) of either sign's zero, an interval `[0, 0]`, a
     /// dual whose value is, whatever its tangent (a selection is taken on
@@ -172,8 +153,8 @@ pub trait SolveScalar: Decide {
 /// whose squares underflow reads near the window's centre
 /// ([`geom::Azimuth::near`]), the window's read. An enclosure that
 /// may reach zero length may hold any angle, so it reads the whole window,
-/// `[−1, τ − 1]`, which holds a copy of every angle, never the zero a
-/// chart reads at its pole; no decision is asked of it. An exact zero `y`
+/// `[−1, τ − 1]`, which holds a copy of every angle; no decision is asked
+/// of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
 /// gives subnormal dust, so the spin leaves no turn to undo; it moves as
 /// `y/x` does.
@@ -210,14 +191,6 @@ impl SolveScalar for f64 {
         self
     }
 
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
-    }
-
     /// `Real`'s `atan2`, the pinned `libm` (D9).
     fn solve_atan2(y: f64, x: f64) -> f64 {
         // atan2: user — an angle the user states or reads
@@ -237,14 +210,6 @@ impl SolveScalar for geom_core::Probe {
         self.0
     }
 
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
-    }
-
     fn solve_atan2(y: Self, x: Self) -> Self {
         // atan2: user — an angle the user states or reads
         geom_core::Probe(Real::atan2(y.0, x.0))
@@ -253,7 +218,7 @@ impl SolveScalar for geom_core::Probe {
 
 /// A placement's answer: the space its copy is in, its target read
 /// off the recipe, and its motion there (`None` the identity).
-type Placed<T> = (crate::VarId, Option<Affine3<T>>);
+type Placed<T> = (crate::VarId, Option<RigidMotion<T>>);
 
 /// **Every placement's answer, read off an evaluation** — for a caller
 /// outside one: where each copy sits, which space it lives in, or why
@@ -390,17 +355,17 @@ impl<T: SolveScalar> SolvedPoses<T> {
         Some(self.placed.get(&placement)?.as_ref().ok()?.0)
     }
 
-    /// **A copy's pose in its space, at the evaluation's scalar** — a
+    /// **A copy's pose in its space, where it sits in its target's
+    /// coordinates, at the evaluation's scalar** — a
     /// seed run's carrying its tangent, a box run's an enclosure over
     /// the box. `None` where the placement has no pose.
-    pub fn relative_map(&self, placement: RecipeNodeId) -> Option<Affine3<T>> {
+    pub fn relative(&self, placement: RecipeNodeId) -> Option<RigidMotion<T>> {
         let (_, motion) = self.placed.get(&placement)?.as_ref().ok()?;
-        Some(motion.unwrap_or_else(Affine3::identity))
+        Some(motion.unwrap_or_else(RigidMotion::identity))
     }
 }
 
-/// The nominal solve's doors: its poses read as the frames a document
-/// stores.
+/// The nominal solve's doors.
 impl SolvedPoses {
     /// **Whether `placement`'s copy stands at the identity of the
     /// world's coordinates**, read off its recipe: it is placed into the
@@ -414,12 +379,6 @@ impl SolvedPoses {
             self.placed.get(&placement),
             Some(Ok((crate::VarId::WORLD, None)))
         )
-    }
-
-    /// **A copy's pose in its space**: where it sits in its target's
-    /// coordinates.
-    pub fn relative(&self, placement: RecipeNodeId) -> Option<Frame> {
-        self.relative_map(placement).map(Frame::from_affine)
     }
 
     /// **The copy's world placement, at the document's own parameters**.
@@ -438,7 +397,7 @@ impl SolvedPoses {
         &self,
         doc: &Doc<P>,
         placement: RecipeNodeId,
-    ) -> Result<Frame, PoseRefusal> {
+    ) -> Result<RigidMotion<f64>, PoseRefusal> {
         if let Some(m) = crate::ident::mispaired(doc.id(), self.document) {
             return Err(PoseRefusal::Mate(Box::new(m.into())));
         }
@@ -446,7 +405,7 @@ impl SolvedPoses {
             None => Err(PoseRefusal::Unevaluated { placement }),
             Some(Err(fault)) => Err(PoseRefusal::Mate(Box::new(fault.clone()))),
             Some(Ok((crate::VarId::WORLD, motion))) => {
-                Ok(motion.map_or(Frame::IDENTITY, Frame::from_affine))
+                Ok(motion.unwrap_or_else(RigidMotion::identity))
             }
             Some(Ok((space, _))) => Err(PoseRefusal::OtherSpace {
                 placement,
@@ -484,10 +443,10 @@ pub(crate) fn on_its_axis<T: SolveScalar>(d: geom_core::UnitVec3<T>) -> geom_cor
     let Some(axis) = on_an_axis(d.get()) else {
         return d;
     };
-    geom_core::UnitVec3::checked(read_exactly(axis.get(), || d.get()))
+    geom_core::UnitVec3::along(read_exactly(axis.get(), || d.get()))
 }
 
-/// [`SolveScalar::read_exactly`] of a vector's three coordinates.
+/// [`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly) of a vector's three coordinates.
 pub(crate) fn read_exactly<T: SolveScalar>(
     exact: geom_core::linalg::Vec3<T>,
     read: impl FnOnce() -> geom_core::linalg::Vec3<T>,
@@ -715,18 +674,17 @@ pub fn mate_coset<T: SolveScalar>(
 
 /// **Whether a copy standing at `at` holds the mate** of `on` with `to`:
 /// whether the copy's pose carried there is the target's, decided over
-/// the session box. `None` where the tolerance cannot tell, `at` is no
-/// rigid motion, or the two poses are of different kinds.
+/// the session box. `None` where the tolerance cannot tell, or the two
+/// poses are of different kinds.
 #[must_use]
 pub fn mate_holds(
     (on, to): (&PoseValue<f64>, &PoseValue<f64>),
-    at: &geom_core::Affine3<f64>,
+    at: RigidMotion<f64>,
     band: geom_core::Band,
 ) -> Option<bool> {
     if on.kind() != to.kind() {
         return None;
     }
-    let at = geom_core::RigidMotion::check_rigid(at).ok()?;
     let arm = Arm::over_the_session_box(1.0).ok()?;
     stands_on(on, to, at, band, arm).ok()
 }
@@ -1157,9 +1115,13 @@ pub(crate) fn overconstrained(
             why: super::NoChartWhy::NoCarriedAxis,
         }));
     }
+    // A pair that makes a finer pose shares an equation, so where there is
+    // one mate for them all, what is named is the mates.
+    let finer = super::finer::order_of(&mates_of(bundle));
     Err(Box::new(MateFault::Overconstrained {
         placement,
         constraints: named,
+        finer,
         free: 6 - codimension(bundle),
     }))
 }
@@ -1277,6 +1239,12 @@ pub(crate) fn fold_bundle<T: SolveScalar>(
             crate::NodeErrorKind::Mate(Box::new(MateFault::Overconstrained {
                 placement,
                 constraints: mates.iter().map(|m| m.mate.id).collect(),
+                finer: super::finer::order_of(
+                    &mates
+                        .iter()
+                        .map(|m| (m.mate.id, m.to.symmetry().family()))
+                        .collect::<Vec<_>>(),
+                ),
                 free: 6 - met,
             }))
         })
@@ -1633,15 +1601,13 @@ pub(crate) fn admit_sides<P>(
     data: &super::Mate,
 ) -> Result<(), Box<MateFault>> {
     match super::reversed_side(doc, data) {
-        Some((side, both, write)) => Err(Box::new(MateFault::Reversed {
+        Some(how) => Err(Box::new(MateFault::Reversed {
             mate,
-            side,
-            var: match side {
+            var: match how.side {
                 super::MateSide::On => data.on.read,
                 super::MateSide::To => data.to.read,
             },
-            both,
-            write,
+            how,
         })),
         None => Ok(()),
     }
@@ -1684,6 +1650,126 @@ mod tests {
                 other => panic!("the rule refuses only Overconstrained, got {other:?}"),
             },
         }
+    }
+
+    /// **The evaluator's own refusal of mates that do not meet names the one
+    /// mate too**, as the door's does: two planes' is a flag.
+    #[test]
+    fn mates_that_do_not_meet_are_named_one_mate_where_they_evaluate() {
+        use crate::VarKind as K;
+        use geom_core::linalg::{UnitVec3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("a band");
+        let read = |k: u32, n: [f64; 3]| {
+            let normal = Vec3::new(n[0], n[1], n[2]);
+            let pose = crate::PoseValue::Plane {
+                normal: UnitVec3::new(normal, crate::mate::MateRead::AxesParallel, band)
+                    .expect("a unit"),
+                offset: 0.0,
+            };
+            super::ReadMate {
+                mate: crate::MateRef {
+                    placement: RecipeNodeId::WORLD,
+                    id: id(k),
+                },
+                on: pose.clone(),
+                to: pose,
+                against: false,
+            }
+        };
+        let mates = [read(3, [0.0, 0.0, 1.0]), read(5, [1.0, 0.0, 0.0])];
+        let refused = super::fold_bundle(RecipeNodeId::WORLD, &mates);
+        let Err(crate::NodeErrorKind::Mate(fault)) = refused else {
+            panic!("{refused:?}")
+        };
+        let MateFault::Overconstrained { finer, free, .. } = *fault else {
+            panic!("{fault:?}")
+        };
+        let finer = finer.expect("the one mate");
+        assert_eq!((finer.kind, free), (K::Flag, 1));
+        assert_eq!(finer.order, [(id(3), K::Plane), (id(5), K::Plane)]);
+    }
+
+    /// **The one mate is named in the first order that makes it**: a flag is
+    /// held before the plane written ahead of it.
+    #[test]
+    fn the_one_mate_is_named_in_an_order_that_makes_it() {
+        use crate::VarKind as K;
+        let named = |bundle: &[(ConstraintId, Equations)]| {
+            let refused = overconstrained(RecipeNodeId::WORLD, bundle).expect_err("refused");
+            let MateFault::Overconstrained { finer, .. } = *refused else {
+                panic!("{refused:?}")
+            };
+            finer
+        };
+        let mate = |k, family| (id(k), Equations::Mate(family));
+        for (bundle, kind, order) in [
+            (
+                [mate(1, F::Planar), mate(2, F::Prismatic)],
+                K::Frame,
+                [(id(2), K::Flag), (id(1), K::Plane)],
+            ),
+            (
+                [mate(1, F::Spherical), mate(2, F::Cylindrical)],
+                K::Frame,
+                [(id(2), K::Axis), (id(1), K::Point)],
+            ),
+        ] {
+            let finer = named(&bundle).expect("one mate");
+            assert_eq!((finer.kind, finer.order), (kind, order.to_vec()));
+        }
+    }
+
+    /// **Where a refusal names one mate, the constraints it names are the
+    /// mates that one mate stands for**, all of them and no value: over
+    /// every bundle of two or three mates, with no value and with each.
+    #[test]
+    fn a_refusal_that_names_one_mate_names_every_mate_and_no_value() {
+        let kinds = [
+            F::Trivial,
+            F::Planar,
+            F::Cylindrical,
+            F::Parallel,
+            F::Spherical,
+            F::Revolute,
+            F::Prismatic,
+        ];
+        let values = [
+            None,
+            Some(Coord::Slide(None)),
+            Some(Coord::Slide(Some(TargetAxis::X))),
+            Some(Coord::Spin(None)),
+        ];
+        let mut said = 0;
+        for a in kinds {
+            for b in kinds {
+                for c in kinds.into_iter().map(Some).chain([None]) {
+                    for by in values {
+                        let mates = [Some(a), Some(b), c].into_iter().flatten();
+                        let mates = (1..)
+                            .zip(mates)
+                            .map(|(k, family)| (id(k), Equations::Mate(family)));
+                        let mut bundle: Vec<_> = mates.collect();
+                        let all: Vec<_> = bundle.iter().map(|&(id, _)| id).collect();
+                        bundle.extend(by.map(|coord| value(1, coord)));
+                        let Err(refused) = overconstrained(RecipeNodeId::WORLD, &bundle) else {
+                            continue;
+                        };
+                        if let MateFault::Overconstrained {
+                            constraints,
+                            finer: Some(finer),
+                            ..
+                        } = *refused
+                        {
+                            said += 1;
+                            assert_eq!(constraints, all, "{bundle:?}");
+                            assert_eq!(finer.order.len(), all.len(), "{bundle:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(said > 20, "premise: {said} name one");
     }
 
     /// **No slide the rule admits sits beside a second mate** — the

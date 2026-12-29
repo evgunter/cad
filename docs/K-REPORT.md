@@ -116,10 +116,9 @@ gathered across M2's full pipeline.
   > **The harness DOES run, and this label used to say it did not.** The
   > sentence above read *"the harness runs in no CI row (D17)"* — true
   > while D17 was open and false since it closed on 2026-08-20:
-  > `scripts/k_probe_sweep.sh` dumps `crates/sweep/tests/k_report.rs` on
-  > every code-tier run, in `k-lint (gate)`'s `dev-probe` leg, and the
-  > script's own header calls that "EXECUTED on every building merge"
-  > (`.github/workflows/ci.yml`'s k-lint job says the same). What the run
+  > `scripts/k_probe_sweep.sh` dumps `crates/sweep/tests/k_report.rs` in
+  > the `dev-probe` row of `.github/workflows/nightly.yml`'s `k-lint`
+  > job (until 2026-09-28 the job was in `ci.yml`). What the run
   > buys is that the harness compiles and does not panic; what it does
   > **not** buy is any comparison to the figures below, which is why they
   > are still unguarded. **The two halves of a frozen label come apart**:
@@ -170,15 +169,11 @@ gathered across M2's full pipeline.
   today's predicate set that fails, by 0.14 of a decade.
 
   **This break never touched the gate, and the gate reads no committed
-  CSV at all.** `ci.yml`'s *K-telemetry probe sweep* runs
+  CSV at all.** `nightly.yml`'s *K-telemetry probe sweep* runs
   `scripts/k_probe_sweep.sh` into `target/k-fresh` in the `dev-probe`
-  leg of `k-lint (gate)`, which **every code-tier run has** since the
-  k-lint unification stopped being sampled on 2026-09-04 (`KLINT_ROWS`,
-  `scripts/ci-filter.py`). From 2026-08-22 to that day the row was drawn
-  1 in 5 and a `tools/` change pinned `dev-default` instead, so a merge
-  could go green without gating this row at all; the commit trailer that
-  used to ask for it by name was deleted on 2026-09-04, once every run
-  gated every row and it had nothing left to ask for. And
+  row of its `k-lint` job. No PR run has that row: it moved out of
+  `ci.yml` on 2026-09-28 (`49d5b2aee`), so a merge can go green without
+  it, and the next nightly is what finds the break. And
   `tools/k-lint` lints **that fresh sweep** against constants
   pinned in `tools/k-lint/src/lib.rs` (`BASELINE_FLOOR_MARGIN = 4.0e-5`
   and the rule set). Nothing under `docs/k-report-data/` is opened at
@@ -188,25 +183,18 @@ gathered across M2's full pipeline.
   committed CSV can weaken the gate, and `k_report.rs` is the M2-era
   instrument only.
 
-  **What CI now covers, stated precisely** (D17, closed 2026-08-20; the
-  schedule restated 2026-08-30 when the sampling made the original
-  wording false, and restated again 2026-09-04 when the sampling was
-  retired). `k_report.rs` is both **type-checked and run** in
-  `k-lint (gate)`'s `dev-probe` leg, and **every code-tier run has that
-  leg** — so "on every building merge" is true again, which is what this
-  sentence said before 2026-08-30 and could not say between then and
-  2026-09-04, when the row was drawn 1 in 5 and a `tools/` diff pinned
-  `dev-default` instead. The row is a persistence-detector, which is
-  what made the sampling sound while it lasted: a harness that stops
-  compiling or starts panicking stays broken until a later draw finds
-  it, so what the sampling gave up here was latency, not coverage. The
+  **What CI now covers, stated precisely** (D17, closed 2026-08-20).
+  `k_report.rs` is both **type-checked and run** in the `dev-probe` row
+  of `nightly.yml`'s `k-lint` job. A PR only type-checks it, through
+  `ci.yml`'s `--all-features` clippy, and only when that pass's scope
+  includes `sweep`. The row is a
+  persistence-detector: a harness that stops compiling or starts
+  panicking stays broken until the next nightly finds it, so what the
+  nightly schedule gives up is latency, not coverage. The
   `k-lint` job's *"compile and list every probe-gated test target"* step
   covers the whole workspace — `scripts/gates/probe-suite-census.sh`
-  derives the owning crates from the tree and the step `cargo check`s
-  each `--features probe --all-targets`; the gate greps for that step
-  name, **which is why this paragraph could go quietly false about how
-  often it runs and not about whether it exists** — a name-grep sees a
-  renamed step, never a resampled one — and
+  derives the owning crates from the tree and the step builds each
+  `--features probe --all-targets` — and
   `scripts/k_probe_sweep.sh` then *executes* this
   harness at all three ε beside the Band 4 corpus and the tour scenes.
   The two are not interchangeable: a type-check cannot see a panic, and
@@ -259,11 +247,9 @@ gathered across M2's full pipeline.
   f64 one, and greenness is tolerance-dependent. `m4_pr8_k_probe`'s
   `run_doc` asserts the same predicate over every corpus document at all
   three ε **in the same sweep invocation** — both halves are
-  `k_probe_sweep.sh`, so both ride the `dev-probe` unification, which
-  every code-tier run gates since 2026-09-04 (until then: 1 run in 5,
-  and none at all on a merge the `tools/` path pin sent to
-  `dev-default`) — so the ε sweep of that property is already paid on
-  exactly the runs this one is. What running the default selection adds
+  `k_probe_sweep.sh`, so both ride the nightly `dev-probe` row — so the
+  ε sweep of that property is already paid on exactly the runs this one
+  is. What running the default selection adds
   is that these bodies execute at all, and the `#[ignore]`d complement
   the floor reconciles.
   It runs at a stated ε (1e-9) rather than at whatever the ambient
@@ -272,13 +258,12 @@ gathered across M2's full pipeline.
   The total is deliberately not written here: it is that gate's derived
   tally, recomputed on every building merge. Which half is meant used to
   matter and no longer decides anything: `probe-suite-census.sh`'s
-  default mode (the per-crate tally and its `CENSUS_FLOOR`) is sited in
-  `discipline`, and the `--check-executed` reconciliation described just
-  above rides `dev-probe` with the sweep that feeds it — which was 1 run
-  in 5 until 2026-09-04 and is every code-tier run since. The siting
-  distinction stands on its own merits (an ABSENCE detector belongs in
-  an unconditional job), and it is the reason the census half stayed
-  correct through the sampled period.
+  default mode (the per-crate tally and its `CENSUS_FLOOR`) runs in
+  `ci.yml`'s `lint` job, and the `--check-executed` reconciliation
+  described just above rides the nightly `dev-probe` row with the sweep
+  that feeds it.
+  The siting distinction stands on its own merits: an ABSENCE detector
+  belongs in an unconditional job.
 
   **The M2 dump rides beside the gate, not inside it.** The sweep writes
   it to `<outdir>/m2/<prefix><ε>.csv`; `tools/k-lint` is handed the
@@ -684,15 +669,13 @@ nothing computes with it:
 - No tool opens `docs/K-REPORT.md`. Every reference to it in `*.rs`,
   `*.sh`, `*.py`, `*.toml` and `*.yml` is a prose citation.
 - `tools/k-lint` is handed CSV paths and lints rows against constants
-  pinned in its own source. Its one name-keyed rule,
-  `EPS_COUPLED_PREDICATES`, is a deliberate allow-list that fails
-  **loud** — an ε-coupled predicate missing from it *keeps flagging*
-  under the metre rules until someone rules. A roster omission
-  therefore cannot silently weaken the gate **so long as the tight eps
-  rows run**: `tools/k-lint/src/lib.rs:165` and
-  `tests/review_probes.rs:68` measure a new ε-coupled family as silent
-  across ~96% of its range at the 1e-6 row, so the loudness is the
-  1e-9 and 1e-12 rows' and not the roster's. Every code-tier run gates
+  pinned in its own source. No rule of it is keyed by a live name: every
+  fresh row answers to the metre rules, so an ε-coupled predicate
+  *flags* there. That holds **so long as the tight eps rows run**:
+  `tests/review_probes.rs`
+  (`new_eps_coupled_predicate_is_silent_at_1e6_loud_at_tight_rows`)
+  measures a new ε-coupled family as silent across ~96% of its range at
+  the 1e-6 row, so the loudness is the 1e-9 and 1e-12 rows'. Every code-tier run gates
   all three (2026-09-04); a run narrowed to `eps=1e-6` does not, and a
   reader of this sentence at such a run is reading a claim its
   evidence does not cover. (Its neighbour `tess-lint` *does* diff a
@@ -815,10 +798,16 @@ is the walk's own refusal, carrying its bracket —
 `ValidationError::VolumeSignUnresolved` at check 7,
 `MassPropsError::Undecided` at the number doors.)*
 
-**What a green `k-lint` row does and does not say about this.** `ci.yml`
-lints exactly `target/k-fresh/k-eps-{1e-6,1e-9,1e-12}.csv` with every
-rule gating, so a green there is a claim about the GATED FILES: no
-unruled row of any kind, and no positive one that rule (3) would have
+*(2026-12-26: the list, its gate and the two rows above are deleted, the
+list having been empty since 2026-10-22. The paragraphs on unruled rows
+below describe the lint before that.)*
+
+**What a green `k-lint` row does and does not say about this.**
+`nightly.yml`'s large-K lint reads exactly three files,
+`target/k-fresh/k-eps-<ε>.csv` at 1e-6, 1e-9 and the ε in
+`.config/least-eps`, with every rule gating, so a green there is a
+claim about the GATED FILES: no unruled row of any kind, and no positive
+one that rule (3) would have
 caught. It is not a claim about the sweep's other two dumps — the M2
 corpus dump is read by nothing, and the E6 driver dump is linted under
 `--gate-rule-1-only`, where both a rule-3 flag and an unruled row
@@ -877,6 +866,18 @@ states its own resolution, so the constant left `props/quad/`, and
 it. The rule (2) spelling it checks a rostered mint's `target_len`
 against, `QUAD_TARGET_LEN_FACTOR * eps`, stays the spelling the next
 ε-coupled family is held to.
+
+**Retirement (2026-12-26): the live ε-coupled lists, and the test that
+read the kernel's source for them.** `k_lint::EPS_COUPLED_PREDICATES`
+and `EPS_COUPLED_UNRULED` were both empty, so they are deleted, with the
+CLI's gate on an unruled name's rows and `predicate_roster`'s parser of
+mint sites. What rule (4) judges does not change: no live predicate, as
+before. It still judges the committed eras' `props_quad_converged` rows,
+through `k_lint::ERA_EPS_COUPLED_PREDICATES`, where its floor's
+derivation is re-run. The row that no production door states an
+ε-derived resolution stays, in `tools/k-lint/tests/stated_resolutions.rs`.
+What makes a live margin ε-coupled, and how one should be judged, is
+`work/instr/k-lint-eps-coupled-criterion-unwritten`.
 
 **Roster change (BOXES one chart window, 2026-12-23): eleven names
 retired.** A sphere or spindle face's cover reads the one chart window
@@ -1083,7 +1084,7 @@ ball from the oval's speed bound. The boundary reading's are
 | `point_in_arc_loop_spiric_end` | `ArcRows` field (`WALK_ROWS`): the distance to an end of the arc |
 | `point_in_arc_loop_spiric_clear` | `ArcRows` field (`WALK_ROWS`): a piece's ball's clearance from the point |
 | `point_in_arc_loop_spiric_on` | `ArcRows` field (`WALK_ROWS`): the distance to a point of the arc |
-| `point_in_arc_loop_spiric_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's ball's radius, `Zero` ending the halving |
+| `point_in_arc_loop_spiric_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's ball's radius, or a multiple of it, `Zero` or in band ending the halving |
 | `bool_contact_spiric_end` | `ArcRows` field (`contain`'s `ROWS`) |
 | `bool_contact_spiric_clear` | `ArcRows` field (`ROWS`) |
 | `bool_contact_spiric` | `ArcRows` field (`ROWS`): the distance to a point of the arc |
@@ -1113,7 +1114,7 @@ the ray's are the walk's own, bare literals:
 | `point_in_arc_loop_spline_end` | `ArcRows` field (`WALK_ROWS`): the distance to an end of the arc |
 | `point_in_arc_loop_spline_clear` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's clearance from the point |
 | `point_in_arc_loop_spline_on` | `ArcRows` field (`WALK_ROWS`): the distance to a piece's start point |
-| `point_in_arc_loop_spline_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's radius, `Zero` ending the halving |
+| `point_in_arc_loop_spline_leaf` | `ArcRows` field (`WALK_ROWS`): a piece's control ball's radius, or a multiple of it, `Zero` or in band ending the halving |
 | `bool_contact_spline_end` | `ArcRows` field (`contain`'s `ROWS`) |
 | `bool_contact_spline_clear` | `ArcRows` field (`ROWS`) |
 | `bool_contact_spline` | `ArcRows` field (`ROWS`): the distance to a piece's start point |
@@ -1150,7 +1151,7 @@ spline arc through piece by piece:
 | `bool_sphere_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_sphere_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_sphere_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_sphere_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_sphere_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 They pool with nothing: the region is read by the point-in-solid door
 at points on a sphere, a population apart from the planar walk's and
@@ -1183,7 +1184,7 @@ for its boundary pre-pass:
 | `bool_torus_region_spiric_end` | `ArcRows` field (`SPIRIC`): the distance to either end of an oval arc |
 | `bool_torus_region_spiric_clear` | `ArcRows` field (`SPIRIC`): a piece's ball's clearance from the point |
 | `bool_torus_region_spiric_on` | `ArcRows` field (`SPIRIC`): the distance to a point of the arc |
-| `bool_torus_region_spiric_leaf` | `ArcRows` field (`SPIRIC`): a piece's ball's radius |
+| `bool_torus_region_spiric_leaf` | `ArcRows` field (`SPIRIC`): a piece's ball's radius, or a multiple of it |
 
 They pool with nothing: the region is read by the point doors at points
 on a torus.
@@ -1200,7 +1201,7 @@ other names:
 | `bool_torus_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_torus_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_torus_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_torus_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_torus_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 **Roster addition (INSIDE): a cylinder face's spline edges.** Four
 names from `topo/src/ruled_region.rs`: an `ArcRows` value (`SPLINE`) its
@@ -1214,7 +1215,7 @@ other names:
 | `bool_ruled_region_spline_end` | `ArcRows` field (`SPLINE`): the distance to either end of a spline arc |
 | `bool_ruled_region_spline_clear` | `ArcRows` field (`SPLINE`): a piece's ball's clearance from the point |
 | `bool_ruled_region_spline_on` | `ArcRows` field (`SPLINE`): the distance to a point of the arc |
-| `bool_ruled_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius |
+| `bool_ruled_region_spline_leaf` | `ArcRows` field (`SPLINE`): a piece's ball's radius, or a multiple of it |
 
 **Retired (TRIM-2 PR-1's addition): the trim piece's monotonicity.**
 `props_trim_piece_monotone` is off the roster. It metered a trim
@@ -2138,10 +2139,11 @@ stops at the first round whose width clears the target, widths fall
 face whose width lands just under target will trip rule (4). That is
 the intended signal.
 
-Membership is an explicit allow-list (`EPS_COUPLED_PREDICATES`, one
-entry today), never inferred: a new ε-coupled predicate is not on it,
-stays under the metre rules, and flags loudly until someone rules on
-it.
+Membership was an explicit allow-list, never inferred: a new ε-coupled
+predicate was not on it, stayed under the metre rules, and flagged loudly.
+*(2026-12-26: the live list is deleted, empty. `ERA_EPS_COUPLED_PREDICATES`
+holds this one family for the committed eras, and no fresh row answers to
+rule (4).)*
 
 ### Finding M7-F1: rule (2)'s definite arm degenerates at ε = 1e-6
 
@@ -2209,7 +2211,8 @@ demonstrates (fresh sweep at a stated head, percentile choice
 re-argued, committed rows byte-reproduced — the `EPS_COUPLED_FLOOR_RATIO`
 constant is the likeliest to want it, being the minimum of 108 draws
 with 8.9% of headroom); or, if re-derivation is not warranted, demote
-the row to advisory in both wirings with a recorded justification.
+the row to advisory (`nightly.yml`'s `k-lint` job) with a recorded
+justification.
 **Changing geometry to get under a lint threshold is the one forbidden
 move** — it destroys precisely the evidence the row exists to collect.
 The CLI prints this on every failure; the three exit voices are pinned
@@ -2412,10 +2415,9 @@ rest of smell-scan S5. Pooling does not reach them.
 ## M10 addendum (2026-09-03): the E6 subdivision driver's own K population — a per-rule verdict
 
 M10-6 added a third E10 CI row that sweeps the E6 subdivision driver's
-certified midpoints and lints the result (`ci.yml`'s
-`driver K-telemetry lint`, on the `dev-probe`/`all` draw of the
-`klint_row` axis). This is the K re-examination E6's T6 obligation
-promised. It is written down here because the runbook above says a
+certified midpoints and lints the result (`nightly.yml`'s
+`driver K-telemetry lint`, in the `k-lint` job's `dev-probe` row). This
+is the K re-examination E6's T6 obligation promised. It is written down here because the runbook above says a
 demotion needs a recorded justification, and because the SHAPE of the
 verdict is not the one the corpus rows have.
 
@@ -2556,8 +2558,8 @@ What that costs this document, stated exactly:
 Both defects are fixed in M10-7's PR (1725): k-lint learns the token and
 counts it in its own column, the outcome vocabulary gets one home on
 `SampleOutcome::token()` with a k-lint test pinning the two across the
-workspace boundary, and the ci.yml step captures `PIPESTATUS` on the
-pipeline line.
+workspace boundary, and the lint's workflow step captures `PIPESTATUS`
+on the pipeline line.
 
 The largest symbolic columns are `carrier_matches_mapped_source`,
 `carrier_on_surface_1` and `carrier_on_surface_2` (7,128 each),
@@ -2930,6 +2932,17 @@ runbook asks a distribution change to be **READ** rather than restored,
 and because two of the movements are benign **by construction** — a
 reader who scores them as findings corrupts K attribution in the
 direction this report cares about most.
+
+**The corpus and roster figures in this addendum are `c39a904e`'s and
+have moved since.** Two later readings:
+
+- `89c87660b` (2026-09-16), the same command: 1 263 818 / 826 / 838
+  samples at 1e-6 / 1e-9 / 1e-12 over 277 names, 0 flags, both
+  calibration witnesses as below, and `pm_census_ee_span`'s largest zero
+  at 4.440892e-16. Why the population fell was not established.
+- `9fe94da35`, the INSTR addendum of 2026-11-10 below: 3.8 to 4.3
+  million samples a row, with flags at every ε. That addendum says why
+  the floor is not re-cut there.
 
 ### What was run, and at which tip
 
@@ -3957,15 +3970,6 @@ which puts the floor near 2.5e-5. Four things say not yet:
    definite rows at 1e-6 and at 1e-9: 148 of the 6036 rule-2 and rule-3
    flags. Rule 1 stays at 3997, and the step still exits 2.
 
-**A stale phrase.** "The row is a GATE" above says to demote the row
-"in both wirings". Only one wiring runs the large-K lint today,
-`nightly.yml`'s `dev-probe` row. `ci.yml` runs only the tool's own
-tests. The phrase dates from when the row ran in two places: hosted
-`ci.yml` and `scripts/ci-local.sh` (`f6cd8d89a`, 2026-08-08). The
-local script is gone. The re-wording belongs with this report's other
-stale `ci.yml` sites, on
-`work/instr/k-report-still-names-ci-yml-for-the-k-lint-row.md`.
-
 ## Census note (2026-11-13): the carrier ladder's plane rows take their modules' prefixes
 
 Not a sweep and not a threshold change — a **rename**, recorded here
@@ -4121,6 +4125,16 @@ the first. The same holds of the sides given to the cone and to `partner_side`
 `bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
 site's held face stands at the cone's point, so its slack is zero.
 
+## MOTION addendum (2026-12-24): no rigidity margin is decided
+
+**Roster: the seven `geom_core::RigidCheck::*` names leave.** A rigid
+motion is made by a construction, so no door asks whether twelve numbers
+are one, and no evaluation logs a rigidity margin. The suites' own door
+(`geom_core::test_support::rigid`) keeps the names, in test builds
+alone. **A STEP placement joins the axis door's names** where its two
+directions are corrected: it then logs the axis's length and the
+reference's part square to it. One that stands as stated logs none.
+
 ## Census note (2026-12-25): the least on a link asks for a tangent only at a dual
 
 **Roster: no name joins or leaves.** `Link::lowest_on` picked the pieces
@@ -4142,3 +4156,73 @@ end, each piece's run), and with them the `link_plane`, `link_wedge` and
 The names' other samples are unmoved. A pool of `link_offset_tie` across
 this date is not one population: the old one holds the runs of pieces that
 nobody differentiates.
+
+## Census note (2026-12-26): a lower bound that shows nothing apart is recorded as `not_shown`
+
+**Roster: no name joins or leaves, and no era is cut.** A test of whether a
+lower bound on a distance shows two things apart (DESIGN `[verdicts.apart]`)
+now asks one door, `k_stats::decide_apart`. A bound past the band is
+`positive`, as before. One short of it was `zero` or `negative`, or
+`indeterminate` where it lay between ε and Kε. It is now `not_shown`, which
+no rule of k-lint judges. One that is no number is still `invalid`.
+
+| names | what else they ask, recorded as before |
+|---|---|
+| `SectionLimbRead::{HullValue, HullValueChart}` | |
+| `SeparatingRead::Gap` | whether one item lies no higher than another |
+| `DepthGapRead::Gap`, `SplitClassifyRead::GateBoxSide`, `SolidPointRead::PastEveryReach` | |
+| `SplitClassifyRead::SideFaceReach` | whether a reach runs across the plane |
+| `EdgePairPose::{Parallel, Gap, Overlap}` | the router's other readings under these names, and `Overlap` of two arcs |
+| `TouchLocusRead::OffTouch` | |
+
+`SectionLimbRead::OnLocus` and `WithinBandRead::Miss` ask the door too, always
+at `Interval`, which leaves no sample.
+
+`TouchLocusRead::OffTouch` differs: it recorded every bound short of Kε as
+`within`. Its bound was also held at zero from below, and its margin is now the
+bound itself, so it can be negative. No other margin moves.
+
+A count of outcomes under these names, or of k-lint's flags on them,
+splits at this date: the samples between ε and Kε leave `indeterminate`, and
+`OffTouch`'s leave `within`.
+
+## Census note (2026-12-27): two witnesses are gone, and the next era waits for the halving walks
+
+**No era is cut.** The nightly's sweep of 2026-12-27 was read against the
+last era's witnesses.
+
+- **Two witnesses are no longer recorded**: `volume_backstop` and
+  `props_quad_converged`.
+- **`pm_census_ee_span` is now `CensusRead::EdgesSpan`.** Its largest
+  zero-classified margin is 1.1102230246251565e-16 at each ε of the sweep
+  (run 52098371843, 16 samples). It was 5.32907e-15.
+- **The largest zero-classified margin of any name is 9.95e-10 at
+  ε = 1e-9**, 99% of the band.
+
+The floor (`BASELINE_FLOOR_MARGIN`) is cut from the empty gap between the
+zeros and the least definite margin. The walks that halve a piece until it
+settles now record a sample at every scale in that gap, so there is no gap
+to cut it from. The era waits on how those steps are recorded:
+`work/instr/refinement-walks-flag-rules-2-and-3-by-construction-in-the-gated-sweep.md`.
+
+## Census note (2026-12-27): a step of a search that settles nothing is recorded as `not_shown`
+
+**Roster: no name joins or leaves, and no era is cut.** Three walks halve a
+region or a piece until a reading settles it. A reading that settled nothing,
+on which the walk only went on, was sampled as `positive`, `negative`, `zero`
+or `indeterminate`. It is now `not_shown` (`k_stats::search_step`), which no
+rule of k-lint judges and which k-lint tallies by decision.
+
+| names | what stays judged |
+|---|---|
+| `LinePatchRead::Winding` | the sides of a boundary that was read whole |
+| `SplineFaceRead::{PastTheBand, PastTheEnd}`, in a line's walk of a patch | a region whose every coefficient is on one side; one that no coefficient is shown past the band in |
+| `EndRunRead::Run`, in the walk of a run's pieces | a piece whose bound settles it at the band's zero |
+| `CarrierRead::{PieceClear, PieceClearBy, Piece}`, in a carrier's walk | a piece cleared, and the one that the walk stops on |
+
+A walk that ends in a refusal leaves the first reading in the band's gap that
+it rests on judged, as `indeterminate`. Where the walk of a patch or of a run's
+pieces gives up with none in the gap, the last reading it set aside is judged as
+what it read. A margin that the symbolic tier decided stays `symbolic`. No margin moves, and none joins or
+leaves. A count of outcomes under these names, or of k-lint's flags on them,
+splits at this date.

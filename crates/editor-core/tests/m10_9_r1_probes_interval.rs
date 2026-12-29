@@ -193,10 +193,13 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
     );
     let thickness = Formula::div(plen("outer_r"), scl(4.0)).expect("Length / Scalar");
     let disc_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: plen("outer_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: plen("outer_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -206,12 +209,15 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
         slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::CircleSplit {
-            centre: [plen("offset"), len(0.0)],
-            radius: plen("bore_r"),
-            n: 5,
-            phase: Formula::zero(Dimension::Angle),
-        }],
+        loops: vec![
+            LoopProgram::CircleSplit {
+                centre: [plen("offset"), len(0.0)],
+                radius: plen("bore_r"),
+                n: 5,
+                phase: Formula::zero(Dimension::Angle),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -221,7 +227,7 @@ pub(crate) fn split_bore_disc(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId
         slide: editor_core::straight(),
     });
     // The bore joins the disc's space where it is drawn.
-    let bore = r.against(disc, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(disc, bore, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

@@ -127,7 +127,7 @@ two trees finish the same pieces, 956 at 1e-9 and 266 at the least ε. The
 door names the ellipse's anchor in 259 and 392 of the rest, and main
 refuses each of those a step later. Moving the anchor to the piece loosens
 the certificate its chart image is read by, so it is filed and not changed
-(`work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
+(`work/curve/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md`).
 A further 740 cuts and splits of tanks, rods and blocks agree too: 355 and
 210 built by both.
 

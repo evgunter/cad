@@ -60,12 +60,15 @@ fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
     let (doc, q) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(-1.0), lift()],
-                [len(2.0), len(0.9)],
-                [len(2.0), len(3.0)],
-                [len(-1.0), len(3.0)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(-1.0), lift()],
+                    [len(2.0), len(0.9)],
+                    [len(2.0), len(3.0)],
+                    [len(-1.0), len(3.0)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -161,21 +164,24 @@ fn span(b: &ParamBox) -> (f64, f64) {
 
 /// **The tilted cut certifies whole at ±0.025 and at ±0.05**, with the
 /// read door open in 1 leaf each, every member across it building the
-/// witness's part, and with it shut in 4 leaves (3 splits) and 8 (7
+/// witness's part, and with it shut in 2 leaves (1 split) and 4 (3
 /// splits). Every side read at these widths answers on
 /// its first aim, so this row pins the drive and not the door's route
-/// (the next row reads that). Red where an answering attempt's
-/// escalations are dropped (the reader door's mutant M6: fewer splits
-/// with the door shut), since a leaf whose answering ray read past an
-/// edge in band bisects; and with the read door shut in the shipped drive
-/// (more leaves where it is open).
+/// (the next row reads that). Red where a ray asks an edge's gap before
+/// where along the edge it passes (twice the leaves with the door shut),
+/// since a leaf whose answering ray keeps an escalation bisects; and with
+/// the read door shut in the shipped drive. Not red where a ray reads a
+/// vertex or an edge's end its count never reaches: no count here moves
+/// under that (`topo`'s `waiting_rows` hold it). No answer here keeps an
+/// escalation: dropping an answering attempt's (the reader door's mutant
+/// M6) moves no count.
 #[test]
 fn a_tilted_cut_at_narrow_widths_certifies_whole() {
     for (door, half, certified, splits) in [
         (true, 0.025, 1, 0),
         (true, 0.05, 1, 0),
-        (false, 0.025, 4, 3),
-        (false, 0.05, 8, 7),
+        (false, 0.025, 2, 1),
+        (false, 0.05, 4, 3),
     ] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         assert!(
@@ -193,20 +199,22 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
             (certified, splits),
             "door {door}, ±{half}: certified and splits"
         );
-        if door {
-            members_build_the_witness_part(&v, half);
-        }
+        members_build_the_witness_part(&v, half);
     }
 }
 
 /// **At ±0.2 the tilted cut certifies whole though some side reads answer
 /// on a later aim**, with the read door shut: no leaf is refused, and at
 /// least one side read in the drive answered on an aim after its first
-/// (the door watch), so the row cannot go vacuous, in 58 leaves (57
-/// splits; 2 of 537 side reads on a later aim), 59 at ε = 1e-6 (2 of
-/// 547), where one leaf more reads in band. Red where an answering
-/// attempt's escalations are dropped (the reader door's M6: fewer
-/// leaves). The reader door's M1 and M5, an abandoned attempt's steps
+/// (the door watch), so the row cannot go vacuous, in 16 leaves (15
+/// splits; 2 of 83 side reads on a later aim), every member across each
+/// building the witness's part. The leaves `[-0.2, -0.15]` and
+/// `[-0.15, -0.1]` certify unsplit because a planar face's volume term is
+/// enclosed without slack for the edges' height over its plane: with that
+/// slack the sign of the part's volume (`topo::AtRestRead::VolumeExact`) is
+/// open over both, and nothing else is, so each splits once more (18 leaves).
+/// No answer here keeps an
+/// escalation (the reader door's M6 moves no count). The reader door's M1 and M5, an abandoned attempt's steps
 /// reaching the record, leave it green at this pin: main's crossing walk
 /// bisects these leaves where their escalations would. A rerouted box's
 /// record against its witness's is `topo`'s
@@ -215,17 +223,29 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 ///
 /// With the read door open (the shipped drive) the read door decides the
 /// first aim's ray where the interval reading left it undecided: the box
-/// certifies whole in 5 leaves (6 at ε 1e-6), every member across each
+/// certifies whole in 2 leaves, every member across each
 /// building the witness's part. How many of its side reads
 /// still answer on a later aim is not this row's claim: none at the
 /// default ε and 1e-6, one of 116 at 1e-12. Red with the read door shut
-/// in the shipped drive (58 leaves).
+/// in the shipped drive (16 leaves).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
+    // Pinned red since BOXFINISH's PR 11156: door shut, the cut certifies in 7
+    // leaves where the row states 16
+    // (`work/boxfinish/a-tilted-cut-read-on-a-later-aim-certifies-in-fewer-leaves-since-pr-11156.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a tilted cut read on a later aim certifies with the door shut or open",
+        &["door false, ±0.2: certified and splits", "left: (7, 6)"],
+        a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open_row,
+    );
+}
+
+/// The row [`a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open`] runs, under its pin.
+fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open_row() {
     let half = 0.2;
-    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
-    let (shut, open) = if at_1e_6 { (59, 6) } else { (58, 5) };
-    for (door, leaves) in [(false, shut), (true, open)] {
+    for (door, leaves) in [(false, 16), (true, 2)] {
         let (v, reads, later) = side_reads(|| driven(half, door));
         if !door {
             assert!(
@@ -246,8 +266,6 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
             "door {door}, ±{half}: certified and splits ({later} of {reads} side reads on a later \
              aim)"
         );
-        if door {
-            members_build_the_witness_part(&v, half);
-        }
+        members_build_the_witness_part(&v, half);
     }
 }

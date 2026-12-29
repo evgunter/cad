@@ -158,5 +158,5 @@ The demo walls, measured:
   `PointSplitCarrierUnsupported` ahead of this door
   (`a-meeting-on-a-spline-boundary-edge-has-no-split-parameter`).
 
-Also filed: `a-meeting-on-a-closed-charts-seam-is-not-isolated`.
+Also filed: `a-meeting-on-an-open-spline-charts-edge-is-not-isolated`.
 

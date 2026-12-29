@@ -16,8 +16,8 @@
 use std::sync::Arc;
 
 pub(super) use super::role::{
-    CapEnd, EntityKind, LoftRim, MeridianEnd, PieceRole, PieceRun, ProfileEdgeRef,
-    ProfileVertexRef, RimSupport, SectionCircle,
+    CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, PartEnd, PieceRole, PieceRun,
+    ProfileEdgeRef, ProfileVertexRef, RimSupport, SectionCircle,
 };
 pub(super) use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
@@ -136,8 +136,10 @@ pub(super) enum RoleSeg {
     LoftSectionVertex(SectionId, ProfileVertexRef),
     SubArc(u32),
     SubArcJoint(u32),
-    PastStrut(StrutId),
+    Between(PartEnd, PartEnd),
     AtStrut(StrutId),
+    AtFacing(SectionId, LoftFacing),
+    Turn(EdgeTurnTo),
     Leg(u32),
     LegJoint(u32),
 
@@ -237,4 +239,5 @@ pub(super) enum RoleSeg {
         edge: NameRef,
     },
     ConventionalVertex(NameRef),
+    Copy(NameRef),
 }

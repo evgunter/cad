@@ -163,10 +163,10 @@ fn wrong_cache_is_rejected_at_attachment() {
     let edges_before = body.edges().count();
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = Curve3::line(
+    spec.carrier = geom_brep::StatedCurve::new(Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    ));
     let err = body
         .mev(
             MevSite::Lone {
@@ -294,14 +294,9 @@ fn dual_lane_decisions_match_f64_bit_for_bit() {
     assert_eq!(fc, dc);
 }
 
-#[test]
-fn near_tangent_intersection_attachment_escalates() {
-    // ε-parameterized sliver: two planes at angle 3ε (in-band at lever
-    // arm 1 for every CI ε row) — an Intersection description across
-    // them is refused as a sliver escalation, typed, at the upgrade
-    // path. Built standalone (plane × plane through one line).
-    let eps = Tol::witness().get().eps;
-    let theta = 3.0 * eps;
+/// Two planes `theta` apart through one line, and what the upgrade path
+/// answers an `Intersection` of them along it.
+fn planes_line(theta: f64) -> Result<(), CertifyError> {
     let mut body = Body::<f64>::new();
     let seed = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
@@ -358,22 +353,25 @@ fn near_tangent_intersection_attachment_escalates() {
         pair: SurfacePair::new(flat, tilted),
         selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
     };
-    let err = body
-        .set_edge_curve(split.edge, spec, Tol::witness())
-        .unwrap_err();
-    assert!(
-        matches!(
-            err,
-            EulerOpError::DescriptionUncertified {
-                edge: EdgeSubject::Keyed(edge),
-                error: CertifyError::Escalated {
-                    check: CertCheck::Transversality,
-                    ..
-                },
-            } if edge == split.edge
-        ),
-        "{err:?}"
-    );
+    match body.set_edge_curve(split.edge, spec, Tol::witness()) {
+        Ok(_) => Ok(()),
+        Err(EulerOpError::DescriptionUncertified {
+            edge: EdgeSubject::Keyed(edge),
+            error,
+        }) if edge == split.edge => Err(error),
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+/// **A line in two planes is certified by lying in both**, at a clear
+/// angle, at one that the band leaves undecided, and where the two planes
+/// are one within ε over the whole edge or copies of one plane.
+#[test]
+fn a_line_of_two_planes_is_certified_at_any_angle() {
+    let eps = Tol::witness().get().eps;
+    for theta in [0.0, 0.8 * eps, 3.0 * eps, 0.1] {
+        planes_line(theta).unwrap_or_else(|e| panic!("{theta:e}: {e:?}"));
+    }
 }
 
 /// **A minted chord's refusal names the minted edge**, not a key: `mef`
@@ -397,10 +395,10 @@ fn a_minted_chords_refusal_names_the_minted_edge() {
         .unwrap();
     let mut chord =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    chord.carrier = Curve3::line(
+    chord.carrier = geom_brep::StatedCurve::new(Curve3::line(
         Point3::new(0.0, 100.0 * eps, 0.0),
         geom_core::UnitVec3::exact_x(),
-    );
+    ));
     let err = body
         .mef(
             MefSite::Chords {
@@ -457,7 +455,7 @@ fn totality_no_panics_on_poison_inputs() {
     ));
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
-    spec.carrier = geom::test_support::poisoned_nurbs_segment();
+    spec.carrier = geom_brep::StatedCurve::new(geom::test_support::poisoned_nurbs_segment());
     // The poisoned net bounds no region: the edge has no cover, and the
     // session box refuses it first, by that cause.
     assert!(matches!(

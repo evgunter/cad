@@ -5,8 +5,9 @@
 //! `(0.3, 0, 0)`. The boss's wall stands above the plane and the hole's
 //! hangs below it, so the walls meet at the touch alone. Each rim runs on
 //! through the touch, so each wall is presented by its rim read past the
-//! vertex, and tier 3's tie between the two rims is what parts them
-//! (`injective::tied_apart`).
+//! vertex, whether the rim is one segment there or two arcs, and tier 3's
+//! tie between the two rims is what parts them (`injective::tied_apart`, and
+//! `injective::tied_rims` where a wall has a corner at the touch).
 //!
 //! Two bosses, or two holes, tangent at a vertex put both walls on one side
 //! of the plate, where the arm asks more: that the walls lean apart, and not
@@ -35,14 +36,23 @@ fn tol() -> Tol {
 /// The circle of radius `r` about `(cx, 0)` as one segment, its vertex at
 /// azimuth `az`.
 fn rim(cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
-    RawLoop::new([(
-        Point2::new(cx + r * az.cos(), r * az.sin()),
-        Segment::Arc(Arc2 {
-            centre: Point2::new(cx, 0.0),
-            radius: r,
-            sweep: TAU,
-        }),
-    )])
+    rim_in(1, cx, r, az)
+}
+
+/// [`rim`] as `arcs` equal arcs, the first from azimuth `az`.
+fn rim_in(arcs: u32, cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
+    let sweep = TAU / f64::from(arcs);
+    RawLoop::new((0..arcs).map(|k| {
+        let az = az + sweep * f64::from(k);
+        (
+            Point2::new(cx + r * az.cos(), r * az.sin()),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(cx, 0.0),
+                radius: r,
+                sweep,
+            }),
+        )
+    }))
 }
 
 /// The rod on `rim`, `z ∈ [−3, 3]`, leant `0.3` rad about `x`.
@@ -80,19 +90,64 @@ fn slab(what: &str, x: f64, z: (f64, f64)) -> AtRestBody<f64> {
     finished(what, brick::<f64>((-x, x), (-x, x), z, tol()), tol())
 }
 
-/// The plate with the leaning hole, united with the leaning boss.
-fn boss_beside_a_hole(hole_az: f64, boss_az: f64) -> AtRestBody<f64> {
+/// The plate with the leaning hole, united with the leaning boss, each rim
+/// in so many arcs from its azimuth.
+fn boss_beside_a_hole(hole: (u32, f64), boss: (u32, f64)) -> AtRestBody<f64> {
     let boss = body(topo::intersect(
-        &leaning("the tall boss", rim(0.0, 0.3, boss_az)),
+        &leaning("the tall boss", rim_in(boss.0, 0.0, 0.3, boss.1)),
         &slab("the slab", 2.0, (0.0, 1.0)),
         tol(),
     ));
     let holed = body(topo::subtract(
         &slab("the plate", 1.0, (-0.5, 0.0)),
-        &leaning("the bore", rim(0.4, 0.1, hole_az)),
+        &leaning("the bore", rim_in(hole.0, 0.4, 0.1, hole.1)),
         tol(),
     ));
     body(topo::union(&boss, &holed, tol()))
+}
+
+/// **The boss's wall and the hole's meet at the touch alone**, by the body's
+/// own carriers and corners and none of the kernel's readings of a pair: the
+/// two cylinders lean one way with their axes the sum of their radii apart, so
+/// they touch along one ruling, which crosses `z = 0` at the touch and nowhere
+/// else; and every edge of the one's walls ends on or over that plane, every
+/// edge of the other's on or under it. The edges there are rulings and plane
+/// sections of constant `z`, so an edge's ends hold its heights.
+fn assert_walls_meet_at_the_touch_alone(pose: &str, body: &AtRestBody<f64>) {
+    let mut walls = [(0.3, 1.0, Vec::new()), (0.1, -1.0, Vec::new())];
+    for (key, f) in body.faces() {
+        let Ok(Surface::Cylinder { frame, radius }) = body.get_surface(f.surface) else {
+            continue;
+        };
+        let (_, side, frames) = walls
+            .iter_mut()
+            .find(|(r, ..)| (radius.get() - r).abs() < 1e-12)
+            .unwrap();
+        frames.push(*frame);
+        for (_, e) in body.edges() {
+            let faces = [e.he_plus, e.he_minus].map(|h| body.face_of_half_edge(h));
+            if !faces.contains(&Some(key)) {
+                continue;
+            }
+            let c = body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)
+                .unwrap();
+            let (a, b) = c.params();
+            for z in [a, b].map(|t| c.carrier().eval(t).z) {
+                assert!(z * *side >= -1e-12, "{pose}: a wall's edge ends at {z}");
+            }
+        }
+    }
+    let [(_, _, over), (_, _, under)] = &walls;
+    assert!(!over.is_empty() && !under.is_empty(), "{pose}: both walls");
+    for a in over {
+        for b in under {
+            assert!(a.axis().cross(b.axis()).norm() < 1e-12, "{pose}: parallel");
+            let apart = (b.origin() - a.origin()).cross(a.axis()).norm();
+            assert!((apart - 0.4).abs() < 1e-12, "{pose}: axes {apart} apart");
+        }
+    }
 }
 
 /// **Each pose of the two rims' vertices is `Embedded`**, as built and
@@ -100,23 +155,29 @@ fn boss_beside_a_hole(hole_az: f64, boss_az: f64) -> AtRestBody<f64> {
 /// alone, each rim one segment. Red if a pair of walls each read past the
 /// vertex is refused before its tie is asked.
 ///
-/// Each rim as two arcs with a vertex at the touch is still refused there:
-/// its walls are read by a corner whose straight sides are not the rims
-/// (`work/embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex.md`
-/// on `embedgate/tangent-at-a-vertex`, cause 7).
+/// A rim in two or three arcs with a vertex at the touch, beside one that is
+/// too or one of a single segment there, is the same: each wall is then a
+/// corner of its arc and a ruling. Red if such a corner is read by its ruling
+/// alone (`injective::tied_rims`).
 #[test]
 fn a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded() {
     let mut refused = Vec::new();
     let turn =
         Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
     let turn = geom_core::test_support::rigid(&turn, tol());
-    for (pose, hole_az, boss_az, turned) in [
-        ("a vertex of each there", PI, 0.0, false),
-        ("the boss's alone", 0.0, 0.0, false),
-        ("the hole's alone", PI, PI, false),
-        ("a vertex of each there, turned", PI, 0.0, true),
+    for (pose, hole, boss, turned) in [
+        ("a vertex of each there", (1, PI), (1, 0.0), false),
+        ("the boss's alone", (1, 0.0), (1, 0.0), false),
+        ("the hole's alone", (1, PI), (1, PI), false),
+        ("a vertex of each there, turned", (1, PI), (1, 0.0), true),
+        ("two arcs of each", (2, PI), (2, 0.0), false),
+        ("two arcs of each, turned", (2, PI), (2, 0.0), true),
+        ("two arcs of the boss's", (1, PI), (2, 0.0), false),
+        ("three arcs of the hole's", (3, PI), (1, 0.0), false),
+        ("three arcs of each", (3, PI), (3, 0.0), false),
     ] {
-        let built = boss_beside_a_hole(hole_az, boss_az);
+        let built = boss_beside_a_hole(hole, boss);
+        assert_walls_meet_at_the_touch_alone(pose, &built);
         let body = if turned {
             finished(pose, topo::transform_rigid(&built, &turn).unwrap(), tol())
         } else {
@@ -264,11 +325,11 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
             continue;
         }
         let mut spec = curve.restated_spec();
-        spec.carrier = if matches!(spec.carrier, Curve3::Line(_)) {
+        spec.carrier = if matches!(*spec.carrier, Curve3::Line(_)) {
             // The ruling, `a` still its parameter at its start.
             let (p, q) = (slid(from), slid(curve.carrier().eval(b)));
             let line = EdgeCurveSpec::line_between(p, q).carrier;
-            line.translated((p - q) * (a / (q - p).norm())).unwrap()
+            geom_brep::StatedCurve::new(line.translated((p - q) * (a / (q - p).norm())).unwrap())
         } else {
             // The cap's rim, a whole turn from its vertex.
             let top = slid(from);
@@ -277,7 +338,7 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
                 vec![from.x, from.y, from.z],
                 vec![top.x, top.y, top.z],
             ));
-            spec.carrier.translated(top - from).unwrap()
+            geom_brep::StatedCurve::new(spec.carrier.translated(top - from).unwrap())
         };
         runs.push((
             Stored::Curve,

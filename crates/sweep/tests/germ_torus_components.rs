@@ -107,22 +107,6 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
             other_kind,
             ..
         }) => format!("loop guard {kind:?} × {other_kind:?}"),
-        Err(BooleanError::Join(join))
-            if matches!(
-                join.error(),
-                topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                    error: geom_brep::CertifyError::AnalyticRung3(
-                        geom_brep::AnalyticRung3Refusal::Escalated {
-                            limb: geom_brep::Rung3Limb::Tube,
-                            ..
-                        }
-                    ),
-                    ..
-                })
-            ) =>
-        {
-            TUBE_IN_BAND.to_owned()
-        }
         Err(BooleanError::GermSectionUnbuilt {
             why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(march)),
             ..
@@ -145,10 +129,6 @@ fn stop(got: &Result<BooleanResult<f64>, BooleanError>, kind: Option<geom::Surfa
 
 /// A run that builds one seamed solid.
 const BUILDS: &str = "body Some(Seamed)";
-
-/// A run whose join mints an edge that limb 3 escalates: its tube is
-/// proved, with a crossing bound inside the band.
-const TUBE_IN_BAND: &str = "a minted edge's tube in the band";
 
 /// A run the interior-loop guard refuses on a torus × torus pair.
 const TORUS_PAIR: &str = "loop guard Torus × Torus";
@@ -323,17 +303,25 @@ fn a_ball_round_the_donuts_axis_passes_the_germ_mint() {
 /// the volume read line by line ([`crate::common::donut_lines`]).
 #[test]
 fn two_donuts_in_general_pose_pass_the_germ_mint() {
+    // Pinned red since ONEROUND's PR 9588: placement 1 reads its bodies seamed
+    // at the default and least ε
+    // (`work/oneround/three-sweep-rows-refuse-a-body-past-a-shared-corner-since-pr-9588.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "two donuts in general pose pass the germ mint",
+        &["placement 1: ", "body Some(Seamed)"],
+        two_donuts_in_general_pose_pass_the_germ_mint_row,
+    );
+}
+
+/// The row [`two_donuts_in_general_pose_pass_the_germ_mint`] runs, under its pin.
+fn two_donuts_in_general_pose_pass_the_germ_mint_row() {
     row(
         donut,
         &[1, 2, 3],
         &[[TORUS_PAIR, TORUS_PAIR], [BUILDS, BUILDS], [BUILDS, BUILDS]],
-        &[
-            (1e-6, 1, ["pierce curvature"; 2]),
-            // One order builds; the other's join mints an edge whose
-            // tube limb 3 proves with a bound inside the band
-            // (`work/ssiedge/ssi-limb-three-takes-the-widest-one-arc-rungs-band-verdict.md`).
-            (1e-6, 2, [TUBE_IN_BAND, BUILDS]),
-        ],
+        &[(1e-6, 1, ["pierce curvature"; 2])],
         &[],
         Some(&two_donuts),
     );

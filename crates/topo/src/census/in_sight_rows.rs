@@ -265,7 +265,7 @@ fn a_flat_pair_passed_by_hides_no_run_the_two_share() {
                 let Some(run) = shared_run(&outline(&body, side), rim[0][2]) else {
                     continue;
                 };
-                let sight = super::arcs_in_sight((&body, end), (&body, side), band);
+                let sight = super::arcs_in_sight((&body, end), (&body, side), band) == Some(true);
                 passed += usize::from(sight);
                 if run < 1e-4 {
                     continue;

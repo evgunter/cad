@@ -26,6 +26,7 @@ import unittest
 
 import pncad
 from pncad import (
+    ArcLen,
     ArcSide,
     ArcSweep,
     Bulge,
@@ -42,8 +43,10 @@ from pncad import (
     Role,
     Start,
     Stretched,
+    Sweep,
     VarName,
     Via,
+    angle,
     circle,
     circle_split,
     ellipse,
@@ -53,6 +56,8 @@ from pncad import (
     m,
     rad,
     rectangle,
+    start,
+    toward,
 )
 
 from placing import against
@@ -66,7 +71,7 @@ class TestTheLatticeWalks(unittest.TestCase):
 
     def test_a_polygon_is_the_straight_run(self):
         loop = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((3 * m, 0 * m))
             .line_to((3 * m, 2 * m))
             .line_to((0 * m, 2 * m))
@@ -78,7 +83,7 @@ class TestTheLatticeWalks(unittest.TestCase):
 
     def test_the_fillet_trims_its_two_carriers(self):
         loop = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((3 * m, 0 * m))
             .toward(0.0, 1.0)
             .fillet(0.5 * m)
@@ -91,21 +96,9 @@ class TestTheLatticeWalks(unittest.TestCase):
         # vertex, because it is never authored.
         self.assertEqual(loop.vertex_count, 5)
 
-    def test_the_angle_first_entry_binds_in_the_other_order(self):
-        loop = (
-            Open.angle(0 * deg)
-            .at(ORIGIN)
-            .line(2 * m)
-            .turn(90 * deg)
-            .line(2 * m)
-            .line_to((0 * m, 2 * m))
-            .line_to(Start)
-        )
-        self.assertEqual(loop.vertex_count, 4)
-
     def test_the_tangent_seam_closes_with_an_arc(self):
         loop = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((2 * m, 0 * m))
             .turn(90 * deg)
             .line(1 * m)
@@ -119,7 +112,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         where it ends, and the close arrives there. A target off the ray
         refuses at the call, and so does one a turn away."""
         arc_end = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .angle(0 * deg)
             .line_to((3 * m, 0 * m))
             .tangent()
@@ -132,7 +125,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             arc_end.line_to((0 * m, 2.5 * m))
         self.assertEqual(raised.exception.variant, "continuation_target_off_ray")
         square = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((2 * m, 0 * m))
             .line_to((2 * m, 2 * m))
             .line_to((0 * m, 2 * m))
@@ -154,7 +147,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # mirror: it departs along the NEGATED incoming ray, so the
         # kiss is exact by construction.
         lune = (
-            Open.at((0 * m, 4 * m))
+            start((0 * m, 4 * m))
             .angle(-90 * deg)
             .line(2 * m)
             .turn(90 * deg)
@@ -173,16 +166,16 @@ class TestTheLatticeWalks(unittest.TestCase):
         # One leg verb, three spec MODES: the mode is the binding, and
         # which modes a state admits is the admissibility matrix.
         via = (
-            Open.at((1 * m, 0 * m))
+            start((1 * m, 0 * m))
             .arc_to(Via((0 * m, 1 * m), (-1 * m, 0 * m)))
             .line_to(Start)
         )
         centre = (
-            Open.at((1 * m, 0 * m))
+            start((1 * m, 0 * m))
             .arc_to(Center(ORIGIN, ArcSweep.Ccw, (-1 * m, 0 * m)))
             .line_to(Start)
         )
-        bulge = Open.at((1 * m, 0 * m)).arc_to(Bulge((-1 * m, 0 * m), 1.0)).line_to(Start)
+        bulge = start((1 * m, 0 * m)).arc_to(Bulge((-1 * m, 0 * m), 1.0)).line_to(Start)
         for name, loop in [("via", via), ("centre", centre), ("bulge", bulge)]:
             with self.subTest(mode=name):
                 self.assertEqual(loop.vertex_count, 2)
@@ -192,10 +185,10 @@ class TestTheLatticeWalks(unittest.TestCase):
         # along +x to (1, 1), and home from (-1, 1) along -y.
         centre, b = (0 * m, 1 * m), math.tan(math.pi / 8)
         half = math.sqrt(0.5)
-        foot = Open.at(ORIGIN).angle(0 * deg)
+        foot = start(ORIGIN).angle(0 * deg)
         # `Start` takes a corner at the seam, and a smooth one declared.
         corner = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((0 * m, 1 * m))
             .line_to((-1 * m, 1 * m))
             .angle(-90 * deg)
@@ -221,7 +214,7 @@ class TestTheLatticeWalks(unittest.TestCase):
                 loop = foot.arc_to(spec).line_to((0 * m, 1 * m)).line_to(Start)
                 self.assertEqual(loop.vertex_count, 3)
                 with self.assertRaises(pncad.PathError) as caught:
-                    Open.at(ORIGIN).angle(20 * deg).arc_to(spec)
+                    start(ORIGIN).angle(20 * deg).arc_to(spec)
                 self.assertEqual(caught.exception.variant, "departure_off_direction")
         for tip, target in ((corner, Start), (smooth, Start.arrives_tangent())):
             for name, spec in modes((-half * m, (1 - half) * m), target).items():
@@ -233,7 +226,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # the arc's own end tangent.
         head = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Cw, (2 * m, 5 * m))
         loop = (
-            Open.at((0 * m, 6 * m))
+            start((0 * m, 6 * m))
             .ellipse_to(head)
             .tangent()
             .line(5 * m)
@@ -245,7 +238,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # Seamed at the wall's top, the closer is what declares the joint.
         up = Stretched((0 * m, 5 * m), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * m, 6 * m))
         loop = (
-            Open.at((2 * m, 5 * m))
+            start((2 * m, 5 * m))
             .ellipse_to(up)
             .line_to(ORIGIN)
             .line_to((2 * m, 0 * m))
@@ -254,7 +247,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         self.assertEqual(loop.vertex_count, 4)
 
         # From the wall up, `.tangent()` declares it.
-        wall = Open.at((2 * m, 0 * m)).line_to((2 * m, 5 * m))
+        wall = start((2 * m, 0 * m)).line_to((2 * m, 5 * m))
         with self.assertRaises(pncad.PathError) as caught:
             wall.ellipse_to(up)
         self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
@@ -267,7 +260,7 @@ class TestTheLatticeWalks(unittest.TestCase):
     def test_an_ellipse_arc_refuses_by_name(self):
         def variant(along, factor, p):
             with self.assertRaises(pncad.PathError) as caught:
-                Open.at((2 * m, 0 * m)).ellipse_to(
+                start((2 * m, 0 * m)).ellipse_to(
                     Stretched(ORIGIN, along, factor, ArcSweep.Ccw, p)
                 )
             return caught.exception.variant
@@ -275,7 +268,10 @@ class TestTheLatticeWalks(unittest.TestCase):
         pole, x = (0 * m, 1 * m), (1.0, 0.0)
         self.assertEqual(variant((0.0, 0.0), 2.0, pole), "zero_direction")
         self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
-        self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
+        # A factor of 1 draws a circle's arc.
+        start((2 * m, 0 * m)).ellipse_to(
+            Stretched(ORIGIN, x, 1.0, ArcSweep.Ccw, (0 * m, 2 * m))
+        )
         self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")
         self.assertEqual(variant(x, 2.0, Start), "degenerate_ellipse_chord")
 
@@ -286,7 +282,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # and is derived from that tangent and its target. The verb
         # `arc_continue` this shape used to need is removed (BOOL-10).
         loop = (
-            Open.at((1 * m, 0 * m))
+            start((1 * m, 0 * m))
             .arc_to(Center(ORIGIN, ArcSweep.Ccw, (0 * m, 1 * m)))
             .tangent()
             .arc_to(End((-1 * m, 0 * m)))
@@ -331,7 +327,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # tip stays a vertex: entry, trim, fillet arc, tip, trim,
         # fillet arc, leg end.
         loop = (
-            Open.at((5.05 * m, -1.6 * m))
+            start((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(0.5 * m, Center((7 * m, 0 * m), ArcSweep.Ccw, (8.5 * m, 0 * m)))
             .tangent().arc_fillet(Radius(1.5 * m, ArcSide.Left), 0.5 * m)
@@ -357,8 +353,8 @@ class TestTheLatticeWalks(unittest.TestCase):
         # run passes its point (1, 1), at 0.5 it ends there, and at 0.6
         # it would have to end before it.
         spec = End((1 * m, 1 * m))
-        entry = Open.at(ORIGIN).toward(1.0, 0.0)
-        joined = Open.at((-2 * m, 0 * m)).line_to(ORIGIN).tangent()
+        entry = start(ORIGIN).toward(1.0, 0.0)
+        joined = start((-2 * m, 0 * m)).line_to(ORIGIN).tangent()
         for tip, before in ((entry, 0), (joined, 1)):
             for radius in (0.4 * m, 0.5 * m):
                 loop = self.rounded_onto_the_line(tip, spec, radius)
@@ -377,7 +373,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # `Radius` anchors at the tip, so the 0.6 fillet that `End`
         # refuses above is drawn here.
         spec = Radius(1 * m, ArcSide.Left)
-        tip = Open.at((-2 * m, 0 * m)).line_to(ORIGIN)
+        tip = start((-2 * m, 0 * m)).line_to(ORIGIN)
         for directed in (tip.tangent(), tip.angle(0.5 * rad)):
             loop = self.rounded_onto_the_line(directed, spec, 0.1 * m)
             self.assertEqual(loop.vertex_count, 5)
@@ -397,7 +393,7 @@ class TestTheLatticeWalks(unittest.TestCase):
         # SHARP continuation is an ordinary director + leg — the
         # spelling the retired on-carrier state made unrepresentable.
         loop = (
-            Open.at((5.05 * m, -1.6 * m))
+            start((5.05 * m, -1.6 * m))
             .toward(2.1, 0.8)
             .fillet_arc(0.5 * m, Center((7 * m, 0 * m), ArcSweep.Ccw, (8.5 * m, 0 * m)))
             .angle(2.6 * rad)
@@ -427,7 +423,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             box.step.piece(4)
 
     def test_a_tip_forks_for_motif_exploration(self):
-        tip = Open.at(ORIGIN).line_to((2 * m, 0 * m))
+        tip = start(ORIGIN).line_to((2 * m, 0 * m))
         short = tip.line_to((2 * m, 1 * m)).line_to(Start)
         tall = tip.line_to((2 * m, 3 * m)).line_to(Start)
         self.assertEqual((short.vertex_count, tall.vertex_count), (3, 3))
@@ -442,55 +438,88 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
     """
 
     def test_a_second_director_is_not_a_method(self):
-        directed = Open.at(ORIGIN).angle(45 * deg)
+        directed = start(ORIGIN).angle(45 * deg)
         for director in ["angle", "toward", "tangent", "turn"]:
             with self.subTest(director=director):
                 self.assertFalse(hasattr(directed, director))
 
     def test_tangent_needs_a_leg_end_to_inherit_from(self):
-        plain = Open.at(ORIGIN)
+        plain = start(ORIGIN)
         self.assertFalse(hasattr(plain, "tangent"))
         self.assertFalse(hasattr(plain, "turn"))
         # A leg end has one, and that asymmetry is the whole point.
-        self.assertTrue(hasattr(Open.at(ORIGIN).line_to((1 * m, 0 * m)), "tangent"))
+        self.assertTrue(hasattr(start(ORIGIN).line_to((1 * m, 0 * m)), "tangent"))
 
     def test_a_leading_fillet_is_not_a_method(self):
         self.assertFalse(hasattr(Open, "fillet"))
-        self.assertFalse(hasattr(Open.at(ORIGIN), "fillet"))
-        self.assertFalse(hasattr(Open.angle(0 * deg), "fillet"))
+        self.assertFalse(hasattr(start(ORIGIN), "fillet"))
 
     def test_no_leg_departs_a_half_bound_tip(self):
         for state, name in [
             (Open, "Open"),
-            (Open.at(ORIGIN), "PathPoint"),
-            (Open.angle(0 * deg), "PathAngle"),
+            (start(ORIGIN), "PathPoint"),
+            (start(ORIGIN).angle(0 * deg).fillet(1 * m).angle(90 * deg), "PathAngle"),
         ]:
             with self.subTest(state=name):
                 self.assertFalse(hasattr(state, "line"))
         # A position-only tip can still target: `line_to` needs no
         # bound departure, because the target supplies it.
-        self.assertTrue(hasattr(Open.at(ORIGIN), "line_to"))
-        self.assertFalse(hasattr(Open.angle(0 * deg), "line_to"))
+        self.assertTrue(hasattr(start(ORIGIN), "line_to"))
 
     def test_a_leg_end_takes_no_bearing_before_tangent(self):
         # A verb that takes a bearing follows the step that writes one.
-        end = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        end = start(ORIGIN).line_to((1 * m, 0 * m))
         for verb in ["line", "fillet", "fillet_arc"]:
             with self.subTest(verb=verb):
                 self.assertFalse(hasattr(end, verb))
                 self.assertTrue(hasattr(end.tangent(), verb))
         spec = Radius(2 * m, ArcSide.Left)
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, r"first continue smoothly \(`tangent`\)"):
             end.arc_fillet(spec, 0.1 * m)
         end.tangent().arc_fillet(spec, 0.1 * m)
+        with self.assertRaisesRegex(TypeError, r"\(`arc_fillet`\)"):
+            end.arc_to(spec)
+
+    def test_an_arc_that_takes_a_direction_says_how_to_give_one(self):
+        # Each refusal's remedy, followed, writes the same arc.
+        def at_the_start():
+            return start(ORIGIN)
+
+        def at_a_leg_end():
+            return start(ORIGIN).line_to((1 * m, 0 * m))
+
+        corner = End((2 * m, 1 * m))
+        specs = [
+            corner,
+            Sweep(1 * m, ArcSide.Left, 1.0 * rad),
+            ArcLen(1 * m, ArcSide.Left, 1 * m),
+        ]
+        arrival = Center((2 * m, 2 * m), ArcSweep.Ccw, (3 * m, 2 * m))
+        writes = {
+            "arc_to": lambda tip, spec: tip.arc_to(spec),
+            "arc_fillet": lambda tip, spec: tip.arc_fillet(spec, 0.1 * m),
+        }
+        for tip, smooth in [(at_the_start, False), (at_a_leg_end, True)]:
+            for verb, write in writes.items():
+                for spec in specs:
+                    with self.subTest(tip=tip.__name__, verb=verb, spec=spec):
+                        with self.assertRaises(TypeError) as caught:
+                            write(tip(), spec)
+                        said = str(caught.exception)
+                        self.assertIn("give a direction (`angle`", said)
+                        self.assertEqual("continue smoothly (`tangent`)" in said, smooth)
+                        write(tip().angle(0 * deg if not smooth else 90 * deg), spec)
+                        if smooth:
+                            write(tip().tangent(), spec)
+            with self.assertRaisesRegex(TypeError, r"give a direction \(`angle`"):
+                tip().arc_fillet_arc(corner, 0.1 * m, arrival)
 
     def test_there_is_no_close(self):
         states = [
             Open,
-            Open.at(ORIGIN),
-            Open.angle(0 * deg),
-            Open.at(ORIGIN).angle(0 * deg),
-            Open.at(ORIGIN).line_to((1 * m, 0 * m)),
+            start(ORIGIN),
+            start(ORIGIN).angle(0 * deg),
+            start(ORIGIN).line_to((1 * m, 0 * m)),
         ]
         for state in states:
             with self.subTest(state=type(state).__name__):
@@ -510,7 +539,7 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.assertIsInstance(caught.exception, pncad.PncadError)
 
     def test_the_junction_checks(self):
-        east = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        east = start(ORIGIN).line_to((1 * m, 0 * m))
         self.refuses("junction_turn_within_tolerance", lambda: east.angle(0 * deg))
         self.refuses("junction_cusp", lambda: east.angle(180 * deg))
         # `turn(0)` lands in the tangent band by construction.
@@ -524,7 +553,7 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         # no arc spans the chord.
         self.refuses(
             "degenerate_arc_chord",
-            lambda: Open.at(ORIGIN)
+            lambda: start(ORIGIN)
             .line_to((1 * m, 0 * m))
             .tangent()
             .arc_to(End(Start)),
@@ -533,7 +562,7 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
     def test_a_fillet_needs_a_corner(self):
         self.refuses(
             "no_corner_for_fillet",
-            lambda: Open.at(ORIGIN)
+            lambda: start(ORIGIN)
             .line_to((1 * m, 0 * m))
             .toward(0.0, 1.0)
             .fillet(0.2 * m)
@@ -549,7 +578,7 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         # parsing the sentence.
         with self.assertRaises(pncad.PathError) as caught:
             (
-                Open.at(ORIGIN)
+                start(ORIGIN)
                 .toward(1.0, 0.0)
                 .fillet(2.5 * m)
                 .toward(0.0, 1.0)
@@ -578,17 +607,16 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 0 * m, 1 * m))
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
         self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
-        self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
-        self.refuses("zero_direction", lambda: Open.toward(0.0, 0.0))
+        self.refuses("zero_direction", lambda: start(ORIGIN).toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to
         # infinity, which reads maximally definite to the sign gate,
         # and the door used to return a stored ray of (0, 0) through
         # this very call.
-        self.refuses("non_finite_direction", lambda: Open.toward(1e200, 0.0))
+        self.refuses("non_finite_direction", lambda: start(ORIGIN).toward(1e200, 0.0))
         self.refuses(
             "nonpositive_fillet_radius",
-            lambda: Open.at(ORIGIN)
+            lambda: start(ORIGIN)
             .line_to((1 * m, 0 * m))
             .toward(0.0, 1.0)
             .fillet(0 * m),
@@ -597,17 +625,17 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
     def test_coordinates_are_typed_quantities(self):
         # A bare number is a boundary refusal, not an ambiguous unit.
         with self.assertRaises(TypeError):
-            Open.at((0.0, 0.0))
+            start((0.0, 0.0))
         with self.assertRaises(TypeError):
-            Open.at(ORIGIN).line_to((1 * m, 0 * m)).turn(1.0)
+            start(ORIGIN).line_to((1 * m, 0 * m)).turn(1.0)
 
     def test_an_arc_known_by_its_end_needs_a_bound_direction(self):
         # A bare point and a leg end bind none, and an arrival is never
         # known by its end: each a boundary refusal, no kernel call made.
         corner = End((1 * m, 1 * m))
-        tip = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        tip = start(ORIGIN).line_to((1 * m, 0 * m))
         for write in (
-            lambda: Open.at(ORIGIN).arc_to(corner),
+            lambda: start(ORIGIN).arc_to(corner),
             lambda: tip.arc_to(corner),
             lambda: tip.tangent().fillet_arc(0.1 * m, corner),
         ):
@@ -638,7 +666,7 @@ class TestTheSeamArrival(unittest.TestCase):
     def test_a_straight_closer_declares_the_seam(self):
         # A D: the straight closing leg runs up the entry's own line.
         d = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .angle(90 * deg)
             .line(2 * m)
             .arc_to(Bulge((0 * m, -2 * m), 1.0))
@@ -648,7 +676,7 @@ class TestTheSeamArrival(unittest.TestCase):
 
     def test_an_arc_known_by_its_end_declares_the_seam(self):
         stadium = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .angle(0 * deg)
             .line(2 * m)
             .tangent()
@@ -664,7 +692,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # Three sides of a square, then a quarter-bulge arc whose end
         # tangent lands on the entry's outgoing direction.
         tip = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .angle(0 * deg)
             .line(2 * m)
             .turn(90 * deg)
@@ -681,7 +709,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # A square's seam is a right angle; declaring it tangent is
         # contradicted by the geometry, and the kernel says so.
         tip = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((1 * m, 0 * m))
             .line_to((1 * m, 1 * m))
             .line_to((0 * m, 1 * m))
@@ -694,7 +722,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # A +x side, then up to (2, 1): the circle about (0, 2.5)
         # through that tip arrives along +x at the entry.
         return (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .toward(1.0, 0.0)
             .line(2 * m)
             .line_to((2 * m, 1 * m))
@@ -718,7 +746,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # The `Via` arrival's director is free, so the declaration
         # supplies `Start`'s own direction and the close completes at
         # the verb.
-        corner = Open.at(ORIGIN).toward(1.0, 0.0).line(2 * m).toward(-1.0, 1.0)
+        corner = start(ORIGIN).toward(1.0, 0.0).line(2 * m).toward(-1.0, 1.0)
         loop = corner.fillet_arc(
             0.2 * m, Via((0 * m, 4 * m), Start.arrives_tangent())
         )
@@ -728,22 +756,21 @@ class TestTheSeamArrival(unittest.TestCase):
         # Ev's B, entered at the spine's foot: the lower bump's arrival
         # is known, its departure is not.
         b = (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .toward(0.0, 1.0)
             .line(2 * m)
             .toward(1.0, 0.0)
             .arc_to(End((0.25 * m, 1 * m)))
-            .arc_onto(Start)
-            .toward(-1.0, 0.0)
+            .arc_onto(Start(toward(-1.0, 0.0)))
         )
         self.assertEqual(b.vertex_count, 3)
 
     def test_arc_onto_supplies_the_declared_arrival(self):
         # A D whose cap leaves a corner and arrives along the entry's
         # own direction: undeclared it is a tangent seam and refuses.
-        tip = Open.at(ORIGIN).toward(0.0, 1.0).line(2 * m).line_to((1 * m, 2 * m))
+        tip = start(ORIGIN).toward(0.0, 1.0).line(2 * m).line_to((1 * m, 2 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto(Start).toward(0.0, 1.0)
+            tip.arc_onto(Start(toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "seam_turn_within_tolerance")
         loop = tip.arc_onto(Start.arrives_tangent())
         self.assertEqual(loop.vertex_count, 3)
@@ -751,15 +778,47 @@ class TestTheSeamArrival(unittest.TestCase):
     def test_arc_onto_checks_its_derived_departure(self):
         # Off a +x leg end, the arc to (3, 1) arriving north leaves
         # along +x: a tangent departure, refused with its spelling.
-        tip = Open.at(ORIGIN).line_to((2 * m, 0 * m))
+        tip = start(ORIGIN).line_to((2 * m, 0 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto((3 * m, 1 * m)).toward(0.0, 1.0)
+            tip.arc_onto(((3 * m, 1 * m), toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
-        landed = tip.arc_onto((3 * m, 2 * m)).toward(0.0, 1.0)
+        landed = tip.arc_onto(((3 * m, 2 * m), toward(0.0, 1.0)))
         self.assertIsInstance(landed, pncad.PathDirectedPoint)
 
-    def test_the_token_spells_itself(self):
+    def test_arc_onto_from_a_bound_direction_checks_its_departure(self):
+        # The same arc with its departure declared: `.tangent()` agrees
+        # with it, a written direction that does not is refused, and one
+        # it reverses is a cusp.
+        end = start(ORIGIN).line_to((2 * m, 0 * m))
+        north = ((3 * m, 1 * m), toward(0.0, 1.0))
+        self.assertIsInstance(end.tangent().arc_onto(north), pncad.PathDirectedPoint)
+        for tip, target, variant in [
+            (end.toward(1.0, 1.0), north, "departure_off_direction"),
+            (end.toward(1.0, -1.0), north, "departure_off_direction"),
+            (end.tangent(), ((3 * m, 1 * m), toward(0.0, -1.0)), "junction_cusp"),
+        ]:
+            with self.assertRaises(pncad.PathError) as caught:
+                tip.arc_onto(target)
+            self.assertEqual(caught.exception.variant, variant)
+
+    def test_the_stadium_closes_on_a_declared_arrival(self):
+        stadium = (
+            start(ORIGIN)
+            .toward(1.0, 0.0)
+            .line(2 * m)
+            .tangent()
+            .arc_to(End((2 * m, 2 * m)))
+            .tangent()
+            .line(2 * m)
+            .tangent()
+            .arc_onto(Start.arrives_tangent())
+        )
+        self.assertEqual(stadium.vertex_count, 4)
+
+    def test_the_targets_spell_themselves(self):
         self.assertEqual(repr(Start.arrives_tangent()), "Start.arrives_tangent()")
+        self.assertEqual(repr(Start(toward(-1, 0))), "Start(toward(-1.0, 0.0))")
+        self.assertEqual(repr(angle(0.5 * rad)), "angle(0.5 * rad)")
 
 
 class TestTheProfileNode(unittest.TestCase):
@@ -768,7 +827,7 @@ class TestTheProfileNode(unittest.TestCase):
 
     def rounded(self):
         return (
-            Open.at(ORIGIN)
+            start(ORIGIN)
             .line_to((3 * m, 0 * m))
             .toward(0.0, 1.0)
             .fillet(0.5 * m)
@@ -804,7 +863,7 @@ class TestTheProfileNode(unittest.TestCase):
         # boss would be swallowed whole and the union would be 4.0.
         def rect(x0, x1, y0, y1):
             return (
-                Open.at((x0 * m, y0 * m))
+                start((x0 * m, y0 * m))
                 .line_to((x1 * m, y0 * m))
                 .line_to((x1 * m, y1 * m))
                 .line_to((x0 * m, y1 * m))
@@ -836,9 +895,20 @@ class TestTheProfileNode(unittest.TestCase):
 
     def test_an_ellipse_arc_survives_persistence_bit_for_bit(self):
         lid = Stretched(ORIGIN, (0.6, 0.8), 1.6, ArcSweep.Ccw, (-0.6 * m, -0.8 * m))
-        half = Open.at((0.6 * m, 0.8 * m)).ellipse_to(lid).line_to(Start)
+        half = start((0.6 * m, 0.8 * m)).ellipse_to(lid).line_to(Start)
         doc = Doc()
         doc.insert(Node.profile(half))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+
+    def test_an_ellipse_of_two_equal_semi_axes_is_a_circle(self):
+        # Drawn as an ellipse and kept as one in the document, it sweeps to
+        # a circle's wall.
+        doc = Doc()
+        sketch = doc.insert(Node.profile(ellipse(ORIGIN, (1, 0), 1 * m, 1 * m)))
+        body = doc.insert(Node.extrude(sketch, Formula.length_in(1, m)))
+        built = evaluate(doc)
+        self.assertTrue(built.succeeded(sketch))
+        self.assertTrue(built.succeeded(body))
         self.assertTrue(doc.bit_eq(load(doc.save())))
 
     def test_a_whole_ellipse_survives_persistence_and_reads_variables(self):

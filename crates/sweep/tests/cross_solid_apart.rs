@@ -4,7 +4,7 @@
 //! whose reach boxes nest, so before the depth gap every curved pair
 //! refused `CensusUndecidable` "a curved face of one is within reach of
 //! the other"
-//! (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+//! (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 //! Apart, the empty-record tier 3′ passes; touching, or apart by less
 //! than the band, it still refuses with that finding, which the census
 //! keeps until it can read a curved touch. The same holds for parts a
@@ -162,7 +162,7 @@ fn a_rod_crossing_its_bore_refuses_its_caps() {
 /// **A rod that touches its bore, or misses it by less than the band,
 /// still refuses**, with the curved-pair finding and nothing that calls
 /// it apart: the gap that clears has to be definite past both faces'
-/// pads. A rod flush in the bore, and one a half band inside it, at
+/// own error. A rod flush in the bore, and one a half band inside it, at
 /// every ε row.
 #[test]
 fn a_rod_touching_its_bore_still_refuses() {
@@ -232,18 +232,24 @@ fn a_flush_rod_far_from_the_origin_still_refuses() {
     }
 }
 
-/// **A rod 1.5 box pads inside its bore refuses** — between one box
-/// pad and the depth gap's two, the curved pairs stay undecided.
+/// A gap of a band and `over` ε. A face on a plane, a cylinder, a sphere or a
+/// torus takes 2ε off a gap for its own error, so two of them part from
+/// `over = 4`.
+fn past_the_band(over: f64) -> f64 {
+    band().escalate() + over * band().zero()
+}
+
+/// **A rod inside its bore refuses under a band and the two faces' own
+/// error**: the curved pairs stay undecided.
 #[test]
-fn a_rod_between_the_pads_refuses() {
-    let b = band();
-    let gap = 1.5 * topo::test_support::sweep_pad(b);
+fn a_rod_within_a_band_and_the_faces_error_of_its_bore_refuses() {
+    let gap = past_the_band(3.0);
     let pair = nested(
         revolved(0.6, 1.0, 2.0),
         &revolved(0.0, 0.6 - gap, 1.0),
         Vec3::new(0.0, 0.5, 0.0),
     );
-    let errs = census(&pair).expect_err("1.5 pads must not clear");
+    let errs = census(&pair).expect_err("under the band and the error");
     assert!(refuses_curved_within_reach(&pair, &errs), "{errs:?}");
 }
 
@@ -270,16 +276,15 @@ fn a_skewer_through_a_ball_with_every_vertex_outside_refuses() {
     assert!(refuses_curved_within_reach(&pair, &errs), "{errs:?}");
 }
 
-/// **A rod off the axis of a plate's hole clears only past both pads**:
-/// a rod 0.1 off the axis of a hole of radius 0.5 through an annular
+/// **A rod off the axis of a plate's hole clears only past a band and the
+/// two faces' own error**: a rod 0.1 off the axis of a hole of radius 0.5 through an annular
 /// plate, standing through it, `gap` from the hole wall at its nearest.
-/// Half a band, one and a half pads and exactly two pads refuse on the
-/// curved pairs; 0.05 passes. Red where the pads are dropped from the
-/// margin.
+/// Half an ε, a band and a band with 3ε refuse on the curved pairs; a band
+/// with 6ε passes, and 0.05. Red where the error is dropped from the margin,
+/// and where the band is counted in it too.
 #[test]
-fn a_rod_off_axis_in_a_plate_hole_clears_only_past_the_pads() {
+fn a_rod_off_axis_in_a_plate_hole_clears_past_the_band_and_the_faces_error() {
     let b = band();
-    let pad = topo::test_support::sweep_pad(b);
     let rod_in_hole = |gap: f64| {
         nested(
             revolved(0.5, 1.5, 0.4),
@@ -288,9 +293,9 @@ fn a_rod_off_axis_in_a_plate_hole_clears_only_past_the_pads() {
         )
     };
     for (what, gap) in [
-        ("half a band", 0.5 * b.zero()),
-        ("one and a half pads", 1.5 * pad),
-        ("two pads", 2.0 * pad),
+        ("half an ε", 0.5 * b.zero()),
+        ("a band", past_the_band(0.0)),
+        ("a band and 3ε", past_the_band(3.0)),
     ] {
         let pair = rod_in_hole(gap);
         let errs = census(&pair).expect_err(what);
@@ -299,7 +304,9 @@ fn a_rod_off_axis_in_a_plate_hole_clears_only_past_the_pads() {
             "{what}: {errs:?}"
         );
     }
-    assert_eq!(census(&rod_in_hole(0.05)), Ok(()), "0.05 clears");
+    for gap in [past_the_band(6.0), 0.05] {
+        assert_eq!(census(&rod_in_hole(gap)), Ok(()), "{gap:e} clears");
+    }
 }
 
 /// **A rod through an elliptical rim, wider than its minor semi-axis,
@@ -760,6 +767,98 @@ fn tilted_pair(a: &Body<f64>, b: &Body<f64>) -> AtRestBody<f64> {
     finished("the turned pair", out, tol())
 }
 
+/// `a` and `b` as they stand, two solids of one body.
+fn squared_pair(a: &Body<f64>, b: &Body<f64>) -> AtRestBody<f64> {
+    let mut out = a.clone();
+    topo::graft_disjoint(&mut out, b).expect("grafts");
+    finished("the squared pair", out, tol())
+}
+
+/// **The faces' boxes and the pair's own directions take one allowance off a
+/// gap** (`docs/DESIGN.md` `[verdicts.apart]`): these pairs part from a band and
+/// their faces' own error, 2ε each, square to the world's axes, where the
+/// boxes part them, and turned obliquely, where another direction does.
+/// Two rods beside each other, one up the other's axis; a ball and a ring, each
+/// over a block's top.
+///
+/// Red at 13ε on the squared pair where the boxes' gap is read with nothing
+/// taken off, and at 16ε on the turned one where the sweep's pad is.
+#[test]
+fn a_pair_squared_and_turned_parts_from_a_band_and_its_faces_error() {
+    let rod = revolved(0.0, 0.5, 1.0);
+    let ball = sweep::test_support::ball_poled_y(0.5, Vec3::new(0.0, 0.0, 0.0), tol());
+    let ring = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(1.0, -0.25), 1.0),
+            (Point2::new(1.0, 0.25), 1.0),
+        ],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    let under = |low: f64, gap: f64| {
+        let top = low - gap;
+        sweep::test_support::brick::<f64>((-2.0, 2.0), (top - 1.0, top), (-2.0, 2.0), tol())
+    };
+    for (over, apart) in [(3.0, false), (6.0, true)] {
+        let gap = past_the_band(over);
+        let up = Vec3::new(1.0 + gap, 0.37, 0.0);
+        let other = topo::transform_rigid(&rod, &RigidMotion::translation(up).unwrap()).unwrap();
+        for (what, a, b) in [
+            ("rods", &rod, other),
+            ("a ball over a block", &ball, under(-0.5, gap)),
+            ("a ring over a block", &ring, under(-0.25, gap)),
+        ] {
+            for (pose, pair) in [
+                ("squared", squared_pair(a, &b)),
+                ("turned", tilted_pair(a, &b)),
+            ] {
+                let got = census(&pair);
+                if apart {
+                    assert_eq!(got, Ok(()), "{what} {gap:e} apart, {pose}");
+                } else {
+                    let errs = got.expect_err("under the band and the faces' error");
+                    assert!(
+                        refuses_curved_within_reach(&pair, &errs),
+                        "{what} {gap:e} apart, {pose}: {errs:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A cone's own error is not derived, and its pair is read as before**: a
+/// cone under a block, its apex `gap` from the block's bottom, parts from a band
+/// where the pair is square to the world's axes, whose reading takes nothing
+/// off, and from a band and two of the sweep's pads where it is turned
+/// (`work/ciw/a-cones-solids-part-from-another-gap-when-they-are-turned.md`).
+#[test]
+fn a_cone_parts_from_another_gap_when_it_is_turned() {
+    let cone = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(0.5, 0.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    let pads = 2.0 * topo::test_support::sweep_pad(band()) / band().zero();
+    for (over, squared, turned) in [
+        (3.0, true, false),
+        (pads - 2.0, true, false),
+        (pads + 2.0, true, true),
+    ] {
+        let gap = past_the_band(over);
+        let y = (1.0 + gap, 2.0 + gap);
+        let block = sweep::test_support::brick::<f64>((-1.0, 1.0), y, (-1.0, 1.0), tol());
+        let pair = squared_pair(&cone, &block);
+        assert_eq!(census(&pair).is_ok(), squared, "squared, {gap:e}");
+        let pair = tilted_pair(&cone, &block);
+        assert_eq!(census(&pair).is_ok(), turned, "turned, {gap:e}");
+    }
+}
+
 /// **Two parallel rods whose origins are staggered along their axes
 /// part along the line of centres until they touch.** The rods of the
 /// row above, the thin one's base 0.37 up the thick one's axis, the
@@ -789,9 +888,9 @@ fn staggered_parallel_rods_part_along_the_line_of_centres_until_they_touch() {
 /// The L plate `[0, 6] × [0, 3] ∪ [0, 3] × [0, 6]` over `z ∈ [0, 1]`,
 /// every corner rounded at 0.5, the reflex one's centre at `(3.5, 3.5)`.
 fn rounded_ell() -> Body<f64> {
-    use profile::{Open, ProfileLoop, Start};
+    use profile::{ProfileLoop, Start, start};
     let t = tol();
-    let mut path = Open.at(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
+    let mut path = start(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
     for (corner, (dx, dy)) in [
         (Point2::new(6.0, 1.5), (0.0, 1.0)),
         (Point2::new(4.5, 3.0), (-1.0, 0.0)),
@@ -930,6 +1029,22 @@ fn a_block_in_a_plates_notch_passes_until_it_touches() {
 /// on.
 #[test]
 fn a_block_over_a_plates_top_still_refuses() {
+    // Pinned red since PR 11106 read a base resting on the top over an area
+    // as that rest: across the arm, the body refuses only as an unrecorded
+    // contact of the top and the base, and neither the base nor a wall is
+    // left undecided against the top
+    // (`work/scalar/a-block-across-a-plates-arm-refuses-only-as-its-rest-since-pr-11106.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a block over a plates top still refuses",
+        &["across the arm, the base: [UnrecordedContact { contact: ConformalPatch"],
+        a_block_over_a_plates_top_still_refuses_row,
+    );
+}
+
+/// The row [`a_block_over_a_plates_top_still_refuses`] runs, under its pin.
+fn a_block_over_a_plates_top_still_refuses_row() {
     let base_and_wall = [
         ((4.0, 5.0), (-1.0, 4.0), "across the arm"),
         ((0.5, 2.5), (3.5, 5.5), "on the arm"),
@@ -1022,9 +1137,9 @@ fn a_base_tilted_within_the_band_across_a_plates_top_refuses() {
 
 /// The square `[0, 1]²`, its corners rounded at 0.25, over `z ∈ [0, 1]`.
 fn rounded_square() -> Body<f64> {
-    use profile::{Open, ProfileLoop, Start};
+    use profile::{ProfileLoop, Start, start};
     let t = tol();
-    let mut path = Open.at(Point2::new(0.5, 0.0)).toward(1.0, 0.0, t).unwrap();
+    let mut path = start(Point2::new(0.5, 0.0)).toward(1.0, 0.0, t).unwrap();
     for (corner, (dx, dy)) in [
         (Point2::new(1.0, 0.5), (0.0, 1.0)),
         (Point2::new(0.5, 1.0), (-1.0, 0.0)),
@@ -1224,4 +1339,94 @@ fn a_cube_on_its_corner_inside_a_plates_top_refuses() {
             "{what}: a lowest face against the top: {errs:?}"
         );
     }
+}
+
+/// **An escalation leaves undecided the two solids whose cells it names,
+/// and no other pair.** A plate, a block standing on its top, and a cube
+/// turned onto a corner `3z` over the top (`z` the band's zero threshold),
+/// clear of the block. Whether the cube's corner and the plate's top touch
+/// is in band, and each escalation says so of a cell of the cube and one
+/// of the plate. The block rests on the plate, a touch read decidedly:
+/// nothing the census leaves undecided names a cell of the block, or the
+/// block. Nor is the cube's own pair refused beside its escalation: the
+/// gate parts the two solids, and an escalation is no meeting on record.
+/// Red where an escalation is taken for any pair's, which leaves the block
+/// against the plate unexamined, or for a meeting of its own.
+#[test]
+fn an_escalation_leaves_only_its_own_pair_undecided() {
+    let t = tol();
+    let brick = sweep::test_support::brick::<f64>;
+    let mut cube = brick((0.0, 0.2), (0.0, 0.2), (0.0, 0.2), t);
+    for axis in [
+        geom_core::UnitVec3::exact_x(),
+        geom_core::UnitVec3::exact_y(),
+    ] {
+        let turn = RigidMotion::turned(
+            geom_core::Point3::new(0.0, 0.0, 0.0),
+            axis,
+            geom_core::Turns::new(1, 10).unwrap(),
+        );
+        cube = topo::transform_rigid(&cube, &turn).unwrap();
+    }
+    let low = cube
+        .vertex_points()
+        .map(|(_, p)| p)
+        .min_by(|p, q| p.z.total_cmp(&q.z))
+        .unwrap();
+    let by = Vec3::new(1.5 - low.x, 0.5 - low.y, 1.0 + 3.0 * band().zero() - low.z);
+    let cube = topo::transform_rigid(&cube, &RigidMotion::translation(by).unwrap()).unwrap();
+    let mut out = brick((0.0, 2.0), (0.0, 1.0), (0.0, 1.0), t);
+    let block = brick((0.2, 0.6), (0.2, 0.6), (1.0, 1.5), t);
+    for part in [&block, &cube] {
+        topo::graft_disjoint(&mut out, part).expect("grafts");
+    }
+    let body = finished("the plate, the block and the cube", out, t);
+    let solids: Vec<_> = body.solids().map(|(s, _)| s).collect();
+    let [plate, block, cube] = solids[..] else {
+        panic!("three solids: {solids:?}")
+    };
+    let errs = census(&body).expect_err("the corner is in the top's band");
+    let solids_of =
+        |a, b| [a, b].map(|e| topo::census_entity_solid(&body, e).expect("a cell of a solid"));
+    let escalated: Vec<_> = errs
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::CensusEscalated { a, b, .. } => Some(solids_of(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !escalated.is_empty()
+            && escalated
+                .iter()
+                .all(|p| p.contains(&plate) && p.contains(&cube)),
+        "each escalation is of the plate and the cube: {errs:?}"
+    );
+    let on_the_block: Vec<_> = errs
+        .iter()
+        .filter(|e| match e {
+            ValidationError::CensusUndecidable { a, b, .. } => solids_of(*a, *b).contains(&block),
+            _ => false,
+        })
+        .collect();
+    assert!(
+        on_the_block.is_empty(),
+        "the block is read: {on_the_block:?}"
+    );
+    let solids_refused: Vec<_> = errs
+        .iter()
+        .filter(|e| {
+            matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: EntityId::Solid(_),
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert!(
+        solids_refused.is_empty(),
+        "the gate parts the cube and the plate: {solids_refused:?}"
+    );
 }

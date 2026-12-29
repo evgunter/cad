@@ -42,3 +42,14 @@ PR 7661's delta review (`analysis/oneround/reach-from-the-read-point/delta-repor
 - The 0.05 tail overlap within the band becomes an `EdgeEdgeCross` finding, not an `EdgeEdgeOverlap`.
 - Both are unrecorded contacts, and each is backed only by a declared pair, through different rungs.
 - So it is a census record naming the wrong kind of finding, **not a silent admission**.
+
+## It now refuses a right union (main `3e6db6a1e38`)
+
+Since PR 11045 the chain reads no crossing where an end is within ε of the
+other's line, so a pair like the one above meets nowhere to it. A union of two
+solids that touch along such an edge records the run it found, and the
+census calls that record stale: `ResultInvalid`, in both operand orders. The
+trace, the poses and a measured trial of "the chain reads the run" are on
+`work/topo/a-union-of-two-stacked-prisms-builds-in-one-order-and-refuses-the-pierce-in-the-other.md`.
+A pair on two plane records reads the run already (PR 10658, by C5), so the
+question is open for a pair on one record alone.

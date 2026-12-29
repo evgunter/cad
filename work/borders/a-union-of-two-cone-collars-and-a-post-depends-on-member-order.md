@@ -28,9 +28,11 @@ wall is a run of its own and merges whole. Otherwise its two pieces lie in
 one run with the lower collar's wall, which closes the period, so the run
 is skipped. On a cylinder or a torus the merge then glues the part the seam
 divides (`Body::wrap_parts` in `crates/topo/src/merge_faces.rs`). It does
-not on a cone, because a run there may also be skipped for an edge that
-dangles at its free end, and the merge cannot tell a free end from the
-apex. With that read (`geom_brep::chart_singularity`), a cone could take the
+not on a cone, where a run may also be skipped for an edge that dangles at its
+free end. That is a choice and no missing read: the merge can tell a free end
+from the apex (`Body::plan_strut_prune` in `crates/topo/src/strut.rs`), and
+PR 10527 left cones as they were (`Body::prunes` and `Body::wrap_parts` ask
+for a chart with no singular point). Without that gate a cone could take the
 cylinder's rule, under which two collars and a post give one result in
 every order. Three collars do not, on a cylinder either:
 `work/topo/a-unions-stacked-coaxial-walls-finish-as-one-face-or-two-by-member-order.md`.

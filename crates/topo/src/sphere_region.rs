@@ -162,6 +162,7 @@ use crate::containment::{ConicRows, SCHEDULE};
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
 use crate::ray_walk::{self, RayFault};
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, Leg, LegFamily, Legs, Path, Paths, QueryFoot, Region, RegionEdge,
     RegionRefusal, Round, circle_edge_hit, spline_edge_hit, targets,
@@ -206,6 +207,11 @@ geom_core::decisions! {
         SplineOn,
         /// A piece of a spline edge is a point within the band.
         SplineLeaf,
+        /// One edge of a spheroid face is alone near a point, and the point
+        /// is off it to one side (`spheroid_region`).
+        Beside,
+        /// A spheroid face's point has its image clear of every edge's.
+        ImageClear,
     }
 }
 
@@ -253,7 +259,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
 /// of which lies on a sphere — or is a gap in the boundary
 /// ([`region::boundary`]). A spline is read on
-/// its certified carrier (a periodic cubic's clamped view over the
+/// its certified carrier (a periodic spline's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
 /// composite at the region's scalar ([`region::meetings`]).
@@ -274,11 +280,27 @@ pub(crate) fn sphere_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<SphereFaceRegion<T>>, PointInSolidError> {
+    sphere_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`sphere_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`sphere_face_region`].
+///
+/// # Panics
+///
+/// As [`sphere_face_region`].
+pub(crate) fn sphere_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<SphereFaceRegion<A::At>>, PointInSolidError> {
     let f = body
         .get_face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let admits = &[geom::CurveKind::Circle, geom::CurveKind::Nurbs];
-    let Some(edges) = region::boundary(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     // Read after the boundary, so a torn curve panics whatever the face's
@@ -291,7 +313,7 @@ pub(crate) fn sphere_face_region<T: Decide>(
         return Err(PointInSolidError::CorruptFace { face });
     };
     Ok(Some(SphereFaceRegion::on(
-        Charted::record(f.surface, surface),
+        Charted::record(f.surface, &A::surface(surface)),
         f.sense,
         edges,
     )))
@@ -781,7 +803,7 @@ mod tests {
                         matches!(
                             region.contains(at(rim + off, az), band),
                             Err(RegionRefusal::Escalated(diag))
-                                if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                                if diag.predicate == geom::CarrierRead::Gap.erased()
                         ),
                         "in the band: forward {forward}, azimuth {az}, {off:e} off"
                     );
@@ -1158,7 +1180,7 @@ mod tests {
                     matches!(
                         region.contains(off_meridian(theta, off), band),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                            if diag.predicate == geom::CarrierRead::Gap.erased()
                     ),
                     "in band: theta {theta}, {off:e}"
                 );
@@ -1240,7 +1262,12 @@ mod tests {
             .mev(
                 MevSite::Fan { he1: he, he2: he },
                 strut_tip(),
-                geom_brep::EdgeCurveSpec::arc_of_circle(meridian, t0, t1).unwrap(),
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(meridian),
+                    t0,
+                    t1,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1469,7 +1496,8 @@ mod tests {
                     r#loop: seed.r#loop,
                 },
                 Point3::new(-r1, 0.0, z1),
-                EdgeCurveSpec::arc_of_circle(upper.clone(), 0.0, pi).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(upper.clone()), 0.0, pi)
+                    .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1479,7 +1507,7 @@ mod tests {
                     he1: half.he_minus,
                     he2: half.he_plus,
                 },
-                EdgeCurveSpec::arc_of_circle(upper, pi, tau).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(upper), pi, tau).unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -1519,7 +1547,12 @@ mod tests {
             .mev(
                 fan,
                 Point3::new(side * r2, 0.0, z2),
-                EdgeCurveSpec::arc_of_circle(lower.clone(), t_far, t_near).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(lower.clone()),
+                    t_far,
+                    t_near,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap();
@@ -1530,7 +1563,7 @@ mod tests {
                     he1: across.he_minus,
                     he2: across.he_plus,
                 },
-                EdgeCurveSpec::arc_of_circle(lower, t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(lower), t0, t1).unwrap(),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -1547,7 +1580,7 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let mut door = crate::contain::CycleSides::of(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone, band)
             .unwrap()
             .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {
@@ -1556,7 +1589,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some(SphereRegionRead::Order.erased())
+                        if diag.predicate == SphereRegionRead::Order.erased()
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1576,7 +1609,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some(SphereRegionRead::Order.erased())
+                        && diag.predicate == SphereRegionRead::Order.erased()
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"

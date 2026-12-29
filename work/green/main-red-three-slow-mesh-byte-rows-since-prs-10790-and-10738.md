@@ -2,7 +2,9 @@
 id: main-red-three-slow-mesh-byte-rows-since-prs-10790-and-10738
 kind: issue
 title: Main red: three slow mesh byte rows since PRs 10790 and 10738 (the D9 goldens and the tilted pipe)
-status: open
+status: closed
+closed: 2026-12-25
+pr: 11173
 opened: 2026-12-24
 priority: P1
 cost: E
@@ -48,3 +50,14 @@ again at `15dcfae8ff8` than the ones that row lists; ten of the eleven differ.
 Someone shows what moved (positions within rounding, the same triangles or a
 tie broken the other way) and the pins follow, or it is a defect and is fixed.
 None of that is checked here.
+
+## Closed (GREEN, lane C, 2026-12-25, PR 11173)
+
+- **The goldens**: re-cut at PR 10790 and PR 10682, judged by the meshes on both sides of each
+  (`main-red-the-d9-mesh-goldens-moved-with-pr-10790`, closed in the same PR).
+- **The pipe**: PR 10738's parent `1f366e5a71e` (a hosted probe) and its merge `0845273507e` both
+  read `0x4a312b9521607ee9`, PR 10790's value. PR 10738 took `0x2434bbbc7caa4194` on its branch
+  before PR 10790 joined it; with PR 10790 in, the ulp it moves at the cut's root does not reach
+  the bytes. Re-blessed to `0x4a312b9521607ee9` with that line.
+- **The collapsed class**: re-taken at PR 10790
+  (`main-red-the-collapsed-class-digest-moved-on-2026-12-24`, closed in the same PR).

@@ -450,27 +450,6 @@ fn shape(r: &mut Rng, kind: usize) -> Drawn {
 
 const KINDS: usize = 12;
 
-/// The face as the door holds it: each outline turned counterclockwise.
-// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
-fn scaled<T: geom_brep::ScalarLanes + Bounds>(of: &[Outline<T>]) -> ScaledFace<T> {
-    let turned = |o: &Outline<T>| {
-        let (area, length) = o.measures();
-        if area.middle().unwrap() < 0.0 {
-            (o.clone().reversed(), T::zero() - area, length)
-        } else {
-            (o.clone(), area, length)
-        }
-    };
-    let (outer, outer_2a, outer_p) = turned(&of[0]);
-    let rings = of[1..].iter().map(turned).map(|(_, a, p)| (a, p));
-    ScaledFace {
-        outer,
-        outer_2a,
-        outer_p,
-        rings: rings.collect(),
-    }
-}
-
 /// The door on two drawings, its witness rung read on the drawings' own
 /// outlines as the bodies' door reads it on the bodies'.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
@@ -486,6 +465,12 @@ fn door<T: geom_brep::ScalarLanes + Bounds>(
         outer: o[0].clone(),
         first_row: None,
         rings: o[1..].to_vec(),
+        // A drawing runs either way round: the sense is what its order says.
+        sense: if o[0].measures().0.middle().unwrap() < 0.0 {
+            geom_brep::FaceSense::AGAINST
+        } else {
+            geom_brep::FaceSense::ALONG
+        },
     };
     let (uv_a, uv_b) = (uv(&a), uv(&b));
     let seen = || {
@@ -507,7 +492,17 @@ fn door<T: geom_brep::ScalarLanes + Bounds>(
         })
     };
     let witness: Option<&dyn Fn() -> WitnessOutcome> = if witness { Some(&seen) } else { None };
-    shared_area(&scaled(&a), &scaled(&b), false, witness, band)
+    let one = || InfSpeed::new(T::one());
+    let built = |uv| {
+        ScaledFace::build(
+            FaceKey::default(),
+            uv,
+            (one(), one()),
+            LoopSides::Inside,
+            band,
+        )
+    };
+    shared_area(&built(&uv_a)?, &built(&uv_b)?, false, witness, band)
 }
 
 #[derive(Clone, Copy, Debug, Default)]

@@ -48,3 +48,7 @@ a point placed off the boundary is outside the face. Only a chart that
 closes along the side (a dome's net, whose pole a loop can go round)
 needs a side read. Not checked: whether `place_on_boundary` can miss a
 boundary that passes the point.
+
+**Met on an egg (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with an unweighted
+meridian refuses this at every cut that parts a pole from its wall, level cuts
+and slabs included. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it.

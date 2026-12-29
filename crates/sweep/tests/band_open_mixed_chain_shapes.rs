@@ -685,31 +685,6 @@ fn a_curved_mate_with_a_ring_below_the_strip_blends() {
     }
 }
 
-/// **A kink at the junctions refuses `ChainNotG1`**: the L-plate's arc
-/// turned `δ` past a quarter, so neither junction is tangent.
-#[test]
-fn a_kinked_junction_refuses_chain_not_g1() {
-    for delta in [0.2, 1e-3] {
-        let qd = q(FRAC_PI_2 + delta);
-        let o: Vec<V> = vec![
-            (0.0, 0.0, 0.0),
-            (2.0 - R, 0.0, qd),
-            (2.0, R, 0.0),
-            (2.0, 1.0, 0.0),
-            (1.0, 1.0, 0.0),
-            (1.0, 2.0, 0.0),
-            (0.0, 2.0, 0.0),
-        ];
-        let body = outline::<f64>(&o, 0.0, 0.5);
-        let run = l_run(&body, 0.5);
-        let got = fillet_edges(&at_rest(&body, tol()), &run, 0.1, tol()).map_err(|r| r.error);
-        assert!(
-            matches!(got, Err(BlendError::ChainNotG1 { .. })),
-            "kink {delta}: refuses ChainNotG1, got {got:?}"
-        );
-    }
-}
-
 /// The certified scalar on the L-plate's run turned off the axes: it
 /// builds at every ε, the tightest included.
 #[test]

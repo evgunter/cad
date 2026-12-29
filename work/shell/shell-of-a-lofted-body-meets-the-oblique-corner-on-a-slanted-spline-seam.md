@@ -156,7 +156,7 @@ edge meeting it; transport survives on one chart and under the decided
 `holds_the_move` shortcut. `ReanchorOffCarrier` is retired. Step 4 (the
 loft's at-rest `Intersection` rims) was dropped on measurement — 44
 building rows refused by the plane × NURBS certificate,
-`work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`
+`work/ssi/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`
 — so item 3 applies to declared chart edges: derived, record dropped.
 The twisted loft's cap now moves and its shell refuses at the first
 wall's fit (`BudgetExhausted` 4.14e-9 vs 1e-9); the vase's at its rim's

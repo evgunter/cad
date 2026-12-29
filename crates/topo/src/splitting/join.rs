@@ -23,9 +23,10 @@
 //! a null edge once both its halves are joined.
 //!
 //! **A wall's chords are arcs of one statement of its section**: the
-//! pairing reads the section over the whole face, and hands it to each
-//! chord with its pair ([`Pair`]). So the pairing and its chords stand on
-//! one verdict of what the plane cuts the wall in. A spline wall's section
+//! section is chosen once for the wall, over every face on it that the plane
+//! crosses, and held ([`CutWall`]), and each pair hands it to its chord
+//! ([`Pair`]). So the pairing and the chords, in all of those faces, stand on
+//! one choice of what the plane cuts the wall in. A spline wall's section
 //! is read in the reduction, for its germs, and its pairs and their arcs
 //! are taken from there (`super::wall_runs`).
 //!
@@ -78,16 +79,18 @@ use geom_core::NonzeroSign;
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use super::{NullEdgeRecord, SplitPlane, SplitReduction};
 use crate::body::Body;
 use crate::chord_join::{
-    CarriedCtx, ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError,
-    JoinLane, Leave, SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge,
-    corrupt_face, corrupt_he, corrupt_loop, he_face, wall_section,
+    CarriedCtx, ChordJoiner, ConicCrossingsCase, CutOutcome, CutWall, Datum, FragmentRows,
+    JoinError, JoinLane, Leave, SectionCase, SectionConic, SectionCtx, SectionSource, SegmentEdge,
+    corrupt_edge, corrupt_face, corrupt_he, corrupt_loop, he_face,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
+use crate::geometry::SurfaceKey;
 use crate::live::NoArea;
 #[cfg(test)]
 use crate::null::CurveGeom;
@@ -188,7 +191,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
 
     for Pair {
         halves: (end, half),
-        section: read,
+        wall,
     } in pairs
     {
         let faces = [he_face(&red.body, end)?, he_face(&red.body, half)?];
@@ -254,12 +257,17 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 curve
             }
             None => {
-                let lane = JoinLane::Split(section, read.as_deref());
+                let lane = match &wall {
+                    Some(wall) => JoinLane::Split(section, SectionSource::OfWall(wall)),
+                    None => JoinLane::Planar,
+                };
                 joiner.segment_curve(&mut red.body, &plan, lane, leave)?
             }
         };
         if let Some(curve) = curve {
-            joiner.join(&mut red.body, &plan, &curve, tol)?;
+            // A ring of a split is placed by its own vertices, and refuses
+            // where they do not say.
+            joiner.join(&mut red.body, &plan, &curve, &[], tol)?;
         }
         st.open.remove(end);
         st.open.remove(half);
@@ -311,12 +319,11 @@ pub(in crate::splitting) struct JoinRows {
 struct Pair<T: geom_core::Real> {
     /// The crossings' halves, in the order the pairing gives them.
     halves: (HalfEdgeKey, HalfEdgeKey),
-    /// The section the pairing read them along, on a curved face crossed
-    /// more than twice. Every chord of the face is an arc of this one
-    /// statement: read again at a chord, over the face as earlier chords
-    /// left it, the section is held at another anchor, and two arcs of one
-    /// ellipse would be two statements of it.
-    section: Option<Rc<WallSection<T>>>,
+    /// The wall their face lies on, where it is curved in closed form
+    /// ([`CutWall`]): every chord on it takes its one section. Read again for
+    /// a face or for a chord, a conic is held at another anchor, and two arcs
+    /// of it would be of two statements.
+    wall: Option<Rc<CutWall<T>>>,
 }
 
 /// The edge of a half-edge.
@@ -351,9 +358,10 @@ fn up_and_down<T: Decide>(
 /// Two crossings of opposite sense are each other's. More are paired
 /// along the section: a planar face's along its section line
 /// ([`line_pairs`]); a curved face's by what the C5 table makes of the
-/// plane against its wall ([`wall_section`]), along a section conic
-/// ([`conic_pairs`]), along each of two rulings ([`ruling_pairs`]), or
-/// along the one ruling the plane touches the wall in.
+/// plane against its wall ([`CutWall::section`]), along a section conic
+/// ([`conic_pairs`]) or a cone's open one ([`open_conic_pairs`]), along
+/// each of two rulings ([`ruling_pairs`]), or along the one ruling the
+/// plane touches the wall in.
 ///
 /// A face's halves are taken in insertion order (null-edge record
 /// order, up half first — the half starting at `below_end`), each at its start vertex's point.
@@ -361,8 +369,8 @@ fn up_and_down<T: Decide>(
 /// # Errors
 ///
 /// [`JoinError::UnpairedCrossings`] for a face with a crossing left
-/// over; [`wall_section`]'s, and [`line_pairs`]', [`conic_pairs`]' and
-/// [`ruling_pairs`]', each naming the face.
+/// over; [`CutWall::section`]'s, and [`line_pairs`]', [`conic_pairs`]',
+/// [`open_conic_pairs`]' and [`ruling_pairs`]', each naming the face.
 ///
 /// # Panics
 ///
@@ -387,24 +395,25 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
             }
         }
     }
+    let walls = cut_walls(body, (red.plane.origin, red.plane.normal), &faces, band)?;
     let mut all = Vec::new();
     for (face, halves) in faces {
         let is_down = |h| {
             let start = body.get_half_edge(h).ok_or_else(|| corrupt_he(h))?.start;
             Ok::<_, JoinError>(above_set.contains_key(start))
         };
-        let on_spline = body
-            .face(face)
-            .ok_or_else(|| corrupt_face(face))?
-            .expect_described()
-            .kind()
-            == geom::SurfaceKind::Nurbs;
-        let (pairs, section) = match halves[..] {
-            _ if on_spline => (red.wall_runs.pairs_of(&halves), None),
-            [_] => (Vec::new(), None),
-            [a, b] if is_down(a)? == is_down(b)? => (Vec::new(), None),
-            [a, b] => (vec![(a, b)], None),
-            _ => pairs_along_section(red, above_set, face, &halves, band)?,
+        let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
+        let on_spline = view.expect_described().kind() == geom::SurfaceKind::Nurbs;
+        let wall = walls.get(&view.record().surface);
+        let pairs = match halves[..] {
+            _ if on_spline => red.wall_runs.pairs_of(&halves),
+            [_] => Vec::new(),
+            [a, b] if is_down(a)? == is_down(b)? => Vec::new(),
+            [a, b] => vec![(a, b)],
+            _ => {
+                let wall = wall.map(Rc::as_ref);
+                pairs_along_section(red, above_set, (face, wall), &halves, band)?
+            }
         };
         if 2 * pairs.len() < halves.len() {
             return Err(JoinError::UnpairedCrossings {
@@ -413,20 +422,63 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
                 unpaired: halves.len() - 2 * pairs.len(),
             });
         }
-        let section = section.map(Rc::new);
         all.extend(pairs.into_iter().map(|halves| Pair {
             halves,
-            section: section.clone(),
+            wall: wall.cloned(),
         }));
     }
     Ok(all)
 }
 
-/// A face's pairs, and the section of a curved face they were read along.
-type PairsAlong<T> = (Vec<(HalfEdgeKey, HalfEdgeKey)>, Option<WallSection<T>>);
+/// **The curved walls among `faces`, each with all of `faces` on it**
+/// ([`CutWall`]), by its surface. Each face comes with the halves that
+/// `plane`, a point and a normal, crosses it at. A spline wall is none: its section is traced, and its chords
+/// are carried.
+///
+/// # Errors
+///
+/// [`JoinError::Corrupt`], where a face or a half does not resolve.
+fn cut_walls<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: (Point3<T>, UnitVec3<T>),
+    faces: &[(FaceKey, Vec<HalfEdgeKey>)],
+    band: Band,
+) -> Result<BTreeMap<SurfaceKey, Rc<CutWall<T>>>, JoinError> {
+    /// A surface, the faces on it, and the least vertex they are crossed at.
+    type OnOne<'b, T> = (&'b geom::Surface<T>, Vec<FaceKey>, VertexKey);
+    let mut on: BTreeMap<SurfaceKey, OnOne<'_, T>> = BTreeMap::new();
+    for (face, halves) in faces {
+        let view = body.face(*face).ok_or_else(|| corrupt_face(*face))?;
+        let surface = view.expect_described();
+        if matches!(
+            surface.kind(),
+            geom::SurfaceKind::Plane | geom::SurfaceKind::Nurbs
+        ) {
+            continue;
+        }
+        let start = |&half: &HalfEdgeKey| {
+            let half = body.get_half_edge(half).ok_or_else(|| corrupt_he(half))?;
+            Ok::<_, JoinError>(half.start)
+        };
+        let crossed = halves.iter().map(start).collect::<Result<Vec<_>, _>>()?;
+        let Some(&least) = crossed.iter().min() else {
+            unreachable!("{face:?} is listed for a half the plane crosses it at")
+        };
+        let (_, all, at) = on
+            .entry(view.record().surface)
+            .or_insert_with(|| (surface, Vec::new(), least));
+        all.push(*face);
+        *at = least.min(*at);
+    }
+    let wall = |(key, (surface, all, at)): (_, OnOne<'_, T>)| {
+        let cut = CutWall::of(body, surface, plane, (&all, at), band);
+        (key, Rc::new(cut))
+    };
+    Ok(on.into_iter().map(wall).collect())
+}
 
 /// The pairs of a face crossed more than twice, along its section
-/// ([`pair_crossings`]), and that section.
+/// ([`pair_crossings`]): a curved face's is its wall's, `cut`.
 ///
 /// # Errors
 ///
@@ -434,10 +486,10 @@ type PairsAlong<T> = (Vec<(HalfEdgeKey, HalfEdgeKey)>, Option<WallSection<T>>);
 fn pairs_along_section<T: geom_brep::ScalarLanes>(
     red: &SplitReduction<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
-    face: FaceKey,
+    (face, cut): (FaceKey, Option<&CutWall<T>>),
     halves: &[HalfEdgeKey],
     band: Band,
-) -> Result<PairsAlong<T>, JoinError> {
+) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
     let body = &red.body;
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
     let wall = view.expect_described();
@@ -458,38 +510,27 @@ fn pairs_along_section<T: geom_brep::ScalarLanes>(
             germ,
         });
     }
-    match *wall {
-        geom::Surface::Plane { frame, .. } => {
-            let normal = frame.axis();
-            Ok((line_pairs(red, face, normal, &crossings, band)?, None))
-        }
-        _ => {
-            let at = body
-                .get_half_edge(halves[0])
-                .ok_or_else(|| corrupt_he(halves[0]))?
-                .start;
-            let Some(section) =
-                wall_section(body, band, red.plane.origin, red.plane.normal, face, at)?
-            else {
-                return Ok((Vec::new(), None));
-            };
-            let pairs = match &section.case {
-                SectionCase::Conic(conic) => {
-                    conic_pairs(face, &section.wall, conic, &crossings, band)?
-                }
-                SectionCase::Straight(rulings) => ruling_pairs(face, rulings, &crossings, band)?,
-                SectionCase::Loops { .. } => {
-                    return Err(JoinError::SectionInvariant {
-                        face,
-                        what: "a split reached a torus face, which its reduce refuses",
-                    });
-                }
-                SectionCase::Tangent(ruling) => {
-                    let along: Vec<&Crossing<T>> = crossings.iter().collect();
-                    pair_along_line(face, &along, ruling_line(face, ruling)?, band)?.0
-                }
-            };
-            Ok((pairs, Some(section)))
+    if let geom::Surface::Plane { frame, .. } = *wall {
+        return line_pairs(red, face, frame.axis(), &crossings, band);
+    }
+    let Some(cut) = cut else {
+        return Err(JoinError::SectionInvariant {
+            face,
+            what: "a curved face the plane crosses is not among those the split cuts",
+        });
+    };
+    let section = cut.section(face)?;
+    match &section.case {
+        SectionCase::Conic(conic) => conic_pairs(face, &section.wall, conic, &crossings, band),
+        SectionCase::Straight(rulings) => ruling_pairs(face, rulings, &crossings, band),
+        SectionCase::Open(conic) => open_conic_pairs(face, &section.wall, conic, &crossings, band),
+        SectionCase::Loops { .. } => Err(JoinError::SectionInvariant {
+            face,
+            what: "a split reached a torus face, which its reduce refuses",
+        }),
+        SectionCase::Tangent(ruling) => {
+            let along: Vec<&Crossing<T>> = crossings.iter().collect();
+            Ok(pair_along_line(face, &along, ruling_line(face, ruling)?, band)?.0)
         }
     }
 }
@@ -623,7 +664,7 @@ fn line_pairs<T: Decide>(
     let along: Vec<&Crossing<T>> = crossings.iter().collect();
     let line = geom::Line {
         origin: red.plane.origin,
-        dir: UnitVec3::squared(d),
+        dir: UnitVec3::along(d),
     };
     Ok(pair_along_line(face, &along, line, band)?.0)
 }
@@ -659,10 +700,10 @@ fn pair_along_line<T: Decide>(
     Ok((pairs, loose.len()))
 }
 
-/// A section ruling as a line of unit direction. It runs along the
-/// cylinder's stored axis (nonzero at rest by tier 3's check 1) or a
-/// ruling of the cone's squared frame (never the zero vector), so its
-/// direction normalizes with no decision.
+/// A section ruling as a line. It runs along the cylinder's stored axis
+/// (nonzero at rest by tier 3's check 1) or a ruling of the cone's
+/// squared frame (never the zero vector), so it has a direction with no
+/// decision.
 ///
 /// # Errors
 ///
@@ -671,15 +712,9 @@ fn ruling_line<T: Decide>(
     face: FaceKey,
     ruling: &geom::Curve3<T>,
 ) -> Result<geom::Line<T>, JoinError> {
-    let Some(geom::Line { origin, dir }) = ruling.as_line() else {
-        return Err(JoinError::SectionInvariant {
-            face,
-            what: "a ruling section carried a non-line",
-        });
-    };
-    Ok(geom::Line {
-        origin,
-        dir: UnitVec3::squared(dir.get()),
+    ruling.as_line().ok_or(JoinError::SectionInvariant {
+        face,
+        what: "a ruling section carried a non-line",
     })
 }
 
@@ -838,37 +873,9 @@ fn conic_pairs<T: Decide>(
 ) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
     let refuse = |case| JoinError::SectionCrossings { face, case, band };
     let escalate = |diag| JoinError::Escalated { face, diag };
-    let mut heading = None;
-    let mut walk = Vec::with_capacity(crossings.len());
-    for c in crossings {
-        let theta = conic.param(c.point);
-        let tangent = conic.tangent(theta);
-        let h = if c.down { c.leave } else { -c.leave };
-        let sine = h.dot(tangent) / tangent.norm();
-        let arm = geom_brep::curvature_lever_arm(wall, c.point);
-        let sign = match decide(
-            SplitJoinRead::ConicHeading,
-            Margin::levered(sine, arm),
-            band,
-        ) {
-            Ok(Sign::Zero) => return Err(refuse(ConicCrossingsCase::Grazing)),
-            Ok(sign) => sign,
-            Err(diag) => return Err(escalate(diag.erased())),
-        };
-        if *heading.get_or_insert(sign) != sign {
-            return Err(JoinError::SectionInvariant {
-                face,
-                what: "crossings of one curved face read opposite headings along a section \
-                       conic the face meets transversally all round",
-            });
-        }
-        walk.push(theta);
-    }
-    if heading == Some(Sign::Negative) {
-        for w in &mut walk {
-            *w = T::zero() - *w;
-        }
-    }
+    let mut walk: Vec<T> = crossings.iter().map(|c| conic.param(c.point)).collect();
+    let tangents: Vec<_> = walk.iter().map(|&theta| conic.tangent(theta)).collect();
+    walk_inward(face, wall, crossings, (&mut walk, &tangents), band)?;
     // How far crossing `a` lies past `b` along the walk (fn docs). The
     // conic's speed is even and 2π-periodic in `θ`, so it reads the
     // same at `w` as at the `θ` it came from.
@@ -920,32 +927,163 @@ fn conic_pairs<T: Decide>(
     } else {
         runs
     };
-    let order = touch_order(&runs, |i| crossings[i].down);
-    let down = |k: usize| crossings[order[k % n]].down;
-    if (0..n).any(|k| down(k) == down(k + 1)) {
-        return Err(refuse(ConicCrossingsCase::NotAlternating));
-    }
-    let entry = usize::from(!down(0));
-    Ok((0..n / 2)
-        .map(|m| {
-            let k = entry + 2 * m;
-            (
-                crossings[order[k % n]].half,
-                crossings[order[(k + 1) % n]].half,
-            )
-        })
-        .collect())
+    let mut order = touch_order(&runs, |i| crossings[i].down);
+    let entry = usize::from(!crossings[order[0]].down);
+    order.rotate_left(entry);
+    entering_pairs(face, crossings, &order, band)
 }
 
-/// [`conic_pairs`] over bare sites, each its point, whether it starts at
-/// an above end, and the section's direction into the face there; the
-/// pairs come back as site indices.
+/// **The pairs of a walk whose crossings are in `order`**: each entry with
+/// the exit after it. The walk starts at an entry, and entries and exits
+/// alternate to its end, an exit.
+///
+/// # Errors
+///
+/// [`ConicCrossingsCase::NotAlternating`] where they do not.
+fn entering_pairs<T: Decide>(
+    face: FaceKey,
+    crossings: &[Crossing<T>],
+    order: &[usize],
+    band: Band,
+) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
+    let mut pairs = order.chunks_exact(2);
+    let paired: Vec<_> = pairs
+        .by_ref()
+        .map(|pair| (&crossings[pair[0]], &crossings[pair[1]]))
+        .collect();
+    if !pairs.remainder().is_empty() || paired.iter().any(|(a, b)| !a.down || b.down) {
+        return Err(JoinError::SectionCrossings {
+            face,
+            case: ConicCrossingsCase::NotAlternating,
+            band,
+        });
+    }
+    Ok(paired.iter().map(|(a, b)| (a.half, b.half)).collect())
+}
+
+/// **Turns a section conic's `walk` to run into the face** at its down
+/// crossings ([`conic_pairs`]' heading): the crossings' parameters as they
+/// are where the walk runs with them, each negated where it runs back.
+/// `tangents` holds the conic's derivative at each.
+///
+/// # Errors
+///
+/// [`JoinError::Escalated`] and [`ConicCrossingsCase::Grazing`] as
+/// [`conic_pairs`] says; [`JoinError::SectionInvariant`] for two
+/// crossings of opposite heading.
+fn walk_inward<T: Decide>(
+    face: FaceKey,
+    wall: &geom::Surface<T>,
+    crossings: &[Crossing<T>],
+    (walk, tangents): (&mut [T], &[geom_core::Vec3<T>]),
+    band: Band,
+) -> Result<(), JoinError> {
+    let mut heading = None;
+    for (c, &tangent) in crossings.iter().zip(tangents) {
+        let h = if c.down { c.leave } else { -c.leave };
+        let sine = h.dot(tangent) / tangent.norm();
+        let arm = geom_brep::curvature_lever_arm(wall, c.point);
+        let sign = match decide(
+            SplitJoinRead::ConicHeading,
+            Margin::levered(sine, arm),
+            band,
+        ) {
+            Ok(Sign::Zero) => {
+                return Err(JoinError::SectionCrossings {
+                    face,
+                    case: ConicCrossingsCase::Grazing,
+                    band,
+                });
+            }
+            Ok(sign) => sign,
+            Err(diag) => {
+                return Err(JoinError::Escalated {
+                    face,
+                    diag: diag.erased(),
+                });
+            }
+        };
+        if *heading.get_or_insert(sign) != sign {
+            return Err(JoinError::SectionInvariant {
+                face,
+                what: "crossings of one curved face read opposite headings along a section \
+                       conic that crosses the face's boundary at each",
+            });
+        }
+    }
+    if heading == Some(Sign::Negative) {
+        for w in walk {
+            *w = T::zero() - *w;
+        }
+    }
+    Ok(())
+}
+
+/// **A cone face's crossings paired along its parabola or hyperbola**:
+/// [`conic_pairs`]' walk on a curve that does not close. The face lies on
+/// one nappe, and each branch of the section on one, so its crossings lie
+/// on the branch the first stands on; one off it is refused where its
+/// chord's arc is minted ([`geom_brep::ConicBranch::arc`]).
+///
+/// The walk's coordinate is the height `η` from the branch's vertex
+/// ([`geom_brep::ConicBranch::height`]), run the way the section enters
+/// the face at a down crossing ([`walk_inward`]), and the gap between
+/// two crossings is read as `Δη·|C′|` at the height halfway, as
+/// [`conic_pairs`]' is. The curve starts and ends outside the face, which
+/// holds a bounded part of it, so the walk's first crossing enters, its
+/// last leaves, and a run of crossings at one point is ordered by the one
+/// before it ([`alternated`]), which a closed walk has first to find
+/// ([`touch_order`]).
+///
+/// # Errors
+///
+/// [`conic_pairs`]', and [`JoinError::OpenConicChord`] or
+/// [`JoinError::Escalated`] where the first crossing names no branch.
+fn open_conic_pairs<T: Decide>(
+    face: FaceKey,
+    wall: &geom::Surface<T>,
+    section: &geom_brep::OpenConicSection<T>,
+    crossings: &[Crossing<T>],
+    band: Band,
+) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
+    let escalate = |diag| JoinError::Escalated { face, diag };
+    let branch = section
+        .branch_at(crossings[0].point, band)
+        .map_err(|e| crate::chord_join::open_conic_refusal(face, section, e))?;
+    let mut walk: Vec<T> = crossings.iter().map(|c| branch.height(c.point)).collect();
+    let tangents: Vec<_> = walk.iter().map(|&eta| branch.tangent(eta)).collect();
+    walk_inward(face, wall, crossings, (&mut walk, &tangents), band)?;
+    // `|C′|` is even in the height, so it reads the same at `w` as at the
+    // `η` it came from.
+    let gap = |a: usize, b: usize| {
+        (walk[a] - walk[b]) * branch.tangent(geom::mid_param(walk[a], walk[b])).norm()
+    };
+    let runs = super::order::sort_along_runs(crossings.len(), gap, band).map_err(escalate)?;
+    // The walk starts outside the face.
+    let order = alternated(&runs, false, |i| crossings[i].down);
+    entering_pairs(face, crossings, &order, band)
+}
+
+/// [`conic_pairs`] over [`paired_sites`].
 #[cfg(test)]
 pub(crate) fn conic_pairs_of_sites<T: Decide>(
     wall: &geom::Surface<T>,
     conic: &SectionConic<T>,
     sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],
     band: Band,
+) -> Result<Vec<(usize, usize)>, JoinError> {
+    paired_sites(sites, |crossings| {
+        conic_pairs(FaceKey::default(), wall, conic, crossings, band)
+    })
+}
+
+/// A pairing over bare sites, each its point, whether it starts at an
+/// above end, and the section's direction into the face there; the pairs
+/// come back as site indices.
+#[cfg(test)]
+fn paired_sites<T: Decide>(
+    sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],
+    pairing: impl FnOnce(&[Crossing<T>]) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError>,
 ) -> Result<Vec<(usize, usize)>, JoinError> {
     let mut halves = slotmap::SlotMap::<HalfEdgeKey, usize>::with_key();
     let crossings: Vec<_> = sites
@@ -959,8 +1097,7 @@ pub(crate) fn conic_pairs_of_sites<T: Decide>(
             germ: None,
         })
         .collect();
-    let pairs = conic_pairs(FaceKey::default(), wall, conic, &crossings, band)?;
-    Ok(pairs
+    Ok(pairing(&crossings)?
         .into_iter()
         .map(|(a, b)| (halves[a], halves[b]))
         .collect())
@@ -976,8 +1113,7 @@ pub(crate) fn conic_pairs_of_sites<T: Decide>(
 /// run says which it is. The cycle is read from a run of one crossing;
 /// where there is none, every crossing a touch, each run is read as a
 /// touch from inside, the one of the two that leaves the face an arc of
-/// the section. A run that cannot alternate keeps its order, for the
-/// caller's alternation check to refuse.
+/// the section ([`alternated`] is the rule from there).
 fn touch_order(runs: &[Vec<usize>], down: impl Fn(usize) -> bool) -> Vec<usize> {
     let Some(lone) = runs.iter().position(|run| run.len() == 1) else {
         return runs
@@ -989,14 +1125,27 @@ fn touch_order(runs: &[Vec<usize>], down: impl Fn(usize) -> bool) -> Vec<usize> 
             })
             .collect();
     };
-    let mut prev = runs[lone][0];
-    let mut order = vec![prev];
-    for k in 1..runs.len() {
-        let mut run = runs[(lone + k) % runs.len()].clone();
+    let start = runs[lone][0];
+    let after = [&runs[lone + 1..], &runs[..lone]].concat();
+    let mut order = vec![start];
+    order.extend(alternated(&after, down(start), &down));
+    order
+}
+
+/// **The crossings of `runs`, each run put in the order that alternates**,
+/// from a walk that is `inside` the face before the first: at one point,
+/// the crossing whose sense differs from the one before it comes next. A
+/// run that cannot alternate keeps its order, for [`entering_pairs`] to
+/// refuse.
+fn alternated(runs: &[Vec<usize>], mut inside: bool, down: impl Fn(usize) -> bool) -> Vec<usize> {
+    let mut order = Vec::with_capacity(runs.iter().map(Vec::len).sum());
+    for run in runs {
+        let mut run = run.clone();
         while !run.is_empty() {
-            let j = run.iter().position(|&i| down(i) != down(prev)).unwrap_or(0);
-            prev = run.remove(j);
-            order.push(prev);
+            let next = run.iter().position(|&i| down(i) != inside).unwrap_or(0);
+            let i = run.remove(next);
+            inside = down(i);
+            order.push(i);
         }
     }
     order
@@ -1495,6 +1644,218 @@ mod tests {
     }
 }
 
+/// Which vertex a wall's section is chosen from ([`cut_walls`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cut_wall_rows {
+    use super::*;
+    use crate::construction::{FaceSurface, MevSite};
+    use geom_core::Vec3;
+
+    /// **A wall's section is chosen from its crossing vertex of least key,
+    /// however its faces and their halves are listed.** Two faces of one
+    /// cylinder, each crossed at both ends of its one edge. Red where the
+    /// first face listed names the vertex, or a face's first half does.
+    #[test]
+    fn a_wall_is_read_from_its_least_vertex_in_every_order() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        let mut face = |azimuth: f64, foot: f64| {
+            let at = |z: f64| Point3::new(azimuth.cos(), azimuth.sin(), z);
+            let seed = body.mvfs(at(foot), geom_brep::FaceSense::ALONG).unwrap();
+            let wall = FaceSurface::New {
+                surface: geom::Surface::Cylinder {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture_at(1.0, tol),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            };
+            body.set_face_surface(seed.face, wall).unwrap();
+            let site = MevSite::Lone {
+                r#loop: seed.r#loop,
+            };
+            let edge = body.mev_line(site, at(foot + 1.0), tol).unwrap().edge;
+            let edge = body.get_edge(edge).unwrap();
+            (seed.face, [edge.he_plus, edge.he_minus])
+        };
+        let (one, two) = (face(1.0, 0.0), face(2.0, 3.0));
+        // Both on the one record.
+        let record = body.get_face(one.0).unwrap().surface;
+        body.get_face_mut(two.0).unwrap().surface = record;
+
+        let starts = [one, two].map(|(_, on)| on.map(|h| body.get_half_edge(h).unwrap().start));
+        let least = *starts.iter().flatten().min().unwrap();
+        let least = body.resolve_vertex_point(least, crate::live::Proven);
+        let plane = (Point3::origin(), UnitVec3::along(Vec3::new(1.0, 0.0, 1.0)));
+        for faces in [[one, two], [two, one]] {
+            for turned in [false, true] {
+                let listed = faces
+                    .map(|(face, [a, b])| (face, if turned { vec![b, a] } else { vec![a, b] }));
+                let walls = cut_walls(&body, plane, &listed, band).unwrap();
+                let [wall] = Vec::from_iter(walls.values())[..] else {
+                    panic!("the two faces are on one wall")
+                };
+                assert!(wall.read_from().same_bits(least), "{listed:?}");
+            }
+        }
+    }
+}
+
+/// [`open_conic_pairs`] over sites on a hyperbola and a parabola.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod open_conic_rows {
+    use super::*;
+    use geom_core::Vec3;
+
+    /// A cone of half-angle 45° about `+z` from the origin, and the
+    /// section of it by the plane through `at` of normal `n`.
+    fn section(
+        at: Point3<f64>,
+        n: Vec3<f64>,
+    ) -> (geom::Surface<f64>, geom_brep::OpenConicSection<f64>) {
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let n = n.normalize();
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(at, n, n.orthonormal_basis().0),
+        };
+        let reach = geom_brep::Reach::fixture(Point3::origin(), 4.0);
+        let band = Band::linear(Tol::witness()).unwrap();
+        match geom_brep::plane_cone_section(&plane, &cone, &reach, band).unwrap() {
+            geom_brep::PlaneConeSection::OpenConic(section) => (cone, section),
+            other => panic!("an open conic: {other:?}"),
+        }
+    }
+
+    /// **Crossings are paired along the curve, whatever order they come
+    /// in and whichever way it is walked**: four at four points, and four
+    /// of which two are at one point, where the arc arriving ends before
+    /// the one leaving begins. Red where a run at one point keeps the
+    /// order its crossings came in.
+    #[test]
+    fn crossings_pair_along_the_branch_in_every_order() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (at, n) in [
+            (Point3::new(0.5, 0.0, 0.0), Vec3::unit_x()),
+            (Point3::new(0.5, 0.0, 0.0), Vec3::new(1.0, 0.0, 1.0)),
+        ] {
+            let (cone, section) = section(at, n);
+            let branch = section.branch_at(Point3::new(0.5, 0.0, 0.5), band).unwrap();
+            for heights in [[-0.9, -0.2, 0.3, 0.8], [-0.9, 0.3, 0.3, 0.8]] {
+                for back in [false, true] {
+                    let site = |i: usize| {
+                        let eta: f64 = heights[if back { 3 - i } else { i }];
+                        let ahead = branch.tangent(eta) * if back { -1.0 } else { 1.0 };
+                        let down = i.is_multiple_of(2);
+                        (
+                            at_height(&branch, eta),
+                            down,
+                            if down { ahead } else { -ahead },
+                        )
+                    };
+                    for order in permutations() {
+                        let sites = order.map(site);
+                        let got = paired_sites(&sites, |crossings| {
+                            open_conic_pairs(FaceKey::default(), &cone, &section, crossings, band)
+                        })
+                        .unwrap();
+                        let got: Vec<_> = got.iter().map(|&(a, b)| (order[a], order[b])).collect();
+                        assert_eq!(got, [(0, 1), (2, 3)], "{heights:?}, back {back}: {order:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Crossings that do not alternate are refused**: two entries in a
+    /// row, an exit first, and one crossing left over. Red where the walk
+    /// is paired without asking.
+    #[test]
+    fn crossings_that_do_not_alternate_are_refused() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (cone, section) = section(Point3::new(0.5, 0.0, 0.0), Vec3::unit_x());
+        let branch = section.branch_at(Point3::new(0.5, 0.0, 0.5), band).unwrap();
+        for downs in [
+            &[true, true, false, false][..],
+            &[false, true],
+            &[true, false, true],
+        ] {
+            let sites: Vec<_> = downs
+                .iter()
+                .zip([-0.9, -0.2, 0.3, 0.8])
+                .map(|(&down, eta)| {
+                    let ahead = branch.tangent(eta);
+                    (
+                        at_height(&branch, eta),
+                        down,
+                        if down { ahead } else { -ahead },
+                    )
+                })
+                .collect();
+            let got = paired_sites(&sites, |crossings| {
+                open_conic_pairs(FaceKey::default(), &cone, &section, crossings, band)
+            });
+            assert!(
+                matches!(
+                    got,
+                    Err(JoinError::SectionCrossings {
+                        case: ConicCrossingsCase::NotAlternating,
+                        ..
+                    })
+                ),
+                "{downs:?}: {got:?}"
+            );
+        }
+    }
+
+    /// **An arc that does not mint names why**: an end off the branch, one
+    /// in the band of it, and two ends at one point. Red where the causes
+    /// are told as one.
+    #[test]
+    fn an_arc_that_does_not_mint_names_its_cause() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (_, section) = section(Point3::new(0.5, 0.0, 0.0), Vec3::unit_x());
+        let branch = section.branch_at(Point3::new(0.5, 0.0, 0.5), band).unwrap();
+        let (from, to) = (at_height(&branch, -0.4), at_height(&branch, 0.6));
+        let face = FaceKey::default();
+        let made = |to| crate::chord_join::open_conic_arc(&section, face, (from, to), band);
+        let cause = |to| match made(to) {
+            Err(JoinError::OpenConicChord { source, .. }) => source,
+            other => panic!("the mint's own refusal: {other:?}"),
+        };
+        assert!(made(to).is_ok(), "the arc between two points of the branch");
+        let off = cause(to + Vec3::unit_z() * 0.1);
+        assert!(
+            matches!(off, geom_brep::ConicArcError::WindowOffSection { .. }),
+            "{off:?}"
+        );
+        let empty = cause(from);
+        assert!(
+            matches!(empty, geom_brep::ConicArcError::EmptyWindow),
+            "{empty:?}"
+        );
+        let near = made(to + Vec3::unit_z() * (5.0 * band.zero()));
+        assert!(matches!(near, Err(JoinError::Escalated { .. })), "{near:?}");
+    }
+
+    /// The branch's point at the height `eta`, by its slope there.
+    fn at_height(branch: &geom_brep::ConicBranch<f64>, eta: f64) -> Point3<f64> {
+        let t = branch.tangent(0.0);
+        branch.point(branch.slope_of(branch.vertex() + t * eta))
+    }
+
+    fn permutations() -> Vec<[usize; 4]> {
+        (0..256usize)
+            .map(|k| [k % 4, k / 4 % 4, k / 16 % 4, k / 64])
+            .filter(|o| (0..4).all(|i| o.contains(&i)))
+            .collect()
+    }
+}
+
 /// **The sweep's reads past a face or a loop it resolved panic on a
 /// torn link** (the split's body is mid-operation, so the panic names
 /// `OPERATORS_KEEP_LINKS`). Each row reads the sound answer first, then
@@ -1792,14 +2153,14 @@ mod curved_section_rows {
         let line = read(&prism.body);
         let (t0, t1) = line.params();
         let mut spec = line.restated_spec();
-        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+        spec.carrier = geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
                 vec![line.carrier().eval(t0), line.carrier().eval(t1)],
                 vec![1.0; 2],
             )
             .unwrap(),
-        ));
+        )));
         (spec.param_start, spec.param_end) = (0.0, 1.0);
         prism
             .body
@@ -1836,8 +2197,11 @@ mod curved_section_rows {
             .clone();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        red.body
-            .replace_edge_curve(edge, straight_spline(p0, p1, tol));
+        red.body.replace_edge_curve(
+            edge,
+            straight_spline(p0, p1, tol),
+            crate::attach::StoredOver::Replaced,
+        );
         let got = section_bounds(&red.body, section);
         assert!(got.is_ok(), "the square on a spline side: {got:?}");
         let turn = crate::splitting::section_loops::loop_sense(
@@ -1867,7 +2231,8 @@ mod curved_section_rows {
                     r#loop: seed.r#loop,
                 },
                 p1,
-                EdgeCurveSpec::arc_of_circle(carrier, span.0, span.1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), span.0, span.1)
+                    .unwrap(),
                 tol,
             )
             .unwrap();

@@ -1070,7 +1070,7 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 ///
 /// At 1e-12 the lune's spindle edge refused limb 2 of its rung-3
 /// certificate, its bound `1.350767731087229e-12` m past that ε
-/// (`work/conic/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
+/// (`work/curve/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
 /// no admitted run is that tight, and at the least ε (1.37e-12) the
 /// bound is within it, so the row runs at every ε.
 #[test]
@@ -1255,7 +1255,12 @@ fn a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn() {
             geom_core::Size::fixture(1.0),
             d * -1.0,
         );
-        geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap()
+        geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::TAU,
+        )
+        .unwrap()
     };
     let strut = body
         .mev_null(

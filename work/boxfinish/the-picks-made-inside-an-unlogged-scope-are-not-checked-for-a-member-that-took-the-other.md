@@ -2,8 +2,11 @@
 id: the-picks-made-inside-an-unlogged-scope-are-not-checked-for-a-member-that-took-the-other
 kind: issue
 title: The picks made inside a k_stats::unlogged scope are not checked for a member that took the other candidate
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 11128
+branch: boxfinish/a-pick-off-the-record-holds-for-every-member
 priority: P1
 cost: M
 ---
@@ -39,3 +42,15 @@ dropped, which is the same thing and names no row.
 The table that the picks have: each scope's pick, its kind, and the reason,
 with a member that differs wherever there is one. The scopes then say their
 kind as the doors do, so that `flagged_census` can hold the ledger to it.
+
+## What was done
+
+Each scope was read for a member that takes the other candidate, and its
+ledger row states its kind: a spelling, a search, an answer or an aside.
+`flagged_census` holds a row that a scope cites to exactly one. A recording
+that is dropped goes by `k_stats::Sealed::dropped_under`, which names a row
+as well, so the scopes that this list could not see are on it.
+
+Two do not hold yet, and their rows say so: two feet that a box ties (F55,
+F32's unit), and the point that a torus loop off its torus is read about (F73,
+`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).

@@ -16,7 +16,7 @@
 //!
 //! - **`B` on `P`**: the carrier reading decides the two planes one
 //!   carrier, a margin decided Zero, either sense (the planar face-pair
-//!   arm's Door 1, [`crate::boolean::carrier_pair_decided`]),
+//!   arm's Door 1, [`crate::carrier_pair::carrier_pair_decided`]),
 //!   which the census reads as one plane wherever it decides it. The two
 //!   are apart where every edge pair is, and one point of every loop of
 //!   either face is placed `Out` of the other: the boundary argument of
@@ -59,6 +59,7 @@
 //! placement in band, a door's refusal) leaves the pair to arm 1's
 //! refusal.
 
+use geom_core::k_stats::{step, undecided_in};
 use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3};
 
 use crate::body::Body;
@@ -67,7 +68,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, face_placement};
 use crate::cover::{edge_cover, edge_end_point};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::live::{BoundaryMember, proven};
-use crate::separating::{Item, every, parted, planar_axis, world_axes};
+use crate::separating::{Item, any_parts, any_shows, every, parted, planar_axis, world_axes};
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -81,6 +82,8 @@ geom_core::decisions! {
         ArcSide,
         /// The face meets the plane steeply.
         Slope,
+        /// The sweeps read all that two flat faces share ([`arcs_in_sight`]).
+        InSight,
     }
 }
 
@@ -148,25 +151,35 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
             band,
         )
     };
-    let one_plane = crate::boolean::carrier_pair_decided(x, a, y, b, band)
-        .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()));
-    if one_plane {
+    let on_one = || {
+        crate::carrier_pair::carrier_pair_decided(x, a, y, b, band)
+            .is_ok_and(|reading| reading.is_ok_and(|verdict| verdict.one().is_some()))
+    };
+    // Off one plane, or not known to be on it, either role proves the two apart
+    // by itself, and what is left of this reading stands only where neither does.
+    let why =
+        "whether the two faces are on one plane picks the argument, and each decides for itself";
+    let (one_plane, left) = step(why, || undecided_in(on_one), |_| true);
+    let parts = if one_plane {
         let points = (la.iter().map(|l| outside(y, b, l.point, band)))
             .chain(lb.iter().map(|l| outside(x, a, l.point, band)));
         let edges = la.iter().flat_map(|l| &l.edges).flat_map(|&ea| {
             let of_b = lb.iter().flat_map(|l| &l.edges);
             of_b.map(move |&eb| (ea, eb))
         });
-        return every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))));
+        every(points.chain(edges.map(|(ea, eb)| edges_apart((x, ea), (y, eb)))))
+    } else {
+        let (a, b) = ((x, a, &la[..]), (y, b, &lb[..]));
+        any_parts([(a, b), (b, a)], |(plane, face)| {
+            standing(plane, face, &edges_apart, band)
+        })
+    };
+    if parts != Some(true)
+        && let Some(left) = left
+    {
+        left.stand();
     }
-    let one = standing((x, a, &la), (y, b, &lb), &edges_apart, band);
-    if one == Some(true) {
-        return one;
-    }
-    match standing((y, b, &lb), (x, a, &la), &edges_apart, band) {
-        Some(false) => one,
-        other => other,
-    }
+    parts
 }
 
 /// An edge of its body.
@@ -216,40 +229,63 @@ fn standing<T: geom_brep::ScalarLanes>(
 /// planes' line in both faces, or in an area on one plane, which the
 /// face-pair arm reads; the piece ends on a boundary of one of them, and the
 /// one end no sweep reads is a curved edge's inside the other face. There is
-/// none in either of two poses:
+/// none in either of two poses ([`SightProof`]).
 ///
-/// - every arc of each is apart from the other face, along a direction;
-/// - one stands on the other's plane (module docs), where all that the two
-///   share is within the band of the standing face's straight edges there.
-///
-/// `false` where neither is proved.
+/// `None` where neither is proved and one refused.
 pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
     (x, a): (&Body<T>, FaceKey),
     (y, b): (&Body<T>, FaceKey),
     band: Band,
-) -> bool {
-    let (Some(la), Some(lb)) = (loops(x, a), loops(y, b)) else {
-        return false;
-    };
-    let mut axes = world_axes().to_vec();
-    axes.extend(
-        [(x, a), (y, b)]
-            .map(|(body, f)| planar_axis(body, f, band))
-            .into_iter()
-            .flatten(),
-    );
-    let clear = |(of, loops): (&Body<T>, &[Loop<T>]), (on, face): (&Body<T>, FaceKey)| {
-        let edges = loops.iter().flat_map(|l| &l.edges).copied();
-        let mut arcs = edges.filter(|&e| super::edge_line(of, e).is_none());
-        arcs.all(|e| {
-            let (arc, face) = ((of, Item::Edge(e)), (on, Item::Face(face)));
-            parted(arc, face, &axes, sweep_pad(band), band) == Some(true)
-        })
-    };
-    let stands = |on, by| matches!(feet_on(on, by, band), Some(Some(_)));
-    clear((x, &la), (y, b)) && clear((y, &lb), (x, a))
-        || stands((x, a), (y, b, &lb))
-        || stands((y, b), (x, a, &la))
+) -> Option<bool> {
+    let (la, lb) = (loops(x, a)?, loops(y, b)?);
+    let clear =
+        |(of, loops): (&Body<T>, &[Loop<T>]), (on, face): (&Body<T>, FaceKey), axes: &[_]| {
+            let edges = loops.iter().flat_map(|l| &l.edges).copied();
+            let arcs = edges.filter(|&e| super::edge_line(of, e).is_none());
+            every(arcs.map(|e| {
+                let (arc, face) = ((of, Item::Edge(e)), (on, Item::Face(face)));
+                parted(arc, face, axes, sweep_pad(band), band)
+            }))
+        };
+    let poses = [
+        SightProof::ArcsClear,
+        SightProof::Stands { swapped: false },
+        SightProof::Stands { swapped: true },
+    ];
+    any_shows(InPlaneRead::InSight, poses, |pose| match pose {
+        SightProof::ArcsClear => {
+            let mut axes = world_axes().to_vec();
+            axes.extend(
+                [planar_axis(x, a, band), planar_axis(y, b, band)]
+                    .into_iter()
+                    .flatten(),
+            );
+            every([
+                clear((x, &la), (y, b), &axes),
+                clear((y, &lb), (x, a), &axes),
+            ])
+        }
+        SightProof::Stands { swapped } => {
+            let feet = if swapped {
+                feet_on((y, b), (x, a, &la), band)
+            } else {
+                feet_on((x, a), (y, b, &lb), band)
+            };
+            feet.map(|feet| feet.is_some())
+        }
+    })
+}
+
+/// A pose in which no curved edge of either of two flat faces ends what the
+/// two share inside the other ([`arcs_in_sight`]).
+#[derive(Clone, Copy)]
+enum SightProof {
+    /// Every arc of each is apart from the other face, along a direction.
+    ArcsClear,
+    /// The second face stands on the first's plane (module docs), or the
+    /// first on the second's where `swapped`: all that the two share is
+    /// within the band of the standing face's straight edges there.
+    Stands { swapped: bool },
 }
 
 /// A straight edge with an end on a plane, and the ends of it that are.

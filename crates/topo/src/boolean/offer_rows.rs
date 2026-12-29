@@ -621,7 +621,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
-    super::super::edge_join::singular_at(&sphere, p, band())
+    crate::edge_join::singular_at(&sphere, p, band())
         .map(|_| ())
         .map_err(|diag| {
             BooleanError::JoinUndecided(crate::JoinUndecided {
@@ -721,7 +721,7 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
+        dir: geom_core::UnitVec3::along(Vec3::new(drift, 0.0, 1.0)),
     });
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
@@ -1218,10 +1218,9 @@ fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), Bool
     sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
-            SectorFault::Rung { rung, diag } => BooleanError::Escalated {
-                decision: BooleanDecision::Corner(rung),
-                diag,
-            },
+            SectorFault::Rung { rung, diag } => {
+                BooleanError::escalated_on(BooleanDecision::Corner(rung), diag)
+            }
             other => panic!("the corner's chords are finite: {other:?}"),
         })
 }
@@ -1338,10 +1337,7 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
             super::super::reduce::EdgeEnds::unnamed(),
-            |diag| BooleanError::Escalated {
-                decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                diag,
-            },
+            |margin| super::AskedReading::of_plane_pose(margin, DeclarationRead::Moot),
             || panic!("a conic's plane window with no margin: {carrier:?}"),
         )
         .map(|_| ()),
@@ -1423,10 +1419,10 @@ fn seam_bend(sagitta: f64) -> Result<(), BooleanError> {
     )
     .map(|_| ())
     .map_err(|refusal| match refusal {
-        super::super::ops::SeamRefusal::Undecided(escalation) => {
+        crate::describe::SeamRefusal::Undecided(escalation) => {
             super::super::ops::seam_refusal(escalation)
         }
-        mixed @ super::super::ops::SeamRefusal::Mixed(_) => {
+        mixed @ crate::describe::SeamRefusal::Mixed(_) => {
             panic!("a resting cylinder reads smooth at every station, got {mixed:?}")
         }
     })
@@ -2075,6 +2071,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     let zero = || Classified {
         margin: diag.margin,
         band: diag.band,
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     };
     let refused = || {
         [
@@ -2088,16 +2085,16 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     match kind {
         BooleanErrorKind::Escalated => every_decision()
             .into_iter()
-            .map(|decision| BooleanError::Escalated { decision, diag })
+            .map(|decision| BooleanError::escalated_on(decision, diag))
             .collect(),
         BooleanErrorKind::CurvedPierceEscalated => every_decision()
             .into_iter()
-            .map(|decision| BooleanError::CurvedPierceEscalated {
-                operand,
-                face,
-                edge: crate::entity::EdgeKey::default(),
-                decision,
-                diag,
+            .map(|decision| {
+                super::AskedReading::fixture(decision, diag).at(
+                    operand,
+                    face,
+                    crate::entity::EdgeKey::default(),
+                )
             })
             .collect(),
         // The plane ladder's offset is the larger of two mirror offsets'
@@ -2172,6 +2169,9 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::VertexReadTwice
         | BooleanErrorKind::PartnerAlongFace
         | BooleanErrorKind::TouchesItself
+        | BooleanErrorKind::SolidsOverlap
+        | BooleanErrorKind::JoinedRestUnread
+        | BooleanErrorKind::JoinedTouchUnsettled
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant
@@ -2198,6 +2198,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::PoisonedCarrierDatum
         | BooleanErrorKind::UnrepresentableResult
         | BooleanErrorKind::NonManifoldResult
+        | BooleanErrorKind::RunBetweenVertices
+        | BooleanErrorKind::SelfTouchUnread
         // Nest another module's refusal, whose offers are that module's
         // to execute: this census does not reach them.
         | BooleanErrorKind::CrossingInsertion
@@ -2235,7 +2237,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {

@@ -67,9 +67,9 @@ pub(super) fn on_splines(
     tol: Tol,
 ) -> Result<(BooleanReduction<f64>, [usize; 2]), BooleanError> {
     let none = Glue::none();
-    let decls = &*glue::decided_glue(a, b, &none, Band::linear(tol)?)?;
     let band = Band::linear(tol)?;
     let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
+    let decls = &*glue::decided_glue(a, b, &none, band)?;
     let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
     let along = join::edges_of_both(&red)?;
     let restated = along.each_ref().map(Vec::len);
@@ -112,7 +112,7 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     let half = (t1 - t0) / 2.0;
     let ((p0, d0), (p1, _)) = (own.carrier.ders1(t0), own.carrier.ders1(t1));
     let (sin, cos) = geom_core::Real::sin_cos(half);
-    let (points, weights) = match own.carrier {
+    let (points, weights) = match *own.carrier {
         geom::Curve3::Line(_) => (vec![p0, p0.mid(p1), p1], vec![1.0; 3]),
         geom::Curve3::Circle(_) if half < 0.8 => {
             (vec![p0, p0 + d0 * (sin / cos), p1], vec![1.0, cos, 1.0])
@@ -162,7 +162,7 @@ fn spline_of(own: geom_brep::EdgeCurveSpec<f64>, skew: f64) -> geom_brep::EdgeCu
     };
     geom_brep::EdgeCurveSpec {
         description,
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         ..own
     }
 }

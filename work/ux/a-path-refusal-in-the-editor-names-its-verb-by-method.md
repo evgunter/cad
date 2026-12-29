@@ -2,8 +2,10 @@
 id: a-path-refusal-in-the-editor-names-its-verb-by-method
 kind: issue
 title: a path refusal in the profile editor names its verb by its method name, beside a row that says the viewer's phrase
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-25
+branch: smooth/recourses
 priority: P3
 cost: M
 ---
@@ -59,3 +61,14 @@ after `continue smoothly`, then one verb), whose recourse named
 phrases now. Not done: the sentences of the list above. The undeclared
 cusp's also spoke to a path of "the loop's authoring origin"; it is now
 said of a loop's closing leg alone.
+
+## Closed (2026-12-25, `smooth/recourses`)
+
+Every sentence above says the phrase of the step's row and then the step's
+name, on every surface: "continue smoothly (`tangent`)". The read-back says
+`step 1's leg, "arc" (`arc_to`), built an arc …`. The kernel composes it, and
+no door re-words it, since the name in backticks is what a reader of the
+builder or of Python looks up (`crates/profile/src/path/words.rs`, "A step in a
+sentence"). `profile::test_support::step_misspellings` reads a sentence
+against that, over the crate's levers and over the census of profile refusals
+in `editor-core`.

@@ -87,7 +87,7 @@ fn certify(
             pair: SurfacePair::new(keys[0], keys[1]),
             selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -165,10 +165,10 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
     };
     let ruling = Curve3::line(Point3::new(1.0, 0.0, -1.0), geom_core::UnitVec3::exact_z());
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(PI / 6.0),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(PI / 6.0),
+    ));
     let level = |z: f64| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -192,7 +192,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
     let (sin, cos) = (PI / 6.0).sin_cos();
     let apex_ruling = Curve3::line(
         Point3::origin(),
-        geom_core::UnitVec3::checked(Vec3::new(sin, 0.0, cos)),
+        geom_core::UnitVec3::along(Vec3::new(sin, 0.0, cos)),
     );
     let rows = [
         ("ruling", cylinder.clone(), side.clone(), ruling, (0.0, 2.0)),
@@ -222,7 +222,7 @@ fn every_closed_form_kind_owes_limb_2_through_the_lane() {
                 pair: SurfacePair::new(keys[0], keys[1]),
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         };

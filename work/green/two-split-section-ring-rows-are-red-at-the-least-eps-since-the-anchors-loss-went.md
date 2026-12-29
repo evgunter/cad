@@ -32,7 +32,7 @@ a chord's arc at the conic's own reading of its end
 (`geom_core::period::Period::run_end`), at every scalar.
 
 The first row's loss is
-`work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
+`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
 if it is gone here, the pin goes, and that row says so.
 
 ## Closed

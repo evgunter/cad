@@ -39,7 +39,7 @@ fn frame(o: Point3<f64>) -> geom::Frame<f64> {
 
 /// One of each analytic form about the carriers' run, the cone narrow or
 /// wide by turns.
-fn surface(k: usize) -> Surface<f64> {
+pub(super) fn surface(k: usize) -> Surface<f64> {
     let at = Point3::new(0.5, 0.0, 0.0);
     match k % 5 {
         0 => Surface::Plane {
@@ -53,10 +53,10 @@ fn surface(k: usize) -> Surface<f64> {
             frame: frame(at),
             radius: geom::Radius::fixture(0.45, geom_core::Tol::witness()),
         },
-        3 => Surface::Cone {
-            frame: frame(Point3::new(0.5, 0.0, -0.8)),
-            slope: geom::ConeSlope::fixture([0.4, 2.5][k / 5 % 2]),
-        },
+        3 => Surface::Cone(geom::Cone::at_apex(
+            frame(Point3::new(0.5, 0.0, -0.8)),
+            geom::ConeSlope::fixture([0.4, 2.5][k / 5 % 2]),
+        )),
         _ => Surface::Torus {
             frame: frame(at),
             ring: geom::RingTorus::fixture(0.35, 0.12, geom_core::Tol::witness()),
@@ -67,7 +67,12 @@ fn surface(k: usize) -> Surface<f64> {
 /// A clamped cubic over `[0, 1]` with `n` control points, `x` rising
 /// across `[0, 1]`, `y` and `z` drawn within `scale`, rational where
 /// `rational`.
-fn carrier(rng: &mut fuzz::Rng, n: usize, rational: bool, scale: f64) -> NurbsCurve3<f64> {
+pub(super) fn carrier(
+    rng: &mut fuzz::Rng,
+    n: usize,
+    rational: bool,
+    scale: f64,
+) -> NurbsCurve3<f64> {
     let p = 3;
     let mut knots = vec![0.0; p + 1];
     knots.extend((1..n - p).map(|k| k as f64 / (n - p) as f64));

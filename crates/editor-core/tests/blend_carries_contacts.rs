@@ -243,15 +243,14 @@ fn stacked_blend(p: [f64; 3], q: [f64; 3], chamfer: bool) -> (Evaluation<f64>, R
 const VERTICAL: ([f64; 3], [f64; 3]) = ([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
 
 /// **A blend clear of a `⊔`'s face/face record carries it**: a chamfer
-/// of A's vertical edge at the origin cuts A's top with a chord, a fillet of
-/// it with a quarter circle, and a fillet of A's top front edge with a
-/// straight trimline. Each keeps the census's record on A's top and B's
-/// bottom. Red where the blend drops the record.
+/// of A's vertical edge at the origin cuts A's top with a chord, and a
+/// fillet of A's top front edge cuts it with a straight trimline. Each
+/// keeps the census's record on A's top and B's bottom. Red where the
+/// blend drops the record.
 #[test]
 fn a_blend_clear_of_a_census_face_record_carries_it() {
     for (what, (p, q), chamfer) in [
         ("chamfer of the vertical edge", VERTICAL, true),
-        ("fillet of the vertical edge", VERTICAL, false),
         (
             "fillet of the top edge",
             ([0.0, 0.0, 1.0], [2.0, 0.0, 1.0]),
@@ -265,4 +264,30 @@ fn a_blend_clear_of_a_census_face_record_carries_it() {
             "{what}: the blend holds the census's one face/face record: {held:?}"
         );
     }
+}
+
+/// **A fillet that trims a census face record's face with an arc carries
+/// the record**: the fillet of A's vertical edge at the origin leaves a
+/// quarter-circle arc in A's top face's trim. The carry confirms A's top
+/// against B's bottom again, and though the region walk reads no planar
+/// face with a conic trim
+/// (`work/charttail/a-planar-face-with-a-conic-trim-has-no-region-door.md`),
+/// a point certified inside both faces proves the area they share. Red where
+/// the fillet refuses, or builds recordless, or where the body and its record
+/// fail tier 3′.
+#[test]
+fn a_fillet_trimming_a_census_face_record_with_an_arc_carries_it() {
+    let (ev, blend) = stacked_blend(VERTICAL.0, VERTICAL.1, false);
+    let held = records(&ev, blend);
+    assert!(
+        matches!(held[..], [c] if matches!(c.cells(), [topo::Cell::Face(_), topo::Cell::Face(_)])),
+        "the fillet holds the census's one face/face record: {held:?}"
+    );
+    let value = ev.value(blend).unwrap();
+    let body = value.payload.one_body().flatten().expect("one body");
+    assert_eq!(
+        topo::validate_pseudomanifold(body.body(), &value.contacts(), Tol::witness()),
+        Ok(()),
+        "tier 3′"
+    );
 }

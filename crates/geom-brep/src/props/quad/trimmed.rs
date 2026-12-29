@@ -19,8 +19,10 @@ use super::net::{
     normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, FaceCutBounds, HeldFace, LaneRun, RoundWindow, Run, face_extent,
 };
+use super::series;
+use super::strip::{SpanPart, Strip, cell_of};
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
 
@@ -147,7 +149,7 @@ const fn w_trimmed_composite(p_u: usize, p_v: usize) -> usize {
 /// | (2, 4) | 8.079 | 8 080 |
 /// | (3, 4) | 10.92 | 10 920 |
 /// | (4, 4) | 14.78 | 14 780 |
-const fn w_trimmed_rational(p_u: usize, p_v: usize) -> usize {
+pub(super) const fn w_trimmed_rational(p_u: usize, p_v: usize) -> usize {
     match (p_u, p_v) {
         (1, 1) => 390,
         (2, 1) => 830,
@@ -259,15 +261,18 @@ const fn w_trimmed_rational_inner(p_u: usize, p_v: usize) -> usize {
     }
 }
 
-/// How far past a side of the chart a polygon's end may stand beyond its own
-/// bracket and still be held to that side ([`TrimCell::held_to`]), as a share
-/// of the domain across it: a few roundings.
-const OFF_CHART: f64 = 1.0 / (1u64 << 48) as f64;
+/// **A few roundings of a parameter**, as a share of the chart's domain along
+/// it. A polygon's end may stand that far past a side of the chart, beyond its
+/// own bracket, and be held to it ([`TrimCell::held_to`]); and the two ends of
+/// a chord that far apart are ones between which the parameter stands still
+/// ([`OuterRule::along`]). Both are charged for, and no round narrows the
+/// charge, so it has to be a rounding of the flux.
+const ROUNDED: f64 = 1.0 / (1u64 << 48) as f64;
 
 /// The exact inner rule's closed Newton–Cotes weights on a chart of
 /// `v`-degree `p_v`, whose chord integrand has `v`-degree `3p_v − 1`;
 /// `None` past their window ([`TRIM_NC_WINDOW`]).
-fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
+pub(super) fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
     (3 * p_v).checked_sub(1).and_then(newton_cotes_weights)
 }
 
@@ -705,10 +710,14 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
         }
         repeats
     };
-    let piece = |cu: &[Interval], cv: &[Interval]| {
+    // The piece of the net's first points up to the cut `end`, `held` the
+    // net's knots.
+    let piece = |cu: &[Interval], cv: &[Interval], held: &[f64], end: f64| {
         let points: Vec<RPt2> = cu.iter().copied().zip(cv.iter().copied()).collect();
+        let mut knots = held.get(..points.len()).unwrap_or_default().to_vec();
+        knots.extend(core::iter::repeat_n(end, p + 1));
         (points.len() > p)
-            .then_some(ImagePiece(points))
+            .then(|| ImagePiece::on(points, &knots, p))
             .ok_or(PieceRefusal::Malformed)
     };
     let mut pieces = Vec::with_capacity(cuts.len() + 1);
@@ -735,14 +744,14 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
             .checked_sub(1)
             .filter(|at| *at < cu.len())
             .ok_or(PieceRefusal::Malformed)?;
-        pieces.push(piece(&cu[..=at], &cv[..=at])?);
+        pieces.push(piece(&cu[..=at], &cv[..=at], net.knots(), *cut)?);
         cu.drain(..at);
         cv.drain(..at);
         knots.drain(..knots.partition_point(|k| k <= cut));
         knots.splice(..0, core::iter::repeat_n(*cut, p + 1));
     }
     join(&mut knots, &mut cu, &mut cv, stored.len());
-    pieces.push(piece(&cu, &cv)?);
+    pieces.push(piece(&cu, &cv, &knots, stored[stored.len() - 1])?);
     Ok(pieces)
 }
 
@@ -753,17 +762,96 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
 /// polygon's hull and crosses no line more often than the polygon does,
 /// which is what [`ImagePiece::lune_winding`] reads.
 #[derive(Debug)]
-struct ImagePiece(Vec<RPt2>);
+struct ImagePiece {
+    points: Vec<RPt2>,
+    /// How far each point's basis function reaches along the arc's
+    /// parameter: `degree + 1` spans.
+    reach: Vec<Interval>,
+    /// How far the `degree` spans that each leg of the polygon is the
+    /// slope over reach, one fewer than the points.
+    legs: Vec<Interval>,
+    degree: usize,
+}
 
 impl core::ops::Deref for ImagePiece {
     type Target = [RPt2];
 
     fn deref(&self) -> &[RPt2] {
-        &self.0
+        &self.points
     }
 }
 
 impl ImagePiece {
+    /// The arc of `points` on `knots`, clamped, `degree + 1` more of them
+    /// than points.
+    fn on(points: Vec<RPt2>, knots: &[f64], degree: usize) -> Self {
+        let over = |by: usize, from: usize, n: usize| {
+            (0..n)
+                .map(|i| pt(knots[i + from + by]) - pt(knots[i + from]))
+                .collect()
+        };
+        Self {
+            reach: over(degree + 1, 0, points.len()),
+            legs: over(degree, 1, points.len().saturating_sub(1)),
+            points,
+            degree,
+        }
+    }
+
+    /// The same arc walked the other way.
+    fn reverse(&mut self) {
+        self.points.reverse();
+        self.reach.reverse();
+        self.legs.reverse();
+    }
+
+    /// **The chart area the lune between the arc and the chord from `a` to
+    /// `b` winds, each point as often as it is wound**, bounded from above
+    /// by `∮ |y| |dx|` round it, `x` along the chord and `y` across.
+    ///
+    /// On the line square to the chord at `x`, the lune winds a point on
+    /// either side of the chord at most as often as it crosses the line
+    /// beyond it, so what it winds there comes to at most the sum of `|y|`
+    /// over its crossings. Along the arc `|y|` is at most `Σ |yᵢ| Bᵢ`, whose
+    /// integral is the mean of the `|yᵢ|` by their knots' reach, and `|x′|`
+    /// at most its own control points' greatest: an arc a parabola's shape
+    /// reads its own area, where its polygon's box reads `3/2` of it over
+    /// many knots and more over few. The steps from the chord's ends to the
+    /// arc's own, inside their brackets, are walked too.
+    ///
+    /// `∞` where the chord has no length or a point is not certified.
+    #[allow(clippy::cast_precision_loss)]
+    fn lune_swept(&self, a: (f64, f64), b: (f64, f64)) -> f64 {
+        let (cu, cv) = (b.0 - a.0, b.1 - a.1);
+        let len = (cu.powi(2) + cv.powi(2)).sqrt();
+        let certified = |q: &RPt2| q.0.is_certified() && q.1.is_certified();
+        if len <= 0.0 || !len.is_finite() || !self.iter().all(certified) {
+            return f64::INFINITY;
+        }
+        let (du, dv) = (pt(cu / len), pt(cv / len));
+        let off = |q: RPt2| {
+            let (u, v) = (q.0 - pt(a.0), q.1 - pt(a.1));
+            (u * du + v * dv, pt((v * du - u * dv).mag()))
+        };
+        let (x, y): (Vec<Interval>, Vec<Interval>) = self.iter().map(|&q| off(q)).unzip();
+        let p = self.degree;
+        let rate = (x.windows(2).zip(&self.legs))
+            .map(|(w, &leg)| ((w[1] - w[0]) * pt(p as f64) / leg).mag())
+            .fold(0.0, geom_core::interval::max_bound);
+        let across = (y.iter().zip(&self.reach))
+            .fold(Interval::zero(), |sum, (&y, &reach)| sum + y * reach)
+            / pt((p + 1) as f64);
+        let end = off((pt(b.0), pt(b.1)));
+        let last = x.len() - 1;
+        let steps = y[0] * x[0].abs_enclosure()
+            + (y[last] + end.1) * (x[last] - end.0).abs_enclosure()
+            + end.1 * end.0.abs_enclosure();
+        // `(du, dv)` is a direction to rounding, so areas read about it
+        // are its square times the chart's.
+        let area = certified_hi((pt(rate) * across + steps) / (du.sqr() + dv.sqr()));
+        if area.is_nan() { f64::INFINITY } else { area }
+    }
+
     /// **The most times the lune between the arc and its chord winds a
     /// point**: `⌈R/2⌉`, `R` a bound on the runs in which the control
     /// points move one way along the chord ([`one_way_runs`]).
@@ -897,9 +985,23 @@ struct TrimCell {
 }
 
 impl TrimCell {
+    /// The one cell of edge `edge`, whose chord `c` is exact.
+    fn straight(edge: usize, c: &TrimChord) -> Self {
+        Self {
+            edge,
+            a: vertex(c.a),
+            b: vertex(c.b),
+            hull: None,
+            lune_pad: 0.0,
+            var: polygon_variation(&[c.a, c.b]),
+            slack: vertex_slack(c.a).max(vertex_slack(c.b)),
+            iso: true,
+        }
+    }
+
     /// **The cell with its ends held to the chart** `du × dv`, where an end
     /// stands off a side by no more than its own bracket and a rounding of the
-    /// domain ([`OFF_CHART`]): a fitted image ends at `−1e-17` on a chart that
+    /// domain ([`ROUNDED`]): a fitted image ends at `−1e-17` on a chart that
     /// starts at zero, and nothing is read off the chart. How far an end moved
     /// joins the cell's slack, so what the move sweeps is paid with the
     /// connectors from the brackets' middles to the true ends
@@ -909,7 +1011,7 @@ impl TrimCell {
         let held = |x: f64, (lo, hi): (f64, f64)| {
             let at = x.clamp(lo, hi);
             let off = (pt(x) - pt(at)).mag();
-            if off <= self.slack + OFF_CHART * (hi - lo) {
+            if off <= self.slack + ROUNDED * (hi - lo) {
                 (at, off)
             } else {
                 (x, 0.0)
@@ -1047,22 +1149,14 @@ const TRIM_NC_WINDOW: &str = "trimmed lane's inner Newton–Cotes window — the
 
 /// The round's chord polygon: one exact chord per iso edge, and per
 /// `General` edge the `m` pieces of its image ([`image_pieces`]), each
-/// piece's lune padded by the most it can wind a point
-/// ([`ImagePiece::lune_winding`]).
+/// piece's lune padded by the lesser of two bounds on what it winds: its
+/// box by the most it can wind a point ([`ImagePiece::lune_winding`]), and
+/// what its arc sweeps ([`ImagePiece::lune_swept`]).
 fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsError> {
     let mut out: Vec<TrimCell> = Vec::new();
     for (edge, c) in chords.iter().enumerate() {
         let Some(img) = &c.piece else {
-            out.push(TrimCell {
-                edge,
-                a: vertex(c.a),
-                b: vertex(c.b),
-                hull: None,
-                lune_pad: 0.0,
-                var: polygon_variation(&[c.a, c.b]),
-                slack: vertex_slack(c.a).max(vertex_slack(c.b)),
-                iso: true,
-            });
+            out.push(TrimCell::straight(edge, c));
             continue;
         };
         let mut pieces = image_pieces(img, m).map_err(|refusal| match refusal {
@@ -1083,7 +1177,7 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         if !c.forward {
             pieces.reverse();
             for piece in &mut pieces {
-                piece.0.reverse();
+                piece.reverse();
             }
         }
         // The polygon's SHARED vertices are the caller's `a`/`b`, not
@@ -1095,16 +1189,17 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         let hull2 =
             |x: RPt2, y: RPt2| -> RPt2 { (Interval::hull(x.0, y.0), Interval::hull(x.1, y.1)) };
         if let Some(first) = pieces.first_mut() {
-            first.0[0] = hull2(first.0[0], c.a);
+            first.points[0] = hull2(first.points[0], c.a);
         }
         if let Some(last) = pieces.last_mut() {
-            let n = last.0.len() - 1;
-            last.0[n] = hull2(last.0[n], c.b);
+            let n = last.points.len() - 1;
+            last.points[n] = hull2(last.points[n], c.b);
         }
         for piece in &pieces {
             let points = &**piece;
             let (a, b) = (vertex(points[0]), vertex(points[points.len() - 1]));
-            let pad = lune_area(points, a, b) * piece.lune_winding();
+            let boxed = lune_area(points, a, b) * piece.lune_winding();
+            let pad = geom_core::interval::min_bound(boxed, piece.lune_swept(a, b));
             out.push(TrimCell {
                 edge,
                 a,
@@ -1118,18 +1213,6 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         }
     }
     Ok(out)
-}
-
-/// The `[lo, hi]` cell of a breakpoint list containing `t` (clamped to
-/// the ends): the cell whose polynomial the rules evaluate.
-fn cell_of(breaks: &[f64], t: f64) -> (f64, f64) {
-    for w in breaks.windows(2) {
-        if w[1] > w[0] && t < w[1] {
-            return (w[0], w[1]);
-        }
-    }
-    let n = breaks.len();
-    (breaks[n - 2], breaks[n - 1])
 }
 
 /// The chart integrand `f = ⟨S, S_u×S_v⟩` at one collapse pair.
@@ -1247,6 +1330,14 @@ impl PolyChart {
     }
 }
 
+/// Whether a call on a face reads its area ([`climb_area`]).
+#[derive(Clone, Copy)]
+pub(super) enum AreaReads {
+    Asked,
+    /// The caller hands back a settled one ([`HeldFace`]).
+    Held,
+}
+
 /// **A rational chart as the rational patch lane states it**
 /// ([`rational_patch`](super::rational::rational_patch)):
 /// `S = A/w` over the homogeneous net `A = w·P` and the weight net `w`,
@@ -1286,7 +1377,8 @@ pub(super) struct Quotient {
     breaks: (Vec<f64>, Vec<f64>),
     /// The domains of `u` and of `v`.
     domain: [(f64, f64); 2],
-    blocks: QuotientBlocks,
+    /// The area rule's reads; `None` where the caller holds the area.
+    blocks: Option<QuotientBlocks>,
 }
 
 impl Quotient {
@@ -1296,6 +1388,7 @@ impl Quotient {
         net: &PatchNet<'_>,
         tb_u: Interval,
         tb_v: Interval,
+        reads: AreaReads,
     ) -> Result<Self, PropsError> {
         // Exact `f64` structure (C6), as the rational patch lane reads
         // it: the hull facts need strictly positive weights, and the
@@ -1353,12 +1446,23 @@ impl Quotient {
                 net.knots_u().breakpoints().collect(),
                 net.knots_v().breakpoints().collect(),
             ),
-            blocks: QuotientBlocks::build(net, rect)?,
+            blocks: match reads {
+                AreaReads::Asked => Some(QuotientBlocks::build(net, rect)?),
+                AreaReads::Held => None,
+            },
         })
     }
 
     fn weight(&self, u: Collapse<'_>, v: Collapse<'_>) -> Interval {
         self.w.channel(0, u, v)
+    }
+
+    /// [`QuotientBlocks::area_over`].
+    fn area_over(&self, u: ParamRange, v: ParamRange) -> (Interval, f64, f64) {
+        let Some(blocks) = &self.blocks else {
+            unreachable!("the area of a face that holds it is not read")
+        };
+        blocks.area_over(u, v)
     }
 
     /// `|S_u×S_v|` along the column at `u`, as [`Chart::normal`] reads
@@ -1518,9 +1622,15 @@ fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
 }
 
 impl Chart {
-    fn of(net: &PatchNet<'_>, tb_u: Interval, tb_v: Interval) -> Result<Self, PropsError> {
+    fn of(
+        net: &PatchNet<'_>,
+        (tb_u, tb_v): (Interval, Interval),
+        reads: AreaReads,
+    ) -> Result<Self, PropsError> {
         if net.is_rational() {
-            Ok(Self::Rational(Box::new(Quotient::of(net, tb_u, tb_v)?)))
+            Ok(Self::Rational(Box::new(Quotient::of(
+                net, tb_u, tb_v, reads,
+            )?)))
         } else {
             Ok(Self::Polynomial(Box::new(PolyChart::of(net))))
         }
@@ -1685,12 +1795,23 @@ struct ChordCuts {
 
 impl Chord {
     fn of(c: &TrimCell) -> Option<Self> {
-        let ((ua, va), (ub, vb)) = (c.a, c.b);
+        Self::between(c.a, c.b)
+    }
+
+    /// The chord from `a` to `b`, `None` where it carries no `du`.
+    fn between(a: (f64, f64), b: (f64, f64)) -> Option<Self> {
+        let ((ua, va), (ub, vb)) = (a, b);
         (ua != ub).then(|| Self {
-            a: c.a,
-            b: c.b,
+            a,
+            b,
             slope: (pt(vb) - pt(va)) / (pt(ub) - pt(ua)),
         })
+    }
+
+    /// Whether the chord is the line `v = v₀` itself: both its ends exactly
+    /// there. An end off it by any rounding is another chord.
+    fn stands_on(&self, v0: f64) -> bool {
+        self.a.1 == v0 && self.b.1 == v0
     }
 
     fn ell(&self, u: Interval) -> Interval {
@@ -2039,9 +2160,9 @@ impl OuterRule<'_> {
         }
     }
 
-    /// The pieces an iso chord is integrated in at a round of `pieces`
-    /// pieces per `General` image: one exact chord, or as many as an
-    /// image has.
+    /// The pieces a straight chord left to the rounds ([`Along`]) is
+    /// integrated in at a round of `pieces` pieces per `General` image: one
+    /// exact chord, or as many as an image has.
     fn iso_pieces(&self, pieces: usize) -> usize {
         match self {
             Self::Exact(..) => 1,
@@ -2050,7 +2171,8 @@ impl OuterRule<'_> {
     }
 
     /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
-    /// whose loop has `images` `General` images and `isos` iso chords, at
+    /// whose loop has `images` `General` images and leaves the rounds `isos`
+    /// straight chords, at
     /// the rule's weight. An image costs the round's pieces, however many
     /// knots it is stored with ([`image_cuts`]), and an iso chord its own
     /// ([`Self::iso_pieces`]).
@@ -2063,6 +2185,123 @@ impl OuterRule<'_> {
     ) -> usize {
         let pieces = IMAGE_INIT_PIECES << round;
         self.weight(degrees, round) * (images * pieces + isos * self.iso_pieces(pieces))
+    }
+
+    /// **The integral along a chord on which `v` stands still**, from its
+    /// lower `u` to its higher: `G_f(u, v) = ∫_{v₀}^{v} f(u, s) ds` is then a
+    /// function of `u` alone, on each `u` span the polynomial `∫ N ds` over
+    /// `w(u)³` (over one on a polynomial chart). Its Bernstein row is formed
+    /// by products of the chart's own rows and integrated by its
+    /// series ([`Strip`]), so the reading is the same at every
+    /// round, and what it is wide by is the rows' rounding.
+    ///
+    /// **Ends that differ in `v` by rounding** ([`ROUNDED`]), as a corner
+    /// clipped a float off a rim leaves them, are read at the first one's
+    /// `v`, and the sliver between that line and the chord is charged by the
+    /// first-order bound, its area times `sup|f|` over the box that holds it.
+    ///
+    /// **Ends that differ in `u` by no more** are a side on which `u` stands
+    /// still, tilted by a rounding, whose integral is bounded by its `du`
+    /// times the tallest column's height times `sup|f|`.
+    ///
+    /// `None` where this does not hold or does not settle, and the chord
+    /// takes the round's pieces: on the exact arm, which has a rule of its
+    /// own; on weights that vary along `v`; on a chord that rises by more;
+    /// and where the series refuses or a box of `f` does. Beside the answer,
+    /// the work that finding it took, spent either way: a span's rows at a
+    /// piece of the round's rule, near which they come (a third to 1.6 of
+    /// it, measured in release, bidegrees (1, 1) to (9, 3)), and the panels of
+    /// its series.
+    fn along(
+        &self,
+        (kv_u, kv_v): (&KnotVector, &KnotVector),
+        chord: &Chord,
+    ) -> (Option<Interval>, usize) {
+        let mut spent = 0;
+        let read = self.read_along((kv_u, kv_v), chord, &mut spent);
+        (read, spent)
+    }
+
+    /// [`Self::along`], what it takes counted in `spent`.
+    fn read_along(
+        &self,
+        (kv_u, kv_v): (&KnotVector, &KnotVector),
+        chord: &Chord,
+        spent: &mut usize,
+    ) -> Option<Interval> {
+        let f: &dyn PieceIntegrand = match self {
+            Self::Exact(..) => return None,
+            Self::Composite(f) => &**f,
+            Self::Rational(f) => &**f,
+        };
+        let (v, end) = (chord.a.1, chord.b.1);
+        let (v_lo, v_hi) = kv_v.domain();
+        // How far apart `a` and `b` are, where that is a rounding.
+        let still = |a: f64, b: f64, (lo, hi): (f64, f64)| {
+            let apart = (pt(b) - pt(a)).mag();
+            (apart <= ROUNDED * (hi - lo)).then_some(apart)
+        };
+        let most = |u: ParamRange, v: ParamRange| f.f(Collapse::Over(u), Collapse::Over(v)).mag();
+        if let Some(du) = still(chord.a.0, chord.b.0, kv_u.domain()) {
+            *spent += self.weight((kv_u.degree(), kv_v.degree()), 0);
+            // The columns run from `v₀`, which an end may stand below.
+            let (low, top) = (v_lo.min(v).min(end), v_lo.max(v).max(end));
+            let column = ParamRange::new(low, top)?;
+            let across = ParamRange::spanning(chord.a.0, chord.b.0)?;
+            let height = certified_hi(pt(top) - pt(low));
+            let bound = widen(Interval::zero(), du * height * most(across, column));
+            return bound.is_certified().then_some(bound);
+        }
+        let rise = still(v, end, (v_lo, v_hi))?;
+        let sliver = ParamRange::spanning(v, end)?;
+        let (poly, quotient) = match self {
+            Self::Exact(..) => return None,
+            Self::Composite(f) => (&**f, None),
+            Self::Rational(f) if f.q.exact_v => (&f.homogeneous, Some(f)),
+            Self::Rational(_) => return None,
+        };
+        let nc = exact_inner(kv_v.degree())?;
+        let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
+        if chord.stands_on(vbreaks[0]) {
+            return Some(Interval::zero());
+        }
+        let column = Column::under(&vbreaks, cell_of(&vbreaks, v));
+        let ends = (chord.a.0.min(chord.b.0), chord.a.0.max(chord.b.0));
+        let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
+        let spans: Vec<SpanPart> = range_spans(kv_u.knots(), ends.0, ends.1)
+            .into_iter()
+            // By its low end: a part one float long has no middle, and the
+            // one that ends on a knot would be given the span above it.
+            .map(|part| SpanPart {
+                span: cell_of(&ubreaks, part.0),
+                part,
+            })
+            .collect();
+        let whole = (spans.first()?.span.0, spans.last()?.span.1);
+        *spent += spans.len() * self.weight((kv_u.degree(), kv_v.degree()), 0);
+        let strip = Strip {
+            position: poly.s,
+            slope_v: poly.sv,
+            weight: quotient.map(|f| (&f.q.w, f.v0)),
+        };
+        let mut panels = 0;
+        let read = strip.integrals(
+            (whole, &spans),
+            &nc,
+            column_legs(&column, pt(v)),
+            &mut panels,
+        );
+        *spent += panels * series::W_PANEL;
+        let mut total = Interval::zero();
+        for (s, read) in spans.iter().zip(read?) {
+            let (p, q) = s.part;
+            total = total + read;
+            if rise > 0.0 {
+                let most = most(ParamRange::new(p, q)?, sliver);
+                total = widen(total, certified_hi(pt(q) - pt(p)) * rise * most);
+            }
+        }
+        total.is_certified().then_some(total)
     }
 
     fn crossing_cut(&self) -> CrossingCut {
@@ -2085,6 +2324,82 @@ fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
             &s,
             &rv_add(rv_add(cross(&suuu, &sv), twice), cross(&su, &suuv)),
         )
+}
+
+/// **The trim's straight chords read along themselves** ([`OuterRule::along`]),
+/// by edge: each the same at every round, so a call reads them once.
+///
+/// Where every one was read their sum is the face's, like its area, and a
+/// caller resuming the face hands it back ([`HeldFace`]).
+struct Along {
+    read: Vec<Option<Interval>>,
+    /// The straight chords that carry a `du` and are left to the rounds.
+    left: usize,
+    /// The sum over the straight chords, each the way it runs, where every
+    /// one of them was read.
+    whole: Option<Interval>,
+    /// What the readings took, answered or not, in
+    /// [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)'s unit.
+    work: usize,
+}
+
+impl Along {
+    fn of_trim(
+        rule: &OuterRule<'_>,
+        knots: (&KnotVector, &KnotVector),
+        chords: &[TrimChord],
+    ) -> Self {
+        let mut out = Self {
+            read: Vec::with_capacity(chords.len()),
+            left: 0,
+            whole: None,
+            work: 0,
+        };
+        let mut sum = Interval::zero();
+        let (du, dv) = (knots.0.domain(), knots.1.domain());
+        for (edge, c) in chords.iter().enumerate() {
+            // Between the ends that the polygon has it between.
+            let chord = (c.piece.is_none())
+                .then(|| Chord::of(&TrimCell::straight(edge, c).held_to(du, dv)))
+                .flatten();
+            let read = chord.and_then(|chord| {
+                let (read, spent) = rule.along(knots, &chord);
+                out.work += spent;
+                out.left += usize::from(read.is_none());
+                sum = sum + chord.oriented(read.unwrap_or(Interval::zero()));
+                read
+            });
+            out.read.push(read);
+        }
+        out.whole = (out.left == 0).then_some(sum);
+        out
+    }
+
+    /// No chord read: each left to the rounds.
+    #[cfg(test)]
+    fn none() -> Self {
+        Self {
+            read: Vec::new(),
+            left: 0,
+            whole: None,
+            work: 0,
+        }
+    }
+
+    /// The chords' sum `rims`, held from an earlier call on the face.
+    fn held(rims: Interval) -> Self {
+        Self {
+            read: Vec::new(),
+            left: 0,
+            whole: Some(rims),
+            work: 0,
+        }
+    }
+
+    /// The reading of the straight chord that `c` is.
+    fn of(&self, c: &TrimCell) -> Option<Interval> {
+        self.read.get(c.edge).copied().flatten().filter(|_| c.iso)
+    }
 }
 
 /// What [`chord_polygon_flux`] answers.
@@ -2131,6 +2446,10 @@ struct ChordFlux {
 ///   the first-order bound `h·|ℓ − k|·sup|f|`; a piece too narrow to
 ///   locate its `u` span takes that bound from `v₀`.
 ///
+/// A straight chord that `along` holds a reading of takes that instead
+/// ([`OuterRule::along`]): the rounds' pieces are for the trim's images, and
+/// for the chords that no reading is of.
+///
 /// Nodes read through [`Collapse::AtSpan`], the piece's own midpoint
 /// pinning the cell, exactly as [`patch_flux_exact`](super::patch::patch_flux_exact) does.
 #[allow(clippy::too_many_arguments)]
@@ -2141,6 +2460,7 @@ fn chord_polygon_flux(
     cells: &[TrimCell],
     pieces: &dyn Fn(&TrimCell) -> usize,
     inner: &InnerRule<'_>,
+    along: &Along,
 ) -> ChordFlux {
     let refused = ChordFlux {
         flux: Interval::refused(),
@@ -2148,7 +2468,7 @@ fn chord_polygon_flux(
     };
     let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
-    let mut total = Interval::zero();
+    let mut total = along.whole.unwrap_or(Interval::zero());
     let mut removable = 0.0f64;
     // The composite rule's first-order bounds: for a piece an ulp wide, and
     // for the strip between `ℓ` and the knot it runs along, which is as
@@ -2161,6 +2481,19 @@ fn chord_polygon_flux(
         let Some(chord) = Chord::of(c) else {
             continue;
         };
+        // Its columns run from `v₀` to `v₀`, so it bounds nothing: what its
+        // image does off that line is the envelope's and the vertices' to
+        // pay ([`Polygon`]).
+        if chord.stands_on(vbreaks[0]) {
+            continue;
+        }
+        if c.iso && along.whole.is_some() {
+            continue;
+        }
+        if let Some(read) = along.of(c) {
+            total = total + chord.oriented(read);
+            continue;
+        }
         let Some(cut) = chord.cuts(&ubreaks, &vbreaks, pieces(c), rule.crossing_cut()) else {
             return refused;
         };
@@ -2492,7 +2825,9 @@ impl QuotientIntegrand<'_> {
 
     /// **`∫ f_uu` by its mean on each cell** at `u` ([`column_mean`]),
     /// `f_uu` the quotient rule over `N`, `N_u`, `N_uu` and `w`, `w_u`,
-    /// `w_uu`, read as [`Self::column_composite`] reads.
+    /// `w_uu`, read as [`Self::column_composite`] reads: `u` first, though it
+    /// is a piece's box here. On most charts `v` first reads no narrower, and
+    /// it collapses `u` again for every cell.
     fn column_uu_composite(
         &self,
         pieces: usize,
@@ -2965,8 +3300,10 @@ impl Winding {
 /// `G_f`: its inner `v` rule exact, its outer `u` rule exact while
 /// `p_u + p_v ≤ 4` and the composite midpoint rule with its certified
 /// remainder past that (both [`chord_polygon_flux`]'s, by
-/// [`OuterRule`]), the round's lever cutting an iso
-/// chord into as many pieces as a `General` image has pieces. Both arms
+/// [`OuterRule`]). On the composite arms a chord on which a parameter stands
+/// still is read along itself, once ([`OuterRule::along`]), and the round's
+/// lever cuts any other straight one into as many pieces as a `General`
+/// image has. Both arms
 /// are one engine: the cells, lunes, pads, area and stop are shared,
 /// and the composite arm's remainders join the lunes as the width a
 /// later round removes. The envelope pad is the rectangle lane's,
@@ -3011,7 +3348,7 @@ impl Winding {
 ///
 /// `held` is the face's area as an earlier call on it left it
 /// ([`LaneRun::held`]), `None` on the face's first call: the area is the
-/// face's state, not the window's ([`HeldArea`]).
+/// face's state, not the window's ([`HeldFace`]).
 ///
 /// # Errors
 ///
@@ -3024,7 +3361,7 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     loops: &[&[TrimChord]],
     band: Band,
     window: RoundWindow,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     // One or two net images bound a region (a disc, a lens); one or two
@@ -3080,14 +3417,18 @@ fn trimmed_rounds<T: Decide>(
     trim: &Trim,
     band: Band,
     window: RoundWindow,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     let chords = &trim.chords[..];
     let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
     let (p_u, p_v) = (kv_u.degree(), kv_v.degree());
     let (tb_u, tb_v) = trim_box(chords);
-    let chart = Chart::of(net, tb_u, tb_v)?;
+    let reads = match held {
+        Some(face) if face.settled => AreaReads::Held,
+        _ => AreaReads::Asked,
+    };
+    let chart = Chart::of(net, (tb_u, tb_v), reads)?;
     let wv = match (exact_inner(p_v), &chart) {
         (Some(wv), _) => wv,
         // The composite inner rule reads no closed weights.
@@ -3158,8 +3499,17 @@ fn trimmed_rounds<T: Decide>(
     // counted so). The area's reads are charged to the call's entry by
     // the cells they read ([`Run::charge_entry`], [`climb_area`]).
     let images = chords.iter().filter(|c| c.piece.is_some()).count();
-    let cost = |round: usize| rule.round_cost((p_u, p_v), images, chords.len() - images, round);
+    let along = match held.and_then(|face| face.rims) {
+        Some(rims) => Along::held(rims),
+        None => Along::of_trim(&rule, (kv_u, kv_v), chords),
+    };
+    let straight = match rule {
+        OuterRule::Exact(..) => chords.len() - images,
+        OuterRule::Composite(_) | OuterRule::Rational(_) => along.left,
+    };
+    let cost = |round: usize| rule.round_cost((p_u, p_v), images, straight, round);
     let mut run = Run::enter(window, &cost);
+    run.charge_entry(along.work);
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
     let vbreaks: Vec<f64> = kv_v.breakpoints().collect();
@@ -3182,7 +3532,7 @@ fn trimmed_rounds<T: Decide>(
         v_reach,
         weight: w_trimmed_area(p_u, p_v),
     };
-    // **The AREA is the face's, not the call's** ([`HeldArea`]): read on
+    // **The AREA is the face's, not the call's** ([`HeldFace`]): read on
     // entering the call where the face holds none that settled, then the
     // same for every round of the call ([`climb_area`]).
     let mut held = held;
@@ -3209,6 +3559,7 @@ fn trimmed_rounds<T: Decide>(
                 nc: &wv,
                 pieces: rule.inner_pieces(round),
             },
+            &along,
         );
         // **Two of the terms below and one inside `chord_polygon_flux`
         // are not independently guarded, and saying so is cheaper than
@@ -3246,6 +3597,7 @@ fn trimmed_rounds<T: Decide>(
                 &mut run,
                 &area_rule,
                 held,
+                (along.whole, along.work),
                 (&poly, pieces),
                 &polygon,
                 band,
@@ -3506,7 +3858,7 @@ impl AreaRule<'_> {
                 Collapse::Over(u),
                 Collapse::Over(v),
             ),
-            Chart::Rational(q) => q.blocks.area_over(u, v),
+            Chart::Rational(q) => q.area_over(u, v),
         }
     }
 
@@ -3806,7 +4158,7 @@ fn level_pieces(level: usize) -> Option<usize> {
 }
 
 /// **The face's area, refined against the decision it serves**
-/// ([`lever_met`]) and then held ([`HeldArea`]).
+/// ([`lever_met`]) and then held ([`HeldFace`]).
 ///
 /// **The decision is the convergence meter's.** A walk reads a face's
 /// area through its middle, the lever its flux width is metered over
@@ -3854,13 +4206,17 @@ fn level_pieces(level: usize) -> Option<usize> {
 fn climb_area(
     run: &mut Run<'_>,
     rule: &AreaRule<'_>,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
+    (rims, rims_work): (Option<Interval>, usize),
     (entering, entering_m): (&Polygon, usize),
     polygon: &dyn Fn(usize) -> Result<Polygon, PropsError>,
     band: Band,
-) -> Result<HeldArea, PropsError> {
+) -> Result<HeldFace, PropsError> {
+    // What a caller resuming the face spends on its rims again: nothing
+    // where it hands their sum back.
+    let again = if rims.is_some() { 0 } else { rims_work };
     if let Some(face) = held.filter(|face| face.settled) {
-        run.hold(face, 0);
+        run.hold(face, again);
         return Ok(face);
     }
     let mut last = held;
@@ -3877,11 +4233,11 @@ fn climb_area(
                 // reading: where its polygon refuses, the face keeps the
                 // area it has.
                 (Err(_), Some(face)) => {
-                    let face = HeldArea {
+                    let face = HeldFace {
                         settled: true,
                         ..face
                     };
-                    run.hold(face, 0);
+                    run.hold(face, again);
                     return Ok(face);
                 }
                 (Err(refusal), None) => return Err(refusal),
@@ -3896,22 +4252,24 @@ fn climb_area(
             spent,
         } = rule.read(run, poly, band, last.is_some_and(|face| face.off_density));
         let finer = level_pieces(level + 1).filter(|_| finer);
-        let face = HeldArea {
+        let face = HeldFace {
             area,
             perimeter: poly.perimeter,
             level,
             settled: finer.is_none(),
             off_density,
+            rims,
+            entry: held.map_or(0, |face| face.entry),
         };
         let Some(pieces) = finer else {
-            run.hold(face, 0);
+            run.hold(face, again);
             return Ok(face);
         };
         let next = spent
             .saturating_add(polygon_build_work(&poly.cells, rule.weight))
             .saturating_mul(2);
         if !run.admits(next) {
-            run.hold(face, next);
+            run.hold(face, next.saturating_add(again));
             return Ok(face);
         }
         last = Some(face);
@@ -3923,6 +4281,8 @@ fn climb_area(
 #[cfg(test)]
 mod corner_rows;
 #[cfg(test)]
+mod iso_rows;
+#[cfg(test)]
 mod lune_winding_fuzz;
 
 #[cfg(test)]
@@ -3930,7 +4290,7 @@ mod lune_winding_fuzz;
 mod tests {
     use super::super::patch::nurbs_patch_face_rounds;
     use super::super::run::LaneEnd;
-    use super::lune_winding_fuzz::winds;
+    use super::lune_winding_fuzz::{point_at, winds};
     use super::*;
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
@@ -4120,7 +4480,8 @@ mod tests {
     }
 
     /// The area pass's reads on a rational face's round-0 cells, at the
-    /// share and at the whole count, and round 0's own cost: what
+    /// share and at the whole count, and round 0's own cost, the straight
+    /// chords' reading in it: what
     /// [`trimmed_rounds`] reads and charges on entering, read here from
     /// the same cells.
     fn rational_area_reads(
@@ -4129,7 +4490,7 @@ mod tests {
         m: usize,
     ) -> (usize, usize, usize) {
         let (tb_u, tb_v) = trim_box(chords);
-        let chart = Chart::of(net, tb_u, tb_v).unwrap();
+        let chart = Chart::of(net, (tb_u, tb_v), AreaReads::Asked).unwrap();
         let cells = trim_cells(chords, m).unwrap();
         let Chart::Rational(q) = &chart else {
             panic!("a rational fixture reads a rational chart")
@@ -4137,7 +4498,7 @@ mod tests {
         let (kv_u, kv_v) = (net.knots_u(), net.knots_v());
         let read = |scale: f64| {
             chord_polygon_area(
-                &|u, v| q.blocks.area_over(u, v),
+                &|u, v| q.area_over(u, v),
                 &|u| Box::new(q.area_column(u)),
                 kv_u,
                 kv_v,
@@ -4147,12 +4508,13 @@ mod tests {
             .1
         };
         let rule = OuterRule::Rational(Box::new(q.integrand()));
-        let isos = chords.iter().filter(|c| c.piece.is_none()).count();
-        let images = chords.len() - isos;
+        let images = chords.iter().filter(|c| c.piece.is_some()).count();
+        let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
+        let degrees = (kv_u.degree(), kv_v.degree());
         (
             read(1.0),
             read(f64::INFINITY),
-            rule.round_cost((kv_u.degree(), kv_v.degree()), images, isos, 0),
+            rule.round_cost(degrees, images, along.left, 0) + along.work,
         )
     }
 
@@ -4283,7 +4645,7 @@ mod tests {
     /// bulged `General` top, one round: the call spends the round's cost
     /// and the area pass's cells at [`w_trimmed_area`] (at least 64 `u`
     /// cells under the top, each with its 64-cell column). The area
-    /// settles, so the face holds it ([`HeldArea`]) and the cost it
+    /// settles, so the face holds it ([`HeldFace`]) and the cost it
     /// states for the next round is that round's alone: a caller
     /// resuming the face hands the held area back and reads none.
     ///
@@ -4557,16 +4919,21 @@ mod tests {
     /// one's, so the triangle, square and hexagon of curved arcs on it
     /// (PR 5589's second reviewer's witnesses, which a single
     /// biquadratic weight stopped at rounds 5, 5 and 4) certify at
-    /// round 6, where the round caps certified them, holding their
-    /// closed forms.
+    /// round 5, holding their closed forms, and at round 6 bulged five
+    /// times as far. Red against a lune padded by its polygon's box, three
+    /// times what one quadratic's arc sweeps: the first three certify at
+    /// round 6.
     #[test]
     fn n_gons_of_arcs_on_a_flat_chart_certify_at_their_round() {
-        for n in [3, 4, 6] {
-            let (chords, truth) = n_gon_of_arcs(n, 0.016);
+        for (n, (b, round)) in [3, 4, 6]
+            .into_iter()
+            .flat_map(|n| [(0.016, 5), (0.08, 6)].map(|at| (n, at)))
+        {
+            let (chords, truth) = n_gon_of_arcs(n, b);
             let run = n_gon_run(&chords);
             assert!(
-                matches!(run.end, LaneEnd::Accepted(_)) && run.round == 6,
-                "the {n}-gon certifies at round 6: {run:?}"
+                matches!(run.end, LaneEnd::Accepted(_)) && run.round == round,
+                "the {n}-gon bulged {b} certifies at round {round}: {run:?}"
             );
             encloses(run.bounds.flux, truth, &format!("{n}-gon flux"));
         }
@@ -4575,11 +4942,11 @@ mod tests {
     /// **A budget bounds work, not rounds**: a face costlier per round gets
     /// fewer rounds for the same budget (here [`CALIBRATING_FACE_WORK`]),
     /// and stops at the wall with a sound bracket. Thirty-two curved arcs
-    /// at `b = 0.03` spend round 6's work by round 5, and the bracket
+    /// at `b = 0.09` spend round 6's work by round 5, and the bracket
     /// round 5 hands back holds the closed form.
     #[test]
     fn a_32_gon_of_arcs_stops_at_the_wall_holding_its_closed_form() {
-        let (chords, truth) = n_gon_of_arcs(32, 0.03);
+        let (chords, truth) = n_gon_of_arcs(32, 0.09);
         let run = n_gon_run(&chords);
         assert_eq!((run.end, run.rounds), (LaneEnd::Wall, 6), "{run:?}");
         encloses(run.bounds.flux, truth, "32-gon flux");
@@ -6601,9 +6968,22 @@ mod tests {
         assert!(a.lo() <= b.hi() && b.lo() <= a.hi(), "{b:?} and {a:?}");
     }
 
-    /// The piece whose control polygon is `points`, each an exact point.
+    /// The even clamped knots of `n` points at degree `p`.
+    #[allow(clippy::cast_precision_loss)]
+    fn even_knots(n: usize, p: usize) -> Vec<f64> {
+        (0..=n + p).map(|k| k.clamp(p, n) as f64).collect()
+    }
+
+    /// The piece of degree `p` on `points`, over even knots.
+    fn clamped_piece(points: Vec<RPt2>, p: usize) -> ImagePiece {
+        let knots = even_knots(points.len(), p);
+        ImagePiece::on(points, &knots, p)
+    }
+
+    /// The piece of degree one whose control polygon is `points`, each an
+    /// exact point.
     fn piece_of(points: &[(f64, f64)]) -> ImagePiece {
-        ImagePiece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect())
+        clamped_piece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect(), 1)
     }
 
     /// **The winding factor is attained**: polylines (a degree-1 piece
@@ -6656,7 +7036,7 @@ mod tests {
             );
         }
         let mut fat = piece_of(&once);
-        fat.0[0].0 = widen(pt(0.4), 1e-9);
+        fat.points[0].0 = widen(pt(0.4), 1e-9);
         assert_eq!(fat.lune_winding(), 2.0, "ends not shown to be one point");
 
         let steep = [
@@ -6668,7 +7048,7 @@ mod tests {
         ];
         assert_eq!(winds(&steep, at).abs(), 2, "the steep legs' witness");
         let mut fat = piece_of(&steep);
-        for point in &mut fat.0[1..4] {
+        for point in &mut fat.points[1..4] {
             point.0 = widen(point.0, 0.02);
         }
         assert_eq!(fat.lune_winding(), 2.0, "legs of no certified sign");
@@ -7003,7 +7383,7 @@ mod tests {
     }
 
     /// `chords` on [`flat_unit`] as a walk reads them: no round accepted.
-    fn walked(chords: &[TrimChord], window: RoundWindow, held: Option<HeldArea>) -> LaneRun {
+    fn walked(chords: &[TrimChord], window: RoundWindow, held: Option<HeldFace>) -> LaneRun {
         let (kv, control) = flat_unit();
         let net = patch(&kv, &kv, &control, &[1.0; 4]);
         let band = Band::linear(Tol::witness()).unwrap();
@@ -7145,7 +7525,7 @@ mod tests {
                     run.spent
                 );
                 let now = run.held.expect("the trimmed lane holds its area");
-                if let Some(before) = held.filter(|before: &HeldArea| before.settled) {
+                if let Some(before) = held.filter(|before: &HeldFace| before.settled) {
                     assert_eq!(now.level, before.level, "{label}");
                 }
                 held = Some(now);
@@ -7221,7 +7601,7 @@ mod tests {
             ];
             let area = t * (0.2 * 0.675 + 1.8 * 0.825);
             let (tb_u, tb_v) = trim_box(&chords);
-            let read = Chart::of(&net, tb_u, tb_v).unwrap();
+            let read = Chart::of(&net, (tb_u, tb_v), AreaReads::Asked).unwrap();
             let rule = AreaRule {
                 chart: &read,
                 net: &net,
@@ -7294,7 +7674,7 @@ mod tests {
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
             let whole = Interval::hull(pt(0.0), pt(1.0));
-            let read = Chart::of(&net, whole, whole).unwrap();
+            let read = Chart::of(&net, (whole, whole), AreaReads::Asked).unwrap();
             let polygon = |corners: [(f64, f64); 4]| {
                 let chords: Vec<TrimChord> = (0..4)
                     .map(|i| iso(corners[i], corners[(i + 1) % 4]))
@@ -7485,7 +7865,7 @@ mod tests {
         let ((ku, kvv, control), chords, area) = face.face();
         let net = patch(&ku, &kvv, &control, &[1.0; 6]);
         let (tb_u, tb_v) = trim_box(&chords);
-        let read = Chart::of(&net, tb_u, tb_v).unwrap();
+        let read = Chart::of(&net, (tb_u, tb_v), AreaReads::Asked).unwrap();
         let steep = face.slopes.0.max(face.slopes.1);
         let rule = AreaRule {
             chart: &read,
@@ -7695,7 +8075,7 @@ mod tests {
         ];
         let band = Band::linear(Tol::witness()).unwrap();
         let (tb_u, tb_v) = trim_box(&chords);
-        let read = Chart::of(&net, tb_u, tb_v).unwrap();
+        let read = Chart::of(&net, (tb_u, tb_v), AreaReads::Asked).unwrap();
         let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
         let polygon = |m: usize| {
             Polygon::at(
@@ -7723,7 +8103,7 @@ mod tests {
             v_reach: 1.0,
             weight: 1,
         };
-        let climb = |held: Option<HeldArea>,
+        let climb = |held: Option<HeldFace>,
                      polygon: &dyn Fn(usize) -> Result<Polygon, PropsError>| {
             let window = RoundWindow {
                 first: 0,
@@ -7740,13 +8120,21 @@ mod tests {
                 CrossingCut::Midpoint,
             )
             .unwrap();
-            climb_area(&mut run, &rule, held, (&entering, 3), polygon, band)
+            climb_area(
+                &mut run,
+                &rule,
+                held,
+                (None, 0),
+                (&entering, 3),
+                polygon,
+                band,
+            )
         };
         let whole = climb(None, &polygon).unwrap();
         assert!(whole.level > 0, "fixture: the area climbs: {whole:?}");
         let stopped = climb(None, &refusing).unwrap();
         assert!(stopped.level == 0 && stopped.settled, "{stopped:?}");
-        let unsettled = HeldArea {
+        let unsettled = HeldFace {
             settled: false,
             ..stopped
         };
@@ -7802,7 +8190,7 @@ mod tests {
             iso((0.0, 0.85), (0.0, 0.3)),
         ];
         let band = Band::linear(Tol::witness()).unwrap();
-        let call = |window: RoundWindow, held: Option<HeldArea>| {
+        let call = |window: RoundWindow, held: Option<HeldFace>| {
             trimmed_patch_face_rounds::<f64>(&net, &[&chords], band, window, held, &mut |_, _| {
                 Ok(false)
             })
@@ -7971,6 +8359,126 @@ mod tests {
         (chord, 0.5 * (twice + p.0 * q.1 - q.0 * p.1))
     }
 
+    /// **What an arc sweeps against its chord is read off the arc, and not
+    /// off its polygon's box**: a parabola `y = 4hx(1 − x)`, its chord
+    /// drawn out to `2`, its area `4h/3`, at degrees 2 to 7, whole and over
+    /// sixteen spans. Each reads that area to rounding, whichever way it is
+    /// walked, where its box reads `2h` at sixteen spans and up to `4h`
+    /// whole. Then arcs that turn back over their chord, cross it, wind
+    /// twice, or whose end points are brackets off the chord's own: each
+    /// holds the area it winds, read point by point off a grid. Red where
+    /// the `|yᵢ|` are averaged evenly instead of by their knots' reach, where
+    /// `|x′|` is left out, and, on the arc far off its chord, where the steps
+    /// to the chord's ends are.
+    #[test]
+    fn a_lune_is_padded_by_what_its_arc_sweeps() {
+        let h = 0.25;
+        for p in 2..=7_usize {
+            for spans in [1_usize, 16] {
+                let knots: Vec<f64> = (0..=spans + 2 * p)
+                    .map(|k| k.clamp(p, spans + p) as f64 - p as f64)
+                    .map(|k| k / spans as f64)
+                    .collect();
+                // The parabola's blossom at the `p` knots of each point.
+                let points: Vec<RPt2> = (0..spans + p)
+                    .map(|i| {
+                        let at = &knots[i + 1..=i + p];
+                        let (sum, square) = (
+                            at.iter().sum::<f64>(),
+                            at.iter().map(|k| k * k).sum::<f64>(),
+                        );
+                        let n = p as f64;
+                        let x = sum / n;
+                        let xx = (sum * sum - square) / (n * (n - 1.0));
+                        (pt(2.0 * x), pt(4.0 * h * (x - xx)))
+                    })
+                    .collect();
+                let mut piece = ImagePiece::on(points, &knots, p);
+                let (a, b) = ((0.0, 0.0), (2.0, 0.0));
+                let area = 4.0 * h / 3.0;
+                for (a, b) in [(a, b), (b, a)] {
+                    let swept = piece.lune_swept(a, b);
+                    assert!(
+                        area <= swept && swept <= area * (1.0 + 1e-9),
+                        "degree {p}, {spans} spans: {swept} for {area}"
+                    );
+                    piece.reverse();
+                }
+                let boxed = lune_area(&piece, a, b);
+                assert!(boxed >= 2.0 * h * (1.0 - 1e-9), "its box: {boxed}");
+            }
+        }
+        // The area an arc and its chord wind, each point as often as it is
+        // wound, off the winding of a fine polygon at a grid's cells.
+        let wound = |piece: &ImagePiece, a: (f64, f64), b: (f64, f64)| -> f64 {
+            let points: Vec<_> = piece.iter().map(|q| vertex(*q)).collect();
+            let knots = even_knots(points.len(), piece.degree);
+            let (t0, t1) = (knots[0], knots[knots.len() - 1]);
+            let mut walk = vec![a];
+            walk.extend((0..=600).map(|i| {
+                let t = t0 + (t1 - t0) * f64::from(i) / 600.0;
+                point_at(&knots, piece.degree, &points, t)
+            }));
+            walk.push(b);
+            let (n, side) = (300, 6.0);
+            let cell = side / f64::from(n);
+            let mut total = 0.0;
+            for i in 0..n {
+                for j in 0..n {
+                    let q = (
+                        -side / 2.0 + cell * (f64::from(i) + 0.501),
+                        -side / 2.0 + cell * (f64::from(j) + 0.503),
+                    );
+                    total += f64::from(winds(&walk, q).abs()) * cell * cell;
+                }
+            }
+            total
+        };
+        type Arc = (&'static str, usize, Vec<(f64, f64)>);
+        let arcs: [Arc; 5] = [
+            (
+                "turns back",
+                3,
+                vec![(0.0, 0.0), (2.5, 1.0), (-1.5, 1.0), (1.0, 0.0)],
+            ),
+            (
+                "crosses",
+                2,
+                vec![(0.0, 0.0), (0.3, 1.0), (0.6, -1.0), (1.0, 0.0)],
+            ),
+            (
+                "winds twice",
+                2,
+                (0..=16)
+                    .map(|k| {
+                        let (sin, cos) = (0.75 * f64::from(k)).sin_cos();
+                        (cos, sin)
+                    })
+                    .collect(),
+            ),
+            (
+                "ends off its chord",
+                2,
+                vec![(-0.4, 0.5), (0.3, 1.0), (0.6, 1.0), (1.5, 0.6)],
+            ),
+            (
+                "far off its chord",
+                2,
+                vec![(1.5, 1.0), (1.55, 1.0), (1.6, 1.0)],
+            ),
+        ];
+        for (what, p, points) in arcs {
+            let piece = clamped_piece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect(), p);
+            let (a, b) = if what.ends_with("off its chord") {
+                ((0.0, 0.0), (1.0, 0.0))
+            } else {
+                (points[0], points[points.len() - 1])
+            };
+            let (swept, area) = (piece.lune_swept(a, b), wound(&piece, a, b));
+            assert!(swept >= 0.99 * area, "{what}: {swept} for {area}");
+        }
+    }
+
     /// **The lune's pad pays for every turn.** An arc that winds about a
     /// disc twice encloses more signed area against its chord than the
     /// box around it holds, so the box alone is no bound on what the
@@ -8076,12 +8584,15 @@ mod tests {
     #[test]
     fn a_trv_piece_is_not_certified_one_way() {
         let piece = |end: Interval| {
-            ImagePiece(vec![
-                (pt(0.0), pt(0.5)),
-                (pt(1.0 / 3.0), pt(0.5)),
-                (pt(2.0 / 3.0), pt(0.5)),
-                (pt(1.0), end),
-            ])
+            clamped_piece(
+                vec![
+                    (pt(0.0), pt(0.5)),
+                    (pt(1.0 / 3.0), pt(0.5)),
+                    (pt(2.0 / 3.0), pt(0.5)),
+                    (pt(1.0), end),
+                ],
+                3,
+            )
         };
         assert_eq!(
             piece(pt(0.5)).lune_winding(),
@@ -8092,6 +8603,16 @@ mod tests {
             piece(trv_zero() + pt(0.5)).lune_winding(),
             2.0,
             "a Trv piece certified one-way"
+        );
+        let chord = ((0.0, 0.5), (1.0, 0.5));
+        assert!(
+            piece(pt(0.5)).lune_swept(chord.0, chord.1) < 1e-12,
+            "CONTROL: a straight piece sweeps nothing"
+        );
+        assert_eq!(
+            piece(trv_zero() + pt(0.5)).lune_swept(chord.0, chord.1),
+            f64::INFINITY,
+            "a Trv piece's sweep certified"
         );
     }
 
@@ -8327,7 +8848,7 @@ mod tests {
             let (ku, kv, control) = net_of(&chart);
             let net = patch(&ku, &kv, &control, &chart.weights);
             let whole = Interval::hull(pt(0.0), pt(1.0));
-            let read = Chart::of(&net, whole, whole).unwrap();
+            let read = Chart::of(&net, (whole, whole), AreaReads::Asked).unwrap();
             let poly = match &read {
                 Chart::Polynomial(c) => c.integrand(),
                 Chart::Rational(q) => q.integrand().homogeneous,
@@ -8414,7 +8935,7 @@ mod tests {
             let (ku, kv, control) = net_of(&chart);
             let net = patch(&ku, &kv, &control, &chart.weights);
             let whole = Interval::hull(pt(0.0), pt(1.0));
-            let read = Chart::of(&net, whole, whole).unwrap();
+            let read = Chart::of(&net, (whole, whole), AreaReads::Asked).unwrap();
             let integrand: Box<dyn PieceIntegrand + '_> = match &read {
                 Chart::Polynomial(c) => Box::new(c.integrand()),
                 Chart::Rational(q) => {
@@ -8565,7 +9086,7 @@ mod tests {
                 iso((u.0, top.0), (u.0, v.0)),
             ];
             let (tb_u, tb_v) = trim_box(&chords);
-            let read = Chart::of(&net, tb_u, tb_v).unwrap();
+            let read = Chart::of(&net, (tb_u, tb_v), AreaReads::Asked).unwrap();
             let rule = AreaRule {
                 chart: &read,
                 net: &net,
@@ -8683,7 +9204,7 @@ mod tests {
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
             let whole = Interval::from_bounds(0.0, 1.0);
-            let lane = Chart::of(&net, whole, whole).unwrap();
+            let lane = Chart::of(&net, (whole, whole), AreaReads::Asked).unwrap();
             let below_one = 1.0f64.next_down();
             let ranges = [
                 (0.0, 1.0),
@@ -8758,10 +9279,12 @@ mod tests {
     }
 
     /// **A chord along a `v` knot is read as one on it.** The band under the
-    /// knot `½` and the band over it, on a polynomial chart past the exact
-    /// rule's window and on rational ones whose weights are constant along
-    /// `v` and are not, with the edge on the knot, and with its ends a float
-    /// to either side. Each round's flux holds the reference and is at most
+    /// knot `½` and the band over it, on polynomial charts inside the exact
+    /// rule's window and past it, and on rational ones whose weights are
+    /// constant along `v` and are not, with the edge on the knot, and with
+    /// its ends a float to either side. The first is read by the exact rule
+    /// and the next two along the edge ([`OuterRule::along`]), and they end at
+    /// their floor in one round; the last is read by its rounds. Each round's flux holds the reference and is at most
     /// twice as wide as with the edge on the knot.
     ///
     /// *Breaks if* a piece whose `ℓ` lies in no one span is bounded to first
@@ -8771,6 +9294,7 @@ mod tests {
     fn a_chord_along_a_knot_reads_as_one_on_it() {
         let knots: (&[f64], &[f64]) = (&[0.4], &[0.5]);
         let charts = [
+            ("(2,2)", curved_rational((2, 2), knots, &|_, _| 1.0)),
             ("(3,3)", curved_rational((3, 3), knots, &|_, _| 1.0)),
             (
                 "(2,2) along u",
@@ -8786,6 +9310,9 @@ mod tests {
         let k = 0.5f64;
         let (under, over) = (k.next_down(), k.next_up());
         for (name, chart) in &charts {
+            // A face of straight edges read along themselves has nothing that
+            // a later round removes, and stops at its floor in the first.
+            let rounds = if *name == "(2,2) both ways" { 2 } else { 1 };
             let (ku, kvv, control) = net_of(chart);
             let net = patch(&ku, &kvv, &control, &chart.weights);
             for (side, v) in [("under", 0.0), ("over", 1.0)] {
@@ -8818,7 +9345,7 @@ mod tests {
                 let (truth, _) =
                     reference::region(chart, (0.1, 0.9), &|_| v.min(k), &|_| v.max(k), 16);
                 let on = read((k, k));
-                assert_eq!(on.len(), 2, "{name}, {side}");
+                assert_eq!(on.len(), rounds, "{name}, {side}");
                 for ends in [(under, over), (under, k)] {
                     for (r, (flux, on)) in read(ends).iter().zip(&on).enumerate() {
                         let label = format!("{name}, {side}, {ends:?}, round {r}");
@@ -8828,6 +9355,85 @@ mod tests {
                             flux.width() <= 2.0 * on.width() + 1e-13,
                             "{label}: {flux:?} against {on:?}"
                         );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A rectangle that ends on a knot, or a float beside it, reads as one
+    /// on it.** The untrimmed lanes beside
+    /// [`a_chord_along_a_knot_reads_as_one_on_it`]: the exact rule, the
+    /// composite one past its window, and the rational lane's two arms, on
+    /// the band to either side of a knot in `v` and in `u`. The first round's
+    /// flux and area hold the reference, and are at most twice as wide as with
+    /// the end on the knot.
+    ///
+    /// *Breaks if* the cell a float wide that an end past the knot leaves is
+    /// refused, or charged more than its own size.
+    #[test]
+    fn a_rectangle_ending_beside_a_knot_reads_as_one_on_it() {
+        let knots: (&[f64], &[f64]) = (&[0.4], &[0.5]);
+        let charts = [
+            ("(2,2)", curved_rational((2, 2), knots, &|_, _| 1.0)),
+            ("(5,5)", curved_rational((5, 5), knots, &|_, _| 1.0)),
+            (
+                "(2,2) along u",
+                curved_rational((2, 2), knots, &|i, _| [1.0, 0.7, 1.0, 1.2][i]),
+            ),
+            (
+                "(2,2) both ways",
+                curved_rational((2, 2), knots, &|i, j| {
+                    1.0 + 0.1 * f64::from(u32::try_from((i + 2 * j) % 4).unwrap())
+                }),
+            ),
+        ];
+        for (name, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            for (along_v, k) in [(true, 0.5f64), (false, 0.4)] {
+                for far in [0.0, 1.0] {
+                    let read = |end: f64| {
+                        let (lo, hi) = (end.min(far), end.max(far));
+                        let rect = if along_v {
+                            (0.1, 0.9, lo, hi)
+                        } else {
+                            (lo, hi, 0.1, 0.9)
+                        };
+                        nurbs_patch_face_rounds::<f64>(
+                            &net,
+                            rect,
+                            4.0,
+                            0.0,
+                            Band::linear(Tol::witness()).unwrap(),
+                            RoundWindow::at(0),
+                            &mut |_, _| Ok(false),
+                        )
+                        .map(|run| [run.bounds.flux, run.bounds.area])
+                        .unwrap_or_else(|e| panic!("{name}, {end} to {far}: {e:?}"))
+                    };
+                    let (lo, hi) = (k.min(far), k.max(far));
+                    let (flux, area) = if along_v {
+                        reference::region(chart, (0.1, 0.9), &|_| lo, &|_| hi, 4)
+                    } else {
+                        reference::region(chart, (lo, hi), &|_| 0.1, &|_| 0.9, 4)
+                    };
+                    let on = read(k);
+                    let beside = [k.next_down(), k.next_up()].map(|end| (end, read(end)));
+                    for (end, off) in beside.into_iter().chain([(k, on)]) {
+                        for (i, (what, truth)) in
+                            [("flux", flux), ("area", area)].into_iter().enumerate()
+                        {
+                            let label = format!("{name}, {end} to {far}, {what}");
+                            let slack = Interval::from_bounds(-1e-12, 1e-12);
+                            encloses(off[i] + slack, truth, &label);
+                            assert!(
+                                off[i].width() <= 2.0 * on[i].width() + 1e-13,
+                                "{label}: {:?} against {:?}",
+                                off[i],
+                                on[i]
+                            );
+                        }
                     }
                 }
             }

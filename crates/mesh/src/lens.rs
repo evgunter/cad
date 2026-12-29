@@ -22,15 +22,15 @@
 //! folded at its far corner, though its point is a wall's length from the
 //! lens.
 //!
-//! `P` is any boundary point of `f` that is not the chord's own end by
-//! identity (a topology vertex, or one chord point of one edge); a point
-//! of another edge at the same position is read. The identity is read
-//! rather than left to (2): a chord's own end, its foot read back through
-//! the carrier's parameter, can land a rounding inside the arc, where (1)
-//! reads its degenerate triangle as a tie; every row that meshes a cut
-//! body goes wrong without it. (2) is strict: a foot at an end bitwise is
-//! that end's; no body read places another point's foot there, so no row
-//! holds the strictness.
+//! `P` is any boundary point of `f` that does not stand, bitwise, on an
+//! end of the chord: the end itself, or another vertex at its position,
+//! where the body is pinched and holds one vertex per cone. No cut takes
+//! such a point out of a lens. That is read rather than left to (2): the
+//! point's foot, read back through the carrier's parameter, can land a
+//! rounding inside the arc, where (1) reads its degenerate triangle as a
+//! tie; every row that meshes a cut body goes wrong without it. (2) is
+//! strict: a foot at an end bitwise is that end's; no body read places
+//! another point's foot there, so no row holds the strictness.
 //!
 //! A round reads every face against the same chords and applies its cuts
 //! together, so no order of faces or edges is read: a chord a round finds
@@ -77,14 +77,19 @@ use crate::types::TessellateError;
 /// (`tests::the_lens_budget_refuses_typed_when_it_is_spent`).
 pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 
-/// **The faces the rule reads**: a plane, a cylinder and a cone, the
-/// surfaces `[mesh.sizing]`'s rim-chord rule names, on its measurement.
+/// **The faces the rule reads**: a plane, a cylinder of either kind and a
+/// cone, the surfaces `[mesh.sizing]`'s rim-chord rule names, on its
+/// measurement (an elliptic cylinder is a circular one stretched, and a
+/// stretch keeps which side of a chord a point is on).
 /// Reading every surface changes no body the suites read, so no row holds
 /// the list; it is the rule's scope.
 pub(crate) fn reads(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+        Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
     )
 }
 
@@ -433,8 +438,11 @@ fn read_face(
             let candidates = boundary.meeting(&lens_region(chain, j, sag));
             *read += candidates.len();
             for k in candidates {
-                let (id, p) = boundary.points[k];
-                if id == chain.id(ek, j) || id == chain.id(ek, j + 1) {
+                let (_, p) = boundary.points[k];
+                if [j, j + 1]
+                    .iter()
+                    .any(|&i| at_bits(p) == at_bits(chain.points[i]))
+                {
                     continue;
                 }
                 let Some(t) = foot_on(chain, j, p, face.band) else {
@@ -453,6 +461,11 @@ fn read_face(
         }
     }
     fired
+}
+
+/// Where `p` stands, to the bit: the vertices of a pinch store one point.
+fn at_bits(p: Point3<f64>) -> [u64; 3] {
+    p.to_array().map(f64::to_bits)
 }
 
 /// The rounding allowance at the coordinate scale of `points`.

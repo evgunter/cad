@@ -62,7 +62,7 @@ fn sine() -> f64 {
 }
 
 /// The narrow arm's width: its end five bands over `P`.
-fn clear() -> f64 {
+pub(crate) fn clear() -> f64 {
     5.0 * band() / sine()
 }
 
@@ -157,8 +157,12 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
                     geom_core::Size::fixture(T::from_f64(r)),
                     vec([1.0, 0.0, 0.0]),
                 );
-                geom_brep::EdgeCurveSpec::arc_of_circle(c, T::from_f64(t0), T::from_f64(t1))
-                    .expect("a circle")
+                geom_brep::EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(c),
+                    T::from_f64(t0),
+                    T::from_f64(t1),
+                )
+                .expect("a circle")
             }
             None => line(pt(to3(p)), pt(to3(q))),
         }
@@ -185,20 +189,18 @@ pub(crate) fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         ),
         (
             "S",
-            Surface::Cone {
-                frame: frame([0.0, 0.0, -t], z, x),
-                slope: geom::ConeSlope::fixture(T::from_f64(1.0 / t)),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame([0.0, 0.0, -t], z, x),
+                geom::ConeSlope::fixture(T::from_f64(1.0 / t)),
+            )),
             false,
         ),
         (
             "T",
-            Surface::Cone {
-                frame: frame([0.0, 0.0, a * t - 1.0 - a], z, x),
-                slope: geom::ConeSlope::fixture_half_angle(T::from_f64(
-                    core::f64::consts::FRAC_PI_4,
-                )),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame([0.0, 0.0, a * t - 1.0 - a], z, x),
+                geom::ConeSlope::fixture_half_angle(T::from_f64(core::f64::consts::FRAC_PI_4)),
+            )),
             false,
         ),
         (

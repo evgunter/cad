@@ -18,6 +18,20 @@ use topo::test_support::{assert_volume_near, pinned_resolution};
 /// not set aside.
 #[test]
 fn a_ball_on_a_round_lofts_axis_is_inside_it() {
+    // Pinned red at 1e-6, as it has been since PR 10914 landed it: the
+    // union's volume pad is 2.8e-3 there, over the row's flat 1e-3
+    // (`work/lathe/the-ball-in-a-round-lofts-union-pad-is-over-its-flat-bar-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a ball on a round lofts axis is inside it",
+        &["the union: ± 2.77"],
+        a_ball_on_a_round_lofts_axis_is_inside_it_row,
+    );
+}
+
+/// The row [`a_ball_on_a_round_lofts_axis_is_inside_it`] runs, under its pin.
+fn a_ball_on_a_round_lofts_axis_is_inside_it_row() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let loft = finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol);

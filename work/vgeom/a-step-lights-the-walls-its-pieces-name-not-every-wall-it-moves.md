@@ -28,3 +28,9 @@ carry today and cannot light a wall the step did not touch. The first
 reads as "what this edit changes" and needs the runs a fillet trims,
 which no name records per step. It is a viewer-behaviour choice; the
 pinned counts go red either way it moves.
+
+## Read 2026-12-26 (nothing run)
+
+- Is the trimmed run recorded anywhere a viewer can read? `FilletDecision` (`crates/profile/src/structure.rs`) holds corner gates, survivor counts and fit signs, and no segment index or neighbour. `step_focus` reads only `ProfileEdgeRef::Piece` steps off the names (`swept_by`).
+- By the type docs a fillet owns its run in and its arc (`RoleList`, `StepSpan`), so the run after the arc belongs to a later step by design, apart from the shared-carrier rule the row describes.
+- `ReplayStructure` does say which segments each step drew (`spans`, `owned`). The two trimmed runs are likely the segments either side of the fillet's arc in the loop, so the first option could be derived from that order without a new name. It would need a segment-to-wall mapping, which `step_focus`'s doc says it deliberately does not consult.

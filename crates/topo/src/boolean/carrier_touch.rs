@@ -15,7 +15,9 @@
 //! curve from its middle point `m`, and it meets the carrier nowhere when
 //! a lower bound on `|dist|` over it decides positive. Two bounds are
 //! taken, the larger deciding: `|dist(m)| − ℓ`, since the distance is
-//! 1-Lipschitz; and, where the piece keeps clear of the carrier's medial
+//! 1-Lipschitz, a length under it standing for `|dist(m)|` past the reach of a
+//! carrier whose distance is found and not solved for
+//! ([`geom_brep::curve_face::carrier_distance::Nearest::least`]); and, where the piece keeps clear of the carrier's medial
 //! axis, the second-order `|dist(m)| − ℓ·|g| − ℓ²·H/2`, `g` the
 //! distance's derivative along the curve at `m` and `H` a bound on its
 //! second: `1/(ρ − |dist(m)| − ℓ)` for the carrier's level sets (ρ
@@ -53,9 +55,10 @@
 //!
 //! # Reading a ball against the face
 //!
-//! ρ is the carrier's reach — the distance from it to its medial axis:
-//! a sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`,
-//! and no bound on a plane. A ball about a point of the carrier with
+//! ρ is the carrier's reach, no greater than the distance from it to its
+//! medial axis: a sphere's or a cylinder's radius, a ring torus's
+//! `min(r, R − r)`, the depth to which an elliptic cylinder's nearest point is
+//! found, and no bound on a plane. A ball about a point of the carrier with
 //! radius below ρ meets the carrier in one disc. With no vertex or edge of the face inside the
 //! ball, the face holds all of that disc or none of it, and the foot,
 //! placed `Out` of the face by its door
@@ -68,25 +71,24 @@
 //! own bend sets.
 //!
 //! A carrier with no one reach (a cone, whose reach shrinks to nothing at
-//! its apex) or no closed-form distance and foot (a spline) localizes
+//! its apex) or no distance and foot for a point (a spline) localizes
 //! nothing, and the door stays. A run of a span is shorter than the span,
 //! and is walked on a cone too ([`Walk::read_run`]).
 
 use geom_core::interval::certified_hi;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
+use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{
-    MedialDistance, ball_off_face, cluster_off_face, distance, foot, reach, reach_over,
+    MedialDistance, ball_off_face, cluster_off_face, foot, reach, reach_over,
 };
-use super::stretch_reading::{Class, NO_NEAREST_POINT, RunOutcome, RunWalk};
+use super::stretch_reading::{Class, RunOutcome, RunWalk};
 use crate::body::Body;
 use crate::boxes;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::validate::decide;
 use geom_brep::curve_face::carrier_distance::{piece_curl, piece_range, slope_along};
-use geom_brep::curve_pair::{MeetFault, Span};
-use geom_brep::roots::Unsettled;
+use geom_brep::curve_pair::Span;
 use geom_core::bisect::Step;
 use geom_core::ladder::climb_every;
 
@@ -120,6 +122,12 @@ const CLUSTER_BUDGET: usize = 8;
 /// band of an end of the span, or in the stretch of an end's meeting with
 /// the face's boundary, which is the end's. `false` keeps the caller's
 /// door.
+///
+/// **A window shown off the face leaves nothing.** A piece not shown clear goes
+/// into a cluster, so the clusters hold every meeting at every member of a box,
+/// however its own pieces read, and each is decided off the face for them all.
+/// How the pieces came out is the route there, and differs from member to
+/// member. A window with one cluster not shown off keeps all of it.
 ///
 /// # Errors
 ///
@@ -160,10 +168,17 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
         }
     };
     let walk = Walk::over(span, surface, rho, band);
-    let Some(clusters) = walk.clusters((t0, t1), off)? else {
-        return Ok(false);
+    let read = || {
+        let Some(clusters) = walk.clusters((t0, t1), off)? else {
+            return Ok(false);
+        };
+        every_cluster_off(y, (face, surface), span, (clusters, rho), band)
     };
-    every_cluster_off(y, (face, surface), span, (clusters, rho), band)
+    geom_core::k_stats::step(
+        "each cluster is decided off the face, and they hold every meeting",
+        read,
+        |off| matches!(off, Ok(true)),
+    )
 }
 
 /// **Whether every one of `clusters`, runs of `span` about its meetings
@@ -219,10 +234,10 @@ fn cluster_ball<T: Decide>(
     (a, b): (T, T),
     band: Band,
 ) -> Option<(Point3<T>, T)> {
-    let (dist, foot, _) = distance(surface, carrier.eval((a + b) * T::from_f64(0.5)))?;
+    let near = foot(surface, carrier.eval((a + b) * T::from_f64(0.5)))?;
     let escalate = band.escalate_width().at::<T>();
-    let radius = geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate;
-    Some((foot, radius))
+    let radius = geom_core::bisect::reach(speed, (a, b)) + near.most + escalate;
+    Some((near.foot, radius))
 }
 
 /// The radius the carrier's level sets part from a tangent curve over
@@ -272,8 +287,8 @@ pub(super) enum Visit<R> {
 }
 
 /// The walk ended unread: a piece with no distance here, a halving asked
-/// past the floor, or the budget spent: which.
-pub(super) struct Unwalked(MeetFault);
+/// past the floor, or the budget spent.
+pub(super) struct Unwalked;
 
 /// **The one walk** (module docs): the span's carrier, the face's, the
 /// curve's speed and curvature bounds, the carrier's reach, the piece
@@ -333,18 +348,34 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         let walk = geom_core::bisect::bisect(roots, |(a, b)| {
             let mid = (a + b) * half;
             let ell = geom_core::bisect::reach(self.speed, (a, b));
-            let Some((dist, _, normal)) = foot(self.surface, carrier.eval(mid)) else {
-                return Step::Stop(Err(Unwalked(NO_NEAREST_POINT)));
+            let Some(near) = foot(self.surface, carrier.eval(mid)) else {
+                return Step::Stop(Err(Unwalked));
             };
-            let curl = piece_curl(self.rho, self.bend, dist, ell, |axis_gap| {
+            let curl = piece_curl(self.rho, self.bend, near.most, ell, |axis_gap| {
                 matches!(
-                    decide(CarrierTouchRead::PieceOffAxis, Margin::of(axis_gap), band),
+                    decide(
+                        CarrierTouchRead::PieceOffAxis,
+                        Margin::of(axis_gap).zero_as_read(),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             });
-            let range = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+            let range = piece_range(
+                &near,
+                slope_along(
+                    geom_core::UnitVec3::along(near.normal),
+                    geom_core::UnitVec3::along(carrier.deriv(mid)),
+                ),
+                ell,
+                curl,
+            );
             let clear = matches!(
-                decide(CarrierTouchRead::PieceClear, Margin::of(range.0), band),
+                decide(
+                    CarrierTouchRead::PieceClear,
+                    Margin::of(range.0).zero_as_read(),
+                    band
+                ),
                 Ok(Sign::Positive)
             );
             // A piece whose reach does not certify is not halved either.
@@ -359,9 +390,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             };
             match visit(&piece) {
                 Visit::Settled => Step::Settled,
-                Visit::Halve if at_floor => {
-                    Step::Stop(Err(Unwalked(MeetFault::Unsettled(Unsettled::Floor))))
-                }
+                Visit::Halve if at_floor => Step::Stop(Err(Unwalked)),
                 Visit::Halve => Step::Halve([(a, mid), (mid, b)]),
                 Visit::Stop(r) => Step::Stop(Ok(r)),
             }
@@ -370,7 +399,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             Ok(None) => Ok(None),
             Ok(Some(Ok(r))) => Ok(Some(r)),
             Ok(Some(Err(u))) => Err(u),
-            Err(_) => Err(Unwalked(MeetFault::Unsettled(Unsettled::Exhausted))),
+            Err(_) => Err(Unwalked),
         }
     }
 
@@ -442,7 +471,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         match walk {
             Ok(None) => Ok(Some(out)),
             Ok(Some(Stopped::Fault(e))) => Err(e),
-            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked(_)) => Ok(None),
+            Ok(Some(Stopped::Unlocalized)) | Err(Unwalked) => Ok(None),
         }
     }
 
@@ -456,9 +485,6 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// boundary pass's, the face's boundary or the placement's, and no
     /// other error: a stale face is a kernel bug, which the placement's
     /// driver fails loud on ([`crate::contain::driver_face_stale`]).
-    /// [`super::face_reading`]'s `walk_joined` carries a fault out of a
-    /// searched root's door by its words alone, and is `unreachable!` on
-    /// any other error, so a new error here is a change there too.
     pub(super) fn read_run(
         y: &Body<T>,
         face: FaceKey,
@@ -468,10 +494,8 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
         band: Band,
     ) -> Result<RunOutcome<T>, BooleanError> {
         let Some(rho) = reach_over(surface, span.carrier(), window, band) else {
-            return Ok(RunOutcome::Held(NO_NEAREST_POINT));
+            return Ok(RunOutcome::Held);
         };
-        // Every `?` and `Err` below is a `ClassificationInvariant`:
-        // `face_reading::walk_joined`'s `unreachable!` depends on it.
         let mut run = match RunWalk::new(y, face, span, window, rho, band)? {
             Ok(run) => run,
             Err(outcome) => return Ok(outcome),
@@ -488,7 +512,7 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
             match walked {
                 Ok(None) => {}
                 Ok(Some(never)) => match never {},
-                Err(Unwalked(why)) => return Ok(RunOutcome::Held(why)),
+                Err(Unwalked) => return Ok(RunOutcome::Held),
             }
         }
         run.finish(y, face, surface, span.carrier())
@@ -498,10 +522,13 @@ impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
 /// Whether a lower bound `gap` on a distance from a ball's centre
 /// definitely exceeds its `radius`.
 pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
-    matches!(
-        decide(CarrierTouchRead::EdgeClear, Margin::of(gap - radius), band),
-        Ok(Sign::Positive)
-    )
+    gap_reads(gap, radius, band) == Ok(Sign::Positive)
+}
+
+/// How a distance `gap` from a ball's centre reads against its `radius`.
+pub(super) fn gap_reads<T: Decide>(gap: T, radius: T, band: Band) -> Result<Sign, Indeterminate> {
+    decide(CarrierTouchRead::EdgeClear, Margin::of(gap - radius), band)
+        .map_err(geom_core::decision::Escalation::erased)
 }
 
 /// **Whether `edge` of `y` stays definitely farther than `radius` from

@@ -18,16 +18,19 @@ use crate::body::Body;
 /// any decline, a scalar with no march door, and every pair the stage does
 /// not read. It reads a spline face against an implicit one, and two
 /// implicit ones neither of which is a plane.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the pair's own reading answers past a decline here, which is not a cause: its verdicts are kept"
-)]
+///
+/// **A decline leaves nothing on the record**: the pair is then read as it
+/// would be unasked, and a scalar with no march door does not ask. A clear
+/// stays. So a pair that `f64` clears here and a box cannot would part the two
+/// records. Of 331 pairs of round faces in 266 drawn Booleans the stage was asked
+/// 38 times and cleared none.
 pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     band: Band,
 ) -> bool {
-    let (cleared, log) = geom_core::k_stats::detached(|| {
+    let why = "a decline says nothing of the pair, which its surfaces' own reading answers";
+    let read = || {
         let Some(pose) = SplineImplicitPose::of(fa.surface(), fb.surface()) else {
             return implicit((a, fa), (b, fb), band);
         };
@@ -39,19 +42,14 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
         partner
             .ends(body, band)
             .is_some_and(|ends| loop_free(&pose, &ends, band))
-    });
-    if cleared {
-        geom_core::k_stats::splice(log);
-    } else {
-        geom_core::k_stats::splice_superseded(log);
-    }
-    cleared
+    };
+    geom_core::k_stats::step(why, read, |&cleared| !cleared)
 }
 
 /// [`clears`] of two implicit faces, neither a plane's.
 fn implicit<T: Decide + crate::props::AtRestPolicy>(
-    (a, fa): (&Body<T>, &FaceRow<T>),
-    (b, fb): (&Body<T>, &FaceRow<T>),
+    (a, fa): (&Body<T>, &FaceRow<'_, T>),
+    (b, fb): (&Body<T>, &FaceRow<'_, T>),
     band: Band,
 ) -> bool {
     let Some((lane, (ia, ib))) = T::ssi_lane().zip(fa.implicit(a, band).zip(fb.implicit(b, band)))

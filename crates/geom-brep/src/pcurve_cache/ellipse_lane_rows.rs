@@ -64,10 +64,10 @@ fn cone_needle(
     (a, b, chi): (f64, f64, f64),
     off: f64,
 ) -> Curve3<f64> {
-    let Surface::Cone { slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("a cone needle is a cone's")
     };
-    let (sa, ca) = slope.sin_cos();
+    let (sa, ca) = cone.slope().sin_cos();
     let g = Vec3::new(sa, 0.0, ca * sigma);
     let n = Vec3::new(ca, 0.0, -sa * sigma);
     let (sx, cx) = chi.sin_cos();
@@ -144,10 +144,10 @@ fn squashed_parallel(surface: &Surface<f64>, z: f64, d: f64) -> Curve3<f64> {
 /// plane's turning parallel to a generator): its minor semi-axis along
 /// `x`, its major along the plane's slope, stored second.
 fn cone_section_ellipse(surface: &Surface<f64>, h: f64, tau: f64) -> Curve3<f64> {
-    let Surface::Cone { slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("a cone section is a cone's")
     };
-    let (sa, ca) = slope.sin_cos();
+    let (sa, ca) = cone.slope().sin_cos();
     let (st, ct) = tau.sin_cos();
     let n = Vec3::new(0.0, -st, ct);
     let sigma = h.signum();
@@ -419,9 +419,11 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     let at = Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far);
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
-    let cone_at = |alpha: f64| Surface::Cone {
-        frame: geom::Frame::new(at, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
+    let cone_at = |alpha: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(at, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     };
     let eccentric = |centre: Point3<f64>, n: Vec3<f64>, big: f64| {
         Curve3::Ellipse(geom::Ellipse::new(
@@ -477,10 +479,10 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
         let what = format!("draw {i}: far {far:e}, scale {scale:e}, {carrier:?}");
         cones.push((
             format!("{what}, α {alpha:e}"),
-            Surface::Cone {
-                frame: geom::Frame::new(at, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(alpha),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(at, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            )),
             carrier.clone(),
         ));
         let r = scale * s.log_uniform(0.1, 3.0);
@@ -541,10 +543,10 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
     let (surface, carrier) = match chart {
         0 => {
             let alpha = s.log_uniform(0.003, 1.567);
-            let surface = Surface::Cone {
-                frame: geom::Frame::new(place, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(alpha),
-            };
+            let surface = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(place, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            ));
             let carrier = if s.below(2) == 0 {
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(s);
                 let tau = (FRAC_PI_2 - alpha) * s.range(0.0, 0.999);
@@ -846,8 +848,8 @@ fn oracle_row(
             let (origin, axis) = (frame.origin(), frame.axis());
             format!("cylinder {} {} {:e}", p(origin), v(axis), radius.get())
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let Some(nappe) = nappe else {
                 unreachable!("a cone's image is read on a nappe")
             };
@@ -855,7 +857,7 @@ fn oracle_row(
                 "cone {} {} {:e} {:e}",
                 p(apex),
                 v(axis),
-                slope.get(),
+                cone.slope().get(),
                 f64::from(projected::nappe_sign(nappe))
             )
         }
@@ -893,9 +895,11 @@ fn extremes() -> Vec<Extreme> {
     let far = |d: f64| Point3::new(0.3 + d, -0.7 - 0.6 * d, 0.2 + 0.5 * d);
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let u_ref = axis.cross(Vec3::unit_x()).normalize();
-    let cone_at = |d: f64, alpha: f64| Surface::Cone {
-        frame: geom::Frame::new(far(d), axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
+    let cone_at = |d: f64, alpha: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(far(d), axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     };
     let needle = cone_at(1e5, 0.003);
     let flat = cone_at(1e5, FRAC_PI_2 - 1e-3);
@@ -1032,7 +1036,7 @@ macro_rules! certify_on_the_unit_sphere {
         EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(key),
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },

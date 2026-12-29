@@ -41,6 +41,7 @@ pub use cross::CrossRead;
 pub use ellipse_torus::EllipseTorusRead;
 pub use end_root::EndRootRead;
 use geom::{CurveKind, SurfaceKind};
+use geom_core::SizedPass;
 use geom_core::decision::Decision;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 pub use line_patch::LinePatchRead;
@@ -98,6 +99,11 @@ pub enum Door {
     Spiric,
     /// Any span against a spindle sheet's face: no lane yet.
     Sheet,
+    /// Any span but a line's against a spheroid's face: no lane yet.
+    Spheroid,
+    /// A span on any carrier but a line against an elliptic cylinder's
+    /// face: a conic's shown clear of it, and the rest with no lane yet.
+    EllipticCylinder,
 }
 
 /// How [`route`] reads a pair of kinds.
@@ -117,7 +123,9 @@ pub struct Route {
 #[must_use]
 pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Periodic, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let built = |door, note| Route {
         door,
         implemented: true,
@@ -133,11 +141,11 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::PlaneCrossing,
             "the roots of the plane's residual along the carrier",
         ),
-        (Line, Cylinder | Cone | Sphere | Torus) => built(
+        (Line, Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus) => built(
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
-        (Circle | Ellipse, Cylinder | Cone | Sphere) => built(
+        (Circle | Ellipse, Cylinder | EllipticCylinder | Cone | Sphere) => built(
             Door::ConicQuadric,
             "the residual's trigonometric polynomial in the conic's angle",
         ),
@@ -176,6 +184,14 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
         ),
+        (Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
+            Door::EllipticCylinder,
+            "a spline or a spiric span against an elliptic cylinder's face, which has no lane yet",
+        ),
+        (Circle | Ellipse | Spiric | Nurbs | Periodic, Spheroid) => unbuilt(
+            Door::Spheroid,
+            "a curved span against a spheroid's face, which has no lane yet",
+        ),
         (Periodic, Plane | Cylinder | Cone | Sphere | Torus) => {
             unbuilt(Door::SplineComposite, PERIODIC_READS_ITS_VIEW)
         }
@@ -185,10 +201,10 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
     }
 }
 
-/// Why no door takes a periodic cubic: an edge on one is read on its
+/// Why no door takes a periodic spline: an edge on one is read on its
 /// clamped view over the edge's span (`EdgeCurve::carrier`), which is a
 /// spline and routes as one.
-const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its clamped view, \
+const PERIODIC_READS_ITS_VIEW: &str = "a periodic spline's span is read on its clamped view, \
      which routes as a spline";
 
 /// Whether `predicate` is decided by the curve × face table or one of
@@ -353,14 +369,24 @@ pub struct WithEdge<T: geom_core::Real> {
     /// What the two do at each point where they meet, the span first. Of
     /// two on one curve, at those beside the run that they share.
     pub kinds: Vec<crate::curve_pair::MeetingKind<T>>,
-    /// Whether `kinds` is known to be all of them: the edge was read, and
-    /// beside a run no end is left undecided.
+    /// Whether `kinds` is known to hold every touch of the two. Two on one
+    /// curve touch over no arc, so an end left undecided beside their run is
+    /// none: what it leaves open is a meeting at that end.
     pub settled: bool,
     /// Whether the two read as one curve ([`BoundaryReading::shared`]).
-    pub one_curve: bool,
-    /// Whether they share a run of positive length
-    /// ([`BoundaryReading::shared`]).
-    pub shares_a_run: bool,
+    pub curve: OneCurve,
+}
+
+/// Whether a span and an edge of the boundary read as one curve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OneCurve {
+    /// They do not.
+    No,
+    /// They do, and share points of it at most.
+    Points,
+    /// They do, and share a run of positive length, decided
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]).
+    Run,
 }
 
 /// **The boundary pass**: `span` read against a face's boundary, given
@@ -442,11 +468,16 @@ impl<T: Decide> Located<T> {
             OnBoundary::Edge(i, _) if i == edge => m.kind,
             OnBoundary::Edge(..) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
         };
+        let shared = |run| self.reading.shared.contains(&(edge, run));
+        let curve = match (shared(true), shared(false)) {
+            (true, _) => OneCurve::Run,
+            (false, true) => OneCurve::Points,
+            (false, false) => OneCurve::No,
+        };
         WithEdge {
             kinds: self.reading.meetings.iter().filter_map(of_edge).collect(),
-            settled: !self.unsettled.contains(&edge),
-            one_curve: self.reading.shared.iter().any(|&(i, _)| i == edge),
-            shares_a_run: self.reading.shared.contains(&(edge, true)),
+            settled: curve != OneCurve::No || !self.unsettled.contains(&edge),
+            curve,
         }
     }
 
@@ -548,12 +579,9 @@ pub(crate) fn window_gap<T: Decide>(
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
     let read = gap_read(gap, speed, band);
-    match (read.shows(), read.undecided()) {
-        (None, Some(diag)) => {
-            leave_undecided(read);
-            Err(diag)
-        }
-        (shown, _) => Ok(shown.unwrap_or(geom_core::Sign::Zero)),
+    match read.prunes(SizedPass::AnySign) {
+        Some(sign) => Ok(sign),
+        None => read.rests().map(|decided| decided.sign),
     }
 }
 
@@ -563,7 +591,7 @@ fn gap_read<T: Decide>(gap: T, speed: T, band: Band) -> geom_core::k_stats::OneS
         WindowRead::Gap,
         geom_core::Margin::of(gap * speed),
         band,
-        "a window not shown past stands, and its reader refuses or reads round it",
+        "a proof: a decided gap is handed on as every member's, and an open one is on the record",
     )
 }
 
@@ -577,10 +605,7 @@ fn leave_undecided(gap: geom_core::k_stats::OneSided) {
 /// A gap of zero or more, decided: what stands past it misses what it
 /// holds, the window being the escalation wider than its meetings.
 fn shows_past(gap: &geom_core::k_stats::OneSided) -> bool {
-    matches!(
-        gap.shows(),
-        Some(geom_core::Sign::Zero | geom_core::Sign::Positive)
-    )
+    gap.prunes(SizedPass::NonNegative).is_some()
 }
 
 /// A span's parameters, ascending.
@@ -617,8 +642,10 @@ pub(crate) fn widened<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
 /// of a span near a whole turn, and at each turn of a longer one; on any
 /// other carrier, the window as spelled. A copy misses where the span
 /// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
-/// span's least speed: the window is the escalation wider than its
-/// meetings); a gap in band keeps it, as that end's escalation on the
+/// span's least speed: a window is the escalation wider than its
+/// meetings, but for the line × spline patch arm's, which is their reach
+/// alone, so one that misses may hold a meeting within the band's zero of
+/// an end); a gap in band keeps it, as that end's escalation on the
 /// span. A window a period or wider is the whole span, and so is every
 /// window where the span has no escalation ([`escalation_reach`]).
 pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Band) -> Vec<(T, T)> {
@@ -669,7 +696,10 @@ pub(crate) fn on_span<T: Decide>(span: &Span<'_, T>, (lo, hi): (T, T), band: Ban
 
 /// **A window that meets the span, held to it**: inside the span, and
 /// never shorter than the escalation's `reach` at an end it touches or
-/// stands past by a gap in band. Each side is a bound, and no end is
+/// stands past by a gap in band. A window inside the span stays where it
+/// stands, one of no width too: a reader may pass over a stretch by where
+/// its window is (`topo`'s `spline_crossings`), so a window moved is a
+/// crossing lost. Each side is a bound, and no end is
 /// chosen: over a box whose window stands on one end and past it at
 /// different members, a choice would answer the hull of the two ends,
 /// which is the whole span.
@@ -898,7 +928,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, Shared, ends_agree,
+    OnSpan, Place, Proposal, Selection, cross_read_of_windows, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{
@@ -915,7 +945,14 @@ pub mod stretch;
 // The conic rows' shared test oracles (test builds, and through
 // `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
 #[cfg(test)]
+mod clear_run_rows;
+#[cfg(test)]
+mod cone_end_rows;
+#[cfg(test)]
 mod cone_run_rows;
+pub mod conic_elliptic;
+#[cfg(test)]
+mod conic_elliptic_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 #[allow(
@@ -924,6 +961,8 @@ mod cone_run_rows;
 )]
 pub mod conic_oracle;
 pub mod conic_quadric;
+#[cfg(test)]
+mod crest_box_rows;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
@@ -947,6 +986,8 @@ mod line_run_rows;
 mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
+#[cfg(test)]
+mod plane_run_rows;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;
@@ -954,6 +995,8 @@ mod pose_rows;
 mod review_rows;
 #[cfg(test)]
 mod rows;
+#[cfg(test)]
+pub(crate) mod run_question_rows;
 #[cfg(test)]
 mod slack_end_rows;
 pub mod spiric_plane;

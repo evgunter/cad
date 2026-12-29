@@ -128,10 +128,10 @@ fn cone_generator(before: f64, span: (f64, f64)) -> Row<f64> {
     let apex = Point3::new(0.0, 0.0, 0.0);
     Row {
         walls: [
-            Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
-                slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+                geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
+            )),
             Surface::Plane {
                 frame: geom::Frame::new(apex, Vec3::new(0.0, 1.0, 0.0), along),
             },
@@ -162,10 +162,10 @@ fn chamfer_junction(centre: Point3<f64>, big: f64, s: f64, heading: f64) -> Row<
             Surface::Plane {
                 frame: geom::Frame::new(on_plane, (n + up).normalize(), d),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(centre + up * (big - s), -up, n),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(centre + up * (big - s), -up, n),
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
         ],
         carrier: Curve3::line(on_plane, geom::stated_direction(g / len)),
         span: (0.0, len),
@@ -200,7 +200,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (surfaces, pair, _) = arena(row);
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection { pair, selector },
-        carrier: row.carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(row.carrier.clone()),
         param_start: row.span.0,
         param_end: row.span.1,
     };
@@ -428,7 +428,7 @@ fn a_cone_generator_on_one_nappe_certifies_as_crossing() {
 
 /// A generator through the apex, or ending on it, refuses on the cone as
 /// a row through its chart's singular point, before any image
-/// certificate or contact reading.
+/// certificate or contact reading, and the pick states no such row.
 #[test]
 fn a_cone_generator_reaching_the_apex_refuses_on_the_cone() {
     for (before, span) in [(1.0, (0.5, 1.5)), (0.0, (0.0, 1.0))] {
@@ -457,6 +457,7 @@ fn a_cone_generator_reaching_the_apex_refuses_on_the_cone() {
             ),
             "over {span:?} the row reaches the apex: {got:?}"
         );
+        assert!(stated(&row).is_none(), "and none is picked over {span:?}");
     }
 }
 

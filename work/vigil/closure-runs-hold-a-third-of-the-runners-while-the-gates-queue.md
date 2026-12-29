@@ -2,12 +2,13 @@
 id: closure-runs-hold-a-third-of-the-runners-while-the-gates-queue
 kind: issue
 title: closure runs, which no merge waits for, hold a third of the runners while PR gates queue
-status: review
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
 branch: vigil/closure-slots
 pr: 9864
+closed: 2026-12-26
 ---
 
 
@@ -155,7 +156,14 @@ same faults. Runs that did work, minutes from creation to their last update:
 | the 24 hours to 12-23 13:46Z | 42.6 | | |
 | the 24 hours before the 12-24 nightly | 28.3 | | 300 |
 | 12-24 00:00Z to 18:25Z | 22.1 | 56.7 | 281 |
+| 12-25 00:30Z to 18:25Z | 16.3 | 26.1 | 145 |
 
 PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
 any time. The first night to go by is one whose 24 hours all follow its merge,
-since earlier drafts carry no label.
+since earlier drafts carry no label. The last window is that day's, short of
+its first hours, and a quiet one: half the runs of the window above.
+
+## Closed: 2026-12-26
+
+The scheduled nightly's alarm is green, at 16.4 minutes: `a-pr-gate-runs-twenty-minutes-before-any-queue`
+has the reading.

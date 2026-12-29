@@ -68,13 +68,11 @@
 //! points, tangents and station frames are minted in the sections'
 //! scalar from the path read there (`PathCarry`).
 //!
-//! A carrier's weights and knots are points at every scalar for now, so
-//! at an enclosure scalar an arc whose weight `cos(Δ/2)` is wider than a
-//! point refuses at the carrier's door
-//! (`SplineError::CarrierWeightNotAPoint`, until C6's S4/S5), as does an
-//! interior averaged knot wider than a point (`CarrierKnotNotAPoint`:
-//! the fit encloses over it, C6 S5c, and the wall's carrier refuses it
-//! until S5z). An arc's sweep structure
+//! A wall holds an arc's weight `cos(Δ/2)` as the scalar does, an interval
+//! at an enclosure scalar. Its knots are points at every scalar for now, so
+//! an interior averaged knot wider than a point refuses at the carrier's
+//! door (`SplineError::CarrierKnotNotAPoint`: the fit encloses over it, C6
+//! S5c, and the wall's carrier refuses it until S5z). An arc's sweep structure
 //! (non-zero, its sub-arc count, a turn) is certified for every value
 //! it stands for ([`SegmentError::ArcSweepUndecided`]). The knot algebra
 //! that makes sections compatible runs homogeneous at an enclosure
@@ -222,9 +220,7 @@ pub enum SegmentError {
     /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
     /// the profile may be valid.
     EllipseUnbuilt,
-    /// The curve's spline refused validated construction
-    /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
-    /// interim until S4/S5).
+    /// The curve's spline refused validated construction.
     Structure(Built<SplineError>),
 }
 
@@ -328,10 +324,11 @@ pub enum SkinError {
     },
     /// The loft's match does not decide its walls.
     Match(MatchError),
-    /// Two consecutive struts share a point on both sections of a slab,
-    /// so they are one line there and the wall between them has no width.
-    /// The wall opens in another slab, and that is not built: the slab's
-    /// one edge would be both struts.
+    /// Two consecutive struts of the author's list share a point on both
+    /// sections of a slab, one of them part way along a side, so they are
+    /// one edge there. An edge that ends part way along a side is named by
+    /// its strut, and this one would be both. Where both points are
+    /// vertices the vertices name it, and it is built.
     StrutsShareASlab {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -514,7 +511,6 @@ const fn scalar_limit(e: &SplineError) -> bool {
     matches!(
         e,
         SplineError::CarrierKnotNotAPoint { .. }
-            | SplineError::CarrierWeightNotAPoint { .. }
             | SplineError::KnotRunsUndecided { .. }
             | SplineError::WeightSignUndecided { .. }
     )
@@ -758,16 +754,23 @@ pub(crate) fn sub_arc_count(x: f64) -> usize {
 /// once for the loft's cut ([`crate::loft`]'s `sub_arc_walls`), the
 /// stacking door's joint classes and the skin's pinned joints.
 ///
-/// `None` where an interior run's multiplicity exceeds the degree (a
-/// discontinuity no skin of continuous sections has) or a crease value
-/// is no finite point.
-pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64, usize)>> {
+/// `knots` are a section curve's or a wall's: each section is continuous
+/// ([`segment_curve`]) and the union keeps the greatest multiplicity any
+/// of them has, so no run exceeds the degree.
+pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Vec<(f64, usize)> {
     let structure = knots.structure();
     let (p, mults) = (knots.degree(), structure.multiplicities());
-    let values = knots.breakpoint_values()?;
+    let values = knots
+        .breakpoint_values()
+        .unwrap_or_else(|| unreachable!("a carrier's knots are finite points: {knots:?}"));
     structure
         .crease_runs()
-        .map(|r| (mults[r] == p).then(|| (values[r], mults[..r].iter().sum::<usize>() - 1)))
+        .map(|r| {
+            if mults[r] != p {
+                unreachable!("a skin of continuous sections is continuous: {knots:?}")
+            }
+            (values[r], mults[..r].iter().sum::<usize>() - 1)
+        })
         .collect()
 }
 
@@ -810,9 +813,7 @@ pub(crate) fn crease_columns<T: SpanLocate>(knots: &Knots<T>) -> Option<Vec<(f64
 /// converts); [`SegmentError::ArcSweepUndecided`] for an arc whose sweep
 /// or endpoints leave one of those decisions, or its sub-arc count,
 /// undecided over the values they stand for;
-/// [`SegmentError::Structure`] if validated construction refuses
-/// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
-/// interim until S4/S5).
+/// [`SegmentError::Structure`] if validated construction refuses.
 // `!(x > 0)` and `!(a < b)` are deliberate NaN-catching (the
 // geom-core::spline::algebra note): a poisoned coordinate must take
 // the refusal arm, not slip through a negated comparison.
@@ -867,9 +868,8 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
             }
             let delta = theta / T::integer(m);
             let half = T::from_f64(0.5);
-            // The weight `cos(Δ/2)` is held in `T`; where it is no point
-            // (at an enclosure scalar, by rounding alone), the carrier's
-            // door refuses it (`CarrierWeightNotAPoint`) until C6's S4/S5.
+            // The weight `cos(Δ/2)` is held in `T`, an interval at an
+            // enclosure scalar by rounding alone.
             let (_, half_w) = (delta * half).sin_cos();
             // An arc that ends where it starts lands there after whole
             // turns, and converts only as ONE (D1's full turn): its
@@ -994,11 +994,9 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
 /// They are the knot algebra, at every scalar: projective at an
 /// evaluation scalar, homogeneous at an enclosure scalar (C6 S4: the
 /// net as `(w·P, w)`, no weight quotient formed). At an enclosure
-/// scalar the result enters through the carrier's door, so a rational
-/// section, whose refined weights are enclosures from rounding alone,
-/// refuses there ([`SplineError::CarrierWeightNotAPoint`], C6's interim
-/// until S5), while a polynomial one keeps its unit weights exactly and
-/// is admitted.
+/// scalar the result enters through the carrier's door: a rational
+/// section's refined weights are enclosures, and a polynomial one keeps
+/// its unit weights exactly.
 ///
 /// # Errors
 ///
@@ -1216,11 +1214,22 @@ fn chord_length_parameters<T: SpanLocate>(
 /// rather than solving for it and snapping the answer back to `c` — a
 /// silent heal, which would also leave the control points divided by the
 /// pre-snap denominator. A row's lane is decided by `==` on the input's
-/// own bits — its weights' value channel
-/// ([`NurbsCurve3::weights_f64_interim`]): C6 structure selection about
-/// what the caller handed in, never a predicate, never a tolerance. The
+/// own bits — its weights as numbers ([`SpanLocate::point_value`]): C6
+/// structure selection about what the caller handed in, never a
+/// predicate, never a tolerance. The
 /// output weights of a constant-weight row are section 0's weight for
-/// that row (the constant `1` for an integral row), never a solved value.
+/// that row (the constant `1` for an integral row), and never a solved
+/// value but at `Sym` over a dual whose weight moves, where a value is the
+/// one its node writes ([`SpanLocate::moving_as`]). No build runs there:
+/// a symbol takes no seed.
+///
+/// The constancy is of the weights' values, and at a dual one section's
+/// weight may move where another's does not. The row then has the lane's
+/// values and the tangent of its homogeneous solve: its points and its
+/// weight channel are rational at every other value of the parameter. The
+/// tangent is divided by an enclosure of the solved weight where the value
+/// is not, so over a box it is wider than the value, and unbounded where
+/// that enclosure reaches zero.
 ///
 /// A rational row comes out bitwise as a whole-surface homogeneous solve
 /// would give it: the collocation solve factors the matrix once from the
@@ -1286,7 +1295,7 @@ pub fn skin<T: SpanLocate>(
         }
     }
     let params = skin_parameters(sections)?;
-    skin_with(sections, v_degree, &params, None)
+    skin_with(sections, v_degree, &params, None, SectionWeights::Each)
 }
 
 /// [`skin`] on an EXPLICIT v-parameterization — the entry a multi-wall
@@ -1308,7 +1317,7 @@ pub fn skin_on<T: SpanLocate>(
         return Err(SkinError::TooFewSections { have: k, need: 2 });
     }
     check_parameters(params, k)?;
-    skin_with(sections, v_degree, params, None)
+    skin_with(sections, v_degree, params, None, SectionWeights::Each)
 }
 
 /// The caller's parameterization of `sections` sections, checked by the
@@ -1322,6 +1331,33 @@ fn check_parameters<T: SpanLocate>(params: &[T], sections: usize) -> Result<(), 
     })
 }
 
+/// **What the sections of a wall hold of each other's weights**, by how
+/// they were made. Two sections' equal enclosures do not say that they are
+/// one weight, and a wall whose sections are known to hold one row says so
+/// itself ([`NurbsSurface::over_one_column`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SectionWeights {
+    /// Every section holds a copy of one row: a path sweep's one profile on
+    /// its stations, or a side beside corners, whose rows take the side's
+    /// ([`row`]).
+    OneRow,
+    /// Each section's weights were computed from its own profile. Where they
+    /// are numbers they are compared.
+    Each,
+}
+
+impl SectionWeights {
+    /// What the rims of one strip hold: `self`, or one row where at most one
+    /// of them is a side.
+    fn of<T: Real>(self, rims: &[RimCurve<T>]) -> Self {
+        if rims.iter().filter_map(RimCurve::side).nth(1).is_none() {
+            Self::OneRow
+        } else {
+            self
+        }
+    }
+}
+
 /// [`skin_on`] past its check of the caller's parameters: the body
 /// [`skin`] and the loft reach with parameters the kernel chose, so a
 /// refusal of the fit over them is the kernel's. `stated` is the v
@@ -1332,6 +1368,7 @@ fn skin_with<T: SpanLocate>(
     v_degree: usize,
     params: &[T],
     stated: Option<&Knots<T>>,
+    held: SectionWeights,
 ) -> Result<NurbsSurface<T>, SkinError> {
     let k = sections.len();
     if k < 2 {
@@ -1356,41 +1393,57 @@ fn skin_with<T: SpanLocate>(
             });
         }
     }
-    // Per row: `Some(c)` for a constant-weight row (see the docs).
+    // Per row: `Some(c)` for a constant-weight row (see the docs). Weights
+    // that are not numbers are one where they are one value in every
+    // channel, which equal brackets are not shown to be; a row not shown
+    // constant is solved with its weights.
+    let one_row = held == SectionWeights::OneRow;
     let constant: Vec<Option<T>> = (0..n)
         .map(|i| {
-            let ws: Vec<f64> = sections
-                .iter()
-                .map(|s| s.weights_f64_interim()[i])
-                .collect();
-            geom_core::spline::constant_weight(&ws).map(|c| {
-                if c == 1.0 {
-                    T::one()
-                } else {
-                    sections[0].weights()[i]
-                }
-            })
-        })
-        .collect();
-    let rows: Vec<Vec<T>> = sections
-        .iter()
-        .map(|c| {
-            let mut row = Vec::new();
-            for ((p, w), lane) in c.control().iter().zip(c.weights()).zip(&constant) {
-                if lane.is_some() {
-                    row.extend(p.to_array());
-                } else {
-                    row.extend([p.x * *w, p.y * *w, p.z * *w, *w]);
-                }
+            let first = sections[0].held_weights()[i];
+            if one_row {
+                return Some(first);
             }
-            row
+            let ws: Option<Vec<f64>> = sections
+                .iter()
+                .map(|s| s.held_weights()[i].point_value())
+                .collect();
+            let Some(ws) = ws else {
+                return sections
+                    .iter()
+                    .all(|s| first.same_in_every_channel(s.held_weights()[i]))
+                    .then_some(first);
+            };
+            geom_core::spline::constant_weight(&ws).map(|c| if c == 1.0 { T::one() } else { first })
         })
         .collect();
-    let (knots_v, solved) = match stated {
-        Some(knots) => interpolate_columns_over(params, knots.clone(), &rows),
-        None => interpolate_columns_in(params, v_degree, &rows),
-    }
-    .map_err(|e| SkinError::Fit(Built::new(e)))?;
+    let rows = |constant: &[Option<T>]| -> Vec<Vec<T>> {
+        sections
+            .iter()
+            .map(|c| {
+                let mut row = Vec::new();
+                for ((p, w), lane) in c.control().iter().zip(c.held_weights()).zip(constant) {
+                    if lane.is_some() {
+                        row.extend(p.to_array());
+                    } else {
+                        row.extend([p.x * *w, p.y * *w, p.z * *w, *w]);
+                    }
+                }
+                row
+            })
+            .collect()
+    };
+    let solve = |rows: &[Vec<T>]| {
+        match stated {
+            Some(knots) => interpolate_columns_over(params, knots.clone(), rows),
+            None => interpolate_columns_in(params, v_degree, rows),
+        }
+        .map_err(|e| SkinError::Fit(Built::new(e)))
+    };
+    let (knots_v, solved) = solve(&rows(&constant))?;
+    // Every lane solved with its weights: how a constant lane moves where
+    // one of its sections' weights does.
+    let weighted = std::cell::OnceCell::new();
     // Into the surface's u-major layout, `idx = iu · nv + iv`. A lane
     // whose sections all hold one stored point (a pinned corner) is that
     // point in every row, passed through unsolved, so a corner the loft
@@ -1405,9 +1458,25 @@ fn skin_with<T: SpanLocate>(
         let one_point = geom_brep::chart_singularity::one_stored_row(
             &sections.iter().map(|c| c.control()[i]).collect::<Vec<_>>(),
         );
-        for row in &solved {
-            let (point, weight) = if let Some(c) = lane {
+        let by: Vec<T> = sections.iter().map(|s| s.held_weights()[i]).collect();
+        for (iv, row) in solved.iter().enumerate() {
+            let (point, weight) = if let (Some(c), true) = (lane, one_row) {
+                // One weight in every section leaves the points' solve.
                 (Point3::new(row[at], row[at + 1], row[at + 2]), *c)
+            } else if let Some(c) = lane {
+                let [x, y, z, w] =
+                    T::moving_as([row[at], row[at + 1], row[at + 2], *c], &by, || {
+                        let whole = weighted.get_or_init(|| solve(&rows(&vec![None; n])));
+                        // The lanes' own solve was not refused, so what
+                        // is refused here is a point times its weight past
+                        // the largest number. The tangent is then poison.
+                        let Ok((_, whole)) = whole else {
+                            return [geom_core::spline::poison_from(*c); 4];
+                        };
+                        let [x, y, z, w] = core::array::from_fn(|c| whole[iv][4 * i + c]);
+                        [x / w, y / w, z / w, w]
+                    });
+                (Point3::new(x, y, z), w)
             } else {
                 let (x, y, z, w) = (row[at], row[at + 1], row[at + 2], row[at + 3]);
                 (Point3::new(x / w, y / w, z / w), w)
@@ -1422,8 +1491,14 @@ fn skin_with<T: SpanLocate>(
         }
         at += if lane.is_some() { 3 } else { 4 };
     }
-    // `NurbsSurface::new` is the `w > 0` door (and the count door).
-    NurbsSurface::new(knots_u, knots_v, control, weights).map_err(built)
+    // Either is the `w > 0` door (and the count door). `new` sees one column
+    // in weights that are numbers, or one symbol to a row.
+    if one_row {
+        NurbsSurface::over_one_column(knots_u, knots_v, control, sections[0].held_weights())
+    } else {
+        NurbsSurface::new(knots_u, knots_v, control, weights)
+    }
+    .map_err(built)
 }
 
 // ---------------------------------------------------------------------
@@ -1535,7 +1610,7 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     ) -> Result<ValidatedProfile<T>, ProfileError>;
 }
 
-impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
@@ -1568,7 +1643,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     }
 }
 
-impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
+impl<T: geom::StoresFoot> SectionLoop<T> for ConstructedLoop<T> {
     type Channel = ConstructedLoop<f64>;
 
     fn channel(&self) -> ConstructedLoop<f64> {
@@ -1726,7 +1801,7 @@ pub fn loft_geometry<L: SectionLoop>(
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     check_parameters(params, sections.len())?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     skin_strips(
         validated,
@@ -1735,6 +1810,7 @@ pub fn loft_geometry<L: SectionLoop>(
         v_degree,
         params,
         None,
+        curves.weights,
     )
 }
 
@@ -1777,6 +1853,24 @@ pub(crate) fn check_counts(k: usize, places: usize, v_degree: usize) -> Result<(
         });
     }
     check_degree(v_degree, k)
+}
+
+/// A loft's placements are finite, refused in the words the profile door
+/// has for a plane that is not ([`ProfileError::PlaneNotFinite`]): the
+/// body door's check, which has to know it before a section is validated.
+///
+/// # Errors
+///
+/// [`SkinError::Section`], naming the first section whose plane is not
+/// finite.
+pub(crate) fn check_planes<T: Real>(places: &[SketchPlane<T>]) -> Result<(), SkinError> {
+    match places.iter().position(|p| !p.is_finite()) {
+        Some(section) => Err(section_refusal(
+            section,
+            ProfileRefusal::Invalid(ProfileError::PlaneNotFinite),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// A v-degree in `1..k` for `k` sections.
@@ -1957,14 +2051,23 @@ fn placed_curves<T: SpanLocate>(
         .collect()
 }
 
+/// The curves and corners of every section, `[section][loop][wall]`, and
+/// what the sections hold of each other's weights.
+pub(crate) struct SectionCurves<T: Real> {
+    sections: Vec<Vec<Vec<RimCurve<T>>>>,
+    /// Kept by [`compatible_strips`], which writes each section's curve on
+    /// the union of their knots: copies of one curve have one knot vector.
+    pub(crate) weights: SectionWeights,
+}
+
 /// A loft's section curves: each section's stretches
 /// ([`cut_sections`]) converted in its sketch coordinates and placed on
 /// its own plane, a refusal naming the section.
 pub(crate) fn loft_curves<T: SpanLocate>(
     stretches: &[Vec<Vec<RimPiece<T>>>],
     places: &[SketchPlane<T>],
-) -> Result<Vec<Vec<Vec<RimCurve<T>>>>, SkinError> {
-    stretches
+) -> Result<SectionCurves<T>, SkinError> {
+    let sections = stretches
         .iter()
         .zip(places)
         .enumerate()
@@ -1973,7 +2076,11 @@ pub(crate) fn loft_curves<T: SpanLocate>(
                 .map(|c| placed_curves(&c, place))
                 .map_err(|e| section_refusal(i, ProfileRefusal::Segment(e)))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(SectionCurves {
+        sections,
+        weights: SectionWeights::Each,
+    })
 }
 
 /// A path sweep's section curves: the one profile's stretches converted
@@ -1981,10 +2088,13 @@ pub(crate) fn loft_curves<T: SpanLocate>(
 pub(crate) fn swept_curves<T: SpanLocate>(
     profile: &[Vec<RimPiece<T>>],
     places: &[SketchPlane<T>],
-) -> Result<Vec<Vec<Vec<RimCurve<T>>>>, SkinError> {
+) -> Result<SectionCurves<T>, SkinError> {
     let sketch =
         sketch_curves(profile).map_err(|e| SkinError::Profile(ProfileRefusal::Segment(e)))?;
-    Ok(places.iter().map(|p| placed_curves(&sketch, p)).collect())
+    Ok(SectionCurves {
+        sections: places.iter().map(|p| placed_curves(&sketch, p)).collect(),
+        weights: SectionWeights::OneRow,
+    })
 }
 
 /// **A path sweep's one profile on every station**: validation is 2-D
@@ -2010,8 +2120,9 @@ pub(crate) type RimGrid<T> = Vec<Vec<Vec<RimCurve<T>>>>;
 /// curve to bring there, and is written on the sides' knots with its row
 /// ([`row`]).
 pub(crate) fn compatible_strips<T: SpanLocate>(
-    sections: &[Vec<Vec<RimCurve<T>>>],
+    curves: &SectionCurves<T>,
 ) -> Result<RimGrid<T>, SkinError> {
+    let sections = &curves.sections;
     let strip = |l: usize, wall: usize| {
         let rims = || sections.iter().map(move |s| &s[l][wall]);
         let sides: Vec<NurbsCurve3<T>> = rims().filter_map(RimCurve::side).cloned().collect();
@@ -2057,7 +2168,7 @@ fn row<'a, T: SpanLocate>(
         RimCurve::Corner(at) => NurbsCurve3::new(
             beside.knot_values().clone(),
             vec![*at; beside.control().len()],
-            beside.weights().to_vec(),
+            beside.held_weights().to_vec(),
         )
         .map(Cow::Owned)
         .map_err(built),
@@ -2121,12 +2232,13 @@ fn skin_strips<T: SpanLocate>(
     v_degree: usize,
     params: &[T],
     stated: Option<&Knots<T>>,
+    held: SectionWeights,
 ) -> Result<LoftGeometry<T>, SkinError> {
     let walls = strips
         .iter()
         .map(|lp| {
             lp.iter()
-                .map(|strip| skin_with(strip, v_degree, params, stated).map(Arc::new))
+                .map(|strip| skin_with(strip, v_degree, params, stated, held).map(Arc::new))
                 .collect()
         })
         .collect::<Result<_, _>>()?;
@@ -2179,7 +2291,7 @@ fn pin_strips<T: SpanLocate>(
         };
         let mut control = c.control().to_vec();
         control[at] = p;
-        NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+        NurbsCurve3::new(c.knot_values().clone(), control, c.held_weights().to_vec())
             .map(RimCurve::Side)
             .map_err(built)
     };
@@ -2264,21 +2376,23 @@ fn stated_knots<T: SpanLocate>(
 /// knot: the parameters still say where along the stack the skin puts
 /// each section ([`loft_geometry`]'s walls hold them).
 ///
+/// `held` is what the sections hold of each other's weights
+/// ([`SectionCurves`]).
+///
 /// `pinned(l, j, s)` is the loft door's verdict that loop `l`'s corner
 /// `j` is one world point in sections `s` and `s + 1`: every section of
 /// such a run holds the corner as its first section's stored point
 /// ([`pin_strips`]), so each wall beside it has a collapsed side;
 /// `joint(l, j, i, s)` is the door's verdict on strip `j`'s sub-arc joint
 /// `i`, written the same way at control column `columns[l][j][i]`, the
-/// door's own reading of the joints (`loft::strip_joints`, which refuses
-/// a strip whose joints do not read).
+/// door's own reading of the joints (`loft::strip_joints`).
 ///
 /// # Errors
 ///
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
 pub(crate) fn body_walls<T: SpanLocate>(
-    mut strips: RimGrid<T>,
+    (mut strips, held): (RimGrid<T>, SectionWeights),
     v_degree: usize,
     shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
@@ -2297,9 +2411,14 @@ pub(crate) fn body_walls<T: SpanLocate>(
             lp.iter()
                 .map(|strip| {
                     if v_degree == 1 && strip.len() >= 3 {
-                        strip.windows(2).map(section_slab).collect()
+                        let any = strip.iter().find_map(RimCurve::side);
+                        strip
+                            .windows(2)
+                            .map(|pair| section_slab(pair, any, held))
+                            .collect()
                     } else {
-                        skin_with(&strip_rows(strip)?, v_degree, &params, stated.as_ref())
+                        let rows = strip_rows(strip)?;
+                        skin_with(&rows, v_degree, &params, stated.as_ref(), held.of(strip))
                             .map(|w| vec![Arc::new(w)])
                     }
                 })
@@ -2313,37 +2432,48 @@ pub(crate) fn body_walls<T: SpanLocate>(
 /// `pair[0]` its row `v = 0` and `pair[1]` its row `v = 1`: their poles
 /// and weights copied, a corner's being the [`row`] it gives beside the
 /// other, and the `u` knots `pair[0]`'s. So a section that is a corner
-/// between two slabs is written in each beside that slab's side. The pole
-/// counts are checked and the `u` knots are not: [`compatible_strips`]
-/// refines a strip's curves onto one knot vector, and comparing two
-/// curves' knots here would read them as `f64` past the carrier's interim
-/// funnel (`scripts/gates/knots-f64-interim.sh`).
-fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+/// between two slabs is written in each beside that slab's side. Where
+/// both are corners the slab has no wall there, and what is written, on the
+/// knots of the strip's `any` side, is on no face. [`compatible_strips`]
+/// refines a strip's curves onto one knot vector, so the two rows have one
+/// pole count.
+fn section_slab<T: SpanLocate>(
+    pair: &[RimCurve<T>],
+    any: Option<&NurbsCurve3<T>>,
+    held: SectionWeights,
+) -> Result<Arc<NurbsSurface<T>>, SkinError> {
+    let held = held.of(pair);
     let [lower, upper] = pair else {
         unreachable!("`windows(2)` yields pairs")
     };
-    let Some(side) = lower.side().or(upper.side()) else {
-        unreachable!("a slab's wall has a side on one of its sections ([`resolve`])")
+    let Some(side) = lower.side().or(upper.side()).or(any) else {
+        unreachable!("no strut is another's twin on every section ([`resolve`])")
     };
     let (lower, upper) = (row(lower, side)?, row(upper, side)?);
     let n = lower.control().len();
     if upper.control().len() != n {
-        return Err(SkinError::NotCompatible {
-            section: 1,
-            expected: n,
-            found: upper.control().len(),
-        });
+        unreachable!(
+            "a strip's curves are on one knot vector ([`compatible_strips`]), and hold {n} and \
+             {} poles",
+            upper.control().len()
+        )
     }
     let two = core::num::NonZeroUsize::MIN.saturating_add(1);
     let knots_v =
         geom_core::spline::Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).map_err(built)?;
-    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.weights()[i]);
+    let rows = |c: &NurbsCurve3<T>, i: usize| (c.control()[i], c.held_weights()[i]);
     let (control, weights) = (0..n)
         .flat_map(|i| [rows(&lower, i), rows(&upper, i)])
         .unzip();
-    NurbsSurface::new(lower.knot_values().clone(), knots_v, control, weights)
-        .map(Arc::new)
-        .map_err(built)
+    let knots_u = lower.knot_values().clone();
+    match held {
+        SectionWeights::OneRow => {
+            NurbsSurface::over_one_column(knots_u, knots_v, control, lower.held_weights())
+        }
+        SectionWeights::Each => NurbsSurface::new(knots_u, knots_v, control, weights),
+    }
+    .map(Arc::new)
+    .map_err(built)
 }
 
 /// **What v-parameters will a loft put my sections at?** — the
@@ -2387,7 +2517,7 @@ fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<
 ///
 /// ```
 /// use geom_core::{Point2, Point3, Tol};
-/// use profile::{Open, SketchPlane, Start};
+/// use profile::{SketchPlane, Start, start};
 /// use sweep::{LoftMatch, ProfileLoop, Section, loft_parameters};
 ///
 /// let tol = Tol::witness();
@@ -2396,8 +2526,7 @@ fn section_slab<T: SpanLocate>(pair: &[RimCurve<T>]) -> Result<Arc<NurbsSurface<
 /// // table this door consumes.
 /// let quad = |pts: [(f64, f64); 4]| -> Section {
 ///     let p = |i: usize| Point2::new(pts[i].0, pts[i].1);
-///     let loop_: ProfileLoop<f64> = Open
-///         .at(p(0))
+///     let loop_: ProfileLoop<f64> = start(p(0))
 ///         .line_to(p(1), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(2), tol).expect("a definitely-sharp corner")
 ///         .line_to(p(3), tol).expect("a definitely-sharp corner")
@@ -2435,7 +2564,7 @@ pub fn loft_parameters<L: SectionLoop>(
 ) -> Result<Vec<f64>, SkinError> {
     let (validated, _) = validate_loft(sections, places, v_degree, tol)?;
     let sides = section_sides(&validated)?;
-    let struts = resolve(&sides, matching, v_degree, tol)?;
+    let struts = resolve(&sides, places, matching, v_degree, tol)?;
     let curves = loft_curves(&cut_sections(&sides, &struts), places)?;
     strip_parameters(&grid_rows(&compatible_strips(&curves)?)?)
 }
@@ -2491,9 +2620,10 @@ pub fn sweep_geometry<L: SectionLoop>(
         .map_err(|e| SkinError::Profile(ProfileRefusal::Invalid(e)))?;
     let stations = on_stations(&validated, &places);
     let sides = station_sides(&validated, places.len())?;
-    let struts = resolve(&sides, &LoftMatch::InOrder, v_degree, tol)?;
+    let struts = resolve(&sides, &places, &LoftMatch::InOrder, v_degree, tol)?;
     let one = cut_sections(&sides[..1], &struts);
-    let compat = grid_rows(&compatible_strips(&swept_curves(&one[0], &places)?)?)?;
+    let curves = swept_curves(&one[0], &places)?;
+    let compat = grid_rows(&compatible_strips(&curves)?)?;
     // The carry's parameters are its station shares, `i / (stations −
     // 1)`: exactly 0 and 1 at the ends and strictly ascending by
     // construction, so they pass the fit's rule unchecked.
@@ -2505,6 +2635,7 @@ pub fn sweep_geometry<L: SectionLoop>(
         v_degree,
         &shares.iter().map(Share::get).collect::<Vec<_>>(),
         Some(&stated_knots(shares, v_degree)?),
+        curves.weights,
     )
 }
 
@@ -2800,11 +2931,17 @@ impl PathCarry {
     /// The carry minted at `T` and composed onto `plane`: station 0 is
     /// `plane` itself; station `i` is `plane` turned about the path's
     /// start point `p₀` by the station's rotation `Cᵢ`, then translated
-    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`.
+    /// onto the path — its origin `pᵢ + Cᵢ·(o − p₀)`. A `plane` that is
+    /// not finite is the profile's own fault, and no station's.
     pub(crate) fn place<T: Decide>(
         &self,
         plane: SketchPlane<T>,
     ) -> Result<Vec<SketchPlane<T>>, SkinError> {
+        if !plane.is_finite() {
+            return Err(SkinError::Profile(ProfileRefusal::Invalid(
+                ProfileError::PlaneNotFinite,
+            )));
+        }
         let stations = self.minted::<T>()?;
         let start = plane.frame();
         let p0 = stations[0].0;
@@ -2967,6 +3104,7 @@ fn direction_refusal(e: UnitVec3Error, station: usize, which: PathDirection) -> 
 /// # Errors
 ///
 /// [`SkinError::TooFewSections`] for `stations < 2`,
+/// [`SkinError::Profile`] for a `plane` that is not finite,
 /// [`SkinError::Band`] for a tolerance with no band,
 /// [`SkinError::PathTangentVanishes`] naming the station whose
 /// tangent vanishes, [`SkinError::PathStationsCoincide`] the station
@@ -2996,7 +3134,7 @@ mod ending_tests {
     /// passes the payload's caller recourse on.
     #[test]
     fn a_refusal_of_what_the_skin_built_ends_on_its_payload() {
-        let no_point = SplineError::CarrierWeightNotAPoint { index: 1 };
+        let no_point = SplineError::CarrierKnotNotAPoint { index: 1 };
         let other = SplineError::DomainInvalid { lo: 1.0, hi: 0.0 };
         let rows = [
             (
@@ -3038,6 +3176,150 @@ mod ending_tests {
                 1,
                 "one repair, the door's: {text}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod moving_weight_tests {
+    use super::*;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Dual64, Dual64x4, TangentSlot, Vec3};
+
+    /// Three quadratic sections, a point's coordinate `x` at `point(x)` and
+    /// the weights `1, w, 1`, the sections' `w` equal in value.
+    fn sections<T: SpanLocate>(point: impl Fn(f64) -> T, w: [T; 3]) -> Vec<NurbsCurve3<T>> {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        (0..3)
+            .map(|k| {
+                let z = [0.0, 0.7, 2.0][k];
+                let net = [
+                    [0.0, 0.1 * z, z],
+                    [1.0, 2.0 + z, z],
+                    [2.0 + 0.3 * z, 0.0, z],
+                ];
+                NurbsCurve3::new(
+                    Knots::from(knots.clone()).fixture_at(T::from_f64),
+                    net.map(|p| Point3::from_array(p.map(&point))).to_vec(),
+                    vec![T::one(), w[k], T::one()],
+                )
+                .unwrap()
+            })
+            .collect()
+    }
+
+    /// The rate of coordinate `x` in slot `slot`.
+    fn rate(slot: usize, x: f64) -> f64 {
+        (1.0 + x * x) * [0.1, -0.2, 0.05, 0.3][slot]
+    }
+
+    /// **A constant-weight row moves as the skin of its sections does**:
+    /// in each of four slots every point moves, and in the first three one
+    /// section's weight, equal to the others, does too. The skinned wall
+    /// keeps the plain skin's bits, and its tangent is the central
+    /// difference of the plain skin, which is rational on both sides. A
+    /// four-slot skin gives each slot the one-slot skin's tangent bit for
+    /// bit, the slot whose weights hold still among them. Red where the
+    /// lane drops a section's weight's tangent, and where one slot's
+    /// weight changes how another slot moves.
+    #[test]
+    fn a_constant_weight_row_moves_with_one_sections_weight() {
+        const H: f64 = 1e-5;
+        let plain = |slot: usize, h: f64| {
+            let w = [0, 1, 2].map(|k| if k == slot { 0.8 + h } else { 0.8 });
+            skin(&sections(|x| x + h * rate(slot, x), w), 2).unwrap()
+        };
+        let base = plain(3, 0.0);
+        let four = skin(
+            &sections(
+                |x| {
+                    (0..4).fold(Dual64x4::still(x), |sum, slot| {
+                        let unit = Dual64x4::seeded(0.0, TangentSlot(slot)).unwrap();
+                        sum + unit * Dual64x4::still(rate(slot, x))
+                    })
+                },
+                [0, 1, 2].map(|k| Dual64x4::seeded(0.8, TangentSlot(k)).unwrap()),
+            ),
+            2,
+        )
+        .unwrap();
+        for slot in 0..4 {
+            let w = [0, 1, 2].map(|k| Dual64::new(0.8, if k == slot { 1.0 } else { 0.0 }));
+            let dual = skin(&sections(|x| Dual64::new(x, rate(slot, x)), w), 2).unwrap();
+            let (ahead, behind) = (plain(slot, H), plain(slot, -H));
+            for (u, v) in [(0.2, 0.1), (0.4, 0.5), (0.5, 0.8), (0.7, 0.3), (0.5, 1.0)] {
+                let c = Dual64::constant;
+                let got = dual.eval(c(u), c(v)).to_array();
+                let fd: Vec3<f64> = (ahead.eval(u, v) - behind.eval(u, v)) * (0.5 / H);
+                for (g, fd) in got.iter().zip(fd.to_array()) {
+                    assert!(
+                        (g.deriv - fd).abs() < 1e-8,
+                        "slot {slot} at ({u}, {v}): {g:?}, {fd}"
+                    );
+                }
+            }
+            fn flat<T: SpanLocate>(s: &NurbsSurface<T>) -> Vec<T> {
+                let points = s.control().iter().flat_map(|p| p.to_array());
+                points.chain(s.held_weights().iter().copied()).collect()
+            }
+            let all = flat(&dual).into_iter().zip(flat(&four)).zip(flat(&base));
+            for (i, ((one, four), want)) in all.enumerate() {
+                let tangent = four.slot(TangentSlot(slot)).unwrap();
+                assert_eq!(one.value.to_bits(), want.to_bits(), "slot {slot}, {i}");
+                assert_eq!(four.value.to_bits(), want.to_bits(), "four slots, {i}");
+                assert_eq!(one.deriv.to_bits(), tangent.to_bits(), "slot {slot}, {i}");
+            }
+        }
+    }
+
+    /// **A boxed skin holds the skin of every member**, value and tangent:
+    /// every coordinate a box, and one section's weight's tangent a box,
+    /// over stated parameters. Red where the lane drops the weight's
+    /// tangent.
+    #[test]
+    fn a_boxed_skin_holds_every_members_skin() {
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{DualInterval, Interval};
+        const REACH: f64 = 1e-3;
+        let at = [0.0, 0.35, 1.0];
+        let rates = [0.5, 1.0];
+        for k in 0..3 {
+            let w = [0, 1, 2].map(|j| {
+                let tangent = if j == k { rates } else { [0.0; 2] };
+                DualInterval::new(
+                    Interval::from_f64(0.8),
+                    Interval::from_bounds(tangent[0], tangent[1]),
+                )
+            });
+            let point =
+                |x: f64| DualInterval::constant(Interval::from_bounds(x - REACH, x + REACH));
+            let boxed = skin_on(&sections(point, w), 2, &at.map(DualInterval::from_f64)).unwrap();
+            for (share, tangent) in [-1.0, 0.0, 0.6, 1.0]
+                .into_iter()
+                .flat_map(|share| [0.5, 0.8, 1.0].map(|t| (share, t)))
+            {
+                let w = [0, 1, 2].map(|j| Dual64::new(0.8, if j == k { tangent } else { 0.0 }));
+                // Another place in its box for each coordinate.
+                let point = |x: f64| Dual64::constant(x + REACH * share * (7.0 * x).cos());
+                let one = skin_on(&sections(point, w), 2, &at.map(Dual64::constant)).unwrap();
+                let points = |s: &NurbsSurface<Dual64>| -> Vec<Dual64> {
+                    s.control().iter().flat_map(|p| p.to_array()).collect()
+                };
+                let held = boxed.control().iter().flat_map(|p| p.to_array());
+                let pairs = points(&one)
+                    .into_iter()
+                    .chain(one.held_weights().iter().copied())
+                    .zip(held.chain(boxed.held_weights().iter().copied()));
+                for (m, held) in pairs {
+                    let within =
+                        |x: f64, held: Interval| held.lo() - 1e-12 <= x && x <= held.hi() + 1e-12;
+                    assert!(
+                        within(m.value, held.value) && within(m.deriv, held.deriv),
+                        "section {k}, {share}, {tangent}: {m:?} in {held:?}"
+                    );
+                }
+            }
         }
     }
 }
@@ -3085,6 +3367,48 @@ mod still_step_tests {
                 bits(s[0].reference),
                 "station {i}'s reference is the start's"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod section_weight_tests {
+    use super::*;
+    use geom_core::Interval;
+
+    /// **A slab from an arc to a corner holds the arc's one row of weights,
+    /// and one between two arcs only where they are copies of one**: two
+    /// arcs' equal brackets do not show it. *Breaks if* a corner's row is
+    /// taken for a section of its own, or two sections' weights for one row
+    /// by their brackets.
+    #[test]
+    fn a_slab_says_its_weights_are_one_row_where_they_were_copied() {
+        let at = |x: f64, y: f64| Point2::new(x, y).map(Interval::from_f64);
+        let (a, b) = (at(1.0, 0.0), at(0.0, 1.0));
+        let zero = Interval::from_f64(0.0);
+        let drawn =
+            profile::test_support::bulge_loop(vec![(a, Interval::from_f64(0.4)), (b, zero)]);
+        let profile::Segment::Arc(arc) = drawn.segments()[0] else {
+            panic!("a bulge is an arc")
+        };
+        let arc = segment_curve(SketchSegment::Arc { a, b, arc }).unwrap();
+        let up = Vec3::unit_z().map(Interval::from_f64);
+        let side = || RimCurve::Side(arc.clone());
+        let above = || RimCurve::Side(arc.map_points(|p| p + up));
+        let corner = || RimCurve::Corner(Point3::new(0.0, 0.0, 1.0).map(Interval::from_f64));
+        for (pair, held, one) in [
+            ([side(), corner()], SectionWeights::Each, true),
+            ([corner(), side()], SectionWeights::Each, true),
+            ([side(), above()], SectionWeights::Each, false),
+            ([side(), above()], SectionWeights::OneRow, true),
+        ] {
+            let slab = section_slab(&pair, None, held).unwrap();
+            assert!(
+                slab.point_weights().is_none(),
+                "an arc's weight is an interval"
+            );
+            assert_eq!(slab.weights_constant().v, one, "{pair:?}, held as {held:?}");
         }
     }
 }

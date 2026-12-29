@@ -201,17 +201,24 @@ pub struct LaneRun {
     /// The part of the last round's flux width a later round removes
     /// (the rule's remainder): what refining the face further buys.
     pub removable: f64,
-    /// The face's area as the lane holds it across calls, for a lane
-    /// whose area is per-face state (the trimmed lane): what a caller
-    /// resuming the face hands back. `None` for every other lane.
-    pub held: Option<HeldArea>,
+    /// What the lane holds of the face across calls, for a lane whose area
+    /// is per-face state (the trimmed lane): what a caller resuming the
+    /// face, its numbers unmoved, hands back. `None` for every other lane.
+    pub held: Option<HeldFace>,
 }
 
-/// **A face's area as its lane holds it across calls**: refined only
-/// until the decision it serves settles, then reused by every later
-/// call on the face, whatever round it enters at.
+/// **What a lane holds of a face across calls**: its area, refined only
+/// until the decision it serves settles, and the flux along its straight
+/// sides, each then reused by every later call on the face, whatever round
+/// it enters at.
+///
+/// **It is of the face's own numbers**, the control points and the images it
+/// was read from. A face whose points move, under a rigid motion as under any
+/// other, is another face to it, since the points it then stores are rounded
+/// anew, by more than what is held here is wide: its caller drops this, and
+/// owes [`Self::entry`] when it next reads the face.
 #[derive(Clone, Copy, Debug)]
-pub struct HeldArea {
+pub struct HeldFace {
     /// The area enclosure.
     pub area: Interval,
     /// An upper bound on the face's boundary length (m) read with it:
@@ -231,6 +238,13 @@ pub struct HeldArea {
     /// Whether the area was read off the chart's density, which the next
     /// level then reads first.
     pub(super) off_density: bool,
+    /// The flux along the trim's straight chords, where every one of them was
+    /// read along itself, once for every round: a call that is handed it
+    /// back reads none again.
+    pub(super) rims: Option<Interval>,
+    /// The work that a call handed none of this spends to read it, over the
+    /// calls that read it.
+    pub entry: usize,
 }
 
 impl LaneRun {
@@ -312,7 +326,7 @@ pub(in crate::props) enum AreaRounds {
     /// No later round of the call narrows the area, so a straddle stands
     /// at once. On the patch, rational and cell lanes the area rule does
     /// not depend on the round, so that is the lane's floor. The trimmed
-    /// lane's area is the face's own ([`HeldArea`]), refined on entry
+    /// lane's area is the face's own ([`HeldFace`]), refined on entry
     /// until its decision settles, a finer polygon stops paying, or the
     /// budget ends, and held across windows: a straddle there is at that
     /// climb's end.
@@ -376,7 +390,8 @@ pub fn rounds_run_by<R>(run: impl FnOnce() -> R) -> (R, usize) {
 /// [`FLOOR_SHARE`] of the width, [`LaneStop::Wall`] when the next round
 /// would take the call's rounds past its budget, and
 /// [`LaneStop::Refinable`] otherwise. `cost` states a round's work
-/// without running it, so the call answers what the round after its last
+/// without running the round (a lane whose work depends on how it cuts its
+/// cells reads them at round 0 first, once a call), so the call answers what the round after its last
 /// one costs ([`LaneRun::next_cost`]), and a caller resuming the face
 /// admits that round against its own budget.
 pub(in crate::props) struct Run<'c> {
@@ -387,7 +402,7 @@ pub(in crate::props) struct Run<'c> {
     entry: usize,
     /// The face's held area ([`Run::hold`]) and what the next call's
     /// entry reads of it.
-    held: Option<(HeldArea, usize)>,
+    held: Option<(HeldFace, usize)>,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
     /// The extent escalation of the last round [`Run::ask`] sent back to
@@ -431,12 +446,14 @@ impl<'c> Run<'c> {
         self.work.admits(work)
     }
 
-    /// **The face's area as the call leaves it** ([`HeldArea`]), which
+    /// **What the call leaves held of the face** ([`HeldFace`]), its entry
+    /// that of the calls before with this call's own added, which
     /// the call answers with, and `next_entry`, what a caller resuming
     /// the face spends reading it again: nothing once it is settled.
     /// It replaces the call's own entry in [`LaneRun::next_cost`].
-    pub(in crate::props) fn hold(&mut self, held: HeldArea, next_entry: usize) {
-        self.held = Some((held, next_entry));
+    pub(in crate::props) fn hold(&mut self, held: HeldFace, next_entry: usize) {
+        let entry = held.entry.saturating_add(self.entry);
+        self.held = Some((HeldFace { entry, ..held }, next_entry));
     }
 
     /// The round the call starts at.
@@ -653,11 +670,16 @@ impl<'c> Run<'c> {
 /// the face's cell order ([`CellsRun::cells`]).
 #[derive(Clone, Copy, Debug)]
 pub enum CellRounds<'a> {
-    /// Every cell at one round.
+    /// Every cell at one round: a face's first reading, which reads its
+    /// area too ([`CellsRun::area`]).
     Every(usize),
     /// Each cell at its own round, `None` for a cell not read; one slot
-    /// per cell.
+    /// per cell. The area is not read: the caller holds the first
+    /// reading's, which no round narrows.
     Each(&'a [Option<usize>]),
+    /// [`Self::Each`], and the face's area read again beside its cells: for
+    /// a caller that answers with this reading alone.
+    Again(&'a [Option<usize>]),
 }
 
 impl CellRounds<'_> {
@@ -666,8 +688,14 @@ impl CellRounds<'_> {
     pub fn of(self, cell: usize) -> Option<usize> {
         match self {
             Self::Every(round) => Some(round),
-            Self::Each(rounds) => rounds.get(cell).copied().flatten(),
+            Self::Each(rounds) | Self::Again(rounds) => rounds.get(cell).copied().flatten(),
         }
+    }
+
+    /// Whether the reading reads the face's area.
+    #[must_use]
+    pub fn read_the_area(self) -> bool {
+        !matches!(self, Self::Each(_))
     }
 }
 
@@ -715,9 +743,9 @@ pub struct CellsRun {
     /// The flux the face adds once, whatever its cells' rounds: the
     /// boundary defect's pad.
     pub rest: Interval,
-    /// The face's area enclosure, read with a read of every cell (a
-    /// walk refining some keeps the area its first reading read), `None`
-    /// otherwise.
+    /// The face's area enclosure where the reading reads it
+    /// ([`CellRounds::read_the_area`]); `None` otherwise, where the caller
+    /// keeps the one that its first reading read.
     pub area: Option<Interval>,
     /// The face's boundary length (m), over which its extent gate meters
     /// the area ([`cell_face_extent`]).
@@ -763,11 +791,12 @@ pub(in crate::props) fn drive_rounds(
 ) -> Result<LaneRun, PropsError> {
     let mut run = Run::enter(window, lane.cost);
     let mut round = run.first();
+    let mut read = (lane.read)(CellRounds::Every(round))?;
+    // The area is the face's, and the first read's stands for every round.
+    let Some(area) = read.area else {
+        unreachable!("a read of every cell at one round reads the area")
+    };
     loop {
-        let read = (lane.read)(CellRounds::Every(round))?;
-        let Some(area) = read.area else {
-            unreachable!("a read of every cell reads the area")
-        };
         let (flux, removable) = read
             .cells
             .iter()
@@ -784,6 +813,7 @@ pub(in crate::props) fn drive_rounds(
             return Ok(out);
         }
         round += 1;
+        read = (lane.read)(CellRounds::Each(&vec![Some(round); read.cells.len()]))?;
     }
 }
 
@@ -933,7 +963,7 @@ mod tests {
 
     use super::super::net::PatchRect;
     use super::super::test_target;
-    use super::super::trimmed::{OuterRule, PolyChart, Quotient};
+    use super::super::trimmed::{AreaReads, OuterRule, PolyChart, Quotient};
     use super::super::{patch, rational, rotational};
     use crate::props::bracket::pt;
     use crate::props::spiric;
@@ -1152,26 +1182,21 @@ mod tests {
         let tilted = test_target::patch(&kv, &kv, &corners, &[1.0, 1.0, 2.0, 2.0]);
         let poly = PolyChart::of(&flat);
         let unit = Interval::from_bounds(0.0, 1.0);
-        let quotient = Quotient::of(&tilted, unit, unit).unwrap();
+        let quotient = Quotient::of(&tilted, unit, unit, AreaReads::Asked).unwrap();
         let exact = OuterRule::Exact(Vec::new(), &poly);
         let composite = OuterRule::Composite(Box::new(poly.integrand()));
         let rational = OuterRule::Rational(Box::new(quotient.integrand()));
         let unit = PatchRect::new((0.0, 1.0, 0.0, 1.0)).unwrap();
-        let rows: [(&str, Cost<'_>, usize); 14] = [
+        let rows: [(&str, Cost<'_>, usize); 13] = [
             (
                 "rational composite",
-                &|r| rational::round_cost(unit, bare, false, r),
+                &|r| rational::grid_cost(((0.0, 1.0), (0.0, 1.0)), bare, r),
                 7,
             ),
             (
                 "integral composite",
                 &|r| patch::composite_round_cost(unit, bare, r),
                 6,
-            ),
-            (
-                "rational exact-v, its 4 v block cells",
-                &|r| rational::round_cost(unit, bare, true, r),
-                11,
             ),
             ("cylinder, 4 edges", &|r| rotational::round_cost(4, r), 15),
             ("spiric, 1 edge", &|r| spiric::round_cost(1, 0, r), 13),

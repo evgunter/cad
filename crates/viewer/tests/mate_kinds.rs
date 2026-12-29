@@ -172,7 +172,8 @@ fn the_cursors_rule_admits_what_the_chosen_kind_reads() {
             "{kind:?}: no mate reads a profile, so the rule {rule:?} offers none"
         );
         assert!(
-            kind == VarKind::Direction || rule.admits(PickedKind::Datum),
+            [VarKind::Direction, VarKind::Flag, VarKind::Pivot].contains(&kind)
+                || rule.admits(PickedKind::Datum),
             "{kind:?}: a datum is a far side through its role, so the rule {rule:?} offers it"
         );
     }
@@ -385,7 +386,7 @@ fn a_circular_edge_is_coaxial_with_a_cylinder_face() {
         let profile = common::session_insert(
             session,
             SessionOp::AddProfile {
-                loops: vec![common::circle_at(centre, radius)],
+                loops: vec![common::circle_at(centre, radius).into()],
             },
         );
         common::session_insert(
@@ -465,10 +466,14 @@ fn a_cylinder_face_mated_as_a_direction_runs_parallel() {
             },
         )
     };
-    let peg = extruded(&mut session, common::circle_at([0.0, 0.0], RADIUS), 0.02);
+    let peg = extruded(
+        &mut session,
+        common::circle_at([0.0, 0.0], RADIUS).into(),
+        0.02,
+    );
     let block = extruded(
         &mut session,
-        common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1]),
+        common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1]).into(),
         0.01,
     );
     let doc = session.committed_doc().clone();
@@ -893,7 +898,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     assert!(tool.pick(session.committed_doc(), edge).is_none());
     let to = tool.rows()[0].side(MateSide::To);
     assert!(
-        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(_)))
+        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(..)))
             && matches!(to.seat(MateSeat::Point), Some(SeatHold::Written(..))),
         "the axis seat re-seated, the point seat kept as written: {to:?}"
     );
@@ -1097,7 +1102,7 @@ fn a_turned_offset_frame_reseated_on_its_own_entities_proposes_itself() {
         pick(&mut tool, session.committed_doc(), at);
         let drafted = tool.rows()[0].side(side);
         assert!(
-            matches!(drafted.seat(seat), Some(SeatHold::Picked(_))),
+            matches!(drafted.seat(seat), Some(SeatHold::Picked(..))),
             "{side:?} {seat:?} re-seated: {drafted:?}"
         );
         let other = MateSeat::of(VarKind::Frame)

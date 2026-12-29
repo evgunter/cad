@@ -2,8 +2,9 @@
 id: a-closed-shell-whose-round-vanishes-beside-a-crease-does-not-say-what-to-change
 kind: issue
 title: A flat or a round that the wall thickness uses up refuses the shell with "There is no way through yet", where a thinner wall builds
-status: review
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
@@ -47,14 +48,22 @@ refusal is right that this offset keeps the body's edges. It does not say
 which face ran out, or that a thinner wall builds.
 
 The first words are `ReplaceFaceError::TogetherAxialEdge`'s
-(`crates/topo/src/replace_face.rs`), from the `offset_axial_edge_window`
+(`crates/topo/src/replace_face.rs`), from the forward-window
 decision in `crates/topo/src/offset_axial.rs`. The second are the general
 door's, whose re-certification is the first to read the reversed edge. The
 offset door does not know that it
 is making a wall, so the advice is `shell`'s to add, as it does for a radius
 that the wall uses up (`ReplaceFaceError::Offset`).
 
+**A flat beside a chamfer** shows it at the third door, where every face is
+flat: a bar 1.2 deep with a chamfer of 1, shelled at 0.15, refuses with "this
+edge's parameter interval runs backwards by 0.0121 m".
+
+The refusal was also about the wrong face in most of these: an end cap or the
+top, and not the flat that ran out.
+
 ## Done when
 
 Both shapes refuse with a sentence that names the face the thickness uses up
-and says to use a thinner wall, from either door.
+and says to use a thinner wall, from each door that offsets them: the axial
+door, the general door and the all-planar one.

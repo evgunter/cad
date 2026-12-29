@@ -16,7 +16,7 @@
 //! describes what its op acts on. A document-editing offer is read off
 //! a landed run only through a [`Ran`], which only [`Current`] hands
 //! out, and only while that run is the committed document's
-//! ([`crate::session::DocSession::current`]); words answer the failure
+//! ([`crate::session::DocSession::whole_run`]); words answer the failure
 //! and are read off any run ([`node_words`]); a refusal's acts answer
 //! the batch that was refused; re-evaluating is always current. No
 //! offer carries a generation to its door: each door keeps its own
@@ -39,7 +39,7 @@ use pncad::document::{
 };
 use pncad::workspace::WorkspaceError;
 
-use crate::generation::{Settled, Waits};
+use crate::nodes::{Settled, Waits};
 use crate::parts::Standing;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
@@ -242,9 +242,10 @@ impl Offer {
                 if let SessionOp::AssertQuieting { quieting } = &commit.op {
                     return Some(match quieting.measure() {
                         MeasureVerb::Solids => "Assert this many pieces",
-                        MeasureVerb::Distance | MeasureVerb::Angle | MeasureVerb::Gap => {
-                            "Assert that this holds"
-                        }
+                        MeasureVerb::Distance
+                        | MeasureVerb::Angle
+                        | MeasureVerb::Gap
+                        | MeasureVerb::Diameter => "Assert that this holds",
                     });
                 }
                 matches!(commit.op, SessionOp::Recount { .. })
@@ -538,12 +539,14 @@ pub enum Question {
     IntoWorld,
     /// Whether an act lands, and answers its failure.
     Act(ActAsked),
+    /// Whether the loft an op makes, or matches again, builds.
+    Loft(Box<SessionOp>),
     /// What a press bends at a swept path's corner.
     Bend(BendAsked),
 }
 
 /// **A [`Question`]'s answer**, with the key it was asked under.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Answered {
     /// `None` for a node with no body.
     Door(BodyAsked, Option<ProductAct>),
@@ -553,6 +556,8 @@ pub enum Answered {
     IntoWorld(Result<String, String>),
     /// Whether it does.
     Act(ActAsked, bool),
+    /// Where its sections stand, and why it does not build.
+    Loft(Box<SessionOp>, crate::loftmatch::Tried),
     /// `None` where no press clears that corner.
     Bend(BendAsked, Option<Bend>),
 }
@@ -834,6 +839,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::Skin { .. }
         | K::Loft { .. }
         | K::PathSweep { .. }
+        | K::ScrewSweep { .. }
         | K::MissingInput { .. }
         | K::UnresolvedRead { .. }
         | K::AxisPiece { .. }

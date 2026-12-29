@@ -191,24 +191,22 @@ pub use ::profile::{
     ArcSweep, ConstructedLoop, FilletLegShape, Profile, ProfileError, ProfileLoop, SegmentKind,
     SketchPlane, ValidatedLoop, ValidatedProfile, bulge_from_center, bulge_from_via,
 };
-// The PATHS authoring algebra: `circle` (the one-step closed-carrier
-// program form) and the
-// §2c spec modes the one `arc_to(spec)` leg and the fused fillet
-// family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
-// leave the chain in.
-// `ClosedLoop` and `circle_split` belong to this group because a
-// closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
-// the value and not name its type (and `OpenPath` for the same reason:
-// `.end(tol)` returns one); and `circle_split` is the
-// declared-subdivision carrier the boss corpus authors with (the
-// `bossplate` scene's three-arc rim IS one), so `circle` alone left
+// The PATHS authoring algebra: `start` (a chain's entry), `circle` (the
+// one-step closed-carrier program form) and the §2c spec modes the one
+// `arc_to(spec)` leg and the fused fillet family dispatch through
+// (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/`ArcLen`/`End` + the `ArcSide`
+// bit), with the states an arc arrival can leave the chain in. `ClosedLoop`
+// and `circle_split` belong to this group because a closing verb RETURNS a
+// `ClosedLoop`, so a prelude user could hold the value and not name its type
+// (and `OpenPath` for the same reason: `.end(tol)` returns one); and
+// `circle_split` is the declared-subdivision carrier the boss corpus authors
+// with (the `bossplate` scene's three-arc rim IS one), so `circle` alone left
 // half of the closed-carrier vocabulary a crate away; `ellipse` and
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
     ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
     CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle, start,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -240,10 +238,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under six arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
-//   `ArcBelowSceneResolution` carry one, `NonSimple` and
-//   `TangentialContact` two apiece. It is where in
+// - `SegmentRef` is the rung under that one, and under every other arm
+//   that refuses a segment: one that is refused by itself carries one, and
+//   `NonSimple` and `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
 //   it cannot hold the site it was handed.
@@ -374,6 +371,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Ungrown`, its `UngrownWhy` and `GrowthEnd` are `Ungrown`'s: why no
+//   blend of the size grows from the edge, and where, and whether that is
+//   a fact of the edge or a limit of the reading.
 // - `Meet` is where a link's faces meet, an edge or a line contact:
 //   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
 //   and the key a blend request names its sites by.
@@ -396,8 +396,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    ContactUnbuilt, Convexity, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
-    UnsettledWedge,
+    ContactUnbuilt, Convexity, Crescent, GrowthEnd, KnifeRefusal, Meet, OddEdge, PairMiss, Room,
+    UnbuiltEnd, Ungrown, UngrownWhy, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
@@ -432,9 +432,10 @@ pub use sweep::blend::{
 // caller can match which cavity refused. `OneWall` is
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
+// `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall,
+    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
     TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
     tube_along_arc_hollow,
 };
@@ -541,8 +542,8 @@ pub use topo::{
     AtRestBody, Backing, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult,
     BooleanResultKind, Cited, Cites, ContactRecords, Curve3, CurveSelector, EdgeCarrierSite,
     EdgeDescription, EdgeKey, EntityId, FaceKey, GeomRef, LoopKey, Operand, PairRefusalSite,
-    ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect, subtract,
-    transform_rigid, union,
+    ScrewMeets, ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect,
+    subtract, transform_rigid, union,
 };
 
 // --- 5. The validation ladder ---------------------------------
@@ -605,7 +606,7 @@ pub use topo::{
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —
 // the arm, plus `CensusContact` as `contact_kind`, `CensusSubject` as
-// `subject_kind` with the entity's kind beside it, `StaleDeclaration`
+// `subject_kind` with the entity's and the pair's kinds beside it, `StaleDeclaration`
 // as `stale_kind` and `RingContact` as `ring_contact_kind` — so the
 // asymmetry these entries were written under, a Rust caller matching
 // the arm while a Python caller read the sentence, is closed for every
@@ -694,7 +695,12 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // `NormalizationKind` and the `FaceCensus` pair it maps between),
 // `CurvePromotion` the analytic carrier a NURBS one certified as (its
 // `PromotedCurveKind`), read off that ledger, and `PlacedInstance` the
-// A7 assembly record.
+// A7 assembly record, with the `HeldBy` rows that say which assemblies
+// hold it. `CellOrigins`, what each cell of the body is of the file, is
+// read by arena key, so no Python door reads it, and its vocabulary is
+// reached at `pncad::step_import` as the `Wireframe` arm's is.
+// `PassedOver` is what the file states beside its shape that was not
+// read, and `PassedOverWhy` why the shape was returned without it.
 // `SnapRelation` is `NormalizationKind::Snapped`'s discriminant: which
 // catalogue construction moved a surface.
 // `PromotedKind` was already here as the refusal's discriminant and
@@ -710,7 +716,7 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // The Python half follows the carrier rule again, and lands on the
 // opposite side from `ImportOptions`. `StepImport::Solid` crosses as
 // a value — `ImportReport`, with `body`, `enclosure`, `eps_in` and
-// the three record lists as frozen rows — so the vocabulary it names
+// the five lists of its report as frozen rows — so the vocabulary it names
 // crosses as attributes on those rows: `NormalizationKind` and
 // `PromotedCurveKind` as `kind` words beside their payload fields,
 // `PlacedInstance::placement` as the `Frame` the surface already has.
@@ -721,9 +727,9 @@ pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // this ε, reading it raises the measurement refusal with the
 // bracket the measurement held (`ImportReport.enclosure`).
 pub use step_import::{
-    CurvePromotion, FaceCensus, ImportOptions, NormalizationKind, PlacedInstance,
-    PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation, StepImport, StepImportError,
-    StructureNormalization, import_step,
+    CurvePromotion, FaceCensus, HeldBy, ImportOptions, NormalizationKind, PassedOver,
+    PassedOverWhy, PlacedInstance, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+    StepImport, StepImportError, StructureNormalization, import_step,
 };
 // `StlError` is the writers' own refusal type — what `write_ascii` and
 // `write_binary` return. The option errors beside it
@@ -763,10 +769,11 @@ pub use stl::{
 // `VarName::new`, the door a name that arrives as text goes through.
 pub use crate::document::{
     AuthoredNode, CancelToken, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation, Expr,
-    FaceName, Formula, FreeVar, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SitedFace, SlotId, StepArg, ValuePayload, VarDecl, VarDef, VarEnv,
-    VarName, VarNameFault, apply, evaluate, parse_formula, unparse,
+    FaceName, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramStep,
+    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SitedFace, SlotId,
+    StepArg, ValuePayload, VarDecl, VarDef, VarEnv, VarName, VarNameFault, apply, evaluate,
+    parse_formula, unparse,
 };
 pub use editor_core::{NameTextError, StableName};
 
@@ -779,13 +786,14 @@ pub use editor_core::{NameTextError, StableName};
 // module docs carry the worked examples).
 pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
-    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, Lean,
-    LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole,
-    PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg,
-    RunLine, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side,
-    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
-    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
-    face_name, select, select_where, vertex_position,
+    CurveKind, CurveKindSet, Denotation, EdgeTurn, EdgeTurnSet, EntityKind, GeomPred, GlueClass,
+    InterrogateError, Lean, LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef,
+    NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
+    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag, SelectRefusal,
+    SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread,
+    all_bodies, all_edges, all_faces, all_vertices, attribute, denotation, edge_carrier_kind,
+    edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select, select_where,
+    vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds
@@ -796,6 +804,5 @@ pub use crate::select::{
 // not make one shadow the other. The vocabulary types the doors speak
 // are already above, each one definition re-exported upward: the kinds
 // `CurveKind` and `SurfaceKind` from `geom`, beside the enums they
-// mirror, and the sets `CurveKindSet` and `SurfaceKindSet` from
-// `topo::query`.
+// mirror, and `EdgeTurn` and the sets from `topo::query`.
 pub use topo::query;

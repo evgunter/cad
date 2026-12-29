@@ -164,7 +164,7 @@ fn a_stated_map_at_a_foot_leads_the_closed_form() {
                 wrap: false,
                 declared: None,
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -293,7 +293,7 @@ fn a_line_its_certificate_does_not_decide_passes_on<T: AtRestPolicy>() {
         (*check, cause.predicate),
         (
             geom_brep::PcurveCheck::Envelope,
-            Some(geom_brep::EnvelopeRead::Envelope.erased())
+            geom_brep::EnvelopeRead::Envelope.erased()
         ),
         "{refused:?}"
     );

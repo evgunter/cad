@@ -5,12 +5,14 @@
 //! leaf nothing to tell it from a witness that builds otherwise.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use core::f64::consts::FRAC_PI_2;
 use std::collections::BTreeMap;
 
 use geom_core::k_stats::Bracket;
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{
-    ball_poled_z, brick, corners, extruded, finished, prism_on, sketch_from_axes,
+    ball_poled_z, brick, corners, extruded, finished, prism_on, revolved_about_y, sketch_from_axes,
 };
 use topo::AtRestBody;
 
@@ -58,6 +60,35 @@ fn rod(along_x: bool) -> AtRestBody<f64> {
     );
     let circle = crate::line_contact_support::circle((0.0, 0.0), 0.5, 0.3);
     finished("a rod", extruded(plane, vec![circle], 3.0, tol()), tol())
+}
+
+/// An upright rod of radius `r` about `(x, y)`.
+fn pillar((x, y): (f64, f64), r: f64, z: Range) -> AtRestBody<f64> {
+    let plane = sketch_from_axes(
+        Point3::new(0.0, 0.0, z.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        tol(),
+    );
+    let circle = crate::line_contact_support::circle((x, y), r, 0.3);
+    let body = extruded(plane, vec![circle], z.1 - z.0, tol());
+    finished("a pillar", body, tol())
+}
+
+/// The ring of tube 0.25 about a core of radius 1, about `y` at the origin.
+fn ring() -> AtRestBody<f64> {
+    let tube = vec![(Point2::new(0.75, 0.0), 1.0), (Point2::new(1.25, 0.0), 1.0)];
+    let body = revolved_about_y(tube, sweep::Revolution::Full, tol());
+    finished("a ring", body, tol())
+}
+
+/// That ring turned upright and moved `x` along: at 1 the two are links of a
+/// chain, and at 1.95 they cross.
+fn linked(x: f64) -> AtRestBody<f64> {
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
+    let map = Affine3::translation(Vec3::new(x, 0.0, 0.0)) * turn;
+    let moved = topo::transform_rigid(&ring(), &rigid(&map, tol())).unwrap();
+    finished("a ring", moved, tol())
 }
 
 /// Candidates by search, each search's in the order read.
@@ -178,7 +209,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
             rod(true),
             rod(false),
             &[
-                ("bool_node_pairs", &[[0, 1], [1, 0]]),
+                ("bool_node_pairs", &[[2, 3], [3, 2]]),
                 (
                     "bool_reduce_edge_faces",
                     &[
@@ -218,15 +249,66 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         });
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
-        // Two cylinders whose axes cross have no reading of a tangency. The
-        // ball is narrower than the block: one as wide touches the planes of
-        // its walls, over them, and how such a touch is read ends on a margin
-        // of ε itself, in band or not as it rounds.
-        let open: Named = match *label {
-            "rods" => Named::from([("bool_glue_pairs", vec![[2, 2], [2, 3], [3, 2], [3, 3]])]),
-            _ => Named::new(),
-        };
-        assert_eq!(unread, open, "{label}: unread");
+        // Two cylinders whose axes cross are decided to touch along no curve,
+        // so none is left unread. The ball is narrower than the block: one as
+        // wide touches the planes of its walls, over them, and how such a
+        // touch is read ends on a margin of ε itself, in band or not as it
+        // rounds.
+        assert_eq!(unread, Named::new(), "{label}: unread");
+    }
+}
+
+/// **A pair whose pose is decided is left unread by no search**: planes
+/// across a rod's axis, which are tangent to its wall nowhere; a ball off a
+/// rod's axis, tangent to it along no curve; a ball and a rod beside a ring,
+/// as wide as its tube or wider; two rings, linked and crossing; and the walls
+/// of two rods on one axis, decided one surface, which has no section to hold a
+/// coincidence or a node. A drive certifies no leaf over a pair left unread. Red where the
+/// glue door or a section search takes such an answer for a reading that is
+/// not built.
+#[test]
+fn a_pair_of_a_decided_pose_is_left_unread_by_no_search() {
+    let wide = (-1.0, 1.0);
+    let rows = [
+        (
+            "a rod through a plate",
+            block(wide, wide, UNIT),
+            pillar((0.1, 0.2), 0.4, (-0.5, 1.5)),
+        ),
+        (
+            "a ball in a rod's wall",
+            pillar((0.0, 0.0), 0.5, wide),
+            ball(0.3, (0.55, 0.1, 0.07)),
+        ),
+        ("a ball beside a ring", ring(), ball(0.3, (1.45, 0.45, 0.0))),
+        (
+            "a ball of a ring's tube beside it",
+            ring(),
+            ball(0.25, (1.4, 0.4, 0.0)),
+        ),
+        (
+            "a rod beside a ring",
+            ring(),
+            pillar((1.45, 0.45), 0.3, (-0.5, 0.5)),
+        ),
+        (
+            "a rod of a ring's bar beside it",
+            ring(),
+            pillar((1.4, 0.4), 0.25, (-0.5, 0.5)),
+        ),
+        ("two rings linked", ring(), linked(1.0)),
+        ("two rings crossing", ring(), linked(1.95)),
+        (
+            "a rod on a rod",
+            pillar((0.0, 0.0), 0.5, UNIT),
+            pillar((0.0, 0.0), 0.5, (1.0, 2.0)),
+        ),
+    ];
+    for (label, a, b) in &rows {
+        let [_, unread] = named(|| {
+            topo::union(a, b, tol()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        });
+        assert_eq!(unread, Named::new(), "{label}");
     }
 }
 
@@ -246,6 +328,26 @@ fn a_tangency_that_the_glue_finds_stands_in_its_search() {
     };
     assert_eq!(glued(0.1), None, "clear of it");
     assert_eq!(glued(0.0), Some(vec![[3, 5]]), "tangent to it");
+}
+
+/// **Two rings that share a circle of their tubes are left unread by the
+/// glue door**: they touch along it, which no reading there gives. Red where a
+/// gap that closes is taken for a touch along no curve.
+#[test]
+fn two_rings_that_touch_along_a_circle_of_the_tube_are_unread() {
+    let aside = Affine3::translation(Vec3::new(2.0, 0.0, 0.0));
+    let aside = topo::transform_rigid(&ring(), &rigid(&aside, tol())).unwrap();
+    let aside = finished("a ring", aside, tol());
+    // Each ring is two faces of one carrier.
+    let every = vec![[0, 0], [0, 1], [1, 0], [1, 1]];
+    for (a, b) in [(&ring(), &aside), (&aside, &ring())] {
+        let [stand, unread] = named(|| {
+            let _ = topo::union(a, b, tol());
+        });
+        let glue = "bool_glue_pairs";
+        assert_eq!(stand.get(glue), None);
+        assert_eq!(unread.get(glue), Some(&every));
+    }
 }
 
 /// **A touch that the band does not decide is unread in the search for

@@ -137,7 +137,7 @@ fn certify(partner: Surface<f64>, circle: Curve3<f64>) -> Result<EdgeCurve<f64>,
             pair: SurfacePair::new(k1, k2),
             witness: circle.eval(0.5 * pi),
         },
-        carrier: circle,
+        carrier: geom_brep::StatedCurve::new(circle),
         param_start: 0.0,
         param_end: pi,
     };
@@ -197,5 +197,9 @@ fn a_small_toruss_lever_is_decided_as_a_length() {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let got = geom_brep::analytic_edge_limbs(&latitude, WHOLE, &small, &top, band());
-    assert_eq!(got, Ok(()), "limb 2 bounds the latitude against both");
+    assert_eq!(
+        got.map(|_| ()),
+        Ok(()),
+        "limb 2 bounds the latitude against both"
+    );
 }

@@ -13,15 +13,19 @@ use crate::fixture::{Recorder, ang, len, revolve_about};
 
 use editor_core::{LoopProgram, Node, ProfileProgram};
 
-/// A cone frustum (a full revolve about `y`) unioned with a block that
-/// straddles its slanted wall: the block's faces along the axis cut the
-/// cone face in hyperbolas, which the Boolean refuses at the frame, so
-/// this is the refusal the sentence below is about.
-fn cone_block_union_refusal() -> String {
+/// **A block across a cone's slanted wall unions, through the public
+/// document doors.** The frustum (a full revolve about `y`, radius
+/// `1 − 0.6·y`) and a block straddling its wall, whose faces along the
+/// axis cut the cone in hyperbolas: the union's volume is the two less
+/// the overlap, `∬ (√(R² − z²) − ½) dz dy` over the block's section.
+#[test]
+fn a_block_across_a_cones_wall_unions_through_the_document() {
     let mut r = Recorder::new();
     let cone_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -34,7 +38,9 @@ fn cone_block_union_refusal() -> String {
     ));
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)]).unwrap(),
+            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -46,30 +52,55 @@ fn cone_block_union_refusal() -> String {
     });
     // Both in the world, the block straddling the cone's z = 0 meridian
     // plane: z ∈ [-0.25, 0.25].
-    let cone = r.in_world(cone, &editor_core::Frame::IDENTITY);
-    let block = r.in_world(block, &editor_core::Frame::translation([0.0, 0.0, -0.25]));
+    let cone = r.in_world(cone, &geom_core::RigidMotion::identity());
+    let block = r.in_world(block, &editor_core::test_support::shift([0.0, 0.0, -0.25]));
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });
     let ev = eval::<f64>(&r.doc);
-    match crate::fixture::own_failure(&ev, union) {
-        Some(e) => e.to_string(),
-        None => panic!(
-            "the cone × block union must refuse; got {:?}",
-            ev.stand(union)
-        ),
-    }
+    let Some(editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. })) =
+        ev.value(union).map(|v| &v.payload)
+    else {
+        panic!("the cone × block union builds: {:?}", ev.stand(union));
+    };
+    let tol = geom_core::Tol::witness();
+    let measured = topo::test_support::pinned_volume(
+        "the union",
+        &topo::test_support::finished("the union", body.body().clone(), tol),
+        tol,
+    );
+    let n = 400;
+    let mid = |k: i32, from: f64, by: f64| from + by * (f64::from(k) + 0.5) / f64::from(n);
+    let overlap = (0..n)
+        .flat_map(|i| (0..n).map(move |j| (i, j)))
+        .map(|(i, j)| {
+            let (radius, z) = (1.0 - 0.6 * mid(i, 0.4, 0.2), mid(j, -0.25, 0.5));
+            (radius * radius - z * z).sqrt() - 0.5
+        })
+        .sum::<f64>()
+        * (0.2 * 0.5)
+        / f64::from(n * n);
+    let want = 0.52 * std::f64::consts::PI + 0.1 - overlap;
+    assert!(
+        (measured.volume - want).abs() <= measured.volume_pad + 1e-6,
+        "the union: {} ± {:e} against {want}",
+        measured.volume,
+        measured.volume_pad
+    );
 }
 
-/// **The worked example**: two solids joined where a cone face meets a
-/// plane face, built through the public document doors. The sentence
-/// names the faces and the conic in the user's terms and ends on the
-/// recourse. The length claim is not pinned here but by
+/// **The worked example**: a cone face met by a plane face along an open
+/// conic whose arc cannot be written. The sentence names the faces and
+/// the conic in the user's terms and ends on the recourse. The length
+/// claim is not pinned here but by
 /// [`every_rewritten_boolean_refusal_renders_within_the_budget`], over
 /// every arm.
 #[test]
-fn the_cone_plane_union_refusal_names_the_conic_and_ends_on_its_recourse() {
-    let msg = cone_block_union_refusal();
+fn the_open_conics_refusal_names_the_conic_and_ends_on_its_recourse() {
+    let msg = rendered_boolean_refusals()
+        .into_iter()
+        .find_map(|(name, text)| (name == "GermSectionOpenConic").then_some(text))
+        .expect("the arm is rendered");
     assert!(
         msg.contains(
             "the Boolean op refused: a flat face of one part cuts a cone face of the other \
@@ -187,7 +218,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
     let diag = Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band,
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     // An in-band margin with every digit a real one carries: the
@@ -675,6 +706,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.5 * band.zero()),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
         ),
@@ -722,7 +754,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 26,
                 in_band: 0,
-                first_in_band: None,
+                open: topo::ShellOpen::Witnesses(None),
             },
         ),
         (
@@ -732,7 +764,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 20,
                 in_band: 6,
-                first_in_band: Some(topo::PointInSolidError::RayExhausted),
+                open: topo::ShellOpen::Witnesses(Some(topo::PointInSolidError::RayExhausted)),
             },
         ),
         (
@@ -819,6 +851,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "LineMaterialUnread (edge by line)",
+            BooleanError::LineMaterialUnread {
+                a_vertex: VertexKey::default(),
+                b_vertex: VertexKey::default(),
+                why: topo::LineUnread::EdgeByLine,
+            },
+        ),
+        (
             "LineMaterialUnread (contradicted)",
             BooleanError::LineMaterialUnread {
                 a_vertex: VertexKey::default(),
@@ -867,8 +907,100 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             "TouchesItself",
             BooleanError::TouchesItself {
                 operand: Operand::A,
-                record: 0,
+                record: Some(0),
                 faces: [FaceKey::default(); 2],
+            },
+        ),
+        (
+            "SolidsOverlap",
+            BooleanError::SolidsOverlap {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                unread: None,
+            },
+        ),
+        (
+            "SolidsOverlap (unread)",
+            BooleanError::SolidsOverlap {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                unread: Some(Box::new(BooleanError::TangencyUnsupported)),
+            },
+        ),
+        (
+            "ToolFuseRefused (unread)",
+            BooleanError::ToolFuseRefused {
+                why: Box::new(topo::ToolFuseRefusal::Unread {
+                    solids: [topo::SolidKey::default(); 2],
+                    error: BooleanError::TangencyUnsupported,
+                }),
+            },
+        ),
+        (
+            "ToolFuseRefused (touch)",
+            BooleanError::ToolFuseRefused {
+                why: Box::new(topo::ToolFuseRefusal::Touch {
+                    cells: [topo::Cell::Edge(topo::EdgeKey::default()); 2],
+                }),
+            },
+        ),
+        (
+            "TouchesItself (no record)",
+            BooleanError::TouchesItself {
+                operand: Operand::A,
+                record: None,
+                faces: [FaceKey::default(); 2],
+            },
+        ),
+        (
+            "JoinedRestUnread",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Area(Box::new(topo::ChartRegionError::TouchingBoundary)),
+            },
+        ),
+        (
+            "JoinedRestUnread (no reading)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Pair(topo::PairUnread::OutsideInventory),
+            },
+        ),
+        (
+            "JoinedRestUnread (in band)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Carriers(geom_brep::CarrierEqError::Undecided {
+                    coincidence: geom_brep::CoincidenceMeasure::Undecided(in_band),
+                    relation: geom_brep::CarrierRelation::SameOpposite,
+                }),
+            },
+        ),
+        (
+            "JoinedRestUnread (unparted)",
+            BooleanError::JoinedRestUnread {
+                operand: Operand::A,
+                faces: [FaceKey::default(); 2],
+                why: topo::RestUnread::Unparted,
+            },
+        ),
+        (
+            "JoinedTouchUnsettled",
+            BooleanError::JoinedTouchUnsettled {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                faces: [FaceKey::default(); 2],
+                finding: Box::new(topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexVertex {
+                        a: topo::VertexKey::default(),
+                        b: topo::VertexKey::default(),
+                    },
+                    witness: String::new(),
+                    margin: None,
+                }),
             },
         ),
         (
@@ -890,7 +1022,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::ToolFuseRefused {
                 why: Box::new(topo::ToolFuseRefusal::Step(BooleanError::TouchesItself {
                     operand: Operand::A,
-                    record: 0,
+                    record: Some(0),
                     faces: [FaceKey::default(); 2],
                 })),
             },
@@ -904,6 +1036,24 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                         member_face: (0, FaceKey::default()),
                     },
                 }),
+            },
+        ),
+        (
+            "RunBetweenVertices",
+            BooleanError::RunBetweenVertices {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+            },
+        ),
+        (
+            "SelfTouchUnread",
+            BooleanError::SelfTouchUnread {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+                why: topo::TouchUnread::InBand,
+                predicate: None,
             },
         ),
         (

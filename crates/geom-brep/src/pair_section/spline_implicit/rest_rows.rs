@@ -46,14 +46,14 @@ fn ring(s: f64) -> Surface<f64> {
 /// middle along `x` and its section there `0.5·s` in radius: it cuts the
 /// wall as the rod does, its arc rising toward the wide side.
 fn horn(s: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             pt(-3.0 * s, 1.15 * s, 1.6 * s),
             Vec3::unit_x(),
             Vec3::unit_z(),
         ),
-        slope: geom::ConeSlope::fixture(0.5f64 / 3.0),
-    }
+        geom::ConeSlope::fixture(0.5f64 / 3.0),
+    ))
 }
 
 fn chart(wall: &Surface<f64>) -> &NurbsSurface<f64> {
@@ -93,7 +93,7 @@ fn witnessed(
                 pair: SurfacePair::new(k1, k2),
                 selector: CurveSelector::Witness(witness),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -196,6 +196,7 @@ fn a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it(
             );
             assert!(
                 off_the_wall
+                    || off_a_surface(&read)
                     || matches!(
                         read,
                         Err(CertifyError::PlaneNurbs(PlaneNurbsRefusal::Limb {
@@ -323,14 +324,18 @@ fn swollen(partner: &Surface<f64>, dr: f64) -> Surface<f64> {
                 ),
             }
         }
-        Surface::Cone { frame, slope } => Surface::Cone {
-            frame: geom::Frame::new(
-                frame.origin() - frame.axis() * (dr / slope.sin()),
-                frame.axis(),
-                frame.u_ref(),
-            ),
-            slope,
-        },
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame();
+            let slope = cone.slope();
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
+                    cone.apex() - frame.axis() * (dr / slope.sin()),
+                    frame.axis(),
+                    frame.u_ref(),
+                ),
+                slope,
+            ))
+        }
         other => panic!("the rows' partners are curved: {:?}", other.kind()),
     }
 }
@@ -463,6 +468,15 @@ enum StandOff {
     PastTheBand,
 }
 
+/// Whether `read` ends as the arc shown off one surface of its pair
+/// (CURVE's PR 11579: the strongest thing either surface shows).
+fn off_a_surface(read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
+    matches!(
+        read,
+        Err(CertifyError::Incidence(r)) if matches!(r.read(), crate::IncidenceRead::Off(Some(_)))
+    )
+}
+
 /// Whether `read` refuses undecided on limb 1's straddle of a best
 /// iterate that is no foot: an escalation of the on-locus residual whose margin, at
 /// `f64`, is an enclosure, which only the straddle mints there.
@@ -481,24 +495,32 @@ impl StandOff {
     fn holds(self, read: &Result<EdgeCurve<f64>, CertifyError>) -> bool {
         match self {
             Self::Certifies => read.is_ok(),
-            Self::Escalates => matches!(
-                read,
-                Err(CertifyError::Escalated {
-                    check: CertCheck::PlaneNurbsOnLocus,
-                    ..
-                })
-            ),
-            // Off the partner limb 1 refuses the image; off the wall
-            // there is no image to refuse.
-            Self::Refuses => matches!(
-                read,
-                Err(CertifyError::PlaneNurbs(
-                    PlaneNurbsRefusal::Limb {
-                        limb: SsiLimb::OnLocus,
+            // Since CURVE's PR 11579 a refusal is judged by both surfaces of
+            // its pair, and a read that shows the arc in the band of one
+            // outranks the limb's escalation, which proves nothing.
+            Self::Escalates => {
+                matches!(
+                    read,
+                    Err(CertifyError::Escalated {
+                        check: CertCheck::PlaneNurbsOnLocus,
                         ..
-                    } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
-                ))
-            ),
+                    })
+                ) || matches!(read, Err(CertifyError::Incidence(r)) if r.shown_in_band())
+            }
+            // Off the partner limb 1 refuses the image; off the wall
+            // there is no image to refuse. Since PR 11579 a read that shows
+            // the arc off either surface ends it as off that surface.
+            Self::Refuses => {
+                matches!(
+                    read,
+                    Err(CertifyError::PlaneNurbs(
+                        PlaneNurbsRefusal::Limb {
+                            limb: SsiLimb::OnLocus,
+                            ..
+                        } | PlaneNurbsRefusal::WallImage(WallImageStop::OffWall { .. })
+                    ))
+                ) || off_a_surface(read)
+            }
             Self::PastTheBand => Self::Refuses.holds(read) || stopped_short(read),
         }
     }
@@ -643,7 +665,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
     let read = dipping(3.0 * eps);
     match &read {
         Err(CertifyError::Escalated { cause, .. })
-            if cause.predicate == Some(SectionLimbRead::HullValueChart.erased()) =>
+            if cause.predicate == SectionLimbRead::HullValueChart.erased() =>
         {
             let margin = cause
                 .margin

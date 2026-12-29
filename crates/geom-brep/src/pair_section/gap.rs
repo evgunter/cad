@@ -540,6 +540,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
             Ok(Decided {
                 sign: Sign::Zero,
                 margin,
+                ..
             }) => Some(Gap::Tangent { margin }),
             _ => None,
         }
@@ -822,16 +823,19 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
         rows,
         band,
     };
-    let (answer, recorded) = geom_core::k_stats::detached(|| sweep.run(Allowed::fixed(GAP_CELLS)));
-    match answer {
-        Ok(gap) => geom_core::k_stats::answered(
+    let answer = geom_core::k_stats::sealed(|| sweep.run(Allowed::fixed(GAP_CELLS)));
+    if answer.look().is_err() {
+        return answer.splice();
+    }
+    let answer = answer.dropped_under("F85");
+    if let Ok(gap) = &answer {
+        geom_core::k_stats::answered(
             rows.gap(),
             match gap {
                 Gap::Tangent { .. } => Sign::Zero,
                 Gap::Transverse => Sign::Positive,
             },
-        ),
-        Err(_) => geom_core::k_stats::splice(recorded),
+        );
     }
     answer
 }
@@ -1031,7 +1035,11 @@ mod tests {
                             Cell::Clear => read[0] += 1,
                             Cell::Open(apart) => {
                                 let refused = sweep.refusal(&apart);
-                                assert!(refused.predicate.is_some(), "{refused:?}");
+                                let rows = [sweep.rows.gap(), sweep.rows.straddle()];
+                                assert!(
+                                    rows.iter().any(|r| r.predicate() == refused.predicate),
+                                    "{refused:?}"
+                                );
                                 read[1] += 1;
                             }
                             Cell::Tangent(gap) => panic!("{spine:?}: {gap:?}"),
@@ -1072,7 +1080,7 @@ mod tests {
             let Err(GapRefusal::Undecided(diag)) = got else {
                 panic!("{what}: {got:?}")
             };
-            assert_eq!(diag.predicate, Some(sweep.rows.gap().erased()), "{what}");
+            assert_eq!(diag.predicate, sweep.rows.gap().erased(), "{what}");
         };
         at_the_floor(sweep.run(Allowed::fixed(GAP_CELLS)), "the floor alone");
         match sweep.run(cells(32)) {

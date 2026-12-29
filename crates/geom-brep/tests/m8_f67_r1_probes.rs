@@ -235,7 +235,7 @@ fn certify_axis(carrier: Curve3<f64>, t0: f64, t1: f64) -> Result<EdgeCurve<f64>
             pair: SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(witness),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -258,7 +258,7 @@ fn certify_poison_meter_escalates_invalid_at_the_meter() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
+                geom_brep::CertifyRead::NurbsSpanMeter.erased(),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -311,7 +311,7 @@ fn iso_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.erased()),
+                geom_brep::PcurveInterval::Meter.erased(),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");
@@ -373,7 +373,7 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
         }) => {
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::PcurveInterval::Meter.erased()),
+                geom_brep::PcurveInterval::Meter.erased(),
                 "{cause:?}"
             );
             assert!(cause.margin.is_invalid(), "{cause:?}");

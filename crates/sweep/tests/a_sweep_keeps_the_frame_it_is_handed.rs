@@ -946,7 +946,7 @@ const SKEW: [[(f64, f64); 4]; 2] = [
 
 /// The holed skew quad on `plane`. `flipped` writes both loops the other
 /// way round.
-fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
+fn skew<T: geom::StoresFoot>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
@@ -1216,10 +1216,10 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 
 /// **Off `SketchPlane::xy()` a leaning vector over a boxed rise builds
 /// and stores its tilt and no more**: on the [`tilted`] plane,
-/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates passes the obliquity
-/// gate (the uncancelled product in `v · v` is proved zero and spelled
-/// so), every wall's `u_ref` is exact, and every wall's normal and strut
-/// hold every member's within [`SLACK`] of the members' spread.
+/// `(ε/2, 0, [0.95, 1.05])` in sketch coordinates builds (the uncancelled
+/// product in `v · v` is proved zero and spelled so), every wall's `u_ref`
+/// is exact, and every wall's normal and strut hold every member's within
+/// [`SLACK`] of the members' spread.
 ///
 /// At ε 1e-6, and at no smaller ε that the suites run, it is also the
 /// guard on what a line's end against a plane is decided by
@@ -1261,6 +1261,28 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
     });
 }
 
+/// **A slab along that vector finishes**: each corner and each edge is
+/// read on its own flat faces. A strut's height over its wall is proved
+/// zero, and its size is not. Red at ε 1e-6, and at no smaller ε that the
+/// suites run, where a corner or an edge is decided by the size
+/// (`geom_brep`'s `distance_from_plane`).
+#[test]
+fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
+    in_session(|| {
+        let v = Vec3::new(lit(0.5 * tol().eps()), lit(0.0), boxed(0x9f2, 0.999, 1.001));
+        let plane = tilted::<S>();
+        let v = plane.frame().transform_vec(v);
+        // The skew quad's hole, wound as an outline. The size is decided at the
+        // outer quad's own corners, and not at these.
+        let corners = SKEW[1].iter().rev().map(|&(x, y)| (p(x, y), S::zero()));
+        let profile = Profile::new(plane, vec![bulge_loop(corners.collect())]);
+        let profile = profile.validate(tol()).expect("a quad");
+        let slab = extrude(&profile, Extrusion::Vector(v), tol()).expect("the box builds");
+        topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
+            .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
+    });
+}
+
 /// **A vector leaning across the tilted plane's turning axis, over a
 /// boxed rise, builds from lines at the box's own width, and from an arc
 /// is refused.** The row above leans along sketch `x`,
@@ -1271,13 +1293,13 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 /// zero, so not spelled, and its enclosure is as wide as before
 /// (measured: `[0, 3.6e-2]`; the same for a lean in both coordinates,
 /// and for either coordinate on a plane turned about a generic axis).
-/// Lines ask nothing of the lean's size, so the holed quad builds and
-/// each normal and strut holds every member's, as wide as that enclosure.
-/// A disc has to read the lean as zero, and escalates, where every member
-/// builds at `f64`. Today's truth
-/// (`work/boxfinish/a-door-reading-a-world-vector-against-a-frame-cancels-only-over-the-reals.md`):
-/// the disc's half goes red when a coordinate that is not zero is read
-/// without the products that cancel, and is then re-cut to hold its
+/// The holed quad builds all the same, and each normal and strut holds
+/// every member's, as wide as that enclosure. A disc's wall and the strut
+/// on it each carry the lean's width, and nothing shows the one on the
+/// other, so its strut is not certified, where every member builds at
+/// `f64`. Today's truth
+/// (`work/boxwidth/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
+/// the disc's half goes red when it is, and is then re-cut to hold its
 /// members.
 #[test]
 fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone()
@@ -1316,10 +1338,16 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         }
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
-            matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
+            matches!(
+                refused,
+                ExtrudeError::Op {
+                    source: topo::EulerOpError::DescriptionUncertified { .. }
+                }
+            ),
             "{refused:?}"
         );
+        let up = Vec3::new(lit(0.0), lit(0.0), boxed(0x9f4, lo, hi));
+        disc_along(tilted::<S>(), up).expect("an upright vector's disc builds over the box");
     });
 }
 
@@ -1487,11 +1515,18 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// Whether a line lies on a plane is then asked at the line's two ends,
 /// each a theorem, where limb 2 asked once at a free parameter: 24
 /// decisions for 12 on the partial washer, 497 → 509, and the full asks
-/// none.
+/// none. An edge that is a row of both its walls' charts is then stored as
+/// that row where the walls run on from it or cross, and certified by its
+/// incidence alone. Both washers read which charts it is a row of and
+/// whether its walls run on, 291 → 309 and 590 → 654 on the full one. On the
+/// partial, the four meridians between a cap and a cylinder were witnesses:
+/// their residuals and crossings at the stations leave, and the row's image
+/// comes, proved over the whole line (`geom_brep::RowChannel`), 509 → 595
+/// and 896 → 928.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 309, 654), "the full washer");
+    assert_eq!(washer_counts(false), (true, 595, 928), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1610,11 +1645,11 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 }
 
 /// **At a far pose a bulge arc read as a table validates and its door
-/// refuses typed**: a clockwise bulge of radius about `3e6` drawn `5e6`
+/// refuses typed**: a clockwise bulge of radius about `6e5` drawn `5e6`
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's first edge then reaches about 9e6 m past the session
+/// the extrude's first edge then reaches some 6e6 m past the session
 /// box, and certification's ask of the box refuses it there
 /// (`OutsideSessionBox`), before the carrier-end check reads the placed
 /// arc's end against its vertex at one rounding of a coordinate there
@@ -1631,9 +1666,8 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         return;
     }
     let w = tol();
-    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
-    let lp: ProfileLoop<f64> = profile::Open
-        .at(p(0.0, 0.0))
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 2.0e5 * x, 5.0e6 + 2.0e5 * y);
+    let lp: ProfileLoop<f64> = profile::start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
         .arc_to(
@@ -1813,7 +1847,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// then at an edge's description, whose chart residual escalates
 /// in band. Every verb drawn beside a line stops in validation's span
 /// readers
-/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+/// (`work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
 /// That includes the fillet, which since PR 8960 escalates at its first
 /// line's span where it was refused at its line and circle's carrier
 /// reading. The `Radius` arrival stops in its two circles' internal
@@ -1838,7 +1872,7 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
         let miss = u.norm_squared() - lit(1.0);
         let read = miss.sign_within(band).ok();
         assert_eq!(
-            read.map(|d| (d.sign, d.margin.proven())),
+            read.map(|d| (d.sign, d.margin.marked_proven())),
             Some((geom_core::Sign::Zero, true)),
             "{what} is a unit through the tier, as a theorem"
         );
