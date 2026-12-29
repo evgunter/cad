@@ -756,3 +756,7 @@ hold on paper for both. One found that a sound fillet main builds is now refused
 some 3 % of its fold (a pipe of 10 with a rod of 3, 7.2 off axis, at 13.8 mm), and that ten
 planted faults go unseen; the other, that neighbouring stretches overlap where the
 argument has them meet. The fix pass has the union, ten items, the lost fillets first.
+
+11:32Z. PR 12083's last list is pushed at 7b563316e63, and I have read it: all of it is there. It raises
+two caps of the wedge walk that every edge shares, so I asked what that does outside
+chamfers before it is ready.
