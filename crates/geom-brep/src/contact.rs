@@ -346,7 +346,60 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
         let bend = own
             .chain(held.map(|(lo, _)| T::one() / lo.length()))
             .reduce(|a, b| a + b);
+        let bend = match self.cylinders_bend(p, stretch) {
+            Some(relative) => bend.map(|bend| bend.min(relative)),
+            None => bend,
+        };
         Some((FacesArms { least, bend }, above))
+    }
+
+    /// **The most that two cylinders bend from each other across a conic both
+    /// hold**, over `p`'s `stretch` ([`crate::parting`]'s bound): `|k₁ − k₂| +
+    /// sin²θ·K`, each `k` a cylinder's bend across the edge, `(τ̂·a)²/r`, and
+    /// `k₂` signed as `n̂₁·n̂₂` is. Two rods crossing square bend as one beside
+    /// a point where they touch, which the sum of what each bends does not say.
+    ///
+    /// `None` for any other pair, and where the piece does not bound the sine
+    /// under one: the product's sign is one over the piece only where it does.
+    fn cylinders_bend(self, p: &Piece<T>, stretch: (T, T)) -> Option<T> {
+        let [
+            Surface::Cylinder {
+                frame: f1,
+                radius: r1,
+            },
+            Surface::Cylinder {
+                frame: f2,
+                radius: r2,
+            },
+        ] = self.faces
+        else {
+            return None;
+        };
+        let conic = self.carrier.conic()?;
+        let least = p.down.iter().map(|n| n.hull().0).reduce(|a, b| a * b)?;
+        let (lo, hi) = p.sine.hull();
+        let squared = lo.powi(2).max(hi.powi(2)) / least;
+        let turned = p.down.iter().all(|n| n.hull().0.structure_positive());
+        if !(turned && (T::one() - squared).structure_positive()) {
+            return None;
+        }
+        let (h, _) = conic_piece(conic, stretch);
+        let run = bvec_dot(&h.d, &h.d)?;
+        let bend = |frame: &geom::Frame<T>, radius: T| {
+            let lean = bvec_dot_const(&h.d, frame.axis());
+            Some(lean.times(&lean)?.scaled(T::one() / radius))
+        };
+        let (one, other) = (bend(f1, r1.get())?, bend(f2, r2.get())?);
+        let at = self.carrier.eval(geom::mid_param(stretch.0, stretch.1));
+        let out = |frame: &geom::Frame<T>| {
+            let off = at - frame.origin();
+            off - frame.axis() * off.dot(frame.axis())
+        };
+        // copysign-mint: asked — the product is off zero over the piece, its sine being under one
+        let side = out(f1).dot(out(f2)).unit_sign();
+        let (lo, hi) = one.minus(&other.scaled(side)).hull();
+        let most = one.hull().1.max(other.hull().1);
+        Some((lo.abs().max(hi.abs()) + squared * most) / run.hull().0)
     }
 
     /// The faces but a cone the caller holds (`cones_held`) or whose ruling
@@ -6634,6 +6687,45 @@ mod tests {
         assert!(arm(whole) <= 0.011, "whole: {}", arm(whole));
         assert!(arm(&near) <= 0.011, "near: {}", arm(&near));
         assert!(arm(&far) > 0.11, "far: {}", arm(&far));
+    }
+
+    /// **Two unit rods crossing square bend as one beside where they touch**:
+    /// they cross in the plane `x = z`, across which each bends by a half at
+    /// `(0, 1, 0)`, so over a stretch beside it they part as two planes do.
+    /// Red at the sum of what each bends, which is one.
+    #[test]
+    fn two_rods_bend_as_one_beside_where_they_touch() {
+        fn cases<T: Decide + geom_core::Bounds + Debug>() {
+            let rods = [
+                &cylinder::<T>([0.0; 3], [0.0, 0.0, 1.0], 1.0),
+                &cylinder([0.0; 3], [1.0, 0.0, 0.0], 1.0),
+            ];
+            let carrier = Curve3::ellipse(
+                p([0.0; 3]),
+                v([-1.0, 0.0, 1.0]),
+                geom_core::Size::fixture(c(2.0_f64.sqrt())),
+                geom_core::Size::fixture(T::one()),
+                v([1.0, 0.0, 1.0]),
+            )
+            .unwrap();
+            let touch = core::f64::consts::FRAC_PI_2;
+            let span = (c(touch + 1e-4), c(touch + 1e-3));
+            let cover = conic_first_cut(rods, &carrier, span, band())
+                .unwrap()
+                .unwrap();
+            let along = AlongFaces {
+                faces: rods,
+                carrier: &carrier,
+                span,
+            };
+            for piece in &cover {
+                let bend = along.over(piece).unwrap().0.bend.unwrap();
+                let (_, most) = bend.ends().unwrap().pair();
+                assert!(most < 1e-4, "{}: {bend:?}", T::NAME);
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
     }
 
     /// **A ruling's arm is held at its end farther from the apex, at a

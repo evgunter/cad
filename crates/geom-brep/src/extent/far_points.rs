@@ -223,7 +223,7 @@ mod rows {
                 })
                 .collect();
             let what = format!("trial {trial}, {c:?}; {}", fuzz::replay());
-            let locus = Locus::of(&c);
+            let locus = Locus::of(&c, (0.25, 0.75));
             let run = BoundaryStations(FarPoints::of(stations.clone()))
                 .run_from(&EdgeLocus(locus.clone()))
                 .length();
@@ -231,7 +231,10 @@ mod rows {
 
             let pad = [0.0, 1e-9, 0.01][r.below(3)];
             let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
-            let locus = Locus::of(&c.fixture_at(geom_core::lift::Stated(boxed)));
+            let locus = Locus::of(
+                &c.fixture_at(geom_core::lift::Stated(boxed)),
+                (Interval::from_f64(0.25), Interval::from_f64(0.75)),
+            );
             let points: Vec<_> = stations.iter().map(|p| p.map(Interval::from_f64)).collect();
             let blocks = FarPoints::of(points.clone());
             assert!(!blocks.levels.is_empty(), "{what}: points make blocks");
@@ -262,7 +265,7 @@ mod rows {
             origin: Point3::new(999.0, 0.0, 0.0),
             dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
         });
-        let locus = Locus::of(&line);
+        let locus = Locus::of(&line, (0.0, 1.0));
         for i in 1..=500 {
             let d = f64::from(i) * 1e-7;
             let at = |s: f64| Point3::new(999.0 + d * s, 0.0, 0.0);

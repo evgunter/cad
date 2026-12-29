@@ -305,15 +305,26 @@ impl<T: topo::AtRestPolicy> Placed<T> {
 }
 
 /// **A finish's findings, one or more, say each time that one of `faces`
-/// stands undecided against itself.**
+/// stands undecided against itself**, or that an edge's faces are not read to
+/// part ([`no_crease`]).
 fn refused_on(faces: &[FaceKey], found: &[ValidationError]) -> bool {
     let of = |finding: &ValidationError| {
         matches!(
             finding,
             ValidationError::LoopSelfMeetingUndecided { face, .. } if faces.contains(face)
-        )
+        ) || no_crease(finding)
     };
     !found.is_empty() && found.iter().all(of)
+}
+
+/// Whether a finding is that an edge's two faces are not read to part. At a
+/// square edge they part by the shorter one's width, which is the band's edge
+/// at the band's edge, on the side of it that the placement's rounding left.
+fn no_crease(finding: &ValidationError) -> bool {
+    matches!(
+        finding,
+        ValidationError::SliverDihedral { check, .. } if *check == topo::WedgeCheck::Dihedral
+    )
 }
 
 /// **A slab in a placement**, at `$t`, an `f64` read into `$t` by `$c`.
@@ -369,6 +380,13 @@ macro_rules! placed {
         };
         match extrude(&profile, Extrusion::Vector(along), tol) {
             Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),
+            // The door reads its rims' creases before it finishes the body.
+            Err(ExtrudeError::SliverRim { escalation, .. })
+                if height == Height::AtTheBand
+                    && escalation.rung() == geom_brep::WedgeRung::Wedge =>
+            {
+                Ok(Placed::Refused(None, Vec::new()))
+            }
             Err(refusal) => Err(refusal),
             Ok(built) => Ok(match topo::take::<$t>(&Arc::new(built.body.clone()), tol) {
                 Ok(body) => Placed::Finished(match motion {
@@ -383,7 +401,12 @@ macro_rules! placed {
                     // At the least `ε` a placed slab's enclosures are a five-hundredth
                     // of the band wide: how near a wall stands itself is not told.
                     let told = pose == Pose::AsBuilt || tol.eps() > test_utils::least_eps();
-                    refused(told.then(|| LeafBody::into_body(leaf)), findings)
+                    // One whose placement leaves its creases undecided is asked nothing.
+                    let body = told.then(|| LeafBody::into_body(leaf)).filter(|body| {
+                        !ConstructionFacts::geometric_but_self_near(body, tol)
+                            .is_err_and(|found| found.iter().any(no_crease))
+                    });
+                    refused(body, findings)
                 }
             }),
         }

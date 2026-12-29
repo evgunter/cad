@@ -195,9 +195,10 @@ fn a_seam_parted_as_flat_is_on_no_crossed_body() {
     let none = topo::ContactRecords::default();
     for (phase, parted_seams) in [
         (-45.0, 2),
-        // Two of these turn so close to the circle that they are cut only
-        // where the band is fine enough.
-        (-36.8, if tol.eps() < 1e-7 { 4 } else { 2 }),
+        // Two of these turn 0.05 degrees short of the circle, so the walls
+        // lean on by under 1e-3 there, and part by its square over what they
+        // bend: a crease only where the band is fine enough.
+        (-36.8, if tol.eps() < 1e-10 { 4 } else { 2 }),
         (-36.7, 4),
         (-15.0, 4),
         (-0.01, 4),
@@ -375,21 +376,29 @@ fn beside_a_point(wide: f64, by: f64) -> Result<Vec<Option<Convexity>>, LoftErro
 /// is a crease, and claims none where it is not.** The neighbour's side
 /// goes `by` below the pointed wall's way at the point, so the strut turns
 /// some `by / 2` of its length short of it, and leans the other way by
-/// about `by` from there on. Down to a thousand bands that is two edges.
-/// Within a hundred the last piece is no decided crease, so the strut stays
+/// about `by` from there on. Two faces that lean by `by` and bend by about
+/// `κ = 1` toward each other part by `by² / 2κ` before they meet again, so the
+/// last piece is a crease where `by` is some tens of `√(Kε)`. Under a tenth of
+/// that it parts them by a hundredth of the band, and the strut stays
 /// whole with its class open, which DESIGN allows of a stretch that is not
 /// decided. Where the side stops short of that way the strut is convex
 /// whole.
 #[test]
 fn a_turn_beside_a_walls_point_is_cut_or_left_open() {
-    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let root = band.escalate().sqrt();
     let read = |by: f64| beside_a_point(2.0, by).unwrap_or_else(|e| panic!("{by:e}: {e}"));
     let turned = [Some(Convexity::Convex), Some(Convexity::Concave)];
-    for by in [1e-1, 2e-3, 1e-3f64.max(1e3 * zero), 1e3 * zero] {
+    for by in [1e-1, 60.0 * root, 40.0 * root] {
         assert_eq!(read(by), turned, "{by:e} past the pointed wall's way");
     }
-    for bands in [100.0, 30.0, 1.0, 0.3] {
-        assert_eq!(read(bands * zero), [None], "{bands} bands past it");
+    for by in [
+        0.1 * root,
+        30.0 * band.zero(),
+        band.zero(),
+        0.3 * band.zero(),
+    ] {
+        assert_eq!(read(by), [None], "{by:e} past it");
     }
     for by in [0.0, -1e-3] {
         assert_eq!(read(by), [Some(Convexity::Convex)], "{by:e}");
