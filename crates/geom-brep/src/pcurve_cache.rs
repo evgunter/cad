@@ -6468,7 +6468,7 @@ impl<T: Decide> RowImage<T> {
 /// image and span this is the whole input of the checks
 /// ([`PcurveCache::certify`]'s four), so a certificate whose support
 /// compares the same, by the comparison [`crate::LocusCertificate`]
-/// reads ([`Curve3::same_content_by`], [`Surface::shares_content_by`] with
+/// reads ([`Curve3::same_numbers_by`], [`Surface::same_numbers_by`] with
 /// [`Real::same_value`]), is the one deriving it again would return. A
 /// harmonic row records none: its check 4 reads the incidence read's
 /// witness, taken over the span its door was asked about.
@@ -6525,8 +6525,8 @@ impl<T: Decide> RowSupport<T> {
     ) -> bool {
         self.band == band
             && self.fitted == Self::fitted_read(pcurve, fitted)
-            && self.carrier.same_content_by(carrier, T::same_value)
-            && self.surface.shares_content_by(surface, T::same_value)
+            && self.carrier.same_numbers_by(carrier, T::same_value)
+            && self.surface.same_numbers_by(surface, T::same_value)
     }
 }
 

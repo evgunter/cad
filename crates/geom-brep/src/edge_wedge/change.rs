@@ -100,7 +100,8 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
 
     /// **Which way the corner turns beside an end of the edge**, past what
     /// lies within the band of that end: for an edge whose whole length has
-    /// no one class. `None` where nothing decides it, or no reader follows the
+    /// no one class. `None` where nothing decides it, where a stretch between
+    /// the end and what does may hide a turn, or where no reader follows the
     /// crease along the edge ([`Self::changes`]).
     pub fn turn_beside(
         &self,
@@ -160,8 +161,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// **Every place where the walk's crease changes from convex to
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
-    /// and returns to its own side among them, and none beside a stretch
-    /// that no sign is decided on, which gives no place for one. `None`
+    /// and returns to its own side among them. `None`
     /// where no reader follows the sign along the edge: between two analytic
     /// faces, or where the edge is no row of its spline faces' charts.
     ///
@@ -178,6 +178,20 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// or folded as their outward normals agree ([`WedgeRung::Pairing`]).
     /// All of it is read on the value channel, and each place formed at `T`.
     ///
+    /// **A stretch where the crease turns and turns back is found however
+    /// short a part of the edge it is, and what may be one is left out only
+    /// where it is decided to be within the band**, by one of two lengths: its
+    /// own along the edge ([`ContactRead::RowSpan`]), or how far the faces
+    /// part there ([`ContactRead::ChangePast`]), which is their lean over the
+    /// crease's reach or, where that is less, over the narrower face's width
+    /// beside it. What is undecided by both, and cannot be told, refuses. Two
+    /// changes within the band of each other along the edge are none.
+    ///
+    /// *Not yet*: a face's width is read only where its chart runs along the
+    /// edge in one straight span, as a loft's slab wall does. Any other pair is
+    /// asked at the crease's reach alone
+    /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
+    ///
     /// The piece at each end is halved on toward the vertex, where a face
     /// may come to a point ([`Change::beside`]). **A change there is left out
     /// only where nothing past it is larger than the band.** It is the
@@ -189,10 +203,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`WedgeRung::Span`] where the cover reads no place for a change,
-    /// [`WedgeRung::Normal`] where whether a face has a normal there is in
-    /// the band, and [`WedgeRung::Pairing`] where the pairing is: the first
-    /// of them along the edge ([`Self::each_change`]).
+    /// [`WedgeRung::Span`] where the cover reads no place for a change, or a
+    /// stretch may hide one, [`WedgeRung::Normal`] where whether a face has a
+    /// normal there is in the band, and [`WedgeRung::Pairing`] where the
+    /// pairing is: the first of them along the edge ([`Self::each_change`]).
     pub fn changes(
         &self,
         reach: crate::ReachBounds<'_, T>,

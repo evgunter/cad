@@ -2,8 +2,9 @@
 id: a-held-certificate-does-not-compare-a-frames-stored-second-axis
 kind: issue
 title: a locus or pcurve certificate is read for a carrier or surface that differs in a stored rounding
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P3
 cost: E
 refs: [a-frames-second-axis-is-read-off-two-sources]
@@ -70,12 +71,23 @@ No body is known that reaches the second axis. Its fixture is made with
 `geom_core::test_support::stated`
 (`contact_certificate::support_rows::a_second_axis_alone_tells_two_supports_apart`).
 
-## What to do
+## Closed
 
-Compare them, as `ContactCertificate::covers` does: `same_numbers_by` in
-place of `same_content_by` in `LocusCertificate::run_of`, forward and
-reversed, and in place of `shares_content_by` for the analytic surfaces in
-`one_surface`; then the same in `RowSupport`. An edge moved like that is then
-proved again. The second axis can also be taken from one source,
-which is `a-frames-second-axis-is-read-off-two-sources`; that leaves the
-openings.
+`LocusCertificate::covers` and a pcurve row's support compare every number
+(`Curve3::same_numbers_by`, `Surface::same_numbers_by`), and an edge moved as
+above is proved again. The row is
+`crates/sweep/tests/a_held_locus_compares_every_number.rs`.
+
+- **The second axis differs on real bodies, by the sign of a zero**: a plane
+  run back stores `-0` where one built there stores `0`. Told apart, a lofted
+  wall less a level box proves 8 edges again that it had read
+  (`a_chord_on_a_spline_wall_reads_its_sections_proof.rs`). So
+  `Frame::same_numbers_by` leaves that sign out.
+- **A row's support was not reached.** In the finish of the moved joint, in
+  cuts of plates and in the finish of the certification corpus no row was
+  asked about a support of equal content and other numbers.
+- **What is served did not change**: a cut of a plate at 24 and at 99 holes, a
+  dimple, a finish, a cut at `Interval` and the corpus read and derive as many
+  loci and rows under either comparison.
+- **The pin still proves the held support.** A test build sees nothing of
+  what `covers` leaves out, and `locus_certificate`'s module docs say so.

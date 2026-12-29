@@ -286,6 +286,15 @@ between the two walls at the point: a fold is told from a lean of about
 ten times ε, under which the walls pass each other by half the lean
 squared, and a flat turn is cut from a lean of about a thousand.
 
+**Between its vertices an edge is read on wherever a turn may be hidden**,
+however close two turns are, until each is found or the same two lengths
+say that there is none. What is within the band by neither, and cannot be
+told, refuses as undecided. `WedgeWalk::changes`
+(`crates/geom-brep/src/edge_wedge/change.rs`) states the rule. Today a
+stretch may hide a turn where the Bernstein coefficients of the walls' sine
+that may pass the band change sign more often than the crossings beside it
+say.
+
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.
 - Under `in_order` and `struts` a strut may join points where the two

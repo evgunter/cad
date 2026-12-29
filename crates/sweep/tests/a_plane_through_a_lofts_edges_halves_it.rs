@@ -359,18 +359,23 @@ fn along_the_plane(on_nets: bool) -> [(&'static str, AtRestBody<f64>); 2] {
     })
 }
 
-/// **A spline wall that lies in the plane** is no crossing: the split and
-/// the Booleans refuse it by name, where the loft stands on one side of the
-/// wall's plane and where it stands on both.
+/// **A spline wall that lies in the plane** is no crossing: the Booleans refuse
+/// it by name, where the loft stands on one side of the wall's plane and where
+/// it stands on both. The split leaves the first whole and refuses the second.
 #[test]
 fn a_spline_wall_in_the_plane_refuses_by_name() {
     let cut = beside(0.0);
     for (told, body) in along_the_plane(true) {
-        let refused = refusal(&body, ORIGIN, told);
-        assert!(
-            matches!(refused, SplitReduceError::TangencyUnsupported { .. }),
-            "{told}: {refused:?}"
-        );
+        if told == "one side" {
+            let got = split(&body, ORIGIN, Y).unwrap();
+            assert!(got.above.body().is_some() && got.below.body().is_none());
+        } else {
+            let refused = refusal(&body, ORIGIN, told);
+            assert!(
+                matches!(refused, SplitReduceError::TangencyUnsupported { .. }),
+                "{told}: {refused:?}"
+            );
+        }
         let ops: [Op; 3] = [topo::subtract, topo::intersect, topo::union];
         for op in ops {
             let got = op(&body, &cut, tol());
