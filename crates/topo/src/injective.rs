@@ -6970,12 +6970,7 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// their coefficients, which no joint's rounding is in.
 fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let ((ce, se), (co, so)) = (e.over()?, o.over()?);
-    let same = |a: Interval, b: Interval| {
-        a.ends()
-            .zip(b.ends())
-            .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
-    };
-    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
+    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same_bracket)) {
         return None;
     }
     // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
@@ -16402,19 +16397,16 @@ impl ChartCurve {
         })
     }
 
-    /// `row` as a chart curve holds it: what it reads over the [`PIECES`]
-    /// pieces of its span kept with it and its clones
-    /// ([`geom_brep::HeldRow`]), since the curve of a face's lifted
-    /// boundary lives for one question and every cell near its edge asks
-    /// them again ([`runs`], [`wall_told`]). Each lift of a face holds its
-    /// own, and on a curved face each use of the edge in it; a plane face's
-    /// uses share the one its rim keeps ([`PlaneImage`]). The ends
-    /// [`Self::deck`] reads are kept by nothing.
+    /// `row` as a chart curve holds it: what it reads kept with it and its
+    /// clones ([`geom_brep::HeldRow`]) for as long as one question, which is
+    /// how long the curve of a face's lifted boundary lives. Each lift of a
+    /// face holds its own, and on a curved face each use of the edge in it; a
+    /// plane face's uses share the one its rim keeps ([`PlaneImage`]).
     fn holding(
         row: geom_brep::Pcurve<Interval>,
         span: (f64, f64),
     ) -> std::sync::Arc<geom_brep::HeldRow> {
-        std::sync::Arc::new(geom_brep::HeldRow::new(row, span, PIECES))
+        std::sync::Arc::new(geom_brep::HeldRow::new(row, span))
     }
 
     /// The row.
@@ -16867,7 +16859,7 @@ impl ChartCurve {
         }
         let (s0, s1) = self.span();
         let end = |t: f64| {
-            let w = self.row().chart_box(at(t), at(t));
+            let w = self.row.box_over((t, t));
             match axis {
                 Axis::U => bounds(w.u_min, w.u_max),
                 Axis::V => bounds(w.v_min, w.v_max),
@@ -24818,10 +24810,20 @@ fn pieces_of(span: (f64, f64), n: usize) -> Vec<Interval> {
     cuts_of(span, n).into_iter().map(iv).collect()
 }
 
-/// [`pieces_of`]'s cut, each piece by its two ends: the cut an edge's
-/// chart curve holds its readings by (`geom_brep::span_piece`).
-fn cuts_of(span: (f64, f64), n: usize) -> Vec<(f64, f64)> {
-    (0..n).map(|i| geom_brep::span_piece(span, n, i)).collect()
+/// [`pieces_of`]'s cut, each piece by its two ends, the span's own at either
+/// end. The one spelling of the cut, so two readers' pieces are one pair of
+/// bounds and one reading of an edge's row ([`geom_brep::HeldRow`]).
+fn cuts_of((t0, t1): (f64, f64), n: usize) -> Vec<(f64, f64)> {
+    let width = t1 - t0;
+    #[allow(clippy::cast_precision_loss)] // a cut's count, far below 2^53
+    let bound = |i: usize| {
+        if i == n {
+            t1
+        } else {
+            t0 + width * (i as f64) / (n as f64)
+        }
+    };
+    (0..n).map(|i| (bound(i), bound(i + 1))).collect()
 }
 
 /// **A curve read as a graph** ([`graph`]): the rectangle `R` as
@@ -32575,6 +32577,15 @@ fn one_value(x: Interval, y: Interval, negated: bool) -> bool {
         && certified_hi(y) == k
 }
 
+/// **`y` is stated as `x` is**: the same bracket, of a point or of more. It says
+/// that the two are one value only where one stored value is known to be behind
+/// both ([`one_value`]).
+fn same_bracket(x: Interval, y: Interval) -> bool {
+    x.ends()
+        .zip(y.ends())
+        .is_some_and(|(x, y)| x.lo() == y.lo() && x.hi() == y.hi())
+}
+
 /// [`one_value`] on every component.
 fn one_vector(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
     [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
@@ -32728,8 +32739,9 @@ fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> b
     false
 }
 
-/// **The shared edge's graphs**: of one shared edge, of two that are arcs of
-/// one circle, or, of any two, the one that both faces' sides lie along. Each
+/// **The shared edge's graphs**: of one shared edge, of two that are two pieces
+/// of one circle or one spline, or, of any two, the one that both faces' sides
+/// lie along. Each
 /// is the edge's one carrier, projected onto the plane of `t`, and `m`,
 /// bisecting the faces' headings about `t` ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
@@ -32805,6 +32817,18 @@ fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> b
 /// and the graph lists both edges, since `ψ` vanishes on the circle over
 /// the piece.
 ///
+/// **Two pieces of one stored spline** ([`one_spline`]) are read alike: the
+/// carrier is the one spline over both spans, and the graph lists both edges.
+/// A side is read zero under it only where edges of the two cover it
+/// ([`Along::under_graph`]), so its points are theirs, where `ψ` vanishes.
+///
+/// **A crease that turns between them has a graph like any other.** What
+/// changes at the turn, where the walls lie flat at 180°, is on which side of
+/// them the material is, and nothing reads that. The pair is parted by
+/// [`sign_on`]: `ψ`'s rate off the edges, over each face's whole rectangle, one
+/// strict sign for the one face and the other for the other. Two walls at 0°
+/// there leave to one side, so they never have it.
+///
 /// **Two shared edges, both faces read by a side along one and the same of
 /// them** ([`one_side_edge`], asked where [`seam_of`] gives none), as a round
 /// tube's two halves along one of the two rims they share: the graph is that
@@ -32848,23 +32872,80 @@ fn lists_both(a: &Along, both: [EdgeKey; 2]) -> bool {
     a.params.is_some() && a.edges.len() == 2 && both.iter().all(|k| a.edges.contains(k))
 }
 
-/// **The pair's two shared edges, where both faces are read by a side along
-/// both** ([`lists_both`]); `None` where the pair shares one or more than
-/// two, or either face is read otherwise.
-fn seam_of(
-    x: &Boundary,
-    near: &Near,
-    px: &Presented<'_>,
-    py: &Presented<'_>,
-) -> Option<[EdgeKey; 2]> {
+/// **Two shared edges that are two pieces of one carrier** ([`seam_of`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Seam {
+    edges: [EdgeKey; 2],
+    /// The two edges' joined span, where the carrier is a spline
+    /// ([`one_spline`]). `None` on a circle, whose arcs may each count its
+    /// turns from another: there the graph's piece is found on the first arc's
+    /// span and grown to the sides' own parameters ([`seam_params`]).
+    span: Option<(f64, f64)>,
+}
+
+/// **The pair's two shared edges, where they are two pieces of one carrier
+/// and both faces are read by a side along them**; `None` where the pair
+/// shares one or more than two, or either face is read otherwise.
+///
+/// - **Two arcs of one circle**: each side along both, with its parameters on
+///   the circle ([`lists_both`]).
+/// - **Two pieces of one stored spline** ([`one_spline`]): each side along both
+///   or either. What makes a side's points those edges' own is asked where it
+///   is signed: that its edges are among the two ([`On::holds`]), and cover it
+///   ([`Along::under_graph`]).
+fn seam_of(x: &Boundary, near: &Near, px: &Presented<'_>, py: &Presented<'_>) -> Option<Seam> {
     let &[(e, _), (o, _)] = near.edges.as_slice() else {
         return None;
     };
-    let both = [x.edges.get(e)?.key, x.edges.get(o)?.key];
+    let (e, o) = (x.edges.get(e)?, x.edges.get(o)?);
+    let edges = [e.key, o.key];
+    let span = one_spline(e, o);
     [px, py]
         .iter()
-        .all(|p| matches!(&p.zero, Zero::Side(_, a) if lists_both(a, both)))
-        .then_some(both)
+        .all(|p| matches!(&p.zero, Zero::Side(_, a) if span.is_some() || lists_both(a, edges)))
+        .then_some(Seam { edges, span })
+}
+
+/// **The joined span of two edges that are two pieces of one stored spline,
+/// end to end at a vertex**, as a loft's strut cut where its walls lie flat is;
+/// `None` for any other two.
+///
+/// - **One spline**: the two carriers' knots, control points and weights each
+///   one value ([`one_value`]), so a separator built from the one vanishes on
+///   the other. A net held in brackets is never one with another, as a conic is
+///   not ([`one_conic`]). One spline run back stores other numbers and is not
+///   taken.
+/// - **End to end**: the vertex that ends the one begins the other, there both
+///   spans hold one parameter, and each edge runs on from it. So two edges that
+///   meet where the spline passes one point twice are not taken.
+///
+/// **That parameter may be a bracket**, as a turn's is at `Interval`: both spans
+/// then hold the same one, and as brackets they overlap by it. The edges do not:
+/// each member of it is one place on the spline, where the one ends and the
+/// other begins. Nor does the graph turn on where that is. It is over the one
+/// carrier, both edges are on it, and between them they hold every parameter of
+/// the joined span whichever member it is.
+///
+/// **A closed spline cut in two is taken.** Its two edges meet at two vertices,
+/// at one parameter at one of them. Beside that one the pair is read as any
+/// other. Beside the other the spline's two ends are both in reach, so the
+/// graph's piece is the whole of it, and no graph builds over a closed curve.
+fn one_spline(e: &Rim, o: &Rim) -> Option<(f64, f64)> {
+    let ((ce, se), (co, so)) = (e.over()?, o.over()?);
+    if !matches!((ce, co), (Curve3::Nurbs(_), Curve3::Nurbs(_)))
+        || !ce.same_content_by(co, |a, b| one_value(a, b, false))
+    {
+        return None;
+    }
+    type Span = (Interval, Interval);
+    let runs_on = |a: &Rim, (a0, a1): Span, b: &Rim, (b0, b1): Span| {
+        (a.ends[1] == b.ends[0]
+            && same_bracket(a1, b0)
+            && certified_hi(a0) < certified_lo(a1)
+            && certified_hi(b0) < certified_lo(b1))
+        .then(|| (certified_lo(a0), certified_hi(b1)))
+    };
+    runs_on(e, *se, o, *so).or_else(|| runs_on(o, *so, e, *se))
 }
 
 /// **The one edge both faces' sides lie along**; `None` where either face is
@@ -32900,7 +32981,7 @@ fn graph_pieces<'a>(
         ([(i, _)], _) => (x.boundary.edges.get(*i)?, Vec::new()),
         // Two shared edges: the one a curve is read along on the shared
         // cell, through their common vertex onto the other; else either of
-        // two arcs of one circle that both faces' sides lie along
+        // two pieces of one carrier that both faces' sides lie along
         // ([`seam_of`]); else the one edge that both sides lie along.
         ([_, _], _) => {
             let along = |p: &Presented<'_>| match &p.zero {
@@ -32909,7 +32990,7 @@ fn graph_pieces<'a>(
             };
             let key = along(px)
                 .or_else(|| along(py))
-                .or_else(|| seam.map(|[e, _]| e))
+                .or_else(|| seam.map(|s| s.edges[0]))
                 .or_else(|| one_side_edge(px, py))?;
             let e = near
                 .edges
@@ -32933,7 +33014,10 @@ fn graph_pieces<'a>(
         }
         _ => return None,
     };
-    let laps = CarrierLaps::of_rim(e)?;
+    let laps = match seam.and_then(|s| s.span) {
+        Some(run) => CarrierLaps::of(e.over()?.0, run, false),
+        None => CarrierLaps::of_rim(e)?,
+    };
     let span = laps.span;
     // The carrier stands off each face's image by up to the band, which the
     // edge's rows were certified within, so an image's box can miss points
@@ -32944,6 +33028,7 @@ fn graph_pieces<'a>(
         Point3::new(b.x + off, b.y + off, b.z + off)
     };
     let reached = edge_piece(&laps, &[reach(px), reach(py)])?;
+    let edges = seam.map_or_else(|| vec![e.key], |s| s.edges.to_vec());
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -32990,7 +33075,7 @@ fn graph_pieces<'a>(
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
             let listed =
-                seam.map_or_else(|| along.edges == [e.key], |both| lists_both(along, both));
+                along.edges.len() == edges.len() && edges.iter().all(|k| along.edges.contains(k));
             (listed && grows).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
@@ -33046,7 +33131,7 @@ fn graph_pieces<'a>(
         .as_ref()
         .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
-        edges: seam.map_or_else(|| vec![e.key], |both| both.to_vec()),
+        edges,
         vertices,
         whole: false,
         run: end,
@@ -76495,6 +76580,8 @@ mod presentation_rows {
     mod sphere_run_rows;
     #[cfg(test)]
     mod spline_quadrant_rows;
+    #[cfg(test)]
+    mod spline_seam_rows;
     #[cfg(test)]
     mod stands_clear_rows;
     #[cfg(test)]
