@@ -370,6 +370,7 @@ impl Run<'_, '_> {
 }
 
 /// How often the box beside a node is halved toward it for a heading.
+// work-bound: unspendable — every halving is read, and how narrow a cone is kept turns on how many
 const NODE_HALVINGS: usize = 16;
 
 /// The section's direction over a stretch: a unit axis, and the cone about
