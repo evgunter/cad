@@ -1029,7 +1029,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         piercing,
         vertex,
         tips,
-        &datum,
+        (&crate::star::Around::plane(n_pierced.vec()), &datum),
         Some(&partners),
         band,
     )?;
@@ -1089,6 +1089,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let pierced_lever = match pierced_values.spline_chart() {
         None => PierceLever::of(&pierced_values, p_value),
         Some(chart) => {
+            let screw = pierced_values.approx().and_then(|a| a.screw_net());
             let reach = sectors
                 .iter()
                 .map(BoolSector::span)
@@ -1096,13 +1097,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm =
-                T::chart_arm(chart, p_value, reach.projected().length()).map_err(|cause| {
-                    BooleanError::PierceLeverUnread {
-                        operand: pierced_op,
-                        face: contact.face,
-                        cause,
-                    }
+            let arm = T::chart_arm(chart, screw.as_deref(), p_value, reach.projected().length())
+                .map_err(|cause| BooleanError::PierceLeverUnread {
+                    operand: pierced_op,
+                    face: contact.face,
+                    cause,
                 })?;
             PierceLever::Within(arm)
         }
@@ -1426,7 +1425,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -2001,7 +2000,7 @@ pub(super) fn ring_groups<T: Decide>(
     plans: &[&RingPlan<T>],
     band: Band,
 ) -> Result<(Vec<Vec<usize>>, Vec<(usize, usize, geom_core::MarginDiag)>), BooleanError> {
-    let mut roots = super::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     let mut ties = Vec::new();
     for (i, a) in plans.iter().enumerate() {
         for (j, b) in plans.iter().enumerate().skip(i + 1) {
@@ -2011,7 +2010,7 @@ pub(super) fn ring_groups<T: Decide>(
             let at =
                 super::one_vertex_at(super::BooleanOpsRead::OneVertex, a.point, b.point, band)?;
             if let Some(margin) = at
-                && roots.union(i, j)
+                && roots.join(i, j)
             {
                 ties.push((i, j, margin));
             }
@@ -4147,7 +4146,7 @@ const fn one_sheeted(kind: geom::SurfaceKind) -> bool {
     match kind {
         // Each is embedded; a torus of this kind is a ring's, whose tube
         // stays off the axis.
-        K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus => true,
+        K::Plane | K::Cylinder | K::EllipticCylinder | K::Sphere | K::Spheroid | K::Torus => true,
         // The double cone, whose two nappes meet at the apex.
         K::Cone => false,
         // A horn's two ends meet at its one apex, and the kind does not say
@@ -4526,7 +4525,11 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// **Whether the face pair `(a, b)`'s held section is the two
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
-/// pose whose apex is a node.
+/// pose that may list its apex as a node: it does where the region the
+/// pair is read over holds the apex, and lists the two generators cut
+/// with no node where that region stands clear of it (a frustum's virtual
+/// apex). Its callers read which from the section's nodes
+/// ([`super::node::apex_node`]).
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
@@ -4825,6 +4828,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
+                        predicate: geom_brep::EntersRead::Enters.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 })
@@ -4851,6 +4855,7 @@ mod tests {
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
+                    predicate: BoundSideRead::SectorSideCurved.erased(),
                 },
                 by,
             })
@@ -4937,7 +4942,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.erased()),
+                    geom_brep::EntersRead::Enters.erased(),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -6390,7 +6395,7 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
-            &[],
+            (&crate::star::Around::plane(Vec3::<f64>::unit_z()), &[]),
             None,
             band,
         )

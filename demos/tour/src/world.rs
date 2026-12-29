@@ -17,17 +17,35 @@
 //! A placement is one edit, the insert of the placement holding its
 //! whole bundle.
 //!
+//! **Reading a document back**: [`evaluated`] runs it, and [`body_of`]
+//! is the one body a node made, where it stands in its space
+//! ([`held_of`] keeps the finished body).
+//!
 //! **The product** is what a document says it is about, and the scene
-//! says it ([`set_product`]): one copy, or a `⊔` of several. Nothing
-//! is its product until the scene sets it.
+//! says it: one copy in the world ([`product_in_world`], and
+//! [`with_product`] for a document already finished), or a `⊔` of
+//! several ([`set_product`]). Nothing is its product until the scene
+//! sets it.
+//!
+//! **Two kinds of helper write to a document.** One that takes a
+//! [`Recording`] adds to it, and answers the refusal of an edit for the
+//! scene to pass up: [`prism`], [`seat`], [`on_axis`] and
+//! [`product_in_world`]. One that takes a [`Doc`] answers a new one, and
+//! panics on a refusal, in the refusal's own words.
+//!
+//! A body placed against another joins the space that one is in. A
+//! target in no space is a mistake in the scene and no refusal of the
+//! document's, so every helper that has a target panics on it.
 
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Coord, Doc, DocEdit, Formula, Mate, Operand, Placed as Answer, ProfileProgram,
-    RecipeNodeId, TargetAxis, apply, stand,
+    BodyRead, CancelToken, Coord, Doc, DocEdit, EditError, EvalOptions, Evaluation, Formula,
+    LoopEntry, Mate, Node, Operand, Placed as Answer, ProfileProgram, RecipeNodeId, Recording,
+    TargetAxis, apply, evaluate, stand, straight,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::Dimension;
+use pncad::topo::Body;
 
 /// What a placement left: the document and the placement it minted.
 pub struct Placed {
@@ -49,7 +67,7 @@ pub fn set_product(doc: &Doc<ProfileProgram>, bodies: &[Operand], tol: Tol) -> D
         [one] => one.clone(),
         several => {
             let insert = DocEdit::InsertNode {
-                node: Box::new(pncad::document::Node::Assemble {
+                node: Box::new(Node::Assemble {
                     members: pncad::document::Bodies::spelled(
                         several.iter().cloned().map(BodyRead::plain).collect(),
                     ),
@@ -85,7 +103,7 @@ pub fn replace_product(
     let held = doc
         .product()
         .and_then(|var| doc.operation_of(var))
-        .filter(|&at| matches!(doc.node(at), Some(pncad::document::Node::Assemble { .. })));
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })));
     let mut doc = doc.clone();
     if let Some(id) = held {
         doc = apply(&doc, &DocEdit::DeleteNode { id }, tol)
@@ -93,6 +111,114 @@ pub fn replace_product(
             .doc;
     }
     set_product(&doc, bodies, tol)
+}
+
+/// **A prism**: the profile `loops` (an outline, and any holes in it)
+/// drawn on its own `xy` and swept `distance` along `z`, or down where
+/// `distance` is negative. Answers the node whose body the prism is.
+///
+/// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+/// neither a profile nor an extrude has a constructor.
+///
+/// # Errors
+///
+/// The insert door's refusal.
+pub fn prism(
+    rec: &mut Recording<'_, ProfileProgram>,
+    loops: impl IntoIterator<Item = impl Into<LoopEntry<Formula>>>,
+    distance: Formula,
+) -> Result<RecipeNodeId, EditError> {
+    let profile = rec.insert(Node::Profile(ProfileProgram {
+        loops: loops.into_iter().map(Into::into).collect(),
+        ids: Vec::new(),
+        on: None,
+    }))?;
+    rec.insert(Node::Extrude {
+        profile: profile.into(),
+        distance,
+        slide: straight(),
+    })
+}
+
+/// What [`seat`] placed.
+pub struct Seated {
+    /// The placement: the seated copy is its output.
+    pub copy: RecipeNodeId,
+    /// The space the copy joined, as a placement's target reads it: what
+    /// a pattern of the copy is placed into.
+    pub space: Operand,
+}
+
+/// **`body` seated on `target`**: a copy of it in the space `target` is
+/// in, moved by `values` on that space's axes as written, each freedom
+/// no value names written `0`.
+///
+/// GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
+/// placing a body in another's space takes the space, the bundle and the
+/// insert, and no one call does.
+///
+/// # Errors
+///
+/// The insert door's refusal.
+///
+/// # Panics
+///
+/// If `target` is in no space.
+pub fn seat(
+    rec: &mut Recording<'_, ProfileProgram>,
+    body: impl Into<Operand>,
+    target: impl Into<Operand>,
+    values: Vec<(Coord<Operand>, Formula)>,
+) -> Result<Seated, EditError> {
+    let space = space_of(rec.doc(), &target.into());
+    let copy = rec.insert(Node::place(
+        BodyRead::plain(body.into()),
+        space.clone(),
+        Answer::unmated(values).bundle(),
+    ))?;
+    Ok(Seated { copy, space })
+}
+
+/// **One copy of `body` in the world, where the body stands
+/// ([`stand`]), set as the document's product.**
+///
+/// GAP (work/pydoor/a-rust-caller-writes-its-own-place-and-make-it-the-product.md):
+/// no one call makes a body the product.
+///
+/// # Errors
+///
+/// The edit that refuses.
+pub fn product_in_world(
+    rec: &mut Recording<'_, ProfileProgram>,
+    body: impl Into<Operand>,
+) -> Result<(), EditError> {
+    let copy = rec.insert(Node::place(
+        BodyRead::plain(body.into()),
+        world(),
+        stand().bundle(),
+    ))?;
+    rec.apply(DocEdit::SetProduct {
+        product: Some(Operand::Node(copy)),
+    })?;
+    Ok(())
+}
+
+/// **`doc` with `body` made its product** ([`product_in_world`]): the
+/// document a scene's gallery shows, from the recipe its stops
+/// evaluate.
+///
+/// # Panics
+///
+/// If an edit refuses.
+pub fn with_product(
+    doc: &Doc<ProfileProgram>,
+    body: impl Into<Operand>,
+    tol: Tol,
+) -> Doc<ProfileProgram> {
+    let mut rec = Recording::start(doc, tol);
+    let made = product_in_world(&mut rec, body).and_then(|()| rec.finish());
+    made.unwrap_or_else(|err| panic!("the body is not made the product: {err}"))
+        .doc
 }
 
 /// One copy of `body` in the world where it stands ([`stand`]).
@@ -127,7 +253,7 @@ pub fn in_world_by(
 ///
 /// # Panics
 ///
-/// If an edit refuses.
+/// If `target` is in no space, or an edit refuses.
 pub fn against(
     doc: &Doc<ProfileProgram>,
     target: impl Into<Operand>,
@@ -173,18 +299,21 @@ pub fn turn(den: u64, neg: bool) -> Formula {
 /// axis the orientation puts the revolve's axis on, and its coordinate
 /// there — its spin about it the constant `0`.
 ///
+/// # Errors
+///
+/// The insert door's refusal.
+///
 /// # Panics
 ///
-/// If an edit refuses.
+/// If `frame` is in no space.
 pub fn on_axis(
-    doc: &Doc<ProfileProgram>,
+    rec: &mut Recording<'_, ProfileProgram>,
     revolve: RecipeNodeId,
     frame: Operand,
     slide: (TargetAxis, Formula),
     orient: pncad::document::Orientation,
-    tol: Tol,
-) -> Placed {
-    let space = space_of(doc, &frame);
+) -> Result<RecipeNodeId, EditError> {
+    let space = space_of(rec.doc(), &frame);
     let to = Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::through(frame.clone(), PoseRole::Z),
         along: RoleRead::through(frame, PoseRole::Z),
@@ -203,8 +332,16 @@ pub fn on_axis(
         }),
     };
     // The slide an axis mate leaves, written; its spin is the constant 0.
-    let placed = Answer::of(doc, vec![mate], vec![(Coord::slide(slide.0), slide.1)]);
-    written(doc, Operand::output(revolve, 0), space, placed, tol)
+    let placed = Answer::of(
+        rec.doc(),
+        vec![mate],
+        vec![(Coord::slide(slide.0), slide.1)],
+    );
+    rec.insert(Node::place(
+        BodyRead::plain(Operand::output(revolve, 0)),
+        space,
+        placed.bundle(),
+    ))
 }
 
 /// The world's space, as a placement's target reads it.
@@ -214,10 +351,14 @@ fn world() -> Operand {
 
 /// **The space `target` is in**, as a placement's target reads it: a
 /// copy placed against a body joins that body's space.
+///
+/// # Panics
+///
+/// If `target` is in no space.
 fn space_of(doc: &Doc<ProfileProgram>, target: &Operand) -> Operand {
     Operand::Var(
         doc.operand_space(target)
-            .unwrap_or_else(|| panic!("the target is a body in a space: {target:?}")),
+            .unwrap_or_else(|| panic!("the target of a placement is in no space: {target:?}")),
     )
 }
 
@@ -253,4 +394,47 @@ pub fn in_its_space<S: crate::scalar::Scalar>(
 ) -> pncad::document::Held<S> {
     pncad::export::body_in_space(body, tol)
         .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
+}
+
+/// **`doc` evaluated at `f64`**, every node of it.
+///
+/// # Panics
+///
+/// If the run is stopped, which nothing here does.
+pub fn evaluated(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
+    evaluate(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
+}
+
+/// **The one body that `node` made**, where it stands in its space
+/// ([`in_its_space`]), as the evaluation holds it.
+///
+/// # Panics
+///
+/// If the node refused, naming its refusal, or made anything but one body.
+pub fn held_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> pncad::document::Held<S> {
+    let value = ev
+        .value(node)
+        .unwrap_or_else(|| panic!("the node refused: {:?}", ev.node_error(node)));
+    match value.payload.one_body() {
+        Some(Some(body)) => in_its_space(body, tol),
+        _ => panic!("expected one body, got {:?}", value.payload),
+    }
+}
+
+/// [`held_of`]'s body, a copy of its own.
+///
+/// # Panics
+///
+/// As [`held_of`].
+pub fn body_of<S: crate::scalar::Scalar>(
+    ev: &Evaluation<S>,
+    node: RecipeNodeId,
+    tol: Tol,
+) -> Body<S> {
+    Body::clone(&held_of(ev, node, tol))
 }

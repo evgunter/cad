@@ -22,13 +22,14 @@ const ROD: f64 = 0.010;
 const HOLE: f64 = 0.006;
 const LONG: f64 = 0.060;
 
-/// The rod less the hole, shelled by `t`, and the distance between the
+/// The rod, its outline in `arcs` arcs from `phase` degrees round, less a
+/// hole of radius `hole`, shelled by `t`, and the distance between the
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
-fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
+fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let mut r = corpus::Recorder::new();
-    let extruded = |r: &mut corpus::Recorder, outline, on| {
+    let extruded = |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, on| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on,
         }));
@@ -41,8 +42,8 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let round = LoopProgram::CircleSplit {
         centre: len2([0.0, 0.0]),
         radius: len(ROD),
-        n: 2,
-        phase: ang(40.1_f64.to_radians()),
+        n: arcs,
+        phase: ang(phase.to_radians()),
     };
     let rod = extruded(&mut r, round, None);
     let across = axes_at(
@@ -53,7 +54,7 @@ fn document(t: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let frame = frame_on(&r.doc, &Operand::output(rod, 0), &across, Tol::witness());
     let bit = extruded(
         &mut r,
-        LoopProgram::circle(0.0, 0.0, HOLE).unwrap(),
+        LoopProgram::circle(0.0, 0.0, hole).unwrap(),
         Some(DrawnOn {
             frame,
             faces: Vec::new(),
@@ -98,7 +99,7 @@ fn volume(by: f64) -> f64 {
 #[test]
 fn a_recut_seams_pieces_are_named_measured_and_meshed() {
     let t = 0.001;
-    let (doc, [_, cut, shell, measure]) = document(t);
+    let (doc, [_, cut, shell, measure]) = document(t, (2, 40.1), HOLE);
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
@@ -185,4 +186,113 @@ fn a_recut_seams_pieces_are_named_measured_and_meshed() {
     for seam in [&seams[0], &seams[2]] {
         assert!(table.lookup(seam).is_some(), "the whole seam's twin");
     }
+}
+
+/// **A rod drawn in three arcs shells with a hole through it**, where the
+/// inset brings the hole to more than one of the arcs' corners: the wall's
+/// three faces are three on the cavity, each named for its own.
+#[test]
+fn a_drilled_rod_of_three_arcs_shells_with_its_names() {
+    let (doc, [_, cut, shell, _]) = document(0.001, (3, -30.0), 0.0045);
+    let ev = eval::<f64>(&doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled rod:\n{}", bad.join("\n"));
+    let faces = |node| {
+        let entries = ev.table_at(node).expect("evaluated").iter();
+        entries
+            .filter(|(name, entry)| {
+                assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+                name.kind == EntityKind::Face
+            })
+            .count()
+    };
+    assert_eq!(faces(shell), 2 * faces(cut));
+}
+
+mod r2 {
+    use super::*;
+    fn rows(n: u32) {
+        topo::test_support::R2_MUT.store(n, std::sync::atomic::Ordering::Relaxed);
+        let mut out = String::new();
+        let all: &[(&str, fn())] = &[("pieces", a_recut_seams_pieces_are_named_measured_and_meshed), ("three", a_drilled_rod_of_three_arcs_shells_with_its_names)];
+        for (name, row) in all { if let Err(e) = std::panic::catch_unwind(*row) {
+            let s = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+            out += &format!("NM{n:02}| {name}: {}\n", s.replace('\n', " ").chars().take(200).collect::<String>()); } }
+        panic!("told\nNM{n:02}| done\n{out}");
+    }
+    /// The middle of each uniquely named cell of the shell.
+    fn places(t: f64, arcs: u32, phase: f64, hole: f64) -> Result<std::collections::BTreeMap<StableName, geom_core::Point3<f64>>, String> {
+        let (doc, [_, _, shell, _]) = document(t, (arcs, phase), hole);
+        let ev = eval::<f64>(&doc);
+        let bad = failures(&ev);
+        if !bad.is_empty() { return Err(bad.join(" ").chars().take(300).collect()); }
+        let body = body_of(&ev, shell).clone();
+        let table = ev.table_at(shell).expect("evaluated");
+        let mut out = std::collections::BTreeMap::new();
+        for (name, entry) in table.iter() {
+            let Entry::Unique(at) = entry else { return Err(format!("{name:?} is tied")) };
+            let p = match at.key {
+                editor_core::names::EntityKey::Vertex(v) => topo::readback::vertex_point(&body, v).unwrap(),
+                editor_core::names::EntityKey::Edge(e) => { let c = body.edge(e).unwrap(); let c = c.certified().unwrap(); let (a, b) = c.params(); c.carrier().eval(0.5 * (a + b)) }
+                _ => continue,
+            };
+            out.insert(name.clone(), p);
+        }
+        Ok(out)
+    }
+    /// A name that two thicknesses share is on one place of the part.
+    fn stable(k: u32) {
+        let mut out = String::new();
+        for (arcs, phase) in [(1, 40.1), (3, -30.0), (4, 43.0), (6, 38.0), (5, 41.0)].into_iter().enumerate().filter(|(i, _)| *i as u32 % 5 == k).map(|x| x.1) {
+            for turn in [0.0, 180.0] { let phase = phase + turn; for hole in [0.0045, 0.006] {
+                let (a, b) = (places(0.0001, arcs, phase, hole), places(0.001, arcs, phase, hole));
+                match (a, b) {
+                    (Ok(a), Ok(b)) => {
+                        let mut far = (0.0, String::new()); let mut kept = 0;
+                        for (n, p) in &a { if let Some(q) = b.get(n) { kept += 1; let d = p.distance(*q); if d > far.0 { far = (d, format!("{n:?}")); } } }
+                        out += &format!("DOC| {arcs} at {phase}, {hole}: {} thin, {} thick, {kept} shared, far {:.2} mm {}\n", a.len(), b.len(), far.0 * 1e3, far.1.chars().take(200).collect::<String>());
+                    }
+                    (a, b) => out += &format!("DOC| {arcs} at {phase}, {hole}: thin {:?} thick {:?}\n", a.map(|m| m.len()), b.map(|m| m.len())),
+                }
+            } }
+        }
+        panic!("told\n{out}");
+    }
+    #[test] fn r2_nm00() { rows(0) }
+    #[test] fn r2_nm02() { rows(2) }
+    #[test] fn r2_nm03() { rows(3) }
+    #[test] fn r2_nm04() { rows(4) }
+    #[test] fn r2_nm05() { rows(5) }
+    #[test] fn r2_nm06() { rows(6) }
+    #[test] fn r2_nm07() { rows(7) }
+    #[test] fn r2_nm08() { rows(8) }
+    #[test] fn r2_nm09() { rows(9) }
+    #[test] fn r2_nm10() { rows(10) }
+    #[test] fn r2_nm11() { rows(11) }
+    #[test] fn r2_nm12() { rows(12) }
+    #[test] fn r2_nm13() { rows(13) }
+    #[test] fn r2_nm14() { rows(14) }
+    #[test] fn r2_nm15() { rows(15) }
+    #[test] fn r2_nm16() { rows(16) }
+    #[test] fn r2_nm17() { rows(17) }
+    #[test] fn r2_nm18() { rows(18) }
+    #[test] fn r2_nm19() { rows(19) }
+    #[test] fn r2_nm20() { rows(20) }
+    #[test] fn r2_nm21() { rows(21) }
+    #[test] fn r2_nm22() { rows(22) }
+    #[test] fn r2_nm23() { rows(23) }
+    #[test] fn r2_nm24() { rows(24) }
+    #[test] fn r2_nm26() { rows(26) }
+    #[test] fn r2_nm27() { rows(27) }
+    #[test] fn r2_nm28() { rows(28) }
+    #[test] fn r2_nm29() { rows(29) }
+    #[test] fn r2_nm30() { rows(30) }
+    #[test] fn r2_nm31() { rows(31) }
+    #[test] fn r2_nm32() { rows(32) }
+    #[test] fn r2_nm99() { rows(99) }
+    #[test] fn r2_doc0() { stable(0) }
+    #[test] fn r2_doc1() { stable(1) }
+    #[test] fn r2_doc2() { stable(2) }
+    #[test] fn r2_doc3() { stable(3) }
+    #[test] fn r2_doc4() { stable(4) }
 }

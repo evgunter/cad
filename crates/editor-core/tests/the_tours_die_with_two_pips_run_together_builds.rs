@@ -33,14 +33,14 @@ use geom_core::Tol;
 /// the one 0.08 off and the one 0.14 off, or at a face's end only the
 /// one 0.14 off.
 const MOVED: [(&str, f64, &[f64]); 8] = [
-    ("#132:06cba354e7c836dd", 0.28, &[0.08, 0.14]),
-    ("#360:ea82e3894fdd82f2", 0.28, &[0.08, 0.14]),
-    ("#436:feaef87330bd966a", 0.5, &[0.08]),
-    ("#512:0256319cae623ebb", 0.5, &[0.08]),
-    ("#747:47fd4ad801b4572b", 0.28, &[0.14]),
-    ("#975:72b0ed607710aa08", 0.28, &[0.14]),
-    ("#1355:1bfffdc22e585fd8", 0.28, &[0.14]),
-    ("#1507:769552876e9511dd", 0.28, &[0.14]),
+    ("#132:2444ffdc3dbd41c7", 0.28, &[0.08, 0.14]),
+    ("#360:ccf0bf70f4a548a1", 0.28, &[0.08, 0.14]),
+    ("#436:2e8e91740061d867", 0.5, &[0.08]),
+    ("#512:ec1552b143460284", 0.5, &[0.08]),
+    ("#747:ae9609ab3d5435b0", 0.28, &[0.14]),
+    ("#975:fb332fa487d95767", 0.28, &[0.14]),
+    ("#1355:8998922faac2bcd3", 0.28, &[0.14]),
+    ("#1507:97bbc7bf28f130f3", 0.28, &[0.14]),
 ];
 
 /// The pip ball's radius (`demos/tour/src/diefillet.rs`, `PIP_R`).
@@ -70,22 +70,6 @@ fn volume(ev: &editor_core::Evaluation<f64>, id: editor_core::RecipeNodeId) -> f
 
 #[test]
 fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door() {
-    // Pinned red at every ε: the pip moved to 0.58 refuses the fold at
-    // member five, on a hole loop it cannot place (`work/lathe/the-tours-die-with-a-pip-run-into-its-neighbour-refuses-its-fold-at-member-five-since-7414.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "the tour's die with two pips run together",
-        &[
-            "the pips' union builds and names: the fold refused at the step that folds in member 5",
-            "hole loop",
-        ],
-        each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_row,
-    );
-}
-
-/// The row [`each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door`] runs, under its pin.
-fn each_pip_moved_into_its_neighbour_builds_its_union_and_meets_a_fillets_door_row() {
     let d = crate::corpus::die_composed_tour::document();
     for (spoken, nominal, apart) in MOVED {
         let (var, value) = d

@@ -2,10 +2,12 @@
 id: the-curved-join-ledger-in-walls-rs-has-no-entry-left
 kind: issue
 title: walls.rs keeps join_wall, JoinStop and CURVED_JOIN_STOPS for curved joins that all build, and a test reads a closed row for them
-status: open
+status: closed
 opened: 2026-12-26
 priority: P4
 cost: E
+closed: 2026-12-26
+branch: demos/small-scenes
 ---
 
 
@@ -23,3 +25,7 @@ Delete the four, their test file, and the module doc's paragraph on them.
 the umbrella in a panic's text, so that goes with them. `wall` itself
 stays: `lily` calls it. `probe`, the function that the two share, goes
 into it, and its `note` parameter goes, since only `join_wall` fills it.
+
+## Closed
+
+The four are gone, with their test file and the doc's paragraph, and `wall` holds what `probe` did. A panic of `lily.rs`'s `wall8_measures` now asks for the probe to be derived again and a row filed with SPLICE.

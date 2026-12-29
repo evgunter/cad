@@ -447,7 +447,7 @@ impl crate::spoken::Say for SelectRefusal {
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
+                    source.undecided("", crate::decision::ending(read.erased(), source))
                 )
             ),
             Self::TiedDisagrees {
@@ -501,7 +501,7 @@ impl crate::spoken::Say for SelectRefusal {
                     n => write!(f, "{n} others of the edges asked about are the same.")?,
                 }
                 match error {
-                    TurnUnread::Unclassed => write!(
+                    TurnUnread::Unclassed | TurnUnread::Undecided => write!(
                         f,
                         " {}",
                         crate::sentence::Recourse(
@@ -1037,7 +1037,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SelectionRead::PlaneDistance.erased()),
+            predicate: SelectionRead::PlaneDistance.erased(),
             terminal_sliver: false,
         }
     }

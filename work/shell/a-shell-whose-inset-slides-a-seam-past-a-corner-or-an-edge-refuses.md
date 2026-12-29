@@ -40,11 +40,12 @@ the topology that the kernel chose. Runs below have radius 10 mm.
 
 ## Built (`shell/seam-slides`)
 
-Each cut stays at its own angle. Where the inset changes which loops it meets, it
-is taken off, the rest of the wall moves, and it is laid again from the loops the
-moved wall has (`crates/topo/src/cuts.rs`). The door returns which edge of the
-result came from which of the operand (`crates/topo/src/moved_cells.rs`), and the
-shell's record and its names read that. All three cases shell, closed and opened.
+Each cut stays at its own angle. Where the move refuses on a cut, that line of
+cuts is taken off, the rest of the wall moves, and it is laid again between the
+loops the moved wall has (`crates/topo/src/cuts.rs`). The door returns which edge
+of the result came from which of the operand (`crates/topo/src/moved_cells.rs`),
+and the shell's record and its names read that. All three cases shell, closed and
+opened.
 The rows named above are now
 `a_shell_that_slides_one_seam_past_another_builds`,
 `a_seam_that_leaves_the_loop_runs_whole` and
@@ -58,5 +59,9 @@ What still refuses is filed:
 `two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
 `a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`,
-and, for a body read back from STEP whose cut parts two arcs of one loop,
+`a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed` (its last
+body), and, for a body read back from STEP where each cut that could come off parts two arcs
+of one loop,
 `work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`.
+A name that a cavity keeps and that then stands elsewhere is
+`two-arcs-of-a-loop-whose-corners-pass-each-other-trade-places`.

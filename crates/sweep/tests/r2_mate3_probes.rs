@@ -14,7 +14,7 @@
 
 use geom_core::Point3;
 use geom_core::{Point2, Tol};
-use profile::{End, Open, Profile, SketchPlane, Start};
+use profile::{End, Profile, SketchPlane, Start, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 
@@ -23,7 +23,7 @@ use sweep::{Extrusion, extrude};
 /// internally tangent at the origin; the region kept is the x ≥ 0 lip.
 fn lune() -> profile::ClosedLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)

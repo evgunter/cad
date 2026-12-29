@@ -517,7 +517,7 @@ fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(predicate),
+        predicate,
         terminal_sliver: false,
     }
 }
@@ -1243,7 +1243,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (
@@ -2695,9 +2695,9 @@ fn naming_error_display_names_its_content_not_its_struct() {
         (
             NamingError::UnsupportedJoin {
                 edge,
-                shape: editor_core::JoinShape::ChordWithPiece,
+                shape: editor_core::JoinShape::Outright,
             },
-            vec!["joined edge", "a piece of an operand edge"],
+            vec!["joined edge", "minted outright"],
         ),
         (
             NamingError::UnsupportedUnionName {
@@ -2854,7 +2854,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     terminal_sliver: false,
                 },
             },
@@ -2945,7 +2945,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 /// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
-    let order = profile::OrderFault::FarEndAnchorWithoutFillet;
+    let order = profile::OrderFault::NoFirstLeg;
     let cases = [
         (
             ProgramRefusal::Transition {
@@ -2963,7 +2963,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 kind: order.kind(),
                 rendered: order.to_string(),
             },
-            vec!["loop 1 step 3", "no fillet is open here"],
+            vec!["loop 1 step 3", "nothing is drawn yet"],
         ),
         (
             ProgramRefusal::Trace(editor_core::TraceRefusal {

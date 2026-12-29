@@ -446,7 +446,12 @@ impl<T: Decide> Window<'_, T> {
     /// along `b`"). The anchor `|g(0)|` is the foot's gap, read as the
     /// first-order on reading reads it.
     fn along_b(&self, m: T, w: T, foot: &geom::Foot<'_, T>) -> T {
-        foot.gap() + self.carried(m, w, foot.seed())
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the bound along `b` reads the speed there, anchored on the foot's gap"
+        )]
+        let seed = foot.seed();
+        foot.gap() + self.carried(m, w, seed)
     }
 
     /// **What the piece's points stand past the middle's foot's gap, at
@@ -620,14 +625,16 @@ impl<T: Decide> Window<'_, T> {
         // A conic's period (`geom::conic_period`).
         let turn = geom::conic_period();
         // The turns of `t` from the one nearest the span's start up to
-        // the span's end, at most `MAX_TURNS`; `None` past that. A copy
+        // the span's end, at most `MAX_TURNS`; `None` past that. One that
+        // may reach the span is among them: a turn passed over is one
+        // nothing on it is read of. A copy
         // half a turn or more below the start meets the span only through
         // a reach past half a turn, so under that the tie side
         // `Period::near` takes is moot.
         let copies = |t: T, reach: T| -> Option<Vec<T>> {
             let mut at = turn.near(t, t0);
             let mut out = Vec::new();
-            while positive(PairWindowRead::Width, t1 - (at - reach)) {
+            while reaches(PairWindowRead::Width, t1 - (at - reach)) {
                 if out.len() == MAX_TURNS {
                     return None;
                 }

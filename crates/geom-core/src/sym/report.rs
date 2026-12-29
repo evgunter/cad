@@ -26,7 +26,7 @@ use super::rational::Rat;
 use super::{
     INDET_PI, ParamSymbol, SESSION, Session, SymId, SymOp, early_form, indet_param, plain_form,
 };
-use crate::predicate::{Decided, OpenSign, Sign};
+use crate::predicate::{OpenSign, SettledSign, Sign};
 
 /// How one decision at the symbolic scalar came out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,7 +160,7 @@ pub(super) fn active() -> bool {
 /// Records one decision, if the report is installed. `symbolic` is
 /// whether the tier proved it zero.
 pub(super) fn record(
-    numeric: &Result<Decided, OpenSign>,
+    numeric: &Result<SettledSign, OpenSign>,
     symbolic: bool,
     rendered: Option<Rendered>,
     enclosure: Option<(f64, f64)>,
@@ -172,11 +172,11 @@ pub(super) fn record(
         (true, _) => ShapeOutcome::Symbolic,
         (
             false,
-            Ok(Decided {
+            Ok(SettledSign {
                 sign: Sign::Zero, ..
             }),
         ) => ShapeOutcome::NumericZero,
-        (false, Ok(Decided { sign, .. })) => ShapeOutcome::Definite(*sign),
+        (false, Ok(SettledSign { sign, .. })) => ShapeOutcome::Definite(*sign),
         (false, Err(e)) if e.margin.is_invalid() => ShapeOutcome::Invalid,
         (false, Err(_)) => ShapeOutcome::Indeterminate,
     };

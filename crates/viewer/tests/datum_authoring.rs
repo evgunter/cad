@@ -407,7 +407,7 @@ fn a_datum_offset_from_a_face_stands_off_it_along_its_normal() {
     };
     let frame = held.frame();
     let origin = frame.origin();
-    let z = frame.w().get();
+    let z = frame.linear().c2;
     assert!(
         (origin.z - (depth + 0.005)).abs() < 1e-12,
         "the datum stands 0.005 above the cap at {depth}: {origin:?}"
@@ -595,7 +595,7 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     for loops in [
         Vec::new(),
-        vec![crate::common::circle_at([0.0, 0.0], 0.003)],
+        vec![crate::common::circle_at([0.0, 0.0], 0.003).into()],
     ] {
         let empty = loops.is_empty();
         let (doc, profile) = crate::common::inserted(

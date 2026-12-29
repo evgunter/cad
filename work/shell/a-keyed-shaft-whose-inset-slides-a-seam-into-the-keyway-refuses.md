@@ -27,7 +27,8 @@ Every wall of a keyed shaft is a plane or about its axis, so
 `offset_charts_together` moves it, and not the chart-by-chart door, which takes such a
 cut off and lays it again
 (`a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses`,
-`crates/topo/src/cuts.rs`). `cuts::passed` reads this case as it stands: a corner of
-the keyway passes the cut. A fix has the axial door ask it and go by
-`round_a_cut`, which wants the door that moves the rest handed in, and has the door
-return the map that `round_a_cut` writes (`MovedCells`).
+`crates/topo/src/cuts.rs`). A fix has the axial door do the same: take off the
+line that its refusal names (`cuts::refused_on`), move the rest itself, lay the
+line, and return the map (`MovedCells`), as `replace_face::move_without` does for
+the chart-by-chart door. The first keyway's refusal comes from the finish and
+names no cut, so the door needs `moved_edges_apart` on what it moved.

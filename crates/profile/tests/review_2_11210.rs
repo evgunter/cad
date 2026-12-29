@@ -11,7 +11,7 @@ use geom_core::{Dual64, Interval, Point2, Real, Tol};
 use profile::path::program::{Pen, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
 use profile::{
-    ArcCarrierScalar, AtX, AtY, CoordinateAxis, CoordinateMissed, Open, PartialPath, PathError,
+    ArcCarrierScalar, AtX, AtY, CoordinateAxis, CoordinateMissed, PartialPath, PathError, start,
 };
 use test_utils::fuzz::Rng;
 
@@ -26,9 +26,7 @@ fn run<T: ArcCarrierScalar>(
     way: [T; 2],
     at: T,
 ) -> Result<[T; 2], PathError<T>> {
-    let tip = Open
-        .at(Point2::new(from[0], from[1]))
-        .toward(way[0], way[1], tol())?;
+    let tip = start(Point2::new(from[0], from[1])).toward(way[0], way[1], tol())?;
     let leg = match axis {
         CoordinateAxis::X => tip.line_to(AtX(at), tol())?,
         CoordinateAxis::Y => tip.line_to(AtY(at), tol())?,
@@ -207,8 +205,7 @@ fn a_dual_end_is_its_difference_quotient() {
 #[test]
 fn a_leg_to_a_coordinate_hands_on_the_run_it_rides() {
     let off = 0.8 * tol().eps();
-    let run = Open
-        .at(Point2::new(0.0, 0.0))
+    let run = start(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, tol())
         .unwrap()
         .line_to(Point2::new(1.0, off), tol())
@@ -243,7 +240,7 @@ fn a_slanted_leg_stores_the_stride_it_ran() {
         let way = [r.range(0.1, 1.0), r.range(0.1, 1.0)];
         let len = r.range(0.5, 5.0);
         let off = || {
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .toward(way[0], way[1], tol())
                 .unwrap()
         };

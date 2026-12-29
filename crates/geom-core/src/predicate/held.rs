@@ -2,7 +2,7 @@
 //! number a decision reads where a bound meets more than one reading.
 
 use super::{
-    Against, Decide, Decided, HeldBound, HullBound, Lever, Margin, MarginTerms, OpenSign, Sign,
+    Against, Decide, HeldBound, HullBound, Lever, Margin, MarginTerms, OpenSign, SettledSign, Sign,
     UpperBound, sealed, seen,
 };
 use crate::k_stats::one_sample;
@@ -79,7 +79,8 @@ impl<T: Real> Arithmetic for T {
 /// It is for a bound that meets **more than one** reading before the
 /// decision. One bound and one reading is a margin's
 /// [`Allowance`](super::Allowance) ([`Margin::less`],
-/// [`Margin::levered_at`]), which also knows when its refusal is final.
+/// [`Margin::levered_at`]), or, where the bound is a reach, a margin that
+/// also knows when its refusal is final ([`Margin::less_reach`]).
 ///
 /// **It computes on the value channel** (`T::Value`): a reading enters
 /// without its tangent, and a bound has none. There it rounds as that
@@ -233,17 +234,13 @@ impl<T: Real> Held<T> {
 }
 
 impl<T: crate::CertifiedEnclosure> Held<T> {
-    /// **The ends of what it certifies**, read through the read door
-    /// ([`CertifiedEnclosure::door_bracket`](crate::CertifiedEnclosure::door_bracket))
-    /// where the scalar has one and by its certified bracket elsewhere:
+    /// **The ends of what it certifies**
+    /// ([`CertifiedEnclosure::certified_bracket`](crate::CertifiedEnclosure::certified_bracket)):
     /// the `f64`s that a record keeps of a bound it computed. `None` where
     /// it certifies nothing.
     #[must_use]
     pub fn ends(self) -> Option<crate::Ends> {
-        match self.value.door_bracket() {
-            Some((lo, hi)) => crate::Ends::of(lo, hi),
-            None => self.value.certified_bracket(),
-        }
+        self.value.certified_bracket()
     }
 }
 
@@ -317,13 +314,13 @@ pub struct HeldTerms(bool);
 impl HeldTerms {
     /// The verdict of a margin with these terms, its refusal final no more
     /// where a bound went in.
-    fn settle(self, read: Result<Decided, OpenSign>) -> Result<Decided, OpenSign> {
+    fn settle(self, read: Result<SettledSign, OpenSign>) -> Result<SettledSign, OpenSign> {
         read.map_err(|e| if self.0 { e.a_split_may_decide() } else { e })
     }
 }
 
 impl sealed::Sealed for HeldTerms {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
         self.settle(sealed::Sealed::sign_of((), reading, against))
     }
 
@@ -340,7 +337,7 @@ impl MarginTerms for HeldTerms {}
 pub struct HeldHullBound(HeldTerms, HullBound);
 
 impl sealed::Sealed for HeldHullBound {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
         self.0.settle(self.1.sign_of(reading, against))
     }
 
@@ -363,9 +360,9 @@ impl HeldTerms {
     /// end. Where no bound went in it is the number, and keeps every answer.
     fn floor_read<T: Decide>(
         self,
-        read: impl FnOnce() -> Result<Decided, OpenSign>,
+        read: impl FnOnce() -> Result<SettledSign, OpenSign>,
         against: Against,
-    ) -> Result<Decided, OpenSign> {
+    ) -> Result<SettledSign, OpenSign> {
         let Self(bounded) = self;
         one_sample(|| {
             let read = read();
@@ -380,14 +377,14 @@ impl HeldTerms {
 }
 
 impl sealed::Sealed for HeldLowerBound {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
         self.0
             .floor_read::<T>(|| self.0.sign_of(reading, against), against)
     }
 }
 
 impl sealed::Sealed for HeldLowerBound<HeldHullBound> {
-    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<SettledSign, OpenSign> {
         self.0
             .0
             .floor_read::<T>(|| self.0.sign_of(reading, against), against)

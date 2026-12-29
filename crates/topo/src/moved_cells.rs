@@ -51,7 +51,9 @@ impl EdgeOrigin {
 /// What a moved body's vertex is of the body before the move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VertexOrigin {
-    /// It is this vertex.
+    /// It is this vertex. Where a cut comes to end at a corner that stood, the
+    /// two corners are one: the result's is the one that stood, and the cut's
+    /// old end is among the cells that are gone.
     Vertex(VertexKey),
     /// It is new: `edge`, a cut of a round wall, meets `face` there, which
     /// it did not meet before.
@@ -155,7 +157,11 @@ impl MovedCells {
                 EdgeOrigin::Edge(old) => {
                     held.insert(Cell::Edge(*old), Cell::Edge(moved));
                 }
-                EdgeOrigin::Whole(old) | EdgeOrigin::PartOf(old) => {
+                EdgeOrigin::Whole(old) => {
+                    if crate::cuts::mutant(28) { continue; }
+                    held.extend(old.iter().map(|&old| (Cell::Edge(old), Cell::Edge(moved))));
+                }
+                EdgeOrigin::PartOf(old) => {
                     for &old in old {
                         let part = parts.entry(Cell::Edge(old)).or_insert_with(|| Division {
                             pieces: Vec::new(),
@@ -173,6 +179,7 @@ impl MovedCells {
                     held.insert(Cell::Vertex(*old), Cell::Vertex(moved));
                 }
                 VertexOrigin::Crossing { edge, .. } => {
+                    if crate::cuts::mutant(31) { continue; }
                     if let Some(part) = parts.get_mut(&Cell::Edge(*edge)) {
                         part.minted.push(Cell::Vertex(moved));
                     }
@@ -204,34 +211,36 @@ impl MovedCells {
     }
 }
 
-/// One edge laid on a line, in the line's order.
-#[derive(Clone, Debug)]
-pub(crate) struct Laid {
+/// A corner that a line of cuts was laid to.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NewCorner {
+    /// The corner that the line had there. It is this one, unless it still
+    /// stands: where two lines ended at one corner and part, one keeps it.
+    pub(crate) was: Option<VertexKey>,
+    /// The old cut that ends there, and its wall.
     pub(crate) edge: EdgeKey,
-    /// The cuts that ran along it, and whether each runs the line's way.
-    pub(crate) pieces: Vec<(EdgeKey, bool)>,
-    /// Where it starts and ends, along the line.
-    pub(crate) ends: [VertexKey; 2],
-}
-
-/// A line of cuts that was taken off and laid again.
-#[derive(Clone, Debug)]
-pub(crate) struct LineTrace {
     pub(crate) chart: SurfaceKey,
-    /// The corners the cuts ended at, along the line.
-    pub(crate) ended: Vec<VertexKey>,
-    pub(crate) laid: Vec<Laid>,
+    /// Whether the cut starts there, running its own way.
+    pub(crate) starts: bool,
 }
 
 /// **What a move does to the cells it parts anew**, written as it does it.
 /// [`Trace::cells`] reads [`MovedCells`] off it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Trace {
-    /// Each new face, and the old one it is.
+    /// Each part of a wall that was laid anew, and the old face it is.
     pub(crate) faces: BTreeMap<FaceKey, FaceKey>,
+    /// Each corner a cut was laid to that is under no old key.
+    pub(crate) corners: BTreeMap<VertexKey, NewCorner>,
+    /// The old corners, each pair in order, that passed each other along
+    /// their edge.
+    pub(crate) passed: BTreeSet<[VertexKey; 2]>,
     /// Each edge split or joined, and the old edges it lies along.
     runs: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
-    pub(crate) lines: Vec<LineTrace>,
+    /// Each edge that a split made, and the edge it was split from.
+    stems: BTreeMap<EdgeKey, EdgeKey>,
+    /// Each edge laid, and the old cuts that ran along it.
+    laid: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
 }
 
 impl Trace {
@@ -242,25 +251,28 @@ impl Trace {
             .unwrap_or_else(|| [edge].into())
     }
 
-    /// The old face that `face` is.
-    pub(crate) fn face(&self, face: FaceKey) -> FaceKey {
-        self.faces.get(&face).copied().unwrap_or(face)
-    }
-
     /// An old edge that `edge` lies along.
     pub(crate) fn edge(&self, edge: EdgeKey) -> EdgeKey {
-        let laid = self.lines.iter().flat_map(|l| &l.laid);
-        let cut = laid
-            .filter(|l| l.edge == edge)
-            .find_map(|l| l.pieces.first());
-        cut.map(|p| p.0)
-            .or_else(|| self.run(edge).first().copied())
-            .unwrap_or(edge)
+        self.run(edge).first().copied().unwrap_or(edge)
+    }
+
+    /// The edge that `edge` was before anything was split. On the body
+    /// before the move, the edge that `edge` was joined into.
+    pub(crate) fn stem(&self, edge: EdgeKey) -> EdgeKey {
+        if let Some(&stem) = self.stems.get(&edge) {
+            return stem;
+        }
+        let into = self.runs.iter().find(|(_, run)| run.contains(&edge));
+        match into {
+            Some((&kept, _)) if !self.runs.contains_key(&edge) => self.stem(kept),
+            _ => edge,
+        }
     }
 
     /// `edge` was split, its second part `second`.
     pub(crate) fn split(&mut self, edge: EdgeKey, second: EdgeKey) {
         let run = self.run(edge);
+        self.stems.insert(second, self.stem(edge));
         self.runs.insert(second, run.clone());
         self.runs.insert(edge, run);
     }
@@ -273,39 +285,21 @@ impl Trace {
         self.runs.insert(kept, run);
     }
 
-    /// `joins` were made on the body before everything written so far.
-    pub(crate) fn joined_before(&mut self, joins: &[(EdgeKey, EdgeKey)]) {
-        let mut before = Self::default();
-        for &join in joins {
-            before.joined(join);
-        }
-        for run in self.runs.values_mut() {
-            *run = run.iter().flat_map(|&e| before.run(e)).collect();
-        }
-        for (edge, run) in before.runs {
-            self.runs.entry(edge).or_insert(run);
-        }
+    /// `edge` was laid along the old `cuts`.
+    pub(crate) fn lay(&mut self, edge: EdgeKey, cuts: BTreeSet<EdgeKey>) {
+        self.laid.insert(edge, cuts);
     }
 
     /// The map from `after`, the moved body, to `before`.
     pub(crate) fn cells<T: Real>(&self, before: &Body<T>, after: &Body<T>) -> MovedCells {
-        if self.lines.is_empty() {
-            return MovedCells::default();
-        }
-        let mut out = MovedCells {
-            faces: self.faces.clone(),
-            edges: self.edges(before, after),
-            vertices: self.vertices(before, after),
-            gone: BTreeSet::new(),
-        };
-        out.faces.retain(|moved, old| moved != old);
-        out.edges
-            .retain(|&moved, origin| *origin != EdgeOrigin::Edge(moved));
-        out.vertices
-            .retain(|&moved, origin| *origin != VertexOrigin::Vertex(moved));
+        let vertices = self.vertices(before, after);
+        let mut edges = self.arcs(before, after, &vertices);
+        edges.extend(self.cuts());
+        edges.retain(|&moved, origin| *origin != EdgeOrigin::Edge(moved));
+        let mut faces = self.faces.clone();
+        faces.retain(|moved, old| moved != old);
         let gone = |cell: Cell, there: bool| (!there).then_some(cell);
-        out.gone = before
-            .faces()
+        let gone = (before.faces())
             .filter_map(|(k, _)| gone(Cell::Face(k), after.get_face(k).is_some()))
             .chain(
                 before
@@ -318,34 +312,94 @@ impl Trace {
                     .filter_map(|(k, _)| gone(Cell::Vertex(k), after.get_vertex(k).is_some())),
             )
             .collect();
-        out
+        MovedCells {
+            faces,
+            edges,
+            vertices,
+            gone: if crate::cuts::mutant(29) { BTreeSet::new() } else { gone },
+        }
     }
 
-    /// The old faces beside `edge`, sorted.
-    fn beside<T: Real>(&self, body: &Body<T>, edge: EdgeKey, moved: bool) -> Vec<FaceKey> {
-        let mut faces: Vec<FaceKey> = crate::wedge_reach::edge_faces(body, edge)
-            .into_iter()
-            .map(|f| if moved { self.face(f) } else { f })
-            .collect();
-        faces.sort_unstable();
-        faces
+    /// The old face that `face` is.
+    fn face(&self, face: FaceKey) -> FaceKey {
+        self.faces.get(&face).copied().unwrap_or(face)
     }
 
-    /// What each edge that was laid, split or joined is.
+    /// What each corner is that a cut was laid to.
+    fn vertices<T: Real>(
+        &self,
+        before: &Body<T>,
+        after: &Body<T>,
+    ) -> BTreeMap<VertexKey, VertexOrigin> {
+        let live = |v: &VertexKey| after.get_vertex(*v).is_some();
+        self.corners
+            .iter()
+            .filter(|(v, _)| live(v))
+            .map(|(&v, corner)| {
+                let NewCorner {
+                    was,
+                    edge,
+                    chart,
+                    starts,
+                } = *corner;
+                let origin = match was.filter(|old| crate::cuts::mutant(32) || !live(old)) {
+                    Some(old) => VertexOrigin::Vertex(old),
+                    None => {
+                        let across = after
+                            .faces_of_vertex_linked(v)
+                            .into_iter()
+                            .map(|f| self.face(f))
+                            .filter(|&f| before.get_face(f).is_some_and(|f| f.surface != chart))
+                            .min();
+                        let Some(face) = across else {
+                            unreachable!("{v:?} is where a cut meets the edge of its wall")
+                        };
+                        VertexOrigin::Crossing { edge, face, starts }
+                    }
+                };
+                (v, origin)
+            })
+            .collect()
+    }
+
+    /// What each edge that was laid is of the cuts before.
+    ///
+    /// A cut that one laid edge alone runs along, and that runs along no
+    /// other, is that edge, wherever it ends now.
+    fn cuts(&self) -> impl Iterator<Item = (EdgeKey, EdgeOrigin)> {
+        self.laid.iter().map(|(&edge, cuts)| {
+            let alone = |cut: &EdgeKey| self.laid.values().filter(|c| c.contains(cut)).count() == 1;
+            let whole = crate::cuts::mutant(20) || cuts.iter().all(alone);
+            let origin = match (cuts.first(), cuts.len()) {
+                (Some(&cut), 1) if whole => EdgeOrigin::Edge(cut),
+                _ if whole => EdgeOrigin::Whole(cuts.iter().copied().collect()),
+                _ => EdgeOrigin::PartOf(cuts.iter().copied().collect()),
+            };
+            (edge, origin)
+        })
+    }
+
+    /// What each edge that was split or joined is.
     ///
     /// The old edges and the new ones that lie along each other make runs.
-    /// In a run that is in no more parts than it was, a new edge between two
-    /// faces that one old edge of it alone was between is that edge. Any
-    /// other is all of the run's edges, or a part of them.
-    fn edges<T: Real>(&self, before: &Body<T>, after: &Body<T>) -> BTreeMap<EdgeKey, EdgeOrigin> {
-        let laid = self.lines.iter().flat_map(|l| &l.laid);
+    /// In a run:
+    ///
+    /// - a new edge between two corners that one old edge ran between, the
+    ///   same way, is that edge, unless the two passed each other;
+    /// - of those left, one alone is all the old ones left, and one of
+    ///   several is a part of them.
+    fn arcs<T: Real>(
+        &self,
+        before: &Body<T>,
+        after: &Body<T>,
+        vertices: &BTreeMap<VertexKey, VertexOrigin>,
+    ) -> BTreeMap<EdgeKey, EdgeOrigin> {
         let mut along: Vec<(BTreeSet<EdgeKey>, Vec<EdgeKey>)> = Vec::new();
-        for (edge, old) in laid
-            .map(|l| (l.edge, l.pieces.iter().map(|p| p.0).collect()))
-            .chain(self.runs.iter().map(|(&e, run)| (e, run.clone())))
-            .filter(|(e, _)| after.get_edge(*e).is_some())
-        {
-            let (mut run, mut new): (BTreeSet<EdgeKey>, _) = (old, vec![edge]);
+        for (&edge, old) in &self.runs {
+            if after.get_edge(edge).is_none() {
+                continue;
+            }
+            let (mut run, mut new) = (old.clone(), vec![edge]);
             along.retain(|(r, n)| {
                 let apart = r.is_disjoint(&run);
                 if !apart {
@@ -356,96 +410,86 @@ impl Trace {
             });
             along.push((run, new));
         }
+        let was = |v: VertexKey| match vertices.get(&v) {
+            Some(origin) => origin.vertex(),
+            None => Some(v),
+        };
         let mut out = BTreeMap::new();
         for (run, new) in along {
-            let old: Vec<EdgeKey> = run.into_iter().collect();
-            if let ([one], [edge]) = (&old[..], &new[..]) {
-                out.insert(*edge, EdgeOrigin::Edge(*one));
-                continue;
+            let mut old: Vec<(EdgeKey, Arc)> = run
+                .into_iter()
+                .map(|e| (e, Arc::of(before, before, e, |f| f, Some)))
+                .collect();
+            let mut new: Vec<(EdgeKey, Arc)> = new
+                .into_iter()
+                .map(|e| (e, Arc::of(before, after, e, |f| self.face(f), was)))
+                .collect();
+            let stands = |arc: &Arc| {
+                let ends = arc.ends.map(|mut ends| {
+                    ends.sort();
+                    ends
+                });
+                ends.is_some_and(|ends| !self.passed.contains(&ends))
+            };
+            let one = |of: &[(EdgeKey, Arc)], arc: &Arc| {
+                let mut found = of
+                    .iter()
+                    .filter(|(_, a)| a.ends == arc.ends)
+                    .map(|(e, _)| *e);
+                found.next().filter(|_| found.next().is_none())
+            };
+            let told: Vec<(EdgeKey, EdgeKey)> = new
+                .iter()
+                .filter(|(edge, arc)| stands(arc) && one(&new, arc) == Some(*edge))
+                .filter_map(|(edge, arc)| Some((*edge, one(&old, arc)?)))
+                .collect();
+            for (edge, is) in told {
+                out.insert(edge, EdgeOrigin::Edge(is));
+                new.retain(|(e, _)| *e != edge);
+                old.retain(|(e, _)| *e != is);
             }
-            let was: Vec<_> = old.iter().map(|&e| self.beside(before, e, false)).collect();
-            let is: Vec<_> = new.iter().map(|&e| self.beside(after, e, true)).collect();
-            for (&edge, faces) in new.iter().zip(&is) {
-                let mut same = old.iter().zip(&was).filter(|(_, f)| *f == faces);
-                let alone = crate::cuts::mutant(8) || is.iter().filter(|f| *f == faces).count() == 1;
-                let origin = match (same.next(), same.next()) {
-                    (Some((&one, _)), None) if alone && (new.len() <= old.len() || crate::cuts::mutant(18)) => {
-                        EdgeOrigin::Edge(one)
-                    }
-                    _ if new.len() == 1 => EdgeOrigin::Whole(old.clone()),
-                    _ => EdgeOrigin::PartOf(old.clone()),
+            let left: Vec<EdgeKey> = old.iter().map(|(e, _)| *e).collect();
+            for (edge, _) in &new {
+                let origin = match (&left[..], new.len()) {
+                    ([one], 1) => EdgeOrigin::Edge(*one),
+                    (_, 1) => EdgeOrigin::Whole(left.clone()),
+                    _ => EdgeOrigin::PartOf(left.clone()),
                 };
-                out.insert(edge, origin);
+                out.insert(*edge, origin);
             }
         }
         out
     }
+}
 
-    /// What each corner of the laid lines is.
-    ///
-    /// A line that meets a wall as many times as it did ends at the corners
-    /// it ended at, in their order. One that meets it another number of times
-    /// ends at new ones.
-    fn vertices<T: Real>(
-        &self,
+/// An edge of a wall's rim as the body before the move has it.
+#[derive(Clone, Copy, Debug)]
+struct Arc {
+    /// Its corners there, from the one that its half on the first of its two
+    /// charts leaves, where both were there.
+    ends: Option<[VertexKey; 2]>,
+}
+
+impl Arc {
+    /// `edge` of `body`, whose faces and corners `face` and `vertex` name on
+    /// `before`.
+    fn of<T: Real>(
         before: &Body<T>,
-        after: &Body<T>,
-    ) -> BTreeMap<VertexKey, VertexOrigin> {
-        let mut out = BTreeMap::new();
-        let chart_of = |face: FaceKey| before.get_face(face).map(|f| f.surface);
-        for line in &self.lines {
-            // Every wall across at a corner, and one face of it there.
-            let across = |body: &Body<T>, v: VertexKey, moved: bool| {
-                let mut walls: BTreeMap<SurfaceKey, FaceKey> = BTreeMap::new();
-                for face in body.faces_of_vertex_linked(v) {
-                    let face = if moved { self.face(face) } else { face };
-                    if let Some(chart) = chart_of(face).filter(|&c| c != line.chart) {
-                        let held = walls.entry(chart).or_insert(face);
-                        *held = (*held).min(face);
-                    }
-                }
-                walls
-            };
-            let mut were: BTreeMap<SurfaceKey, Vec<VertexKey>> = BTreeMap::new();
-            for &v in &line.ended {
-                for chart in across(before, v, false).into_keys() {
-                    were.entry(chart).or_default().push(v);
-                }
-            }
-            let mut are: BTreeMap<SurfaceKey, Vec<(VertexKey, VertexOrigin)>> = BTreeMap::new();
-            let mut met = BTreeSet::new();
-            for laid in &line.laid {
-                let Some(&(edge, forward)) = laid.pieces.first() else {
-                    continue;
-                };
-                for (v, first) in laid.ends.into_iter().zip([true, false]) {
-                    if !met.insert(v) {
-                        continue;
-                    }
-                    for (chart, face) in across(after, v, true) {
-                        let new = VertexOrigin::Crossing {
-                            edge,
-                            face,
-                            starts: (first == forward) != crate::cuts::mutant(24),
-                        };
-                        are.entry(chart).or_default().push((v, new));
-                    }
-                }
-            }
-            for (chart, now) in are {
-                let then = were.get(&chart).map_or(&[][..], |v| &v[..]);
-                for (k, &(v, new)) in now.iter().enumerate() {
-                    let origin = if before.get_vertex(v).is_some() {
-                        VertexOrigin::Vertex(v)
-                    } else if then.len() == now.len() && !crate::cuts::mutant(7) {
-                        VertexOrigin::Vertex(then[k])
-                    } else {
-                        new
-                    };
-                    out.entry(v).or_insert(origin);
-                }
-            }
+        body: &Body<T>,
+        edge: EdgeKey,
+        face: impl Fn(FaceKey) -> FaceKey,
+        vertex: impl Fn(VertexKey) -> Option<VertexKey>,
+    ) -> Self {
+        let faces = crate::wedge_reach::edge_faces(body, edge).map(face);
+        let (a, b) = crate::query::edge_ends(body, edge);
+        let mut ends = [a, b];
+        let [plus, minus] = faces.map(|f| (before.get_face(f).map(|f| f.surface), f));
+        if minus < plus && !crate::cuts::mutant(18) {
+            ends.reverse();
         }
-        out
+        let [a, b] = ends.map(vertex);
+        Self {
+            ends: a.zip(b).map(|(a, b)| [a, b]),
+        }
     }
 }

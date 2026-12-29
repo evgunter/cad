@@ -90,7 +90,7 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
 /// **Pinned red at the least ε**: `path_sweeps`' turn refuses at both
 /// scalars on one reading, edge `21v1`'s envelope on surface `10v1`,
 /// `Interval` as it describes the edge and the dual at its finish
-/// (`work/boxfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md`).
+/// (`work/dualfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md`).
 #[test]
 fn a_dual_over_interval_stands_where_interval_stands() {
     test_utils::pinned_red::row(

@@ -8,112 +8,173 @@
 //! clear of it, a cut slides past the corner it ended beside, or off the
 //! loop it ended on.
 //!
-//! [`displaced`] and [`passed`] read which lines of cuts that happens to,
-//! before anything is written. [`TakenOff::of`] takes the cuts of one line
-//! off the body, the offset door moves what is left, and
-//! [`TakenOff::lay`] lays the line again at its own angle, between the
-//! loops it meets on the moved wall.
+//! **A line of cuts comes off only where the move refuses on it.** The
+//! offset door moves the body as it stands, and its own readings of the moved
+//! corners and edges find a cut that no longer meets what it met.
+//! [`refused_on`] reads which cut a refusal names. So a body whose cuts all
+//! meet what they met is moved with every cut on.
+//!
+//! **Lines do not nest.** [`TakenOff::of`] takes the cuts of every line found
+//! so far off one clone of the caller's body, the door moves what is left,
+//! and [`TakenOff::lay`] lays each line at its own angle between the loops it
+//! meets on the moved wall. Where the move refuses on a further line, the
+//! clone is dropped and the next takes that one off too. The move in between
+//! keeps every key, so between the two calls no key that [`TakenOff`] holds
+//! dies. Where two cuts pass each other on a loop, either one off lets the
+//! other move, so where the first leaves a corner between two arcs that do not
+//! join, the other comes off in its place ([`TakenOff::unjoined`]). While the lines are laid only the parts of a wall change, and each
+//! line looks its wall's parts up afresh ([`Walls`]). Which old face a part
+//! is, is read once all of them are down, off the sides of the cuts that
+//! bound it.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Line};
 use geom_brep::curve_pair::{Hit, MeetingKind, Span, SpanEnd};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, MappedCurve};
 use geom_core::k_stats::decide;
+use geom_core::period::Period;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
-use crate::euler::{FaceSurface, MefSite};
+use crate::euler::{EulerOpError, FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
-use crate::moved_cells::{Laid, LineTrace, Trace};
-use crate::replace_face::ReplaceFaceError;
-
-/// Review probe: whether mutant `n` is on (`R11443_MUT`).
-#[allow(clippy::disallowed_methods)]
-pub(crate) fn mutant(n: u32) -> bool {
-    static ON: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
-    ON.get_or_init(|| std::env::var("R11443_MUT").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect()).contains(&n)
-}
+use crate::moved_cells::{NewCorner, Trace};
+use crate::replace_face::{MovedEdgeCause, PassCause, ReplaceFaceError};
+use crate::validate::WedgeSide;
+use crate::wedge_reach::edge_faces;
 
 geom_core::decisions! {
     /// How a straight cut of a round wall stands to what is on the wall.
     pub enum CutRead {
         /// Two cuts are on one line.
         OneLine,
-        /// A point is on the cut's side of the axis.
-        Facing,
-        /// Which side of the cut a point is on.
-        Side,
-        /// Which way round two directions at a point of the wall turn.
-        Turn,
         /// One place on the line is past another.
         Order,
-        /// A loop goes round the wall.
-        Winds,
+        /// The cut comes onto the wall where it crosses an edge, or leaves it.
+        Enters,
+        /// The cut leaves a corner's first bound inward.
+        AfterLeaving,
+        /// The cut is short of the corner's second bound.
+        BeforeArriving,
+        /// The corner turns under or over a half turn.
+        Turn,
+        /// A corner of no turn is straight, or a spike.
+        Straight,
+        /// A side read at its arm's two bounds disagrees.
+        Straddle,
+        /// The cut along a bound leaves it to one side.
+        Bend,
+        /// That side read at its arm's two bounds disagrees.
+        BendStraddle,
     }
+}
+
+/// Review probe: the fault that is switched on.
+pub static R2_MUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(crate) fn mutant(n: u32) -> bool {
+    static ENV: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    let env = *ENV.get_or_init(|| std::env::var("R2_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+    env == n || R2_MUT.load(std::sync::atomic::Ordering::Relaxed) == n
 }
 
 /// Why a cut could not be laid again on the moved wall
 /// ([`ReplaceFaceError::CutNotLaid`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CutTrouble {
-    /// The cut touches an edge of the moved wall without crossing it.
+    /// The cut touches an edge of the moved wall, or crosses it so shallowly
+    /// that it all but does.
     Touches,
-    /// The cut would part the moved wall into other faces than it had: one
-    /// is lost, or one is in two pieces.
-    OtherFaces,
-    /// The kernel does not read what the cut does there: a case not built.
-    Unread(&'static str),
+    /// The cut would end so near another corner that the short edge between
+    /// them is not certified.
+    TooNear,
+    /// Two arcs that the cut parted do not run on into each other: a file
+    /// states each on a curve of its own.
+    ArcsUnjoined,
+    /// The cut has a loose end, or runs between two holes of its wall.
+    Loose,
+    /// The moved wall's edges do not agree where the cut is on it.
+    Disagree,
+    /// Which side of the cut a hole is on is not read.
+    HoleSide,
+    /// Which of two loops of the wall is a hole in the other is not read.
+    WhichHole,
+    /// An edge of the wall has no image in the wall's chart.
+    NoImage,
 }
 
 impl CutTrouble {
     /// The refusal as a person reads it, `other` the other size to try.
     pub(crate) fn write(self, f: &mut core::fmt::Formatter<'_>, other: &str) -> core::fmt::Result {
-        let turned = "turn that wall so that its cut stands elsewhere";
+        const CUT: &str = "a straight cut of a round wall, a seam or an edge between two of its \
+                           faces,";
+        const NOT_YET: &str = geom_core::predicate::NOT_YET_ENDING;
+        let turned =
+            format!("Recourse: turn that wall so that its cut stands elsewhere, or use a {other}");
         match self {
             Self::Touches => write!(
                 f,
-                "a straight cut of a round wall, a seam or an edge between two of its faces, \
-                 touches another edge of the moved wall without crossing it. Recourse: {turned}, \
-                 or use a {other}"
+                "{CUT} touches another edge of the moved wall, or all but touches it. {turned}"
             ),
-            Self::OtherFaces => write!(
+            Self::TooNear => write!(
                 f,
-                "a straight cut of a round wall would part the moved wall into other faces than \
-                 it had. Recourse: {turned}, or use a {other}"
+                "{CUT} would end so near another corner of the moved wall that the edge between \
+                 them is too short to certify. {turned}"
             ),
-            Self::Unread(what) => write!(
+            Self::ArcsUnjoined => write!(
                 f,
-                "a straight cut of a round wall meets other edges once the wall has moved, and \
-                 the kernel does not read {what}. {}",
-                geom_core::predicate::NOT_YET_ENDING
+                "{CUT} no longer meets its edge where it did, and that edge is two curves the \
+                 kernel does not join. {turned}"
+            ),
+            Self::Loose => write!(
+                f,
+                "{CUT} has to be laid again on the moved wall, and it has a loose end, or runs \
+                 between two holes. {NOT_YET}"
+            ),
+            Self::Disagree => write!(
+                f,
+                "{CUT} has to be laid again on the moved wall, whose edges do not agree where \
+                 the cut is on it. {NOT_YET}"
+            ),
+            Self::HoleSide => write!(
+                f,
+                "{CUT} has to be laid again on the moved wall, and which side of it a hole is on \
+                 is not read. {NOT_YET}"
+            ),
+            Self::WhichHole => write!(
+                f,
+                "{CUT} has to be laid again on the moved wall, and which of the wall's loops is \
+                 a hole in the other is not read. {NOT_YET}"
+            ),
+            Self::NoImage => write!(
+                f,
+                "{CUT} has to be laid again on the moved wall, which has an edge that the kernel \
+                 does not draw in the wall's own coordinates. {NOT_YET}"
             ),
         }
     }
 }
 
-/// One cut of a line, as it was.
-#[derive(Clone, Copy, Debug)]
-struct Piece<T: geom_core::Real> {
-    edge: EdgeKey,
-    /// Its extent along the line.
-    span: (T, T),
-    /// The face on the left of the line, looking from outside, and the
-    /// one on its right.
-    sides: [FaceKey; 2],
-    /// Whether the edge runs the line's way.
-    forward: bool,
-    wrap: bool,
-    declared: Option<MappedCurve<T>>,
+/// Why the lines did not come off or go back.
+pub(crate) enum Unlaid<T: geom_core::Real> {
+    /// This refusal.
+    Refused(ReplaceFaceError<T>),
+    /// The moved wall does not have the parts the wall had: a face of it is
+    /// used up, or in two pieces. What the move refused on says so.
+    PartLost,
 }
 
-/// The cuts of one line on one chart.
-#[derive(Clone, Debug)]
-pub(crate) struct CutLine<T: geom_core::Real> {
-    chart: SurfaceKey,
-    line: Line<T>,
-    pieces: Vec<Piece<T>>,
+impl<T: geom_core::Real> From<ReplaceFaceError<T>> for Unlaid<T> {
+    fn from(error: ReplaceFaceError<T>) -> Self {
+        Self::Refused(error)
+    }
+}
+
+fn refused<T: geom_core::Real>(face: FaceKey, why: CutTrouble) -> ReplaceFaceError<T> {
+    ReplaceFaceError::CutNotLaid { face, why }
 }
 
 fn esc<T: geom_core::Real, N: geom_core::decision::Decision>(
@@ -124,366 +185,307 @@ fn esc<T: geom_core::Real, N: geom_core::decision::Decision>(
     }
 }
 
-impl<T: Decide + crate::props::AtRestPolicy> CutLine<T> {
-    /// Every line of straight cuts on the round charts `faces` wear, in
-    /// edge order.
-    pub(crate) fn all(
+/// One cut of a line, as it was.
+#[derive(Clone, Copy, Debug)]
+struct Piece<T: geom_core::Real> {
+    edge: EdgeKey,
+    /// Its extent along the line, and the corners there.
+    span: (T, T),
+    ends: [VertexKey; 2],
+    /// The face on the left of the line, looking from outside, and the
+    /// one on its right.
+    sides: [FaceKey; 2],
+    /// Whether the edge runs the line's way.
+    forward: bool,
+    wrap: bool,
+    declared: Option<MappedCurve<T>>,
+}
+
+/// The cuts of one line on one chart, in the line's order.
+#[derive(Clone, Debug)]
+pub(crate) struct CutLine<T: geom_core::Real> {
+    chart: SurfaceKey,
+    line: Line<T>,
+    /// The translation the move gives it.
+    delta: Vec3<T>,
+    pieces: Vec<Piece<T>>,
+}
+
+/// Whether `edge` is a straight cut of a round wall: a line with one
+/// cylinder or cone on both its sides.
+fn is_cut<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
+    piece(body, edge).is_some()
+}
+
+/// `edge` as the one cut of a line of its own, where it is a cut.
+fn piece<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<(SurfaceKey, Line<T>, Piece<T>)> {
+    let view = body.edge(edge)?;
+    let curve = view.certified()?;
+    let line = curve.carrier().as_line()?;
+    let EdgeDescription::Chart(c) = curve.description() else {
+        return None;
+    };
+    let sides = edge_faces(body, edge);
+    let [chart, other] = sides.map(|f| body.proven_face(f).record().surface);
+    if chart != other
+        || !matches!(
+            body.get_surface(chart),
+            Ok(geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. })
+        )
+    {
+        return None;
+    }
+    let declared = match curve.restated_spec().description {
+        EdgeDescriptionSpec::Chart { declared, .. } => declared,
+        _ => None,
+    };
+    let (a, b) = body.edge_vertices(edge)?;
+    let piece = Piece {
+        edge,
+        span: curve.params(),
+        ends: [a, b],
+        sides,
+        forward: true,
+        wrap: c.wrap,
+        declared,
+    };
+    Some((chart, line, piece))
+}
+
+impl<T: Decide> CutLine<T> {
+    /// **The line of cuts that `edge` is one of**, `None` where `edge` is no
+    /// cut. `carried` is the translation the move gives a line of a chart
+    /// through a point of it, and there is no line where it gives none.
+    ///
+    /// # Errors
+    ///
+    /// [`ReplaceFaceError::Escalated`] where the band does not tell whether
+    /// two cuts are on one line, or which comes first.
+    pub(crate) fn through(
         body: &Body<T>,
-        faces: impl IntoIterator<Item = FaceKey>,
+        edge: EdgeKey,
+        carried: impl Fn(SurfaceKey, &Line<T>, Point3<T>) -> Option<Vec3<T>>,
         band: Band,
-    ) -> Vec<Self> {
-        choosing(|| {
-            let mut lines: Vec<Self> = Vec::new();
-            let mut seen = std::collections::BTreeSet::new();
-            for face in faces {
-                let view = body.proven_face(face);
-                let chart = view.record().surface;
-                if !matches!(
-                    view.surface(),
-                    Ok(geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. })
-                ) {
-                    continue;
-                }
-                for edge in view.edge_set() {
-                    if !seen.insert(edge) {
-                        continue;
-                    }
-                    let Some((line, piece)) = Self::piece(body, edge, chart) else {
-                        continue;
-                    };
-                    // Two cuts that the band does not tell to be on one line are
-                    // two lines, each laid on its own.
-                    let held = lines.iter_mut().filter(|l| l.chart == chart).find_map(|l| {
-                        let one = on_one_line(&l.line, &line, piece.span, band);
-                        let along = piece.along(&line, &l.line, band);
-                        one.is_ok_and(|one| one).then_some(l).zip(along.ok())
-                    });
-                    match held {
-                        Some((held, piece)) => held.pieces.push(piece),
-                        None => lines.push(Self {
-                            chart,
-                            line,
-                            pieces: vec![piece],
-                        }),
-                    }
-                }
+    ) -> Result<Option<Self>, ReplaceFaceError<T>> {
+        let Some((chart, line, first)) = piece(body, edge) else {
+            return Ok(None);
+        };
+        let Some(delta) = carried(chart, &line, on(&line, first.span.0)) else {
+            return Ok(None);
+        };
+        let mut pieces = vec![first];
+        for (other, _) in body.edges().filter(|&(e, _)| e != edge) {
+            let Some((_, its, piece)) = piece(body, other).filter(|p| p.0 == chart) else {
+                continue;
+            };
+            if along(&line, &its, piece.span, band)? {
+                pieces.push(piece.read_along(&its, &line, band)?);
             }
-            lines
-        })
-    }
-
-    fn piece(body: &Body<T>, edge: EdgeKey, chart: SurfaceKey) -> Option<(Line<T>, Piece<T>)> {
-        let view = body.edge(edge)?;
-        let curve = view.certified()?;
-        let line = curve.carrier().as_line()?;
-        let EdgeDescription::Chart(c) = curve.description() else {
-            return None;
-        };
-        let face = |he| body.face_of_half_edge(he);
-        let record = view.record();
-        let sides = [face(record.he_plus)?, face(record.he_minus)?];
-        if sides
-            .iter()
-            .any(|&f| body.proven_face(f).record().surface != chart)
-        {
-            return None;
         }
-        let spec = curve.restated_spec();
-        let declared = match spec.description {
-            EdgeDescriptionSpec::Chart { declared, .. } => declared,
-            _ => None,
-        };
-        Some((
+        order(&mut pieces, |p| p.span.0, band)?;
+        Ok(Some(Self {
+            chart,
             line,
-            Piece {
-                edge,
-                span: curve.params(),
-                sides,
-                forward: true,
-                wrap: c.wrap,
-                declared,
-            },
-        ))
+            delta,
+            pieces,
+        }))
     }
 
-    /// The line, with the translation that `moved` gives it.
-    fn moving(self, moved: &impl Move<T>) -> Option<(Self, Vec3<T>)> {
-        let mid = on(&self.line, self.pieces[0].span.0);
-        let delta = moved.line(self.chart, &self.line, mid)?;
-        Some((self, delta))
+    /// Whether `edge` is one of its cuts.
+    pub(crate) fn holds(&self, edge: EdgeKey) -> bool {
+        self.pieces.iter().any(|p| p.edge == edge)
     }
 
-    /// The vertices its cuts end at.
-    fn ends(&self, body: &Body<T>) -> Vec<VertexKey> {
-        let mut out = Vec::new();
-        for piece in &self.pieces {
-            if let Some((a, b)) = body.edge_vertices(piece.edge) {
-                out.extend([a, b]);
-            }
+    /// Whether one of its cuts ends at `corner`.
+    pub(crate) fn ends_at(&self, corner: VertexKey) -> bool {
+        self.pieces.iter().any(|p| p.ends.contains(&corner))
+    }
+
+    /// The line as moved.
+    fn moved(&self) -> Line<T> {
+        Line {
+            origin: self.line.origin + self.delta,
+            ..self.line
         }
-        out
     }
 }
 
 impl<T: Decide> Piece<T> {
     /// The piece read along `to`, where it was read along `from`, a line
     /// running the same way or the other.
-    fn along(
+    fn read_along(
         self,
         from: &Line<T>,
         to: &Line<T>,
         band: Band,
-    ) -> Result<Self, geom_core::Escalation<CutRead>> {
+    ) -> Result<Self, ReplaceFaceError<T>> {
         let at = |t: T| (on(from, t) - to.origin).dot(to.dir.get());
         let (a, b) = (at(self.span.0), at(self.span.1));
-        Ok(match decide(CutRead::Order, Margin::of(b - a), band)? {
-            Sign::Negative => {
-                let [l, r] = self.sides;
-                let [l, r] = if mutant(21) { [r, l] } else { [l, r] };
-                Self {
-                    span: (b, a),
-                    sides: [r, l],
-                    forward: !self.forward,
-                    ..self
-                }
+        let run = decide(CutRead::Order, Margin::of(b - a), band).map_err(esc)?;
+        Ok(if run == Sign::Negative {
+            let ([l, r], [s, e]) = (self.sides, self.ends);
+            Self {
+                span: (b, a),
+                ends: [e, s],
+                sides: [r, l],
+                forward: !self.forward,
+                ..self
             }
-            Sign::Zero | Sign::Positive => Self {
+        } else {
+            Self {
                 span: (a, b),
                 ..self
-            },
+            }
         })
     }
 }
 
-/// Whether two lines of one chart are one, over `span` of the second.
-fn on_one_line<T: Decide>(
-    a: &Line<T>,
-    b: &Line<T>,
+/// Whether the cut that `its` carries over `span` is on `line` too.
+fn along<T: Decide>(
+    line: &Line<T>,
+    its: &Line<T>,
     span: (T, T),
     band: Band,
-) -> Result<bool, geom_core::Escalation<CutRead>> {
+) -> Result<bool, ReplaceFaceError<T>> {
     for t in [span.0, span.1] {
-        let off = a.distance(on(b, t));
+        let off = Margin::of(line.distance(on(its, t)));
         // question-mark: not-a-search — both ends have to be on the line.
-        if decide(CutRead::OneLine, Margin::of(off), band)? != Sign::Zero {
+        if decide(CutRead::OneLine, off, band).map_err(esc)? != Sign::Zero {
             return Ok(false);
         }
     }
     Ok(true)
 }
 
-/// Which side of the cut through `at` the point `p` is on, looking from
-/// outside a wall about `axis`: `None` where it is on the far side of the
-/// axis.
-fn side<T: Decide>(
-    axis: &Line<T>,
-    at: Point3<T>,
-    p: Point3<T>,
-    band: Band,
-) -> Result<Option<Sign>, geom_core::Escalation<CutRead>> {
-    let radial = |q: Point3<T>| (q - axis.origin).reject_from(axis.dir.get());
-    let (r, w) = (radial(at).normalize(), radial(p));
-    if decide(CutRead::Facing, Margin::of(r.dot(w)), band)? != Sign::Positive {
-        return Ok(None);
-    }
-    decide(
-        CutRead::Side,
-        Margin::of(axis.dir.get().dot(r.cross(w))),
-        band,
-    )
-    .map(Some)
-}
-
-/// The axis of a round wall.
-fn axis_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<Line<T>> {
-    match surface {
-        geom::Surface::Cylinder { frame, .. } | geom::Surface::Cone { frame, .. } => Some(Line {
-            origin: frame.origin(),
-            dir: frame.axis_unit(),
-        }),
-        _ => None,
-    }
-}
-
-/// What a move does to a surface and to a line on it: the surface it
-/// becomes, and the line's translation.
-pub(crate) trait Move<T: geom_core::Real> {
-    fn surface(&self, key: SurfaceKey) -> geom::Surface<T>;
-    fn line(&self, key: SurfaceKey, line: &Line<T>, mid: Point3<T>) -> Option<Vec3<T>>;
-}
-
-/// **Runs `ask`, which chooses the lines that are laid again, off the
-/// record** (`docs/predicate-dimension-audit.md` F98). The choice answers
-/// nothing: what is laid is read as it is laid, and what is not laid is read
-/// on the moved body, each on the record.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the choice of the cuts to lay again, F98"
-)]
-fn choosing<R>(ask: impl FnOnce() -> R) -> R {
-    geom_core::k_stats::unlogged("F98", ask)
-}
-
-/// How many times `line` meets `surface` over `run`, where that reads.
-fn meets<T: Decide + crate::props::AtRestPolicy>(
-    line: Line<T>,
-    run: (T, T),
-    surface: &geom::Surface<T>,
-    band: Band,
-) -> Option<usize> {
-    let carrier = Curve3::Line(line);
-    geom_brep::curve_face::cross(&Span::new(&carrier, run), surface, band)
-        .ok()
-        .map(|c| c.meetings.len())
-}
-
-/// **The first line whose cuts meet the walls beside them another number of
-/// times once both have moved.**
-pub(crate) fn displaced<T: Decide + crate::props::AtRestPolicy>(
+/// **The cut that a move's refusal is about**, on the `body` it refused:
+/// one that runs into another edge of its face; one that ends at a corner with
+/// no one place on the moved walls; or one that ends at a corner of an edge that
+/// is not found between its corners there, as where they pass each other.
+/// `None` for a refusal that turning a wall would not change, a face with no
+/// width left among them.
+pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
-    lines: Vec<CutLine<T>>,
-    moved: &impl Move<T>,
-    band: Band,
-) -> Option<(CutLine<T>, Vec3<T>)> {
-    let changed = |line: &CutLine<T>| {
-        let mid = on(&line.line, line.pieces[0].span.0);
-        let Some(delta) = moved.line(line.chart, &line.line, mid) else {
-            return false;
-        };
-        let after = Line {
-            origin: line.line.origin + delta,
-            ..line.line
-        };
-        let faces: std::collections::BTreeSet<FaceKey> =
-            line.pieces.iter().flat_map(|p| p.sides).collect();
-        let mut beside = std::collections::BTreeSet::new();
-        for &face in &faces {
-            for he in body.proven_face(face).half_edges() {
-                let across = body
-                    .mate(he)
-                    .and_then(|m| body.face_of_half_edge(m))
-                    .map(|f| body.proven_face(f).record().surface);
-                if let Some(key) = across.filter(|&k| k != line.chart) {
-                    beside.insert(key);
-                }
-            }
+    refusal: &ReplaceFaceError<T>,
+) -> Option<EdgeKey> {
+    if let ReplaceFaceError::MovedEdgesMeet { edge, other, .. } = *refusal {
+        return [edge, other].into_iter().find(|&e| is_cut(body, e));
+    }
+    corners_named(body, refusal).into_iter().find_map(|v| {
+        let around = body.vertex_orbit_linked(v).into_iter();
+        around
+            .map(|he| edge_of(body, he))
+            .find(|&e| is_cut(body, e))
+    })
+}
+
+/// The corners of `body` that `refusal` says have no one place on the moved
+/// walls, or an edge between them that is not found there.
+fn corners_named<T: Decide>(body: &Body<T>, refusal: &ReplaceFaceError<T>) -> Vec<VertexKey> {
+    match *refusal {
+        ReplaceFaceError::CornerSection { vertex, .. }
+        | ReplaceFaceError::VertexDisagreement { vertex, .. } => vec![vertex],
+        ReplaceFaceError::EdgeSection {
+            edge,
+            verdict: crate::offset_derive::SectionVerdict::NoBranch,
+            ..
         }
-        let run = extent(body, &faces, &line.line);
-        beside.into_iter().any(|key| {
-            let Some(before) = described(body, key) else {
-                return false;
-            };
-            if matches!(before, geom::Surface::Plane { .. }) {
-                return false;
-            }
-            let (then, now) = (
-                meets(line.line, run, before, band),
-                meets(after, run, &moved.surface(key), band),
-            );
-            if mutant(4) { return now > then; }
-            if mutant(5) { return now < then; }
-            then != now
-        }) || mutant(19)
-    };
-    if mutant(1) || mutant(3) { return None; }
-    let line = choosing(|| lines.into_iter().find(changed))?;
-    line.moving(moved)
-}
-
-/// The stretch of `line` its faces' corners lie beside, run on at both
-/// ends by its own length.
-fn extent<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    faces: &std::collections::BTreeSet<FaceKey>,
-    line: &Line<T>,
-) -> (T, T) {
-    let mut run: Option<(T, T)> = None;
-    for &face in faces {
-        for he in body.proven_face(face).half_edges() {
-            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-            let p = body.linked_vertex_point(start, EntityId::HalfEdge(he), "start");
-            let t = (p - line.origin).dot(line.dir.get());
-            run = Some(run.map_or((t, t), |(a, b)| (a.min(t), b.max(t))));
+        | ReplaceFaceError::MovedCornersPass {
+            edge,
+            cause: PassCause::Seam | PassCause::Unnamed,
         }
+        | ReplaceFaceError::MovedEdgeOffRegion {
+            edge,
+            cause: MovedEdgeCause::OffItsReading,
+        } => {
+            let (a, b) = crate::query::edge_ends(body, edge);
+            vec![a, b]
+        }
+        _ => Vec::new(),
     }
-    let (a, b) = run.unwrap_or((T::zero(), T::one()));
-    let more = b - a;
-    (a - more, b + more)
 }
 
-/// **The first line that a corner of its faces passes**: a corner that ends
-/// none of its cuts and stands on one side of them before the move and not
-/// after it.
-pub(crate) fn passed<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    lines: Vec<CutLine<T>>,
-    moved: &impl Move<T>,
-    corners: &std::collections::BTreeMap<VertexKey, Point3<T>>,
-    band: Band,
-) -> Option<(CutLine<T>, Vec3<T>)> {
-    let turned = |line: &CutLine<T>| {
-        let Some(axis) = described(body, line.chart).and_then(axis_of) else {
-            return false;
-        };
-        let own = line.ends(body);
-        let at = on(&line.line, line.pieces[0].span.0);
-        let faces: std::collections::BTreeSet<FaceKey> =
-            line.pieces.iter().flat_map(|p| p.sides).collect();
-        let mut asked = std::collections::BTreeSet::new();
-        faces
-            .iter()
-            .flat_map(|&f| body.proven_face(f).half_edges())
-            .any(|he| {
-                let v = proven(&body.half_edges, he, EntityId::HalfEdge).start;
-                let Some(&to) = corners.get(&v) else {
-                    return false;
-                };
-                if own.contains(&v) || !asked.insert(v) || on_one_pair(body, v) {
-                    return false;
-                }
-                let from = body.linked_vertex_point(v, EntityId::HalfEdge(he), "start");
-                let now = side(&axis, at, to, band);
-                match (side(&axis, at, from, band), now) {
-                    (Ok(Some(a)), Ok(Some(b))) => a != b,
-                    (_, Err(_)) => true,
-                    _ => false,
-                }
-            })
-    };
-    if mutant(2) || mutant(3) { return None; }
-    let line = choosing(|| lines.into_iter().find(turned))?;
-    line.moving(moved)
+/// One wall's part of a rim: the first edge of the run ([`rims`]), and the
+/// wall across it. A hole through a step has a rim on each of the step's
+/// walls.
+type Rim = (EdgeKey, SurfaceKey);
+
+/// Where a line of cuts met an edge of its wall, or meets one.
+#[derive(Clone, Copy, Debug)]
+struct Corner<T> {
+    vertex: VertexKey,
+    t: T,
+    /// The rim it is on ([`rims`]).
+    rim: Option<Rim>,
+    /// Whether there is a cut before it along the line, and after it.
+    cut: (bool, bool),
 }
 
-/// A line of cuts that was taken off, with what laying it again needs.
+/// The lines of cuts that were taken off, with what laying them again needs
+/// (module docs).
 pub(crate) struct TakenOff<T: geom_core::Real> {
-    line: CutLine<T>,
-    /// The line's translation.
-    delta: Vec3<T>,
-    /// Each face that died, and the one it is part of.
-    dead: Vec<(FaceKey, FaceKey)>,
-    /// The corners the cuts ended at, along the line.
-    freed: Vec<VertexKey>,
-    /// The joins made where they went: the edge kept, and the one gone.
-    joined: Vec<(EdgeKey, EdgeKey)>,
+    lines: Vec<CutLine<T>>,
+    /// The corners each line had, in its order.
+    corners: Vec<Vec<Corner<T>>>,
+    /// Each face beside a cut, and the face it is part of while the cuts are
+    /// off.
+    stands: BTreeMap<FaceKey, FaceKey>,
+    /// Each chart's rims, on the body with the cuts off.
+    rims: BTreeMap<SurfaceKey, BTreeMap<EdgeKey, Rim>>,
+    /// The corners the cuts ended at.
+    freed: BTreeSet<VertexKey>,
+    /// Those of them that are inside an edge now that the cuts are off, and
+    /// the corner that each such edge starts and ends at, where it is closed.
+    places: Vec<Place<T>>,
+    /// What taking them off joined.
+    trace: Trace,
 }
 
-/// Joins the edges that meet at the corners `freed` alone: each edge kept,
-/// and the one gone into it.
-fn join_freed<T: Decide + crate::props::AtRestPolicy>(
-    body: &mut Body<T>,
-    freed: &[VertexKey],
-    tol: Tol,
-) -> Result<Vec<(EdgeKey, EdgeKey)>, ReplaceFaceError<T>> {
-    let joins = crate::replace_face::staged_join(body, true, tol, &|v| freed.contains(&v))?;
-    Ok(joins.iter().map(|join| (join.kept, join.gone)).collect())
+/// A corner on an edge of a wall.
+#[derive(Clone, Copy, Debug)]
+struct Place<T> {
+    vertex: VertexKey,
+    /// The edge, as it is while the cuts are off, and how far along it the
+    /// corner is, as a part of the edge.
+    edge: EdgeKey,
+    at: T,
+    /// Whether that edge is closed.
+    closed: bool,
 }
 
-/// Where the moved line meets a loop of its faces.
+/// The parts that each wall is in while the lines are laid, by the face
+/// that stood for all of it.
+struct Walls(BTreeMap<FaceKey, BTreeSet<FaceKey>>);
+
+impl Walls {
+    /// Every part of the walls that `faces` stand for.
+    fn parts(&self, faces: impl IntoIterator<Item = FaceKey>) -> BTreeSet<FaceKey> {
+        let own = |f| self.0.get(&f).into_iter().flatten().copied();
+        faces.into_iter().flat_map(own).collect()
+    }
+
+    /// `new` was parted from `face`.
+    fn part(&mut self, face: FaceKey, new: FaceKey) {
+        for parts in self.0.values_mut().filter(|p| p.contains(&face)) {
+            parts.insert(new);
+        }
+    }
+}
+
+/// An edge that was laid.
+struct Laid {
+    edge: EdgeKey,
+    /// Whether it runs the line's way.
+    forward: bool,
+    line: usize,
+    /// The cuts that ran along it, by their place on the line.
+    pieces: Vec<usize>,
+}
+
+/// Where the moved line meets an edge of its wall.
 struct Landing<T: geom_core::Real> {
     t: T,
     at: At<T>,
-    /// Whether the line is on the face just before it, and just after.
+    /// Whether the line is on the wall just before it, and just after.
     inside: (bool, bool),
 }
 
@@ -492,350 +494,774 @@ enum At<T> {
     Edge(EdgeKey, T),
 }
 
-fn refused<T: geom_core::Real>(face: FaceKey, why: CutTrouble) -> ReplaceFaceError<T> {
-    ReplaceFaceError::CutNotLaid { face, why }
+/// A stretch of the moved line that is laid: from one landing to the next.
+struct Stretch {
+    from: usize,
+    /// The cuts that ran along it, by their place on the line; at least one.
+    pieces: Vec<usize>,
 }
 
 impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
-    /// Takes `line`'s cuts off `body`.
+    /// Takes `lines`, read off `before`, off `body`, a clone of it.
     pub(crate) fn of(
+        before: &Body<T>,
         body: &mut Body<T>,
-        line: CutLine<T>,
-        delta: Vec3<T>,
+        lines: Vec<CutLine<T>>,
         band: Band,
         tol: Tol,
     ) -> Result<Self, ReplaceFaceError<T>> {
-        let op = |edge| {
-            move |error: crate::euler::EulerOpError| ReplaceFaceError::Op {
-                edge: Some(edge),
-                error: error.from_driver(),
-            }
-        };
-        let mut line = line;
-        order(&mut line.pieces, |p| p.span.0, band)?;
-        let mut freed = Vec::new();
-        for piece in &line.pieces {
-            let Some((a, b)) = body.edge_vertices(piece.edge) else {
-                unreachable!("{:?} was read off this body", piece.edge)
-            };
-            let ends = if piece.forward { [a, b] } else { [b, a] };
-            freed.extend(
-                ends.into_iter()
-                    .filter(|v| !freed.contains(v))
-                    .collect::<Vec<_>>(),
-            );
-        }
-        let mut dead: Vec<(FaceKey, FaceKey)> = Vec::new();
+        let pieces = || lines.iter().flat_map(|l| &l.pieces);
+        let mut stands: BTreeMap<FaceKey, FaceKey> =
+            pieces().flat_map(|p| p.sides).map(|f| (f, f)).collect();
         // The kills that merge two faces go first: what is left is then on
         // one face.
-        let mut left: Vec<EdgeKey> = line.pieces.iter().map(|p| p.edge).collect();
+        let mut left: Vec<EdgeKey> = pieces().map(|p| p.edge).collect();
         while !left.is_empty() {
             let across = left.iter().position(|&e| {
-                let (a, b) = edge_faces(body, e);
+                let [a, b] = edge_faces(body, e);
                 a != b
             });
             let edge = left.remove(across.unwrap_or(0));
             let record = proven(&body.edges, edge, EntityId::Edge).clone();
-            let (fp, fm) = edge_faces(body, edge);
+            let op = |error: EulerOpError| ReplaceFaceError::Op {
+                edge: Some(edge),
+                error: error.from_driver(),
+            };
+            let [fp, fm] = edge_faces(body, edge);
             if fp != fm {
                 // The dying side must be its face's outer loop.
                 let outer = |he: HalfEdgeKey, f: FaceKey| {
-                    proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop
-                        == body.proven_face(f).record().outer
+                    loop_of(body, he) == body.proven_face(f).record().outer
                 };
                 let (he, dies, keeps) = if outer(record.he_minus, fm) {
                     (record.he_minus, fm, fp)
                 } else if outer(record.he_plus, fp) {
                     (record.he_plus, fp, fm)
                 } else {
-                    return Err(refused(fp, CutTrouble::Unread("a cut between two rings")));
+                    return Err(refused(fp, CutTrouble::Loose));
                 };
                 for ring in body.proven_face(dies).record().rings.clone() {
-                    body.ring_move_minting(ring, keeps, tol).map_err(op(edge))?;
+                    body.ring_move_minting(ring, keeps, tol).map_err(op)?;
                 }
-                body.kef_minting(he, tol).map_err(op(edge))?;
-                for (_, into) in &mut dead {
-                    if *into == dies {
-                        *into = keeps;
-                    }
+                body.kef_minting(he, tol).map_err(op)?;
+                for into in stands.values_mut().filter(|f| **f == dies) {
+                    *into = keeps;
                 }
-                dead.push((dies, keeps));
                 continue;
             }
             let tip = |he: HalfEdgeKey| {
                 proven(&body.half_edges, he, EntityId::HalfEdge).next == body.mate(he).unwrap_or(he)
             };
             if tip(record.he_plus) || tip(record.he_minus) {
-                return Err(refused(fp, CutTrouble::Unread("a cut with a loose end")));
+                return Err(refused(fp, CutTrouble::Loose));
             }
-            let (p, m) = (record.he_plus, record.he_minus);
-            let killed = body.kemr_minting(p, m, tol).map_err(op(edge))?;
+            let killed = body
+                .kemr_minting(record.he_plus, record.he_minus, tol)
+                .map_err(op)?;
             designate(body, fp, killed.ring, (band, tol))?;
         }
         // A corner that only the cuts made is on no wall of its own, and the
         // move would have nothing to place it by.
-        let joined = join_freed(body, &freed, tol)?;
+        let freed: BTreeSet<VertexKey> = pieces().flat_map(|p| p.ends).collect();
+        let mut trace = Trace::default();
+        for join in join_freed(body, &freed, tol)? {
+            trace.joined(join);
+        }
+        let walls: BTreeSet<FaceKey> = stands.values().copied().collect();
+        let rims: BTreeMap<_, _> = lines
+            .iter()
+            .map(|l| (l.chart, rims(body, &walls, l.chart)))
+            .collect();
+        let corners = lines
+            .iter()
+            .map(|line| corners_of(before, line, &rims[&line.chart], &trace))
+            .collect();
+        let places = places(before, body, &freed, &trace, band);
         Ok(Self {
-            line,
-            delta,
-            dead,
+            places,
+            lines,
+            corners,
+            stands,
+            rims,
             freed,
-            joined,
+            trace,
         })
     }
 
-    /// **The refusal of an `edge` that turned over because it ends at a
-    /// corner the cuts alone made**, or `None` for any other edge. Such a
-    /// corner is no corner of the solid and is joined away with the cuts; one
-    /// between two arcs stated on curves of their own, as a file states them,
-    /// is left, and where the move puts it says nothing of the walls.
-    pub(crate) fn unjoined(&self, body: &Body<T>, edge: EdgeKey) -> Option<ReplaceFaceError<T>> {
-        let (a, b) = body.edge_vertices(edge)?;
-        let left = |v: &VertexKey| self.freed.contains(v) && on_one_pair(body, *v);
-        (left(&a) || left(&b)).then(|| {
-            refused(
-                self.line.pieces[0].sides[0],
-                CutTrouble::Unread("how two arcs that the cut parted run on into each other"),
-            )
-        })
+    /// **The refusal of a move that refused at a corner that the cuts alone
+    /// made**, and that corner; `None` for any other. Such a corner is no
+    /// corner of the solid and is joined away with the cuts; one between two
+    /// arcs stated on curves of their own, as a file states them, is left, and
+    /// where the move puts it says nothing of the walls.
+    pub(crate) fn unjoined(
+        &self,
+        body: &Body<T>,
+        refusal: &ReplaceFaceError<T>,
+    ) -> Option<(ReplaceFaceError<T>, VertexKey)> {
+        let mut corners = corners_named(body, refusal).into_iter();
+        let left = corners.find(|&v| self.is_left(body, v))?;
+        let refusal = refused(self.beside(left), CutTrouble::ArcsUnjoined);
+        Some((refusal, left))
+    }
+
+    /// Whether `v` is a corner that the cuts alone made between two arcs,
+    /// still there.
+    fn is_left(&self, body: &Body<T>, v: VertexKey) -> bool {
+        self.freed.contains(&v)
+            && body.get_vertex(v).is_some()
+            && matches!(body.vertex_orbit_linked(v)[..], [a, b] if edge_of(body, a) != edge_of(body, b))
+    }
+
+    /// A face beside the cut that ended at `v`.
+    fn beside(&self, v: VertexKey) -> FaceKey {
+        let mut pieces = self.lines.iter().flat_map(|l| &l.pieces);
+        let first = self.lines[0].pieces[0].sides[0];
+        pieces
+            .find(|p| p.ends.contains(&v))
+            .map_or(first, |p| p.sides[0])
     }
 
     /// The faces of `faces` that still stand.
     pub(crate) fn standing(&self, faces: &[FaceKey]) -> Vec<FaceKey> {
-        let died = |f: &FaceKey| self.dead.iter().any(|(d, _)| d == f);
+        let died = |f: &FaceKey| self.stands.get(f).is_some_and(|into| into != f);
         faces.iter().copied().filter(|f| !died(f)).collect()
     }
 
-    /// Lays the line again on `body`, which has moved, and joins the
-    /// corners that taking it off left, writing what became of each cell in
-    /// `trace`. The edges it laid come back.
+    /// Lays every line again on `body`, which has moved, and joins the
+    /// corners that taking them off left. The edges it laid come back, with
+    /// what became of each cell.
     pub(crate) fn lay(
         self,
         body: &mut Body<T>,
-        trace: &mut Trace,
         band: Band,
         tol: Tol,
-    ) -> Result<Vec<EdgeKey>, ReplaceFaceError<T>> {
-        trace.joined_before(&self.joined);
-        let line = Line {
-            origin: self.line.line.origin + self.delta,
-            ..self.line.line
-        };
-        // Every edge laid is a piece of one line, stated once.
-        let carrier = geom_brep::StatedCurve::new(Curve3::Line(line));
-        let faces: std::collections::BTreeSet<FaceKey> = self
-            .line
-            .pieces
-            .iter()
-            .flat_map(|p| p.sides)
-            .map(|f| self.standing_for(f))
-            .collect();
-        let mut owed: Vec<FaceKey> = self.dead.iter().map(|x| x.0).collect();
+    ) -> Result<(Vec<EdgeKey>, Trace), Unlaid<T>> {
+        let mut trace = self.trace.clone();
+        let mut walls = Walls(self.stands.values().map(|&f| (f, [f].into())).collect());
         let mut laid = Vec::new();
-        let mut faces: Vec<FaceKey> = faces.into_iter().collect();
-        if mutant(12) { faces.reverse(); }
-        let faces_set: std::collections::BTreeSet<FaceKey> = faces.iter().copied().collect();
-        for &face in &faces {
-            let found = landings(body, face, &line, extent(body, &faces_set, &line), band)?;
-            let stretches = self.stretches(face, &found, band)?;
-            let corners = corners(body, trace, &found, &stretches, (band, tol))?;
-            for stretch in stretches {
-                let ((from, to), along) = (
-                    stretch.landings,
-                    (found[stretch.landings.0].t, found[stretch.landings.1].t),
-                );
-                let at = (corners[&from], corners[&to]);
-                let edge = self.join(
-                    body,
-                    trace,
-                    face,
-                    (&line, &carrier, along),
-                    at,
-                    &stretch,
-                    &mut owed,
-                    (band, tol),
-                )?;
-                laid.push(Laid {
-                    edge,
-                    pieces: stretch.pieces.iter().map(|p| (p.edge, p.forward)).take(if mutant(16) { 1 } else { 99 }).collect(),
-                    ends: [at.0, at.1],
+        let whole = self.edges_of_places(body);
+        for line in 0..self.lines.len() {
+            let done = self
+                .lay_line(body, (&mut trace, &mut walls, &mut laid), line, (band, tol))
+                .map_err(|error| match error {
+                    Unlaid::Refused(error) => {
+                        Unlaid::Refused(self.as_it_was(&walls, error, &trace))
+                    }
+                    Unlaid::PartLost => Unlaid::PartLost,
                 });
-            }
+            done?;
         }
-        if mutant(26) {
-            // The laid edges in the line's order, which `Trace::vertices` reads them in.
-            let at = |body: &Body<T>, l: &Laid| (body.point_of(l.ends[0], proven(&body.vertices, l.ends[0], EntityId::Vertex)) - line.origin).dot(line.dir.get());
-            for end in 1..laid.len() { for k in (1..=end).rev() {
-                if decide(CutRead::Order, Margin::of(at(body, &laid[k - 1]) - at(body, &laid[k])), band).map_err(esc)? == Sign::Positive { laid.swap(k - 1, k); }
-            } }
-        }
-        if let Some(&face) = owed.first() {
-            return Err(refused(face, CutTrouble::OtherFaces));
-        }
-        let edges = laid.iter().map(|l| l.edge).collect();
-        let joins = join_freed(body, &self.freed, tol)?;
-        for &join in &joins {
+        trace.faces = self
+            .parts_are(body, &walls, &laid)
+            .ok_or(Unlaid::PartLost)?;
+        trace.passed = self.passed(body, &trace, &whole, band)?;
+        for join in join_freed(body, &self.freed, tol)? {
             trace.joined(join);
         }
-        trace.lines.push(LineTrace {
-            chart: self.line.chart,
-            ended: self.freed,
-            laid,
-        });
-        Ok(edges)
+        if let Some(&v) = self.freed.iter().find(|&&v| self.is_left(body, v)) {
+            return Err(refused(self.beside(v), CutTrouble::ArcsUnjoined).into());
+        }
+        for l in &laid {
+            if mutant(30) { trace.lay(l.edge, l.pieces.iter().take(1).map(|&k| self.lines[l.line].pieces[k].edge).collect()); continue; }
+            let pieces = &self.lines[l.line].pieces;
+            trace.lay(l.edge, l.pieces.iter().map(|&k| pieces[k].edge).collect());
+        }
+        Ok((laid.into_iter().map(|l| l.edge).collect(), trace))
     }
 
-    /// The face that `f` is part of while the cuts are off.
-    fn standing_for(&self, f: FaceKey) -> FaceKey {
-        self.dead.iter().find(|(d, _)| *d == f).map_or(f, |x| x.1)
+    /// The curves of the edges that [`Self::places`] are on, as `body` has
+    /// them now.
+    fn edges_of_places(&self, body: &Body<T>) -> BTreeMap<EdgeKey, (Curve3<T>, (T, T))> {
+        let edges: BTreeSet<EdgeKey> = self.places.iter().map(|p| p.edge).collect();
+        edges
+            .into_iter()
+            .filter_map(|e| {
+                let curve = body.proven_edge(e).certified()?;
+                Some((e, (curve.carrier().clone(), curve.params())))
+            })
+            .collect()
     }
 
-    /// The stretches of the moved line inside `face` that a cut ran along,
-    /// each from one landing to the next, with the cuts that did.
-    fn stretches(
+    /// **The pairs of old corners that passed each other along an edge of
+    /// their wall**, so that what lay between them does no more: `whole` has
+    /// the moved edges before any was split. Round a closed edge a corner is
+    /// read on the turn that it was on, since a move carries none half way
+    /// round.
+    fn passed(
         &self,
-        face: FaceKey,
-        landings: &[Landing<T>],
+        body: &Body<T>,
+        trace: &Trace,
+        whole: &BTreeMap<EdgeKey, (Curve3<T>, (T, T))>,
         band: Band,
-    ) -> Result<Vec<Stretch<T>>, ReplaceFaceError<T>> {
-        let mut out = Vec::new();
-        for (k, pair) in landings.windows(2).enumerate() {
-            if pair[0].inside.1 != pair[1].inside.0 {
-                return Err(refused(
-                    face,
-                    CutTrouble::Unread("the wall's edges do not agree where the cut is on it"),
-                ));
-            }
-            if !pair[0].inside.1 {
+    ) -> Result<BTreeSet<[VertexKey; 2]>, ReplaceFaceError<T>> {
+        let stands = |p: &&Place<T>| !self.freed.contains(&p.vertex);
+        let stands = self.places.iter().filter(stands);
+        let mut now: Vec<(Place<T>, T)> = stands.map(|p| (*p, p.at)).collect();
+        for (&v, corner) in &trace.corners {
+            let place = self.places.iter().find(|p| Some(p.vertex) == corner.was);
+            let Some((place, (curve, (t0, t1)))) =
+                place.and_then(|p| Some((p, whole.get(&p.edge)?)))
+            else {
                 continue;
-            }
-            let mut pieces = Vec::new();
-            for piece in &self.line.pieces {
-                let over = pair[1].t.min(piece.span.1) - pair[0].t.max(piece.span.0);
-                // question-mark: not-a-search — every cut along the stretch is wanted.
-                if decide(CutRead::Order, Margin::of(over), band).map_err(esc)? == Sign::Positive {
-                    pieces.push(*piece);
+            };
+            let point = body.linked_vertex_point(v, EntityId::Vertex(v), "point");
+            let foot = crate::offset_derive::passes_nearest(curve, (*t0, *t1), point, band).0;
+            // A closed edge repeats over itself, whether its carrier says so
+            // or not.
+            let turn = if place.closed && !mutant(27) {
+                Some(Period::of_domain(*t0, *t1))
+            } else {
+                curve.period()
+            };
+            let foot = match turn {
+                Some(turn) => turn.near(foot, *t0 + (*t1 - *t0) * place.at),
+                None => foot,
+            };
+            now.push((*place, (foot - *t0) / (*t1 - *t0)));
+        }
+        let mut out = BTreeSet::new();
+        if mutant(16) { return Ok(out); }
+        for (k, (a, a_now)) in now.iter().enumerate() {
+            for (b, b_now) in now[..k].iter().filter(|(b, _)| b.edge == a.edge) {
+                let (curve, (t0, t1)) = &whole[&a.edge];
+                let metres = (*t1 - *t0) * curve.deriv(*t0).norm();
+                let ahead = |by: T| {
+                    decide(CutRead::Order, Margin::of(by * metres), band)
+                        .map(|sign| sign == Sign::Positive)
+                        .map_err(esc)
+                };
+                // Which of the two is ahead, and by less than a turn.
+                let (far, near) = if ahead(a.at - b.at)? {
+                    (*a_now, *b_now)
+                } else {
+                    (*b_now, *a_now)
+                };
+                if mutant(17) || !ahead(far - near)? || !ahead(T::one() - (far - near))? {
+                    let mut pair = [a.vertex, b.vertex];
+                    pair.sort();
+                    out.insert(pair);
                 }
-            }
-            if !pieces.is_empty() {
-                out.push(Stretch {
-                    landings: (k, k + 1),
-                    pieces,
-                });
             }
         }
         Ok(out)
     }
 
-    /// Lays one stretch as an edge of `face`: it opens a ring into the
-    /// face's outer loop, or parts the face in two, and then the new part
-    /// is the dead face that was on its side.
-    #[allow(clippy::too_many_arguments)]
+    /// `error` with its face and edges as the caller's body has them.
+    fn as_it_was(
+        &self,
+        walls: &Walls,
+        error: ReplaceFaceError<T>,
+        trace: &Trace,
+    ) -> ReplaceFaceError<T> {
+        let was = |face: FaceKey| {
+            let whole = walls.0.iter().find(|(_, parts)| parts.contains(&face));
+            whole.map_or(face, |(&whole, _)| whole)
+        };
+        if mutant(24) { return error; }
+        match error {
+            ReplaceFaceError::CutNotLaid { face, why } => refused(was(face), why),
+            ReplaceFaceError::MovedEdgesUnread {
+                face,
+                edge,
+                other,
+                why,
+            } => ReplaceFaceError::MovedEdgesUnread {
+                face: was(face),
+                edge: trace.edge(edge),
+                other: trace.edge(other),
+                why,
+            },
+            ReplaceFaceError::Op { edge, error } => ReplaceFaceError::Op {
+                edge: edge.map(|e| trace.edge(e)),
+                error,
+            },
+            error => error,
+        }
+    }
+
+    /// Lays one line.
+    fn lay_line(
+        &self,
+        body: &mut Body<T>,
+        (trace, walls, laid): (&mut Trace, &mut Walls, &mut Vec<Laid>),
+        k: usize,
+        (band, tol): (Band, Tol),
+    ) -> Result<(), Unlaid<T>> {
+        let cuts = &self.lines[k];
+        let line = cuts.moved();
+        // Every edge laid is a piece of one line, stated once.
+        let carrier = geom_brep::StatedCurve::new(Curve3::Line(line));
+        let own: Vec<FaceKey> = cuts
+            .pieces
+            .iter()
+            .flat_map(|p| p.sides)
+            .map(|f| self.stands[&f])
+            .collect();
+        let on_wall = walls.parts(own.iter().copied());
+        let landings = landings(body, &on_wall, (cuts.pieces[0].edge, &line), band)?;
+        let was = self.matched(body, k, &landings, trace);
+        let stretches = self.stretches(own[0], k, &landings, &was, band)?;
+        let vertices = split_at(body, trace, &landings, &stretches, (band, tol))?;
+        for stretch in &stretches {
+            let ends = [stretch.from, stretch.from + 1].map(|l| (landings[l].t, vertices[&l]));
+            for (l, first) in [(stretch.from, true), (stretch.from + 1, false)] {
+                // A corner that stood is itself, whatever ends there now.
+                let nearest = if first {
+                    stretch.pieces.first()
+                } else {
+                    stretch.pieces.last()
+                };
+                let cut = nearest.map(|&p| &cuts.pieces[p]);
+                if let (At::Edge(..), Some(cut)) = (&landings[l].at, cut) {
+                    let corner = NewCorner {
+                        was: was[l].map(|old| self.corners[k][old].vertex),
+                        edge: cut.edge,
+                        chart: cuts.chart,
+                        starts: (first == cut.forward) != mutant(14),
+                    };
+                    trace.corners.entry(vertices[&l]).or_insert(corner);
+                }
+            }
+            let (edge, forward) = self.join(
+                body,
+                (walls, laid),
+                (k, &stretch.pieces),
+                (&line, &carrier),
+                ends,
+                (band, tol),
+            )?;
+            laid.push(Laid {
+                edge,
+                forward,
+                line: k,
+                pieces: stretch.pieces.clone(),
+            });
+        }
+        // A cut with nothing laid where it ran is gone, and its wall there
+        // with it.
+        let covered: BTreeSet<usize> = stretches.iter().flat_map(|s| &s.pieces).copied().collect();
+        if covered.len() < cuts.pieces.len() && !mutant(19) {
+            return Err(Unlaid::PartLost);
+        }
+        Ok(())
+    }
+
+    /// **Which of the corners that line `k` had each landing is**, by its
+    /// place in [`Self::corners`].
+    ///
+    /// A corner is known by the rim it is on and by its place along the line:
+    /// where the line meets a rim as many times as it did, coming onto the
+    /// wall and leaving it at the same ones, each is the one that stood there
+    /// in the line's order. Where it meets the rim another number of times,
+    /// none is told to be any.
+    fn matched(
+        &self,
+        body: &Body<T>,
+        k: usize,
+        landings: &[Landing<T>],
+        trace: &Trace,
+    ) -> Vec<Option<usize>> {
+        let rims = &self.rims[&self.lines[k].chart];
+        let stood = &self.corners[k];
+        let rim = |l: &Landing<T>| match l.at {
+            At::Vertex(v) => rim_at(body, v, rims, trace),
+            At::Edge(edge, _) => rims.get(&trace.stem(edge)).copied(),
+        };
+        let mut out = vec![None; landings.len()];
+        let on_rim: Vec<Option<Rim>> = landings.iter().map(rim).map(|r| if mutant(5) { r.map(|r| (r.0, self.lines[k].chart)) } else { r }).collect();
+        let mut stood = stood.clone();
+        if mutant(5) { for c in &mut stood { c.rim = c.rim.map(|r| (r.0, self.lines[k].chart)); } }
+        for rim in on_rim.iter().flatten().collect::<BTreeSet<_>>() {
+            let now: Vec<usize> = (0..landings.len())
+                .filter(|&l| on_rim[l].as_ref() == Some(rim))
+                .collect();
+            let then: Vec<usize> = (0..stood.len())
+                .filter(|&c| stood[c].rim.as_ref() == Some(rim))
+                .collect();
+            let alike = !mutant(7) && now.len() == then.len()
+                && now
+                    .iter()
+                    .zip(&then)
+                    .all(|(&l, &c)| mutant(4) || landings[l].inside == stood[c].cut);
+            let mut then = then;
+            if mutant(6) { then.reverse(); }
+            if alike {
+                for (l, c) in now.into_iter().zip(then) {
+                    out[l] = Some(c);
+                }
+            }
+        }
+        out
+    }
+
+    /// The stretches of the moved line `k` on the wall that a cut ran along,
+    /// each from one landing to the next, with the cuts that did.
+    ///
+    /// A landing that is a corner the line had stands where that corner
+    /// stood, so a stretch between two such has the cuts that were between
+    /// them however far the move slid them along the line. Any other landing
+    /// stands at its own place, held between the nearest two that are.
+    fn stretches(
+        &self,
+        face: FaceKey,
+        k: usize,
+        landings: &[Landing<T>],
+        was: &[Option<usize>],
+        band: Band,
+    ) -> Result<Vec<Stretch>, ReplaceFaceError<T>> {
+        let stood = |l: usize| was[l].filter(|_| !mutant(8)).map(|c| self.corners[k][c].t);
+        let place = |l: usize| {
+            stood(l).unwrap_or_else(|| {
+                let after = (0..l).rev().find_map(stood);
+                let before = (l..landings.len()).find_map(stood);
+                let t = after.map_or(landings[l].t, |a| landings[l].t.max(a));
+                before.map_or(t, |b| t.min(b))
+            })
+        };
+        let mut out = Vec::new();
+        for from in 1..landings.len() {
+            let from = from - 1;
+            if landings[from].inside.1 != landings[from + 1].inside.0 {
+                return Err(refused(face, CutTrouble::Disagree));
+            }
+            if !landings[from].inside.1 {
+                continue;
+            }
+            let run = (place(from), place(from + 1));
+            let mut pieces = Vec::new();
+            for (p, piece) in self.lines[k].pieces.iter().enumerate() {
+                let over = run.1.min(piece.span.1) - run.0.max(piece.span.0);
+                // question-mark: not-a-search — every cut along the stretch is wanted.
+                if decide(CutRead::Order, Margin::of(over), band).map_err(esc)? == Sign::Positive {
+                    pieces.push(p);
+                }
+            }
+            if !pieces.is_empty() {
+                out.push(Stretch { from, pieces });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Lays one stretch: it opens a ring into another loop of its face, or
+    /// parts the face in two. The edge comes back, and whether it runs the
+    /// line's way.
     fn join(
         &self,
         body: &mut Body<T>,
-        trace: &mut Trace,
-        face: FaceKey,
-        (line, carrier, (t0, t1)): (&Line<T>, &geom_brep::StatedCurve<T>, (T, T)),
-        (from, to): (VertexKey, VertexKey),
-        stretch: &Stretch<T>,
-        owed: &mut Vec<FaceKey>,
+        (walls, laid): (&mut Walls, &[Laid]),
+        (k, pieces): (usize, &[usize]),
+        (line, carrier): (&Line<T>, &geom_brep::StatedCurve<T>),
+        [(t0, from), (t1, to)]: [(T, VertexKey); 2],
         (band, tol): (Band, Tol),
-    ) -> Result<EdgeKey, ReplaceFaceError<T>> {
-        let dir = line.dir.get();
-        let [out, back] = [(from, dir), (to, -dir)].map(|(v, d)| leaving(body, face, v, d, band));
-        let (out, back) = (out?, back?);
-        let loop_of =
-            |body: &Body<T>, he| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
-        let chart = body.proven_face(face).record().surface;
-        let piece = &stretch.pieces[0];
-        // An authored record goes with the cut, moved as the wall moved it
-        // and running from where the new edge starts to where it ends.
-        let declared = |carrier: &geom_brep::StatedCurve<T>, [a, b]: [T; 2]| {
-            let ends = (on(line, a), on(line, b));
-            let moved = |record| {
-                let (delta, edge) = (if mutant(9) { self.delta * T::zero() } else { self.delta }, piece.edge);
-                crate::offset_restate::record_between(record, delta, carrier, ends, edge, band)
-            };
-            if mutant(23) { return Ok(None); }
-            piece.declared.map(moved).transpose()
+    ) -> Result<(EdgeKey, bool), ReplaceFaceError<T>> {
+        let cuts = &self.lines[k];
+        let piece = &cuts.pieces[pieces[0]];
+        let on_wall = walls.parts(piece.sides.map(|f| self.stands[&f]));
+        let ray = |backward: bool| ray_along(line, (t0, t1), backward);
+        let wedge = |v, backward| match corners_at(body, &on_wall, v)[..] {
+            // The only corner of the wall there is the one the cut leaves by.
+            [only] => Ok(only),
+            _ => corner_holding(body, &on_wall, v, ray(backward), band)?
+                .ok_or_else(|| refused(self.stands[&piece.sides[0]], CutTrouble::Disagree)),
         };
-        let spec = |backward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
-            let (carrier, span, ends) = if backward {
-                (carrier.reversed(), (-t1, -t0), [t1, t0])
+        let (out, back) = (wedge(from, false)?, wedge(to, true)?);
+        let face_of = |he| proven(&body.loops, loop_of(body, he), EntityId::Loop).face;
+        let face = face_of(out);
+        if face != face_of(back) {
+            return Err(refused(face, CutTrouble::Disagree));
+        }
+        let chart = body.proven_face(face).record().surface;
+        // An authored record goes with the cut, drawn again from where the
+        // new edge starts to where it ends.
+        let spec = |forward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
+            let (carrier, span, ends) = if forward {
+                (carrier.clone(), (t0, t1), (on(line, t0), on(line, t1)))
             } else {
-                (carrier.clone(), (t0, t1), [t0, t1])
+                let ends = (on(line, t1), on(line, t0));
+                (carrier.reversed(), (-t1, -t0), ends)
             };
+            let moved =
+                |record| crate::offset_restate::reauthor(record, &carrier, ends, piece.edge, band);
+            let declared = piece.declared.filter(|_| !mutant(15)).map(moved).transpose()?;
             Ok(EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: chart,
                     image: None,
                     wrap: piece.wrap,
-                    declared: declared(&carrier, ends)?,
+                    declared,
                 },
                 carrier,
                 param_start: span.0,
                 param_end: span.1,
             })
         };
-        let op = |error: crate::euler::EulerOpError| ReplaceFaceError::Op {
-            edge: Some(piece.edge),
-            error: error.from_driver(),
-        };
-        let (lo, lb) = (loop_of(body, out), loop_of(body, back));
-        if lo != lb {
+        let op = |error| written(face, piece.edge, error);
+        if loop_of(body, out) != loop_of(body, back) {
             // The outer loop is the one that stands.
-            let (target, ring, backward) = if lb == body.proven_face(face).record().outer {
-                (back, out, true)
+            let outer = body.proven_face(face).record().outer;
+            let (target, ring, forward) = if loop_of(body, back) == outer {
+                (back, out, false)
             } else {
-                (out, back, false)
+                (out, back, true)
             };
             let made = body
-                .mekr(MekrSite::Cycles { target, ring }, spec(backward)?, tol)
+                .mekr(MekrSite::Cycles { target, ring }, spec(forward)?, tol)
                 .map_err(op)?;
-            return Ok(made.edge);
+            return Ok((made.edge, forward));
         }
         // The run from `out` to `back` is on the line's right, and the run
-        // the new face takes starts at the first half named.
-        let [left, right] = piece.sides;
-        let own = trace.face(face);
-        let taken = |side: FaceKey, other: FaceKey| {
-            owed.iter()
-                .position(|&f| f == side)
-                .filter(|_| other == own)
-        };
-        let (k, he1, he2, backward) = if let Some(k) = taken(right, left) {
-            if mutant(6) { (k, back, out, true) } else { (k, out, back, false) }
-        } else if let Some(k) = taken(left, right) {
-            if mutant(6) { (k, out, back, false) } else { (k, back, out, true) }
-        } else {
-            return Err(refused(piece.sides[0], CutTrouble::OtherFaces));
-        };
+        // the new face takes starts at the first half named. The part that
+        // the wall's own key is on keeps it.
+        let done = laid
+            .iter()
+            .flat_map(|l| l.pieces.iter().map(|&p| self.lines[l.line].pieces[p].edge));
+        let own = pieces.iter().map(|&p| cuts.pieces[p].edge);
+        let forward = !self.reaches(piece.sides[1], face, &done.chain(own).collect());
+        let forward = forward != mutant(11);
+        let (he1, he2) = if forward { (out, back) } else { (back, out) };
         let rings = body.proven_face(face).record().rings.clone();
         let made = body
             .mef(
                 MefSite::Chords { he1, he2 },
-                spec(backward)?,
+                spec(forward)?,
                 FaceSurface::Inherit,
                 tol,
             )
             .map_err(op)?;
-        { let old = owed.remove(k); if !mutant(17) { trace.faces.insert(made.face, old); } }
+        walls.part(face, made.face);
         for ring in rings {
-            if ring_moves(body, (face, made.face), ring, band)? != mutant(10) {
+            if ring_moves(body, (face, made.face), ring, band)? != mutant(12) {
                 body.ring_move_minting(ring, made.face, tol).map_err(op)?;
             }
         }
-        Ok(made.edge)
+        Ok((made.edge, forward))
+    }
+
+    /// Whether old face `to` is reached from old face `from` across cuts
+    /// other than `laid`: the two are on one part of the wall still.
+    fn reaches(&self, from: FaceKey, to: FaceKey, laid: &BTreeSet<EdgeKey>) -> bool {
+        let pieces = self.lines.iter().flat_map(|l| &l.pieces);
+        let open: Vec<[FaceKey; 2]> = pieces
+            .filter(|p| !laid.contains(&p.edge))
+            .map(|p| p.sides)
+            .collect();
+        let mut seen: BTreeSet<FaceKey> = [from].into();
+        let mut ahead = vec![from];
+        while let Some(face) = ahead.pop() {
+            for sides in open.iter().filter(|s| s.contains(&face)) {
+                ahead.extend(sides.iter().filter(|&&f| seen.insert(f)));
+            }
+        }
+        seen.contains(&to)
+    }
+
+    /// **Which old face each part of the walls is**: the one that lay on its
+    /// side of every cut that bounds it. `None` where the cuts of a part do
+    /// not agree, or where a wall's parts are not its old faces, each once.
+    fn parts_are(
+        &self,
+        body: &Body<T>,
+        walls: &Walls,
+        laid: &[Laid],
+    ) -> Option<BTreeMap<FaceKey, FaceKey>> {
+        let mut is: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
+        for l in laid {
+            let [plus, minus] = edge_faces(body, l.edge);
+            let [left, right] = if l.forward != mutant(9) {
+                [plus, minus]
+            } else {
+                [minus, plus]
+            };
+            for &p in &l.pieces {
+                let was = self.lines[l.line].pieces[p].sides;
+                for (part, old) in [left, right].into_iter().zip(was) {
+                    if *is.entry(part).or_insert(old) != old && !mutant(10) {
+                        return None;
+                    }
+                }
+            }
+        }
+        for (&whole, parts) in &walls.0 {
+            let old = |part| is.get(part).copied().unwrap_or(whole);
+            let are: Vec<FaceKey> = parts.iter().map(old).collect();
+            let once: BTreeSet<FaceKey> = are.iter().copied().collect();
+            let were: BTreeSet<FaceKey> = (self.stands.iter())
+                .filter(|&(_, &into)| into == whole)
+                .map(|(&f, _)| f)
+                .collect();
+            if (once.len() != are.len() || once != were) && !mutant(10) {
+                return None;
+            }
+        }
+        Some(is)
     }
 }
 
-/// A stretch of the moved line that is laid.
-struct Stretch<T: geom_core::Real> {
-    /// The landings it runs between.
-    landings: (usize, usize),
-    /// The cuts that ran along it, at least one.
-    pieces: Vec<Piece<T>>,
+/// Where on the edges of `body` the corners `freed` of `before` are, that
+/// were joined away or stand on a closed edge.
+fn places<T: Decide + crate::props::AtRestPolicy>(
+    before: &Body<T>,
+    body: &Body<T>,
+    freed: &BTreeSet<VertexKey>,
+    trace: &Trace,
+    band: Band,
+) -> Vec<Place<T>> {
+    let mut out = Vec::new();
+    for &vertex in freed {
+        let point = before.linked_vertex_point(vertex, EntityId::Vertex(vertex), "point");
+        let around = before.vertex_orbit_linked(vertex).into_iter();
+        let edges = around.map(|he| trace.stem(edge_of(before, he)));
+        let edges: BTreeSet<EdgeKey> = edges.filter(|&e| body.get_edge(e).is_some()).collect();
+        for edge in edges {
+            let (a, b) = crate::query::edge_ends(body, edge);
+            let ends = a == vertex || b == vertex;
+            let Some(curve) = body.proven_edge(edge).certified() else {
+                continue;
+            };
+            let (t0, t1) = curve.params();
+            let at = if ends && a == b {
+                T::zero()
+            } else if ends {
+                continue;
+            } else {
+                let foot =
+                    crate::offset_derive::passes_nearest(curve.carrier(), (t0, t1), point, band).0;
+                let foot = match curve.carrier().period() {
+                    Some(turn) => turn.near(foot, geom::mid_param(t0, t1)),
+                    None => foot,
+                };
+                (foot - t0) / (t1 - t0)
+            };
+            let place = |vertex, at| Place {
+                vertex,
+                edge,
+                at,
+                closed: a == b,
+            };
+            out.push(place(vertex, at));
+            if a == b && !freed.contains(&a) {
+                out.push(place(a, T::zero()));
+            }
+        }
+    }
+    out
+}
+
+/// Joins the edges that meet at the corners `freed` alone: each edge kept,
+/// and the one gone into it.
+fn join_freed<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    freed: &BTreeSet<VertexKey>,
+    tol: Tol,
+) -> Result<Vec<(EdgeKey, EdgeKey)>, ReplaceFaceError<T>> {
+    let joins = crate::replace_face::staged_join(body, true, tol, &|v| freed.contains(&v))?;
+    Ok(joins.iter().map(|join| (join.kept, join.gone)).collect())
+}
+
+/// **The rims of a round wall**: each edge of `walls` on `chart` that is no
+/// straight cut, with the first edge of the run of them it shares corners with
+/// and the wall across it. A hole's edges are one run, and so are the edges of
+/// an end.
+fn rims<T: Decide>(
+    body: &Body<T>,
+    walls: &BTreeSet<FaceKey>,
+    chart: SurfaceKey,
+) -> BTreeMap<EdgeKey, Rim> {
+    let across = |edge| {
+        let sides = edge_faces(body, edge).map(|f| body.proven_face(f).record().surface);
+        if sides[0] == chart {
+            sides[1]
+        } else {
+            sides[0]
+        }
+    };
+    let mut runs: Vec<(BTreeSet<EdgeKey>, BTreeSet<VertexKey>)> = Vec::new();
+    let on_chart = |f: &&FaceKey| body.proven_face(**f).record().surface == chart;
+    for &face in walls.iter().filter(on_chart) {
+        for he in body.proven_face(face).half_edges() {
+            let edge = edge_of(body, he);
+            if is_cut(body, edge) {
+                continue;
+            }
+            let (a, b) = crate::query::edge_ends(body, edge);
+            let (mut edges, mut ends) = (BTreeSet::from([edge]), BTreeSet::from([a, b]));
+            runs.retain(|(e, v)| {
+                let apart = v.is_disjoint(&ends);
+                if !apart {
+                    edges.extend(e);
+                    ends.extend(v);
+                }
+                apart
+            });
+            runs.push((edges, ends));
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (edges, _) in runs {
+        if let Some(&first) = edges.first() {
+            out.extend(edges.into_iter().map(|e| (e, (first, across(e)))));
+        }
+    }
+    out
+}
+
+/// The rim that `v` is on.
+fn rim_at<T: Decide>(
+    body: &Body<T>,
+    v: VertexKey,
+    rims: &BTreeMap<EdgeKey, Rim>,
+    trace: &Trace,
+) -> Option<Rim> {
+    let around = body.vertex_orbit_linked(v).into_iter();
+    around
+        .filter_map(|he| rims.get(&trace.stem(edge_of(body, he))).copied())
+        .next()
+}
+
+/// The corners `line` has on `body`, the body before it comes off, in its
+/// order.
+fn corners_of<T: Decide>(
+    body: &Body<T>,
+    line: &CutLine<T>,
+    rims: &BTreeMap<EdgeKey, Rim>,
+    trace: &Trace,
+) -> Vec<Corner<T>> {
+    let mut out: Vec<Corner<T>> = Vec::new();
+    for piece in &line.pieces {
+        for (vertex, t, starts) in [
+            (piece.ends[0], piece.span.0, true),
+            (piece.ends[1], piece.span.1, false),
+        ] {
+            match out.iter_mut().find(|c| c.vertex == vertex) {
+                Some(corner) if starts => corner.cut.1 = true,
+                Some(corner) => corner.cut.0 = true,
+                None => out.push(Corner {
+                    vertex,
+                    t,
+                    rim: rim_at(body, vertex, rims, trace),
+                    cut: (!starts, starts),
+                }),
+            }
+        }
+    }
+    out
+}
+
+/// An operator's refusal while a cut of old edge `edge` is laid on `face`: a
+/// curve that does not certify is an edge too short to.
+fn written<T: geom_core::Real>(
+    face: FaceKey,
+    edge: EdgeKey,
+    error: EulerOpError,
+) -> ReplaceFaceError<T> {
+    match error {
+        EulerOpError::DescriptionUncertified { .. } => refused(face, CutTrouble::TooNear),
+        error => ReplaceFaceError::Op {
+            edge: Some(edge),
+            error: error.from_driver(),
+        },
+    }
 }
 
 /// Whether `ring`, on the first of two faces a cut parted, lies on the
@@ -846,12 +1272,7 @@ fn ring_moves<T: Decide + crate::props::AtRestPolicy>(
     ring: LoopKey,
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
-    let unread = || {
-        refused(
-            old,
-            CutTrouble::Unread("which side of the cut a hole is on"),
-        )
-    };
+    let unread = || refused(old, CutTrouble::HoleSide);
     match crate::chord_join::ring_on_the_new_side(body, (old, new), ring, band) {
         Ok(side) => side.ok_or_else(unread),
         Err(crate::chord_join::JoinError::Escalated { diag, .. }) => {
@@ -880,16 +1301,6 @@ fn order<T: Decide, X>(
     Ok(())
 }
 
-/// The two faces `edge` lies between, its plus half's first.
-fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> (FaceKey, FaceKey) {
-    let record = proven(&body.edges, edge, EntityId::Edge);
-    let face = |he| {
-        body.face_of_half_edge(he)
-            .unwrap_or_else(|| unreachable!("{he:?} is a live edge's half"))
-    };
-    (face(record.he_plus), face(record.he_minus))
-}
-
 /// Makes `ring`, which a cut's kill parted from `face`'s outer loop, the
 /// outer loop where it is the one that holds the other.
 ///
@@ -904,7 +1315,8 @@ fn designate<T: Decide + crate::props::AtRestPolicy>(
     (band, tol): (Band, Tol),
 ) -> Result<(), ReplaceFaceError<T>> {
     let outer = body.proven_face(face).record().outer;
-    if mutant(22) || goes_round(body, face, outer, band)? {
+    if mutant(13) { return Ok(()); }
+    if goes_round(body, face, outer, band)? {
         return Ok(());
     }
     if !goes_round(body, face, ring, band)? && !holds(body, face, (ring, outer), (band, tol))? {
@@ -930,15 +1342,18 @@ fn holds<T: Decide + crate::props::AtRestPolicy>(
     (ring, outer): (LoopKey, LoopKey),
     (band, tol): (Band, Tol),
 ) -> Result<bool, ReplaceFaceError<T>> {
-    let unread = || refused(face, CutTrouble::Unread("which of two loops is a hole"));
+    let unread = || refused(face, CutTrouble::WhichHole);
     let mut apart = body.clone();
     let mut work = apart.begin_surgery();
     let made = work.mfkrh_piece_minting(ring, tol).map_err(|_| unread())?;
-    let first = loop_first(&work, ring).ok_or_else(unread)?;
-    let chord = proven(&work.half_edges, first, EntityId::HalfEdge).edge;
+    let first = work
+        .cycle_loop(ring)
+        .ok()
+        .and_then(|c| c.cycle().first().copied())
+        .ok_or_else(unread)?;
     let walled = crate::chord_join::WalledOff {
         face: made.face,
-        chord,
+        chord: edge_of(&work, first),
     };
     match crate::chord_join::loop_holds_outer(&*work, face, outer, walled, band) {
         Ok(holds) => Ok(holds),
@@ -951,241 +1366,179 @@ fn holds<T: Decide + crate::props::AtRestPolicy>(
 
 /// Whether `lk` runs along an edge of the wall that goes round it: its
 /// half-edges but the cuts it runs both sides of, chained across those, make
-/// a cycle whose edges' turns about the axis add up to a whole one.
+/// a cycle that turns once about the axis ([`crate::shell::turn_of`]).
 fn goes_round<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     lk: LoopKey,
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
+    use crate::shell::{Turn, TurnUnread, chained, turn_of};
     let surface = body.proven_face(face).expect_described();
-    let (Ok(cycle), Some(axis)) = (body.cycle_loop(lk), axis_of(surface)) else {
+    let (Some(halves), Some(chart)) = (body.loop_halves(lk), crate::chart::Chart::of(surface))
+    else {
         return Ok(false);
     };
-    let halves = cycle.cycle();
-    let mine: std::collections::BTreeSet<HalfEdgeKey> = halves.iter().copied().collect();
-    let both = |he: HalfEdgeKey| body.mate(he).is_some_and(|m| mine.contains(&m));
-    let next = |he: HalfEdgeKey| proven(&body.half_edges, he, EntityId::HalfEdge).next;
-    let mut read = std::collections::BTreeSet::new();
-    for &start in halves.iter().filter(|&&he| !both(he)) {
-        if read.contains(&start) {
-            continue;
-        }
-        let (mut turn, mut lever): (T, Option<T>) = (T::zero(), None);
-        let mut he = start;
-        while read.insert(he) {
-            let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-            let p = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
-            let off = axis.distance(p);
-            lever = Some(lever.map_or(off, |l| l.min(off)));
-            if let Some(curve) = body.proven_edge(half.edge).certified() {
-                let (t0, t1) = curve.params();
-                // question-mark: not-a-search — every edge's turn is summed.
-                let image = geom_brep::chart_pcurve_over(curve.carrier(), t0, t1, surface, band)
-                    .map_err(|_| refused(face, CutTrouble::Unread("an edge with no image")))?;
-                let along = image.eval(t1).x - image.eval(t0).x;
-                let plus = proven(&body.edges, half.edge, EntityId::Edge).he_plus;
-                turn = if plus == he {
-                    turn + along
-                } else {
-                    turn - along
-                };
-            }
-            he = half.next;
-            while both(he) {
-                he = body.mate(he).map_or(start, next);
-            }
-        }
-        let past = (turn.abs() - T::pi()) * lever.unwrap_or_else(T::one);
-        // question-mark: not-a-search — a turn is zero or whole, a half turn off the band.
-        if decide(CutRead::Winds, Margin::of(past), band).map_err(esc)? == Sign::Positive {
+    let mine: BTreeSet<HalfEdgeKey> = halves.iter().copied().collect();
+    let once = |he: &HalfEdgeKey| !body.mate(*he).is_some_and(|m| mine.contains(&m));
+    for cycle in chained(body, halves.into_iter().filter(once).collect()) {
+        let turn =
+            turn_of(body, (surface, &chart), &cycle, band).map_err(|unread| match unread {
+                TurnUnread::Undecided(source) => ReplaceFaceError::Escalated { source },
+                TurnUnread::NoImage(_) => refused(face, CutTrouble::NoImage),
+            })?;
+        if turn == Turn::Once {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-/// The direction half-edge `he` leaves its start in.
-fn departs<T: Decide + crate::props::AtRestPolicy>(body: &Body<T>, he: HalfEdgeKey) -> Vec3<T> {
-    let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-    let Some(curve) = body.proven_edge(half.edge).certified() else {
-        return Vec3::new(T::zero(), T::zero(), T::zero());
-    };
-    let (t0, t1) = curve.params();
-    if proven(&body.edges, half.edge, EntityId::Edge).he_plus == he {
-        curve.carrier().deriv(t0)
-    } else {
-        -curve.carrier().deriv(t1)
-    }
-}
-
-/// Whether `d` points into the wedge that opens anticlockwise from `out` to
-/// `back` about `normal`, whose length is the arm a turn is measured at.
-fn in_wedge<T: Decide>(
-    normal: Vec3<T>,
-    (out, back): (Vec3<T>, Vec3<T>),
-    d: Vec3<T>,
-    band: Band,
-) -> Result<bool, geom_core::Escalation<CutRead>> {
-    let turn = |a: Vec3<T>, b: Vec3<T>| {
-        let sine = normal.dot(a.normalize().cross(b.normalize()));
-        decide(CutRead::Turn, Margin::of(sine), band)
-    };
-    let (from, to) = (turn(out, d)?, turn(d, back)?);
-    // Straight on: the half plane on the left.
-    Ok(match turn(out, back)? {
-        Sign::Positive => from == Sign::Positive && to == Sign::Positive,
-        Sign::Zero => from == Sign::Positive,
-        Sign::Negative => from == Sign::Positive || to == Sign::Positive,
-    })
-}
-
-/// The way `face` faces at `p`, as long as `p` stands off the axis.
-fn outward<T: Decide + crate::props::AtRestPolicy>(
+/// The corners of `faces` at `v`, each by the half-edge that leaves it.
+fn corners_at<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    face: FaceKey,
-    p: Point3<T>,
-) -> Vec3<T> {
-    let view = body.proven_face(face);
-    let n = geom_brep::implicit_gradient(view.expect_described(), p).normalize();
-    let n = if view.sense().same_sense() { n } else { -n };
-    axis_of(view.expect_described()).map_or(n, |axis| n * axis.distance(p))
-}
-
-/// The half-edges of `face` that start at `v`.
-fn starting<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    face: FaceKey,
+    faces: &BTreeSet<FaceKey>,
     v: VertexKey,
 ) -> Vec<HalfEdgeKey> {
-    body.proven_face(face)
-        .half_edges()
+    let on_faces = |he: &HalfEdgeKey| {
+        faces.contains(&proven(&body.loops, loop_of(body, *he), EntityId::Loop).face)
+    };
+    body.vertex_orbit_linked(v)
         .into_iter()
-        .filter(|&he| proven(&body.half_edges, he, EntityId::HalfEdge).start == v)
+        .filter(on_faces)
         .collect()
 }
 
-/// `face`'s wedge at `he`'s start: the way `he` leaves, and the way back
-/// along the half-edge before it.
-fn wedge<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    he: HalfEdgeKey,
-) -> (Vec3<T>, Vec3<T>) {
-    let prev = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
-    let mate = body
-        .mate(prev)
-        .unwrap_or_else(|| unreachable!("{prev:?} is on a live loop"));
-    (departs(body, he), departs(body, mate))
+/// The way `line` runs over the stretch `(t0, t1)` out of its start, or back
+/// out of its end.
+fn ray_along<T: Decide>(line: &Line<T>, (t0, t1): (T, T), backward: bool) -> WedgeSide<T> {
+    let (from, dir) = if backward {
+        (t1, line.dir.reversed())
+    } else {
+        (t0, line.dir)
+    };
+    let ends = (on(line, t0), on(line, t1));
+    let reach = crate::cover::piece_reach(&Curve3::Line(*line), (t0, t1), ends, on(line, from));
+    WedgeSide::along_side(dir, reach.into())
 }
 
-/// The half-edge of `face` at `v` whose wedge holds `d`.
-fn leaving<T: Decide + crate::props::AtRestPolicy>(
+/// **The corner of `faces` at `v` whose wedge holds `ray`**
+/// ([`crate::validate::wedge_holds_named`]), `None` where none does.
+fn corner_holding<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    face: FaceKey,
+    faces: &BTreeSet<FaceKey>,
     v: VertexKey,
-    d: Vec3<T>,
+    ray: WedgeSide<T>,
     band: Band,
-) -> Result<HalfEdgeKey, ReplaceFaceError<T>> {
-    let p = body.point_of(v, proven(&body.vertices, v, EntityId::Vertex));
-    let n = outward(body, face, p);
-    let halves = starting(body, face, v);
-    if let [only] = halves[..] {
-        return Ok(only);
-    }
-    for he in halves {
-        // question-mark: which — the one wedge that holds the cut.
-        if in_wedge(n, wedge(body, he), d, band).map_err(esc)? {
-            return Ok(he);
+) -> Result<Option<HalfEdgeKey>, ReplaceFaceError<T>> {
+    for he in corners_at(body, faces, v) {
+        let lk = loop_of(body, he);
+        let face = proven(&body.loops, lk, EntityId::Loop).face;
+        let unread = || refused(face, CutTrouble::Disagree);
+        let before = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
+        let side = |he| crate::validate::side(body, he)?.2;
+        let bounds = side(he).zip(body.mate(before).and_then(side));
+        let (out, back) = bounds.ok_or_else(unread)?;
+        // question-mark: which — the one corner that holds the cut.
+        let normal = crate::validate::corner_normal(body, face, v, band)
+            .map_err(|source| ReplaceFaceError::Escalated { source })?
+            .ok_or_else(unread)?;
+        if crate::validate::wedge_holds_named(
+            &crate::rows::CUT_CORNER,
+            normal,
+            WedgeSide::of(&out),
+            WedgeSide::of(&back),
+            ray,
+            band,
+        )
+        .map_err(esc)?
+        {
+            return Ok(Some(he));
         }
     }
-    Err(refused(face, CutTrouble::Unread("no wedge holds the cut")))
+    Ok(None)
 }
 
-/// Where `line` meets `face`'s loops over `run`, along it.
+/// Where `line`, the moved line of the cut `cut`, meets the edges of the
+/// wall that `faces` make up, along it.
 fn landings<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    face: FaceKey,
-    line: &Line<T>,
-    run: (T, T),
+    faces: &BTreeSet<FaceKey>,
+    (cut, line): (EdgeKey, &Line<T>),
     band: Band,
 ) -> Result<Vec<Landing<T>>, ReplaceFaceError<T>> {
+    let run = extent(body, faces, line);
     let carrier = Curve3::Line(*line);
     let own = Span::new(&carrier, run);
-    let dir = line.dir.get();
     let mut out: Vec<Landing<T>> = Vec::new();
-    let mut held = std::collections::BTreeSet::new();
-    let mut asked = std::collections::BTreeSet::new();
-    for he in body.proven_face(face).half_edges() {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        if !asked.insert(edge) {
-            continue;
-        }
-        let Some(curve) = body.proven_edge(edge).certified() else {
-            continue;
-        };
-        let met =
-            geom_brep::curve_pair::meet(&own, &Span::new(curve.carrier(), curve.params()), band)
-                .map_err(|refusal| {
-                    match crate::census::meeting_unread(
-                        refusal.fault,
-                        format_args!("a cut and {edge:?}"),
-                    ) {
-                        Ok(why) => ReplaceFaceError::MovedEdgesUnread {
-                            edge,
-                            other: edge,
-                            why,
-                        },
-                        Err(source) => ReplaceFaceError::Escalated { source },
-                    }
-                })?;
-        if met.shares_a_run() {
-            return Err(refused(face, CutTrouble::Touches));
-        }
-        for m in met.points {
-            let Hit::On { t, .. } = m.on_a else {
+    let mut held = BTreeSet::new();
+    let mut asked = BTreeSet::new();
+    for &face in faces {
+        for he in body.proven_face(face).half_edges() {
+            let edge = edge_of(body, he);
+            if !asked.insert(edge) {
+                continue;
+            }
+            let Some(curve) = body.proven_edge(edge).certified() else {
                 continue;
             };
-            let normal = outward(body, face, m.point);
-            match m.on_b {
-                Hit::End(end) => {
-                    let Some((a, b)) = body.edge_vertices(edge) else {
-                        continue;
-                    };
-                    let v = if end == SpanEnd::Start { a } else { b };
-                    if !held.insert(v) {
-                        continue;
-                    }
-                    let mut inside = (false, false);
-                    for he in starting(body, face, v) {
-                        let w = wedge(body, he);
-                        inside.0 |= in_wedge(normal, w, -dir, band).map_err(esc)?;
-                        inside.1 |= in_wedge(normal, w, dir, band).map_err(esc)?;
-                    }
-                    out.push(Landing {
-                        t,
-                        at: At::Vertex(v),
-                        inside,
-                    });
+            let its = Span::new(curve.carrier(), curve.params());
+            let met = geom_brep::curve_pair::meet(&own, &its, band).map_err(|refusal| {
+                match crate::census::meeting_unread(
+                    refusal.fault,
+                    format_args!("a cut and {edge:?}"),
+                ) {
+                    Ok(why) => ReplaceFaceError::MovedEdgesUnread {
+                        face,
+                        edge: cut,
+                        other: edge,
+                        why,
+                    },
+                    Err(source) => ReplaceFaceError::Escalated { source },
                 }
-                Hit::On { t: s, .. } => {
-                    if !matches!(m.kind, MeetingKind::Crossing) {
-                        return Err(refused(face, CutTrouble::Touches));
+            })?;
+            if met.shares_a_run() {
+                return Err(refused(face, CutTrouble::Touches));
+            }
+            for m in met.points {
+                let Hit::On { t, .. } = m.on_a else {
+                    continue;
+                };
+                match m.on_b {
+                    Hit::End(end) => {
+                        let (a, b) = crate::query::edge_ends(body, edge);
+                        let v = if end == SpanEnd::Start { a } else { b };
+                        if !held.insert(v) {
+                            continue;
+                        }
+                        let holds = |backward| {
+                            let on = if backward { (run.0, t) } else { (t, run.1) };
+                            let ray = ray_along(line, on, backward);
+                            corner_holding(body, faces, v, ray, band).map(|c| c.is_some())
+                        };
+                        out.push(Landing {
+                            t,
+                            at: At::Vertex(v),
+                            inside: (holds(true)?, holds(false)?),
+                        });
                     }
-                    let along = curve.carrier().deriv(s);
-                    let along = if proven(&body.edges, edge, EntityId::Edge).he_plus == he {
-                        along
-                    } else {
-                        -along
-                    };
-                    let wedge = (along, -along);
-                    out.push(Landing {
-                        t,
-                        at: At::Edge(edge, s),
-                        inside: (
-                            in_wedge(normal, wedge, -dir, band).map_err(esc)?,
-                            in_wedge(normal, wedge, dir, band).map_err(esc)?,
-                        ),
-                    });
+                    Hit::On { t: s, .. } => {
+                        if !matches!(m.kind, MeetingKind::Crossing) {
+                            return Err(refused(face, CutTrouble::Touches));
+                        }
+                        let within = edge_faces(body, edge).iter().all(|f| faces.contains(f));
+                        let inside = if within {
+                            (true, true)
+                        } else {
+                            let enters = comes_onto(body, (face, he), (line, m.point, s), band)?;
+                            (!enters, enters)
+                        };
+                        out.push(Landing {
+                            t,
+                            at: At::Edge(edge, s),
+                            inside,
+                        });
+                    }
                 }
             }
         }
@@ -1194,72 +1547,102 @@ fn landings<T: Decide + crate::props::AtRestPolicy>(
     Ok(out)
 }
 
-/// The vertex at each landing the stretches end at, split into the edge it
-/// is on where it is on one.
-fn corners<T: Decide + crate::props::AtRestPolicy>(
+/// Whether `line` comes onto `face` where it crosses half-edge `he` at `p`,
+/// at the parameter `s` of its edge: the face is on the left of `he`, looking
+/// from outside.
+fn comes_onto<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (face, he): (FaceKey, HalfEdgeKey),
+    (line, p, s): (&Line<T>, Point3<T>, T),
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
+    let unread = || refused(face, CutTrouble::Disagree);
+    let normal = match crate::face_normal::face_outward_normal_at(body, face, p, band) {
+        Ok(normal) => normal.ok_or_else(unread)?.vec(),
+        Err(crate::face_normal::NormalAtError::Escalated { diag, .. }) => {
+            return Err(ReplaceFaceError::Escalated { source: diag });
+        }
+        Err(_) => return Err(unread()),
+    };
+    let surface = body.proven_face(face).expect_described();
+    let arm = crate::chart::Chart::of(surface)
+        .ok_or_else(unread)?
+        .radial(p);
+    let edge = edge_of(body, he);
+    let along = (body.proven_edge(edge).certified())
+        .ok_or_else(unread)?
+        .carrier()
+        .deriv(s)
+        .normalize();
+    let left = normal.dot(along.cross(line.dir.get())) * arm;
+    let sign = decide(CutRead::Enters, Margin::of(left), band).map_err(esc)?;
+    let runs = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
+    Ok(((sign == Sign::Positive) == runs) != mutant(21))
+}
+
+/// The stretch of `line` that the corners of `faces` lie beside, run on at
+/// both ends by its own length.
+fn extent<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    faces: &BTreeSet<FaceKey>,
+    line: &Line<T>,
+) -> (T, T) {
+    let halves = faces
+        .iter()
+        .flat_map(|&f| body.proven_face(f).half_edges())
+        .map(|he| {
+            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+            let p = body.linked_vertex_point(start, EntityId::HalfEdge(he), "start");
+            (p - line.origin).dot(line.dir.get())
+        });
+    let run = halves.fold(None, |run: Option<(T, T)>, t| {
+        Some(run.map_or((t, t), |(a, b)| (a.min(t), b.max(t))))
+    });
+    let (a, b) = run.unwrap_or((T::zero(), T::one()));
+    let more = b - a;
+    (a - more, b + more)
+}
+
+/// The vertex at each landing that `stretches` end at, split into the edge
+/// it is on where it is on one.
+fn split_at<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     trace: &mut Trace,
     landings: &[Landing<T>],
-    stretches: &[Stretch<T>],
+    stretches: &[Stretch],
     (band, tol): (Band, Tol),
-) -> Result<std::collections::BTreeMap<usize, VertexKey>, ReplaceFaceError<T>> {
-    let mut out = std::collections::BTreeMap::new();
-    let used: std::collections::BTreeSet<usize> = stretches
+) -> Result<BTreeMap<usize, VertexKey>, ReplaceFaceError<T>> {
+    let mut out = BTreeMap::new();
+    let used: BTreeSet<usize> = stretches
         .iter()
-        .flat_map(|s| [s.landings.0, s.landings.1])
+        .flat_map(|s| [s.from, s.from + 1])
         .collect();
-    let mut splits: Vec<(usize, EdgeKey, T)> = Vec::new();
-    for k in used {
-        match landings[k].at {
+    let mut splits: BTreeMap<EdgeKey, Vec<(usize, T)>> = BTreeMap::new();
+    for l in used {
+        match landings[l].at {
             At::Vertex(v) => {
-                out.insert(k, v);
+                out.insert(l, v);
             }
-            At::Edge(edge, t) => splits.push((k, edge, t)),
+            At::Edge(edge, s) => splits.entry(edge).or_default().push((l, s)),
         }
     }
-    // The first child of a split keeps its edge's key, so the splits of one
-    // edge go from its end to its start. A parameter is in metres at the
-    // speed its edge starts with.
-    let metres = |&(_, edge, t): &(usize, EdgeKey, T)| {
-        let curve = body.proven_edge(edge).certified();
-        curve.map_or(t, |c| t * c.carrier().deriv(c.params().0).norm())
-    };
-    if mutant(25) {
-        // Each edge's own splits alone are ordered.
-        splits.sort_by_key(|s| s.1);
-        for run in splits.chunk_by_mut(|a, b| a.1 == b.1) { order(run, |s| -metres(s), band)?; }
-    } else {
-        order(&mut splits, |s| if mutant(15) { metres(s) } else { -metres(s) }, band)?;
-    }
-    for (k, edge, t) in splits {
-        let made = body
-            .split_edge(edge, t, tol)
-            .map_err(|error| ReplaceFaceError::Op {
-                edge: Some(edge),
-                error: error.from_driver(),
-            })?;
-        trace.split(edge, made.new_edge);
-        out.insert(k, made.vertex);
+    for (edge, mut splits) in splits {
+        // The first child of a split keeps its edge's key, so the splits of
+        // one edge go from its end to its start. A parameter is in metres at
+        // the speed the edge starts with.
+        let speed = (body.proven_edge(edge).certified())
+            .map_or(T::one(), |c| c.carrier().deriv(c.params().0).norm());
+        order(&mut splits, |&(_, s)| -s * speed, band)?;
+        let face = edge_faces(body, edge)[0];
+        for (l, s) in splits {
+            let made = body
+                .split_edge(edge, s, tol)
+                .map_err(|error| written(face, edge, error))?;
+            trace.split(edge, made.new_edge);
+            out.insert(l, made.vertex);
+        }
     }
     Ok(out)
-}
-
-fn described<T: geom_core::Real>(body: &Body<T>, key: SurfaceKey) -> Option<&geom::Surface<T>> {
-    body.get_surface(key).ok()
-}
-
-/// Whether `v` lies along one crossing of two walls: two edges end there,
-/// both between the same two charts.
-fn on_one_pair<T: Decide>(body: &Body<T>, v: VertexKey) -> bool {
-    let mut pairs = std::collections::BTreeSet::new();
-    let ends = body.vertex_orbit_linked(v);
-    for &he in &ends {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        let (f, g) = edge_faces(body, edge);
-        let key = |f| body.proven_face(f).record().surface;
-        pairs.insert((key(f).min(key(g)), key(f).max(key(g))));
-    }
-    ends.len() <= 2 && pairs.len() == 1
 }
 
 /// The point of `line` at `t`.
@@ -1267,7 +1650,10 @@ fn on<T: geom_core::Real>(line: &Line<T>, t: T) -> Point3<T> {
     line.origin + line.dir.get() * t
 }
 
-/// The first half-edge of loop `lk`, where it is a cycle.
-fn loop_first<T: Decide>(body: &Body<T>, lk: LoopKey) -> Option<HalfEdgeKey> {
-    body.cycle_loop(lk).ok()?.cycle().first().copied()
+fn edge_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> EdgeKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).edge
+}
+
+fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> LoopKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop
 }

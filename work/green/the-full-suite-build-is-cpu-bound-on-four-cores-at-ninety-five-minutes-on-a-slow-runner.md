@@ -127,3 +127,25 @@ nightlies of 12-11 to 12-16 (and 137 on the 12-16 dispatch), against the
 PR 9593 caps the build in its own cgroup (`memory.high` 12 GiB), and on
 dispatched nightly 50394791717 the capped build took 103 min, so the cap
 does not visibly slow it.
+
+## 2026-12-26: a night three minutes from this row's P1, and the examples leave the build
+
+The build step took 152, 122, 111 and 185 min on the nightlies of 12-23 to
+12-26, and the last job ended at 187 of its 200. Its runner was slow from the
+start: `topo`'s lib took 20 of the sampler's one-minute samples against 12 the
+night before.
+
+PR 11699 (VIGIL) takes work off it and moves the limit:
+
+- The archive is built with `--tests`, so the workspace's 24 examples, at
+  opt-level 2, are gone from it. They were 13 to 15% of the rustc processes
+  sampled on those four nights. Side by side at one commit (run 51991841878, one run
+  each, on two machines), the build took 162 min with them and 168 without. The
+  second machine was slower: the 64 longest units that both built took 514
+  unit-minutes on the first and 603 on the second. At one speed that is 162
+  against 143. The examples were 86 unit-minutes. Both list the same 32,921
+  tests.
+- The limit goes from 200 to 240 minutes, so the title's 120 is two limits old.
+
+The critical path is what is left, as before: `editor-core`'s lib, then its
+`tests/all.rs`, which were compiling in 173 of that night's 185 samples.

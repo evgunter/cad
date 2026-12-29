@@ -8,20 +8,12 @@
 //! void-insertion door. One `revolve` call, no boolean, no assembly of
 //! halves.
 //!
-//! This is the shape the Klein bottle scene wanted and could not have.
-//! Its findings entry 7 is what this scene renders: the ring BUILDS,
-//! and it leaves as STEP and comes back (below).
-//!
-//! Its entry 6 — that `tube_along_arc`, the door storing a torus's
-//! INTENT parameters bit-exactly, was solid-only — **no longer
-//! stands**: VERBS-TUBEWALL gave that door the hollow sibling
-//! `tube_along_arc_hollow`, and `tubewall::hollowtorus` puts its full
-//! period on the tour beside this ring. So the two panels are now the
-//! SAME shape through two doors rather than a shape and a gap: this
-//! one is the profile door's answer (a holed profile, fully revolved),
-//! that one the parameter door's (an outer radius and a wall, stored),
-//! and they come out with the same census, the same two shells and the
-//! same closed forms, and both round-trip through STEP.
+//! `tubewall::hollowtorus` puts the SAME shape on the tour through
+//! another door, `tube_along_arc_hollow`: this one is the profile
+//! door's answer (a holed profile, fully revolved), that one the
+//! parameter door's (an outer radius and a wall, stored), and they come
+//! out with the same census, the same two shells and the same closed
+//! forms, and both round-trip through STEP.
 //!
 //! # Why it is drawn see-through
 //!
@@ -86,8 +78,8 @@ use pncad::authoring::{p2, validated};
 use pncad::document::Operand;
 use pncad::geom_core::{Tol, Vec2};
 use pncad::prelude::{
-    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, MM, Node,
-    PI as HALF_TURN, ProfileProgram, RecipeNodeId, apply, evaluate,
+    Dimension, Doc, DocEdit, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram,
+    RecipeNodeId, apply,
 };
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
@@ -139,19 +131,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// `stops` asserts its body against the plain door's (finding 1).
 fn through_the_document(tol: Tol) -> Body<f64> {
     let (doc, revolved) = document(tol);
-    let ev = evaluate::<f64>(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
-    .expect("nothing stops the run");
-    let payload = &ev.value(revolved).expect("the revolve evaluated").payload;
-    match payload.one_body() {
-        Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
-        _ => panic!("expected a body, got {payload:?}"),
-    }
+    crate::world::body_of(&crate::world::evaluated(&doc, tol), revolved, tol)
 }
 
 /// This scene's recipe, as a document the GUI can open: the revolve,
@@ -193,7 +173,7 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Profile(ProfileProgram {
             // Outer first, then the holes: the list IS the hole
             // vocabulary, and nothing else here mentions one.
-            loops: vec![circle(RO_MM), circle(RI_MM)],
+            loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
             ids: Vec::new(),
             on: None,
         })),

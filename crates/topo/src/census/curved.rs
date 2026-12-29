@@ -1,6 +1,6 @@
 //! The confirm lanes for records on **curved edges**: a `(vertex,
 //! edge)` record whose edge is not a line, and an edge-edge record with
-//! a curved side. The join writes both (`boolean::edge_join`): a
+//! a curved side. The join writes both (`edge_join`): a
 //! vertex a record named that the join took, or a conventional vertex,
 //! reads as the joined edge's interior, whatever its carrier.
 //!
@@ -274,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::along(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -547,7 +547,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
     body.edges
         .get(r.edge)
         .and_then(|d| body.half_edges.get(d.he_plus))
-        .is_some_and(|h| crate::boolean::is_conventional_vertex(body, h.start))
+        .is_some_and(|h| crate::cell::is_conventional_vertex(body, h.start))
 }
 
 /// A meeting on two edges' interiors, as pass 5′ reports it.
@@ -661,6 +661,11 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
 /// Which run carries a place is one question of the reader door
 /// ([`geom_core::k_stats::read_in_turn`]): one that leaves it undecided says
 /// nothing where another carries it.
+///
+/// A verdict on the record between curves in space. How long a gap boundary
+/// steps leave along a locus, in one chart coordinate, is a length that a run
+/// is read off, and has a reading of its own (`geom_brep::shared_run`'s
+/// `widest_gap`).
 ///
 /// A whole turn that starts elsewhere than a whole-turn `own`, or runs the
 /// other way, stops where it starts and does not carry itself: it is not
@@ -806,16 +811,27 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, asked, band).0
 }
 
-/// The ends two spans in one plane share, each on the one and on the
-/// other, and the plane's normal.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+/// The ends two spans share, each on the one and on the other, and the
+/// normal of a plane that holds both, where one is known.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
+
+/// The meetings of two spans that have none.
+pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
+    Meetings {
+        shared: None,
+        points: Vec::new(),
+        beside: Box::default(),
+        undecided: None,
+        took_in: Box::default(),
+    }
+}
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans, in the plane of the normal beside `ends`, are not
-/// shown to stand apart past the ends `ends` they share, everywhere where
-/// they share none ([`geom_brep::curve_pair::apart_past_ends`], not asked
-/// where `ends` is `None`). Standing apart answers a question of the pose's:
+/// and the two spans are not shown to stand apart past the ends `ends` they
+/// share, everywhere where they share none
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
+/// `None`). Standing apart answers a question of the pose's:
 /// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
 /// the spans do.
 ///
@@ -824,8 +840,7 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
 /// beside each other, and names points beside a shared end that are the
 /// corner's.
 ///
-/// Two that share no end need lie in no one plane: the normal is then a
-/// direction to measure across alone. The escalations are on the log only
+/// The escalations are on the log only
 /// where a fault stands open: a reader whose corner arm reads a shared end
 /// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
 /// about that end alone, so it is no cue to refine.
@@ -845,16 +860,10 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         "F54",
         || {
             let apart =
-                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
             let walked = walked(a, b);
             if walked && apart() {
-                let none = Meetings {
-                    shared: None,
-                    points: Vec::new(),
-                    beside: Box::default(),
-                    undecided: None,
-                };
-                return (Ok(none), None);
+                return (Ok(no_meetings()), None);
             }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {
@@ -887,12 +896,16 @@ pub(crate) enum OffJoints {
 /// [`meet_unlogged`] of their two spans, each end on one stored point
 /// joined ([`joined`]), any other meeting of either one's interior or end
 /// with the other's a crossing, a touch or a shared run. A meeting placed
-/// before a refusal stands. An edge with no certified curve or no length
-/// has nothing to cross, and is the validator's to refuse.
+/// before a refusal stands. A refusal that placed none is settled where the
+/// two are shown apart but beside the ends they share
+/// ([`meet_unlogged_past`]), `plane` the normal of a plane that holds both
+/// edges, where one is known. An edge with no certified curve or no length has nothing to
+/// cross, and is the validator's to refuse.
 pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
+    plane: Option<geom_core::Vec3<T>>,
     band: Band,
 ) -> OffJoints {
     let [ra, rb] = [a, b].map(|e| read(body, e, band));
@@ -919,16 +932,25 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
         points.iter().chain(beside).any(|m| !joint(m))
     };
-    match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
-        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
-        Ok(_) => OffJoints::OnlyJoined,
-        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
-        Err(refusal) => {
-            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
-                Ok(why) => OffJoints::Unread(why),
-                Err(cause) => OffJoints::Undecided(cause),
-            }
-        }
+    const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+    let shared: Vec<_> = ENDS
+        .into_iter()
+        .flat_map(|x| ENDS.map(|y| (x, y)))
+        .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
+        .collect();
+    let ends = Some((shared.as_slice(), plane));
+    let (met, open) = meet_unlogged_past(&sa, &sb, ends, MeetingAsked::Whether, band);
+    let (points, beside) = match &met {
+        Ok(met) => (&met.points, &met.beside),
+        Err(refusal) => (&refusal.found, &refusal.beside),
+    };
+    if off(points, beside) {
+        return OffJoints::Meet;
+    }
+    match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
+        None => OffJoints::OnlyJoined,
+        Some(Ok(why)) => OffJoints::Unread(why),
+        Some(Err(cause)) => OffJoints::Undecided(cause),
     }
 }
 
@@ -1031,27 +1053,25 @@ pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
 /// here. Only of two edges on one line that overlap by no definite length do
 /// the ends say whether there is a run, and there the whole meeting is read.
 ///
-/// "No run" over a box is every member's
-/// ([`geom_brep::curve_pair::pose::run_left_open`]): the pose alone can be a
-/// crossing where a member of the box runs.
+/// "No run" over a box is every member's: the pose refuses where one may run
+/// and another not.
 ///
 /// # Errors
 ///
-/// Why the pose, or that meeting, is undecided, or what leaves a run open to
-/// some member.
+/// Why the pose, or that meeting, is undecided.
 pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
     ea: &super::EdgeGeo<T>,
     eb: &super::EdgeGeo<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
-    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose, run_left_open};
+    use geom_brep::curve_pair::pose::{Pose, PoseRefusal, pose};
     let [ca, cb] = [ea, eb].map(super::EdgeGeo::carrier);
     let (a, b) = joined(
         (Span::new(&ca, (T::zero(), ea.len)), ea.stored_ends()),
         (Span::new(&cb, (T::zero(), eb.len)), eb.stored_ends()),
         band,
     );
-    let run = match pose(&a, &b, band) {
+    Ok(match pose(&a, &b, band) {
         Ok(Pose::Run { .. }) => true,
         Ok(Pose::Coincident { .. }) => meet_unlogged(&a, &b, MeetingAsked::Whether, band)
             .map_err(|refusal| refusal.fault)?
@@ -1059,11 +1079,7 @@ pub(super) fn segments_share_a_run<T: geom::StoresFoot>(
         Ok(Pose::Tangent(_) | Pose::Generic(_) | Pose::Apart) => false,
         Err(PoseRefusal::Closed(fault)) => return Err(fault),
         Err(PoseRefusal::Walked { .. }) => unreachable!("two lines have a closed-form pose"),
-    };
-    match run_left_open(&a, &b, band) {
-        Some(open) if !run => Err(MeetFault::Escalated(open)),
-        _ => Ok(run),
-    }
+    })
 }
 
 /// The first meeting [`meet_unlogged`] places on both
@@ -2319,7 +2335,7 @@ mod tests {
                 && matches!(
                     errors.found(),
                     [ValidationError::CensusEscalated { cause, .. }]
-                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.erased())
+                        if cause.predicate == geom_brep::EdgePairPose::CoplanarSubSide.erased()
                 ),
             "the triple contact escalates: {errors:?}"
         );

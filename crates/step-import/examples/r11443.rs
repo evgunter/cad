@@ -35,6 +35,17 @@ impl Prim {
         let tol = Tol::witness();
         let mut m = self.map();
         let body: Body<f64> = match &self.kind[..] {
+            // N equal arcs, the first corner at +x turned `spin`; one arc is a revolve.
+            k if k.starts_with("arc") => {
+                let n: usize = k[3..].parse().unwrap();
+                if n == 1 {
+                    m = m * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
+                    revolved_about_y([(0.0, self.a), (self.r, self.a), (self.r, self.b), (0.0, self.b)].map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec(), sweep::Revolution::Full, tol).into()
+                } else {
+                    let st = 2.0 * std::f64::consts::PI / n as f64;
+                    prism_at((0..n).map(|i| { let (y, x) = (st * i as f64).sin_cos(); (Point2::new(self.r * x, self.r * y), (st / 4.0).tan()) }).collect(), self.a, self.b - self.a, tol).into()
+                }
+            }
             "rod" => prism_at(vec![(Point2::new(-self.r, 0.0), 1.0), (Point2::new(self.r, 0.0), 1.0)], self.a, self.b - self.a, tol).into(),
             "box" => { let (h, w) = (self.r, self.slope * 1e-3); prism_at(vec![(Point2::new(-h, -w), 0.0), (Point2::new(h, -w), 0.0), (Point2::new(h, w), 0.0), (Point2::new(-h, w), 0.0)], self.a, self.b - self.a, tol).into() }
             "cone" => {
@@ -60,6 +71,7 @@ impl Prim {
         let ends = (self.a - z).max(z - self.b);
         match &self.kind[..] {
             "rod" => (rho - self.r).max(ends),
+            k if k.starts_with("arc") => (rho - self.r).max(ends),
             "box" => (x.abs() - self.r).max(y.abs() - self.slope * 1e-3).max(ends),
             "cone" => ((rho - self.r + self.slope * z) / self.slope.hypot(1.0)).max(ends),
             _ => rho.hypot(z) - self.r,
@@ -197,6 +209,8 @@ fn run(line: &str) -> Result<String, String> {
     let refused = |s: String, r: String| { let short = s.split_whitespace().collect::<Vec<_>>().join(" "); format!("REFUSED [{}] {}", if reference.is_ok() { "ref builds" } else { "no ref" }, cut(&(short + " || " + &r))) };
     #[allow(unused_mut, unused_assignments)]
     let mut note = String::new();
+    #[allow(unused_mut)]
+    let mut oracle: Option<String> = None;
     let delta = if t < 3e-4 { 2e-5 } else { 1e-4 };
     let bm = tris(&mesh::tessellate(&body, delta, tol).map_err(|e| cut(&format!("OPMESH {e:?}")))?);
     let out: AtRestBody<f64> = if let Some(k) = alone {
@@ -210,6 +224,7 @@ fn run(line: &str) -> Result<String, String> {
             let b = finished("moved", b, tol);
             // HEAD-ONLY BEGIN
             let am = tris(&mesh::tessellate(&b, delta, tol).map_err(|e| cut(&format!("BADMESH {e:?}")))?);
+            oracle = topo::test_support::origins_stand(&body, &b, &topo::test_support::SaidOrigins::of_move(&b, &_o.moved), 12.0 * t, tol).err();
             if _o.joins.is_empty() {
                 let vs: Vec<_> = b.vertices().map(|(k, _)| (k, _o.moved.vertex(k))).collect();
                 let es: Vec<_> = b.edges().map(|(k, _)| (k, _o.moved.edge(k))).collect();
@@ -227,6 +242,8 @@ fn run(line: &str) -> Result<String, String> {
             Ok(s) => {
                 // HEAD-ONLY BEGIN
                 let am = tris(&mesh::tessellate(&s.body, delta, tol).map_err(|e| cut(&format!("BADMESH {e:?}")))?);
+                let said = topo::test_support::SaidOrigins::of_shell(&s.naming);
+                oracle = topo::test_support::origins_stand(&body, &s.body, &said, 12.0 * t, tol).err();
                 let dead = &s.naming.dead.faces;
                 let fs: Vec<_> = s.naming.inner.iter().filter(|(k, _)| !dead.contains(k)).copied().collect();
                 note += &origins(&body, &bm, &s.body, &am, &s.naming.inner_vertices, &s.naming.inner_edges, &fs);
@@ -240,6 +257,7 @@ fn run(line: &str) -> Result<String, String> {
     let ms = clock.elapsed().as_millis();
     note += &records(&out);
     let mut flags = Vec::new();
+    if let Some(e) = oracle { flags.push(cut(&format!("ORACLE {e}"))); }
     if let Err(e) = topo::validate_geometric(&out, tol) { flags.push(cut(&format!("TIER3 {e:?}"))); }
     let (v, area) = measured(&out);
     let (co, cb) = (cells(&out), cells(&body));
@@ -283,15 +301,18 @@ fn run(line: &str) -> Result<String, String> {
     let head = format!("cells {co:?} {ms}ms vol {v:.12e} {note}");
     if flags.is_empty() { Ok(format!("ok {head}")) } else { Err(format!("FLAG {} | {head}", flags.join(" ; "))) }
 }
+pub fn answer(line: &str) -> String {
+    catch_unwind(AssertUnwindSafe(|| run(line))).unwrap_or_else(|p| {
+        let s = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        Err(format!("PANIC {}", cut(&s))) }).unwrap_or_else(|e| e)
+}
+#[allow(dead_code)]
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
         if line.trim().is_empty() || line.starts_with('#') { continue; }
         let name = line.split(';').next().unwrap().to_string();
-        let got = catch_unwind(AssertUnwindSafe(|| run(&line))).unwrap_or_else(|p| {
-            let s = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-            Err(format!("PANIC {}", cut(&s))) });
-        match got { Ok(s) | Err(s) => println!("{name}: {s}") }
+        println!("{name}: {}", answer(&line));
     }
 }
