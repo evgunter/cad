@@ -5000,7 +5000,7 @@ fn touches_an_edge(contacts: &ContactRecords, v: VertexKey) -> bool {
 /// a unit cube whose top is a net of three spans along its edge at `y = 0`,
 /// that edge divided at `x = 0.3`, inside the first span.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod beside_a_spline_wall_rows {
     use super::{EdgeInFaceGap, walls_inside};
     use crate::boolean::BooleanError;
