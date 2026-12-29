@@ -100,11 +100,17 @@ pub fn origins_stand(
                 if !beside.iter().any(|f| said.faces.get(f) == Some(face)) {
                     return Err(format!("{v:?} is not on {face:?}"));
                 }
-                let mut pieces = said.edges.iter().filter(|(e, o)| {
+                let pieces = said.edges.iter().filter(|(e, o)| {
                     let ends = after.edge_vertices(*e);
                     o.edges().contains(edge) && ends.is_some_and(|(a, b)| a == *v || b == *v)
                 });
-                let leaves = pieces.any(|(e, _)| {
+                let mut own = pieces
+                    .clone()
+                    .flat_map(|(e, _)| crate::wedge_reach::edge_faces(after, *e));
+                if own.any(|f| said.faces.get(&f) == Some(face)) {
+                    return Err(format!("{v:?}: {edge:?} runs along {face:?} there"));
+                }
+                let leaves = pieces.clone().any(|(e, _)| {
                     let mut own = stations(after, *e).unwrap_or_default();
                     if after.edge_vertices(*e).is_some_and(|(_, b)| b == *v) {
                         own.reverse();

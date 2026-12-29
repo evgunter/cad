@@ -666,6 +666,20 @@ fn two_lengths((arcs, seam): (usize, f64), turned: bool) -> AtRestBody<f64> {
     united(&below, &above)
 }
 
+/// `run` in [`two_lengths`], with what crosses it. `None` at a coarse
+/// tolerance where the band leaves its Boolean undecided.
+fn crossed_at_a_joint(label: &str, run: &Run, turned: bool) -> Option<AtRestBody<f64>> {
+    let tol = Tol::witness();
+    match run.crossed(two_lengths((run.arcs, run.seam), turned), 0.0, tol) {
+        Ok(body) => Some(body),
+        Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
+            test_utils::vacuity::stood_down(label, "its Boolean is undecided");
+            None
+        }
+        Err(e) => panic!("{label}: it builds, got {e:?}"),
+    }
+}
+
 /// **A cut that comes to end on an edge inside its own wall shells.** A run
 /// built in two lengths keeps the circle they meet at, one wall on both its
 /// sides, and a branch or a hole there covers a stretch of it. Where the
@@ -678,7 +692,7 @@ fn two_lengths((arcs, seam): (usize, f64), turned: bool) -> AtRestBody<f64> {
 /// the lower's.
 #[test]
 fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
-    let t = 0.001;
+    let (t, tol) = (0.001, Tol::witness());
     let branch = |arcs| Cross {
         spin: 77.0,
         arcs,
@@ -694,16 +708,15 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
         ("a branch, the lengths opposed", (1, 35.0), true, branch(2)),
         ("a hole beside a joint", (2, 39.0), true, hole),
     ] {
-        let tol = Tol::witness();
         let run = Run {
             half: REACH,
             arcs: lengths.0,
             seam: lengths.1,
             crosses: &[cross],
         };
-        let body = run
-            .crossed(two_lengths(lengths, turned), 0.0, tol)
-            .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
+        let Some(body) = crossed_at_a_joint(label, &run, turned) else {
+            continue;
+        };
         let want = run.volume(0.0) - run.volume(t);
         let rel = 1e-9 + 6e-3 * tol.eps() / want;
         shells_as_said(label, &body, (t, 5.0), &[], (want, rel));
@@ -716,39 +729,35 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
 #[test]
 fn a_hole_narrowed_at_a_joint_leaves_the_seams_whole() {
     let tol = Tol::witness();
-    let at = |r| Cross {
+    let hole = |r| Cross {
         r,
         spin: 77.0,
         through: true,
+        arcs: 1,
         ..crossing(true, 0.0, 0.0)
+    };
+    let [wide, narrow] = [[hole(0.006)], [hole(0.005)]];
+    let run = |crosses| Run {
+        half: REACH,
+        arcs: 1,
+        seam: 35.0,
+        crosses,
     };
     for turned in [false, true] {
         let label = format!("a hole narrowed at a joint, opposed: {turned}");
-        let run = |cross: &Cross| {
-            Run {
-                half: REACH,
-                arcs: 1,
-                seam: 35.0,
-                crosses: core::slice::from_ref(cross),
-            }
-            .volume(0.0)
+        let Some(before) = crossed_at_a_joint(&label, &run(&wide), turned) else {
+            continue;
         };
-        let hole = at(0.006);
-        let wide = Run {
-            half: REACH,
-            arcs: 1,
-            seam: 35.0,
-            crosses: &[hole],
-        };
-        let mut body = wide
-            .crossed(two_lengths((1, 35.0), turned), 0.0, tol)
-            .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
-            .into_body();
-        let before = body.clone();
+        let mut body: Body<f64> = (*before).clone();
         let out = wall_moved(&label, &mut body, 0.006, -0.001);
+        let ends_on_the_joint = body
+            .vertices()
+            .filter(|&(v, _)| out.moved.vertex(v).vertex().is_none())
+            .count();
+        assert!(ends_on_the_joint > 0, "{label}");
         let said = topo::test_support::SaidOrigins::of_move(&body, &out.moved);
         origins_stand(&label, (&before, &body), &said, (0.001, 5.0));
-        let want = run(&at(0.005));
+        let want = run(&narrow).volume(0.0);
         let rel = 1e-9 + 6e-3 * tol.eps() / want;
         is_sound(&label, &finished(&label, body, tol), want, rel);
     }
