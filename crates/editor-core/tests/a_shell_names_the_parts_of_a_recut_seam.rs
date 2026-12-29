@@ -19,6 +19,7 @@ use editor_core::{
     program::DrawnOn,
 };
 use geom_core::Tol;
+use topo::{Opening, OpeningMode};
 
 const ROD: f64 = 0.010;
 const HOLE: f64 = 0.006;
@@ -29,7 +30,7 @@ const LONG: f64 = 0.060;
 /// cavity's two flat ends: the rod, the cut, the shell and the measure.
 fn document(t: f64, outline: (u32, f64), hole: f64) -> (ProfileDoc, [RecipeNodeId; 4]) {
     let (mut r, [rod, cut]) = drilled(outline, hole, &[0.0]);
-    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), None));
     let ends = [CapEnd::Start, CapEnd::End].map(|end| {
         minted(
             EntityKind::Face,
@@ -115,7 +116,7 @@ fn shelled(
     t: f64,
     open: bool,
 ) -> (ProfileDoc, RecipeNodeId, editor_core::Evaluation<f64>) {
-    let opened = if open { ends.to_vec() } else { Vec::new() };
+    let opened = open.then(|| Opening::of(ends.clone(), OpeningMode::Flat));
     let shell = r.insert(Node::shell(Operand::output(body, 0), len(t), opened));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);
@@ -329,7 +330,7 @@ fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
     let tee = r.insert(Node::Union {
         members: Bodies::spelled(vec![run.into(), branch.into()]),
     });
-    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), None));
     let ev = eval::<f64>(&r.doc);
     let undecided = |kind: &NodeErrorKind| match kind {
         NodeErrorKind::Boolean { error, .. } => {

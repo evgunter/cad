@@ -482,6 +482,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a section loop crosses a sphere's meridian",
     ),
     (
+        ops::interior_cuts::InteriorCutRead::EdgeClear.erased(),
+        "whether an edge of a sphere's face stands clear of a meridian",
+    ),
+    (
         face_reading::FaceReadingRead::WindowHeld.erased(),
         "whether a face holds a point where an edge may meet its surface",
     ),
@@ -568,6 +572,14 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         geom_brep::SphereFaceRead::PoleSide.erased(),
         "which side of a sphere face's boundary a pole lies on",
+    ),
+    (
+        geom_brep::SphereFaceRead::PoleHeld.erased(),
+        "whether an edge between two faces of a sphere passes through a pole",
+    ),
+    (
+        geom_brep::ChartSingularityRead::InFace.erased(),
+        "whether a pole or an apex lies inside a face",
     ),
     (
         crate::offset_derive::OffsetDeriveRead::SectionNearer.erased(),
@@ -696,6 +708,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
             R::ScrewCrossing => {
                 "whether a screw's wall crosses its neighbour one way along an edge"
+            }
+            R::RowLeaves => "whether a face leaves its edge at every point of it",
+            R::RowSide => {
+                "whether two faces that are flush along an edge go on across it, or fold back, \
+                 all along it"
             }
             R::ChangeNormal => {
                 "whether a face leaves its edge where the edge turns from convex to concave"
@@ -1633,6 +1650,13 @@ pub struct EdgePieceClass {
 }
 
 impl EdgePieceClass {
+    /// The edge the piece lies on, by its key in the operand's clone: of a
+    /// cut's fused tool, one that [`ToolFold::edges`] lists.
+    #[must_use]
+    pub fn clone_edge(&self) -> EdgeKey {
+        self.edge
+    }
+
     /// What the edge the piece lies on is of its operand, as `naming`, the
     /// boolean's own, reads it ([`BooleanNaming::operand_edge`]).
     #[must_use]
@@ -6629,10 +6653,11 @@ pub enum BooleanError {
         other: FaceKey,
     },
     /// A chart cut's piece parts a sphere face bounded by section circles
-    /// alone, neither part has the chart's pole beyond one of its circles, and
-    /// neither or both have a vertex at a pole, so which part keeps the face's
-    /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
-    /// through the chart's poles that no vertex marks leaves none to read.
+    /// alone, and which part keeps the face's outline is not decided
+    /// (`slit::close_cuts`, `slit::part_cut`): both have a pole of the chart
+    /// beyond one of their circles, or neither has and neither or both have a
+    /// vertex at a pole. A circle through the chart's poles that no vertex marks
+    /// leaves none to read.
     /// Or a cut's piece bounds a hole of both the faces it parts, so neither
     /// outline is known to be that of the face they make.
     /// The no-crossings path's cut-ins hold the pole by construction. A

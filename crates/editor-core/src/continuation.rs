@@ -112,9 +112,13 @@ fn continues<P: crate::program::ProfilePayload>(
         Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
             doc.selection(*selection).map(|select| input(&select.body))
         }
-        Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => {
-            doc.selection(*faces).map(|select| input(&select.body))
-        }
+        Node::Draft { walls: faces, .. } => doc.selection(*faces).map(|select| input(&select.body)),
+        Node::Shell { open, .. } => match open {
+            crate::ShellOpen::Closed { target } => Some(input(target)),
+            crate::ShellOpen::Faces(opening) => doc
+                .selection(opening.faces)
+                .map(|select| input(&select.body)),
+        },
         Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
             match members {
                 Bodies::Spelled(reads) => sole_whole(
