@@ -153,7 +153,7 @@ fn swept(
     world: &Operand,
     (from, by): (f64, f64),
     steps: Vec<ProgramStep<Formula>>,
-) -> (ProfileDoc, BodyRead) {
+) -> (ProfileDoc, BodyRead<Formula>) {
     let frame = Operand::Pose(Box::new(PoseDef::Spin {
         pose: RoleRead::plain(world.clone()),
         about: RoleRead::through(world.clone(), PoseRole::Y),
