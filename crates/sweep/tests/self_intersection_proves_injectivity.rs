@@ -8873,7 +8873,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
 /// (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
 /// *Not yet*: mirrored, the sliver at `10⁻⁶` still spends that budget, and
 /// is pinned so
-/// (`work/embedgate/a-cone-wedges-departure-certificate-depends-on-where-its-angle-starts.md`).
+/// (`work/embedgate/a-cell-between-the-two-sectors-of-a-cones-wall-is-not-read-empty.md`).
 /// Measured at the default ε. At `Interval` the split refuses
 /// ([`the_apex_window`]). Red if an exit moves: re-pin it.
 #[test]

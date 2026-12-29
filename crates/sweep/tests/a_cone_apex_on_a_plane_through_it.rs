@@ -364,7 +364,7 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// and builds at its closed form, its region, tier 3′ and a watertight
 /// mesh. It is embedded, and *not yet* certified so: the departure arm
 /// spends its levels at the apex
-/// (`work/embedgate/a-cone-wedges-departure-certificate-depends-on-where-its-angle-starts.md`).
+/// (`work/embedgate/a-cell-between-the-two-sectors-of-a-cones-wall-is-not-read-empty.md`).
 #[test]
 fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     let theta = 5.5f64;
