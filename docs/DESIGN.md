@@ -1774,8 +1774,10 @@ a number is.
 - **Only an act of the person writes the drawing**: drawing, dragging,
   changing the relations, or asking for it. A changed value does not, and
   no evaluation does. After such an act the drawing holds solved numbers.
-  It is the one place where a document stores what could be computed,
-  since nothing else says which solution its author accepted.
+- **A document stores what could be computed only as such a witness**,
+  where nothing else says which of several answers its author accepted:
+  today a drawing, and a pick of one of the places that a name fits
+  (`crates/editor-core/src/names/README.md`, N2).
 
 **The solve is part of evaluation.** `[sketches.solve]` It is
 deterministic ([determinism]) and its answer is numbers that pass through
