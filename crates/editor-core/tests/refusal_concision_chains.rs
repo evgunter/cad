@@ -2931,7 +2931,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "SideSpent",
             R::SideSpent {
                 at: topo::EntityId::Face(face),
-                out: geom_core::work::Allowed::fixed(CELLS).ran_out(CELLS.size()),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "one_side_cells",
+                        unit: "cells of a spline",
+                    },
+                    4096,
+                ))
+                .ran_out(4096),
             },
         ),
         (
