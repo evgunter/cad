@@ -907,8 +907,10 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
             2,
             "{what}: both glue rings and no other loop are absorbed into the bands' outer loops"
         );
-        let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeKey)]| -> Vec<topo::EdgeKey> {
-            rows.iter().map(|&(_, source)| source).collect()
+        let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeOrigin)]| -> Vec<topo::EdgeKey> {
+            rows.iter()
+                .map(|(_, source)| source.edge().expect("a circle's twin is one edge"))
+                .collect()
         };
         let (a, b) = (
             stands_for(&first.hollow_edges),
@@ -945,7 +947,7 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                     .naming
                     .inner_edges
                     .iter()
-                    .any(|&(twin, _)| twin == e)
+                    .any(|(twin, _)| *twin == e)
             })
             .collect();
         assert!(

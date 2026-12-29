@@ -269,6 +269,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other,
             why,
         },
+        R::CutNotLaid { face, why } => R::CutNotLaid { face, why },
         R::MovedEdgeMeetsItself { wall, face, edge } => {
             R::MovedEdgeMeetsItself { wall, face, edge }
         }

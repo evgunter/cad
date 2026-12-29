@@ -38,6 +38,7 @@ use crate::euler_ring::MekrSite;
 use crate::live::proven;
 use crate::loop_side::{self, DivisionSide, VertexPlaced};
 use crate::loop_winding::LoopWinding;
+use crate::moved_cells::EdgeOrigin;
 use crate::validate::{LoopCrossing, NoCrossings};
 
 const BESIDE_OPEN: &str = "it shares an edge with another open face, so no wall ends there";
@@ -429,23 +430,27 @@ pub(super) struct Divided {
     /// Of the operand's own edges.
     pub(super) edges: Vec<(EdgeKey, EdgeKey)>,
     /// Of the hollow's.
-    pub(super) twins: Vec<(EdgeKey, EdgeKey)>,
+    pub(super) twins: Vec<(EdgeKey, EdgeOrigin)>,
+}
+
+/// What an edge of a rim is of the source body.
+pub(super) enum Source {
+    /// The operand's own edge, or a piece of it.
+    Own(EdgeKey),
+    /// A cavity twin, or a piece of one.
+    Twin(EdgeOrigin),
 }
 
 impl Divided {
-    /// The outline that `edge` is on, and the source edge it stands for: a
-    /// piece by the edge that was divided, a cavity twin by its source, and
-    /// any other edge by itself.
-    pub(super) fn source(&self, edge: EdgeKey, twins: &TwinIndex) -> (RimOutline, EdgeKey) {
-        let of = |rows: &[(EdgeKey, EdgeKey)]| {
-            let row = rows.iter().find(|&&(piece, _)| piece == edge);
-            row.map(|&(_, source)| source)
-        };
-        if let Some(source) = of(&self.twins).or_else(|| twins.edges.get(edge).copied()) {
-            (RimOutline::Hollow, source)
-        } else {
-            (RimOutline::Opened, of(&self.edges).unwrap_or(edge))
+    /// What `edge` is: a piece by the edge that was divided, a cavity twin by
+    /// its row, and any other edge by itself.
+    pub(super) fn source(&self, edge: EdgeKey, twins: &TwinIndex) -> Source {
+        let twin = self.twins.iter().find(|(piece, _)| *piece == edge);
+        if let Some(origin) = twin.map(|row| &row.1).or_else(|| twins.edges.get(edge)) {
+            return Source::Twin(origin.clone());
         }
+        let own = self.edges.iter().find(|&&(piece, _)| piece == edge);
+        Source::Own(own.map_or(edge, |row| row.1))
     }
 }
 
@@ -533,15 +538,16 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
             }
             pieces.push(edge);
             pieces.reverse();
-            let (rows, source) = if hollow {
-                let Some(&source) = twins.edges.get(edge) else {
+            if hollow {
+                let Some(origin) = twins.edges.get(edge) else {
                     unreachable!("{edge:?} is on the hollow's outline, so it is a twin")
                 };
-                (&mut divided.twins, source)
+                let rows = pieces.into_iter().map(|piece| (piece, origin.clone()));
+                divided.twins.extend(rows);
             } else {
-                (&mut divided.edges, edge)
-            };
-            rows.extend(pieces.into_iter().map(|piece| (piece, source)));
+                let rows = pieces.into_iter().map(|piece| (piece, edge));
+                divided.edges.extend(rows);
+            }
         }
     }
     // The half-edge of the outline of `he` that leaves `at`: one, as the
@@ -659,6 +665,11 @@ impl<T: Real> Lie<T> {
     pub(super) fn stand(&self, parts: &mut [RimPart], single_hole: bool, twins: &TwinIndex) {
         // A part lies in one region up to the other's outline, and that one
         // is the far side of the wall that ends there.
+        // What the inset parts anew is cut by the seams of a round wall, and
+        // the opened chart's own are gone from both regions here. So the loops
+        // are the ones they were, every piece of an edge's twin is on the one
+        // loop, and a bound that is of the same edges as an edge of the loop
+        // is on it, whichever piece either is.
         let at_outer = |part: &RimPart| {
             let far = match part.of {
                 RimOutline::Opened => RimOutline::Hollow,
@@ -666,10 +677,9 @@ impl<T: Real> Lie<T> {
             };
             let outer = self.outlines.iter().find(|o| o.of == far && !o.ring);
             let outer = outer.unwrap_or_else(|| unreachable!("a face has an outer loop"));
-            let bounds = part.bounds(far);
             outer.edges.iter().any(|&edge| {
-                let source = twins.edges.get(edge).copied().unwrap_or(edge);
-                bounds.iter().any(|&(_, of)| of == source)
+                let source = twins.edges.get(edge).cloned();
+                part.bounds(far, &source.unwrap_or(EdgeOrigin::Edge(edge)))
             })
         };
         let stands: Vec<(RimOutline, bool)> = parts.iter().map(|p| (p.of, at_outer(p))).collect();
@@ -950,9 +960,14 @@ fn edges_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Vec<EdgeKey> {
 /// The operand's edges that a loop's stand for, sorted.
 fn stands_for<T: Real>(body: &Body<T>, r#loop: LoopKey, twins: &TwinIndex) -> Vec<EdgeKey> {
     let edges = edges_of(body, r#loop).into_iter();
-    let source = |edge| twins.edges.get(edge).copied().unwrap_or(edge);
-    let mut edges: Vec<EdgeKey> = edges.map(source).collect();
+    let mut edges: Vec<EdgeKey> = edges
+        .flat_map(|edge| match twins.edges.get(edge) {
+            Some(origin) => origin.edges().to_vec(),
+            None => vec![edge],
+        })
+        .collect();
     edges.sort_unstable();
+    edges.dedup();
     edges
 }
 
@@ -966,11 +981,18 @@ pub(super) fn crossed<T: Real>(
 ) -> Vec<RimCrossing> {
     let source = |he| divided.source(proven(&body.half_edges, he, EntityId::HalfEdge).edge, twins);
     ways.iter()
-        .map(|way| RimCrossing {
-            vertex: start(body, way.opened),
-            edge: source(way.opened).1,
-            hollow: source(way.hollow).1,
-            enters: way.enters,
+        .map(|way| {
+            let (Source::Own(edge), Source::Twin(hollow)) =
+                (source(way.opened), source(way.hollow))
+            else {
+                unreachable!("a way leaves along the opened face's own edge and along a twin")
+            };
+            RimCrossing {
+                vertex: start(body, way.opened),
+                edge,
+                hollow,
+                enters: way.enters,
+            }
         })
         .collect()
 }

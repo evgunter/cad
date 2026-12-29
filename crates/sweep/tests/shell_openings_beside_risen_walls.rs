@@ -1240,3 +1240,91 @@ fn an_l_under_a_spline_top_opens_at_its_inner_side() {
         assert_eq!(made.naming.rims[0].crossings.len(), 2);
     }
 }
+
+/// **An opening whose outline the inset parts otherwise**, a seam having slid
+/// past a corner of it: two arcs of the hollow's outline are one, or one is
+/// two ([`slid_seam`]). A wall rises beside each, and its end meets the arc.
+/// The rim says of each edge what the cavity's rows say, whether or not a
+/// crossing has cut it, and of each crossing's edge the same.
+#[test]
+fn an_end_opens_where_a_seam_slides_past_its_corner() {
+    use sweep::test_support::slid_seam::{Across, slid_end, slid_seam};
+    use topo::{EdgeOrigin, VertexOrigin};
+    let (tol, t) = (Tol::witness(), 1.);
+    for across in [Across::Groove, Across::Bar] {
+        let what = format!("{across:?}");
+        let body = slid_seam(across, 0., tol);
+        let volume = |body: &AtRestBody<f64>| {
+            let read = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol));
+            read.unwrap().enclosure.volume * 1e9
+        };
+        let end = slid_end(&body);
+        let want = volume(&body) - volume(&slid_seam(across, t * 1e-3, tol));
+        let made = opens(&what, &body, &[end], t, want);
+        assert_eq!(parts(&made), (1, 1), "{what}");
+        let naming = &made.naming;
+        let said = topo::test_support::SaidOrigins::of_shell(naming);
+        let stand = topo::test_support::origins_stand(&body, &made.body, &said, 5e-3 * t, tol);
+        assert_eq!(stand, Ok(()), "{what}");
+
+        let rim = &naming.rims[0];
+        let own = boundary(&body, end);
+        // Every edge of the end's that has a twin is said by some row.
+        let arcs: Vec<EdgeKey> = own
+            .iter()
+            .copied()
+            .filter(|&edge| {
+                let curve = body.edge(edge).unwrap().certified().unwrap();
+                matches!(curve.carrier(), geom::Curve3::Circle { .. })
+            })
+            .collect();
+        let slid = |origin: &EdgeOrigin| match (across, origin) {
+            (Across::Groove, EdgeOrigin::Whole(of)) => {
+                of.len() == 2 && of.iter().all(|edge| arcs.contains(edge))
+            }
+            (Across::Bar, EdgeOrigin::PartOf(of)) => of[..] == arcs[..],
+            _ => false,
+        };
+        for part in &rim.parts {
+            assert_eq!(part.place, RimPlace::Round, "{what}: {:?}", part.of);
+            for (edge, origin) in &part.hollow_edges {
+                let mut rows = naming.inner_edges.iter().chain(&rim.cut_twins);
+                let row = rows.any(|row| row.0 == *edge && row.1 == *origin);
+                assert!(
+                    row,
+                    "{what}: {edge:?} ← {origin:?} is no row of the cavity's"
+                );
+                let on_end = origin.edges().iter().all(|edge| own.contains(edge));
+                assert!(on_end, "{what}: {origin:?} is off the end's outline");
+            }
+            let has = part.hollow_edges.iter().any(|(_, origin)| slid(origin));
+            assert!(has, "{what}: {:?} is on the arc that slid", part.of);
+        }
+        let new = rim.parts.iter().flat_map(|part| &part.hollow_vertices);
+        let new =
+            new.filter(|(_, at)| matches!(at, VertexOrigin::Crossing { face, .. } if *face == end));
+        let corners = usize::from(across == Across::Bar);
+        assert_eq!(
+            new.count(),
+            corners,
+            "{what}: the seam's corners on the rim"
+        );
+        assert_eq!(rim.crossings.len(), 2, "{what}");
+        assert!(
+            rim.crossings.iter().any(|at| slid(&at.hollow)),
+            "{what}: {:?}",
+            rim.crossings
+        );
+    }
+}
+
+/// The edges that bound `face`.
+fn boundary(body: &AtRestBody<f64>, face: FaceKey) -> Vec<EdgeKey> {
+    let bounds = body.edges().filter(|(_, edge)| {
+        let halves = [edge.he_plus, edge.he_minus];
+        halves
+            .iter()
+            .any(|&he| body.face_of_half_edge(he) == Some(face))
+    });
+    bounds.map(|(edge, _)| edge).collect()
+}

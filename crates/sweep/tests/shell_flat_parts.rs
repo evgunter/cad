@@ -318,7 +318,8 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                 let Some(at) = after.at.get(twin) else {
                     continue;
                 };
-                let off = (*at - want.at[source]).norm();
+                let source = source.vertex().expect("a flat body has no cut to move");
+                let off = (*at - want.at[&source]).norm();
                 assert!(
                     off < 1e-6,
                     "{what}: {twin} is {off} from the oracle's {source}"

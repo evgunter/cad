@@ -1866,7 +1866,9 @@ pub enum RoleSeg {
     RimCrossing {
         /// The opened face's edge there.
         edge: NameRef,
-        /// The source edge whose cavity twin crosses it.
+        /// The source edge whose cavity twin crosses it. Where the inset made
+        /// one twin of several edges, their [`Self::Merged`] set, and where it
+        /// parted an edge's twin, that edge, whichever piece crosses.
         hollow: NameRef,
         /// Whether the opened face's outline, walked with the face on its
         /// left, runs into the hollow's there: an arc can cross a line
