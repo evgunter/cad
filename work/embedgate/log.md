@@ -3741,3 +3741,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:20Z **The six step-import cone cuts that merge 6 refuses are embedded on main** (1e0d0553fc, 1e-9, at most 422 splits, PR 12193 off or on). None needs the open conics. They are read again on merge 7; the cones lane takes PR 10438 for the cure, not bisected.
 
 2026-12-29 13:24Z **Merge 6 is in the gate** (PR 12106, f6064f791df). Its slow rows on thin walls lose more than any list says: 24 of the first 88 of 415 are red, most of them new to us: about nine lofts, and a thin slot in a flat wall that spends the whole pair budget where main takes 12 splits. Its lane sorts each against main and the old tip. The gate ships nothing; its landing waits for that table and the census.
+
+2026-12-29 13:25Z **Correction to the entry above, on the thin slot.** Main's 12 splits were on the slot's operands, not on the finished body of 11 faces that the gate refuses. Main's answer on that body isn't in, so it isn't shown to be a loss. The lane asks main (405b44efc9d) first for every red, and the old tip only where main embeds, as most of these test files aren't on the old tip.
