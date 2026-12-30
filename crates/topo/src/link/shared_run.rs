@@ -45,7 +45,9 @@ impl<T: Decide> Cone<T, Dir<T>> {
     ///
     /// Where neither sheet is known to run any length along `w`, the side is read
     /// at the arc's own end, and the end says so ([`ArcEnd::runs`]): a side other
-    /// than zero there could be a tie's, told as a wedge.
+    /// than zero there could be a tie's, told as a wedge. `w` is drawn on `on`, so
+    /// where all of that sheet's runs are known every value's is, wherever a box
+    /// spreads `w` to.
     pub(super) fn end_on_sheets(
         w: Dir<T>,
         on: &Sector<T, Dir<T>>,
@@ -54,7 +56,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         ArcEnd {
             drawn_to: w,
             read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
-            runs: on.runs_throughout(w) || s.runs_throughout(w),
+            runs: on.runs_all_known(w) || on.runs_throughout(w) || s.runs_throughout(w),
         }
     }
 }
@@ -74,6 +76,12 @@ impl<T: Decide> Sector<T, Dir<T>> {
     pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> LeverBounds<T> {
         self.known_runs(w)
             .fold(length, |held, (spread, holds)| spread.within(held, holds))
+    }
+
+    /// Whether how far the sheet runs along each of its rays is known.
+    fn runs_all_known(&self, w: Dir<T>) -> bool {
+        let known = |r: Dir<T>| r.run_at(w).is_some();
+        !self.wedges.is_empty() && self.wedges.iter().all(|&(a, b)| known(a) && known(b))
     }
 
     /// **Whether every value's `w` lies in a wedge of this sheet whose rays' runs

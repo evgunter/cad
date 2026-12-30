@@ -498,8 +498,10 @@ fn a_divider_along_another_passs_edge_ends_where_the_face_does() {
                 panic!("a run along the edge: {bound:?}");
             };
             let (least, most) = (run.below().length(), run.above().length());
+            // In two pieces the first's end is met first, and the run is short.
+            let short = if broken { 0.18_f64.sqrt() } else { ends };
             assert!(
-                least < ends + 1e-9 && ends - 1e-9 < most,
+                least < short + 1e-9 && short - 1e-9 < most,
                 "broken {broken}, turn {k}: {least} to {most}"
             );
         }
