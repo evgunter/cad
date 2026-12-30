@@ -4382,7 +4382,7 @@ geom_core::decisions! {
         BeforeArriving,
         /// The corner turns under or over a half turn.
         Turn,
-        /// A corner of no turn is straight, or a spike.
+        /// The direction runs beside a bound, or opposite to it.
         Straight,
         /// A side read at its arm's two bounds disagrees.
         Straddle,
@@ -4905,6 +4905,24 @@ fn sheet_reach<T: Decide>(
 /// that `v` stands no more than ε past the bound, into the wedge. On the bound
 /// and clear of it both answer that `v` is not inside, so a direction that
 /// leaves the wedge by a gap in band is not undecided.
+///
+/// **A bound tells the side of a ray that it runs beside, and a ray opposite
+/// to it reads as on its line.** So the turn says how the two claims go
+/// together:
+///
+/// - Under a half turn `v` is inside past both bounds. The turn is past the
+///   band over the shorter sheet, so a `v` between the two that is beside one
+///   is past the other by at least as much.
+/// - Over a half turn it is inside past either. It is inside too where it
+///   stands more than 120 degrees off both, as nothing outside the wedge does,
+///   which is less than a half turn wide there: opposite to both bounds, in the
+///   middle of the material about a slit, it reads as on both their lines.
+/// - A half turn, which the wedge is within ε of only as far as its shorter
+///   sheet runs, holds `v` past the bound that it runs beside: against the
+///   other it is weighed over that one's run. Square to the two, any `v` that
+///   is longer than the band has both say the same.
+///
+/// Two sheets along one ray are no wedge here: [`wedge`] refuses them.
 fn strictly_inside<T: Decide>(
     w: &Wedge<T>,
     v: WedgeRay<T>,
@@ -4925,25 +4943,43 @@ fn strictly_inside<T: Decide>(
         geom_brep::decide_at_lever((name, straddle), run, |arm| Margin::levered(x, arm), band)
             .map(|read| read.sign)
     };
+    // Whether `v` stands off the bound by less than the angle of this cosine.
+    let beside = |bound: WedgeRay<T>, cosine: f64| {
+        let short_of = bound.dir.dot(v.dir) - T::from_f64(cosine);
+        sign(LINE_WEDGE.straight(), short_of, bound.run.min(v.run))
+    };
     let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
     let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
     let (turn, run) = next.turn_to(own, w.axis);
     sign(LINE_WEDGE.turn(), turn, run)
-        .and_then(|turned| {
-            crate::validate::inside_by_turn(turned, (after, before), |after, _| {
-                match sign(LINE_WEDGE.straight(), next.dir.dot(own.dir), run)? {
-                    // Its two sheets are one line, so the first says it.
-                    Sign::Negative => after,
-                    Sign::Zero | Sign::Positive => Ok(false),
-                }
-            })
+        .and_then(|turned| match turned {
+            Sign::Positive => match (after, before) {
+                (Ok(false), _) | (_, Ok(false)) => Ok(false),
+                (Ok(true), Ok(true)) => Ok(true),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            },
+            Sign::Negative => match (after, before) {
+                (Ok(true), _) | (_, Ok(true)) => Ok(true),
+                (after, before) => match (beside(next, -0.5), beside(own, -0.5)) {
+                    (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
+                    (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
+                        // Past neither: undecided where one of them is.
+                        after.and(before)
+                    }
+                    (Err(e), _) | (_, Err(e)) => Err(e),
+                },
+            },
+            Sign::Zero => match (beside(next, 0.0), after, before) {
+                (Ok(Sign::Positive | Sign::Zero), after, _) => after,
+                (Ok(Sign::Negative), _, before) => before,
+                (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
+                (Err(e), ..) => Err(e),
+            },
         })
         .map_err(WedgeRefusal::Inside)
 }
 
-/// [`strictly_inside`]'s predicate names: tier 3's pinch-corner
-/// reading, asked of a line's wedges under names of its own, so the K
-/// stream keeps the two questions apart.
+/// [`strictly_inside`]'s predicate names.
 const LINE_WEDGE: crate::validate::WedgeNames<LineWedgeRead> = crate::rows::LINE_WEDGE;
 
 fn snapshot<T: Decide>(body: &Body<T>) -> Geo<T> {
@@ -7031,7 +7067,9 @@ fn floor_and_wedge<T: Decide>(
 /// edge's wedge is.
 ///
 /// The edge's faces are planar, both callers' condition: a sheet on the plane
-/// is then the whole of its wall there, and the edge's material lies in front.
+/// is then the whole of its wall beside the edge, and the edge's material lies
+/// in front. A wall that goes behind the plane beyond the edge's ends does so
+/// at other cells of the two solids, whose own readings say it.
 fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -7044,24 +7082,20 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         Err(why) => return TouchSides::Unread(why),
     };
     let across = |way: Vec3<T>| crate::wedge_reach::sheet_run(body, face, p, way);
-    // Whether a wall goes behind the face, by its slope times the part of its
-    // run that the face runs beside: asked as a claim, as `strictly_inside`
-    // asks its sides, since a wall along the face and one clear of it both
-    // leave the edge's material in front.
-    let behind = |sheet: WedgeRay<T>| {
+    // Whether each wall goes behind the face, by its slope times the part of
+    // its run that the face runs beside: asked as a claim, as
+    // `strictly_inside` asks its sides, since a wall that leaves the face by a
+    // gap in band is not behind it.
+    let sides = [w.own_ray(), w.next_ray()].map(|sheet| {
         let slope = sheet.dir.dot(floor);
         let over = across(sheet.dir).map_or(sheet.run, |face| {
             geom_brep::extent::wall_run_over_face(sheet.run, face, slope)
         });
-        geom_brep::extent::decide_bound_at_lever(
-            (CensusRead::WallSide, CensusRead::WallSideStraddle),
-            over,
-            |arm| Margin::levered(slope, arm),
-            band,
-        )
-        .map(|kept| kept == k_stats::Kept::Fails)
-    };
-    let sides = [behind(w.own_ray()), behind(w.next_ray())];
+        let names = (CensusRead::WallSide, CensusRead::WallSideStraddle);
+        let within = |arm| Margin::levered(slope, arm);
+        geom_brep::extent::decide_bound_at_lever(names, over, within, band)
+            .map(|kept| kept == k_stats::Kept::Fails)
+    });
     if sides.contains(&Ok(true)) {
         return TouchSides::Crossing;
     }
@@ -13931,6 +13965,8 @@ mod two_edges_fuzz;
 mod undecided_pair_rows;
 #[cfg(test)]
 mod wedge_run_rows;
+#[cfg(test)]
+mod wedge_side_fuzz;
 
 /// **A face normal's abort at a census reader renders by its row**: a
 /// touch carries the row ([`TouchUnread::NormalFault`]), the kernel's
@@ -27650,7 +27686,9 @@ mod tests {
     /// by 2 to 24 times the zero threshold. The notch's chords are 3 cm,
     /// and read as directions at those the dip is a fraction of the band
     /// — "on the floor". The bottom face's piece at the notch holds the
-    /// far corner, whose distance is not, and no touch reads as a rest.
+    /// far corner, whose distance is not, and no touch of the notch's vertex
+    /// reads as a rest. A chord is read by how deep the face goes square to it,
+    /// 0.71 of the dip, and rests where that is within the zero.
     #[test]
     fn a_reflex_notch_dipping_far_off_is_never_a_rest() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -27674,10 +27712,15 @@ mod tests {
             });
             let got = sites(&body);
             assert!(!got.is_empty(), "{times}");
+            let square_to_a_chord = phi * v / 2f64.sqrt();
+            let may_rest = |site: &TouchSite| {
+                matches!(site, TouchSite::EdgeInFace(..)) && square_to_a_chord < band.zero()
+            };
             assert!(
-                got.iter().all(|(_, t)| !t.is_rest()),
+                got.iter().all(|(site, t)| !t.is_rest() || may_rest(site)),
                 "{times}× zero: {got:?}"
             );
+            assert!(got.iter().any(|(_, t)| !t.is_rest()), "{times}: {got:?}");
         }
     }
 
@@ -32114,9 +32157,11 @@ mod curved_edge_edge {
             "the plus half's face"
         );
         let top = Point3::new(0.0, 1.0, 0.0);
-        let band = Band::linear(Tol::witness()).unwrap();
-        let wedge = super::wedge(&body, &at, top, band).expect("the arc's wedge reads");
-        for run in [wedge.own_run, wedge.next_run] {
+        let edge = body.edge(arc).unwrap();
+        let length = crate::cover::departure_reach(&body, edge, at.from).unwrap();
+        let sheet = UnitVec3::along(Vec3::new(0.0, -1.0, 0.0));
+        for face in [at.f_plus, at.f_minus] {
+            let run = super::sheet_reach(&body, &at, face, (top, sheet), length);
             let below = run.below().length();
             assert!(
                 below > 1.5 && below <= 2.0 + 1e-12,

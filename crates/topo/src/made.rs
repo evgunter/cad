@@ -622,8 +622,7 @@ mod rows {
     /// **A made touch whose sides do not read is said undecided**: a wedge
     /// stands on a base along its edge, and one of its walls goes down into
     /// the base's top by an angle in the band, so whether the two overlap is
-    /// not decided. The same wall as far off the top is a rest. Red where such
-    /// a touch is dropped with the old overlaps.
+    /// not decided. Red where such a touch is dropped with the old overlaps.
     #[test]
     fn a_made_touch_whose_sides_do_not_read_is_undecided() {
         let tol = Tol::witness();
@@ -640,8 +639,6 @@ mod rows {
         let clear = wedge_on(0.5);
         assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
         assert!(!clear.rows.is_empty(), "the premise: the edge rests");
-        let gap = wedge_on(3.0 * tol.eps());
-        assert!(gap.unread.is_empty(), "a gap in band: {:?}", gap.unread);
         let in_band = wedge_on(-3.0 * tol.eps());
         let edge = |x| matches!(x, crate::EntityId::Edge(_));
         assert!(

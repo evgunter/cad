@@ -3,7 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::*;
-use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+use crate::test_support_fixtures::{
+    FaceGeometry, describe_as_intersections, plant_disc_face, prism_ops,
+};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -20,19 +22,23 @@ fn plates(first: &[(f64, f64)], second: &[(f64, f64)], lean: f64, swapped: bool)
         sides.reverse();
     }
     for (outline, xs, slope) in sides {
-        let mut plate = Body::<f64>::new();
-        prism_ops(
-            &mut plate,
-            outline,
-            xs,
-            |y, z, x| Point3::new(x - slope * y, y, z),
-            FaceGeometry::Certified,
-            Tol::witness(),
-        );
+        let mut plate = grown(outline, xs, |y, z, x| Point3::new(x - slope * y, y, z));
         describe_as_intersections(&mut plate, Tol::witness());
         crate::instance::graft_disjoint(&mut body, &plate).unwrap();
     }
     body
+}
+
+/// A prism over `outline`, from one of `along` to the other.
+fn grown(
+    outline: &[(f64, f64)],
+    along: (f64, f64),
+    at: impl Fn(f64, f64, f64) -> Point3<f64>,
+) -> Body<f64> {
+    let mut prism = Body::<f64>::new();
+    let tol = Tol::witness();
+    prism_ops(&mut prism, outline, along, at, FaceGeometry::Certified, tol);
+    prism
 }
 
 /// The outline from `before` ahead of the seam to `run` past it, `height` up.
@@ -84,7 +90,11 @@ fn edge_in_side_says(body: &Body<f64>) -> Says {
     });
     let side = faces.find(|f| ![edge.f_plus, edge.f_minus].contains(&f.key));
     let p = edge.p0 + edge.dir.get() * (edge.len / 2.0);
-    match edge_in_face_sides(body, edge, side.unwrap().key, p, band()) {
+    said(edge_in_face_sides(body, edge, side.unwrap().key, p, band()))
+}
+
+fn said(sides: TouchSides) -> Says {
+    match sides {
         TouchSides::Rest(_) => Says::Rest,
         TouchSides::Crossing => Says::Crossing,
         TouchSides::Unread(TouchUnread::InBand) => Says::InBand,
@@ -191,4 +201,197 @@ fn two_l_plates_with_their_arms_together_cross_at_the_arms_ends() {
 fn two_l_plates_with_their_arms_apart_are_read_at_the_arms_run() {
     let body = plates(&ell(true), &ell(false), 12.0, false);
     assert_eq!(edges_say(&body), Says::Crossing);
+}
+
+/// A solid 1 tall over `section`, in `(x, y)`.
+fn tall(section: &[(f64, f64)]) -> Body<f64> {
+    grown(section, (0.0, 1.0), Point3::new)
+}
+
+/// [`tall`], made upside down and turned over, so that its edges up run the
+/// other way.
+fn turned_over(section: &[(f64, f64)]) -> Body<f64> {
+    let over: Vec<_> = section.iter().rev().map(|&(x, y)| (x, -y)).collect();
+    grown(&over, (-1.0, 0.0), |x, y, z| Point3::new(x, -y, -z))
+}
+
+/// The two solids in one body, the second ahead where `swapped`.
+fn both(mut solids: [Body<f64>; 2], swapped: bool) -> Body<f64> {
+    if swapped {
+        solids.reverse();
+    }
+    let mut body = Body::<f64>::new();
+    for solid in &solids {
+        crate::instance::graft_disjoint(&mut body, solid).unwrap();
+    }
+    body
+}
+
+/// **Two slabs, each with its side split up the seam into a strip 0.02 wide and
+/// one 2 wide, are read by how deep the long strips go into each other**, with
+/// the short strips on either side of the seam and each slab's edge running
+/// either way, so that the two short strips are both wedges' first bounds, both
+/// their second, or one of each. The sides turn by nothing over the short
+/// strips. Red where a half turn's wedge answers by one of its bounds alone.
+#[test]
+fn slabs_split_at_the_seam_are_read_over_the_strip_that_a_sheet_runs_beside() {
+    for (deep, says) in [
+        (-90.0, Says::Rest),
+        (-5.0, Says::Rest),
+        (0.9, Says::Rest),
+        (5.0, Says::InBand),
+        (11.0, Says::Crossing),
+        (90.0, Says::Crossing),
+    ] {
+        let dip = deep * band().zero();
+        for way in 0..8 {
+            let [up, swapped, over] = [1, 2, 4].map(|bit| way & bit != 0);
+            // A slab's side from its short strip's end by the seam to its
+            // long one's, `off` past `x = 0` there, its back at `back`.
+            let slab = |off: f64, back: f64| {
+                let y = if up { 1.0 } else { -1.0 };
+                let mut ring = vec![
+                    (back, -0.02 * y),
+                    (0.0, -0.02 * y),
+                    (0.0, 0.0),
+                    (off, 2.0 * y),
+                    (back, 2.0 * y),
+                ];
+                if (back > 0.0) == up {
+                    ring.reverse();
+                }
+                ring
+            };
+            let second = slab(-dip, 0.5);
+            let second = if over {
+                turned_over(&second)
+            } else {
+                tall(&second)
+            };
+            let body = both([tall(&slab(0.0, -0.5)), second], swapped);
+            let pose = format!("{deep} deep, up {up}, swapped {swapped}, turned {over}");
+            assert_eq!(edges_say(&body), says, "{pose}");
+        }
+    }
+}
+
+/// **A solid in the material about a slit crosses it**, a slit 11 zeros wide at
+/// 1 deep, however narrow the solid is.
+#[test]
+fn a_solid_in_the_material_about_a_slit_crosses() {
+    let half = 5.5 * band().zero();
+    let slit = vec![
+        (0.0, 0.0),
+        (-half, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (half, 1.0),
+    ];
+    for wide in [0.02, 0.5] {
+        for lean in [-1.0, 0.0, 1.0] {
+            let foot = |side: f64| (wide * (side + lean), -2.0 * wide);
+            let solid = vec![(0.0, 0.0), foot(-1.0), foot(1.0)];
+            for swapped in [false, true] {
+                let body = both([tall(&slit), tall(&solid)], swapped);
+                assert_eq!(edges_say(&body), Says::Crossing, "{wide} wide, {lean}");
+            }
+        }
+    }
+}
+
+/// **A thin wedge, and a slit, whose shorter side runs no farther than its two
+/// sides stay within the band is refused as degenerate**: 40 zeros open at 1
+/// deep, 0.8 where the short side ends. Red where the turn of the two is
+/// weighed over the edge's length.
+#[test]
+fn a_wedge_that_is_open_past_its_short_side_alone_is_refused() {
+    let open = 40.0 * band().zero();
+    let thin = vec![
+        (0.0, 0.0),
+        (0.02, 0.0),
+        (0.02, -0.5),
+        (1.0, -0.5),
+        (1.0, open),
+    ];
+    let slit = vec![
+        (0.0, 0.0),
+        (1.0, open),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, -0.5),
+        (0.02, -0.5),
+        (0.02, 0.0),
+    ];
+    for (what, section) in [("thin", thin), ("slit", slit)] {
+        let body = tall(&section);
+        let geo = snapshot(&body);
+        let [edge] = up_the_seam(&geo)[..] else {
+            panic!("{what}: one edge")
+        };
+        let read = wedge(
+            &body,
+            &EdgeAt::line(edge),
+            Point3::new(0.0, 0.0, 0.5),
+            band(),
+        );
+        assert!(
+            matches!(read, Err(WedgeRefusal::Unread(_, TouchUnread::Degenerate))),
+            "{what}: {:?}",
+            read.err()
+        );
+    }
+}
+
+/// **A thin blade straight down into a narrow face crosses it**: 40 zeros open
+/// at 1 deep, one of its sides square to the face, the other so nearly that the
+/// face runs beside it by 0.8 zeros. Red where a wall behind a face is weighed
+/// over that alone, and not with how far it goes down.
+#[test]
+fn a_blade_square_to_a_narrow_face_crosses_it() {
+    let open = 40.0 * band().zero();
+    let post = [(-2.0, -0.02), (0.0, -0.02), (0.0, 0.02), (-2.0, 0.02)];
+    for side in [1.0, -1.0] {
+        let mut blade = vec![(0.0, 0.0), (-1.0, side * open), (-1.0, 0.0)];
+        if side < 0.0 {
+            blade.reverse();
+        }
+        for swapped in [false, true] {
+            let body = both([tall(&post), tall(&blade)], swapped);
+            assert_eq!(edge_in_side_says(&body), Says::Crossing, "{side}");
+        }
+    }
+}
+
+/// **A plate that leans 200 zeros into a disc crosses it**, along a line through
+/// the disc's middle and the one vertex of its rim, square to which neither
+/// that vertex nor the rim's middle stands off the line. Red where a curved
+/// boundary is read at its ends and its middle alone.
+#[test]
+fn a_plate_that_leans_into_a_disc_crosses_it() {
+    let tol = Tol::witness();
+    let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let mut host = grown(&square, (-1.0, 0.0), Point3::new);
+    let top = crate::test_support_fixtures::face_facing(&host, 1.0);
+    let (at, _) = host
+        .half_edges()
+        .find(|(_, h)| host.get_loop(h.parent_loop).unwrap().face == top)
+        .unwrap();
+    let disc = plant_disc_face(&mut host, at, Point3::origin(), 1.0, tol).face;
+    for (deep, says) in [(0.9, Says::Rest), (200.0, Says::Crossing)] {
+        let dip = deep * band().zero();
+        let plate = [(0.0, 0.0), (0.9, -dip), (0.9, 0.5), (0.0, 0.5)];
+        let plate = grown(&plate, (-0.5, 0.5), |y, z, x| Point3::new(x, y, z));
+        let mut body = host.clone();
+        crate::instance::graft_disjoint(&mut body, &plate).unwrap();
+        let geo = snapshot(&body);
+        let on = |p: Point3<f64>| p.y.abs() < 1e-12 && p.z.abs() < 1e-12;
+        let mut edges = geo.edges.iter().filter(|e| on(e.p0) && on(e.p1));
+        let edge = edges.next().unwrap();
+        let sides = edge_in_face_sides(&body, edge, disc, Point3::origin(), band());
+        assert_eq!(said(sides), says, "{deep} zeros");
+    }
 }
