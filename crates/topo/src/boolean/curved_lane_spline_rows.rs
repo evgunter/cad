@@ -454,12 +454,12 @@ fn tangent_wall() -> (Body<f64>, FaceKey) {
     wall(1.0, 1.0, 1.2, (-0.3, 1.0))
 }
 
-/// **A spline touching the wall inside the face escalates, located at
-/// the edge and the face**, when no declaration covers it: the arm reads
-/// the touch in the band's gap, where it cannot tell it from two
-/// crossings, and the face holds it.
+/// **A spline touching the wall inside the face refuses at the curved
+/// face's touch, located at the edge and the face**, when no declaration
+/// covers it, as a line touching it does: the arm reads one touch there,
+/// and the lane has no arm for one on a curved face.
 #[test]
-fn an_uncovered_spline_touching_a_wall_escalates() {
+fn an_uncovered_spline_touching_a_wall_refuses_as_a_lines_does() {
     assert!(
         bernstein(TANGENT, 0.5).z.abs() < 1e-15,
         "the oracle touches at (0, 1, 0)"
@@ -467,17 +467,8 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
     let (a, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
     let (b, _) = tangent_wall();
     match sweep_a(&a, &b) {
-        Err(BooleanError::CurvedPierceEscalated {
-            edge: e,
-            asked: diag,
-            ..
-        }) => {
+        Err(BooleanError::CurvedPierceUnsupported { edge: e, .. }) => {
             assert_eq!(e, edge, "located at the spline");
-            assert_eq!(
-                diag.predicate,
-                geom_brep::CompositeRead::PastTheBand.erased(),
-                "the composite's reading escalates"
-            );
         }
         other => panic!("the spline touches the wall: {other:?}"),
     }
@@ -512,7 +503,7 @@ pub(super) fn sweep_declared(
     a: &Body<f64>,
     b: &Body<f64>,
     declared: &GluedPairs<f64>,
-) -> Result<(), BooleanError> {
+) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -529,8 +520,8 @@ pub(super) fn sweep_declared(
         &mut Vec::new(),
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
-    )
-    .map(|_| ())
+    )?;
+    Ok((x, acc.finish()?.0))
 }
 
 /// [`TANGENT`] moved off the wall by `delta` along `+y`, so it passes the
@@ -665,8 +656,8 @@ fn kiss_sheet() -> (Body<f64>, FaceKey, EdgeKey) {
 /// **A spline that touches the wall off the face and leaves it through
 /// the face is split where it leaves.** The wall's window is azimuths
 /// `[0, 0.6]`: it holds the crossing at `0.2527` and not the touch at
-/// `π/2`. The arm's refusal at the touch is a window over the touch
-/// alone, read off the face, and the crossing outside it is the pierce.
+/// `π/2`. The touch's arc reads off the face, and the crossing outside it
+/// is the pierce.
 /// The chord back crosses the wall at azimuth `−0.32`, off the face.
 #[test]
 fn a_spline_touching_the_wall_off_the_face_and_leaving_through_it_is_split() {
@@ -684,8 +675,7 @@ fn a_spline_touching_the_wall_off_the_face_and_leaving_through_it_is_split() {
 
 /// **The same spline against the face that holds the touch refuses.**
 /// The window is azimuths `[1.2, 1.9]`: the crossing is a sibling
-/// face's, and the touch, which the arm does not read, may be this
-/// face's.
+/// face's, and the touch is this face's, whose lane has no arm for one.
 #[test]
 fn a_spline_touching_the_wall_in_the_face_refuses_beside_a_crossing_elsewhere() {
     let (a, _, edge) = kiss_sheet();
@@ -693,10 +683,9 @@ fn a_spline_touching_the_wall_in_the_face_refuses_beside_a_crossing_elsewhere() 
     // The wall is a lamina: the refusal names whichever of its two faces
     // the sweep reads first.
     match sweep_a(&a, &b) {
-        Err(
-            BooleanError::CurvedPierceEscalated { edge: e, .. }
-            | BooleanError::SplineCrossingUnsettled { edge: e, .. },
-        ) => assert_eq!(e, edge, "located at the spline"),
+        Err(BooleanError::CurvedPierceUnsupported { edge: e, .. }) => {
+            assert_eq!(e, edge, "located at the spline")
+        }
         other => panic!("the spline touches the face: {other:?}"),
     }
 }
@@ -915,11 +904,12 @@ fn the_census_reads_a_spline_edge_crossing_a_wall_as_no_touch() {
     assert!(stale && errors.is_empty(), "stale {stale}: {errors:?}");
 }
 
-/// **And a spline edge touching the wall is refused as its own reading**,
-/// not as a pair with no arm: the finding is the method's, in the band or
-/// unread, never [`crate::contact::ContactReach::NoLane`].
+/// **And a spline edge touching the wall holds the record**: the touch is
+/// one of the reading's isolated meetings, at a point inside both cells.
+/// Red where a touch is looked for in the pose alone, which reads the
+/// record stale; and over a wall that ends short of the touch, stale.
 #[test]
-fn the_census_refuses_a_spline_edge_touching_a_wall_as_a_reading_that_ran() {
+fn the_census_reads_a_spline_edge_touching_a_wall_as_their_contact() {
     let (mut body, _, edge) = spline_sheet(TANGENT, [1.0; 3], -Vec3::unit_y());
     // [`tangent_wall`]'s wall, in the sheet's own body.
     let cyl = CylFrame {
@@ -927,13 +917,20 @@ fn the_census_refuses_a_spline_edge_touching_a_wall_as_a_reading_that_ran() {
         ..CylFrame::canonical(1.0)
     };
     let face = cyl_wall_sheet(&mut body, cyl, (0.0, 1.2), (-0.3, 1.0), Tol::witness());
+    let short = cyl_wall_sheet(&mut body, cyl, (0.0, 1.2), (0.3, 1.0), Tol::witness());
+    for face in [face, short] {
+        // The side its loop bounds ([`cyl_wall_sheet`]).
+        let held = geom_brep::FaceSense::AGAINST;
+        crate::test_support_fixtures::set_sheet_sense(&mut body, face, held, Tol::witness());
+    }
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
-    let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
-    assert!(!stale && !errors.is_empty(), "refused: {errors:?}");
-    assert!(
-        !format!("{errors:?}").contains("NoLane"),
-        "the reading ran: {errors:?}"
-    );
+    for (face, met) in [(face, true), (short, false)] {
+        let (stale, errors) = crate::census::point::edge_face_reads_stale(&body, edge, face, band);
+        assert!(
+            stale != met && errors.is_empty(),
+            "{met}: {stale}, {errors:?}"
+        );
+    }
 }
 
 /// The one event of the edge of `a` against the spline face `f` of `b`,

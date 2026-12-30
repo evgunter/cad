@@ -332,7 +332,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 ) && !window_off_face(y, face, surface, span, inside, band)?
                 {
                     out.push(FaceMeeting::TouchOnFace(None));
-                    break;
+                    // Not the last: a span that starts at a spline's touch
+                    // may cross further on.
+                    continue;
                 }
                 out.push(FaceMeeting::End);
             }
@@ -341,15 +343,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
-                        // A touch is the pose's closed form: it has no
-                        // other candidate.
+                        // The pose's touch is a closed form, with no other
+                        // candidate; a spline's is closed on adjacent
+                        // parameters, and every point of its arc is within
+                        // the band.
                         Ok(at) => {
                             let (t, p, _) = at.into_parts();
                             out.push(FaceMeeting::TouchOnFace(Some((t, p))));
                         }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
-                    break;
+                    // Not the last: where it stands off the face, a crossing
+                    // after it is the event.
                 }
             }
             (OnSpan::Inside, MeetingKind::Cross) => {

@@ -855,13 +855,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EndStretch | R::RootAtCrease => CrossingDecision::OnEdge.subject(),
             // A crossing's point, or an end's of the edge.
             R::RootOn => "whether a point of a spline edge lies on the face",
+            R::Turn => "whether a spline edge touches the face where it turns back from it",
             R::PastTheBand
             | R::Divisor
             | R::Slope
             | R::Side
             | R::BracketSide
             | R::BracketBand
-            | R::Posed => return None,
+            | R::Posed
+            | R::Bend => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

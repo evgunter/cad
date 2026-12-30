@@ -16,10 +16,14 @@ at eps 1e-9, 1e-6 and 1.37e-12:
 
 | Loft | Split |
 | --- | --- |
-| square | `CrossingEscalated { Touch }`, at a corner edge that touches the plane |
-| round, through its seam | `CrossingEscalated { Touch }`, at the seam |
+| square | `SliverSector`, margin 0, at the point where a corner edge touches the plane |
+| round, through its seam | `SliverSector`, margin 0, at the seam |
 | round, clear of its seams, three stations | `WallSection(Unpaired)` |
 | round, clear of its seams, five stations | `WallSection(Pinched)` |
+
+Before PR 12221 the first two refused `CrossingEscalated { Touch }`: the edge's
+touch was not read. It is now, and the wall's sector there, tangent to the
+plane, is what is not. The last two are as first measured.
 
 There is material on both sides of the plane, so no reading of the body as all
 on one side answers it.

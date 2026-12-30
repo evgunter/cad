@@ -18,7 +18,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::test_support_end_window::ground;
-use crate::curve_face::{CrossWhy, OnSpan, cross};
+use crate::curve_face::{CrossWhy, MeetingKind, OnSpan, cross};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
 
@@ -109,19 +109,40 @@ fn a_carrier_above_the_plane_is_clear() {
     );
 }
 
-/// `z = (1 − 2t)² + 10⁻¹⁰`: above the plane everywhere, but within the
-/// band of it about `t = ½`, inside the span. Not definitely apart there,
-/// so not clear: it refuses rather than read a near pass as a miss.
+/// `z = (1 − 2t)² + lift` turns back from the plane at `t = ½`. Within the
+/// band's zero either way it is one touch; in the band's gap it refuses,
+/// rather than read a near pass as a miss or a dip as two crossings; past
+/// it, it is a miss above and two crossings below.
+///
+/// Red where the turn is read at its sign alone, or by one side.
 #[test]
-fn an_in_band_pass_inside_the_span_refuses() {
-    let lift = 1e-10;
-    let net = spline(
-        2,
-        &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-        &[(0.0, 1.0 + lift), (0.5, -1.0 + lift), (1.0, 1.0 + lift)],
-    );
-    let got = read(&net, &ground());
-    assert!(matches!(got, Err(MeetFault::Touch(_))), "{got:?}");
+fn a_pass_inside_the_span_is_read_against_the_band() {
+    for (lift, want) in [
+        (0.0, Some(1)),
+        (0.3, Some(1)),
+        (-0.3, Some(1)),
+        (3.0, None),
+        (-3.0, None),
+        (30.0, Some(0)),
+        (-30.0, Some(2)),
+        (1e6, Some(0)),
+        (-1e6, Some(2)),
+    ] {
+        let d = lift * ZERO;
+        let net = spline(
+            2,
+            &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+            &[(0.0, 1.0 + d), (0.5, -1.0 + d), (1.0, 1.0 + d)],
+        );
+        let got = read(&net, &ground());
+        match want {
+            Some(count) => assert!(
+                matches!(&got, Ok(at) if at.len() == count),
+                "{lift}: {got:?}"
+            ),
+            None => assert!(matches!(got, Err(MeetFault::Touch(_))), "{lift}: {got:?}"),
+        }
+    }
 }
 
 #[test]
@@ -147,16 +168,29 @@ fn three_crossings_come_in_order_two_of_one_sense() {
     assert_eq!(senses(&net, &ground(), &roots), vec![true, false, true]);
 }
 
-/// `z = (1 − 2t)²` touches the plane at `t = ½` without crossing it.
+/// `z = (1 − 2t)²` touches the plane at `t = ½` without crossing it: one
+/// meeting, a touch, whose arc is every parameter within the band's
+/// escalation and no more than a halving past it.
 #[test]
-fn a_tangency_refuses() {
+fn a_tangency_is_one_touch() {
     let net = spline(
         2,
         &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         &[(0.0, 1.0), (0.5, -1.0), (1.0, 1.0)],
     );
-    let got = read(&net, &ground());
-    assert!(matches!(got, Err(MeetFault::Touch(_))), "{got:?}");
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(), band()).unwrap();
+    let [touch] = got.meetings[..] else {
+        panic!("one meeting: {got:?}");
+    };
+    let half = (10.0 * ZERO).sqrt() / 2.0;
+    assert!(
+        matches!(touch.kind, MeetingKind::Touch { arc: (lo, hi) }
+            if (lo - (0.5 - half)).abs() < 1e-3 * half && (hi - (0.5 + half)).abs() < 1e-3 * half)
+            && touch.on_span == OnSpan::Inside
+            && (touch.place.value() - 0.5).abs() < 1e-12,
+        "{touch:?}"
+    );
 }
 
 /// A cubic B-spline whose controls are antisymmetric about its one
@@ -183,7 +217,7 @@ fn a_crossing_on_a_knot_is_the_knots() {
 /// A span that ends on the plane a hair past a knot, or starts a hair short
 /// of one, meets it at that end alone: the piece between the two has no side
 /// of its own. *Red where* the walk reads that piece as one the carrier may
-/// be tangent on. A carrier that turns back at the knot still refuses.
+/// be tangent on. A carrier that turns back at the knot touches there once.
 #[test]
 fn a_span_that_ends_beside_a_knot_meets_at_its_end() {
     let knots = [0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
@@ -226,7 +260,15 @@ fn a_span_that_ends_beside_a_knot_meets_at_its_end() {
     }
     let turning = through([-1.0, -0.5, 0.0, -0.5, -1.0]);
     let at_apex = level(geom::Curve3::eval(&turning, 0.5).z);
-    assert!(cross(&Span::new(&turning, (0.0, 1.0)), &at_apex, band()).is_err());
+    let found = cross(&Span::new(&turning, (0.0, 1.0)), &at_apex, band()).unwrap();
+    assert!(
+        matches!(&found.meetings[..], [m] if matches!(
+            (m.on_span, m.kind),
+            (OnSpan::Inside, MeetingKind::Touch { arc }) if arc.0 < 0.5 && 0.5 < arc.1
+        )),
+        "{:?}",
+        found.meetings
+    );
 }
 
 /// A quadratic with a double interior knot: a crease at `t = ½`, where

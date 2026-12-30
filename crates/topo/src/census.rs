@@ -2099,6 +2099,10 @@ impl Declared {
         held.edges = (body.proven_face(w).edges().into_iter().map(|e| e.edge))
             .filter(|&e| self.ef.contains(&(e, f)))
             .collect();
+        for &e in &held.edges {
+            let of_edge = self.ef.iter().filter(|&&(of, on)| of == e && on != f);
+            held.elsewhere.extend(of_edge);
+        }
         for (e, beside) in faces_across(body, w) {
             if self.area.contains(&(beside, f)) {
                 held.seats.insert(e);
@@ -15432,6 +15436,28 @@ impl TouchSite {
                 ),
             };
         }
+        if let Self::EdgeAtFace(e, f) = self {
+            // An edge can touch the face more than once, and no touch answers
+            // for another.
+            let mut errors = PairFindings::of(EntityId::Edge(e), EntityId::Face(f));
+            let at = point::edge_touch(body, e, f, band, &mut errors).unwrap_or_default();
+            if at.is_empty() {
+                return (TouchSides::Unread(TouchUnread::InBand), None);
+            }
+            let holds = std::iter::once((f, vec![Held::Inside])).collect();
+            let read = |q| {
+                let verdict = Faces::in_turn(|faces| {
+                    let edge = Link::touch_on_edge(body, geo, e, (q, faces), band).map(Germ::Link);
+                    let face = Germ::of_holds(body, geo, &holds, (q, faces), band);
+                    match (edge, face) {
+                        (Ok(a), Ok(b)) => rest::meet(&a, &b, band),
+                        (Err(why), _) | (_, Err(why)) => why.into(),
+                    }
+                });
+                (verdict.into(), Some(q))
+            };
+            return TouchSides::of_points(at.into_iter().map(read).collect());
+        }
         let at = core::cell::Cell::new(None);
         let links = || {
             Faces::in_turn(|faces| match self.links(body, geo, ties, faces, band) {
@@ -15593,8 +15619,8 @@ impl TouchSite {
 
     /// The two links the site compares at its point, over `faces`, each as
     /// built or as the verdict its build refused with; `Err` where no
-    /// touch point reads, or for an edge in a face, which
-    /// [`touch_reading`] reads.
+    /// touch point reads, or for an edge in or at a face, which
+    /// [`Self::touch_verdict_at`] reads.
     fn links<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15624,22 +15650,8 @@ impl TouchSite {
                 let q = ee_cross_point(edge(a)?, edge(b)?);
                 (on_edge(a, q), on_edge(b, q))
             }
-            Self::EdgeAtFace(e, f) => {
-                let q = point::edge_touch(
-                    body,
-                    e,
-                    f,
-                    band,
-                    &mut PairFindings::of(EntityId::Edge(e), EntityId::Face(f)),
-                )
-                .map_err(|_| TouchVerdict::Unread(TouchUnread::InBand))?;
-                let holds = std::iter::once((f, vec![Held::Inside])).collect();
-                (
-                    on_edge(e, q),
-                    Germ::of_holds(body, geo, &holds, (q, faces), band),
-                )
-            }
-            Self::EdgeInFace(..)
+            Self::EdgeAtFace(..)
+            | Self::EdgeInFace(..)
             | Self::VertexVertex(..)
             | Self::VertexOnEdge(..)
             | Self::VertexOnFace(..) => {
@@ -17493,18 +17505,24 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
     };
-    // The planes of the other solid that a record puts a wall on: what lies
-    // behind one, beside the touch, may be clear of the wall
-    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
-    // wall's certificate is what clears. Each is a wall, a plane and the face
-    // read against the two.
+    // The planes of the other solid that a record puts a wall on, inside it or
+    // at an edge of its own: what lies behind one, beside the touch, may be
+    // clear of the wall ([`point::clear_beside_touch`]). The record proposes
+    // the plane, and the wall's certificate is what clears. Each is a wall, a
+    // plane and the face read against the two.
+    let on_edges = declared.ef.iter().flat_map(|&(e, on)| {
+        let sides = crate::readback::edge_sides(body, e).map(|sides| sides.faces());
+        (sides.into_iter()).flat_map(move |(a, b)| [(a, on), (b, on)])
+    });
+    let stood_on: BTreeSet<(FK, FK)> = (declared.faces.iter().copied()).chain(on_edges).collect();
     let beside_touches = |a: FK, b: FK| {
         [(a, b), (b, a)].into_iter().flat_map(|(wall, face)| {
-            (declared.faces.iter())
+            (stood_on.iter())
                 .filter(move |(named, _)| *named == wall)
                 .map(move |&(_, on)| (wall, on, face))
         })
     };
+    let mut near_parts = std::collections::BTreeMap::new();
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -17707,7 +17725,14 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                     seen == Some(true)
                                 }
                                 PartedBy::Touch((wall, on, face)) => {
-                                    match point::clear_beside_touch(body, (wall, on), face, band) {
+                                    let near = near_parts.entry((wall, on)).or_default();
+                                    match point::clear_beside_touch(
+                                        body,
+                                        (wall, on),
+                                        near,
+                                        face,
+                                        band,
+                                    ) {
                                         Ok(clear) => clear,
                                         Err(cause) => {
                                             return Ok(Err(Ended {
