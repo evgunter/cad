@@ -1,0 +1,159 @@
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index 94824b4c3b..7ed4ce7557 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -384,6 +384,10 @@ use crate::replace_face::ReplaceFaceError;
+ use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
+ 
+ mod in_plan;
++/// Review switch: which mutant runs.
++pub(crate) fn rev_mut(name: &str) -> bool {
++    std::env::var("REV_MUT").is_ok_and(|m| m == name)
++}
+ mod opening;
+ mod outline;
+ 
+@@ -2352,7 +2356,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+     })?;
+ 
+     // ---- Decide: the walls near each other lie side by side. ----
+-    let passed_near = near_walls_part(&cavity, near, band)?;
++    let passed_near = near_walls_part(
++        if rev_mut("on_operand") { body } else { &cavity },
++        near,
++        band,
++    )?;
+ 
+     // ---- Decide: no two moved walls meeting at an angle cross. ----
+     moved_walls_cross(&cavity, &partition, thickness, band)?;
+@@ -5439,6 +5447,10 @@ fn wall_clearance<T: geom_brep::ScalarLanes>(
+             if face_neighbours(body, a.face).contains(&b.face) {
+                 continue;
+             }
++            let main = rev_mut("main");
++            if main && !footprints_may_overlap_by(a, b, thickness, band) {
++                continue;
++            }
+             // `gap - drift` bounds the wall from below: for `q` on `b`,
+             // `(q − o_a)·n_a = ±gap + (q − o_b)·(n_a + n_b)`, since
+             // `(q − o_b)·n_b = 0`, and `|q − o_b| ≤ L`. Together the two
+@@ -5470,6 +5482,9 @@ fn wall_clearance<T: geom_brep::ScalarLanes>(
+                 faces,
+                 too_near: (!across_air).then_some((open, TooNear { gap, needed })),
+             };
++            if main && !across_air {
++                return Err(pair.refused());
++            }
+             if !across_air
+                 && footprints_may_overlap(a, b, band)
+                 && in_plan::Facing::of(body, faces, band).over()
+@@ -5541,6 +5556,12 @@ fn near_walls_part<T: geom_brep::ScalarLanes>(
+     band: Band,
+ ) -> Result<bool, ShellError<T>> {
+     let mut passed_near = false;
++    if rev_mut("main") {
++        return Ok(!near.is_empty());
++    }
++    if rev_mut("near_out") {
++        return Ok(true);
++    }
+     for pair in near {
+         let facing = in_plan::Facing::of(cavity, pair.faces, band);
+         let by_boxes = if pair.too_near.is_none() {
+@@ -5548,15 +5569,17 @@ fn near_walls_part<T: geom_brep::ScalarLanes>(
+         } else {
+             match facing.parted() {
+                 Ok(by) => by == in_plan::Parted::ByBoxes,
++                Err(in_plan::NotParted::Meet) if rev_mut("meet_passes") => false,
++                Err(in_plan::NotParted::Undecided(_)) if rev_mut("doubt_passes") => false,
+                 Err(in_plan::NotParted::Meet) => return Err(pair.refused()),
+                 Err(in_plan::NotParted::Undecided(source)) => {
+                     return Err(ShellError::Escalated { source });
+                 }
+             }
+         };
+-        passed_near |= !by_boxes;
++        passed_near |= !by_boxes && !(rev_mut("asked_air_only") && pair.too_near.is_some());
+     }
+-    Ok(passed_near)
++    Ok(passed_near && !rev_mut("not_asked"))
+ }
+ 
+ /// **The cell-pair budget of ONE solid's cavity self-intersection
+@@ -5944,6 +5967,16 @@ fn lies_outside<T: Decide>(
+ /// in-plane frame? `true` on any ambiguity: it only says which pairs are read
+ /// by their faces.
+ fn footprints_may_overlap<T: Decide>(a: &PlanarFace<T>, b: &PlanarFace<T>, band: Band) -> bool {
++    footprints_may_overlap_by(a, b, T::zero(), band)
++}
++
++fn footprints_may_overlap_by<T: Decide>(
++    a: &PlanarFace<T>,
++    b: &PlanarFace<T>,
++    grow: T,
++    band: Band,
++) -> bool {
++    let grown = |(lo, hi): (T, T)| (lo - grow, hi + grow);
+     // `b`'s box is expressed in `b`'s own frame; re-express its corners
+     // in `a`'s. The two planes are parallel, so this is a 2-D rigid
+     // change of basis and the box is re-hulled from the four corners.
+@@ -5974,7 +6007,7 @@ fn footprints_may_overlap<T: Decide>(a: &PlanarFace<T>, b: &PlanarFace<T>, band:
+             Ok(Sign::Positive)
+         )
+     };
+-    !(separated(a.box_u, re_u) || separated(a.box_v, re_v))
++    !(separated(grown(a.box_u), grown(re_u)) || separated(grown(a.box_v), grown(re_v)))
+ }
+ 
+ /// **The tilted read: two moved walls of one solid that meet at an
+diff --git a/crates/topo/src/shell/in_plan.rs b/crates/topo/src/shell/in_plan.rs
+index 1342d72d9d..6ea9edbf3a 100644
+--- a/crates/topo/src/shell/in_plan.rs
++++ b/crates/topo/src/shell/in_plan.rs
+@@ -165,7 +165,10 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
+     fn placed(&self, i: usize, p: Point3<T>) -> Result<FaceContainment, ContainError> {
+         let (n, onto) = (self.planes[0].normal, self.planes[1 - i]);
+         let climb = (onto.origin - p).dot(onto.normal) / n.dot(onto.normal);
+-        let (face, q) = (self.faces[1 - i], p + n * climb);
++        let (face, q) = (
++            self.faces[1 - i],
++            if super::rev_mut("no_climb") { p } else { p + n * climb },
++        );
+         contfp(self.body, face, onto.normal, q, self.band)
+     }
+ 
+@@ -193,11 +196,14 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
+     /// docs). It leaves nothing on the record: a pair that it says nothing of
+     /// is read again where it has moved.
+     pub(super) fn over(&self) -> bool {
++        if super::rev_mut("over_never") {
++            return false;
++        }
+         let (over, _) = Wanting::reading(
+             "a point shown inside both faces answers whatever another is, and with none the pair \
+              is read on the cavity",
+             || {
+-                (0..2).any(|i| {
++                (0..if super::rev_mut("over_one") { 1 } else { 2 }).any(|i| {
+                     let offered = planar_interior_point(self.body, self.faces[i], self.band);
+                     let middle = offered.ok().and_then(|offered| offered.at);
+                     let corners = self.edges(i).into_iter().map(|(_, [start, _])| start);
+@@ -321,12 +327,17 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
+                 continue;
+             }
+             for (y, of_y) in &b.edges {
+-                if !self.apart(of_x, of_y) {
++                if !self.apart(of_x, of_y) && !super::rev_mut("no_edges") {
+                     self.edges_part(x, y)?;
+                 }
+             }
+         }
+         for (i, outline) in [&a, &b].into_iter().enumerate() {
++            if super::rev_mut("no_corners")
++                || super::rev_mut(["no_corner_a", "no_corner_b"][i])
++            {
++                continue;
++            }
+             match self.placed(i, outline.corner) {
+                 Ok(FaceContainment::Out) => {}
+                 Ok(_) => return Err(NotParted::Meet),

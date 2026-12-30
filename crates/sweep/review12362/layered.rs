@@ -28,14 +28,14 @@ fn draw(rng: &mut Rng) -> Option<(Done, f64)> {
     let top = at_rest(slab(&big, (h, high)))?;
     let post = at_rest(slab(&foot, (0.0, h + 0.4)))?;
     let u = topo::union(&top, &post, tol()).ok()?;
-    let mut body = at_rest(u.body()?.body.clone())?;
+    let mut body = at_rest(Body::clone(&u.body()?.body))?;
     let mut lean = 0.0;
     for _ in 0..1 + rng.below(2) {
         let c = (rng.range(-1.2, 1.2), rng.range(-1.2, 1.2));
         let hole = star(rng, c, (0.3, 1.3));
-        let f = match rng.below(4) {
+        let f = match rng.below(12) {
             0 => h,
-            1 => h + rng.range(-0.02, 0.02),
+            1..=4 => h + rng.range(-0.02, 0.02),
             _ => h + rng.range(-0.6, 0.4),
         };
         let mut tool = slab(&hole, (f, 6.0));
@@ -46,7 +46,7 @@ fn draw(rng: &mut Rng) -> Option<(Done, f64)> {
             tool = tilt(tool, (c.0, c.1, f), axis, angle)?;
         }
         let cut = topo::subtract(&body, &at_rest(tool)?, tol()).ok()?;
-        body = at_rest(cut.body()?.body.clone())?;
+        body = at_rest(Body::clone(&cut.body()?.body))?;
     }
     if rng.below(2) == 0 {
         let whole = tilt(Body::clone(&body), (0.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 3.0), rng.range(0.1, 3.0))?;
@@ -110,4 +110,82 @@ fn layered() {
         }
     }
     for (k, v) in tally { println!("{v:6} {k}"); }
+}
+
+/// The random row's own draws, judged by the polygon oracle as well as by the
+/// grid's `has_room`.
+#[test]
+fn cut_blocks_judged_twice() {
+    use std::collections::BTreeMap;
+    let n: u64 = std::env::var("REV_N").map_or(100, |s| s.parse().unwrap());
+    let base: u64 = std::env::var("REV_SEED").map_or(1, |s| s.parse().unwrap());
+    let mm = 1e-3;
+    let mut tally = BTreeMap::<String, usize>::new();
+    let mut runs = (0, 0);
+    // Runs of the row at effort 1: 12 served, and how many parts of it built.
+    let (mut served, mut parts, mut unbuilt) = (0, 0, 0);
+    for part in 0..n {
+        let mut rng = Rng::from_seed(base * 1_000_003 + part);
+        let scale: f64 = std::env::var("REV_SCALE").map_or(1.0, |s| s.parse().unwrap());
+        let mut drawn = crate::slots::cut_block(&mut rng);
+        let grow = |r: &mut [(f64, f64); 3]| for (lo, hi) in r { *lo *= scale; *hi *= scale; };
+        grow(&mut drawn.block);
+        drawn.cuts.iter_mut().for_each(grow);
+        let mm = mm * scale;
+        parts += 1;
+        let body = match std::panic::catch_unwind(|| drawn.body(tol())) {
+            Ok(b) => b,
+            Err(p) => {
+                unbuilt += 1;
+                let why = p.downcast_ref::<String>().cloned().unwrap_or_default();
+                let why = why.rsplit("]: ").next().unwrap_or("").chars().take(90).collect::<String>();
+                *tally.entry(format!("UNBUILT {why}")).or_default() += 1;
+                continue;
+            }
+        };
+        // The oracle's own lengths are for parts of metres.
+        let before = sized(Polyhedron::of(&body), 100.0 / scale);
+        for _ in 0..3 {
+            let t = rng.log_uniform(0.3, 5.0) * mm;
+            let room = drawn.has_room(t);
+            let (want, fault) = inset(&before, &depths(&[], t * 100.0 / scale));
+            let fault = fault.or_else(|| want.wrong(&mut rng, 800));
+            let out = crate::common::shell_flat(&body, t, &[], tol(), WorkAllowance::ONE);
+            let what = match &out {
+                Ok(o) => {
+                    served += 1;
+                    let e = topo::mass_properties(&o.body, tol(), topo::test_support::pinned_resolution(tol())).unwrap().enclosure;
+                    let off = (e.volume - drawn.walls(t)).abs() > e.volume_pad + 1e-9 * e.volume.abs() + tol().eps() * 0.1 * scale * scale;
+                    if off { "SERVED-WRONG".into() } else { "served".to_string() }
+                }
+                Err(e) => kind(e).split(' ').next().unwrap().to_owned(),
+            };
+            if let Err(ShellError::ChartSenseMixed { face, other }) = &out {
+                let of = |k: &FaceKey| before.faces.iter().find(|f| f.key == *k).unwrap();
+                let (a, b) = (of(face), of(other));
+                let shared = a.loops.iter().flatten().any(|v| b.loops.iter().flatten().any(|w| v == w));
+                *tally.entry(format!("  CHART share-a-corner={shared} fault {}", fault.clone().unwrap_or("none".into()).split(' ').next().unwrap())).or_default() += 1;
+            }
+            let key = format!("room={room} oracle_sound={} {what}", fault.is_none());
+            let served_now = what == "served";
+            if (served_now != fault.is_none() || (served_now != room)) && !what.starts_with("Chart") {
+                println!("{part} {drawn:?} by {t}: {key} fault {fault:?} {}", out.err().map_or(String::new(), |e| e.to_string()));
+            }
+            *tally.entry(key).or_default() += 1;
+        }
+        if served >= 12 {
+            runs.0 += 1;
+            runs.1 += usize::from(10 * unbuilt > parts);
+            (served, parts, unbuilt) = (0, 0, 0);
+        }
+    }
+    println!("runs of 12 served {} of which fail the one-in-ten floor {}", runs.0, runs.1);
+    for (k, v) in tally { println!("{v:6} {k}"); }
+}
+
+fn sized(mut of: Polyhedron, by: f64) -> Polyhedron {
+    let big = |p: geom_core::Point3<f64>| geom_core::Point3::new(p.x * by, p.y * by, p.z * by);
+    of.at.values_mut().for_each(|p| *p = big(*p));
+    of.faces.iter_mut().for_each(|f| f.through = big(f.through));
+    of
 }

@@ -92,3 +92,7 @@ slotmap = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "rev12362_step"
+path = "review12362/main.rs"
