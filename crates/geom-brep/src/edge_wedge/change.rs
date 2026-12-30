@@ -187,10 +187,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// beside it. What is undecided by both, and cannot be told, refuses. Two
     /// changes within the band of each other along the edge are none.
     ///
-    /// *Not yet*: a face's width is read only where its chart runs along the
-    /// edge in one straight span, as a loft's slab wall does. Any other pair is
+    /// *Not yet*: a face's width is read where its chart runs along the edge as
+    /// a line or a spline does, as a loft's walls do. A pair along an arc rim is
     /// asked at the crease's reach alone
-    /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
+    /// (`work/loftmatch/a-wall-along-an-arc-rim-has-no-width-read-beside-a-turn.md`).
     ///
     /// The piece at each end is halved on toward the vertex, where a face
     /// may come to a point ([`Change::beside`]). **A change there is left out
