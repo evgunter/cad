@@ -111,6 +111,7 @@ mod polish;
 pub mod pose;
 mod runs_along;
 pub mod span;
+mod stretches;
 pub(crate) mod tangent;
 mod walk;
 mod whole;
@@ -129,6 +130,7 @@ pub use span::{
     EndRun, GapMeter, Hit, Joins, Members, PastBy, Place, Reading, RootGap, RootPlace,
     RootUnplaced, Span, SpanEnd, SpanRefusal, place_nearest,
 };
+pub use stretches::{Shared, Stretches, shares_a_run};
 pub use tangent::{beside_a_touch, placed};
 pub use walk::PairWalkRead;
 pub use whole::{at_an_angle, carriers_meet};
@@ -2993,6 +2995,8 @@ mod span_rows;
 mod spans_apart_rows;
 #[cfg(test)]
 mod stand_rows;
+#[cfg(test)]
+mod stretches_rows;
 #[cfg(test)]
 mod thin_far_rows;
 #[cfg(test)]
