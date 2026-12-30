@@ -385,6 +385,8 @@ failure-output = "immediate-final"
 # edited test (the hosted gate, alone, scaled to the median runner):
 #   0.30 s  mesh sizing::tests::spheroid_grid_steps_land_the_worst_triangle_at_delta
 #   0.29 s  geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+#   0.29 s  geom-brep pcurve_cache::apex_end_rows::a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex
+#   0.25 s  geom-core spline::compose::tests::every_production_weight_reads_two_corners_as_the_general_product
 # A disc turned on another, united over a box (the hosted gate, alone, scaled
 # to the median runner):
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
@@ -6953,6 +6955,8 @@ not (
   (binary_id(mesh) & test(=trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease)) |
   (binary_id(mesh) & test(=sizing::tests::spheroid_grid_steps_land_the_worst_triangle_at_delta)) |
   (binary_id(geom-brep) & test(=carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::apex_end_rows::a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex)) |
+  (binary_id(geom-core) & test(=spline::compose::tests::every_production_weight_reads_two_corners_as_the_general_product)) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::a_piece_a_kept_step_drops_strands_its_strut)) |
   (binary_id(step-import::all) & (test(=rw2_probes::probe_dense_isoarc_residuals_at_joins) | test(=a_rim_on_uneven_weights_that_dips_is_never_sound::a_rim_below_its_corner_is_refused_with_what_the_census_asks_for))) |
   (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
