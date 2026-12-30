@@ -1118,3 +1118,12 @@ slots that main finishes at the finest ε; a bisection makes a long thread's che
 a row for the plane; two more shapes of shared run. **It waits only for SECTARMS' cure,**
 which PR 12231's pushed head does not hold yet. SECTARMS is asked to push it before its
 review, or to hand it over.
+
+## 2026-12-30 01:45Z — PR 12336: a wall can be cut clear of its collapsed side; in review
+
+The point is placed by check 6's own spline reader: every edge clear of it by 3 ε in
+space, then the loops' winding round the side. Every body in the two rows builds, with
+the right volume; 48 cuts of lofts to a point too, on a scratch merge with LOFTMATCH's
+PR 12269. Two reds in the hosted fast sets are main's. The ten-minute slab is 31 to 36 s
+in release and is SPLICE's sort, filed there. Single full review, one reviewer, frozen at
+75e53fe8208.
