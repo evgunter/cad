@@ -777,82 +777,66 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
 }
 
 /// **An arc of the circle that two lengths meet at is the arc it was, whatever
-/// the faces beside it became.** One length is in six arcs, and each of two
-/// branches of 5.3 mm covers two of its cuts, with the cut between them covered by
-/// both. On the inset walls the branches draw back from those cuts, and the faces at
-/// a branch's two ends are one: two such faces side by side, and an arc of the
-/// circle beside each. Which of the two lengths is in six arcs is which end of a
-/// branch the circle is at.
+/// the faces beside it became.** The upper length has two corners, at 30° to
+/// either side of a branch of 5.3 mm that covers both. On the inset walls the
+/// branch draws back from them, and the narrow face's two pieces, one at each end
+/// of the branch, are one. A cut of the lower length meets the circle under the
+/// middle of that face, so two arcs lie beside it, and both keep the way they run.
 #[test]
-fn an_arc_between_two_lengths_is_itself_beside_joined_faces() {
+fn an_arc_between_two_lengths_is_itself_beside_a_joined_face() {
     let (t, tol) = (0.001, Tol::witness());
-    for (up, cut_first) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)] {
-        let label = format!("two joined faces at a joint, on the side {up}, first {cut_first}");
-        let branch = |z: f64, turn| Cross {
+    let label = "a joined face at a joint";
+    let run = Run {
+        half: REACH,
+        arcs: 2,
+        seam: 0.0,
+        crosses: &[Cross {
             r: 0.0053,
-            ..crossing(false, up * z, turn)
-        };
-        let run = Run {
-            half: REACH,
-            arcs: 6,
-            seam: 30.0,
-            crosses: &[branch(0.0075, 0.0), branch(0.0215, 60.0)],
-        };
-        let length =
-            |span, arcs, seam| finished("a length", rod_of_arcs(BIG, span, arcs, seam, tol), tol);
-        let [plain, cut] = [((-REACH, 0.0), 1, 200.0), ((0.0, REACH), 6, 30.0)];
-        let spans = |(z0, z1): (f64, f64)| if up > 0.0 { (z0, z1) } else { (-z1, -z0) };
-        let [plain, cut] = [plain, cut].map(|(z, arcs, seam)| length(spans(z), arcs, seam));
-        let both = match cut_first {
-            true => united(&cut, &plain),
-            false => united(&plain, &cut),
-        };
-        let body = match run.crossed(both, 0.0, tol) {
-            Ok(body) => body,
-            Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
-                test_utils::vacuity::stood_down(&label, "its Boolean is undecided");
-                continue;
-            }
-            Err(e) => panic!("{label}: it builds, got {e:?}"),
-        };
-        let want = run.volume(0.0) - run.volume(t);
-        let rel = 1e-9 + 6e-3 * tol.eps() / want;
-        let out = shells_as_said(&label, &body, (t, 5.0), &[], (want, rel));
-        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
-        println!("{label}: {:?}", said.other_faces(&body));
-        for f in said.faces.values().filter(|o| o.faces().len() > 1) {
-            println!("{label}: joined {f:?}");
+            ..crossing(false, 0.012, 0.0)
+        }],
+    };
+    let upper = length_with_corners(&[-30.0, 30.0], (0.0, REACH));
+    let lower = finished(
+        "the lower length",
+        rod_of_arcs(BIG, (-REACH, 0.0), 2, 0.0, tol),
+        tol,
+    );
+    let body = match run.crossed(united(&upper, &lower), 0.0, tol) {
+        Ok(body) => body,
+        Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
+            test_utils::vacuity::stood_down(label, "its Boolean is undecided");
+            return;
         }
-        for (e, _) in body.edges() {
-            let [a, b] = topo::edge_faces(&body, e);
-            println!("{label}: {e:?} between {a:?} {b:?}");
+        Err(e) => panic!("{label}: it builds, got {e:?}"),
+    };
+    let want = run.volume(0.0) - run.volume(t);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let out = shells_as_said(label, &body, (t, 5.0), &[], (want, rel));
+    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+    assert_eq!(
+        said.other_faces(&body),
+        [1, 0, 0],
+        "{label}: {:?}",
+        said.faces
+    );
+    // The circle's arcs have one wall on both of their sides.
+    let on_the_joint = |body: &Body<f64>, edge| {
+        let [a, b] = topo::edge_faces(body, edge).map(|f| body.get_face(f).unwrap().surface);
+        let curve = body.edge(edge).unwrap().certified().unwrap().carrier();
+        a == b && matches!(curve, geom::Curve3::Circle(_))
+    };
+    let mut arcs = 0;
+    for (moved, origin) in &said.edges {
+        if !on_the_joint(&out.body, *moved) {
+            continue;
         }
-        // The circle's arcs: an edge with one wall on both of its sides that
-        // turns about it.
-        let on_the_joint = |body: &Body<f64>, edge| {
-            let [a, b] = topo::edge_faces(body, edge).map(|f| body.get_face(f).unwrap().surface);
-            let curve = body.edge(edge).unwrap().certified().unwrap().carrier();
-            a == b && matches!(curve, geom::Curve3::Circle(_))
+        let topo::EdgeOrigin::Edge(was) = *origin else {
+            panic!("{label}: {moved:?} is {origin:?}");
         };
-        let mut arcs = 0;
-        for (moved, origin) in &said.edges {
-            if out.body.get_edge(*moved).is_none() || !on_the_joint(&out.body, *moved) {
-                continue;
-            }
-            let of = origin.edges();
-            println!("{label}: {moved:?} is {origin:?}");
-            assert!(
-                of.iter().all(|&e| on_the_joint(&body, e)),
-                "{label}: {origin:?}"
-            );
-            assert!(
-                matches!(origin, topo::EdgeOrigin::Edge(_)),
-                "{label}: {moved:?} is {origin:?}"
-            );
-            arcs += 1;
-        }
-        assert_eq!(arcs, 7, "{label}");
+        assert!(on_the_joint(&body, was), "{label}: {moved:?} is {was:?}");
+        arcs += 1;
     }
+    assert_eq!(arcs, 4, "{label}");
 }
 
 /// **A hole at a joint of two lengths narrows off their seams**: moved alone
@@ -1203,6 +1187,11 @@ fn an_edge_that_a_cut_slides_past_is_the_edge_it_was() {
 
 /// The run of 10 mm with its corners at the angles `at`, in degrees.
 fn run_with_corners(at: &[f64]) -> AtRestBody<f64> {
+    length_with_corners(at, (-REACH, REACH))
+}
+
+/// The same between two heights.
+fn length_with_corners(at: &[f64], (z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let next = at[1..].iter().copied().chain([at[0] + 360.0]);
     let outline = at.iter().zip(next).map(|(a, b)| {
         let (sin, cos) = a.to_radians().sin_cos();
@@ -1210,7 +1199,7 @@ fn run_with_corners(at: &[f64]) -> AtRestBody<f64> {
         (Point2::new(BIG * cos, BIG * sin), bulge)
     });
     let tol = Tol::witness();
-    let run = prism_at(outline.collect(), -REACH, 2.0 * REACH, tol);
+    let run = prism_at(outline.collect(), z0, z1 - z0, tol);
     finished("the run", run, tol)
 }
 
