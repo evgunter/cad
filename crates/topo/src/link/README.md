@@ -276,6 +276,11 @@ either.
   share is read.
 - *A row that turns a corner at the point*, at a value where the chart along it
   is only continuous, has two slopes there and says neither.
+- *A row at the seam* of a chart that closes along it has the slope of each end
+  of the net on the side that the edge lies on. An edge that ends at the seam has
+  one of the two. One that passes it has both, and what they part by is charged as
+  what two rows part by is: a chart may close in its place alone, as a tube of a
+  teardrop's section does, and there the row turns a corner and says no way.
 
 No arm of the chart is asked for where two rows say the direction, so such an
 edge has one at a pole or on a crease that the row runs along too.
@@ -404,6 +409,65 @@ at the second order takes one: its certificate says how far it strays and not
 how it curves. A cusp, a horn
 and a sheet that ends at a spline along the ray refuse. A pair of sheets needs
 only the direction, as below.
+
+### The sheets of a run
+
+Where two edges run together beside a spline face, the wedges are read at points
+of the run, and `census::run_sheets` proves that no sheet of the one edge meets a
+sheet of the other between them. It asks for no error of the direction above. It
+reads the sheets about an *axis*, and what it needs of one is this.
+
+**Any axis reads the order of the wedges, if it is one that both edges cross.**
+The plane square to `x` cuts a face of normal `m` in the line along `m × x`, and
+the face lies on the side of it that its half-edge says, wherever the edge goes
+`x`'s way. So it cuts the two wedges in two plane angles, and they share no inside
+where the four rays keep one order. The order changes only where two rays lie one on
+the other, where `(m × n)·x = 0` and the two point one way.
+
+**A sign is not enough.** The plane that is nearly along the run cuts the faces a
+long way off the place that it is read at, by the tangent of the angle between
+`x` and the square of the run. Say that the normals lean by `a` and `b` along the
+run, as two rows of two nets within ε of one curve do. About the run's direction
+`e` the turn is `(m × n)·e`, and about `x` it has
+`((b·m − a·n) × e)·x` added. So an axis at an angle `φ` to the run can miss a
+crossing of `(|a| + |b|)·tan φ`, and one that swings nearly across the run misses
+any, with no change of sign. The product of an edge's own two normals swings so
+where the two pass through one plane: what is left of it there is what they lean by. An
+axis that is held near the run has `tan φ` bounded, and misses no more than the two
+edges' own directions differ by.
+
+**How near** (`Edge::axis`). The axis `x` is the chord of a stretch of one edge,
+and the carrier's slopes over the stretch are all within `sin⁻¹ ⅛ = 7.2°` of it. A
+line's or a conic's slope is the edge's. A spline's is certified nowhere, and
+what is certified is its place. So its stretch is at least `16ε` long between its
+ends. Take any part of the stretch that is as long. The carrier's chord over it is
+within 7.2° of `x`, and any curve within `2ε` of the carrier (the other edge, a
+face's own end) has its own chord there within `sin⁻¹ ¼ = 14.5°` of that. So
+`φ ≤ 21.7°` and `tan φ < 0.4`, over every stretch that ε can tell. A shorter piece
+is read about the stretch that it was halved from. An edge that turns by more within `16ε`, or whose parameter stops, has
+no axis there, and is shown apart from nothing.
+
+**Two pieces that meet agree.** Next to each other they may have two axes, `x` and
+`x′`, and a crossing at the place where they meet must not be read `+` about the one
+before it and `−` about the other after it. Both stand within 7.2° of the one slope that the
+carrier has at that place, so within 14.4° of each other, and so does
+every direction on the way from the one to the other.
+
+- *A turn* is read where `|(m × n)·x| > ¼·|m × n|·|x|`: the product is within 75.5° of
+  `±x`, and so within 89.9° of `±x′`. It has one sign about both.
+- *A facing* is read off `m·n`, where each normal is at least 60° from `x`. It is
+  then more than 45° from every axis `y` on the way. Two rays that lie along
+  each other about a unit `y` have `m = λn + μy`, `λ > 0`. With `p`, `q` the cosines
+  of `m`, `n` with `y`, that gives `m·n = √((1 − p²)(1 − q²)) + pq` for unit normals,
+  which is positive as `p² + q² < 1`. So two whose `m·n` is negative do not lie
+  along each other about any of them.
+
+At a knot where a chart or a carrier has two slopes, an enclosure up to the
+knot from the left holds the right's too, so the two pieces share one there as well.
+
+The axis is of one of the two edges all along the run. The two edges may
+differ in direction over less than `16ε`, and nothing says that an axis of the one
+agrees with an axis of the other there.
 
 ## Second order: the cut along a ray (`second_order`)
 

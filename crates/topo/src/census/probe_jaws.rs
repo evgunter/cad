@@ -12,10 +12,7 @@ fn tol() -> Tol {
     Tol::witness()
 }
 fn envf(k: &str, d: f64) -> f64 {
-    std::env::var(k)
-        .ok()
-        .and_then(|x| x.parse().ok())
-        .unwrap_or(d)
+    getv(k).ok().and_then(|x| x.parse().ok()).unwrap_or(d)
 }
 fn w() -> f64 {
     envf("W", 0.01)
@@ -30,7 +27,7 @@ fn bulge(t: [f64; 4]) -> f64 {
 }
 fn row(i: usize, a: f64) -> f64 {
     let at: [f64; 4] = core::array::from_fn(|j| if j < i { 1.0 } else { 0.0 });
-    if std::env::var_os("HUMP").is_none() {
+    if getv("HUMP").is_err() {
         return if i == 2 {
             1.5 * a / 6.0 * tol().eps()
         } else {
@@ -105,7 +102,7 @@ fn wall2(side: f64, lift: f64, a: f64) -> Surface<f64> {
     ))
 }
 fn two() -> bool {
-    std::env::var_os("ONEWALL").is_none()
+    getv("ONEWALL").is_err()
 }
 fn jaws(c: f64, a: f64) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
     let g = -envf("GAP", if two() { 0.97 } else { 0.5 }) * w();
@@ -238,7 +235,7 @@ fn jaws(c: f64, a: f64) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
             _ => panic!(),
         };
         let side = if nf.y < 0.0 { 1.0 } else { -1.0 };
-        let curve = if side > 0.0 && std::env::var_os("APARTKEELS").is_some() {
+        let curve = if side > 0.0 && getv("APARTKEELS").is_ok() {
             straight(2, 0.0)
         } else {
             straight(4, a)
@@ -338,7 +335,7 @@ fn say(what: &str, body: &Body<f64>, touches: Vec<(crate::Cell, crate::Cell)>) {
     }
     let mut it = records.edge_edge();
     if let Some(run) = it.next() {
-        for most in [4096, 16384, 65536] {
+        for most in [16384, 65536] {
             let r = super::run_sheets_old::keep_apart_within(
                 body,
                 run,
@@ -393,7 +390,7 @@ fn probe_jaws() {
         } else {
             c
         };
-        if !what.contains(&std::env::var("ONLY").unwrap_or_default()) {
+        if !what.contains(&getv("ONLY").unwrap_or_default()) {
             continue;
         }
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -404,4 +401,210 @@ fn probe_jaws() {
             println!("## {what}: PANIC");
         }
     }
+}
+
+thread_local! { static VARS: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default(); }
+fn getv(k: &str) -> Result<String, ()> {
+    VARS.with(|v| v.borrow().get(k).cloned())
+        .or_else(|| std::env::var(k).ok())
+        .ok_or(())
+}
+fn setv(k: &str, v: &str) {
+    VARS.with(|m| m.borrow_mut().insert(k.into(), v.into()));
+}
+#[test]
+fn grid_0() {
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".003");
+    setv("LEN", "5e3");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.003 LEN=5e3 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".003");
+    setv("LEN", "1e5");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.003 LEN=1e5 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".01");
+    setv("LEN", "5e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.01 LEN=5e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".02");
+    setv("LEN", "2e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.02 LEN=2e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".03");
+    setv("LEN", "1e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.03 LEN=1e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    panic!("show");
+}
+#[test]
+fn grid_1() {
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".003");
+    setv("LEN", "1e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.003 LEN=1e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".01");
+    setv("LEN", "5e3");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.01 LEN=5e3 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".01");
+    setv("LEN", "1e5");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.01 LEN=1e5 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".02");
+    setv("LEN", "5e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.02 LEN=5e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".03");
+    setv("LEN", "2e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.03 LEN=2e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    panic!("show");
+}
+#[test]
+fn grid_2() {
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".003");
+    setv("LEN", "2e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.003 LEN=2e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".01");
+    setv("LEN", "1e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.01 LEN=1e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".02");
+    setv("LEN", "5e3");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.02 LEN=5e3 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".02");
+    setv("LEN", "1e5");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.02 LEN=1e5 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".03");
+    setv("LEN", "5e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.03 LEN=5e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    panic!("show");
+}
+#[test]
+fn grid_3() {
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".003");
+    setv("LEN", "5e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.003 LEN=5e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".01");
+    setv("LEN", "2e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.01 LEN=2e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".02");
+    setv("LEN", "1e4");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.02 LEN=1e4 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".03");
+    setv("LEN", "5e3");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.03 LEN=5e3 GAP=.02 BETA=.25");
+    probe_jaws();
+    setv("HUMP", "1");
+    setv("T1", ".27");
+    setv("T2", ".36");
+    setv("W", ".03");
+    setv("LEN", "1e5");
+    setv("GAP", ".02");
+    setv("BETA", ".25");
+    println!("== HUMP=1 T1=.27 T2=.36 W=.03 LEN=1e5 GAP=.02 BETA=.25");
+    probe_jaws();
+    panic!("show");
 }

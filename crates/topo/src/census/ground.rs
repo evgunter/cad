@@ -333,6 +333,7 @@ fn row_way<T: Decide>(
     (t, ends): (T, [T; 2]),
     (extent, band): (Lever<T>, Band),
 ) -> Option<(UnitVec3<T>, T)> {
+    use geom_brep::ChartAxis;
     let geom_brep::HeldLine { line, .. } = image.held_line()?;
     let (_, rate) = image.iso_line_form()?;
     let at = on_the_net(chart, image.eval(t), band);
@@ -344,9 +345,10 @@ fn row_way<T: Decide>(
         Some(UnitVec3::along(way))
     };
     let jet = chart.ders(at.x, at.y);
-    let (knots, x, rises, speed) = match line.axis {
-        geom_brep::ChartAxis::V => (chart.knot_values_u(), at.x, rate.x, jet.du),
-        geom_brep::ChartAxis::U => (chart.knot_values_v(), at.y, rate.y, jet.dv),
+    // The channel that the row runs along: the one it does not hold.
+    let (runs, knots, x, rises, speed) = match line.axis {
+        ChartAxis::V => (ChartAxis::U, chart.knot_values_u(), at.x, rate.x, jet.du),
+        ChartAxis::U => (ChartAxis::V, chart.knot_values_v(), at.y, rate.y, jet.dv),
     };
     let clear = band.escalate_width().at::<T>();
     let speed = speed.norm();
@@ -355,12 +357,12 @@ fn row_way<T: Decide>(
         return None;
     }
     let (lo, hi) = knots.domain();
-    if (off(lo) && off(hi)) || !geom_brep::spline_net_closes(chart, line.axis, band) {
+    if (off(lo) && off(hi)) || !geom_brep::spline_net_closes(chart, runs, band) {
         return Some((way(at)?, T::zero()));
     }
-    let on = |x: T| match line.axis {
-        geom_brep::ChartAxis::V => way(Point2::new(x, at.y)),
-        geom_brep::ChartAxis::U => way(Point2::new(at.x, x)),
+    let on = |x: T| match runs {
+        ChartAxis::U => way(Point2::new(x, at.y)),
+        ChartAxis::V => way(Point2::new(at.x, x)),
     };
     // The end of the net that the edge lies by before `t`, and after it.
     let by = if structure_ascends(T::zero(), rises) {
