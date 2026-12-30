@@ -185,8 +185,7 @@ fn shared_rim(f: &Surface<f64>, g: &Surface<f64>) -> KnownPair<f64> {
     });
     KnownPair {
         rows: vec![geom_brep::KnownRow { images }],
-        corners: Vec::new(),
-        stands: Vec::new(),
+        ..KnownPair::default()
     }
 }
 
@@ -318,6 +317,49 @@ fn corners_on_a_side_are_listed_where_they_stand_in_either_order() {
     assert_eq!(listed[0], listed[1], "one section, in one order");
 }
 
+/// **Crossings of two sides are listed where they lie and not in the order
+/// they were handed in**: an arch over `x ∈ [0.3, 0.7]` that rises with `y`,
+/// each of whose two sides crosses the side `y = 0` of a flat sheet over
+/// `y ≥ 0`, and that touches it there alone. Red against crossings read in
+/// the caller's order.
+#[test]
+fn crossings_of_two_sides_are_listed_where_they_lie_in_either_order() {
+    use geom_brep::ssi::{ChartAxis, ChartSide, PairMeet};
+    let f = sheet(UNIT, UNIT, &|_, _| 0.0);
+    let g = sheet((0.3, 0.7), (-0.5, 0.5), &|i, j| {
+        [0.0, 0.2, 0.0][i] + [-0.15, 0.0, 0.15][j]
+    });
+    let foot = |(end, at)| PairMeet {
+        sides: [
+            ChartSide {
+                fixed: ChartAxis::V,
+                end: ChartEnd::Low,
+            },
+            ChartSide {
+                fixed: ChartAxis::U,
+                end,
+            },
+        ],
+        at: [at, 0.5],
+    };
+    let feet = [(ChartEnd::Low, 0.3), (ChartEnd::High, 0.7)];
+    let listed = [feet, [feet[1], feet[0]]].map(|order| {
+        let known = KnownPair {
+            meets: order.map(foot).to_vec(),
+            ..KnownPair::default()
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the walls meet at the feet alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
+}
+
 /// The sheet `z = 0.2·x·y` over the unit square: its corner `(0, 0)` at
 /// the origin.
 fn flat() -> Surface<f64> {
@@ -355,9 +397,8 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
         x - y
     });
     let corner = |b: ChartCorner| KnownPair {
-        rows: Vec::new(),
         corners: vec![PairCorner([low, b])],
-        stands: Vec::new(),
+        ..KnownPair::default()
     };
     let at_corner = ChartCorner {
         u: ChartEnd::High,

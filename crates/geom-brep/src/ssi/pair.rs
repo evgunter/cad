@@ -431,9 +431,12 @@ fn held_and_along(first: usize, side: ChartSide) -> (usize, usize) {
     }
 }
 
+/// Coordinates held at a side of the domain, each with which end.
+type Held<const N: usize> = [(usize, ChartEnd); N];
+
 /// The two coordinates that `meet`'s sides hold, each with its end, and the
 /// two along them, each with its place.
-fn meet_axes(meet: PairMeet<f64>) -> ([(usize, ChartEnd); 2], [(usize, f64); 2]) {
+fn meet_axes(meet: PairMeet<f64>) -> (Held<2>, [(usize, f64); 2]) {
     let axes = [0, 1].map(|i| held_and_along(2 * i, meet.sides[i]));
     (
         [0, 1].map(|i| (axes[i].0, meet.sides[i].end)),
@@ -781,11 +784,7 @@ impl PairLane<'_> {
     /// ([`super::four::one_way_across`]), so at most one side has one, and where it is as
     /// near both as the arithmetic tells either names it. `None` where
     /// neither settles in the cell.
-    fn start_across(
-        &self,
-        held: [(usize, ChartEnd); 2],
-        (cell, at): (Box4, [f64; 4]),
-    ) -> Option<Crossing> {
+    fn start_across(&self, held: Held<2>, (cell, at): (Box4, [f64; 4])) -> Option<Crossing> {
         let off = |c: &Crossing| super::march::worst(&self.sys.residual(&c.state));
         held.into_iter()
             .filter_map(|(k, end)| {

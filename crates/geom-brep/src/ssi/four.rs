@@ -614,6 +614,10 @@ fn walk_faces<T: CertifiedBounds>(
     Ok(out)
 }
 
+/// A box that holds one solution on a face of another, the coordinate that
+/// face holds, and whether at its high end ([`face_roots`]).
+type FaceRoot = (Box4, usize, bool);
+
 /// The near reading of an end ([`reaches_end`]).
 enum Near {
     Found,
@@ -649,7 +653,7 @@ enum Near {
 /// carrier's shape.
 fn reaches_end<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
-    (r, roots, held): (Box4, &[(Box4, usize, bool)], Option<Box4>),
+    (r, roots, held): (Box4, &[FaceRoot], Option<Box4>),
     (at, k): ([f64; 4], usize),
     eps: f64,
 ) -> Result<(), Shortfall> {
