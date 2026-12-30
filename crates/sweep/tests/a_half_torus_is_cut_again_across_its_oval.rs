@@ -27,20 +27,33 @@ fn block([x, y, z]: Block, tol: Tol) -> AtRestBody<f64> {
 
 /// The part at `x > CUT` of the torus of radii 2 and 1 about `y`.
 fn half(tol: Tol) -> AtRestBody<f64> {
-    let ring = arc_polygon(2, 1.0, Point2::new(2.0, 0.0));
-    let torus = revolved_about_y(ring, Revolution::Full, tol);
-    let torus = finished("the torus", torus, tol);
-    let past = block([(CUT, 5.0), (-3.0, 3.0), (-5.0, 5.0)], tol);
-    match topo::intersect(&torus, &past, tol) {
+    match part(arc_polygon(2, 1.0, Point2::new(2.0, 0.0)), CUT, tol) {
         Ok(BooleanResult::Body(half)) => half.body,
         other => panic!("the half: {other:?}"),
     }
 }
 
+/// The part at `x > cut` of the torus that `ring` turns about `y`.
+fn part(
+    ring: Vec<(Point2<f64>, f64)>,
+    cut: f64,
+    tol: Tol,
+) -> Result<BooleanResult<f64>, BooleanError> {
+    let torus = revolved_about_y(ring, Revolution::Full, tol);
+    let torus = finished("the torus", torus, tol);
+    let past = block([(cut, 5.0), (-3.0, 3.0), (-5.0, 5.0)], tol);
+    topo::intersect(&torus, &past, tol)
+}
+
 /// How much of the half a block holds: over the ring's plane the torus is a
 /// lens of half height `√(1 − (ρ − 2)²)`.
-fn held([x, y, z]: Block) -> f64 {
-    let (x, z) = ((x.0.max(CUT), x.1.min(3.0)), (z.0.max(-3.0), z.1.min(3.0)));
+fn held(at: Block) -> f64 {
+    held_past(CUT, at)
+}
+
+/// [`held`] of the part at `x > cut`.
+fn held_past(cut: f64, [x, y, z]: Block) -> f64 {
+    let (x, z) = ((x.0.max(cut), x.1.min(3.0)), (z.0.max(-3.0), z.1.min(3.0)));
     if x.1 <= x.0 {
         return 0.0;
     }
@@ -156,20 +169,26 @@ fn a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side() {
                 held,
                 tol,
             );
-            // Past an oval on the half's own side, the block first has a germ
-            // along the oval, which no join reads yet:
-            // `work/sectarms/a-brick-flush-on-a-seam-cut-in-one-torus-refuses-at-the-germ-frame.md`.
-            if side == "far" || what == "inside" {
+            holds(
+                &format!("in, the block first, {side} side, {what}"),
+                topo::intersect(&tool, &half, tol),
+                held,
+                tol,
+            );
+            holds(
+                &format!("the block less the half, {side} side, {what}"),
+                topo::subtract(&tool, &half, tol),
+                volume_of(at) - held,
+                tol,
+            );
+            for (order, got) in [
+                ("the half first", topo::union(&half, &tool, tol)),
+                ("the block first", topo::union(&tool, &half, tol)),
+            ] {
                 holds(
-                    &format!("in, the block first, {side} side, {what}"),
-                    topo::intersect(&tool, &half, tol),
-                    held,
-                    tol,
-                );
-                holds(
-                    &format!("the block less the half, {side} side, {what}"),
-                    topo::subtract(&tool, &half, tol),
-                    volume_of(at) - held,
+                    &format!("and, {order}, {side} side, {what}"),
+                    got,
+                    whole + volume_of(at) - held,
                     tol,
                 );
             }
@@ -188,6 +207,147 @@ fn a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side() {
         0.0,
         tol,
     );
+}
+
+/// The ring of the torus with its two corners on the hole's side, 60° either
+/// way from the hole's equator: a plane through the hole cuts an oval in one
+/// arc round its far side, over twice as long as the other.
+fn lopsided() -> Vec<(Point2<f64>, f64)> {
+    let at = |degrees: f64| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        Point2::new(2.0 + cos, sin)
+    };
+    let bulge = |degrees: f64| (degrees.to_radians() / 4.0).tan();
+    vec![(at(240.0), bulge(240.0)), (at(120.0), bulge(120.0))]
+}
+
+/// **Half a torus standing on a block is united with it, whichever comes
+/// first**: the block's top holds both ovals, or one, or is crossed by one or
+/// both, near their top, near their bottom and at their ends. On the lopsided
+/// ring an oval's long arc is one edge, and its chord is that arc and not the
+/// short one between the same two corners. Red where a germ along an oval in a
+/// plane has no locus, and where a chord takes the other arc.
+#[test]
+fn a_half_torus_standing_on_a_block_is_united_with_it() {
+    let tol = Tol::witness();
+    let whole = held(WHOLE);
+    let even = half(tol);
+    let long = match part(lopsided(), CUT, tol) {
+        Ok(BooleanResult::Body(half)) => half.body,
+        other => panic!("the lopsided half: {other:?}"),
+    };
+    for (what, y, z) in [
+        ("round both", (-3.0, 3.0), (-5.0, 5.0)),
+        ("round one", (-3.0, 3.0), (0.0, 5.0)),
+        ("across both", (-3.0, 0.3), (-5.0, 5.0)),
+        ("across both, near the top", (-3.0, 0.9), (-5.0, 5.0)),
+        ("across both, near the bottom", (-3.0, -0.9), (-5.0, 5.0)),
+        ("across one's near end", (-3.0, 3.0), (1.05, 5.0)),
+        ("across one's far end", (-3.0, 3.0), (2.9, 5.0)),
+        ("a corner in one", (-0.7, 3.0), (1.3, 5.0)),
+    ] {
+        let at = [(-1.0, CUT), y, z];
+        let base = block(at, tol);
+        for (ring, half) in [("even", &even), ("lopsided", &long)] {
+            for (order, got) in [
+                ("the half first", topo::union(half, &base, tol)),
+                ("the block first", topo::union(&base, half, tol)),
+            ] {
+                let what = format!("{what}, the {ring} ring, {order}");
+                holds(&what, got, whole + volume_of(at), tol);
+            }
+        }
+    }
+}
+
+/// `got` holds `volume` where it built, and whether it did.
+fn holds_or_refuses(
+    what: &str,
+    got: Result<BooleanResult<f64>, BooleanError>,
+    volume: f64,
+    tol: Tol,
+) -> bool {
+    let built = got.is_ok();
+    if built {
+        holds(what, got, volume, tol);
+    }
+    built
+}
+
+/// **A block whose top is within the band of the half's own plane, or a few
+/// bands off it, is united at the right volume or refused**: a top half a zero
+/// off is that plane, one three zeros off is in the band and refuses, and one
+/// thirty off is clear of it.
+#[test]
+fn a_block_nearly_flush_with_the_half_is_never_a_wrong_body() {
+    let tol = Tol::witness();
+    let half = half(tol);
+    let whole = held(WHOLE);
+    let zero = Band::linear(tol).unwrap().zero();
+    for (n, builds) in [
+        (-30.0, true),
+        (-3.0, false),
+        (-0.5, true),
+        (0.5, true),
+        (3.0, false),
+        (30.0, true),
+    ] {
+        for (what, y) in [("round", (-3.0, 3.0)), ("across", (-3.0, 0.3))] {
+            let at = [(-1.0, CUT + n * zero), y, (-5.0, 5.0)];
+            let base = block(at, tol);
+            let volume = whole + volume_of(at) - held(at);
+            for (order, got) in [
+                ("the half first", topo::union(&half, &base, tol)),
+                ("the block first", topo::union(&base, &half, tol)),
+            ] {
+                let what = format!("{what}, {n} zeros, {order}");
+                assert_eq!(holds_or_refuses(&what, got, volume, tol), builds, "{what}");
+            }
+        }
+    }
+}
+
+/// **Beside the plane where the two ovals meet, the part stands on its block at
+/// the right volume or is refused**: cut a few zeros to either side of the
+/// hole's rim, and a thousandth to either side. A thousandth inside, both ovals
+/// are there and it builds.
+#[test]
+fn a_part_cut_beside_the_holes_rim_stands_on_a_block_or_refuses() {
+    let tol = Tol::witness();
+    let zero = Band::linear(tol).unwrap().zero();
+    let mut built = Vec::new();
+    for (name, cut) in [
+        ("a thousandth inside", 0.999),
+        ("30 zeros inside", 1.0 - 30.0 * zero),
+        ("3 zeros inside", 1.0 - 3.0 * zero),
+        ("half a zero inside", 1.0 - 0.5 * zero),
+        ("at the rim", 1.0),
+        ("half a zero outside", 1.0 + 0.5 * zero),
+        ("3 zeros outside", 1.0 + 3.0 * zero),
+        ("30 zeros outside", 1.0 + 30.0 * zero),
+        ("a thousandth outside", 1.001),
+    ] {
+        let ring = arc_polygon(2, 1.0, Point2::new(2.0, 0.0));
+        let Ok(BooleanResult::Body(part)) = part(ring, cut, tol) else {
+            continue;
+        };
+        for (what, y) in [("round", (-3.0, 3.0)), ("across", (-3.0, 0.3))] {
+            let at = [(-1.0, cut), y, (-5.0, 5.0)];
+            let base = block(at, tol);
+            let volume = held_past(cut, WHOLE) + volume_of(at);
+            for (order, got) in [
+                ("the part first", topo::union(&part.body, &base, tol)),
+                ("the block first", topo::union(&base, &part.body, tol)),
+            ] {
+                let what = format!("{name}, {what}, {order}");
+                if holds_or_refuses(&what, got, volume, tol) {
+                    built.push(name);
+                }
+            }
+        }
+    }
+    let inside = built.iter().filter(|name| **name == "a thousandth inside");
+    assert_eq!(inside.count(), 4, "{built:?}");
 }
 
 /// **A cut within the band of an oval's end is the right body or a refusal**:

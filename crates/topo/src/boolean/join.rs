@@ -2911,7 +2911,8 @@ impl<T: Decide> EdgeLoop<T> {
 ///
 /// A germ along an edge of either solid lies on that edge, which is its
 /// locus ([`GermLocus::Edge`]). A spiric or spline edge of one solid
-/// alone is refused [`BooleanError::EdgeCarrierUnsupported`]: the other
+/// alone is refused [`BooleanError::EdgeCarrierUnsupported`], but for a
+/// torus's oval in a plane ([`oval_in_a_plane`]): the other
 /// solid's chord would be a section of the face pair, and no lane cuts
 /// one along such a curve (two coplanar faces' would be straight). A germ inside a face on both
 /// solids reads its face pair's ([`face_pair_straight`]).
@@ -2960,7 +2961,8 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
                     })
             }
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-                if SegmentLane::of(germ) == SegmentLane::AlongEdge =>
+                if SegmentLane::of(germ) == SegmentLane::AlongEdge
+                    || oval_in_a_plane((a, b), germ, &along) =>
             {
                 Ok(GermLocus::Edge(None))
             }
@@ -2984,6 +2986,38 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
     }
     face_pair_straight(sections, (a, germ.a_face), (b, germ.b_face), band)
         .map(|()| GermLocus::Straight)
+}
+
+/// **Whether a germ runs along a torus's exact oval in the other solid's
+/// plane**: the edge `along` is a spiric of one solid alone, the germ's face
+/// there is the torus's and its face on the other solid a plane. The plane
+/// lane cuts that pair in its two ovals, and each solid's chord is the edge:
+///
+/// - **The edge lies in the plane.** Its locus is minted where it leaves the
+///   site tangent to the plane and its far end is recorded on the plane
+///   ([`super::sectors::germ_locus`]). A spiric is one of two ovals, each
+///   convex, and a line tangent to a convex loop meets it nowhere else, so no
+///   oval of another plane does both.
+/// - **The chord takes the edge's own arc.** It rides the oval that both its
+///   sites stand on and leaves the first along the germ
+///   (`chord_join::arc_leaving_as`), which leaves it along the edge; of the
+///   two arcs of a loop between two sites, one leaves so.
+///
+/// Neither holds with the kinds the other way: against a torus, an arc can
+/// touch at one end and meet it again at the other.
+fn oval_in_a_plane<T: Decide>(
+    (a, b): (&Body<T>, &Body<T>),
+    germ: &HalfGerm<T>,
+    along: &AlongEdge<T>,
+) -> bool {
+    use geom::SurfaceKind::{Plane, Torus};
+    let ((own, face), (other, partner)) = match along.on {
+        Operand::A => ((a, germ.a_face), (b, germ.b_face)),
+        Operand::B => ((b, germ.b_face), (a, germ.a_face)),
+    };
+    matches!(along.carrier, geom::Curve3::Spiric { .. })
+        && keyed_surface(own, face).1.kind() == Torus
+        && keyed_surface(other, partner).1.kind() == Plane
 }
 
 /// **Whether a face pair's section is straight**: [`germ_locus`] for a

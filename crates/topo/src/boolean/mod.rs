@@ -4407,7 +4407,8 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// one solid alone. An edge of both has its two ends, on any carrier.
+    /// one solid alone, but for a torus's oval in the other's plane. An
+    /// edge of both has its two ends, on any carrier.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.

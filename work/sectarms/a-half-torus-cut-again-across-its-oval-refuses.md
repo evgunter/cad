@@ -34,7 +34,7 @@ spline, and a spiric is read as a spline is. A spiric against a plane is the
 one pair that this admits. The rows are
 `crates/sweep/tests/a_half_torus_is_cut_again_across_its_oval.rs`.
 
-What still refuses, each typed: a cut within the band of an oval's end or
+What still refused when it closed, each typed: a cut within the band of an oval's end or
 touch; one some 30 zeros inside the touch, which is
 `work/sectarms/a-spiric-near-a-tangency-refuses-its-whole-span.md`'s door; and
 a germ along an oval of one solid alone

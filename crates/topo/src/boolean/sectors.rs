@@ -2768,7 +2768,7 @@ struct Along {
 /// surgery moves the orbit the bounds are read from.
 ///
 /// Against a plane, a bound On at the site and a touch at the far end put
-/// a conic in it. Against a curved partner they do not: an arc can touch it
+/// a conic in it, and a spiric, each of whose ovals is convex. Against a curved partner they do not: an arc can touch it
 /// at one end and meet it again at the other. That arc never gets here only
 /// because the crossing layer refuses it
 /// (`work/tang/two-balls-touching-pole-to-pole-refuse-at-the-crossing-layer.md`).

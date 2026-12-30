@@ -2,10 +2,12 @@
 id: a-half-torus-standing-on-a-block-refuses-its-union
 kind: issue
 title: Half a torus standing on a block refuses the union in both orders, since no germ is read along a spiric edge of one solid alone
-status: open
+status: closed
 opened: 2026-12-29
 priority: P0
 cost: M
+closed: 2026-12-30
+branch: sectarms/a-loop-on-a-spline-chart
 ---
 
 A torus (R 2, r 1 about `y`) is cut by the plane `x = 0.5`, through its hole,
@@ -29,3 +31,16 @@ on a spiric and in both orders.
 
 **Done when** both orders build at the sum of the two volumes, at the three ε,
 with the block's top round both ovals, and across the edge of one.
+
+## Closed
+
+A germ along a torus's exact oval, on the torus's face and in the other
+solid's plane, runs on that oval, as one along a circle runs on the circle
+(`oval_in_a_plane`, `crates/topo/src/boolean/join.rs`, which says why that is
+sound). The lane that draws the two ovals was there. The rows are
+`crates/sweep/tests/a_half_torus_is_cut_again_across_its_oval.rs`.
+
+What still refuses, each typed: a block's top some 3 zeros off the ovals'
+plane; and a part cut within 30 zeros of the plane where the two ovals meet, or
+past it, where the section is no pair of ovals
+(`work/sectarms/a-brick-flush-on-a-seam-cut-in-one-torus-refuses-at-the-germ-frame.md`).

@@ -13,7 +13,8 @@ use super::super::{BooleanError, EdgeCarrierSite, HalfGerm, Locus, Operand};
 use super::{IslandClosing, RunTurn, Twins, germ_locus, ring_run_turn};
 use crate::chord_join::SegmentCurve;
 use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
-use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey};
+use crate::{Body, EdgeKey, FaceKey, FaceSurface, HalfEdgeKey};
+use geom::Surface;
 use geom_brep::SectionPick;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
@@ -48,6 +49,78 @@ fn assert_site(
             );
         }
         other => panic!("{what}: expected the {site:?} refusal, got {other:?}"),
+    }
+}
+
+/// **A torus's oval in the other solid's plane is its germ's locus, on
+/// either solid**, and a spiric on any other pair of kinds refuses. Red
+/// where the pair is not asked, or either kind of it.
+#[test]
+fn a_germ_along_an_oval_in_a_plane_runs_on_it() {
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    let cap = || spiric_cap(2.0, 1.0, 0.5, (-half_pi, half_pi), Tol::witness());
+    // The cap with its face restated on the torus: only the kind is read.
+    let on = |torus: bool| {
+        let (mut body, edge) = cap();
+        let (face, _) = plus_side(&body, edge);
+        if torus {
+            let surface = Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                ring: geom::RingTorus::fixture(2.0, 1.0, Tol::witness()),
+            };
+            body.set_face_surface(
+                face,
+                FaceSurface::New {
+                    surface,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+        }
+        (body, edge, face)
+    };
+    for (own, partner) in [(true, false), (true, true), (false, false), (false, true)] {
+        let ((body, edge, face), (other, _, across)) = (on(own), on(partner));
+        for operand in [Operand::A, Operand::B] {
+            let (edge_on, in_face) = (Locus::OnEdge(edge), Locus::InFace(across));
+            let (faces, loci, bodies) = match operand {
+                Operand::A => ((face, across), (edge_on, in_face), (&body, &other)),
+                Operand::B => ((across, face), (in_face, edge_on), (&other, &body)),
+            };
+            let germ = HalfGerm {
+                he: HalfEdgeKey::default(),
+                a_face: faces.0,
+                b_face: faces.1,
+                a_locus: loci.0,
+                b_locus: loci.1,
+                dir: Vec3::new(0.0, 1.0, 0.0),
+                branch: SectionPick::Only,
+            };
+            let got = germ_locus(
+                &super::super::section_table::SectionTable::default(),
+                bodies,
+                &germ,
+                band(),
+            );
+            let what = format!("own torus {own}, partner torus {partner}, on {operand:?}");
+            if own && !partner {
+                assert!(
+                    matches!(got, Ok(super::GermLocus::Edge(None))),
+                    "{what}: {got:?}"
+                );
+            } else {
+                assert_site(
+                    got,
+                    (operand, edge, face),
+                    EdgeCarrierSite::GermFrame,
+                    &what,
+                );
+            }
+        }
     }
 }
 
