@@ -1277,6 +1277,13 @@ impl<T: Real> AsShelled<'_, T> {
                  side. Recourse: {THINNER_WALL}, or, where one of them is a hole's wall, a hole \
                  that is not so deep"
             ),
+            R::MovedWallsTouch { .. } => write!(
+                f,
+                "a wall this thick carries one face of the cavity onto a face beside it, away \
+                 from the edges between the two: the body is just as thick there as the walls on \
+                 both sides. Recourse: {THINNER_WALL}, or, where one of them is a hole's wall, a \
+                 hole that is not so deep"
+            ),
             R::MovedWallsUnread { .. } => write!(
                 f,
                 "whether a wall this thick carries one face of the cavity through a face beside \
@@ -5272,6 +5279,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
         | ReplaceFaceError::MovedWallsCross { face, .. }
+        | ReplaceFaceError::MovedWallsTouch { face, .. }
         | ReplaceFaceError::MovedWallsUnread { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }

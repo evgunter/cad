@@ -12,14 +12,17 @@
 //!
 //! So the section of the two surfaces is read whole, and what of it runs along
 //! none of their edges is read against the two faces
-//! ([`crate::line_runs::line_through_both_faces`]). A stretch of it strictly
-//! inside both is where they cross.
+//! ([`crate::line_runs::line_runs_through_faces`]). A stretch of it strictly
+//! inside both is where they cross. A stretch inside one that is the other's own
+//! boundary is where they touch: the rim of a hole's floor comes to lie on the
+//! far wall, and the body's inside is cut through there with nothing between.
 //!
 //! **What it does not read.** Two faces that share no edge, which cross as
 //! silently, and two flat ones, which the shell reads for itself
 //! (`shell::walls_cross`). A pair whose section is not at hand: one with a
 //! spline wall, and one whose march does not run to its end over a ball that
-//! holds one of the faces, or at a scalar that has no march. The cavity gate reads every pair, and at
+//! holds one of the faces, or at a scalar that has no march; and one that is
+//! tangent somewhere, which no section carries. The cavity gate reads every pair, and at
 //! `f64` it does not ask yet
 //! (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
@@ -30,9 +33,10 @@ use geom_core::k_stats::{Answer, Answered, AttemptEnd, Pick, Says, ask_of_severa
 use geom_core::{Band, Indeterminate, Margin, Sign};
 
 use crate::body::Body;
+use crate::contain::FaceContainment;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::geometry::SurfaceKey;
-use crate::line_runs::{FaceUnread, line_through_both_faces};
+use crate::line_runs::{FaceUnread, LineRun, line_runs_through_faces, station_place};
 use crate::replace_face::ReplaceFaceRead;
 use crate::validate::decide;
 
@@ -50,25 +54,30 @@ pub(crate) struct WallsMeet {
 pub(crate) enum HowWallsMeet {
     /// They cross.
     Cross,
+    /// One's boundary lies on the other along a run.
+    Touch,
     /// A decision of the reading fell in the band.
     Undecided(Indeterminate),
     /// The reading did not run to an answer.
     Unread,
 }
 
-/// **What the question answers**: whether two faces cross, and which.
+/// **What the question answers**: whether two faces cross or touch, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WallsStand {
     /// No two do.
     Clear,
-    /// These do.
+    /// These cross.
     Cross([FaceKey; 2]),
+    /// None cross, and these touch.
+    Touch([FaceKey; 2]),
 }
 
 impl Answer for WallsStand {
     fn says(self) -> Says {
         match self {
             Self::Clear => Sign::Negative,
+            Self::Touch(_) => Sign::Zero,
             Self::Cross(_) => Sign::Positive,
         }
         .says()
@@ -76,11 +85,12 @@ impl Answer for WallsStand {
 }
 
 /// **Whether two faces of `body` that share an edge of `moved` cross
-/// anywhere off their edges** (module docs). `marched` gives an edge's pair's
+/// or touch anywhere off their edges** (module docs). `marched` gives an edge's pair's
 /// section where the move followed it whole; any other is read here, over one
 /// of the two faces.
 ///
-/// Faces that cross refuse ahead of any left undecided.
+/// Faces that cross refuse ahead of any left undecided, and those ahead of any
+/// that touch.
 ///
 /// # Errors
 ///
@@ -99,11 +109,17 @@ pub(crate) fn walls_meet_at_their_edges<'m, T: crate::AtRestPolicy + geom::Store
                 faces,
                 how: HowWallsMeet::Cross,
             }) => Ok(Answered::bare(WallsStand::Cross(faces))),
+            Err(WallsMeet {
+                faces,
+                how: HowWallsMeet::Touch,
+            }) => Ok(Answered::bare(WallsStand::Touch(faces))),
             Err(open) => Err(open),
         },
         |open| match open.how {
             HowWallsMeet::Undecided(source) => AttemptEnd::Undecided(source),
-            HowWallsMeet::Unread | HowWallsMeet::Cross => AttemptEnd::Unsettled,
+            HowWallsMeet::Unread | HowWallsMeet::Cross | HowWallsMeet::Touch => {
+                AttemptEnd::Unsettled
+            }
         },
         |mut open| {
             if let HowWallsMeet::Undecided(source) = &mut open.how {
@@ -117,6 +133,10 @@ pub(crate) fn walls_meet_at_their_edges<'m, T: crate::AtRestPolicy + geom::Store
         WallsStand::Cross(faces) => Err(WallsMeet {
             faces,
             how: HowWallsMeet::Cross,
+        }),
+        WallsStand::Touch(faces) => Err(WallsMeet {
+            faces,
+            how: HowWallsMeet::Touch,
         }),
     }
 }
@@ -150,6 +170,7 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
         worn.entry(on(view.key())).or_default().push(view.key());
     }
     let mut undecided: Option<WallsMeet> = None;
+    let mut touching: Option<WallsMeet> = None;
     for (pair, edge) in pairs {
         let sides = crate::edge_faces(body, edge);
         let Some(section) = section_of_pair(body, sides, marched(edge), band) else {
@@ -162,27 +183,16 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
                         if body.solid_of_face(a) != body.solid_of_face(b) {
                             continue;
                         }
-                        let read = line_through_both_faces(
-                            [(body, a), (body, b)],
-                            component.carrier().curve(),
-                            stretch,
-                            band,
-                            |_, why: FaceUnread, held: &mut Vec<HowWallsMeet>| {
-                                let how = why.reading();
-                                held.push(
-                                    how.map_or(HowWallsMeet::Unread, HowWallsMeet::Undecided),
-                                );
-                            },
-                        );
                         let faces = [a, b];
-                        match read {
-                            Ok(false) => {}
-                            Ok(true) => {
-                                let how = HowWallsMeet::Cross;
+                        match stretch_in_both(body, faces, component, stretch, band) {
+                            None => {}
+                            Some(how @ HowWallsMeet::Cross) => {
                                 return Err(WallsMeet { faces, how });
                             }
-                            Err(why) => {
-                                let how = why.first().copied().unwrap_or(HowWallsMeet::Unread);
+                            Some(how @ HowWallsMeet::Touch) => {
+                                touching.get_or_insert(WallsMeet { faces, how });
+                            }
+                            Some(how) => {
                                 undecided.get_or_insert(WallsMeet { faces, how });
                             }
                         }
@@ -191,13 +201,64 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
             }
         }
     }
-    undecided.map_or(Ok(()), Err)
+    undecided.or(touching).map_or(Ok(()), Err)
+}
+
+/// How two faces of `body` meet along `stretch` of `component`, which runs along
+/// no edge between them: `None` where they do not.
+fn stretch_in_both<T: crate::AtRestPolicy>(
+    body: &Body<T>,
+    faces: [FaceKey; 2],
+    component: &CarriedComponent<T>,
+    stretch: (T, T),
+    band: Band,
+) -> Option<HowWallsMeet> {
+    let of = faces.map(|face| (body, face));
+    let carrier = component.carrier().curve();
+    let read = |all| {
+        line_runs_through_faces(
+            of,
+            carrier,
+            stretch,
+            (band, all),
+            |_, why: FaceUnread, held| {
+                let how = why.reading();
+                held.push(how.map_or(HowWallsMeet::Unread, HowWallsMeet::Undecided));
+            },
+        )
+    };
+    match read(true) {
+        Ok(runs) if runs.iter().any(|run| run.interior) => Some(HowWallsMeet::Cross),
+        // Where one holds the run inside it, the other does along its boundary.
+        // Where neither does, the run is along an edge of each.
+        Ok(runs) => {
+            let inside_one = |run: &LineRun<T>| {
+                let at = carrier.eval(geom::mid_param(run.span.0, run.span.1));
+                let held = crate::held::Held::settled(at);
+                faces.iter().any(|&face| {
+                    let place = crate::contain::placement_on_carrier(body, face, held, band);
+                    matches!(
+                        station_place(place.map(|(at, ..)| at)),
+                        Ok(FaceContainment::In)
+                    )
+                })
+            };
+            runs.iter().any(inside_one).then_some(HowWallsMeet::Touch)
+        }
+        // A run left unread does not hide another where the two cross.
+        Err(why) => match read(false) {
+            Ok(runs) if runs.iter().any(|run| run.interior) => Some(HowWallsMeet::Cross),
+            _ => Some(why.first().copied().unwrap_or(HowWallsMeet::Unread)),
+        },
+    }
 }
 
 /// The section of two faces' surfaces: `marched`, or what is read over a ball
 /// that holds one of the two, which is enough, since where they cross is inside
-/// both. A cut that falls in the band where the ball's edge lands is read over a
-/// wider one. `None` for two flat faces, and where no reading gives one (module
+/// both. The ball is a quarter wider than the face's own, which its corners can
+/// stand at the rim of: a stretch from a corner out to the rim is then never too
+/// short to place. Where the section does not read over it, a wider one is tried.
+/// `None` for two flat faces, and where no reading gives one (module
 /// docs).
 fn section_of_pair<'m, T: crate::AtRestPolicy>(
     body: &Body<T>,
@@ -227,7 +288,7 @@ fn section_of_pair<'m, T: crate::AtRestPolicy>(
         }
     })?;
     let march = T::ssi_lane();
-    [1.0, 1.25].into_iter().find_map(|wide| {
+    [1.25, 1.5].into_iter().find_map(|wide| {
         let over = Some(ball.widened(T::from_f64(wide)));
         let Ok(geom_brep::SectionRead::Built(section)) =
             geom_brep::pair_section(a, b, over, march, band)

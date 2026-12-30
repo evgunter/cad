@@ -1755,8 +1755,8 @@ inside out, a moved face two of whose edges meet away from a corner
 (`MovedEdgesMeet`), or with an edge that meets itself
 (`MovedEdgeMeetsItself`), or where whether they do is not decided
 (`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`), two moved faces
-that cross away from the edges between them (`MovedWallsCross`,
-`MovedWallsUnread`),
+that cross or touch away from the edges between them (`MovedWallsCross`,
+`MovedWallsTouch`, `MovedWallsUnread`),
 two parallel planar walls with less than `2t` of material between
 them, or a wall no
 further than `t` from the opened face it stands opposite

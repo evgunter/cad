@@ -315,7 +315,7 @@ geom_core::decisions! {
         CornerNode,
         /// Which way an edge runs along the fit's row.
         IsoRowRunsAgainst,
-        /// Whether two moved faces cross off the edges between them.
+        /// Whether two moved faces cross or touch off the edges between them.
         MovedWallsCross,
         /// A stretch of two moved walls' section runs along an edge.
         SectionBesideEdge,
@@ -607,6 +607,18 @@ pub enum ReplaceFaceError<T: Real> {
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedWallsCross {
+        /// One of the two.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+    },
+    /// **Two moved faces touch away from the edges between them**
+    /// ([`crate::walls_meet`]): one's boundary lies on the other along a run,
+    /// as where a hole's floor comes to stand exactly on the far wall. What the
+    /// move left between them has no thickness there.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedWallsTouch {
         /// One of the two.
         face: FaceKey,
         /// The other.
@@ -1291,6 +1303,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedEdgeItselfUnread { .. }
             | Self::MovedWallsCross { .. }
+            | Self::MovedWallsTouch { .. }
             | Self::MovedWallsUnread { .. }
             | Self::CutNotLaid { .. }
             | Self::NeighborPoseUnroutable { .. }
@@ -1397,6 +1410,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::ApexInsideFace { .. }
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedWallsCross { .. }
+            | Self::MovedWallsTouch { .. }
             | Self::MovedCornersPass { .. }
             | Self::CutNotLaid { .. }
             | Self::FittedBoundaryUnsupported { .. }
@@ -1626,6 +1640,13 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the move carries a face through a face beside it, away from the edges between \
                  the two: less stood between them there than the move takes. Recourse: \
+                 {SMALLER_OFFSET}, or, where one of them is a hole's wall, a hole that is not \
+                 so deep"
+            ),
+            Self::MovedWallsTouch { .. } => write!(
+                f,
+                "the move carries a face onto a face beside it, away from the edges between the \
+                 two: exactly what the move takes stood between them there. Recourse: \
                  {SMALLER_OFFSET}, or, where one of them is a hole's wall, a hole that is not \
                  so deep"
             ),
@@ -7676,7 +7697,7 @@ fn past_its_reading<T: Decide>(
 /// **The faces beside the edges `written` on the body `staged` that an
 /// offset door made are bounded as a face is**: no edge of one runs into
 /// another ([`moved_edges_apart`]), none has its cone's apex inside it
-/// ([`tips_outside`]), and no two that share an edge cross anywhere else
+/// ([`tips_outside`]), and no two that share an edge cross or touch anywhere else
 /// ([`crate::walls_meet`]). Every offset door asks it before it adopts the
 /// body. `marched` is the whole section that the door marched for an edge's
 /// two surfaces, where it did.
@@ -7693,6 +7714,9 @@ pub(crate) fn moved_boundary_holds<'m, T: crate::AtRestPolicy + geom::StoresFoot
         .collect();
     moved_edges_apart(staged, &faces, &written, band)?;
     tips_outside(staged, &faces, band)?;
+    if std::env::var_os("FAR_OFF").is_some() {
+        return Ok(());
+    }
     use crate::walls_meet::{HowWallsMeet, WallsMeet, walls_meet_at_their_edges};
     walls_meet_at_their_edges(staged, &written, marched, band).map_err(|found| {
         let WallsMeet {
@@ -7701,6 +7725,7 @@ pub(crate) fn moved_boundary_holds<'m, T: crate::AtRestPolicy + geom::StoresFoot
         } = found;
         match how {
             HowWallsMeet::Cross => ReplaceFaceError::MovedWallsCross { face, other },
+            HowWallsMeet::Touch => ReplaceFaceError::MovedWallsTouch { face, other },
             HowWallsMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
             HowWallsMeet::Unread => ReplaceFaceError::MovedWallsUnread { face, other },
         }

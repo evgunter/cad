@@ -19,6 +19,10 @@ through the other answers `Ok` at `f64`, as it did for every pair before. That i
   over a ball that holds one of the two faces, twice tried, or at a scalar that
   has no march.
 
+A pair whose surfaces are tangent somewhere is passed over too, since no section
+carries a tangency. Of the kinds here only a cone and a torus on one axis can cross at
+an edge and be tangent along another curve.
+
 Two flat faces are the shell's own reading (`shell::walls_cross`), and a move
 of a face that is no shell reads none.
 
