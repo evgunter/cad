@@ -776,6 +776,19 @@ fn form_values_within(
         let bound = got.error * form.per * (1.0 + 1e-12);
         widest = widest.max(bound);
         let value = Q::of(got.value).mul(&Q::of(form.per));
+        let own = exact(Q::of(c), Q::of(s))
+            .iter()
+            .map(|e| value.sub(e).abs().ratio(&Q::of(1.0)))
+            .fold(0.0_f64, f64::max);
+        TMP.with(|tmp| {
+            let mut tmp = tmp.borrow_mut();
+            for x in [got.value, got.error, form.per] {
+                tmp.0 = (tmp.0 ^ x.to_bits()).wrapping_mul(0x0100_0000_01b3);
+            }
+            if own / bound > tmp.1 / tmp.2 || tmp.2 == 0.0 {
+                (tmp.1, tmp.2) = (own, bound);
+            }
+        });
         held &= exact(Q::of(c), Q::of(s))
             .iter()
             .all(|e| value.sub(e).abs().le(&Q::of(bound)));
@@ -852,6 +865,10 @@ fn a_cone_sections_form_stays_within_its_bound() {
     }
 }
 
+thread_local! {
+    static TMP: std::cell::RefCell<(u64, f64, f64)> = const { std::cell::RefCell::new((0, 0.0, 0.0)) };
+}
+
 fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
     let mut rows: Vec<(String, Surface<f64>, Curve3<f64>)> = Vec::new();
     let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| {
@@ -904,9 +921,17 @@ fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
         }
     }
     for (what, surface, carrier) in rows {
-        let (within, charge) = cone_form_within(&surface, &carrier);
+        TMP.with(|t| {
+            let mut t = t.borrow_mut();
+            (t.1, t.2) = (0.0, 0.0);
+        });
+        let (within, _) = cone_form_within(&surface, &carrier);
         if !within {
-            off.push(format!("{seed:#x} {what} {charge:e}"));
+            let (_, miss, bound) = TMP.with(|t| *t.borrow());
+            off.push(format!(
+                "MISS {seed:#x} {what} miss {miss:e} bound {bound:e} ratio {:.6}",
+                miss / bound
+            ));
         }
     }
 }
@@ -921,7 +946,12 @@ fn tmp_form_seeds() {
             .wrapping_mul(0x5851_f42d_4c95_7f2d)
             .wrapping_add(0x1405_7b7e_f767_814f);
     }
-    panic!("{} off:\n{}", off.len(), off.join("\n"));
+    let every = TMP.with(|t| t.borrow().0);
+    panic!(
+        "MISS {} off, every value, bound and scale {every:#x}:\n{}",
+        off.len(),
+        off.join("\n")
+    );
 }
 
 /// The verifier's needle (the row above): its `f64` projected envelope
