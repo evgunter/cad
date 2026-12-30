@@ -767,6 +767,16 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                     });
                     continue;
                 }
+                {
+                    let fit = |s: &Leaving<T>| body.edge(s.edge).and_then(|e| e.certified()).is_some_and(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)|geom::Curve3::Periodic(_)));
+                    let kinds = |s: &Leaving<T>| { let k = |he| body.face_of_half_edge(he).and_then(|f| body.face_surface(f).ok()).map_or("?".to_owned(), |g| format!("{g:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>()); let mut v = [k(s.he), crate::validate::mate(body, s.he).map_or("?".to_owned(), k)]; v.sort(); let line = s.straight; format!("{}[{}-{}]", if fit(s) {"fit"} else if line {"line"} else {"conic"}, v[0], v[1]) };
+                    if fit(x) || fit(y) {
+                        let is = tied(x, y, band);
+                        let sine = x.dir.cross(y.dir).norm();
+                        let near = matches!(crate::validate::decide(TiedVertexRead::Ray, Margin::of(sine - T::from_f64(1e-3)), band), Ok(Sign::Negative)) && matches!(sense(x, y, band), Ok(Sign::Positive));
+                        if is || near { panic!("PROBE tied={is} {} {} same={} sine={sine:?}", kinds(x), kinds(y), x.edge == y.edge) }
+                    }
+                }
                 if !tied(x, y, band) {
                     continue;
                 }
