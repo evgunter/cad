@@ -232,7 +232,7 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 fn a_shell_of_flat_faces_is_the_oracles() {
     let mut rng = start("shell_flat_parts");
     let wanted = scaled(12);
-    let (mut served, mut crossed, mut parts) = (0, 0, 0);
+    let (mut served, mut crossed, mut parts, mut overlapping) = (0, 0, 0, 0);
     let mut refused: BTreeMap<String, usize> = BTreeMap::new();
     while served < wanted || crossed < wanted.div_ceil(12) {
         parts += 1;
@@ -251,9 +251,11 @@ fn a_shell_of_flat_faces_is_the_oracles() {
         };
         let before = Polyhedron::of(&operand);
         // A wall may have leaned into a post that stands beside the block as a
-        // solid of its own. Each is then shelled as if the other were not there,
-        // and the polygons do not say whose a face is.
+        // solid of its own, so that the part itself overlaps before any shell.
+        // Each solid is then shelled as if the other were not there, and the
+        // polygons do not say whose a face is. Two that stand clear are asked.
         if operand.solids().count() > 1 && before.wrong(&mut rng, 600).is_some() {
+            overlapping += 1;
             continue;
         }
         for turn in 0..4 {
@@ -350,7 +352,8 @@ fn a_shell_of_flat_faces_is_the_oracles() {
         }
     }
     println!(
-        "[fuzz] shell_flat_parts: {served} served of {parts} parts at effort {}, refused {refused:?}",
+        "[fuzz] shell_flat_parts: {served} served of {parts} parts at effort {}, {overlapping} parts overlap \
+         themselves and are not asked, refused {refused:?}",
         effort()
     );
 }
