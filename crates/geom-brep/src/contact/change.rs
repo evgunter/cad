@@ -1779,8 +1779,7 @@ mod tests {
     /// their own arms: one within it is no change, one past it two, and one
     /// that is not decided is not told. So it is where the faces lean by no
     /// more all round, and where a cone beside a cylinder does over a short
-    /// part of the circle alone. Red where the caller's reach is the lever, of a
-    /// piece's class or of the signs that it may have.
+    /// part of the circle alone. Red where the caller's reach is the lever.
     #[test]
     fn a_lean_of_two_round_faces_is_told_by_the_band() {
         use core::f64::consts::PI;
@@ -1806,5 +1805,20 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **What rounding leaves a piece is levered as the piece is**: a cone
+    /// that widens as fast as the cylinder leans touches it and has no turn,
+    /// though an interval of the cone's slope is past the band at the edge's
+    /// arm, and within it at the faces' own. Red where the signs that a piece
+    /// may have are asked at the caller's reach.
+    #[test]
+    fn a_touch_that_rounding_blurs_is_told_at_the_faces_own_arms() {
+        let lean = 5.0 * f64::EPSILON / Tol::witness().eps();
+        for reach in [1.0, 1e3] {
+            let read = round_rim_at::<Interval>([lean, lean], (-0.3, 0.4), reach);
+            let read = read.unwrap_or_else(|e| panic!("{reach}: {e:?}"));
+            assert!(read.is_empty(), "{reach}: {read:?}");
+        }
     }
 }
