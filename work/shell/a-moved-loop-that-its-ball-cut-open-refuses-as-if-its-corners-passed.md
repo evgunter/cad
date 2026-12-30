@@ -93,9 +93,12 @@ walls whose rulings share no direction meet in a bounded section, and a closed
 form gives a ball that holds the whole of it
 (`geom_brep::pair_section::whole_section_ball`). Read over that ball, once for all
 of the pair's edges, its loops are whole and no second reading is asked for. The
-section is read near the edge where the whole is not followed, or is not bounded,
-and first where the whole is many times as long as the edge. Each further ball
-there holds the one before it (`replace_face::wider_than`).
+section is read near the edge where the whole is not followed, or is not bounded.
+Each further ball there holds the one before it (`replace_face::wider_than`).
+
+Where the whole is many times as long as the edge, it is read near the edge
+first. No refusal rests on that: a move that refuses so is made again with the
+whole of each section first (`replace_face::move_charts`).
 
 All six bodies shell to their closed volumes, with no cut taken off for a ball.
 `shell_pipe_tee` holds one of each kind: `an_edge_round_a_long_loops_tip_shells`
