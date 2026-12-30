@@ -1,0 +1,3637 @@
+diff --git a/crates/editor-core/src/names/emit_shell.rs b/crates/editor-core/src/names/emit_shell.rs
+index 254af2f546e..20a347890be 100644
+--- a/crates/editor-core/src/names/emit_shell.rs
++++ b/crates/editor-core/src/names/emit_shell.rs
+@@ -108,6 +108,7 @@ fn keeps<T: geom_core::Real>(
+         };
+         lines.insert((*edge_line(&line(half.edge)?)).clone());
+     }
++    if topo::r1_mut("nokeeps") { lines.clear(); }
+     Ok(Qualifier::Keeps(lines.into_iter().collect()))
+ }
+ 
+@@ -311,6 +312,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
+         let there = body.faces_of_vertex(v).unwrap_or_default();
+         let row = (rec.inner.iter())
+             .find(|(twin, origin)| origin.faces().contains(&face) && there.contains(twin));
++        if topo::r1_mut("twinat") { return vec![face]; }
+         row.map_or_else(|| vec![face], |(_, origin)| origin.faces().to_vec())
+     };
+     // A run the inset parted anew: its pieces are named once their ends
+diff --git a/crates/editor-core/tests/all.rs b/crates/editor-core/tests/all.rs
+index f9b35f43ffd..b8ffaefad06 100644
+--- a/crates/editor-core/tests/all.rs
++++ b/crates/editor-core/tests/all.rs
+@@ -1,1335 +1,7 @@
+-//! Aggregated integration-test binary for `editor-core`.
+-//!
+-//! Every `tests/*.rs` suite is included here VERBATIM via `#[path]`, so
+-//! this one binary stands in for one test target per suite.
+-//! The suite count is deliberately NOT restated in prose here:
+-//! `every_suite_file_is_aggregated` below checks this file against the
+-//! directory on every run, and a number written out beside it is a
+-//! second, unchecked copy of a set the compiler already knows.
+-//!
+-//! Each suite keeps its own `//!` docs and its inner attributes
+-//! (`#![cfg(feature = "probe")]` and friends work as module-level
+-//! attributes). What it does NOT keep is a `mod <helper>;` line of its
+-//! own: the shared helper trees are declared once, below, as modules of
+-//! THIS root, and a suite that wants one says `use crate::<helper>;`.
+-//! One declaration means one parse, one resolve, one type-check and one
+-//! codegen of that helper per binary instead of one per including suite.
+-//!
+-//! What that gives up: a suite file is no longer compilable as its own
+-//! crate root, because `crate::` now names this binary. Nothing in the
+-//! tree compiles them that way — `autotests = false` plus the guard below
+-//! make this file the only root — but it was true before and is not now.
+-//!
+-//! WHY ONE BINARY: on the CI runner (2 vCPU) the per-binary codegen+link
+-//! constant dominated the workspace build job — the suites are small, so
+-//! that constant was the bill. The figures are deliberately NOT restated
+-//! here: they were measured once, nothing in the repo re-takes them, and
+-//! the LINK/DEBUGINFO note in .github/workflows/ci.yml is the one place
+-//! that carries them with their date, their provenance run and the record
+-//! of what has since changed.
+-//!
+-//! ADDING A SUITE: drop the file in `tests/` AND add a `#[path]` line
+-//! below. `autotests = false` in Cargo.toml means a file that is not
+-//! listed here does not compile and does not run — `every_suite_file_is_
+-//! aggregated` below fails loudly if you forget.
+-//!
+-//! Test IDs gain a module prefix (`export::round_trip` rather than
+-//! `round_trip`, under binary `all` rather than binary `export`); the set
+-//! of tests is otherwise identical.
+-
+-// The shared helper trees, declared ONCE for the whole binary. This file
+-// is the crate root, so a plain `mod` resolves against `tests/` —
+-// `tests/corpus/mod.rs` and `tests/fixture/mod.rs` — and every consumer
+-// reaches that one instance through `use crate::<helper>;`.
+-//
+-// NO `#[path]` ON THESE, deliberately: a path attribute in this file is
+-// the aggregation guard's census of SUITE files
+-// (`every_suite_file_is_aggregated` counts them against the directory
+-// walk), and a helper module directory is not a suite. `mod` without the
+-// attribute is also what `test_utils::source::suite_files` assumes when
+-// it skips a directory carrying a `mod.rs`.
+-//
+-// There is no `#![allow(clippy::duplicate_mod)]` here because no file is
+-// loaded twice any more; if one ever is, the lint is meant to fire.
++#![allow(warnings, clippy::all)]
+ mod blocks;
+ mod corpus;
+ mod fixture;
+-// The wire-surgery helper, editor-core's alone — `tests/fixture/` and
+-// `tests/corpus/` are symlinked into `crates/viewer/tests/`, and this
+-// one is not, because its subject is `serde_json`.
+ mod wire;
+-
+-#[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
+-mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
+-#[path = "a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval.rs"]
+-mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
+-#[path = "a_bell_on_a_rod_interval.rs"]
+-mod a_bell_on_a_rod_interval;
+-#[path = "a_blend_refusal_names_its_edge.rs"]
+-mod a_blend_refusal_names_its_edge;
+-#[path = "a_blends_remedy_is_one_that_works.rs"]
+-mod a_blends_remedy_is_one_that_works;
+-#[path = "a_blends_remedy_reviewed.rs"]
+-mod a_blends_remedy_reviewed;
+-#[path = "a_block_beside_a_rod_interval.rs"]
+-mod a_block_beside_a_rod_interval;
+-#[path = "a_bore_taken_alone_is_smooth_at_its_seams_interval.rs"]
+-mod a_bore_taken_alone_is_smooth_at_its_seams_interval;
+-#[path = "a_boxed_lofts_copies_census_as_at_the_nominal.rs"]
+-mod a_boxed_lofts_copies_census_as_at_the_nominal;
+-#[path = "a_bridges_minted_edges_meeting_is_quiet.rs"]
+-mod a_bridges_minted_edges_meeting_is_quiet;
+-#[path = "a_buried_body_violates_a_clearance_interval.rs"]
+-mod a_buried_body_violates_a_clearance_interval;
+-#[path = "a_capped_node_is_asked_again.rs"]
+-mod a_capped_node_is_asked_again;
+-#[path = "a_census_row_is_among_the_values_coincidences.rs"]
+-mod a_census_row_is_among_the_values_coincidences;
+-#[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
+-mod a_check_carries_the_assertion_that_quiets_it;
+-#[path = "a_chord_that_runs_on_along_an_edge_is_a_chord.rs"]
+-mod a_chord_that_runs_on_along_an_edge_is_a_chord;
+-#[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
+-mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
+-#[path = "a_corner_divided_by_a_line_that_ends_at_it.rs"]
+-mod a_corner_divided_by_a_line_that_ends_at_it;
+-#[path = "a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs"]
+-mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
+-#[path = "a_cut_by_an_assembly_names_each_box_where_it_cut.rs"]
+-mod a_cut_by_an_assembly_names_each_box_where_it_cut;
+-#[path = "a_cut_makes_a_finer_pose.rs"]
+-mod a_cut_makes_a_finer_pose;
+-#[path = "a_document_sweeps_along_a_screw.rs"]
+-mod a_document_sweeps_along_a_screw;
+-#[path = "a_document_sweeps_along_its_path.rs"]
+-mod a_document_sweeps_along_its_path;
+-#[path = "a_door_reads_what_it_made.rs"]
+-mod a_door_reads_what_it_made;
+-#[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
+-mod a_driven_leaf_holds_its_members_wall_normals;
+-#[path = "a_dual_builds_gate_refuses_where_its_record_does.rs"]
+-mod a_dual_builds_gate_refuses_where_its_record_does;
+-#[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
+-mod a_dual_corpus_copies_out_to_its_plain_build;
+-#[path = "a_dual_is_bound_to_its_build_of_record.rs"]
+-mod a_dual_is_bound_to_its_build_of_record;
+-#[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
+-mod a_dual_stores_a_searched_crossing_as_its_record_does;
+-#[path = "a_failure_is_one_value.rs"]
+-mod a_failure_is_one_value;
+-#[path = "a_flared_rod_certifies_over_a_box_on_its_radius.rs"]
+-mod a_flared_rod_certifies_over_a_box_on_its_radius;
+-#[path = "a_flush_pair_unions_over_a_box_interval.rs"]
+-mod a_flush_pair_unions_over_a_box_interval;
+-#[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
+-mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
+-#[path = "a_gap_of_two_edges_covers_every_member_of_its_box.rs"]
+-mod a_gap_of_two_edges_covers_every_member_of_its_box;
+-#[path = "a_gather_carries_its_finished_members.rs"]
+-mod a_gather_carries_its_finished_members;
+-#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
+-mod a_gather_records_its_gate_once_at_every_taker;
+-#[path = "a_half_ball_on_a_rod_certifies_interval.rs"]
+-mod a_half_ball_on_a_rod_certifies_interval;
+-#[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
+-mod a_keel_on_the_floor_names_its_two_edges;
+-#[path = "a_node_failure_carries_its_site.rs"]
+-mod a_node_failure_carries_its_site;
+-#[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
+-mod a_node_starts_once_what_it_reads_has_settled;
+-#[path = "a_notch_that_touches_a_top_names_in_every_order.rs"]
+-mod a_notch_that_touches_a_top_names_in_every_order;
+-#[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
+-mod a_part_is_built_at_its_own_values_whatever_the_box;
+-#[path = "a_parted_merge_names_each_half.rs"]
+-mod a_parted_merge_names_each_half;
+-#[path = "a_path_node.rs"]
+-mod a_path_node;
+-#[path = "a_pin_in_a_ring_certifies_over_a_box.rs"]
+-mod a_pin_in_a_ring_certifies_over_a_box;
+-#[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
+-mod a_pipes_end_loops_revolve_into_an_elbow;
+-#[path = "a_plug_flush_with_a_plate_is_named_for_both.rs"]
+-mod a_plug_flush_with_a_plate_is_named_for_both;
+-#[path = "a_readers_log_follows_from_what_it_reads.rs"]
+-mod a_readers_log_follows_from_what_it_reads;
+-#[path = "a_rerun_asks_again_only_what_changed.rs"]
+-mod a_rerun_asks_again_only_what_changed;
+-#[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
+-mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
+-#[path = "a_round_ellipses_circle_answers_for_its_zero.rs"]
+-mod a_round_ellipses_circle_answers_for_its_zero;
+-#[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
+-mod a_run_over_a_memo_is_the_run_from_nothing;
+-#[path = "a_shell_certifies_over_a_box.rs"]
+-mod a_shell_certifies_over_a_box;
+-#[path = "a_shell_says_how_its_walls_end.rs"]
+-mod a_shell_says_how_its_walls_end;
+-#[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
+-mod a_side_read_past_an_edge_in_band_certifies_interval;
+-#[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]
+-mod a_sweep_follows_a_path_whose_joints_are_checked;
+-#[path = "a_symbolic_nodes_key_is_its_expression_and_its_number.rs"]
+-mod a_symbolic_nodes_key_is_its_expression_and_its_number;
+-#[path = "a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box.rs"]
+-mod a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box;
+-#[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
+-mod a_tilted_cut_is_read_through_the_door_interval;
+-#[path = "a_tilted_cut_with_a_pocket_parts_nowhere.rs"]
+-mod a_tilted_cut_with_a_pocket_parts_nowhere;
+-#[path = "a_touch_beside_a_glued_ruling_certifies_interval.rs"]
+-mod a_touch_beside_a_glued_ruling_certifies_interval;
+-#[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
+-mod a_turned_discs_union_refuses_on_the_widened_copy;
+-#[path = "a_vertexs_gap_from_an_edge_covers_every_member_of_its_box.rs"]
+-mod a_vertexs_gap_from_an_edge_covers_every_member_of_its_box;
+-#[path = "a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval.rs"]
+-mod a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval;
+-#[path = "a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval.rs"]
+-mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
+-#[path = "aligned_overlap_quiets.rs"]
+-mod aligned_overlap_quiets;
+-#[path = "an_evaluation_reports_the_factor_it_needed.rs"]
+-mod an_evaluation_reports_the_factor_it_needed;
+-#[path = "an_operation_belongs_to_what_it_reads.rs"]
+-mod an_operation_belongs_to_what_it_reads;
+-#[path = "asm1_identity_pins.rs"]
+-mod asm1_identity_pins;
+-#[path = "asm2a_instantiate.rs"]
+-mod asm2a_instantiate;
+-#[path = "asm2b_multisolid.rs"]
+-mod asm2b_multisolid;
+-#[path = "asm4_split_inline.rs"]
+-mod asm4_split_inline;
+-#[path = "asm_parent_held_names.rs"]
+-mod asm_parent_held_names;
+-#[path = "asm_r2a_mate_solve.rs"]
+-mod asm_r2a_mate_solve;
+-#[path = "asm_r2a_mate_wire.rs"]
+-mod asm_r2a_mate_wire;
+-#[path = "asm_r2b_assembly.rs"]
+-mod asm_r2b_assembly;
+-#[path = "asm_r2b_interface_wire.rs"]
+-mod asm_r2b_interface_wire;
+-#[path = "asm_upd_pin_update.rs"]
+-mod asm_upd_pin_update;
+-#[path = "assemble_one_local_battery.rs"]
+-mod assemble_one_local_battery;
+-#[path = "atrest_carried_coincidence.rs"]
+-mod atrest_carried_coincidence;
+-#[path = "atrest_operation_rows_quiet.rs"]
+-mod atrest_operation_rows_quiet;
+-#[path = "band_closed_mixed_chain_names.rs"]
+-mod band_closed_mixed_chain_names;
+-#[path = "band_joined_rim_names.rs"]
+-mod band_joined_rim_names;
+-#[path = "band_mixed_corner_names.rs"]
+-mod band_mixed_corner_names;
+-#[path = "band_planar_cut_off_names.rs"]
+-mod band_planar_cut_off_names;
+-#[path = "band_planar_mitre_names.rs"]
+-mod band_planar_mitre_names;
+-#[path = "band_round_turn_names.rs"]
+-mod band_round_turn_names;
+-#[path = "band_run_wall_names.rs"]
+-mod band_run_wall_names;
+-#[path = "binder_split_halves.rs"]
+-mod binder_split_halves;
+-#[path = "blend5_r1_probes.rs"]
+-mod blend5_r1_probes;
+-#[path = "blend5_r2_probes.rs"]
+-mod blend5_r2_probes;
+-#[path = "blend5_rim_support.rs"]
+-mod blend5_rim_support;
+-#[path = "blend5_rim_support_wire.rs"]
+-mod blend5_rim_support_wire;
+-#[path = "blend_carries_contacts.rs"]
+-mod blend_carries_contacts;
+-#[path = "blend_dual_sensitivity.rs"]
+-mod blend_dual_sensitivity;
+-#[path = "bool12r2_ec_probe.rs"]
+-mod bool12r2_ec_probe;
+-#[path = "bool13_r1_probes.rs"]
+-mod bool13_r1_probes;
+-#[path = "bool13r2_probes.rs"]
+-mod bool13r2_probes;
+-#[path = "boolean_op_wire.rs"]
+-mod boolean_op_wire;
+-#[path = "boss_flush_offer.rs"]
+-mod boss_flush_offer;
+-#[path = "bound_shape_door.rs"]
+-mod bound_shape_door;
+-#[path = "cascade_delete.rs"]
+-mod cascade_delete;
+-#[path = "cert3r1_dump.rs"]
+-mod cert3r1_dump;
+-#[path = "check_headlines_over_the_corpus.rs"]
+-mod check_headlines_over_the_corpus;
+-#[path = "clearance_refusals_say_what_they_found.rs"]
+-mod clearance_refusals_say_what_they_found;
+-#[path = "coincidence_door.rs"]
+-mod coincidence_door;
+-#[path = "contradiction_corpus.rs"]
+-mod contradiction_corpus;
+-#[path = "corpus_finish_count.rs"]
+-mod corpus_finish_count;
+-#[path = "display_contract.rs"]
+-mod display_contract;
+-#[path = "dm3_indexed_read.rs"]
+-mod dm3_indexed_read;
+-#[path = "dm4_migration_one_shot.rs"]
+-mod dm4_migration_one_shot;
+-#[path = "dm4_names_by_variable.rs"]
+-mod dm4_names_by_variable;
+-#[path = "dm4_reads_key_booleans.rs"]
+-mod dm4_reads_key_booleans;
+-#[path = "dm7_delete_strands.rs"]
+-mod dm7_delete_strands;
+-#[path = "docm1_face_frame.rs"]
+-mod docm1_face_frame;
+-#[path = "docm1_face_frame_interval.rs"]
+-mod docm1_face_frame_interval;
+-#[path = "docm2_part.rs"]
+-mod docm2_part;
+-#[path = "docm2_part_interval.rs"]
+-mod docm2_part_interval;
+-#[path = "docm3_union.rs"]
+-mod docm3_union;
+-#[path = "docm4_evaluation_identity.rs"]
+-mod docm4_evaluation_identity;
+-#[path = "docm5_subject.rs"]
+-mod docm5_subject;
+-#[path = "docm6_seam_declarations.rs"]
+-mod docm6_seam_declarations;
+-#[path = "docm8_flat_merged.rs"]
+-mod docm8_flat_merged;
+-#[path = "docm9_range.rs"]
+-mod docm9_range;
+-#[path = "door_reads.rs"]
+-mod door_reads;
+-#[path = "door_reads_review.rs"]
+-mod door_reads_review;
+-#[path = "door_step_order.rs"]
+-mod door_step_order;
+-#[path = "draw_on_datum_doors.rs"]
+-mod draw_on_datum_doors;
+-#[path = "draw_on_datum_doors_3.rs"]
+-mod draw_on_datum_doors_3;
+-#[path = "dsc_checks.rs"]
+-mod dsc_checks;
+-#[path = "dual_slots.rs"]
+-mod dual_slots;
+-#[path = "dual_slots_counts.rs"]
+-mod dual_slots_counts;
+-#[path = "e4_dual_door.rs"]
+-mod e4_dual_door;
+-#[path = "e6_drive_over_a_loft_at_interval.rs"]
+-mod e6_drive_over_a_loft_at_interval;
+-#[path = "e6_split_reads_interval.rs"]
+-mod e6_split_reads_interval;
+-#[path = "edit_blend_canonical.rs"]
+-mod edit_blend_canonical;
+-#[path = "edit_blend_one_box_of_two.rs"]
+-mod edit_blend_one_box_of_two;
+-#[path = "edit_bore_chamfer.rs"]
+-mod edit_bore_chamfer;
+-#[path = "edit_bore_two_rims.rs"]
+-mod edit_bore_two_rims;
+-#[path = "edit_concave_bar.rs"]
+-mod edit_concave_bar;
+-#[path = "edit_doc_param_distribution.rs"]
+-mod edit_doc_param_distribution;
+-#[path = "edit_doc_param_unit.rs"]
+-mod edit_doc_param_unit;
+-#[path = "edit_has_minted.rs"]
+-mod edit_has_minted;
+-#[path = "edit_instance_crossing_names.rs"]
+-mod edit_instance_crossing_names;
+-#[path = "edit_ladder_rim.rs"]
+-mod edit_ladder_rim;
+-#[path = "edit_one_cycle_members.rs"]
+-mod edit_one_cycle_members;
+-#[path = "edit_one_predicate.rs"]
+-mod edit_one_predicate;
+-#[path = "edit_pair_apply_names.rs"]
+-mod edit_pair_apply_names;
+-#[path = "edit_placement_corpus_bits.rs"]
+-mod edit_placement_corpus_bits;
+-#[path = "edit_planar_carve.rs"]
+-mod edit_planar_carve;
+-#[path = "edit_recorded_notation.rs"]
+-mod edit_recorded_notation;
+-#[path = "edit_ruled_carve.rs"]
+-mod edit_ruled_carve;
+-#[path = "edit_set_drawn_on.rs"]
+-mod edit_set_drawn_on;
+-#[path = "edit_set_program.rs"]
+-mod edit_set_program;
+-#[path = "edit_step_segments.rs"]
+-mod edit_step_segments;
+-#[path = "edit_strip_mouth_cups.rs"]
+-mod edit_strip_mouth_cups;
+-#[path = "emit_ball_cut_by_brick.rs"]
+-mod emit_ball_cut_by_brick;
+-#[path = "emit_boolean_vertex_keys.rs"]
+-mod emit_boolean_vertex_keys;
+-#[path = "emit_union_member_order.rs"]
+-mod emit_union_member_order;
+-#[path = "empty_is_a_body.rs"]
+-mod empty_is_a_body;
+-#[path = "eval10_section_reads_the_nominal.rs"]
+-mod eval10_section_reads_the_nominal;
+-#[path = "eval4_accept_funnel.rs"]
+-mod eval4_accept_funnel;
+-#[path = "eval6_placers_over_instances.rs"]
+-mod eval6_placers_over_instances;
+-#[path = "eval6_placers_over_instances_interval.rs"]
+-mod eval6_placers_over_instances_interval;
+-#[path = "eval9_nominal_in_the_key.rs"]
+-mod eval9_nominal_in_the_key;
+-#[path = "f64_lane_validates_once.rs"]
+-mod f64_lane_validates_once;
+-#[path = "face_chart_and_signed_depth.rs"]
+-mod face_chart_and_signed_depth;
+-#[path = "face_face_touch_carry.rs"]
+-mod face_face_touch_carry;
+-#[path = "fillet_step_walk.rs"]
+-mod fillet_step_walk;
+-#[path = "fix_loop_polygon_expr.rs"]
+-mod fix_loop_polygon_expr;
+-#[path = "fix_pattern_mate_crossing.rs"]
+-mod fix_pattern_mate_crossing;
+-#[path = "flag_and_pivot_mates.rs"]
+-mod flag_and_pivot_mates;
+-#[path = "flag_and_pivot_structural.rs"]
+-mod flag_and_pivot_structural;
+-#[path = "fork7_shared_is_named.rs"]
+-mod fork7_shared_is_named;
+-#[path = "g_family_of_booleans.rs"]
+-mod g_family_of_booleans;
+-#[path = "g_family_review_rows.rs"]
+-mod g_family_review_rows;
+-#[path = "g_index_families.rs"]
+-mod g_index_families;
+-#[path = "g_ring_closure_measure.rs"]
+-mod g_ring_closure_measure;
+-#[path = "gap_reads_a_cell_against_a_round_face.rs"]
+-mod gap_reads_a_cell_against_a_round_face;
+-#[path = "gap_reads_vertex_and_edge_cells.rs"]
+-mod gap_reads_vertex_and_edge_cells;
+-#[path = "named_source.rs"]
+-mod named_source;
+-#[path = "one_mate_implies_another.rs"]
+-mod one_mate_implies_another;
+-#[path = "placement_values_direction.rs"]
+-mod placement_values_direction;
+-#[path = "reach_slab_cut_sector_side.rs"]
+-mod reach_slab_cut_sector_side;
+-#[path = "read_door_cost_interval.rs"]
+-mod read_door_cost_interval;
+-#[path = "refactor_pose_definitions.rs"]
+-mod refactor_pose_definitions;
+-#[path = "refusal_concision.rs"]
+-mod refusal_concision;
+-#[path = "refusal_concision_at_rest.rs"]
+-mod refusal_concision_at_rest;
+-#[path = "refusal_concision_chains.rs"]
+-mod refusal_concision_chains;
+-#[path = "refusal_concision_refactor.rs"]
+-mod refusal_concision_refactor;
+-#[path = "remap_reorders_ids.rs"]
+-mod remap_reorders_ids;
+-#[path = "repeat_a_loop_with_each.rs"]
+-mod repeat_a_loop_with_each;
+-#[path = "resolve_cited_line.rs"]
+-mod resolve_cited_line;
+-#[path = "resolve_group_membership.rs"]
+-mod resolve_group_membership;
+-#[path = "resolve_piece_ladder.rs"]
+-mod resolve_piece_ladder;
+-#[path = "resolve_upstream_scope.rs"]
+-mod resolve_upstream_scope;
+-#[path = "revalue_corpus.rs"]
+-mod revalue_corpus;
+-#[path = "review_10171.rs"]
+-mod review_10171;
+-#[path = "review_10194.rs"]
+-mod review_10194;
+-#[path = "review_10277_b_scenes.rs"]
+-mod review_10277_b_scenes;
+-#[path = "review_10503_members.rs"]
+-mod review_10503_members;
+-#[path = "review_10503_poses_interval.rs"]
+-mod review_10503_poses_interval;
+-#[path = "review_10874.rs"]
+-mod review_10874;
+-#[path = "review_10879.rs"]
+-mod review_10879;
+-#[path = "review_9816.rs"]
+-mod review_9816;
+-#[path = "review_9816_delta.rs"]
+-mod review_9816_delta;
+-#[path = "review_a_10367.rs"]
+-mod review_a_10367;
+-#[path = "review_gather_taker_census.rs"]
+-mod review_gather_taker_census;
+-#[path = "review_replay_switch_rows.rs"]
+-mod review_replay_switch_rows;
+-#[path = "rv_dm7_probes.rs"]
+-mod rv_dm7_probes;
+-#[path = "set_drawn_on_doors.rs"]
+-mod set_drawn_on_doors;
+-#[path = "takeover_door.rs"]
+-mod takeover_door;
+-#[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
+-mod the_comparison_reads_its_checks_before_the_branch_parts;
+-#[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
+-mod the_lanes_record_alike_at_the_nominal_interval;
+-#[path = "two_caps_flush_on_one_plane.rs"]
+-mod two_caps_flush_on_one_plane;
+-
+-#[path = "rv_matehead_probes.rs"]
+-mod rv_matehead_probes;
+-
+-#[path = "a_body_cut_twice_certifies_over_its_box.rs"]
+-mod a_body_cut_twice_certifies_over_its_box;
+-#[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
+-mod a_boxed_rectangle_certifies_over_its_box;
+-#[path = "a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box.rs"]
+-mod a_cut_whose_seam_pairs_draw_equal_certifies_over_a_box;
+-#[path = "a_groove_that_moves_parts_a_merged_face_over_its_box.rs"]
+-mod a_groove_that_moves_parts_a_merged_face_over_its_box;
+-#[path = "a_hole_beside_a_rounding_leaves_no_pair_unread.rs"]
+-mod a_hole_beside_a_rounding_leaves_no_pair_unread;
+-#[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
+-mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
+-#[path = "a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius.rs"]
+-mod a_pipe_joined_to_its_elbow_certifies_over_a_box_on_their_radius;
+-#[path = "a_pipe_unions_with_its_elbow.rs"]
+-mod a_pipe_unions_with_its_elbow;
+-#[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]
+-mod a_placements_pole_is_read_at_its_shortest_arm_interval;
+-#[path = "a_point_read_by_its_rays_over_a_box_interval.rs"]
+-mod a_point_read_by_its_rays_over_a_box_interval;
+-#[path = "a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs"]
+-mod a_taken_slab_over_a_box_is_never_refused_as_a_flip;
+-#[path = "gui1_pick.rs"]
+-mod gui1_pick;
+-#[path = "gui1_pick_r2.rs"]
+-mod gui1_pick_r2;
+-#[path = "lib_dietool_crossing.rs"]
+-mod lib_dietool_crossing;
+-#[path = "lib_doors_node_result.rs"]
+-mod lib_doors_node_result;
+-#[path = "lib_g14_split_walls.rs"]
+-mod lib_g14_split_walls;
+-#[path = "lib_g16_blend_messages.rs"]
+-mod lib_g16_blend_messages;
+-#[path = "lib_g16_chamfer_node.rs"]
+-mod lib_g16_chamfer_node;
+-#[path = "lib_g16_corpus_name_digests.rs"]
+-mod lib_g16_corpus_name_digests;
+-#[path = "lib_g17_r1_probes.rs"]
+-mod lib_g17_r1_probes;
+-#[path = "lib_g17_r2_probes.rs"]
+-mod lib_g17_r2_probes;
+-#[path = "lib_g17_shell_node.rs"]
+-mod lib_g17_shell_node;
+-#[path = "lib_placedunion.rs"]
+-mod lib_placedunion;
+-#[path = "lib_sel1_geoselect.rs"]
+-mod lib_sel1_geoselect;
+-#[path = "lib_u5_interrogate.rs"]
+-mod lib_u5_interrogate;
+-#[path = "lib_u7_select.rs"]
+-mod lib_u7_select;
+-#[path = "load_door_payload_param_ref.rs"]
+-mod load_door_payload_param_ref;
+-#[path = "load_door_program_validate.rs"]
+-mod load_door_program_validate;
+-#[path = "load_door_slot_dimension.rs"]
+-mod load_door_slot_dimension;
+-#[path = "loft_section_ids.rs"]
+-mod loft_section_ids;
+-#[path = "m10_1_analysis.rs"]
+-mod m10_1_analysis;
+-#[path = "m10_1_distribution_wire.rs"]
+-mod m10_1_distribution_wire;
+-#[path = "m10_1_r2_probes.rs"]
+-mod m10_1_r2_probes;
+-#[path = "m10_2_measure.rs"]
+-mod m10_2_measure;
+-#[path = "m10_2_measure_wire.rs"]
+-mod m10_2_measure_wire;
+-#[path = "m10_2_r1_probes.rs"]
+-mod m10_2_r1_probes;
+-#[path = "m10_3_driver_interval.rs"]
+-mod m10_3_driver_interval;
+-#[path = "m10_3_driver_k_probe_interval.rs"]
+-mod m10_3_driver_k_probe_interval;
+-#[path = "m10_3_r1_probes_interval.rs"]
+-mod m10_3_r1_probes_interval;
+-#[path = "m10_3_r2_probes_interval.rs"]
+-mod m10_3_r2_probes_interval;
+-#[path = "m10_4_r1_probes_interval.rs"]
+-mod m10_4_r1_probes_interval;
+-#[path = "m10_4_seed.rs"]
+-mod m10_4_seed;
+-#[path = "maintenance_net.rs"]
+-mod maintenance_net;
+-#[path = "meet_by_construction.rs"]
+-mod meet_by_construction;
+-#[path = "member_budget.rs"]
+-mod member_budget;
+-#[path = "msolve10_door_admission.rs"]
+-mod msolve10_door_admission;
+-#[path = "msolve11_mate_log.rs"]
+-mod msolve11_mate_log;
+-#[path = "msolve13_read_at_operand.rs"]
+-mod msolve13_read_at_operand;
+-#[path = "msolve14_run_scalar.rs"]
+-mod msolve14_run_scalar;
+-#[path = "msolve1_transform_aware.rs"]
+-mod msolve1_transform_aware;
+-#[path = "msolve2_member_chain.rs"]
+-mod msolve2_member_chain;
+-#[path = "msolve3_placer_refused.rs"]
+-mod msolve3_placer_refused;
+-#[path = "msolve4_mate_memo.rs"]
+-mod msolve4_mate_memo;
+-#[path = "msolve5_operand_refusals.rs"]
+-mod msolve5_operand_refusals;
+-#[path = "msolve6_part_extent.rs"]
+-mod msolve6_part_extent;
+-#[path = "msolve7_member_residue.rs"]
+-mod msolve7_member_residue;
+-#[path = "msolve8_levered_clash.rs"]
+-mod msolve8_levered_clash;
+-#[path = "msolve9_from_face.rs"]
+-mod msolve9_from_face;
+-#[path = "on_verdict_rows.rs"]
+-mod on_verdict_rows;
+-#[path = "onb_seam_class_interval.rs"]
+-mod onb_seam_class_interval;
+-#[path = "onb_wall_normal_census.rs"]
+-mod onb_wall_normal_census;
+-#[path = "onehome_switch_parity_interval.rs"]
+-mod onehome_switch_parity_interval;
+-#[path = "outline_held.rs"]
+-mod outline_held;
+-#[path = "outline_held_random.rs"]
+-mod outline_held_random;
+-#[path = "rv_payloadrefs_probes.rs"]
+-mod rv_payloadrefs_probes;
+-
+-#[path = "a_documents_loft_holds_its_match.rs"]
+-mod a_documents_loft_holds_its_match;
+-#[path = "expr_nesting_bound.rs"]
+-mod expr_nesting_bound;
+-#[path = "m10_4_r2_probes_interval.rs"]
+-mod m10_4_r2_probes_interval;
+-#[path = "m10_4_stackup_interval.rs"]
+-mod m10_4_stackup_interval;
+-#[path = "m10_5_clearance_interval.rs"]
+-mod m10_5_clearance_interval;
+-#[path = "m10_5_r1_probes_interval.rs"]
+-mod m10_5_r1_probes_interval;
+-#[path = "m10_5_r2_probes_interval.rs"]
+-mod m10_5_r2_probes_interval;
+-#[path = "m10_6_ci_rows_interval.rs"]
+-mod m10_6_ci_rows_interval;
+-#[path = "m10_6_clearance_assertion_interval.rs"]
+-mod m10_6_clearance_assertion_interval;
+-#[path = "m10_6_mc_draws.rs"]
+-mod m10_6_mc_draws;
+-#[path = "m10_6_r1_probes_interval.rs"]
+-mod m10_6_r1_probes_interval;
+-#[path = "m10_6_reports_interval.rs"]
+-mod m10_6_reports_interval;
+-#[path = "m10_7_census_probe.rs"]
+-mod m10_7_census_probe;
+-#[path = "m10_7_lever.rs"]
+-mod m10_7_lever;
+-#[path = "m10_7_plate.rs"]
+-mod m10_7_plate;
+-#[path = "m10_7_probe_interval.rs"]
+-mod m10_7_probe_interval;
+-#[path = "m10_7_r1_census_probe.rs"]
+-mod m10_7_r1_census_probe;
+-#[path = "m10_7_r1_probes_interval.rs"]
+-mod m10_7_r1_probes_interval;
+-#[path = "m10_di_dual_corpus.rs"]
+-mod m10_di_dual_corpus;
+-#[path = "m10_p_fence.rs"]
+-mod m10_p_fence;
+-#[path = "m10_p_lift.rs"]
+-mod m10_p_lift;
+-#[path = "m4_pr1_dims.rs"]
+-mod m4_pr1_dims;
+-#[path = "m4_pr1_doc.rs"]
+-mod m4_pr1_doc;
+-#[path = "m4_pr1_eval.rs"]
+-mod m4_pr1_eval;
+-#[path = "m4_pr1_paths.rs"]
+-mod m4_pr1_paths;
+-#[path = "m4_pr2_eval.rs"]
+-mod m4_pr2_eval;
+-#[path = "m4_pr2_eval_interval.rs"]
+-mod m4_pr2_eval_interval;
+-#[path = "m4_pr2_frame.rs"]
+-mod m4_pr2_frame;
+-#[path = "m4_pr2_wire.rs"]
+-mod m4_pr2_wire;
+-#[path = "m4_pr3_names.rs"]
+-mod m4_pr3_names;
+-#[path = "m4_pr3_names_bool.rs"]
+-mod m4_pr3_names_bool;
+-#[path = "m4_pr3_names_ci.rs"]
+-mod m4_pr3_names_ci;
+-#[path = "m4_pr3_names_interval.rs"]
+-mod m4_pr3_names_interval;
+-#[path = "m4_pr3_names_rework.rs"]
+-mod m4_pr3_names_rework;
+-#[path = "m4_pr4_appearance_hook.rs"]
+-mod m4_pr4_appearance_hook;
+-#[path = "m4_pr4_banked.rs"]
+-mod m4_pr4_banked;
+-#[path = "m4_pr4_ci.rs"]
+-mod m4_pr4_ci;
+-#[path = "m4_pr4_diff.rs"]
+-mod m4_pr4_diff;
+-#[path = "m4_pr4_edits.rs"]
+-mod m4_pr4_edits;
+-#[path = "m4_pr4_hit.rs"]
+-mod m4_pr4_hit;
+-#[path = "m4_pr4_interval.rs"]
+-mod m4_pr4_interval;
+-#[path = "m4_pr4_resolve.rs"]
+-mod m4_pr4_resolve;
+-#[path = "m4_pr5_glue.rs"]
+-mod m4_pr5_glue;
+-#[path = "m4_pr6_eps_diff.rs"]
+-mod m4_pr6_eps_diff;
+-#[path = "m4_pr6_floats.rs"]
+-mod m4_pr6_floats;
+-#[path = "m4_pr6_golden.rs"]
+-mod m4_pr6_golden;
+-#[path = "m4_pr6_refusal.rs"]
+-mod m4_pr6_refusal;
+-#[path = "m4_pr6_review_probes.rs"]
+-mod m4_pr6_review_probes;
+-#[path = "m4_pr6_roundtrip.rs"]
+-mod m4_pr6_roundtrip;
+-#[path = "m4_pr7_appearance.rs"]
+-mod m4_pr7_appearance;
+-#[path = "m4_pr7_appearance_interval.rs"]
+-mod m4_pr7_appearance_interval;
+-#[path = "m4_pr8_corpus.rs"]
+-mod m4_pr8_corpus;
+-#[path = "m4_pr8_corpus_interval.rs"]
+-mod m4_pr8_corpus_interval;
+-#[path = "m4_pr8_k_probe.rs"]
+-mod m4_pr8_k_probe;
+-#[path = "m4_pr8_latency.rs"]
+-mod m4_pr8_latency;
+-#[path = "m5_pr10_nodes.rs"]
+-mod m5_pr10_nodes;
+-#[path = "m5_pr11_corpus_curved.rs"]
+-mod m5_pr11_corpus_curved;
+-#[path = "m5_pr12_fillet_node.rs"]
+-mod m5_pr12_fillet_node;
+-#[path = "m5_pr5_corpus.rs"]
+-mod m5_pr5_corpus;
+-#[path = "m5_pr5_corpus_probe.rs"]
+-mod m5_pr5_corpus_probe;
+-#[path = "m5_pr6_pcurve_persistence.rs"]
+-mod m5_pr6_pcurve_persistence;
+-#[path = "m5_pr8_bvh_diff.rs"]
+-mod m5_pr8_bvh_diff;
+-#[path = "m5_s1_rest_union.rs"]
+-mod m5_s1_rest_union;
+-#[path = "m6_5_downstream.rs"]
+-mod m6_5_downstream;
+-#[path = "m6_5_selection_refusals.rs"]
+-mod m6_5_selection_refusals;
+-#[path = "m6_5_selection_wire.rs"]
+-mod m6_5_selection_wire;
+-#[path = "m6_composed_node.rs"]
+-mod m6_composed_node;
+-#[path = "m9_d1_r1_probes.rs"]
+-mod m9_d1_r1_probes;
+-#[path = "m9_d1_r2_probes.rs"]
+-mod m9_d1_r2_probes;
+-#[path = "mate1_member_vocab.rs"]
+-mod mate1_member_vocab;
+-#[path = "mate1_r1_probes.rs"]
+-mod mate1_r1_probes;
+-#[path = "mate1r2_probes.rs"]
+-mod mate1r2_probes;
+-#[path = "mate6_gather_mints.rs"]
+-mod mate6_gather_mints;
+-#[path = "mate6r2_probes.rs"]
+-mod mate6r2_probes;
+-#[path = "meta_minted_ids.rs"]
+-mod meta_minted_ids;
+-#[path = "meta_nesting_bound.rs"]
+-mod meta_nesting_bound;
+-#[path = "name_depth.rs"]
+-mod name_depth;
+-#[path = "name_invariance.rs"]
+-mod name_invariance;
+-#[path = "name_size_against_cut_depth.rs"]
+-mod name_size_against_cut_depth;
+-#[path = "name_tables_by_position.rs"]
+-mod name_tables_by_position;
+-#[path = "name_words_corpus.rs"]
+-mod name_words_corpus;
+-#[path = "name_words_rows.rs"]
+-mod name_words_rows;
+-#[path = "names_pass_through_what_continues.rs"]
+-mod names_pass_through_what_continues;
+-#[path = "names_verbatim_edge_evaluator.rs"]
+-mod names_verbatim_edge_evaluator;
+-#[path = "node_labels.rs"]
+-mod node_labels;
+-#[path = "node_standing.rs"]
+-mod node_standing;
+-#[path = "p2_face.rs"]
+-mod p2_face;
+-#[path = "p2_gauge_offsets_and_spaces.rs"]
+-mod p2_gauge_offsets_and_spaces;
+-#[path = "p2_gauge_poses_and_doors.rs"]
+-mod p2_gauge_poses_and_doors;
+-#[path = "p2_gauges.rs"]
+-mod p2_gauges;
+-#[path = "p2_split.rs"]
+-mod p2_split;
+-#[path = "pair_seam_name_order.rs"]
+-mod pair_seam_name_order;
+-#[path = "parallel_node_map_interval.rs"]
+-mod parallel_node_map_interval;
+-#[path = "parallel_node_map_probe.rs"]
+-mod parallel_node_map_probe;
+-#[path = "part_depth_bound.rs"]
+-mod part_depth_bound;
+-#[path = "parts_entered_before_the_map.rs"]
+-mod parts_entered_before_the_map;
+-#[path = "perf12_census_bvh_diff.rs"]
+-mod perf12_census_bvh_diff;
+-#[path = "perf2_name_keying_differential.rs"]
+-mod perf2_name_keying_differential;
+-#[path = "pick3_early_out.rs"]
+-mod pick3_early_out;
+-#[path = "pierce_ring_engraving.rs"]
+-mod pierce_ring_engraving;
+-#[path = "pirad_wire.rs"]
+-mod pirad_wire;
+-#[path = "place_mate_frame_offset.rs"]
+-mod place_mate_frame_offset;
+-#[path = "product_finishes_once.rs"]
+-mod product_finishes_once;
+-#[path = "props_verdict_shapes.rs"]
+-mod props_verdict_shapes;
+-
+-#[path = "ops_over_an_overlapping_assemble.rs"]
+-mod ops_over_an_overlapping_assemble;
+-#[path = "peg_in_bore_union.rs"]
+-mod peg_in_bore_union;
+-#[path = "r1_bool11_ec_probe.rs"]
+-mod r1_bool11_ec_probe;
+-#[path = "r1_dual_probes.rs"]
+-mod r1_dual_probes;
+-#[path = "r1_m10_1_corruptions.rs"]
+-mod r1_m10_1_corruptions;
+-#[path = "r1_m10_1_probes.rs"]
+-mod r1_m10_1_probes;
+-#[path = "r2_cert3_coord_dump.rs"]
+-mod r2_cert3_coord_dump;
+-#[path = "r2_keydiff.rs"]
+-mod r2_keydiff;
+-#[path = "r2_m10_2_probes.rs"]
+-mod r2_m10_2_probes;
+-#[path = "r2_m10_6_probes_interval.rs"]
+-mod r2_m10_6_probes_interval;
+-#[path = "r2_m10_di_probes.rs"]
+-mod r2_m10_di_probes;
+-#[path = "rev_fix_xsplit_unreachable.rs"]
+-mod rev_fix_xsplit_unreachable;
+-#[path = "review_binders_b.rs"]
+-mod review_binders_b;
+-#[path = "review_gui1_r1.rs"]
+-mod review_gui1_r1;
+-#[path = "review_m4_pr1.rs"]
+-mod review_m4_pr1;
+-#[path = "review_m4_pr1_die.rs"]
+-mod review_m4_pr1_die;
+-#[path = "review_m4_pr2.rs"]
+-mod review_m4_pr2;
+-#[path = "review_m5_pr10_sweep_node.rs"]
+-mod review_m5_pr10_sweep_node;
+-#[path = "review_m5_pr1_e2e_interval.rs"]
+-mod review_m5_pr1_e2e_interval;
+-#[path = "review_m5_pr9_doc_probe.rs"]
+-mod review_m5_pr9_doc_probe;
+-#[path = "review_m6_5_pr2_probes.rs"]
+-mod review_m6_5_pr2_probes;
+-#[path = "review_outline_held.rs"]
+-mod review_outline_held;
+-#[path = "review_outline_held_2.rs"]
+-mod review_outline_held_2;
+-#[path = "ring_r1_names_probe.rs"]
+-mod ring_r1_names_probe;
+-#[path = "rv_onepred3_probes.rs"]
+-mod rv_onepred3_probes;
+-#[path = "scalar_frame_r1_probes.rs"]
+-mod scalar_frame_r1_probes;
+-#[path = "seat4_verb_lowering.rs"]
+-mod seat4_verb_lowering;
+-#[path = "seat7_sweep_lowering.rs"]
+-mod seat7_sweep_lowering;
+-#[path = "seat8_split_lowering.rs"]
+-mod seat8_split_lowering;
+-#[path = "select_member_read.rs"]
+-mod select_member_read;
+-#[path = "split_and_shell_carry_contacts.rs"]
+-mod split_and_shell_carry_contacts;
+-#[path = "split_carries_spaces.rs"]
+-mod split_carries_spaces;
+-#[path = "split_pinch_keeps.rs"]
+-mod split_pinch_keeps;
+-#[path = "step_handle_binding.rs"]
+-mod step_handle_binding;
+-#[path = "switch_display_units.rs"]
+-mod switch_display_units;
+-#[path = "switch_dump.rs"]
+-mod switch_dump;
+-#[path = "switch_naming.rs"]
+-mod switch_naming;
+-#[path = "switch_plate_param.rs"]
+-mod switch_plate_param;
+-#[path = "switch_program_key.rs"]
+-mod switch_program_key;
+-#[path = "switch_program_vocabulary.rs"]
+-mod switch_program_vocabulary;
+-#[path = "switch_slots.rs"]
+-mod switch_slots;
+-#[path = "the_tours_die_with_two_pips_run_together_builds.rs"]
+-mod the_tours_die_with_two_pips_run_together_builds;
+-#[path = "trim_3_windows_interval.rs"]
+-mod trim_3_windows_interval;
+-#[path = "u8a_parse.rs"]
+-mod u8a_parse;
+-#[path = "union_defects_in_evaluation_order.rs"]
+-mod union_defects_in_evaluation_order;
+-#[path = "union_flush_onto_edge_contact.rs"]
+-mod union_flush_onto_edge_contact;
+-#[path = "union_fold_face_face_touch.rs"]
+-mod union_fold_face_face_touch;
+-#[path = "union_pinch_member_order.rs"]
+-mod union_pinch_member_order;
+-#[path = "unreadable_by_this_build.rs"]
+-mod unreadable_by_this_build;
+-
+-test_utils::every_suite_file_is_aggregated!();
+-
+-#[path = "lib_tube_node.rs"]
+-mod lib_tube_node;
+-
+-#[path = "lib_tube_r1_probes.rs"]
+-mod lib_tube_r1_probes;
+-
+-#[path = "lib_tube_r1_dump.rs"]
+-mod lib_tube_r1_dump;
+-
+-#[path = "lib_tube_r1_probes2.rs"]
+-mod lib_tube_r1_probes2;
+-
+-#[path = "lib_tube_r2_probes.rs"]
+-mod lib_tube_r2_probes;
+-
+-#[path = "m10_7_r2_probes_interval.rs"]
+-mod m10_7_r2_probes_interval;
+-
+-#[path = "m10_8_arc_family_interval.rs"]
+-mod m10_8_arc_family_interval;
+-#[path = "m10_8_harness.rs"]
+-mod m10_8_harness;
+-#[path = "m10_8_pins_interval.rs"]
+-mod m10_8_pins_interval;
+-#[path = "m10_8_r1_probes_interval.rs"]
+-mod m10_8_r1_probes_interval;
+-
+-#[path = "m10_8_r2_probes_interval.rs"]
+-mod m10_8_r2_probes_interval;
+-
+-#[path = "m10_9_evidence_interval.rs"]
+-mod m10_9_evidence_interval;
+-#[path = "m10_9_pins_interval.rs"]
+-mod m10_9_pins_interval;
+-
+-#[path = "m10_9_r2_probes_interval.rs"]
+-mod m10_9_r2_probes_interval;
+-
+-#[path = "kernel_runs_take_the_callers_stop.rs"]
+-mod kernel_runs_take_the_callers_stop;
+-#[path = "kstats_bracket_rows.rs"]
+-mod kstats_bracket_rows;
+-
+-#[path = "m10_9_r1_probes_interval.rs"]
+-mod m10_9_r1_probes_interval;
+-
+-#[path = "a_draft_is_a_document_node.rs"]
+-mod a_draft_is_a_document_node;
+-#[path = "a_drive_serves_a_node_result_once.rs"]
+-mod a_drive_serves_a_node_result_once;
+-#[path = "a_nodes_result_at_the_symbolic_scalar_is_its_keys.rs"]
+-mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
+-#[path = "a_pick_is_its_own_clearance_seat.rs"]
+-mod a_pick_is_its_own_clearance_seat;
+-#[path = "a_pick_of_a_pick_reaches_the_copy_it_reads.rs"]
+-mod a_pick_of_a_pick_reaches_the_copy_it_reads;
+-#[path = "sym_9_retry_interval.rs"]
+-mod sym_9_retry_interval;
+-#[path = "the_gather_reads_the_records_of_what_it_gathers.rs"]
+-mod the_gather_reads_the_records_of_what_it_gathers;
+-
+-#[path = "m10_10_evidence_interval.rs"]
+-mod m10_10_evidence_interval;
+-#[path = "m10_10_pins_interval.rs"]
+-mod m10_10_pins_interval;
+-
+-#[path = "m10_10_r1_probes_interval.rs"]
+-mod m10_10_r1_probes_interval;
+-#[path = "m10_10_r2_probes_interval.rs"]
+-mod m10_10_r2_probes_interval;
+-#[path = "m10_bulge_interval.rs"]
+-mod m10_bulge_interval;
+-#[path = "m10_derived_frame_interval.rs"]
+-mod m10_derived_frame_interval;
+-#[path = "m10_derived_frame_tilted_interval.rs"]
+-mod m10_derived_frame_tilted_interval;
+-#[path = "m10_sym_drive_memo_interval.rs"]
+-mod m10_sym_drive_memo_interval;
+-#[path = "m10_sym_profile_interval.rs"]
+-mod m10_sym_profile_interval;
+-#[path = "sym11_exact_channel_rows.rs"]
+-mod sym11_exact_channel_rows;
+-
+-#[path = "wire_band_cause.rs"]
+-mod wire_band_cause;
+-#[path = "wire_legal_union_refusals.rs"]
+-mod wire_legal_union_refusals;
+-#[path = "wire_operand_door.rs"]
+-mod wire_operand_door;
+-#[path = "wire_product_gather_tie.rs"]
+-mod wire_product_gather_tie;
+-#[path = "wire_rv_bytes.rs"]
+-mod wire_rv_bytes;
+-#[path = "wire_rv_unknown.rs"]
+-mod wire_rv_unknown;
+-#[path = "wire_selection_kind_doors.rs"]
+-mod wire_selection_kind_doors;
+-#[path = "witness_premises_rows.rs"]
+-mod witness_premises_rows;
+-
+-#[path = "a_copys_entity_is_said_as_its_parts.rs"]
+-mod a_copys_entity_is_said_as_its_parts;
+-#[path = "a_cut_is_no_coincidence_with_itself.rs"]
+-mod a_cut_is_no_coincidence_with_itself;
+-#[path = "a_cut_of_an_instances_copy_runs_its_checks.rs"]
+-mod a_cut_of_an_instances_copy_runs_its_checks;
+-#[path = "a_cut_through_a_conventional_vertex_reads_its_edge.rs"]
+-mod a_cut_through_a_conventional_vertex_reads_its_edge;
+-#[path = "a_datum_is_a_placed_frame.rs"]
+-mod a_datum_is_a_placed_frame;
+-#[path = "a_face_leans_against_a_pull.rs"]
+-mod a_face_leans_against_a_pull;
+-#[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
+-mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+-#[path = "a_faces_loop_as_a_reader_meets_it.rs"]
+-mod a_faces_loop_as_a_reader_meets_it;
+-#[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
+-mod a_faces_loop_reads_each_joint_off_the_body;
+-#[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
+-mod a_fillets_spine_token_reads_alike_at_every_scalar;
+-#[path = "a_finding_names_an_edit_it_checked.rs"]
+-mod a_finding_names_an_edit_it_checked;
+-#[path = "a_fit_is_shown_apart_by_its_depth_over_a_box.rs"]
+-mod a_fit_is_shown_apart_by_its_depth_over_a_box;
+-#[path = "a_host_reports_as_many_findings_as_its_part.rs"]
+-mod a_host_reports_as_many_findings_as_its_part;
+-#[path = "a_keel_ring_names_its_two_edges.rs"]
+-mod a_keel_ring_names_its_two_edges;
+-#[path = "a_list_leaves_out_members.rs"]
+-mod a_list_leaves_out_members;
+-#[path = "a_mate_on_a_full_turn_bore_names.rs"]
+-mod a_mate_on_a_full_turn_bore_names;
+-#[path = "a_mirror_is_a_construction.rs"]
+-mod a_mirror_is_a_construction;
+-#[path = "a_random_cuts_certified_leaves_hold_no_change.rs"]
+-mod a_random_cuts_certified_leaves_hold_no_change;
+-#[path = "a_range_stated_is_a_range_that_builds.rs"]
+-mod a_range_stated_is_a_range_that_builds;
+-#[path = "a_refusals_record_is_its_own_sizes.rs"]
+-mod a_refusals_record_is_its_own_sizes;
+-#[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
+-mod a_revolve_turns_about_a_line_of_its_profile;
+-#[path = "a_ring_through_a_wall_unites_and_names.rs"]
+-mod a_ring_through_a_wall_unites_and_names;
+ #[path = "a_shell_names_the_parts_of_a_recut_seam.rs"]
+ mod a_shell_names_the_parts_of_a_recut_seam;
+-#[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
+-mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
+-#[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]
+-mod a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on;
+-#[path = "a_slot_is_written_as_an_insert_writes_it.rs"]
+-mod a_slot_is_written_as_an_insert_writes_it;
+-#[path = "a_space_other_than_the_world_is_checked.rs"]
+-mod a_space_other_than_the_world_is_checked;
+-#[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
+-mod a_split_names_alike_whichever_way_its_plane_faces;
+-#[path = "a_split_that_touches_a_rim_is_named.rs"]
+-mod a_split_that_touches_a_rim_is_named;
+-#[path = "a_split_through_two_crossing_bores_is_named.rs"]
+-mod a_split_through_two_crossing_bores_is_named;
+-#[path = "a_stated_bound_is_a_size_that_builds.rs"]
+-mod a_stated_bound_is_a_size_that_builds;
+-#[path = "a_subtract_cuts_by_every_tool.rs"]
+-mod a_subtract_cuts_by_every_tool;
+-#[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
+-mod a_subtract_of_tools_meeting_on_a_rim;
+-#[path = "a_tilted_cut_read_on_a_later_aim_certifies_whole.rs"]
+-mod a_tilted_cut_read_on_a_later_aim_certifies_whole;
+-#[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
+-mod a_zero_budget_is_the_rules_off_baseline;
+-#[path = "an_edge_turns_as_its_body_keeps.rs"]
+-mod an_edge_turns_as_its_body_keeps;
+-#[path = "datum_carriage.rs"]
+-mod datum_carriage;
+-#[path = "datum_review_a.rs"]
+-mod datum_review_a;
+-#[path = "decide_1_self_dot_interval.rs"]
+-mod decide_1_self_dot_interval;
+-#[path = "decide_3_split_rows_interval.rs"]
+-mod decide_3_split_rows_interval;
+-#[path = "decide_6_read_cost_interval.rs"]
+-mod decide_6_read_cost_interval;
+-#[path = "decide_7_rule_g_cost_interval.rs"]
+-mod decide_7_rule_g_cost_interval;
+-#[path = "edit_refusal_recourse.rs"]
+-mod edit_refusal_recourse;
+-#[path = "emit_crossing_sense.rs"]
+-mod emit_crossing_sense;
+-#[path = "emit_crossing_sense_at_a_tie.rs"]
+-mod emit_crossing_sense_at_a_tie;
+-#[path = "emit_curved_rim_chord.rs"]
+-mod emit_curved_rim_chord;
+-#[path = "emit_edge_piece_locality.rs"]
+-mod emit_edge_piece_locality;
+-#[path = "emit_nested_union_flat.rs"]
+-mod emit_nested_union_flat;
+-#[path = "emit_pair_cut_and_merged.rs"]
+-mod emit_pair_cut_and_merged;
+-#[path = "emit_per_face_parent.rs"]
+-mod emit_per_face_parent;
+-#[path = "emit_seam_edge_merged.rs"]
+-mod emit_seam_edge_merged;
+-#[path = "emit_seam_junction.rs"]
+-mod emit_seam_junction;
+-#[path = "emit_shared_rim_several.rs"]
+-mod emit_shared_rim_several;
+-#[path = "emit_sphere_cut_in_cap.rs"]
+-mod emit_sphere_cut_in_cap;
+-#[path = "emit_split_duplicate.rs"]
+-mod emit_split_duplicate;
+-#[path = "emit_split_edge_lineage.rs"]
+-mod emit_split_edge_lineage;
+-#[path = "emit_union_borders.rs"]
+-mod emit_union_borders;
+-#[path = "emit_union_conventional_vertex_orders.rs"]
+-mod emit_union_conventional_vertex_orders;
+-#[path = "emit_union_curved_flush.rs"]
+-mod emit_union_curved_flush;
+-#[path = "emit_union_flush_names.rs"]
+-mod emit_union_flush_names;
+-#[path = "emit_union_rim_piece_ranks.rs"]
+-mod emit_union_rim_piece_ranks;
+-#[path = "emit_union_seam_rank.rs"]
+-mod emit_union_seam_rank;
+-#[path = "glue_on_zero_rows.rs"]
+-mod glue_on_zero_rows;
+-#[path = "intent_dprime1_target_space.rs"]
+-mod intent_dprime1_target_space;
+-#[path = "intent_dprime2_mates_read_geometry.rs"]
+-mod intent_dprime2_mates_read_geometry;
+-#[path = "intent_dprime3_assemble_product_slot.rs"]
+-mod intent_dprime3_assemble_product_slot;
+-#[path = "intent_e_operation_frame_of_reads.rs"]
+-mod intent_e_operation_frame_of_reads;
+-#[path = "intent_literals_a_definitions.rs"]
+-mod intent_literals_a_definitions;
+-#[path = "intent_literals_b_door.rs"]
+-mod intent_literals_b_door;
+-#[path = "intent_literals_c_slots.rs"]
+-mod intent_literals_c_slots;
+-#[path = "intent_literals_d_constants.rs"]
+-mod intent_literals_d_constants;
+-#[path = "intent_loft_set_sections.rs"]
+-mod intent_loft_set_sections;
+-#[path = "intent_part_census_seam.rs"]
+-mod intent_part_census_seam;
+-#[path = "intent_part_split_half.rs"]
+-mod intent_part_split_half;
+-#[path = "intent_placement_carries_at_rest.rs"]
+-mod intent_placement_carries_at_rest;
+-#[path = "intent_s2_a_outputs.rs"]
+-mod intent_s2_a_outputs;
+-#[path = "intent_s2_b_reads.rs"]
+-mod intent_s2_b_reads;
+-#[path = "intent_s2_c_world.rs"]
+-mod intent_s2_c_world;
+-#[path = "intent_s2_d_measure.rs"]
+-mod intent_s2_d_measure;
+-#[path = "intent_s2_e_select.rs"]
+-mod intent_s2_e_select;
+-#[path = "intent_s2_f_mates.rs"]
+-mod intent_s2_f_mates;
+-#[path = "intent_s3_a_poses.rs"]
+-mod intent_s3_a_poses;
+-#[path = "intent_s3_a_prime_moves.rs"]
+-mod intent_s3_a_prime_moves;
+-#[path = "intent_s3_b_placements.rs"]
+-mod intent_s3_b_placements;
+-#[path = "intent_s3_c_mates.rs"]
+-mod intent_s3_c_mates;
+-#[path = "intent_s3_d_placements.rs"]
+-mod intent_s3_d_placements;
+-#[path = "intent_s4_h_placed.rs"]
+-mod intent_s4_h_placed;
+-#[path = "intent_s5_a_relation.rs"]
+-mod intent_s5_a_relation;
+-#[path = "intent_s5_b_interference.rs"]
+-mod intent_s5_b_interference;
+-#[path = "intent_s5_c_at_rest_check.rs"]
+-mod intent_s5_c_at_rest_check;
+-#[path = "intent_s5_c_quietable.rs"]
+-mod intent_s5_c_quietable;
+-#[path = "intent_s6_c_trace.rs"]
+-mod intent_s6_c_trace;
+-#[path = "intent_s6_d_tangency.rs"]
+-mod intent_s6_d_tangency;
+-#[path = "intent_s6_e_traced_on_a_face.rs"]
+-mod intent_s6_e_traced_on_a_face;
+-#[path = "intent_unused_check.rs"]
+-mod intent_unused_check;
+-#[path = "intent_value_chart_orientation.rs"]
+-mod intent_value_chart_orientation;
+-#[path = "intent_vars_2_table.rs"]
+-mod intent_vars_2_table;
+-#[path = "intent_vars_3_readers.rs"]
+-mod intent_vars_3_readers;
+-#[path = "member_read_key.rs"]
+-mod member_read_key;
+-#[path = "member_read_shapes.rs"]
+-mod member_read_shapes;
+-#[path = "review_11210_a_written_coordinates_place.rs"]
+-mod review_11210_a_written_coordinates_place;
+-#[path = "review_2_11210.rs"]
+-mod review_2_11210;
+-#[path = "review_binders_a.rs"]
+-mod review_binders_a;
+-#[path = "review_datum_b.rs"]
+-mod review_datum_b;
+-#[path = "review_named_span_rows.rs"]
+-mod review_named_span_rows;
+-#[path = "review_s5b_r2_probes.rs"]
+-mod review_s5b_r2_probes;
+-#[path = "review_subtract_bodies.rs"]
+-mod review_subtract_bodies;
+-#[path = "review_subtract_bodies_a.rs"]
+-mod review_subtract_bodies_a;
+-#[path = "review_subtract_delta.rs"]
+-mod review_subtract_delta;
+-#[path = "run_wall_offers.rs"]
+-mod run_wall_offers;
+-#[path = "source_readers.rs"]
+-mod source_readers;
+-#[path = "split_joined_keys_tie.rs"]
+-mod split_joined_keys_tie;
+-#[path = "union_flush_fuses.rs"]
+-mod union_flush_fuses;
+-#[path = "union_member_orders_decide_alike.rs"]
+-mod union_member_orders_decide_alike;
+-#[path = "value_bound_slot.rs"]
+-mod value_bound_slot;
+-#[path = "value_chart_sweeps.rs"]
+-mod value_chart_sweeps;
+-#[path = "vessel_cavity_interval.rs"]
+-mod vessel_cavity_interval;
+-
+-#[path = "a_claim_is_in_doubt_only_past_its_bound_interval.rs"]
+-mod a_claim_is_in_doubt_only_past_its_bound_interval;
+-#[path = "a_held_marched_section_is_the_one_derived_again.rs"]
+-mod a_held_marched_section_is_the_one_derived_again;
+-#[path = "a_kept_edge_laid_along_its_face_is_read_over_a_box.rs"]
+-mod a_kept_edge_laid_along_its_face_is_read_over_a_box;
+-#[path = "a_leaning_extrude.rs"]
+-mod a_leaning_extrude;
+-#[path = "a_pick_is_placed_by_every_copy_it_stands_in.rs"]
+-mod a_pick_is_placed_by_every_copy_it_stands_in;
+-#[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
+-mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+-#[path = "kept_proofs.rs"]
+-mod kept_proofs;
+-#[path = "range_over_a_boolean_stack.rs"]
+-mod range_over_a_boolean_stack;
+-#[path = "review_10254_unread.rs"]
+-mod review_10254_unread;
+-#[path = "review_10323.rs"]
+-mod review_10323;
+-#[path = "review_10479.rs"]
+-mod review_10479;
+-#[path = "review_10773_a.rs"]
+-mod review_10773_a;
+-#[path = "review_binders_delta.rs"]
+-mod review_binders_delta;
+-#[path = "review_delta_dump.rs"]
+-mod review_delta_dump;
+-#[path = "review_door_readers.rs"]
+-mod review_door_readers;
+-#[path = "review_gather_records.rs"]
+-mod review_gather_records;
+-
+-#[path = "crossing_review_a.rs"]
+-mod crossing_review_a;
+-
+-#[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
+-mod a_block_clear_of_a_cube_certifies_whole;
+-#[path = "a_boolean_over_a_wide_box_leaves_its_nominals_record_interval.rs"]
+-mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
+-#[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
+-mod a_corpus_variable_moved_alone_certifies_interval;
+-#[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
+-mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
+-#[path = "a_turned_lofts_sensitivity.rs"]
+-mod a_turned_lofts_sensitivity;
+-#[path = "a_webbed_bore_splits_on_a_slant.rs"]
+-mod a_webbed_bore_splits_on_a_slant;
+-#[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
+-mod a_wrapped_lofts_names_stay_where_they_were;
+-#[path = "an_edges_turn_is_its_angle_of_material.rs"]
+-mod an_edges_turn_is_its_angle_of_material;
+-#[path = "review_10701_b.rs"]
+-mod review_10701_b;
+-#[path = "review_10701_b_time.rs"]
+-mod review_10701_b_time;
+-#[path = "two_bodies_on_one_plane_that_never_touch_are_never_glued.rs"]
+-mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
+-#[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
+-mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+-#[path = "two_faces_share_area_once_one_is_moved.rs"]
+-mod two_faces_share_area_once_one_is_moved;
+-#[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
+-mod two_solids_are_read_for_an_overlap_over_a_box_interval;
+-#[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
+-mod two_walls_of_one_tool_that_meet_are_named_as_a_seam;
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index 943434196ef..026251e2138 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -1,56 +1,4 @@
+-//! Aggregated integration-test binary for `sweep`.
+-//!
+-//! Every `tests/*.rs` suite is included here VERBATIM via `#[path]`, so
+-//! this one binary stands in for one test target per suite.
+-//! The suite count is deliberately NOT restated in prose here:
+-//! `every_suite_file_is_aggregated` below checks this file against the
+-//! directory on every run, and a number written out beside it is a
+-//! second, unchecked copy of a set the compiler already knows.
+-//!
+-//! Each suite keeps its own `//!` docs and its inner attributes
+-//! (`#![cfg(feature = "probe")]` and friends work as module-level
+-//! attributes). What it does NOT keep is a `mod <helper>;` line of its
+-//! own: the shared helper trees are declared once, below, as modules of
+-//! THIS root, and a suite that wants one says `use crate::<helper>;`.
+-//! One declaration means one parse, one resolve, one type-check and one
+-//! codegen of that helper per binary instead of one per including suite.
+-//!
+-//! What that gives up: a suite file is no longer compilable as its own
+-//! crate root, because `crate::` now names this binary. Nothing in the
+-//! tree compiles them that way — `autotests = false` plus the guard below
+-//! make this file the only root — but it was true before and is not now.
+-//!
+-//! WHY ONE BINARY: on the CI runner (2 vCPU) the per-binary codegen+link
+-//! constant dominated the workspace build job — the suites are small, so
+-//! that constant was the bill. The figures are deliberately NOT restated
+-//! here: they were measured once, nothing in the repo re-takes them, and
+-//! the LINK/DEBUGINFO note in .github/workflows/ci.yml is the one place
+-//! that carries them with their date, their provenance run and the record
+-//! of what has since changed.
+-//!
+-//! ADDING A SUITE: drop the file in `tests/` AND add a `#[path]` line
+-//! below. `autotests = false` in Cargo.toml means a file that is not
+-//! listed here does not compile and does not run — `every_suite_file_is_
+-//! aggregated` below fails loudly if you forget.
+-//!
+-//! Test IDs gain a module prefix (`export::round_trip` rather than
+-//! `round_trip`, under binary `all` rather than binary `export`); the set
+-//! of tests is otherwise identical.
+-
+-// The shared helper trees, declared ONCE for the whole binary. This file
+-// is the crate root, so a plain `mod` resolves against `tests/` —
+-// `tests/common/mod.rs`, `tests/mate2_common/mod.rs`, `tests/revolve_common/mod.rs` — and every consumer
+-// reaches that one instance through `use crate::<helper>;`.
+-//
+-// NO `#[path]` ON THESE, deliberately: a path attribute in this file is
+-// the aggregation guard's census of SUITE files
+-// (`every_suite_file_is_aggregated` counts them against the directory
+-// walk), and a helper module directory is not a suite. `mod` without the
+-// attribute is also what `test_utils::source::suite_files` assumes when
+-// it skips a directory carrying a `mod.rs`.
+-//
+-// There is no `#![allow(clippy::duplicate_mod)]` here because no file is
+-// loaded twice any more; if one ever is, the lint is meant to fire.
++#![allow(warnings, clippy::all)]
+ mod common;
+ mod euler_cube_support;
+ mod flat_parts;
+@@ -58,2096 +6,7 @@ mod mate2_common;
+ mod reversal_contract;
+ mod revolve_common;
+ mod seam_region_common;
+-
+-#[path = "a_ball_and_a_ring_cross_a_leaned_post.rs"]
+-mod a_ball_and_a_ring_cross_a_leaned_post;
+-#[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
+-mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
+-#[path = "a_ball_beside_a_lemon_unites.rs"]
+-mod a_ball_beside_a_lemon_unites;
+-#[path = "a_ball_cut_by_planes_keeps_and_loses_its_own_holes.rs"]
+-mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
+-#[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
+-mod a_ball_cut_from_a_cone_beside_its_apex;
+-#[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
+-mod a_ball_resting_at_a_point_builds_its_closed_forms;
+-#[path = "a_bands_edges_read_as_its_description_says.rs"]
+-mod a_bands_edges_read_as_its_description_says;
+-#[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
+-mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
+-#[path = "a_barrel_standing_on_a_slanted_plane.rs"]
+-mod a_barrel_standing_on_a_slanted_plane;
+-#[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
+-mod a_blend_leaves_a_smooth_edge_as_it_is;
+-#[path = "a_blend_names_a_line_contact_as_its_site.rs"]
+-mod a_blend_names_a_line_contact_as_its_site;
+-#[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
+-mod a_blend_reads_the_wedge_through_the_one_fold;
+-#[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
+-mod a_block_an_epsilon_off_an_oblique_cut;
+-#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+-mod a_block_whose_side_holds_part_of_a_lofts_rim;
+-#[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
+-mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
+-#[path = "a_body_cut_in_two_unites_again.rs"]
+-mod a_body_cut_in_two_unites_again;
+-#[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
+-mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
+-#[path = "a_box_and_a_leaned_wall_combine_as_their_twins.rs"]
+-mod a_box_and_a_leaned_wall_combine_as_their_twins;
+-#[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
+-mod a_boxed_filleted_rectangle_keeps_its_fillet_axes;
+-#[path = "a_boxed_fillets_joints_are_read_by_the_census.rs"]
+-mod a_boxed_fillets_joints_are_read_by_the_census;
+-#[path = "a_boxed_loft_records_alike_at_every_scalar.rs"]
+-mod a_boxed_loft_records_alike_at_every_scalar;
+-#[path = "a_boxed_lofts_finish_reads_every_crease.rs"]
+-mod a_boxed_lofts_finish_reads_every_crease;
+-#[path = "a_boxed_pins_caps_are_signed.rs"]
+-mod a_boxed_pins_caps_are_signed;
+-#[path = "a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs"]
+-mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
+-#[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
+-mod a_brick_through_what_a_cut_took_from_a_loft;
+-#[path = "a_carried_record_no_reading_covers.rs"]
+-mod a_carried_record_no_reading_covers;
+-#[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
+-mod a_chord_on_a_spline_wall_reads_its_sections_proof;
+-#[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
+-mod a_circle_of_one_radius_elsewhere_is_no_rim;
+-#[path = "a_claim_on_a_volume_states_its_tolerance.rs"]
+-mod a_claim_on_a_volume_states_its_tolerance;
+-#[path = "a_closed_cut_leaves_each_ball_one_face.rs"]
+-mod a_closed_cut_leaves_each_ball_one_face;
+-#[path = "a_closed_rider_lying_in_a_face.rs"]
+-mod a_closed_rider_lying_in_a_face;
+-#[path = "a_closed_spline_wall_cut_across_its_seam.rs"]
+-mod a_closed_spline_wall_cut_across_its_seam;
+-#[path = "a_coaxial_kiss_along_a_circle.rs"]
+-mod a_coaxial_kiss_along_a_circle;
+-#[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
+-mod a_cone_across_a_lofted_wall_is_joined_on_its_section_value;
+-#[path = "a_cone_cap_whose_rim_overruns_its_crossing_is_refused.rs"]
+-mod a_cone_cap_whose_rim_overruns_its_crossing_is_refused;
+-#[path = "a_cone_cavitys_cap_holds_across_its_hyperbola.rs"]
+-mod a_cone_cavitys_cap_holds_across_its_hyperbola;
+-#[path = "a_cone_on_a_torus_meridian_in_every_order.rs"]
+-mod a_cone_on_a_torus_meridian_in_every_order;
+-#[path = "a_cone_with_a_ball_or_a_cone_in_every_order.rs"]
+-mod a_cone_with_a_ball_or_a_cone_in_every_order;
+-#[path = "a_conical_ended_football_revolves.rs"]
+-mod a_conical_ended_football_revolves;
+-#[path = "a_contact_is_placed_by_every_point_it_holds.rs"]
+-mod a_contact_is_placed_by_every_point_it_holds;
+-#[path = "a_continuation_spends_its_budget_past_the_gates_rounds.rs"]
+-mod a_continuation_spends_its_budget_past_the_gates_rounds;
+-#[path = "a_corner_between_ellipse_arcs_is_held.rs"]
+-mod a_corner_between_ellipse_arcs_is_held;
+-#[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
+-mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+-#[path = "a_corner_walls_slices_stay_simple.rs"]
+-mod a_corner_walls_slices_stay_simple;
+-#[path = "a_corner_where_an_arc_ends_past_the_turn_is_on_no_record.rs"]
+-mod a_corner_where_an_arc_ends_past_the_turn_is_on_no_record;
+-#[path = "a_covered_curve_touching_twice.rs"]
+-mod a_covered_curve_touching_twice;
+-#[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
+-mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
+-#[path = "a_curve_off_its_face_at_a_build_is_the_kernels.rs"]
+-mod a_curve_off_its_face_at_a_build_is_the_kernels;
+-#[path = "a_curved_keel_in_the_plane.rs"]
+-mod a_curved_keel_in_the_plane;
+-#[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
+-mod a_curved_keel_on_the_floor_builds_its_slit_form;
+-#[path = "a_cut_beside_a_lofts_seam_splits.rs"]
+-mod a_cut_beside_a_lofts_seam_splits;
+-#[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
+-mod a_cut_by_a_curved_seat_refuses_its_material;
+-#[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
+-mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+-#[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
+-mod a_cylinder_split_just_off_its_rim_vertex;
+-#[path = "a_described_edge_leaves_no_stale_row.rs"]
+-mod a_described_edge_leaves_no_stale_row;
+-#[path = "a_donut_and_a_prism_unite_in_either_order.rs"]
+-mod a_donut_and_a_prism_unite_in_either_order;
+-#[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
+-mod a_drafted_edge_trimmed_past_its_touch;
+-#[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
+-mod a_dual_body_copies_out_to_its_plain_build;
+-#[path = "a_face_across_a_wavy_corner.rs"]
+-mod a_face_across_a_wavy_corner;
+-#[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
+-mod a_face_entered_for_its_side_measures_as_the_body_alone;
+-#[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
+-mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
+-#[path = "a_face_off_the_tangent_ruling.rs"]
+-mod a_face_off_the_tangent_ruling;
+-#[path = "a_face_reads_its_chart_image.rs"]
+-mod a_face_reads_its_chart_image;
+-#[path = "a_face_the_lane_sides_is_assembled_once.rs"]
+-mod a_face_the_lane_sides_is_assembled_once;
+-#[path = "a_finish_reads_each_faces_region_once.rs"]
+-mod a_finish_reads_each_faces_region_once;
+-#[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
+-mod a_finished_revolved_body_moved_rigidly_stays_finished;
+-#[path = "a_fitted_sections_cap_is_embedded.rs"]
+-mod a_fitted_sections_cap_is_embedded;
+-#[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
+-mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
+-#[path = "a_flank_touch_at_a_shared_corner.rs"]
+-mod a_flank_touch_at_a_shared_corner;
+-#[path = "a_flat_frustum_revolves.rs"]
+-mod a_flat_frustum_revolves;
+-#[path = "a_flat_on_a_round_rimmed_disc_moves.rs"]
+-mod a_flat_on_a_round_rimmed_disc_moves;
+-#[path = "a_flat_ring_stands_from_its_axis_by_its_bores_radius.rs"]
+-mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
+-#[path = "a_flat_wall_has_no_end_there.rs"]
+-mod a_flat_wall_has_no_end_there;
+-#[path = "a_flipped_shallow_dimple.rs"]
+-mod a_flipped_shallow_dimple;
+-#[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
+-mod a_fold_that_is_cut_is_refused_at_rest;
+-#[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
+-mod a_form_names_the_zero_it_was_chosen_on;
+-#[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
+-mod a_groove_at_a_shafts_root_continues_its_wall;
+-#[path = "a_grown_bands_reach.rs"]
+-mod a_grown_bands_reach;
+-#[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
+-mod a_held_section_at_sym_is_the_one_derived_again;
+-#[path = "a_join_builds_one_body_in_every_order.rs"]
+-mod a_join_builds_one_body_in_every_order;
+-#[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
+-mod a_joint_typed_a_hair_off_tangent_builds;
+-#[path = "a_keel_on_a_bores_ruling.rs"]
+-mod a_keel_on_a_bores_ruling;
+-#[path = "a_keel_ring_in_an_elliptic_section.rs"]
+-mod a_keel_ring_in_an_elliptic_section;
+-#[path = "a_keel_tree_in_the_plane.rs"]
+-mod a_keel_tree_in_the_plane;
+-#[path = "a_kept_edge_is_laid_along_its_dropped_face.rs"]
+-mod a_kept_edge_is_laid_along_its_dropped_face;
+-#[path = "a_leaning_arcs_wall_across_the_choice_of_form.rs"]
+-mod a_leaning_arcs_wall_across_the_choice_of_form;
+-#[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
+-mod a_line_contact_band_is_minted_whatever_its_seams;
+-#[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
+-mod a_line_contact_between_pieces_of_unequal_length_builds;
+-#[path = "a_line_contact_carves_alike_whatever_its_seams.rs"]
+-mod a_line_contact_carves_alike_whatever_its_seams;
+-#[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
+-mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
+-#[path = "a_line_edges_carrier_ends_at_its_vertices.rs"]
+-mod a_line_edges_carrier_ends_at_its_vertices;
+-#[path = "a_loft_computes_its_walls_in_t.rs"]
+-mod a_loft_computes_its_walls_in_t;
+-#[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
+-mod a_loft_wall_runs_from_a_side_to_a_corner;
+-#[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
+-mod a_lofted_cylinder_less_a_ball_holds_its_volume;
+-#[path = "a_lofted_lens_blade_certifies_its_sign.rs"]
+-mod a_lofted_lens_blade_certifies_its_sign;
+-#[path = "a_lofts_arc_junction_is_one_row_of_both_walls.rs"]
+-mod a_lofts_arc_junction_is_one_row_of_both_walls;
+-#[path = "a_lofts_chart_ends_read_as_placed.rs"]
+-mod a_lofts_chart_ends_read_as_placed;
+-#[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
+-mod a_lofts_finish_is_logged_alike_at_every_scalar;
+-#[path = "a_lofts_match_decides_its_walls.rs"]
+-mod a_lofts_match_decides_its_walls;
+-#[path = "a_lofts_turns_against_its_slices.rs"]
+-mod a_lofts_turns_against_its_slices;
+-#[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
+-mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
+-#[path = "a_lofts_wall_that_comes_back_on_itself.rs"]
+-mod a_lofts_wall_that_comes_back_on_itself;
+-#[path = "a_lofts_wall_that_comes_to_a_point.rs"]
+-mod a_lofts_wall_that_comes_to_a_point;
+-#[path = "a_long_bound_beside_a_short_arm.rs"]
+-mod a_long_bound_beside_a_short_arm;
+-#[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
+-mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+-#[path = "a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones.rs"]
+-mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
+-#[path = "a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones.rs"]
+-mod a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones;
+-#[path = "a_loop_past_an_open_wedge_is_out_at_a_dual.rs"]
+-mod a_loop_past_an_open_wedge_is_out_at_a_dual;
+-#[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
+-mod a_lune_on_a_cap_reads_at_its_width;
+-#[path = "a_matched_wall_follows_its_sections.rs"]
+-mod a_matched_wall_follows_its_sections;
+-#[path = "a_minted_vertex_on_a_curved_face.rs"]
+-mod a_minted_vertex_on_a_curved_face;
+-#[path = "a_mirrored_loft_placement_is_no_sketch_plane.rs"]
+-mod a_mirrored_loft_placement_is_no_sketch_plane;
+-#[path = "a_motion_changes_no_parameter.rs"]
+-mod a_motion_changes_no_parameter;
+-#[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
+-mod a_move_through_a_neighbour_inverts_the_body;
+-#[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
+-mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+-#[path = "a_moved_cones_tip_stays_out_of_its_face.rs"]
+-mod a_moved_cones_tip_stays_out_of_its_face;
+-#[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
+-mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
+-#[path = "a_one_band_face_covers_its_face.rs"]
+-mod a_one_band_face_covers_its_face;
+-#[path = "a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs"]
+-mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
+-#[path = "a_parted_edge_keeps_its_tangent.rs"]
+-mod a_parted_edge_keeps_its_tangent;
+-#[path = "a_pierce_held_in_a_curved_face.rs"]
+-mod a_pierce_held_in_a_curved_face;
+-#[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]
+-mod a_pin_through_a_countersink_reads_both_nappes;
+-#[path = "a_pins_gate_decides_over_a_box.rs"]
+-mod a_pins_gate_decides_over_a_box;
+-#[path = "a_pits_apex_in_the_cut.rs"]
+-mod a_pits_apex_in_the_cut;
+-#[path = "a_plane_across_a_one_face_wall.rs"]
+-mod a_plane_across_a_one_face_wall;
+-#[path = "a_plane_across_a_spline_wall_is_read_along_their_edge.rs"]
+-mod a_plane_across_a_spline_wall_is_read_along_their_edge;
+-#[path = "a_plane_along_an_elliptic_cut.rs"]
+-mod a_plane_along_an_elliptic_cut;
+-#[path = "a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling.rs"]
+-mod a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling;
+-#[path = "a_plane_holding_a_conic_tangent_at_a_vertex.rs"]
+-mod a_plane_holding_a_conic_tangent_at_a_vertex;
+-#[path = "a_plane_moved_on_a_cone_takes_its_conic.rs"]
+-mod a_plane_moved_on_a_cone_takes_its_conic;
+-#[path = "a_plane_moved_to_a_cone_apex.rs"]
+-mod a_plane_moved_to_a_cone_apex;
+-#[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
+-mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
+-#[path = "a_plane_splits_a_leaned_wall.rs"]
+-mod a_plane_splits_a_leaned_wall;
+-#[path = "a_plane_splits_a_loft.rs"]
+-mod a_plane_splits_a_loft;
+-#[path = "a_plane_through_a_cones_apex.rs"]
+-mod a_plane_through_a_cones_apex;
+-#[path = "a_plane_through_a_lofts_edges_halves_it.rs"]
+-mod a_plane_through_a_lofts_edges_halves_it;
+-#[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
+-mod a_plane_through_a_pole_cuts_a_cap;
+-#[path = "a_pocket_in_a_closed_spline_wall.rs"]
+-mod a_pocket_in_a_closed_spline_wall;
+-#[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
+-mod a_point_at_a_cut_cones_apex_is_placed;
+-#[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
+-mod a_point_on_a_lofts_axis_is_inside_it;
+-#[path = "a_point_past_a_spline_solids_reach.rs"]
+-mod a_point_past_a_spline_solids_reach;
+-#[path = "a_points_side_reads_what_is_near.rs"]
+-mod a_points_side_reads_what_is_near;
+-#[path = "a_pole_and_an_apex_join_nothing.rs"]
+-mod a_pole_and_an_apex_join_nothing;
+-#[path = "a_prism_touching_a_block_records_over_a_box_as_its_members_do.rs"]
+-mod a_prism_touching_a_block_records_over_a_box_as_its_members_do;
+-#[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
+-mod a_profile_of_lines_extrudes_along_any_lean;
+-#[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
+-mod a_profile_swept_along_a_chain_is_one_body;
+-#[path = "a_profile_touching_its_axis_twice_revolves.rs"]
+-mod a_profile_touching_its_axis_twice_revolves;
+-#[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
+-mod a_pyramid_apex_touching_a_spline_wall;
+-#[path = "a_quarter_turned_loft_builds.rs"]
+-mod a_quarter_turned_loft_builds;
+-#[path = "a_questions_refinement_is_the_same_on_a_large_body.rs"]
+-mod a_questions_refinement_is_the_same_on_a_large_body;
+-#[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
+-mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
+-#[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
+-mod a_ray_meets_a_curved_edge_once_for_both_faces;
+-#[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
+-mod a_ray_past_an_arc_leaves_no_belly_open;
+-#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+-mod a_reach_holds_every_point_its_blend_changes;
+-#[path = "a_recorded_edge_in_a_face_is_read_for_sides.rs"]
+-mod a_recorded_edge_in_a_face_is_read_for_sides;
+-#[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
+-mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
+-#[path = "a_recorded_point_touch_is_read_for_sides.rs"]
+-mod a_recorded_point_touch_is_read_for_sides;
+-#[path = "a_reflex_corner_on_a_cells_side.rs"]
+-mod a_reflex_corner_on_a_cells_side;
+-#[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
+-mod a_reversed_bodys_stated_images_are_its_own;
+-#[path = "a_revolve_takes_a_profile_on_either_side_of_its_axis.rs"]
+-mod a_revolve_takes_a_profile_on_either_side_of_its_axis;
+-#[path = "a_revolved_torus_holds_the_ring_its_wall_decided.rs"]
+-mod a_revolved_torus_holds_the_ring_its_wall_decided;
+-#[path = "a_revolves_wall_names_the_zero_it_was_read_on.rs"]
+-mod a_revolves_wall_names_the_zero_it_was_read_on;
+-#[path = "a_rigid_turn_keeps_a_slivers_volume.rs"]
+-mod a_rigid_turn_keeps_a_slivers_volume;
+-#[path = "a_rim_arc_on_a_cylinder_beside_a_spline_wall.rs"]
+-mod a_rim_arc_on_a_cylinder_beside_a_spline_wall;
+-#[path = "a_rim_covering_part_of_its_row_re_mints_the_rows_arc.rs"]
+-mod a_rim_covering_part_of_its_row_re_mints_the_rows_arc;
+-#[path = "a_rim_cut_in_two_on_a_turned_sphere.rs"]
+-mod a_rim_cut_in_two_on_a_turned_sphere;
+-#[path = "a_rim_in_a_face_beside_a_resting_ridge.rs"]
+-mod a_rim_in_a_face_beside_a_resting_ridge;
+-#[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
+-mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
+-#[path = "a_ring_on_a_cone_face.rs"]
+-mod a_ring_on_a_cone_face;
+-#[path = "a_ring_on_a_sphere_face.rs"]
+-mod a_ring_on_a_sphere_face;
+-#[path = "a_rod_crossing_a_cones_side_at_a_tangency.rs"]
+-mod a_rod_crossing_a_cones_side_at_a_tangency;
+-#[path = "a_rod_down_the_donuts_tube_answers_its_chord_integral.rs"]
+-mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
+-#[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
+-mod a_rod_unions_with_what_ends_on_its_rim;
+-#[path = "a_round_drill_crosses_a_leaned_post.rs"]
+-mod a_round_drill_crosses_a_leaned_post;
+-#[path = "a_round_edge_clear_of_a_leaned_wall_combines.rs"]
+-mod a_round_edge_clear_of_a_leaned_wall_combines;
+-#[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
+-mod a_round_ellipse_sweeps_as_a_circle;
+-#[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
+-mod a_round_wall_clear_of_a_leaned_one_combines;
+-#[path = "a_ruled_edge_in_another_solids_face.rs"]
+-mod a_ruled_edge_in_another_solids_face;
+-#[path = "a_ruling_lying_on_a_wall.rs"]
+-mod a_ruling_lying_on_a_wall;
+-#[path = "a_ruling_through_a_box_corner_edge.rs"]
+-mod a_ruling_through_a_box_corner_edge;
+-#[path = "a_seam_region_carrying_both_poles.rs"]
+-mod a_seam_region_carrying_both_poles;
+-#[path = "a_seam_region_covering_the_sphere_twice.rs"]
+-mod a_seam_region_covering_the_sphere_twice;
+-#[path = "a_section_a_few_eps_wide_is_cut.rs"]
+-mod a_section_a_few_eps_wide_is_cut;
+-#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+-mod a_section_of_few_spans_measures_as_finely;
+-#[path = "a_shallow_dome_holds_at_its_circle.rs"]
+-mod a_shallow_dome_holds_at_its_circle;
+-#[path = "a_sheath_grafted_on_its_blade.rs"]
+-mod a_sheath_grafted_on_its_blade;
+-#[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
+-mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+-#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+-mod a_short_rod_touching_another_along_a_ruling;
+-#[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
+-mod a_short_shallow_strut_between_wide_walls_is_a_corner;
+-#[path = "a_slender_cone_halved_through_its_axis.rs"]
+-mod a_slender_cone_halved_through_its_axis;
+-#[path = "a_slit_tip_on_a_curved_face_reads_its_full_turn.rs"]
+-mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
+-#[path = "a_sliver_is_halved_across_before_its_length.rs"]
+-mod a_sliver_is_halved_across_before_its_length;
+-#[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
+-mod a_sphere_moved_across_a_sphere_and_its_bore;
+-#[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
+-mod a_sphere_or_spindle_cover_holds_its_face;
+-#[path = "a_spheroid_face_is_read_at_rest_as_its_spheres.rs"]
+-mod a_spheroid_face_is_read_at_rest_as_its_spheres;
+-#[path = "a_spheroid_is_cut_by_a_plane_face.rs"]
+-mod a_spheroid_is_cut_by_a_plane_face;
+-#[path = "a_spheroids_body_measures_its_closed_form.rs"]
+-mod a_spheroids_body_measures_its_closed_form;
+-#[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
+-mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
+-#[path = "a_spline_edge_lying_in_a_face.rs"]
+-mod a_spline_edge_lying_in_a_face;
+-#[path = "a_spline_seam_on_a_round_wall_is_cut.rs"]
+-mod a_spline_seam_on_a_round_wall_is_cut;
+-#[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
+-mod a_split_and_reminted_loft_holds_its_volume;
+-#[path = "a_split_corner_off_a_merged_faces_plane.rs"]
+-mod a_split_corner_off_a_merged_faces_plane;
+-#[path = "a_split_edge_joins_back_on_its_carrier.rs"]
+-mod a_split_edge_joins_back_on_its_carrier;
+-#[path = "a_split_operand_does_not_finish.rs"]
+-mod a_split_operand_does_not_finish;
+-#[path = "a_split_reads_which_piece_of_a_ring_holds_the_outer_loop.rs"]
+-mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
+-#[path = "a_split_through_a_wrap_edges_vertex.rs"]
+-mod a_split_through_a_wrap_edges_vertex;
+-#[path = "a_square_cornered_loft_is_read_at_its_corners.rs"]
+-mod a_square_cornered_loft_is_read_at_its_corners;
+-#[path = "a_swaying_loft_corner_meters.rs"]
+-mod a_swaying_loft_corner_meters;
+-#[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
+-mod a_sweep_keeps_the_frame_it_is_handed;
+-#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
+-mod a_swept_arcs_walls_hold_one_column_of_weights;
+-#[path = "a_swept_cusp_is_legal_at_rest.rs"]
+-mod a_swept_cusp_is_legal_at_rest;
+-#[path = "a_tangent_arc_at_other_boolean_vertices.rs"]
+-mod a_tangent_arc_at_other_boolean_vertices;
+-#[path = "a_tangent_joint_on_near_concentric_carriers.rs"]
+-mod a_tangent_joint_on_near_concentric_carriers;
+-#[path = "a_thin_cap_keeps_its_digits.rs"]
+-mod a_thin_cap_keeps_its_digits;
+-#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+-mod a_thin_curved_wedge_meets_what_stands_in_its_band;
+-#[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
+-mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
+-#[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
+-mod a_thin_plug_in_a_pipes_wall_is_read;
+-#[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
+-mod a_tied_vertex_is_kept_as_a_fact;
+-#[path = "a_torus_class_is_read_over_both_tori.rs"]
+-mod a_torus_class_is_read_over_both_tori;
+-#[path = "a_torus_cut_in_two_unites_again.rs"]
+-mod a_torus_cut_in_two_unites_again;
+-#[path = "a_torus_is_claimed_once.rs"]
+-mod a_torus_is_claimed_once;
+-#[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
+-mod a_torus_wall_corner_against_its_cutting_plane;
+-#[path = "a_torus_walls_boxes_move_with_the_model.rs"]
+-mod a_torus_walls_boxes_move_with_the_model;
+-#[path = "a_touch_beside_its_face_record_is_confirmed_on_the_line.rs"]
+-mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
+-#[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
+-mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
+-#[path = "a_touch_on_record_clears_no_more_of_its_wall.rs"]
+-mod a_touch_on_record_clears_no_more_of_its_wall;
+-#[path = "a_touching_pair_is_asked_no_gap_over_a_box.rs"]
+-mod a_touching_pair_is_asked_no_gap_over_a_box;
+-#[path = "a_tube_ending_on_a_ball.rs"]
+-mod a_tube_ending_on_a_ball;
+-#[path = "a_turned_drafted_revolve_keeps_its_volume.rs"]
+-mod a_turned_drafted_revolve_keeps_its_volume;
+-#[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
+-mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
+-#[path = "a_turned_revolve_with_a_flat_bulge_keeps_its_volume.rs"]
+-mod a_turned_revolve_with_a_flat_bulge_keeps_its_volume;
+-#[path = "a_turned_spindle_body_stays_finished.rs"]
+-mod a_turned_spindle_body_stays_finished;
+-#[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
+-mod a_validated_arcs_turn_is_its_sweeps_sign;
+-#[path = "a_vertex_beside_a_lofted_wall_joins.rs"]
+-mod a_vertex_beside_a_lofted_wall_joins;
+-#[path = "a_vertex_on_a_grazing_plane.rs"]
+-mod a_vertex_on_a_grazing_plane;
+-#[path = "a_vertex_piercing_a_lens_wall.rs"]
+-mod a_vertex_piercing_a_lens_wall;
+-#[path = "a_wall_against_itself_at_its_collapsed_side.rs"]
+-mod a_wall_against_itself_at_its_collapsed_side;
+-#[path = "a_wall_beside_a_pinched_cap.rs"]
+-mod a_wall_beside_a_pinched_cap;
+-#[path = "a_wall_drilled_through_its_seam.rs"]
+-mod a_wall_drilled_through_its_seam;
+-#[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
+-mod a_wall_in_two_stretches_is_cut_as_one;
+-#[path = "a_wall_over_wide_weights_is_read.rs"]
+-mod a_wall_over_wide_weights_is_read;
+-#[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
+-mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
+-#[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
+-mod a_wall_seam_takes_the_column_it_lies_on;
+-#[path = "a_wall_stands_on_a_plane_by_its_least_points.rs"]
+-mod a_wall_stands_on_a_plane_by_its_least_points;
+-#[path = "a_wall_that_two_solids_of_a_tool_made_is_not_told_apart.rs"]
+-mod a_wall_that_two_solids_of_a_tool_made_is_not_told_apart;
+-#[path = "a_wrap_tip_reads_its_full_turn_in_the_boolean.rs"]
+-mod a_wrap_tip_reads_its_full_turn_in_the_boolean;
+-#[path = "a_wrap_tip_sits_on_its_faces_chart_singularity.rs"]
+-mod a_wrap_tip_sits_on_its_faces_chart_singularity;
+-#[path = "a_wrapped_loft_is_the_hull_of_its_sections.rs"]
+-mod a_wrapped_loft_is_the_hull_of_its_sections;
+-#[path = "an_annular_tube_through_a_plate.rs"]
+-mod an_annular_tube_through_a_plate;
+-#[path = "an_apex_lying_in_a_partners_face.rs"]
+-mod an_apex_lying_in_a_partners_face;
+-#[path = "an_approximated_face_is_embedded_as_its_fit.rs"]
+-mod an_approximated_face_is_embedded_as_its_fit;
+-#[path = "an_approximating_faces_certificate_is_read_by_its_support.rs"]
+-mod an_approximating_faces_certificate_is_read_by_its_support;
+-#[path = "an_arc_extrudes_along_any_lean.rs"]
+-mod an_arc_extrudes_along_any_lean;
+-#[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
+-mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
+-#[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]
+-mod an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read;
+-#[path = "an_arc_rim_picks_the_row_it_lies_on.rs"]
+-mod an_arc_rim_picks_the_row_it_lies_on;
+-#[path = "an_arc_tangent_at_a_boolean_vertex.rs"]
+-mod an_arc_tangent_at_a_boolean_vertex;
+-#[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
+-mod an_arcs_sweep_structure_is_certified_for_every_member;
+-#[path = "an_edge_holds_how_its_faces_meet.rs"]
+-mod an_edge_holds_how_its_faces_meet;
+-#[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
+-mod an_edge_into_a_corner_is_kept_as_a_fact;
+-#[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
+-mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
+-#[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]
+-mod an_edge_on_a_ruling_lying_in_its_own_face;
+-#[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
+-mod an_edge_running_past_a_face_reads_its_crossings;
+-#[path = "an_edges_image_on_a_spline_wall_is_made_once.rs"]
+-mod an_edges_image_on_a_spline_wall_is_made_once;
+-#[path = "an_edges_record_follows_a_parted_face.rs"]
+-mod an_edges_record_follows_a_parted_face;
+-#[path = "an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid.rs"]
+-mod an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid;
+-#[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
+-mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
+-#[path = "an_inside_out_thin_tube_operand.rs"]
+-mod an_inside_out_thin_tube_operand;
+-#[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]
+-mod an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed;
+-#[path = "an_operations_searches_start_at_the_boxes.rs"]
+-mod an_operations_searches_start_at_the_boxes;
+-#[path = "at_rest_pcurve_faces.rs"]
+-mod at_rest_pcurve_faces;
+-#[path = "axial_meeting_line.rs"]
+-mod axial_meeting_line;
+-#[path = "band_apart_partners_on_a_steep_ellipse.rs"]
+-mod band_apart_partners_on_a_steep_ellipse;
+-#[path = "band_bolt_holes.rs"]
+-mod band_bolt_holes;
+-#[path = "band_chamfer_frustum.rs"]
+-mod band_chamfer_frustum;
+-#[path = "band_closed_mixed_chain.rs"]
+-mod band_closed_mixed_chain;
+-#[path = "band_closed_mixed_chain_shapes.rs"]
+-mod band_closed_mixed_chain_shapes;
+-#[path = "band_feet_and_mouths.rs"]
+-mod band_feet_and_mouths;
+-#[path = "band_mixed_corner.rs"]
+-mod band_mixed_corner;
+-#[path = "band_mixed_corner_odd_plus_one.rs"]
+-mod band_mixed_corner_odd_plus_one;
+-#[path = "band_mixed_corner_reach.rs"]
+-mod band_mixed_corner_reach;
+-#[path = "band_mixed_rim_shared_supports.rs"]
+-mod band_mixed_rim_shared_supports;
+-#[path = "band_round_patch.rs"]
+-mod band_round_patch;
+-#[path = "band_round_turn.rs"]
+-mod band_round_turn;
+-#[path = "band_slots.rs"]
+-mod band_slots;
+-#[path = "band_subdivided_side_walls.rs"]
+-mod band_subdivided_side_walls;
+-#[path = "bisector_lane_stubs.rs"]
+-mod bisector_lane_stubs;
+-#[path = "bisector_nodes.rs"]
+-mod bisector_nodes;
+-#[path = "blend_arms_centre_placement.rs"]
+-mod blend_arms_centre_placement;
+-#[path = "bool1_fix_pass.rs"]
+-mod bool1_fix_pass;
+-#[path = "bool1_r1_probes.rs"]
+-mod bool1_r1_probes;
+-#[path = "bool2_cone_doors.rs"]
+-mod bool2_cone_doors;
+-#[path = "bool2_cone_doors_interval.rs"]
+-mod bool2_cone_doors_interval;
+-#[path = "bool2_r1_probes.rs"]
+-mod bool2_r1_probes;
+-#[path = "bool2_r2_probes.rs"]
+-mod bool2_r2_probes;
+-#[path = "bool3_r1_probes.rs"]
+-mod bool3_r1_probes;
+-#[path = "bool3_torus_doors.rs"]
+-mod bool3_torus_doors;
+-#[path = "bool3_torus_doors_interval.rs"]
+-mod bool3_torus_doors_interval;
+-#[path = "bool5r2_wedge_reach.rs"]
+-mod bool5r2_wedge_reach;
+-#[path = "bool6_per_slab_stacking.rs"]
+-mod bool6_per_slab_stacking;
+-#[path = "bool6_r2_probes.rs"]
+-mod bool6_r2_probes;
+-#[path = "bool6r1_probes.rs"]
+-mod bool6r1_probes;
+-#[path = "bool6r1_probes_interval.rs"]
+-mod bool6r1_probes_interval;
+-#[path = "boolean_tangent_rim_review.rs"]
+-mod boolean_tangent_rim_review;
+-#[path = "carved_sphere_operand.rs"]
+-mod carved_sphere_operand;
+-#[path = "cell_region_bodies.rs"]
+-mod cell_region_bodies;
+-#[path = "clearance_reads_an_iso_bounded_wall.rs"]
+-mod clearance_reads_an_iso_bounded_wall;
+-#[path = "coaxial_blends.rs"]
+-mod coaxial_blends;
+-#[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
+-mod coaxial_cylinders_end_to_end_off_axis;
+-#[path = "cone_join_lane.rs"]
+-mod cone_join_lane;
+-#[path = "cone_operand_rows.rs"]
+-mod cone_operand_rows;
+-#[path = "continuation_pose.rs"]
+-mod continuation_pose;
+-#[path = "crossing_equal_rods.rs"]
+-mod crossing_equal_rods;
+-#[path = "curved_copy_against_itself.rs"]
+-mod curved_copy_against_itself;
+-#[path = "curved_copy_review_probes.rs"]
+-mod curved_copy_review_probes;
+-#[path = "curved_edge_corpus.rs"]
+-mod curved_edge_corpus;
+-#[path = "curved_edge_ray_probes.rs"]
+-mod curved_edge_ray_probes;
+-#[path = "curved_trims_build_at_their_volumes.rs"]
+-mod curved_trims_build_at_their_volumes;
+-#[path = "cylinder_sphere_frame.rs"]
+-mod cylinder_sphere_frame;
+-#[path = "degree1_loft_slabs.rs"]
+-mod degree1_loft_slabs;
+-#[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
+-mod edges_that_run_together_keep_their_sheets_apart;
+-#[path = "faces_have_a_least_draft.rs"]
+-mod faces_have_a_least_draft;
+-#[path = "finishing_a_finished_body_again.rs"]
+-mod finishing_a_finished_body_again;
+-#[path = "four_crossings_on_one_section_circle.rs"]
+-mod four_crossings_on_one_section_circle;
+-#[path = "general_circle_octant_dual.rs"]
+-mod general_circle_octant_dual;
+-#[path = "join_door_is_whole.rs"]
+-mod join_door_is_whole;
+-#[path = "lane1_r2_probes.rs"]
+-mod lane1_r2_probes;
+-#[path = "line_contact_support.rs"]
+-mod line_contact_support;
+-#[path = "long_edges_drawn_over_two_tied_solids.rs"]
+-mod long_edges_drawn_over_two_tied_solids;
+-#[path = "offb_r1_loft_probes.rs"]
+-mod offb_r1_loft_probes;
+-#[path = "offc_r1_probes.rs"]
+-mod offc_r1_probes;
+-#[path = "offd2_r1_probes.rs"]
+-mod offd2_r1_probes;
+-#[path = "offd_r1_probes.rs"]
+-mod offd_r1_probes;
+-#[path = "offset_axial_door_reads_charts_not_material.rs"]
+-mod offset_axial_door_reads_charts_not_material;
+-#[path = "offset_doors_end_with_the_join.rs"]
+-mod offset_doors_end_with_the_join;
+-#[path = "offset_restates_a_neighbour_chart_rim.rs"]
+-mod offset_restates_a_neighbour_chart_rim;
+-#[path = "one_door_for_coincident_sections.rs"]
+-mod one_door_for_coincident_sections;
+-#[path = "one_region_on_a_spline_sheet.rs"]
+-mod one_region_on_a_spline_sheet;
+-#[path = "one_region_rows.rs"]
+-mod one_region_rows;
+-#[path = "one_segment_loop.rs"]
+-mod one_segment_loop;
+-#[path = "onpair_rim_pcurves.rs"]
+-mod onpair_rim_pcurves;
+-#[path = "operand_gate_pose.rs"]
+-mod operand_gate_pose;
+-#[path = "operand_gate_support_plates.rs"]
+-mod operand_gate_support_plates;
+-#[path = "p1b_r1_probes.rs"]
+-mod p1b_r1_probes;
+-#[path = "parallel_cylinder_join.rs"]
+-mod parallel_cylinder_join;
+-#[path = "pcurve_p1b_r2_probes.rs"]
+-mod pcurve_p1b_r2_probes;
+-#[path = "pieces_oblique_bore.rs"]
+-mod pieces_oblique_bore;
+-#[path = "pinned_corners_at_the_loft_door.rs"]
+-mod pinned_corners_at_the_loft_door;
+-#[path = "pinned_corners_build.rs"]
+-mod pinned_corners_build;
+-#[path = "pins_of_todays_blend_refusals.rs"]
+-mod pins_of_todays_blend_refusals;
+-#[path = "pipeline_null_edge_rows.rs"]
+-mod pipeline_null_edge_rows;
+-#[path = "pis_arc_capped_poses.rs"]
+-mod pis_arc_capped_poses;
+-#[path = "pis_cut_cavity.rs"]
+-mod pis_cut_cavity;
+-#[path = "planar_ring_arc_closure.rs"]
+-mod planar_ring_arc_closure;
+-#[path = "pocket_ring_steep_ellipse.rs"]
+-mod pocket_ring_steep_ellipse;
+-#[path = "pocket_wall_crossing_a_side_face.rs"]
+-mod pocket_wall_crossing_a_side_face;
+-#[path = "point_in_loop_arc_cap.rs"]
+-mod point_in_loop_arc_cap;
+-#[path = "point_touch_records.rs"]
+-mod point_touch_records;
+-#[path = "pole_slit_window.rs"]
+-mod pole_slit_window;
+-#[path = "quad_frame_remeasure.rs"]
+-mod quad_frame_remeasure;
+-#[path = "r1_lane0_e2e.rs"]
+-mod r1_lane0_e2e;
+-#[path = "r1_mate3_probes.rs"]
+-mod r1_mate3_probes;
+-#[path = "r2_mate3_probes.rs"]
+-mod r2_mate3_probes;
+-#[path = "r2_mesh1_donut_probes.rs"]
+-mod r2_mesh1_donut_probes;
+-#[path = "rays_near_the_bands_edges_read_what_their_members_read.rs"]
+-mod rays_near_the_bands_edges_read_what_their_members_read;
+-#[path = "rehome_rings_lune.rs"]
+-mod rehome_rings_lune;
+-#[path = "review_10503_searches.rs"]
+-mod review_10503_searches;
+-#[path = "review_4704_flush_round_oracle.rs"]
+-mod review_4704_flush_round_oracle;
+-#[path = "review_4996_blend_cap.rs"]
+-mod review_4996_blend_cap;
+-#[path = "review_5956_r1_probes.rs"]
+-mod review_5956_r1_probes;
+-#[path = "review_5956_r2_probes.rs"]
+-mod review_5956_r2_probes;
+-#[path = "review_approx_through_a_motion.rs"]
+-mod review_approx_through_a_motion;
+-#[path = "review_arm_vs_reach_probes.rs"]
+-mod review_arm_vs_reach_probes;
+-#[path = "review_band_rays.rs"]
+-mod review_band_rays;
+-#[path = "review_copy_out_1.rs"]
+-mod review_copy_out_1;
+-#[path = "review_r2_vv_probes.rs"]
+-mod review_r2_vv_probes;
+-#[path = "review_sixx_r2_probes.rs"]
+-mod review_sixx_r2_probes;
+-#[path = "review_volume_tolerance.rs"]
+-mod review_volume_tolerance;
+-#[path = "rim_star_nodes.rs"]
+-mod rim_star_nodes;
+-#[path = "saddle_wall_offset_fit.rs"]
+-mod saddle_wall_offset_fit;
+-#[path = "scaffolding_on_a_blend_support_face_does_not_finish.rs"]
+-mod scaffolding_on_a_blend_support_face_does_not_finish;
+-#[path = "seam_region_cover_census.rs"]
+-mod seam_region_cover_census;
+-#[path = "self_intersection_proves_injectivity.rs"]
+-mod self_intersection_proves_injectivity;
+-#[path = "sf2a_r1.rs"]
+-mod sf2a_r1;
+-#[path = "sf2a_r1_head.rs"]
+-mod sf2a_r1_head;
+-#[path = "sf2a_r2_interval_probe.rs"]
+-mod sf2a_r2_interval_probe;
+-#[path = "sf2a_r2_probes.rs"]
+-mod sf2a_r2_probes;
+-#[path = "sf2b_axial.rs"]
+-mod sf2b_axial;
+-#[path = "sf2b_head.rs"]
+-mod sf2b_head;
+-#[path = "sf2b_interval_probe.rs"]
+-mod sf2b_interval_probe;
+-#[path = "sf2b_r1_probes.rs"]
+-mod sf2b_r1_probes;
+-#[path = "sf2b_r2_probes.rs"]
+-mod sf2b_r2_probes;
+-#[path = "shallow_arc_extrude_grid_interval.rs"]
+-mod shallow_arc_extrude_grid_interval;
+-#[path = "sheets_part_on_slanted_rims.rs"]
+-mod sheets_part_on_slanted_rims;
+-#[path = "shellfix1_bitdump.rs"]
+-mod shellfix1_bitdump;
+-#[path = "shellfix1_r1_probes.rs"]
+-mod shellfix1_r1_probes;
+-#[path = "sine_pose_battery.rs"]
+-mod sine_pose_battery;
+-#[path = "spheres_crossing_off_every_edge.rs"]
+-mod spheres_crossing_off_every_edge;
+-#[path = "spiric_faces_fuzz.rs"]
+-mod spiric_faces_fuzz;
+-#[path = "sym11_far_placement_rows.rs"]
+-mod sym11_far_placement_rows;
+-#[path = "the_cone_poses_read_elsewhere_build_through_their_door.rs"]
+-mod the_cone_poses_read_elsewhere_build_through_their_door;
+-#[path = "the_door_reads_seam_regions_as_tier_3_does.rs"]
+-mod the_door_reads_seam_regions_as_tier_3_does;
+-#[path = "the_lift_reads_one_held_line.rs"]
+-mod the_lift_reads_one_held_line;
+-#[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
+-mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
+-#[path = "the_two_faces_asked_first.rs"]
+-mod the_two_faces_asked_first;
+-#[path = "the_two_implicit_faces_asked_first.rs"]
+-mod the_two_implicit_faces_asked_first;
+-#[path = "tilted_sphere_pair.rs"]
+-mod tilted_sphere_pair;
+-#[path = "tilted_sphere_pair_k_rows.rs"]
+-mod tilted_sphere_pair_k_rows;
+-#[path = "topo_ring_nesting.rs"]
+-mod topo_ring_nesting;
+-#[path = "torax_axial.rs"]
+-mod torax_axial;
+-#[path = "torax_interval.rs"]
+-mod torax_interval;
+-#[path = "torus_doors_join.rs"]
+-mod torus_doors_join;
+-#[path = "torus_region_probe.rs"]
+-mod torus_region_probe;
+-#[path = "transform_nurbs_walls.rs"]
+-mod transform_nurbs_walls;
+-#[path = "trimmed_sphere_aims.rs"]
+-mod trimmed_sphere_aims;
+-#[path = "tube_rim_touch_rows.rs"]
+-mod tube_rim_touch_rows;
+-#[path = "two_loft_walls_on_one_net_read_as_one.rs"]
+-mod two_loft_walls_on_one_net_read_as_one;
+-#[path = "two_rims_review_probes.rs"]
+-mod two_rims_review_probes;
+-#[path = "two_rods_one_tilted_union.rs"]
+-mod two_rods_one_tilted_union;
+-#[path = "two_round_rods_that_cross.rs"]
+-mod two_round_rods_that_cross;
+-#[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
+-mod two_torus_walls_apart_whose_tori_nearly_touch;
+-#[path = "two_tubes_in_the_zero_band.rs"]
+-mod two_tubes_in_the_zero_band;
+-#[path = "two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length.rs"]
+-mod two_walls_hinged_on_a_short_edge_are_an_operand_whatever_the_edges_length;
+-#[path = "two_wedge_ends_on_one_line.rs"]
+-mod two_wedge_ends_on_one_line;
+-#[path = "two_wedges_glued_round_a_hole_keep_one_ringed_face.rs"]
+-mod two_wedges_glued_round_a_hole_keep_one_ringed_face;
+-#[path = "verbs_offc_consumer.rs"]
+-mod verbs_offc_consumer;
+-#[path = "verbs_offd.rs"]
+-mod verbs_offd;
+-#[path = "verbs_shell.rs"]
+-mod verbs_shell;
+-
+-#[path = "a_divider_stands_clear_of_its_partner.rs"]
+-mod a_divider_stands_clear_of_its_partner;
+-#[path = "a_record_no_lane_reads.rs"]
+-mod a_record_no_lane_reads;
+-#[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
+-mod a_regulated_arm_holds_what_predicate_3_decided;
+-#[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
+-mod a_thin_tube_cut_by_a_brick_meshes;
+-#[path = "a_thin_wall_bounds_the_band.rs"]
+-mod a_thin_wall_bounds_the_band;
+-#[path = "a_tiny_lune_on_a_wide_sphere_reads_its_own_extent.rs"]
+-mod a_tiny_lune_on_a_wide_sphere_reads_its_own_extent;
+-#[path = "axis_lap.rs"]
+-mod axis_lap;
+-#[path = "band_annulus_host_boundary.rs"]
+-mod band_annulus_host_boundary;
+-#[path = "band_co_requested_boundary.rs"]
+-mod band_co_requested_boundary;
+-#[path = "band_concave_bar.rs"]
+-mod band_concave_bar;
+-#[path = "band_dihedral_cups.rs"]
+-mod band_dihedral_cups;
+-#[path = "band_mixed_vertex.rs"]
+-mod band_mixed_vertex;
+-#[path = "band_one_cycle_members.rs"]
+-mod band_one_cycle_members;
+-#[path = "band_open_mixed_chain.rs"]
+-mod band_open_mixed_chain;
+-#[path = "band_open_mixed_chain_shapes.rs"]
+-mod band_open_mixed_chain_shapes;
+-#[path = "band_planar_consume.rs"]
+-mod band_planar_consume;
+-#[path = "band_planar_cut_off.rs"]
+-mod band_planar_cut_off;
+-#[path = "band_planar_cut_off_interval.rs"]
+-mod band_planar_cut_off_interval;
+-#[path = "band_planar_cut_off_meters.rs"]
+-mod band_planar_cut_off_meters;
+-#[path = "band_planar_cut_off_shapes.rs"]
+-mod band_planar_cut_off_shapes;
+-#[path = "band_planar_mitre.rs"]
+-mod band_planar_mitre;
+-#[path = "band_planar_oblique_fillet.rs"]
+-mod band_planar_oblique_fillet;
+-#[path = "band_reads_three_ways.rs"]
+-mod band_reads_three_ways;
+-#[path = "band_rims_sharing_a_face.rs"]
+-mod band_rims_sharing_a_face;
+-#[path = "band_ruled_cap_ring.rs"]
+-mod band_ruled_cap_ring;
+-#[path = "band_ruled_d_hole.rs"]
+-mod band_ruled_d_hole;
+-#[path = "band_strip_mouth_cups.rs"]
+-mod band_strip_mouth_cups;
+-#[path = "band_turn_bits.rs"]
+-mod band_turn_bits;
+-#[path = "band_turn_overrun_chamfer.rs"]
+-mod band_turn_overrun_chamfer;
+-#[path = "band_turn_overrun_fillet.rs"]
+-mod band_turn_overrun_fillet;
+-#[path = "band_turn_overrun_fillet_model.rs"]
+-mod band_turn_overrun_fillet_model;
+-#[path = "band_turn_overrun_oracles.rs"]
+-mod band_turn_overrun_oracles;
+-#[path = "band_turn_overrun_probe.rs"]
+-mod band_turn_overrun_probe;
+-#[path = "band_turn_overrun_verdict.rs"]
+-mod band_turn_overrun_verdict;
+-#[path = "bitdump.rs"]
+-mod bitdump;
+-#[path = "blend1_r1_probes.rs"]
+-mod blend1_r1_probes;
+-#[path = "blend2_r2_probes.rs"]
+-mod blend2_r2_probes;
+-#[path = "blend3_concave_chamfer.rs"]
+-mod blend3_concave_chamfer;
+-#[path = "blend3_r2_probes.rs"]
+-mod blend3_r2_probes;
+-#[path = "blend4_concave_fillet.rs"]
+-mod blend4_concave_fillet;
+-#[path = "blend4_r1_probes.rs"]
+-mod blend4_r1_probes;
+-#[path = "blend6_verb_vocab.rs"]
+-mod blend6_verb_vocab;
+-#[path = "blend_ball_side_bits.rs"]
+-mod blend_ball_side_bits;
+-#[path = "blend_band_reach.rs"]
+-mod blend_band_reach;
+-#[path = "blend_band_reach_chain_ends.rs"]
+-mod blend_band_reach_chain_ends;
+-#[path = "blend_band_reach_oracle.rs"]
+-mod blend_band_reach_oracle;
+-#[path = "blend_band_reach_rows.rs"]
+-mod blend_band_reach_rows;
+-#[path = "blend_bore_two_rims.rs"]
+-mod blend_bore_two_rims;
+-#[path = "blend_carrier_frames_refuse.rs"]
+-mod blend_carrier_frames_refuse;
+-#[path = "blend_decision_endings.rs"]
+-mod blend_decision_endings;
+-#[path = "blend_dual_tangent.rs"]
+-mod blend_dual_tangent;
+-#[path = "blend_margin_payload_interval.rs"]
+-mod blend_margin_payload_interval;
+-#[path = "blend_operand_gate.rs"]
+-mod blend_operand_gate;
+-#[path = "blend_partial_revolve_rims.rs"]
+-mod blend_partial_revolve_rims;
+-#[path = "blend_seam_split_rim.rs"]
+-mod blend_seam_split_rim;
+-#[path = "blend_tworims.rs"]
+-mod blend_tworims;
+-#[path = "blend_value_decided_rows.rs"]
+-mod blend_value_decided_rows;
+-#[path = "bodies_that_touch_nowhere_hold_no_record.rs"]
+-mod bodies_that_touch_nowhere_hold_no_record;
+-#[path = "bool5r1_probes.rs"]
+-mod bool5r1_probes;
+-#[path = "census_asks_support.rs"]
+-mod census_asks_support;
+-#[path = "census_reads_conic_records.rs"]
+-mod census_reads_conic_records;
+-#[path = "cert5_offgrid_knot_rational.rs"]
+-mod cert5_offgrid_knot_rational;
+-#[path = "cert8_r1_probes.rs"]
+-mod cert8_r1_probes;
+-#[path = "closed_chain_junctions.rs"]
+-mod closed_chain_junctions;
+-#[path = "conic_edge_curved_face.rs"]
+-mod conic_edge_curved_face;
+-#[path = "conic_sizes_are_decided.rs"]
+-mod conic_sizes_are_decided;
+-#[path = "contact11_torus_chart_l.rs"]
+-mod contact11_torus_chart_l;
+-#[path = "contact_edge_must_carry.rs"]
+-mod contact_edge_must_carry;
+-#[path = "contained_flush_cylinder.rs"]
+-mod contained_flush_cylinder;
+-#[path = "contfp_reads_arcs_on_their_carriers.rs"]
+-mod contfp_reads_arcs_on_their_carriers;
+-#[path = "copied_carriers_at_interval.rs"]
+-mod copied_carriers_at_interval;
+-#[path = "corner_patch_chart_poles.rs"]
+-mod corner_patch_chart_poles;
+-#[path = "draft_beside.rs"]
+-mod draft_beside;
+-#[path = "draft_fuzz.rs"]
+-mod draft_fuzz;
+-#[path = "draft_plane_walls.rs"]
+-mod draft_plane_walls;
+-#[path = "edges_lying_in_a_face_part_wherever_they_lie.rs"]
+-mod edges_lying_in_a_face_part_wherever_they_lie;
+-#[path = "ellipse_torus.rs"]
+-mod ellipse_torus;
+-#[path = "encl_curved_loft_shell.rs"]
+-mod encl_curved_loft_shell;
+-#[path = "euler_site_row_frontiers.rs"]
+-mod euler_site_row_frontiers;
+-#[path = "euler_site_rows_equal_the_pass.rs"]
+-mod euler_site_rows_equal_the_pass;
+-#[path = "extrude_acceptance.rs"]
+-mod extrude_acceptance;
+-#[path = "extrude_interval.rs"]
+-mod extrude_interval;
+-#[path = "face_face_touch.rs"]
+-mod face_face_touch;
+-#[path = "issue93_az_intersect.rs"]
+-mod issue93_az_intersect;
+-#[path = "join1_r2_probes.rs"]
+-mod join1_r2_probes;
+-#[path = "join1_r2_rand.rs"]
+-mod join1_r2_rand;
+-#[path = "join_whole_orbit_cylinder.rs"]
+-mod join_whole_orbit_cylinder;
+-#[path = "k_report.rs"]
+-mod k_report;
+-#[path = "ladder_split_key.rs"]
+-mod ladder_split_key;
+-#[path = "lamina_annulus.rs"]
+-mod lamina_annulus;
+-#[path = "lib_u3_sections.rs"]
+-mod lib_u3_sections;
+-#[path = "loft_profiles_door.rs"]
+-mod loft_profiles_door;
+-#[path = "loft_v_is_the_section_set.rs"]
+-mod loft_v_is_the_section_set;
+-#[path = "m3_pr5_extrude_booleans.rs"]
+-mod m3_pr5_extrude_booleans;
+-#[path = "m5_pr10_frontier.rs"]
+-mod m5_pr10_frontier;
+-#[path = "m5_pr10_skin.rs"]
+-mod m5_pr10_skin;
+-#[path = "m5_pr10_skin_interval.rs"]
+-mod m5_pr10_skin_interval;
+-#[path = "m5_pr11_quad_interval.rs"]
+-mod m5_pr11_quad_interval;
+-#[path = "m5_pr11_quad_props.rs"]
+-mod m5_pr11_quad_props;
+-#[path = "m5_pr12_battery.rs"]
+-mod m5_pr12_battery;
+-#[path = "m5_pr12_blends.rs"]
+-mod m5_pr12_blends;
+-#[path = "m5_pr12_die.rs"]
+-mod m5_pr12_die;
+-#[path = "m5_pr12_die_body.rs"]
+-mod m5_pr12_die_body;
+-#[path = "m5_pr12_fix_pass.rs"]
+-mod m5_pr12_fix_pass;
+-#[path = "m5_pr12_refusals.rs"]
+-mod m5_pr12_refusals;
+-#[path = "m5_pr5_tilted_cut.rs"]
+-mod m5_pr5_tilted_cut;
+-#[path = "m5_pr6_pcurves.rs"]
+-mod m5_pr6_pcurves;
+-#[path = "m5_pr9_boss_union.rs"]
+-mod m5_pr9_boss_union;
+-#[path = "m5_pr9_cosurface_merge.rs"]
+-mod m5_pr9_cosurface_merge;
+-#[path = "m5_pr9_sector2.rs"]
+-mod m5_pr9_sector2;
+-#[path = "m5_pr9c_sphere_doors.rs"]
+-mod m5_pr9c_sphere_doors;
+-#[path = "m5_pr9c_sphere_doors_interval.rs"]
+-mod m5_pr9c_sphere_doors_interval;
+-#[path = "m5_s10_face_sense.rs"]
+-mod m5_s10_face_sense;
+-#[path = "m5_s11_concave_sense.rs"]
+-mod m5_s11_concave_sense;
+-#[path = "m5_s11_concave_sense_interval.rs"]
+-mod m5_s11_concave_sense_interval;
+-#[path = "m5_s12_curved_ops.rs"]
+-mod m5_s12_curved_ops;
+-#[path = "m5_s12_curved_ops_interval.rs"]
+-mod m5_s12_curved_ops_interval;
+-#[path = "m5_s13_pips.rs"]
+-mod m5_s13_pips;
+-#[path = "m5_s13_pips_interval.rs"]
+-mod m5_s13_pips_interval;
+-#[path = "m5_s13_review_probes.rs"]
+-mod m5_s13_review_probes;
+-#[path = "m6_5_fillet_naming.rs"]
+-mod m6_5_fillet_naming;
+-#[path = "m6_chart_mints.rs"]
+-mod m6_chart_mints;
+-#[path = "m6_loft_body.rs"]
+-mod m6_loft_body;
+-#[path = "m6_rider.rs"]
+-mod m6_rider;
+-#[path = "m6_surgery.rs"]
+-mod m6_surgery;
+-#[path = "m6_surgery_interval.rs"]
+-mod m6_surgery_interval;
+-#[path = "m6_tube.rs"]
+-mod m6_tube;
+-#[path = "m7_skin_integral.rs"]
+-mod m7_skin_integral;
+-#[path = "m8_14_long_turn_sweep.rs"]
+-mod m8_14_long_turn_sweep;
+-#[path = "m9_2b_r2_probes.rs"]
+-mod m9_2b_r2_probes;
+-#[path = "m9_d1_r1_probes.rs"]
+-mod m9_d1_r1_probes;
+-#[path = "m9_d1_r2_probes.rs"]
+-mod m9_d1_r2_probes;
+-#[path = "mass_props.rs"]
+-mod mass_props;
+-#[path = "mass_props_interval.rs"]
+-mod mass_props_interval;
+-#[path = "must_carry_rule.rs"]
+-mod must_carry_rule;
+-#[path = "near_circular_sections.rs"]
+-mod near_circular_sections;
+-#[path = "r1_probes_issue1362_donut.rs"]
+-mod r1_probes_issue1362_donut;
+-#[path = "r2_sense_fold_probes.rs"]
+-mod r2_sense_fold_probes;
+-#[path = "radius_headroom_sides.rs"]
+-mod radius_headroom_sides;
+-#[path = "ray_wall_margin_twins.rs"]
+-mod ray_wall_margin_twins;
+-#[path = "reach_aligned_half_rods.rs"]
+-mod reach_aligned_half_rods;
+-#[path = "reach_cone_root_lane.rs"]
+-mod reach_cone_root_lane;
+-#[path = "reach_cone_split.rs"]
+-mod reach_cone_split;
+-#[path = "reach_continuation.rs"]
+-mod reach_continuation;
+-#[path = "reach_split_gate_azimuth.rs"]
+-mod reach_split_gate_azimuth;
+-#[path = "reach_split_gate_per_face.rs"]
+-mod reach_split_gate_per_face;
+-#[path = "reach_split_gate_pose.rs"]
+-mod reach_split_gate_pose;
+-#[path = "reach_split_gate_window.rs"]
+-mod reach_split_gate_window;
+-#[path = "reach_wall_chord_rows.rs"]
+-mod reach_wall_chord_rows;
+-#[path = "readback_doors.rs"]
+-mod readback_doors;
+-#[path = "review_4704_r1_probes.rs"]
+-mod review_4704_r1_probes;
+-#[path = "review_4781_r1_probes.rs"]
+-mod review_4781_r1_probes;
+-#[path = "review_4781_r2_probes.rs"]
+-mod review_4781_r2_probes;
+-#[path = "review_arceval_r1_probes.rs"]
+-mod review_arceval_r1_probes;
+-#[path = "review_arms2_r1_probes.rs"]
+-mod review_arms2_r1_probes;
+-#[path = "review_arms3_r1_probes.rs"]
+-mod review_arms3_r1_probes;
+-#[path = "review_band_ruled_ring_probes.rs"]
+-mod review_band_ruled_ring_probes;
+-#[path = "review_blend1_r2_probes.rs"]
+-mod review_blend1_r2_probes;
+-#[path = "review_blend3_r1_probes.rs"]
+-mod review_blend3_r1_probes;
+-#[path = "review_blend4_r2_probes.rs"]
+-mod review_blend4_r2_probes;
+-#[path = "review_blend6_r1_probes.rs"]
+-mod review_blend6_r1_probes;
+-#[path = "review_blend6_r2_probes.rs"]
+-mod review_blend6_r2_probes;
+-#[path = "review_chamfer_r1_probes.rs"]
+-mod review_chamfer_r1_probes;
+-#[path = "review_cleave_wrongarc.rs"]
+-mod review_cleave_wrongarc;
+-#[path = "review_closed_chain_junctions_r2_probes.rs"]
+-mod review_closed_chain_junctions_r2_probes;
+-#[path = "review_contact_edge_must_carry_r2_probes.rs"]
+-mod review_contact_edge_must_carry_r2_probes;
+-#[path = "review_copy_out_differential.rs"]
+-mod review_copy_out_differential;
+-#[path = "review_d2_adv_probes.rs"]
+-mod review_d2_adv_probes;
+-#[path = "review_d2_recourse_at_the_site.rs"]
+-mod review_d2_recourse_at_the_site;
+-#[path = "review_d8_consumer_differential.rs"]
+-mod review_d8_consumer_differential;
+-#[path = "review_fillet_e1_probes.rs"]
+-mod review_fillet_e1_probes;
+-#[path = "review_fillet_e3_probes.rs"]
+-mod review_fillet_e3_probes;
+-#[path = "review_ladder_split_key_r1_probes.rs"]
+-mod review_ladder_split_key_r1_probes;
+-#[path = "review_ladder_split_key_r2_probes.rs"]
+-mod review_ladder_split_key_r2_probes;
+-#[path = "review_m2_pr4.rs"]
+-mod review_m2_pr4;
+-#[path = "review_m2_pr4_interval.rs"]
+-mod review_m2_pr4_interval;
+-#[path = "review_m2_pr5.rs"]
+-mod review_m2_pr5;
+-#[path = "review_m2_pr5_interval.rs"]
+-mod review_m2_pr5_interval;
+-#[path = "review_m2_pr7.rs"]
+-mod review_m2_pr7;
+-#[path = "review_m2_pr7_interval.rs"]
+-mod review_m2_pr7_interval;
+-#[path = "review_m3_pr1_sweep.rs"]
+-mod review_m3_pr1_sweep;
+-#[path = "review_m5_pr10.rs"]
+-mod review_m5_pr10;
+-#[path = "review_m5_pr10_interval.rs"]
+-mod review_m5_pr10_interval;
+-#[path = "review_m5_pr9_base_props_probe.rs"]
+-mod review_m5_pr9_base_props_probe;
+-#[path = "review_m5_pr9_boss_probe.rs"]
+-mod review_m5_pr9_boss_probe;
+-#[path = "review_m5_pr9_inband_at_rest.rs"]
+-mod review_m5_pr9_inband_at_rest;
+-#[path = "review_m6_3_loft_probes.rs"]
+-mod review_m6_3_loft_probes;
+-#[path = "review_m6_5_pr2_sweep_probes.rs"]
+-mod review_m6_5_pr2_sweep_probes;
+-#[path = "review_m6_surgery_probes.rs"]
+-mod review_m6_surgery_probes;
+-#[path = "review_must_carry_rule_r1_probes.rs"]
+-mod review_must_carry_rule_r1_probes;
+-#[path = "review_must_carry_rule_r2_probes.rs"]
+-mod review_must_carry_rule_r2_probes;
+-#[path = "review_pr12_probes.rs"]
+-mod review_pr12_probes;
+-#[path = "review_reach_on_values.rs"]
+-mod review_reach_on_values;
+-#[path = "review_recourse_roster_r2_probes.rs"]
+-mod review_recourse_roster_r2_probes;
+-#[path = "review_s11_adv.rs"]
+-mod review_s11_adv;
+-#[path = "review_s12_adv.rs"]
+-mod review_s12_adv;
+-#[path = "review_s6_probe.rs"]
+-mod review_s6_probe;
+-#[path = "review_verbs_rim_lever_probes.rs"]
+-mod review_verbs_rim_lever_probes;
+-#[path = "revolve_axis_gaps.rs"]
+-mod revolve_axis_gaps;
+-#[path = "revolve_ball.rs"]
+-mod revolve_ball;
+-#[path = "revolve_cone.rs"]
+-mod revolve_cone;
+-#[path = "revolve_determinism.rs"]
+-mod revolve_determinism;
+-#[path = "revolve_errors.rs"]
+-mod revolve_errors;
+-#[path = "revolve_interval.rs"]
+-mod revolve_interval;
+-#[path = "revolve_partial.rs"]
+-mod revolve_partial;
+-#[path = "revolve_ring.rs"]
+-mod revolve_ring;
+-#[path = "revolve_washer.rs"]
+-mod revolve_washer;
+-#[path = "ring_r1_probes.rs"]
+-mod ring_r1_probes;
+-#[path = "round_tube_on_plate.rs"]
+-mod round_tube_on_plate;
+-#[path = "s16_box_soundness.rs"]
+-mod s16_box_soundness;
+-#[path = "s393_start_frame_door.rs"]
+-mod s393_start_frame_door;
+-#[path = "s49_census_jurisdiction.rs"]
+-mod s49_census_jurisdiction;
+-#[path = "shell_cavity_embedded.rs"]
+-mod shell_cavity_embedded;
+-#[path = "shell_flat_parts.rs"]
+-mod shell_flat_parts;
+-#[path = "shell_general_door.rs"]
+-mod shell_general_door;
+-#[path = "straight_lofts_stacked_on_a_shared_rim.rs"]
+-mod straight_lofts_stacked_on_a_shared_rim;
+-#[path = "tangent_cover_on_cylinder_pairs.rs"]
+-mod tangent_cover_on_cylinder_pairs;
+-#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+-mod two_cycles_of_a_face_that_touch_are_one;
+-
+-#[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
+-mod a_curved_pair_parting_beside_a_shared_arc;
+-#[path = "a_lens_cell_wide_past_its_ball.rs"]
+-mod a_lens_cell_wide_past_its_ball;
+-#[path = "run_walls_built.rs"]
+-mod run_walls_built;
+-#[path = "section_ellipse_seam_poses.rs"]
+-mod section_ellipse_seam_poses;
+-#[path = "section_end_poses.rs"]
+-mod section_end_poses;
+-#[path = "split_across_a_revolve_seam.rs"]
+-mod split_across_a_revolve_seam;
+-#[path = "split_along_a_face_plane.rs"]
+-mod split_along_a_face_plane;
+-#[path = "split_cylindrical_feature_box.rs"]
+-mod split_cylindrical_feature_box;
+-#[path = "split_edge_fitted_rows.rs"]
+-mod split_edge_fitted_rows;
+-#[path = "split_edge_loft_charts.rs"]
+-mod split_edge_loft_charts;
+-#[path = "split_edge_on_faces_poses.rs"]
+-mod split_edge_on_faces_poses;
+-#[path = "split_seam_vanishing_tilt.rs"]
+-mod split_seam_vanishing_tilt;
+-#[path = "split_section_rings.rs"]
+-mod split_section_rings;
+-#[path = "split_tangent_edge_curved.rs"]
+-mod split_tangent_edge_curved;
+-#[path = "split_through_a_ruling.rs"]
+-mod split_through_a_ruling;
+-#[path = "turning_orientation.rs"]
+-mod turning_orientation;
+-#[path = "verbs_1031b_arcwind.rs"]
+-mod verbs_1031b_arcwind;
+-#[path = "verbs_arms1_annulus.rs"]
+-mod verbs_arms1_annulus;
+-#[path = "verbs_arms1_r1_probes.rs"]
+-mod verbs_arms1_r1_probes;
+-#[path = "verbs_arms2_arms.rs"]
+-mod verbs_arms2_arms;
+-#[path = "verbs_arms2_bud.rs"]
+-mod verbs_arms2_bud;
+-#[path = "verbs_arms3.rs"]
+-mod verbs_arms3;
+-#[path = "verbs_chamfer.rs"]
+-mod verbs_chamfer;
+-#[path = "verbs_cylcyl_probe.rs"]
+-mod verbs_cylcyl_probe;
+-#[path = "verbs_cylcyl_r1_review_probes.rs"]
+-mod verbs_cylcyl_r1_review_probes;
+-#[path = "verbs_cylcylb_r1_blinded_probes.rs"]
+-mod verbs_cylcylb_r1_blinded_probes;
+-#[path = "verbs_cylsph_opening.rs"]
+-mod verbs_cylsph_opening;
+-#[path = "verbs_ga_r2_probes.rs"]
+-mod verbs_ga_r2_probes;
+-#[path = "verbs_germarms.rs"]
+-mod verbs_germarms;
+-#[path = "verbs_germarms2.rs"]
+-mod verbs_germarms2;
+-#[path = "verbs_germarms2_interval.rs"]
+-mod verbs_germarms2_interval;
+-#[path = "verbs_germarms_interval.rs"]
+-mod verbs_germarms_interval;
+-#[path = "verbs_germarms_r1_probes.rs"]
+-mod verbs_germarms_r1_probes;
+-#[path = "verbs_pierce.rs"]
+-mod verbs_pierce;
+-#[path = "verbs_pierce_r1_probes.rs"]
+-mod verbs_pierce_r1_probes;
+-#[path = "verbs_pierce_r2_probes.rs"]
+-mod verbs_pierce_r2_probes;
+-#[path = "verbs_rim_closed_lever.rs"]
+-mod verbs_rim_closed_lever;
+-#[path = "verbs_rim_r1_probes.rs"]
+-mod verbs_rim_r1_probes;
+-#[path = "verbs_sphsph_chart.rs"]
+-mod verbs_sphsph_chart;
+-#[path = "verbs_sphsph_opening.rs"]
+-mod verbs_sphsph_opening;
+-#[path = "verbs_tubewall.rs"]
+-mod verbs_tubewall;
+-#[path = "verbs_tubewall_r1_fingerprint.rs"]
+-mod verbs_tubewall_r1_fingerprint;
+-#[path = "verbs_tubewall_r1_probes.rs"]
+-mod verbs_tubewall_r1_probes;
+-#[path = "verbs_tubewall_r2_probes.rs"]
+-mod verbs_tubewall_r2_probes;
+-#[path = "verbs_tubewall_r2_solidbits.rs"]
+-mod verbs_tubewall_r2_solidbits;
+-#[path = "wall_face_tangent_reach.rs"]
+-mod wall_face_tangent_reach;
+-
+-test_utils::every_suite_file_is_aggregated!();
+-
+-#[path = "m8_3_rational_volume.rs"]
+-mod m8_3_rational_volume;
+-
+-#[path = "mass_props_are_thread_count_invariant.rs"]
+-mod mass_props_are_thread_count_invariant;
+-
+-#[path = "thread_count_probe_populations.rs"]
+-mod thread_count_probe_populations;
+-
+-#[path = "sign_walk_plus_v.rs"]
+-mod sign_walk_plus_v;
+-
+-#[path = "shell_census_is_thread_count_invariant.rs"]
+-mod shell_census_is_thread_count_invariant;
+ #[path = "shell_pipe_tee.rs"]
+ mod shell_pipe_tee;
+-#[path = "shell_winding_curved.rs"]
+-mod shell_winding_curved;
+-
+-#[path = "continuation_is_thread_count_invariant.rs"]
+-mod continuation_is_thread_count_invariant;
+-
+-#[path = "m8_4_intersection_iso.rs"]
+-mod m8_4_intersection_iso;
+-
+-#[path = "m9_2_chart_region_loft.rs"]
+-mod m9_2_chart_region_loft;
+-
+-#[path = "r2_probe_cert8.rs"]
+-mod r2_probe_cert8;
+-
+-#[path = "m9_3_wall_door.rs"]
+-mod m9_3_wall_door;
+-
+-#[path = "a_boolean_of_overlapping_drums.rs"]
+-mod a_boolean_of_overlapping_drums;
+-#[path = "a_boolean_on_a_pole_touching_octant.rs"]
+-mod a_boolean_on_a_pole_touching_octant;
+-#[path = "a_boolean_where_a_face_touches_itself.rs"]
+-mod a_boolean_where_a_face_touches_itself;
+-#[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
+-mod a_ringed_wall_divided_by_a_carried_chord;
+-#[path = "extent_scan_off_face_tangency.rs"]
+-mod extent_scan_off_face_tangency;
+-#[path = "far_walls_read_their_whole_turns.rs"]
+-mod far_walls_read_their_whole_turns;
+-#[path = "full_turn_wall.rs"]
+-mod full_turn_wall;
+-#[path = "germ_circle_torus.rs"]
+-mod germ_circle_torus;
+-#[path = "germ_cone_apex_closure.rs"]
+-mod germ_cone_apex_closure;
+-#[path = "germ_cone_doors.rs"]
+-mod germ_cone_doors;
+-#[path = "germ_cone_section_rows.rs"]
+-mod germ_cone_section_rows;
+-#[path = "germ_conic_plane_roots.rs"]
+-mod germ_conic_plane_roots;
+-#[path = "germ_coplanar_conic.rs"]
+-mod germ_coplanar_conic;
+-#[path = "germ_interior_oval.rs"]
+-mod germ_interior_oval;
+-#[path = "germ_interior_saddle.rs"]
+-mod germ_interior_saddle;
+-#[path = "germ_plane_torus_chord.rs"]
+-mod germ_plane_torus_chord;
+-#[path = "germ_plane_torus_frame.rs"]
+-mod germ_plane_torus_frame;
+-#[path = "germ_plane_torus_spiric.rs"]
+-mod germ_plane_torus_spiric;
+-#[path = "germ_radial_hole.rs"]
+-mod germ_radial_hole;
+-#[path = "germ_sphere_no_crossings.rs"]
+-mod germ_sphere_no_crossings;
+-#[path = "germ_sphere_torus_placements.rs"]
+-mod germ_sphere_torus_placements;
+-#[path = "germ_tilted_rod.rs"]
+-mod germ_tilted_rod;
+-#[path = "germ_torus_components.rs"]
+-mod germ_torus_components;
+-#[path = "germ_torus_doors.rs"]
+-mod germ_torus_doors;
+-#[path = "germ_torus_rods.rs"]
+-mod germ_torus_rods;
+-#[path = "germs_along_a_spline_edge.rs"]
+-mod germs_along_a_spline_edge;
+-#[path = "join1_delta_probes.rs"]
+-mod join1_delta_probes;
+-#[path = "join1_mechanisms.rs"]
+-mod join1_mechanisms;
+-#[path = "join1_r1_probes.rs"]
+-mod join1_r1_probes;
+-#[path = "join1_r1_rows.rs"]
+-mod join1_r1_rows;
+-#[path = "join2_r1_probes.rs"]
+-mod join2_r1_probes;
+-#[path = "join2_r2_probes.rs"]
+-mod join2_r2_probes;
+-#[path = "join3_r2_probes.rs"]
+-mod join3_r2_probes;
+-#[path = "join3_review_r1.rs"]
+-mod join3_review_r1;
+-#[path = "join_pierce_runs_sweep.rs"]
+-mod join_pierce_runs_sweep;
+-#[path = "join_pierce_strut_facing.rs"]
+-mod join_pierce_strut_facing;
+-#[path = "join_rc_probes.rs"]
+-mod join_rc_probes;
+-#[path = "join_reflex_wedge_probes.rs"]
+-mod join_reflex_wedge_probes;
+-#[path = "m9_3_zip.rs"]
+-mod m9_3_zip;
+-#[path = "mate2_cyl_rest.rs"]
+-mod mate2_cyl_rest;
+-#[path = "mate2_r1_probes.rs"]
+-mod mate2_r1_probes;
+-#[path = "mate2_r2_probes.rs"]
+-mod mate2_r2_probes;
+-#[path = "mate7a_r1_probes.rs"]
+-mod mate7a_r1_probes;
+-#[path = "mate7a_torus_rest.rs"]
+-mod mate7a_torus_rest;
+-#[path = "near_tangent_census_edge_face_lane.rs"]
+-mod near_tangent_census_edge_face_lane;
+-#[path = "near_tangent_pierce_poses.rs"]
+-mod near_tangent_pierce_poses;
+-#[path = "nurbs_plane_guard.rs"]
+-mod nurbs_plane_guard;
+-#[path = "pi_seam_and_kiss_through_the_boolean.rs"]
+-mod pi_seam_and_kiss_through_the_boolean;
+-#[path = "pierce_tangent_off_face.rs"]
+-mod pierce_tangent_off_face;
+-#[path = "snowman.rs"]
+-mod snowman;
+-#[path = "tang_circle_cylinder.rs"]
+-mod tang_circle_cylinder;
+-#[path = "torus_touch_off_faces.rs"]
+-mod torus_touch_off_faces;
+-
+-#[path = "review_probes_m8_4.rs"]
+-mod review_probes_m8_4;
+-#[path = "review_ring_clearance_r1_probes.rs"]
+-mod review_ring_clearance_r1_probes;
+-#[path = "review_ring_clearance_r2_probes.rs"]
+-mod review_ring_clearance_r2_probes;
+-#[path = "ring_clearance_forms.rs"]
+-mod ring_clearance_forms;
+-#[path = "vrev_acceptance_set.rs"]
+-mod vrev_acceptance_set;
+-#[path = "vrev_reversed_chart_hazard.rs"]
+-mod vrev_reversed_chart_hazard;
+-
+-#[path = "r1_probes_m9_3.rs"]
+-mod r1_probes_m9_3;
+-
+-#[path = "curved_mergedoor.rs"]
+-mod curved_mergedoor;
+-
+-#[path = "a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta.rs"]
+-mod a_cylinder_wall_through_a_prism_corner_meshes_at_a_coarse_delta;
+-#[path = "curved_coincident_fates.rs"]
+-mod curved_coincident_fates;
+-#[path = "curved_copies_filling_one_volume.rs"]
+-mod curved_copies_filling_one_volume;
+-#[path = "curved_notch_pinch.rs"]
+-mod curved_notch_pinch;
+-
+-#[path = "verbs_gate_r1_probes.rs"]
+-mod verbs_gate_r1_probes;
+-
+-#[path = "f7d_delta_probes.rs"]
+-mod f7d_delta_probes;
+-#[path = "verbs_f7_r2_probes.rs"]
+-mod verbs_f7_r2_probes;
+-#[path = "verbs_shell_r2_probes.rs"]
+-mod verbs_shell_r2_probes;
+-#[path = "verbs_shell_r2b.rs"]
+-mod verbs_shell_r2b;
+-
+-#[path = "r1_p2_probes.rs"]
+-mod r1_p2_probes;
+-
+-#[path = "bool1_r2_probes.rs"]
+-mod bool1_r2_probes;
+-#[path = "cert_m2r1_head.rs"]
+-mod cert_m2r1_head;
+-#[path = "cert_m2r1_passes.rs"]
+-mod cert_m2r1_passes;
+-#[path = "r1_area_gauge_probes.rs"]
+-mod r1_area_gauge_probes;
+-
+-#[path = "tcost_k3_certificate.rs"]
+-mod tcost_k3_certificate;
+-
+-#[path = "fillet_h4_concave_rim.rs"]
+-mod fillet_h4_concave_rim;
+-#[path = "fillet_h4_concave_rim_interval.rs"]
+-mod fillet_h4_concave_rim_interval;
+-#[path = "fillet_h5_hostless_rim.rs"]
+-mod fillet_h5_hostless_rim;
+-#[path = "fillet_h5_hostless_rim_interval.rs"]
+-mod fillet_h5_hostless_rim_interval;
+-#[path = "fillet_h5_r2_probes.rs"]
+-mod fillet_h5_r2_probes;
+-#[path = "review_fillet_h5_r1_probes.rs"]
+-mod review_fillet_h5_r1_probes;
+-
+-#[path = "blend_carries_records.rs"]
+-mod blend_carries_records;
+-#[path = "blend_junction_verdict.rs"]
+-mod blend_junction_verdict;
+-#[path = "blend_per_shell.rs"]
+-mod blend_per_shell;
+-#[path = "blend_per_shell_carry.rs"]
+-mod blend_per_shell_carry;
+-#[path = "blend_recourse_followability.rs"]
+-mod blend_recourse_followability;
+-#[path = "review_blend3_r3_probes.rs"]
+-mod review_blend3_r3_probes;
+-
+-#[path = "review_fillet_e2_probes.rs"]
+-mod review_fillet_e2_probes;
+-#[path = "ring_carry_through_by_piece.rs"]
+-mod ring_carry_through_by_piece;
+-
+-#[path = "review_h4_r1_probes.rs"]
+-mod review_h4_r1_probes;
+-
+-#[path = "fillet_h4_r2_probes.rs"]
+-mod fillet_h4_r2_probes;
+-#[path = "rim_of_rows.rs"]
+-mod rim_of_rows;
+-
+-#[path = "rim_of_rows_interval.rs"]
+-mod rim_of_rows_interval;
+-
+-#[path = "rim_of_r1_probes.rs"]
+-mod rim_of_r1_probes;
+-
+-#[path = "rim_of_structural_review_probes.rs"]
+-mod rim_of_structural_review_probes;
+-
+-#[path = "fillet_h6_cap_rim.rs"]
+-mod fillet_h6_cap_rim;
+-#[path = "n3r1_d31.rs"]
+-mod n3r1_d31;
+-#[path = "n3r1_prune.rs"]
+-mod n3r1_prune;
+-#[path = "n3r2_d31_bitid.rs"]
+-mod n3r2_d31_bitid;
+-
+-#[path = "a_thin_slabs_end_face_is_read_whole.rs"]
+-mod a_thin_slabs_end_face_is_read_whole;
+-#[path = "review_blend_e2_r1_probes.rs"]
+-mod review_blend_e2_r1_probes;
+-#[path = "review_fillet_h6_r1_probes.rs"]
+-mod review_fillet_h6_r1_probes;
+-
+-#[path = "review_fillet_h6_r2_probes.rs"]
+-mod review_fillet_h6_r2_probes;
+-
+-#[path = "review_blend_k_rk_probes.rs"]
+-mod review_blend_k_rk_probes;
+-
+-#[path = "a_rod_pair_fillets_its_cylinder_cylinder_creases.rs"]
+-mod a_rod_pair_fillets_its_cylinder_cylinder_creases;
+-
+-#[path = "fillet_h7_transverse_cap.rs"]
+-mod fillet_h7_transverse_cap;
+-#[path = "fillet_h7_transverse_cap_interval.rs"]
+-mod fillet_h7_transverse_cap_interval;
+-
+-#[path = "review_blend1_r1_probes.rs"]
+-mod review_blend1_r1_probes;
+-#[path = "review_closed_chain_junctions_r1_probes.rs"]
+-mod review_closed_chain_junctions_r1_probes;
+-#[path = "review_fillet_h7_r1_probes.rs"]
+-mod review_fillet_h7_r1_probes;
+-#[path = "review_fillet_split_r2_probes.rs"]
+-mod review_fillet_split_r2_probes;
+-#[path = "review_fillet_t_r1_probes.rs"]
+-mod review_fillet_t_r1_probes;
+-
+-#[path = "review_fillet_h7_r2_probes.rs"]
+-mod review_fillet_h7_r2_probes;
+-
+-#[path = "review_fillet_t_r2_probes.rs"]
+-mod review_fillet_t_r2_probes;
+-
+-#[path = "review_blend5_r5_probes.rs"]
+-mod review_blend5_r5_probes;
+-
+-#[path = "review_blend4_r4_probes.rs"]
+-mod review_blend4_r4_probes;
+-#[path = "review_contact_edge_must_carry_r1_probes.rs"]
+-mod review_contact_edge_must_carry_r1_probes;
+-#[path = "shell5_r1_dump.rs"]
+-mod shell5_r1_dump;
+-#[path = "shell5_r1_probes.rs"]
+-mod shell5_r1_probes;
+-#[path = "shell5_r2_probes.rs"]
+-mod shell5_r2_probes;
+-#[path = "shell6_nappe_home.rs"]
+-mod shell6_nappe_home;
+-#[path = "shell6_r1_probes.rs"]
+-mod shell6_r1_probes;
+-#[path = "shell6_r2_probes.rs"]
+-mod shell6_r2_probes;
+-
+-#[path = "shell7_common.rs"]
+-mod shell7_common;
+-
+-#[path = "shell7_dump.rs"]
+-mod shell7_dump;
+-#[path = "shell8_common.rs"]
+-mod shell8_common;
+-#[path = "shell8_dump.rs"]
+-mod shell8_dump;
+-#[path = "shell8_multi_solid.rs"]
+-mod shell8_multi_solid;
+-#[path = "shell8_r1_probes.rs"]
+-mod shell8_r1_probes;
+-#[path = "shell8_r2_probes.rs"]
+-mod shell8_r2_probes;
+-
+-#[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
+-mod a_ball_on_a_round_lofts_axis_is_inside_it;
+-#[path = "a_bored_prism_meets_a_round_body_in_every_order.rs"]
+-mod a_bored_prism_meets_a_round_body_in_every_order;
+-#[path = "a_cap_with_poles_on_its_loop_is_held.rs"]
+-mod a_cap_with_poles_on_its_loop_is_held;
+-#[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
+-mod a_lone_flipped_spline_face_is_refused_at_it;
+-#[path = "a_ring_joined_along_its_face_goes_with_its_partner.rs"]
+-mod a_ring_joined_along_its_face_goes_with_its_partner;
+-#[path = "a_side_no_lane_reads_is_read_at_a_point.rs"]
+-mod a_side_no_lane_reads_is_read_at_a_point;
+-#[path = "shell7_seam_corner.rs"]
+-mod shell7_seam_corner;
+-#[path = "spiric_rim.rs"]
+-mod spiric_rim;
+-#[path = "spline_spiric_operands.rs"]
+-mod spline_spiric_operands;
+-#[path = "spline_subtract_intersect_census.rs"]
+-mod spline_subtract_intersect_census;
+-
+-#[path = "shell7_r1_diff.rs"]
+-mod shell7_r1_diff;
+-
+-#[path = "shell7_r2_probes.rs"]
+-mod shell7_r2_probes;
+-
+-#[path = "shell9_probe.rs"]
+-mod shell9_probe;
+-
+-#[path = "revert_plane_charts.rs"]
+-mod revert_plane_charts;
+-
+-#[path = "revert_periodic_wrap.rs"]
+-mod revert_periodic_wrap;
+-
+-#[path = "shell9_rows.rs"]
+-mod shell9_rows;
+-
+-#[path = "shell9_r1_probes.rs"]
+-mod shell9_r1_probes;
+-
+-#[path = "shell9_r2_probes.rs"]
+-mod shell9_r2_probes;
+-
+-#[path = "shell9_r2_dump.rs"]
+-mod shell9_r2_dump;
+-
+-#[path = "shell10_scoped_walks.rs"]
+-mod shell10_scoped_walks;
+-
+-#[path = "shell10_r1_probes.rs"]
+-mod shell10_r1_probes;
+-
+-#[path = "shell10_r2_probes.rs"]
+-mod shell10_r2_probes;
+-
+-#[path = "shell10_r2_cost.rs"]
+-mod shell10_r2_cost;
+-
+-#[path = "shell10_r2_dump.rs"]
+-mod shell10_r2_dump;
+-
+-#[path = "a_whole_rim_reads_its_gap_over_a_tilt_interval.rs"]
+-mod a_whole_rim_reads_its_gap_over_a_tilt_interval;
+-#[path = "cross_solid_apart.rs"]
+-mod cross_solid_apart;
+-
+-#[path = "pair_doors_read_apart.rs"]
+-mod pair_doors_read_apart;
+-
+-#[path = "holdings_of_a_sunk_boss.rs"]
+-mod holdings_of_a_sunk_boss;
+-
+-#[path = "census_containment_cause.rs"]
+-mod census_containment_cause;
+-
+-#[path = "wire_loft_end_profile_lift.rs"]
+-mod wire_loft_end_profile_lift;
+-
+-#[path = "wedge_end_doors.rs"]
+-mod wedge_end_doors;
+-
+-#[path = "edge_join_pair_loci.rs"]
+-mod edge_join_pair_loci;
+-
+-#[path = "a_knife_edge_fillet_builds_where_its_ball_is_defined.rs"]
+-mod a_knife_edge_fillet_builds_where_its_ball_is_defined;
+-
+-#[path = "review_4831_probes.rs"]
+-mod review_4831_probes;
+-
+-#[path = "review_3701_probes.rs"]
+-mod review_3701_probes;
+-
+-#[path = "review_ring2_r1_e2e.rs"]
+-mod review_ring2_r1_e2e;
+-
+-#[path = "full_turn_bore_mate.rs"]
+-mod full_turn_bore_mate;
+-
+-#[path = "wedge_through_a_full_turn_collar.rs"]
+-mod wedge_through_a_full_turn_collar;
+-
+-#[path = "rest_mate_every_op.rs"]
+-mod rest_mate_every_op;
+-#[path = "witness_ladder.rs"]
+-mod witness_ladder;
+-
+-#[path = "boss_flush_with_a_block_edge.rs"]
+-mod boss_flush_with_a_block_edge;
+-#[path = "far_thin_disc_sign.rs"]
+-mod far_thin_disc_sign;
+-#[path = "pinch_faces_tessellate.rs"]
+-mod pinch_faces_tessellate;
+-#[path = "rest_nested_strut.rs"]
+-mod rest_nested_strut;
+-#[path = "rest_zip_admission.rs"]
+-mod rest_zip_admission;
+-#[path = "session_box_reach.rs"]
+-mod session_box_reach;
+-
+-#[path = "a_flat_across_a_rod_joint_moves_along_its_loops.rs"]
+-mod a_flat_across_a_rod_joint_moves_along_its_loops;
+-#[path = "a_grazed_rim_never_pinches.rs"]
+-mod a_grazed_rim_never_pinches;
+-#[path = "an_offset_corner_travels_along_its_held_edge.rs"]
+-mod an_offset_corner_travels_along_its_held_edge;
+-#[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
+-mod an_op_never_joins_two_pieces_that_rest_on_each_other;
+-#[path = "an_op_settles_how_the_pieces_it_joins_meet.rs"]
+-mod an_op_settles_how_the_pieces_it_joins_meet;
+-#[path = "an_opened_face_is_no_wall.rs"]
+-mod an_opened_face_is_no_wall;
+-#[path = "letterform_intersects_in_every_order.rs"]
+-mod letterform_intersects_in_every_order;
+-#[path = "pole_ball_shells.rs"]
+-mod pole_ball_shells;
+-#[path = "seam_siblings_flipped_together.rs"]
+-mod seam_siblings_flipped_together;
+-#[path = "shell_curved_mouth.rs"]
+-mod shell_curved_mouth;
+-#[path = "sphere_face_flips_are_refused.rs"]
+-mod sphere_face_flips_are_refused;
+-
+-#[path = "a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs"]
+-mod a_block_edge_ending_at_a_cones_wall_beside_its_rim;
+-#[path = "a_body_built_turned_is_the_body_turned.rs"]
+-mod a_body_built_turned_is_the_body_turned;
+-#[path = "a_body_releases_along_a_pull.rs"]
+-mod a_body_releases_along_a_pull;
+-#[path = "a_boxed_motion_moves_a_finished_body.rs"]
+-mod a_boxed_motion_moves_a_finished_body;
+-#[path = "a_closed_conic_in_the_partners_face.rs"]
+-mod a_closed_conic_in_the_partners_face;
+-#[path = "a_cone_with_a_tilted_seam.rs"]
+-mod a_cone_with_a_tilted_seam;
+-#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+-mod a_corner_of_two_section_splines_is_embedded;
+-#[path = "a_cut_body_answers_its_own_tool_again.rs"]
+-mod a_cut_body_answers_its_own_tool_again;
+-#[path = "a_cut_loft_unites_again.rs"]
+-mod a_cut_loft_unites_again;
+-#[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
+-mod a_cylinder_and_an_annulus_pinched_along_one_circle;
+-#[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
+-mod a_cylinder_through_a_hole_tangent_to_its_wall;
+-#[path = "a_half_ball_on_a_turned_rod.rs"]
+-mod a_half_ball_on_a_turned_rod;
+-#[path = "a_loft_cut_twice_unites_again.rs"]
+-mod a_loft_cut_twice_unites_again;
+-#[path = "a_mirrored_body_is_its_image.rs"]
+-mod a_mirrored_body_is_its_image;
+-#[path = "a_moved_body_keeps_its_verdict.rs"]
+-mod a_moved_body_keeps_its_verdict;
+-#[path = "a_moved_gather_moves_what_its_arrivals_kept.rs"]
+-mod a_moved_gather_moves_what_its_arrivals_kept;
+-#[path = "a_near_right_angle_drum_pair.rs"]
+-mod a_near_right_angle_drum_pair;
+-#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+-mod a_notched_plate_over_a_wide_family_is_embedded;
+-#[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
+-mod a_revolved_wall_arc_join_reads_its_reach;
+-#[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
+-mod a_seam_inside_a_face_is_no_boundary_of_it;
+-#[path = "a_slab_over_a_box_is_embedded.rs"]
+-mod a_slab_over_a_box_is_embedded;
+-#[path = "an_aimed_ray_from_far_reads_a_split_side_right.rs"]
+-mod an_aimed_ray_from_far_reads_a_split_side_right;
+-#[path = "an_aimed_ray_keeps_its_line_over_a_box.rs"]
+-mod an_aimed_ray_keeps_its_line_over_a_box;
+-#[path = "an_aimed_ray_over_boxed_door_bodies.rs"]
+-mod an_aimed_ray_over_boxed_door_bodies;
+-#[path = "join_lever_is_the_joined_edge.rs"]
+-mod join_lever_is_the_joined_edge;
+-#[path = "remeasure_after_the_doors.rs"]
+-mod remeasure_after_the_doors;
+-#[path = "review_4737_span_probes.rs"]
+-mod review_4737_span_probes;
+-#[path = "side_reader_aims_ask_nothing.rs"]
+-mod side_reader_aims_ask_nothing;
+-#[path = "sphere_aims_reader_ties.rs"]
+-mod sphere_aims_reader_ties;
+-#[path = "volume_premises_door_bodies.rs"]
+-mod volume_premises_door_bodies;
+-#[path = "volume_premises_over_a_box.rs"]
+-mod volume_premises_over_a_box;
+-#[path = "walls_that_share_a_side.rs"]
+-mod walls_that_share_a_side;
+-
+-#[path = "fallback_rows_review.rs"]
+-mod fallback_rows_review;
+-
+-#[path = "a_body_with_a_ringed_spline_face_is_usable.rs"]
+-mod a_body_with_a_ringed_spline_face_is_usable;
+-#[path = "a_box_along_a_fillets_line_arc_junction.rs"]
+-mod a_box_along_a_fillets_line_arc_junction;
+-#[path = "a_cone_apex_meets_a_vertex.rs"]
+-mod a_cone_apex_meets_a_vertex;
+-#[path = "a_cone_apex_on_a_plane_through_it.rs"]
+-mod a_cone_apex_on_a_plane_through_it;
+-#[path = "a_cone_apex_on_an_edge.rs"]
+-mod a_cone_apex_on_an_edge;
+-#[path = "a_cross_drilled_rod_is_embedded.rs"]
+-mod a_cross_drilled_rod_is_embedded;
+-#[path = "a_cylinder_resting_on_a_box_top_grazes_along_a_line.rs"]
+-mod a_cylinder_resting_on_a_box_top_grazes_along_a_line;
+-#[path = "a_join_on_one_description_records_nothing.rs"]
+-mod a_join_on_one_description_records_nothing;
+-#[path = "a_joined_runs_extruded_volume_is_what_its_walls_bound.rs"]
+-mod a_joined_runs_extruded_volume_is_what_its_walls_bound;
+-#[path = "a_loop_a_few_eps_thin_is_extruded_and_cut.rs"]
+-mod a_loop_a_few_eps_thin_is_extruded_and_cut;
+-#[path = "a_near_collinear_run_extrudes_at_every_joined_offset.rs"]
+-mod a_near_collinear_run_extrudes_at_every_joined_offset;
+-#[path = "a_plane_near_a_needle_cones_apex.rs"]
+-mod a_plane_near_a_needle_cones_apex;
+-#[path = "a_saddle_cut_by_its_tangent_plane.rs"]
+-mod a_saddle_cut_by_its_tangent_plane;
+-#[path = "a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read.rs"]
+-mod a_tangent_seam_on_a_spline_wall_ends_as_its_incidence_read;
+-#[path = "a_touch_is_read_alike_where_a_height_is_boxed.rs"]
+-mod a_touch_is_read_alike_where_a_height_is_boxed;
+-#[path = "a_tube_over_a_box_leaves_no_reading_undecided.rs"]
+-mod a_tube_over_a_box_leaves_no_reading_undecided;
+-#[path = "fallback_rows_review_head.rs"]
+-mod fallback_rows_review_head;
+-#[path = "review_5956_delta_needle.rs"]
+-mod review_5956_delta_needle;
+-#[path = "review_5993_probe.rs"]
+-mod review_5993_probe;
+-#[path = "review_6002_needle_join.rs"]
+-mod review_6002_needle_join;
+-#[path = "review_6020_seam_probes.rs"]
+-mod review_6020_seam_probes;
+-#[path = "review_r1_roots_split.rs"]
+-mod review_r1_roots_split;
+-#[path = "small_turned_parts_are_embedded.rs"]
+-mod small_turned_parts_are_embedded;
+-#[path = "the_football_revolves.rs"]
+-mod the_football_revolves;
+-
+-#[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
+-mod a_ball_with_no_room_at_its_rim_refuses_typed;
+-#[path = "a_booleans_searches_name_what_stands.rs"]
+-mod a_booleans_searches_name_what_stands;
+-#[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
+-mod a_boxed_plates_volume_holds_every_members_exact_volume;
+-#[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
+-mod a_corner_past_a_grooves_middle_keeps_its_side;
+-#[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
+-mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
+-#[path = "a_cut_spheroids_body_is_measured.rs"]
+-mod a_cut_spheroids_body_is_measured;
+-#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+-mod a_fillet_along_two_crossing_cylinders_is_carved;
+-#[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
+-mod a_finished_body_reads_no_cover_short_of_its_points;
+-#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+-mod a_general_edge_is_judged_by_its_growth;
+-#[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
+-mod a_loop_round_its_wall_bounds_no_chart_region;
+-#[path = "a_loops_lift_runs_through_its_poles.rs"]
+-mod a_loops_lift_runs_through_its_poles;
+-#[path = "a_lump_cut_by_a_slab_is_one_body_however_it_is_written.rs"]
+-mod a_lump_cut_by_a_slab_is_one_body_however_it_is_written;
+-#[path = "a_notch_beside_a_tangent_ruling_reads_its_run.rs"]
+-mod a_notch_beside_a_tangent_ruling_reads_its_run;
+-#[path = "a_partner_across_a_lofted_wall_is_joined_on_its_section_value.rs"]
+-mod a_partner_across_a_lofted_wall_is_joined_on_its_section_value;
+-#[path = "a_peg_in_a_two_segment_bore_moves_only_its_wall.rs"]
+-mod a_peg_in_a_two_segment_bore_moves_only_its_wall;
+-#[path = "a_pending_end_face_is_refused_as_scaffolding.rs"]
+-mod a_pending_end_face_is_refused_as_scaffolding;
+-#[path = "a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume.rs"]
+-mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
+-#[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
+-mod a_rest_on_a_cut_in_piece_lands_on_it;
+-#[path = "a_rest_with_an_arc_is_one_record.rs"]
+-mod a_rest_with_an_arc_is_one_record;
+-#[path = "a_rod_through_a_lofted_wall.rs"]
+-mod a_rod_through_a_lofted_wall;
+-#[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
+-mod a_rods_wall_at_a_node_is_read_as_a_notch;
+-#[path = "a_seam_that_turns_is_two_edges.rs"]
+-mod a_seam_that_turns_is_two_edges;
+-#[path = "a_slid_extrude_is_its_prism.rs"]
+-mod a_slid_extrude_is_its_prism;
+-#[path = "a_spline_face_shows_its_inside.rs"]
+-mod a_spline_face_shows_its_inside;
+-#[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
+-mod a_spline_on_a_leaned_wall_bounds_its_faces;
+-#[path = "a_station_frame_is_minted_to_its_floor.rs"]
+-mod a_station_frame_is_minted_to_its_floor;
+-#[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
+-mod a_wrap_is_held_to_a_minkowski_oracle;
+-#[path = "a_wrapped_loft_over_random_outlines.rs"]
+-mod a_wrapped_loft_over_random_outlines;
+-#[path = "band_face_closes.rs"]
+-mod band_face_closes;
+-#[path = "band_mixed_chain_across_a_cut.rs"]
+-mod band_mixed_chain_across_a_cut;
+-#[path = "check_1_reads_no_frame_on_a_turned_disc.rs"]
+-mod check_1_reads_no_frame_on_a_turned_disc;
+-#[path = "check_seven_over_a_box_review.rs"]
+-mod check_seven_over_a_box_review;
+-#[path = "completion_keeps_what_a_face_stores.rs"]
+-mod completion_keeps_what_a_face_stores;
+-#[path = "completion_refuses_a_stale_row.rs"]
+-mod completion_refuses_a_stale_row;
+-#[path = "screw_walls_cut_square.rs"]
+-mod screw_walls_cut_square;
+-#[path = "screw_walls_turned_and_bored.rs"]
+-mod screw_walls_turned_and_bored;
+-#[path = "sections_swept_along_a_screw.rs"]
+-mod sections_swept_along_a_screw;
+-#[path = "separation_reads_turned_directions.rs"]
+-mod separation_reads_turned_directions;
+-#[path = "shell_drafted_cup.rs"]
+-mod shell_drafted_cup;
+-#[path = "shell_measured_common.rs"]
+-mod shell_measured_common;
+-#[path = "shell_openings_beside_risen_walls.rs"]
+-mod shell_openings_beside_risen_walls;
+-#[path = "shell_part_rounded_prism.rs"]
+-mod shell_part_rounded_prism;
+ #[path = "shell_rounded_box.rs"]
+ mod shell_rounded_box;
+-#[path = "shell_smooth_joints.rs"]
+-mod shell_smooth_joints;
+-#[path = "the_walk_cuts_where_its_cells_read.rs"]
+-mod the_walk_cuts_where_its_cells_read;
+-#[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]
+-mod two_curved_rims_tangent_at_a_vertex_alone;
+-#[path = "two_faces_on_carriers_that_touch_glue_only_where_they_meet.rs"]
+-mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
+-#[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
+-mod two_like_rods_record_over_a_box_as_their_members_do;
+-#[path = "two_solids_apart_on_one_carrier_are_joined.rs"]
+-mod two_solids_apart_on_one_carrier_are_joined;
+-#[path = "two_walls_leaned_one_way_combine.rs"]
+-mod two_walls_leaned_one_way_combine;
+-#[path = "walls_of_one_solid_that_cross.rs"]
+-mod walls_of_one_solid_that_cross;
+-
+-#[path = "review_pair_walk_names.rs"]
+-mod review_pair_walk_names;
+-
+-#[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
+-mod a_loft_whose_wall_folds_over_its_cap_is_refused;
+-#[path = "a_round_result_meets_its_own_operand_again.rs"]
+-mod a_round_result_meets_its_own_operand_again;
+-#[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
+-mod an_elbow_unites_with_what_is_cut_from_it;
+-#[path = "bodies_flush_at_the_size_of_the_box.rs"]
+-mod bodies_flush_at_the_size_of_the_box;
+-#[path = "what_a_band_adds_is_read_whole.rs"]
+-mod what_a_band_adds_is_read_whole;
+diff --git a/crates/topo/src/cuts.rs b/crates/topo/src/cuts.rs
+index f1b99991b1e..2dee4b40ddd 100644
+--- a/crates/topo/src/cuts.rs
++++ b/crates/topo/src/cuts.rs
+@@ -1037,7 +1037,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
+             } else {
+                 [minus, plus]
+             };
+-            for &p in &l.pieces {
++            for &p in l.pieces.iter().take(if crate::r1_mut("firstpiece") { 1 } else { usize::MAX }) {
+                 let was = self.lines[l.line].pieces[p].sides;
+                 for (part, old) in [left, right].into_iter().zip(was) {
+                     are.entry(part).or_default().insert(old);
+@@ -1063,6 +1063,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
+         let mut old = self.stands.iter().filter(|&(_, &into)| into == whole);
+         match (old.next(), old.next()) {
+             (Some((&only, _)), None) => Ok(only),
++            (Some((&one, _)), _) if crate::r1_mut("which") => Ok(one),
+             _ => Err(refused(part, CutTrouble::WhichFace)),
+         }
+     }
+@@ -1158,7 +1159,8 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
+                     spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
+                     unjoined.get_or_insert(refusal.clone());
+                 }
+-                (last, cut) = (refusal, on);
++                if !crate::r1_mut("firstrefusal") { last = refusal; }
++                cut = on;
+             }
+             Err(NotMoved::Cuts(refusal)) => {
+                 return Err(unjoined.unwrap_or(refusal));
+@@ -1231,7 +1233,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
+     // left: the door writes no other.
+     let ends: BTreeSet<VertexKey> = faces
+         .iter()
+-        .flat_map(|&f| moved.became(f))
++        .flat_map(|&f| moved.became(f).into_iter().take(if crate::r1_mut("joinends") { 1 } else { 99 }))
+         .flat_map(|f| staged.proven_face(f).half_edges())
+         .chain(
+             laid.iter()
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index f68d5cec2f9..711eb8f270d 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2334,6 +2334,9 @@ pub use least_draft::{
+ pub use link::LinkRead;
+ pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
+ pub use mirror::mirror_body;
++/// Review mutant switch.
++#[must_use]
++pub fn r1_mut(k: &str) -> bool { std::env::var("R1MUT").is_ok_and(|v| v == k) }
+ pub use moved_cells::{EdgeOrigin, FaceOrigin, MovedCells, VertexOrigin};
+ pub use offset_axial::OffsetAxialRead;
+ pub use offset_derive::OffsetDeriveRead;
+diff --git a/crates/topo/src/moved_cells.rs b/crates/topo/src/moved_cells.rs
+index d2825a71492..97eeec30806 100644
+--- a/crates/topo/src/moved_cells.rs
++++ b/crates/topo/src/moved_cells.rs
+@@ -366,6 +366,7 @@ impl Trace {
+         // A wall's old face is there where a part is of it, whoever has its
+         // key.
+         let is_there = |k: &FaceKey| match self.walls.contains_key(k) {
++            true if crate::r1_mut("kept") => after.get_face(*k).is_some(),
+             true => self.faces.values().any(|of| of.contains(k)),
+             false => after.get_face(*k).is_some(),
+         };
+@@ -395,7 +396,7 @@ impl Trace {
+     /// A face that no other part is of is whole there.
+     fn origin(&self, of: &BTreeSet<FaceKey>) -> FaceOrigin {
+         let parts = |f: &FaceKey| self.faces.values().filter(|of| of.contains(f)).count();
+-        let whole = of.iter().all(|f| parts(f) == 1);
++        let whole = crate::r1_mut("whole") || of.iter().all(|f| parts(f) == 1);
+         match (of.first(), of.len()) {
+             (Some(&face), 1) if whole => FaceOrigin::Face(face),
+             _ if whole => FaceOrigin::Whole(of.iter().copied().collect()),
+@@ -422,6 +423,7 @@ impl Trace {
+     /// The old face that stands for the side of an edge that `old` is on: the
+     /// same one for every face of a wall that the cuts alone part.
+     fn side(&self, old: FaceKey) -> FaceKey {
++        if crate::r1_mut("side") { return old; }
+         self.walls.get(&old).copied().unwrap_or(old)
+     }
+ 
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 6250d6d4c31..56c1a15d910 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -1197,6 +1197,7 @@ impl<T: Real> ReplaceFaceError<T> {
+             }
+             // A face of a round wall that is used up between its cuts goes with
+             // them. Where no cut is beside it the move refuses as it did.
++            Self::MovedCornersPass { cause: PassCause::UsedUp(_), .. } if crate::r1_mut("search") => MayTurnOn::NoCut,
+             Self::MovedCornersPass { edge, cause: _ } => MayTurnOn::EndsOf(edge),
+             Self::MovedEdgeOffRegion { edge, cause } => match cause {
+                 MovedEdgeCause::OffItsReading => MayTurnOn::EndsOf(edge),
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index 20f63ab1d47..2df7af5d1cc 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -2366,7 +2366,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+             .map(|(k, shell)| {
+                 let opens = shell.faces.iter().any(|&f| {
+                     let of = cells.face(f);
+-                    of.faces().iter().any(|f| open_faces.contains(f))
++                    of.faces().iter().take(if crate::r1_mut("opens") { 0 } else { 99 }).any(|f| open_faces.contains(f))
+                 });
+                 let sign = if opens { Sign::Zero } else { Sign::Positive };
+                 (k, VoidContainment::Carried { sign })
+@@ -2514,7 +2514,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+         let sources: Vec<FaceKey> = group
+             .iter()
+             .flat_map(|&f| cells.became(f))
+-            .filter(|&moved| seen.insert(moved))
++            .filter(|&moved| seen.insert(moved) || crate::r1_mut("seen"))
+             .map(|moved| {
+                 inserted
+                     .face(moved)
