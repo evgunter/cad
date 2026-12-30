@@ -681,6 +681,16 @@ it, and answers where they meet.
   and over a box a sound corner near a tangent refuses, where its root comes out
   wider than the band
   ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
+- **Two edges on one curve are one run, whatever nets they are stored
+  on**, decided once by a bound that holds all along the run and by no
+  search. The run's ends are the edges' own ends, each with its foot on the
+  other edge. The two parts between them are brought to one degree and one
+  set of knots, and no point of one is further from the other than the
+  farthest pair of their control points, with what their weights differ by.
+  *Not yet*: that bound pairs the parts parameter by parameter, so it shows
+  a run only where the two parameters keep step, and a straight spline that
+  runs unevenly along a line refuses
+  ([row](../../work/nearcopy/two-edges-on-one-curve-whose-parameters-do-not-keep-step-refuse.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -1834,7 +1844,8 @@ turned nor moved aside. The loops it runs between do not keep theirs, so an
 inset can carry a cut past another's corner on a loop, off a loop, or into a
 hole. The body is moved as it stands, and a cut comes off only where that
 move refuses on it: where a corner of it has no place on the moved walls, or
-passes another, or it runs into another edge of its face. The cuts on its
+passes another, the face between them left no width among these; where it runs
+into another edge of its face; or where it is off its own wall. The cuts on its
 line then come off, those of every line found before them too, the rest of
 the wall moves, and all of them are laid again between the loops the moved
 wall has. Where taking a cut off leaves a corner between two arcs that do not
@@ -1850,6 +1861,9 @@ moved loop and does not cross it, away from a corner, which refuses
 (`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
 a face that is used up, parted or joined to another beside a cut
 (`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
+a cone's cut that leaves the edge of a flat beside it, a hyperbola in two arcs
+that do not join
+(`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`);
 and two cuts that pass each other between arcs that a file states on splines
 of their own, where neither cut leaves arcs that join
 (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).

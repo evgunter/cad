@@ -347,7 +347,7 @@ pub(crate) fn stand<T: crate::props::AtRestPolicy>(
                 // Unjoined ([`EdgeSpan::joined_with`]): the two edges are of
                 // two bodies, whose point keys are not one body's.
                 match meet_unlogged(&x.span(), &y.span(), MeetingAsked::Whether, band) {
-                    Ok(met) if !met.points.is_empty() || !met.beside.is_empty() => Ok(Sign::Zero),
+                    Ok(met) if met.meets() => Ok(Sign::Zero),
                     Ok(met) if met.undecided.is_none() => Err(clear(Report::Edges)),
                     Err(refusal) if !refusal.found.is_empty() => Ok(Sign::Zero),
                     Ok(_) | Err(_) => Err(open(Report::Edges)),

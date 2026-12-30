@@ -2378,6 +2378,7 @@ fn one_edge<T: geom::StoresFoot>(
     use geom_brep::curve_pair::{
         EdgePairPose, MeetRead, PairWalkRead, Sense, Span, meet_with_route,
     };
+    use geom_core::decision::Decision as _;
     let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
         return not;
@@ -2417,18 +2418,18 @@ fn one_edge<T: geom::StoresFoot>(
     // such reading left is past the zero over the whole box, no member shows it.
     // Two spirics leave one wherever a member may. The answer's own record says
     // none of it, so this reads the meeting's route.
-    let parts = [
-        EdgePairPose::OneCurve.erased(),
-        PairWalkRead::OneSpline.erased(),
-        PairWalkRead::OneSpiric.erased(),
-    ];
-    let decided = route.verdicts.iter();
-    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    let shows = |of| {
+        of == EdgePairPose::OneCurve.erased()
+            || PairWalkRead::of(of).is_some_and(PairWalkRead::shows_one_curve)
+    };
+    // Two nets shown apart do not part their curves, one of which may be cut out
+    // of the other: `InStep` asks that, and where it was not read, no member's
+    // answer is known.
+    let decided = (route.verdicts.iter()).map(|v| (v.predicate, v.sign == Sign::Zero));
+    let decided = decided.filter(|&(of, zero)| zero || of != PairWalkRead::OneSpline.erased());
     let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
-    let mut read = decided
-        .chain(undecided)
-        .filter(|(of, _)| parts.contains(of));
+    let mut read = decided.chain(undecided).filter(|&(of, _)| shows(of));
     let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
     let first = read.next();
     let no_members = match first {
@@ -2973,7 +2974,7 @@ fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::
 /// curve sharing a run of positive length
 /// ([`geom_brep::curve_pair::Meetings::shares_a_run`]), each end of the
 /// one is at the end of the other that the run brings it to, and they meet
-/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::beside`]).
+/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::as_one`]).
 ///
 /// All three are needed. The run alone may be a part of either edge, whose
 /// ends are then apart. And a curve that crosses itself holds two edges
@@ -3023,7 +3024,7 @@ fn one_run<T: geom::StoresFoot>(
 fn runs_along<T: geom::StoresFoot>(
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> Result<Option<geom_brep::curve_pair::Sense>, BooleanError> {
-    use geom_brep::curve_pair::MeetKind;
+    use geom_brep::curve_pair::{AsOne, MeetKind};
     let met = match met {
         Ok(met) => met,
         Err(refusal) => {
@@ -3036,9 +3037,10 @@ fn runs_along<T: geom::StoresFoot>(
             };
         }
     };
-    Ok(met
-        .shared
-        .filter(|_| met.shares_a_run() && met.beside.is_empty()))
+    Ok(match met.as_one() {
+        AsOne::One { sense, beside } if met.shares_a_run() && beside.is_empty() => Some(sense),
+        AsOne::One { .. } | AsOne::Two => None,
+    })
 }
 
 /// **Whether some pair of `ends` is apart** ([`one_run`]): one is enough,

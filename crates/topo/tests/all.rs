@@ -114,6 +114,8 @@ mod a_plane_through_a_spline_walls_pole_splits_it;
 mod a_recorded_point_is_read_for_sides;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
+#[path = "a_rim_that_comes_back_over_its_run.rs"]
+mod a_rim_that_comes_back_over_its_run;
 #[path = "a_run_out_along_two_edges_and_back_along_one_chord_builds.rs"]
 mod a_run_out_along_two_edges_and_back_along_one_chord_builds;
 #[path = "a_run_past_a_slit_of_its_own_operand_takes_the_ties_order.rs"]
