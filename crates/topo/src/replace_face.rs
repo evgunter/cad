@@ -7734,12 +7734,6 @@ pub(crate) fn moved_boundary_holds<'m, T: crate::AtRestPolicy + geom::StoresFoot
         .collect();
     moved_edges_apart(staged, &faces, &written, band)?;
     tips_outside(staged, &faces, band)?;
-    if std::env::var_os("FAR_OFF").is_some() {
-        return Ok(());
-    }
-    if std::env::var_os("FAR_OFF").is_some() {
-        return Ok(());
-    }
     use crate::walls_meet::{HowWallsMeet, WallsMeet, walls_meet_at_their_edges};
     walls_meet_at_their_edges(staged, &written, marched, band).map_err(|found| {
         let WallsMeet {
