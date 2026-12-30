@@ -26,7 +26,13 @@ The refusal is typed and the body is untouched. Before, the same move
 refused at the edge (`SectionVerdict::OpenConic`). A frustum's cap, whose
 wall edge ends clear of the apex, builds.
 
-Pinned by `germ_cone_doors::a_cap_through_the_apex_moved_off_it_refuses_at_the_corner`.
+`germ_cone_doors::a_cap_through_the_apex_moved_off_it_builds_on_the_hyperbola`
+is that body, and it builds: the cone's axis runs into its wall (HONEONE's
+one nappe, PR 12201), and the Newton, started in the plane through the apex,
+takes the half that the axis runs into. That start is a tie: where rounding
+puts it past the plane, as it may on a turned body, the Newton takes the other
+half's root, and the offset refuses as above. HONEONE's distance to the half
+(PR 12322) ends the tie.
 
 ## Fix
 
