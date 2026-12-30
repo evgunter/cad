@@ -1,0 +1,134 @@
+diff --git a/crates/editor-core/src/eval/wire/pose.rs b/crates/editor-core/src/eval/wire/pose.rs
+index aeafa308e67..b926128ca4d 100644
+--- a/crates/editor-core/src/eval/wire/pose.rs
++++ b/crates/editor-core/src/eval/wire/pose.rs
+@@ -384,7 +384,7 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+             read.role,
+             Some(PoseRole::Line | PoseRole::Z | PoseRole::Origin)
+         ) {
+-            return Ok(behind);
++            return Ok(if crate::mate::rv_fault("k2") { out } else { behind });
+         }
+         let evaluated = |read: &RoleRead<VarId>| {
+             let admits =
+@@ -405,7 +405,8 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+         };
+         let sine = axis.get().cross(dir.get()).norm();
+         out.push(sine);
+-        let behind = behind.into_iter().chain(reached(by)?);
++        let behind = (behind.into_iter().filter(|_| !crate::mate::rv_fault("k3")))
++            .chain(reached(by)?.into_iter().filter(|_| !crate::mate::rv_fault("k6")));
+         out.extend(behind.map(|before| before * sine));
+         return Ok(out);
+     }
+diff --git a/crates/editor-core/src/mate.rs b/crates/editor-core/src/mate.rs
+index f5d28f71b80..dbae7d7815f 100644
+--- a/crates/editor-core/src/mate.rs
++++ b/crates/editor-core/src/mate.rs
+@@ -47,6 +47,12 @@ pub mod seat;
+ pub mod solve;
+ pub mod turn;
+ pub mod unobservable;
++/// Review: whether the planted fault `n` is on.
++#[doc(hidden)]
++#[must_use]
++pub fn rv_fault(n: &str) -> bool {
++    std::env::var("RV_FAULT").is_ok_and(|on| on == n)
++}
+ pub(crate) mod value;
+ 
+ pub use corner::{PinRefusal, corner_frame, corner_frame_in};
+diff --git a/crates/editor-core/src/mate/finer.rs b/crates/editor-core/src/mate/finer.rs
+index 03d6835db4e..a42a83f0221 100644
+--- a/crates/editor-core/src/mate/finer.rs
++++ b/crates/editor-core/src/mate/finer.rs
+@@ -556,7 +556,9 @@ impl Asked {
+         let over = matches!(apart, Some(Gap::Angle(by)) if by > core::f64::consts::FRAC_PI_2);
+         if over || faces(-to) {
+             NoFinerMate::Opposite
+-        } else if kind == K::Pivot && lean(one.0, on, band) && lean(one.1, to, band) {
++        } else if kind == K::Pivot
++            && (lean(one.0, on, band) || crate::mate::rv_fault("k1"))
++            && (lean(one.1, to, band) || crate::mate::rv_fault("k5")) {
+             NoFinerMate::NotSquare
+         } else {
+             misfit
+@@ -616,7 +618,7 @@ pub fn stands_apart(
+         _ => return None,
+     };
+     // What parts them is then no distance.
+-    (by > band.zero()).then_some(Gap::Distance(by))
++    (by > band.zero() || crate::mate::rv_fault("k4")).then_some(Gap::Distance(by))
+ }
+ 
+ /// **The angle between the lines that two mates' own directions run along**,
+diff --git a/crates/viewer/src/one_mate.rs b/crates/viewer/src/one_mate.rs
+index 6e0ea8f27f0..313e7796d97 100644
+--- a/crates/viewer/src/one_mate.rs
++++ b/crates/viewer/src/one_mate.rs
+@@ -199,7 +199,10 @@ pub(crate) fn looks_across(
+     by: &ProposedMate,
+ ) -> Option<bool> {
+     let [held, by] = [held, by].map(|mate| as_mating(doc, &mate.mate));
+-    let [on, to] = leans(doc, ev, (&held, &by), tol)?;
++    let [mut on, to] = leans(doc, ev, (&held, &by), tol)?;
++    if editor_core::mate::rv_fault("v1") {
++        on = to;
++    }
+     Some(on + to > core::f64::consts::FRAC_PI_2 - LEVEL)
+ }
+ 
+@@ -1141,11 +1144,12 @@ impl Asked {
+             Some((own_on, own_to)) => {
+                 let (on, to) = pair.heads()?;
+                 let leans = [lean(own_on, on), lean(own_to, to)];
+-                if leans[0].min(leans[1]) < LEVEL {
++                if leans[0].min(leans[1]) < LEVEL || editor_core::mate::rv_fault("v6") {
+                     leans[0].max(leans[1])
+                 } else {
+                     let now = drawn?.transform_vec(on.get());
+-                    let by = undirected(angle(now, to.get()));
++                    let by = angle(now, to.get());
++                    let by = if editor_core::mate::rv_fault("v8") { by } else { undirected(by) };
+                     return (by > LEVEL).then_some(Gap::Angle(by));
+                 }
+             }
+diff --git a/crates/viewer/src/placement/pairs.rs b/crates/viewer/src/placement/pairs.rs
+index fa315e61256..1b12f44d4b2 100644
+--- a/crates/viewer/src/placement/pairs.rs
++++ b/crates/viewer/src/placement/pairs.rs
+@@ -201,7 +201,7 @@ impl Writer<'_, '_> {
+     /// The one mate of `joined`, whose second is row `at`'s: read for the way
+     /// it looks alone, the row's offset goes.
+     fn made(&mut self, at: usize, joined: Joined) -> ProposedMate {
+-        if joined.says == SaysSecond::Facing {
++        if joined.says == SaysSecond::Facing && !editor_core::mate::rv_fault("v3") {
+             let offset = self.draft.rows[at].offset().cloned();
+             self.out.offsets_gone.extend(offset);
+         }
+@@ -663,8 +663,14 @@ pub(super) fn pairs_apart(
+         };
+         let (pair, of) = (as_kind(VarKind::Plane).map(|pair| (pair, ApartOf::Faces)))
+             .or_else(|| Some((as_kind(VarKind::Axis)?, ApartOf::Lines)))?;
+-        let own = (middle_of(draft, read, at, MateSide::On).zip(drawn))
+-            .and_then(|(own, at)| Some(at.inverse().ok()?.transform_point(own)))
++        let own = (middle_of(draft, read, at, MateSide::On)
++            .filter(|_| !editor_core::mate::rv_fault("v5"))
++            .zip(drawn))
++            .and_then(|(own, at)| Some(if editor_core::mate::rv_fault("v7") {
++                own
++            } else {
++                at.inverse().ok()?.transform_point(own)
++            }))
+             .or_else(|| match pair.poses()?.0 {
+                 PoseValue::Plane { normal, offset } => {
+                     Some(PoseValue::plane_foot(*normal, *offset))
+@@ -706,7 +712,7 @@ pub(super) fn pairs_apart(
+                 && row.kind == VarKind::Direction
+                 && let Some((by, looks)) = between(&whole, at)
+             {
+-                distance = by;
++                distance = by.filter(|_| angle.is_none() || !editor_core::mate::rv_fault("v9"));
+                 of = looks;
+             }
+             if angle.is_some() || distance.is_some() {

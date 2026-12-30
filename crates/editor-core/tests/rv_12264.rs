@@ -819,7 +819,7 @@ fn rv_two_near_axes_in_a_row() {
         tol.eps(),
         tol.k()
     );
-    for times in [1.5, 5.0, 50.0, 1e3, 1e5] {
+    for times in [1.5, 50.0, 1e3, 3e3, 1e4, 1e5] {
         let s = times * least.max(floor);
         if s > 0.5 {
             continue;
@@ -850,23 +850,103 @@ fn rv_two_near_axes_in_a_row() {
                 let up = RoleRead::through(plane(node, &names.faces[0]), R::Normal);
                 cut_by(pin.clone(), up)
             };
-            (cut_by(pin, RoleRead::through(n1, R::Normal)), single)
+            let two = cut_by(pin.clone(), RoleRead::through(n1, R::Normal));
+            let quarter = |by: f64| {
+                pose(PoseDef::Spin {
+                    pose: pivot_at(node, &names.faces[0], &names.corners[0]).into(),
+                    about: t().into(),
+                    by: ang(by),
+                })
+            };
+            let right = core::f64::consts::FRAC_PI_2;
+            let as_direction = |pose_of, role| {
+                let line = pose(PoseDef::Spin {
+                    pose: RoleRead::through(pose_of, role),
+                    about: t().into(),
+                    by: ang(0.0),
+                });
+                RoleRead::through(line, R::Direction)
+            };
+            let three = cut_by(quarter(right + 2.0 * s), as_direction(two.clone(), R::X));
+            let plain_x =
+                |sign: f64| cut_by(pin.clone(), as_direction(quarter(sign * right), R::Axis));
+            // The axis itself read off a turn that is near its own axis, and a
+            // direction as near to it.
+            let x = |by: f64| {
+                pose(PoseDef::Spin {
+                    pose: RoleRead::through(two.clone(), R::X),
+                    about: t().into(),
+                    by: ang(by),
+                })
+            };
+            let by_axis = cut_by(x(0.0), RoleRead::through(x(s), R::Direction));
+            let normal = RoleRead::through(plane(node, &names.faces[0]), R::Normal);
+            let by_axis_across = cut_by(x(0.0), normal);
+            (
+                two,
+                single,
+                three,
+                [plain_x(1.0), plain_x(-1.0)],
+                [by_axis, by_axis_across],
+            )
         };
         let (on, to) = (side(&a, body), side(&b, stood));
-        for (what, on, to) in [("one", on.1, to.1), ("two", on.0, to.0)] {
-            let doc = written(&doc, copy, vec![fixture::mate(on, to)], vec![]).expect("door");
+        for (what, on, to) in [
+            ("one", on.1, to.1),
+            ("two", on.0.clone(), to.0.clone()),
+            ("three", on.2, to.2),
+            ("axis off two, near", on.4[0].clone(), to.4[0].clone()),
+            ("axis off two, square", on.4[1].clone(), to.4[1].clone()),
+            (
+                "two on the target, plain on the copy +",
+                on.3[0].clone(),
+                to.0.clone(),
+            ),
+            (
+                "two on the target, plain on the copy -",
+                on.3[1].clone(),
+                to.0,
+            ),
+            (
+                "two on the copy, plain on the target +",
+                on.0.clone(),
+                to.3[0].clone(),
+            ),
+            (
+                "two on the copy, plain on the target -",
+                on.0,
+                to.3[1].clone(),
+            ),
+        ] {
+            // "plain" stands a finite angle off "two" by construction: read those
+            // rows for a refusal, and for the two orders agreeing.
+            // A flag leaves the slide, so its corners are asked beside the first.
+            let slides = what.starts_with("axis");
+            let free = if slides {
+                vec![(Coord::SLIDE, len(0.0))]
+            } else {
+                vec![]
+            };
+            let doc = written(&doc, copy, vec![fixture::mate(on, to)], free).expect("door");
             let poses = fixture::solve(&doc, &EvalOptions::default(), tol);
             if let Some(fault) = poses.fault(copy) {
                 eprintln!("{what} at sine {s:e}: refused {fault}");
                 continue;
             }
             let (at, world) = (stands(&doc, copy), stands(&doc, stood));
+            let first = if slides {
+                at.transform_point(Point3::origin() + mine.corner(0, false))
+                    - world.transform_point(Point3::origin() + its.corner(0, false))
+            } else {
+                Point3::origin() - Point3::origin()
+            };
             let far = (0..8)
                 .map(|k| {
                     let (x, y) = (mine.corner(k % 4, k > 3), its.corner(k % 4, k > 3));
                     (at.transform_point(Point3::origin() + x)
-                        - world.transform_point(Point3::origin() + y))
-                    .norm()
+                        - world.transform_point(Point3::origin() + y)
+                        - first)
+                        .norm()
                 })
                 .fold(0.0, f64::max);
             eprintln!(

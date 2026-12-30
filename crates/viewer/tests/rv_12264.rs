@@ -536,3 +536,105 @@ fn rv_an_offset_a_turning_pair_drops_is_said() {
         scene.told(&tool)
     );
 }
+
+/// Two round walls of a quarter turn each, beside an axis that they cross:
+/// how far apart the row says they stand, beside how far their axes do.
+#[test]
+fn rv_round_walls_say_how_far_their_axes_are() {
+    for n in [2, 4, 3] {
+        let part = move |[x, y]: [f64; 2]| {
+            let corners = [[-0.02, -0.01], [0.03, -0.01], [0.03, 0.03], [-0.02, 0.03]];
+            let outline = LoopProgram::polygon(corners.map(|[a, b]| (x + a, y + b)).to_vec())
+                .expect("finite");
+            Node::Profile(ProfileProgram {
+                loops: vec![
+                    outline.into(),
+                    LoopProgram::CircleSplit {
+                        centre: [len(x), len(y + 0.01)],
+                        radius: len(HOLE),
+                        n,
+                        phase: ang(0.0),
+                    }
+                    .into(),
+                ],
+                ids: Vec::new(),
+                on: None,
+            })
+        };
+        let mut scene = Scene::of([&part, &part]);
+        let mut tool = scene.editor();
+        let front = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
+        let fronts = vec![front(PART), front(PLATE)];
+        scene.turns(&mut tool, fronts);
+        let walls: Vec<_> = [PART, PLATE]
+            .map(|body| entities(&scene, body, What::Wall)[0].0.clone())
+            .to_vec();
+        scene.give(&mut tool, walls);
+        let ok = scene.offered(&mut tool);
+        let (own, met) = (scene.at([0.0, 0.01, 0.0]), [0.0, 0.01]);
+        eprintln!(
+            "n {n}: landed {ok} {:?}, the holes' middles at {own:?} and {met:?}; told {:?}",
+            tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>(),
+            if ok {
+                scene.told(&tool)
+            } else {
+                vec![(9, format!("{:?}", scene.session.way_out(&tool).why))]
+            }
+        );
+    }
+}
+
+/// Every pair of leans, each way round: which kind it lands as, and what is
+/// said beside how the two faces stand.
+#[test]
+fn rv_leans_each_way_round() {
+    for (part, plate) in [
+        (10.0, 10.0),
+        (10.00001, 10.0),
+        (13.0, 10.0),
+        (10.0, -10.0),
+        (45.0, 45.0),
+        (44.0, 46.0),
+        (46.0, 44.0),
+        (44.9999, 45.0),
+        (45.0, 44.9999),
+        (2.0, 60.0),
+        (60.0, 2.0),
+        (28.0, 60.0),
+        (32.0, 60.0),
+        (60.0, 32.0),
+        (0.0, 60.0),
+        (1e-8, 5.0),
+        (1e-5, 5.0),
+        (6e-5, 11e-5),
+        (6e-5, 6e-5),
+    ] {
+        let (mut scene, mut tool, picks) = by_their_sides([plate, part]);
+        scene.give(&mut tool, picks);
+        let ok = scene.offered(&mut tool);
+        let turned = |by: f64| {
+            let (s, c) = by.to_radians().sin_cos();
+            [c, s, 0.0]
+        };
+        let looks = scene.stands().linear * Vec3::from_array(turned(part));
+        let off = looks.dot(Vec3::from_array(turned(plate))).clamp(-1.0, 1.0);
+        eprintln!(
+            "part {part} plate {plate}: landed {ok} {:?} faces {:.4} deg; {:?}",
+            tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>(),
+            off.acos().to_degrees(),
+            if ok {
+                scene.told(&tool)
+            } else {
+                vec![(
+                    9,
+                    scene
+                        .session
+                        .way_out(&tool)
+                        .why
+                        .map(|w| w.to_string())
+                        .unwrap_or_default(),
+                )]
+            }
+        );
+    }
+}
