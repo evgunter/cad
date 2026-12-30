@@ -65,7 +65,7 @@ fn main() {
     time("loft prism", &fx::loft_prism(t));
     time("lofted cylinder", &fx::lofted_cylinder(2.0, t));
     time("swept elbow", &fx::swept_elbow(t));
-    time("slanted hole", &fx::slanted_hole::drilled_at_a_slant(35.0, 0.004, (0.3, 0.7), t));
+    time("slanted hole", &fx::slanted_hole::SlantedHole::crossing(35.0, 0.004, (0.3, 0.7)).body(t));
     let (a, b, c) = screws!(f64);
     time("m6 2 turns", &a); time("m6 12 turns", &b); time("spring 6 turns", &c);
     for (n, k) in [("f64", 0), ("Interval", 1)] {
