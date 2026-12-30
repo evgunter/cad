@@ -4263,7 +4263,8 @@ failure-output = "immediate-final"
 #    130 s   editor-core::all a_half_ball_on_a_rod_certifies_interval::a_bell_on_a_stepped_rod_certifies_in_one_leaf
 #    130 s   editor-core::all a_half_ball_on_a_rod_certifies_interval::a_bell_on_a_stepped_rod_certifies_in_one_wide_leaf
 # Cones read past references refused in band, boxes against members (a cloud box, alone):
-#    2.8 s   topo link::passed_over_rows::a_box_with_nothing_open_reads_as_every_member
+#     23 s   topo link::passed_over_rows::a_box_with_nothing_open_reads_as_every_member
+#    1.2 s   topo link::passed_over_rows::a_reference_that_a_wedges_other_ray_may_settle_stays_open
 # Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
 #    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
@@ -7584,7 +7585,7 @@ not (
   (binary_id(geom-brep) & (test(=edge_wedge::rational_arm_rows::a_box_and_its_members_record_a_crossing_alike_at_either_cut) | test(=edge_wedge::tests::carry_rows::a_box_of_walls_turning_together_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_box_about_a_walls_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::a_narrow_box_about_a_smooth_seam_answers_as_every_member) | test(=edge_wedge::tests::carry_rows::an_interval_at_a_point_records_as_its_number) | test(=edge_wedge::tests::carry_rows::a_box_of_a_rims_seam_answers_as_every_member))) |
   (binary_id(geom-brep) & (test(=edge_wedge::tests::a_wall_of_many_spans_that_turns_over_in_one_is_no_seam) | test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_leg_by_an_edges_end_reads_no_wrong_side)) |
-  (binary_id(topo) & test(=link::passed_over_rows::a_box_with_nothing_open_reads_as_every_member)) |
+  (binary_id(topo) & (test(=link::passed_over_rows::a_box_with_nothing_open_reads_as_every_member) | test(=link::passed_over_rows::a_reference_that_a_wedges_other_ray_may_settle_stays_open))) |
   (binary_id(topo) & test(=census::stand_clear_rows::a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_station_beside_a_spiric_arc_off_its_torus_reads_no_wrong_side)) |
   (binary_id(topo) & test(=torus_region::leg_over_edge_rows::a_villarceau_strip_off_its_torus_reads_no_wrong_side)) |

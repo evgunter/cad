@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material, Place, Sector};
+use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material, Place, Sector, Unsettled};
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::fixture;
 use geom_core::test_support::members::{Tally, trial};
@@ -97,6 +97,30 @@ fn a_ray_that_the_answer_needs_not_leaves_nothing() {
             }
         }
     }
+}
+
+/// **A place refused beside a ray that may decide is not final.** The point is
+/// in band of both rays of the quarter wedge: 5 ε off the first throughout, and
+/// off the second by as much, or about the band's edge, where some members
+/// decide it out.
+///
+/// Red where the refusal has the finality of the ray that it names, the first.
+#[test]
+fn a_place_refused_beside_a_ray_that_may_decide_is_not_final() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let last = |off: f64| {
+        over(2.0 * zero, |t| {
+            let c = fixture::<Sym<Interval>>;
+            let (quarter, x) = quarter([c(off) + t, c(5.0 * zero)]);
+            let got = quarter.place(Point3::origin(), x, ConeReading::ByApexes(band()));
+            match got {
+                Err(Unsettled::InBand(why)) => why.terminal_sliver,
+                got => panic!("{off:e}: {got:?}"),
+            }
+        })
+    };
+    assert!(last(5.0 * zero), "in band of both at every member");
+    assert!(!last(escalate), "a member may be decided out");
 }
 
 /// The cone of `corners` at the origin, each its three rays in turn.
