@@ -756,15 +756,15 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// Two edges run together once, but for two arcs of one closed curve that go
     /// all round it between them: each may run along the other at both its ends,
     /// and those are two runs, which ask nothing of each other. There are no
-    /// more, on any surface: a run read as one ([`geom_brep::curve_pair::Meetings::as_one`]) stops
-    /// only where an edge does, each at two of the four ends. Two edges that
-    /// part inside both, and may come together again, are not read as one and
-    /// are undecided. So is a run of which fewer than two ends are found.
+    /// more, on any surface: a run read as one
+    /// ([`geom_brep::curve_pair::Meetings::as_one`]) stops only where an edge
+    /// does, each at two of the four ends. Two edges that part inside both, and
+    /// may come together again, are not read as one and are undecided. So is a
+    /// run of which fewer than two ends are found.
     ///
-    /// A run goes from
-    /// where one of the two starts, as the run goes, to where one stops; so
-    /// where the start of one is the stop of the other there is no run, and they
-    /// touch at a point.
+    /// A run goes from where one of the two starts, as the run goes, to where
+    /// one stops; so where the start of one is the stop of the other there is no
+    /// run, and they touch at a point.
     fn runs(
         &self,
         a: &LoopEdge<'_, T>,
