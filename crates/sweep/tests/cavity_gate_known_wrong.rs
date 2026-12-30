@@ -501,17 +501,18 @@ fn a_leaning_hole_that_grows_into_another() {
         350.6205117228548,
     ];
     let mut body = done(rod_cut_at(0.01, (-0.03, 0.03), &ends));
-    for (r, z, turn, off, spin, from, tilt) in [
-        (
+    type Hole = [f64; 7];
+    let holes: [Hole; 2] = [
+        [
             0.004153707558584229,
             -0.0044139266461041635,
             247.46031340175568,
             -0.0014323742297060655,
-            206.57614611237628_f64,
+            206.57614611237628,
             0.0,
-            -3.4472827044665024_f64,
-        ),
-        (
+            -3.4472827044665024,
+        ],
+        [
             0.003133409433939507,
             0.0044139266461041635,
             305.3223277630841,
@@ -519,8 +520,9 @@ fn a_leaning_hole_that_grows_into_another() {
             358.22953568014134,
             -0.06,
             -14.059122176870636,
-        ),
-    ] {
+        ],
+    ];
+    for [r, z, turn, off, spin, from, tilt] in holes {
         let cuts = [spin, spin + 120.0, spin + 240.0];
         let hole = rod_cut_at(r, (from, 0.06), &cuts);
         let lean = std::f64::consts::FRAC_PI_2 - tilt.to_radians();
