@@ -544,3 +544,51 @@ fn a_leaning_hole_that_grows_into_another() {
     );
     ask("the same, a thinner wall", "sound", &body, 0.0006, &[]);
 }
+
+/// Turned outlines of arcs, opened at a flat that a cavity's wall crosses:
+/// `FloF` at its top, whose cone runs out past it and whose torus comes back,
+/// and the outline of [`turned_outline_sealed`] at its floor.
+#[test]
+fn turned_outlines_opened() {
+    let arc = |turn: f64| (turn / 4.0).tan();
+    let flof = vec![
+        (Point2::new(0.0, 0.0), 0.0),
+        (Point2::new(1.1803806658405378, 0.0), 0.0),
+        (
+            Point2::new(1.7394963778126398, 0.44291810582076296),
+            arc(0.9649552674077061),
+        ),
+        (Point2::new(2.28389392109046, 0.5724507703102374), 0.0),
+        (Point2::new(0.0, 0.5724507703102374), 0.0),
+    ];
+    let fiios = vec![
+        (Point2::new(0.0, 0.0), 0.0),
+        (
+            Point2::new(0.7622670637585798, 0.0),
+            arc(-1.219687424613743),
+        ),
+        (
+            Point2::new(1.4229693504648984, 0.669022734849853),
+            arc(-1.2505823512838248),
+        ),
+        (
+            Point2::new(2.3036672674723584, 1.2186630116721813),
+            arc(0.4553714042984096),
+        ),
+        (
+            Point2::new(2.367880582587864, 1.6057561900143773),
+            arc(-0.5903626073294127),
+        ),
+        (Point2::new(0.0, 0.8857682972985685), 0.0),
+    ];
+    for (what, at, height) in [
+        ("FloF opened at its top", flof, 0.5724507703102374),
+        ("FiioS opened at its floor", fiios, 0.0),
+    ] {
+        let body = done(revolved_about_y_at(at, Revolution::Full, tol()));
+        let open = [mouth(&body, 1, height)];
+        for (t, truth) in [(0.02, "sound?"), (0.12, "CROSSES")] {
+            ask(what, truth, &body, t, &open);
+        }
+    }
+}
