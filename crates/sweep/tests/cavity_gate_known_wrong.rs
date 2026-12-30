@@ -488,3 +488,57 @@ fn what_is_left_of_a_round() {
         }
     }
 }
+
+/// A rod of 20 mm with holes of 8.3 and 6.3, one leaning 14°, which a wall of
+/// 1.2288 grows into each other (`r1_probe show lean 52` on
+/// `shell/review-12183-r1`).
+#[test]
+fn a_leaning_hole_that_grows_into_another() {
+    let ends = [
+        14.226432325054986,
+        38.61986847220631,
+        52.768010367804386,
+        350.6205117228548,
+    ];
+    let mut body = done(rod_cut_at(0.01, (-0.03, 0.03), &ends));
+    for (r, z, turn, off, spin, from, tilt) in [
+        (
+            0.004153707558584229,
+            -0.0044139266461041635,
+            247.46031340175568,
+            -0.0014323742297060655,
+            206.57614611237628_f64,
+            0.0,
+            -3.4472827044665024_f64,
+        ),
+        (
+            0.003133409433939507,
+            0.0044139266461041635,
+            305.3223277630841,
+            -0.0014218311424328512,
+            358.22953568014134,
+            -0.06,
+            -14.059122176870636,
+        ),
+    ] {
+        let cuts = [spin, spin + 120.0, spin + 240.0];
+        let hole = rod_cut_at(r, (from, 0.06), &cuts);
+        let lean = std::f64::consts::FRAC_PI_2 - tilt.to_radians();
+        let hole = moved(
+            &turned(&hole, Vec3::new(0.0, 1.0, 0.0), lean),
+            Vec3::new(0.0, off, z),
+        );
+        body = cut(
+            &body,
+            turned(&hole, Vec3::new(0.0, 0.0, 1.0), turn.to_radians()),
+        );
+    }
+    ask(
+        "a leaning hole that grows into another",
+        "CROSSES",
+        &body,
+        0.001228785293891066,
+        &[],
+    );
+    ask("the same, a thinner wall", "sound", &body, 0.0006, &[]);
+}
