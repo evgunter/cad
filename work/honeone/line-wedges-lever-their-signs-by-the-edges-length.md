@@ -2,9 +2,10 @@
 id: line-wedges-lever-their-signs-by-the-edges-length
 kind: issue
 title: The census's line wedges lever every sign by the edge's length, so a long edge on narrow faces decides an in-band overlap as interference
-status: open
+status: dispatched
+branch: honeone/wedge-lever
 opened: 2026-10-26
-priority: P2
+priority: P1
 cost: M
 refs: [material-and-convexity-are-read-three-ways, gap-reads-vertex-and-edge-cells]
 ---
@@ -17,3 +18,12 @@ Found by the post-merge review of PR 5779 (minor 1; probe `review_probe_thin_bar
 **Example:** two bars on the z-axis, A = [0,w]² and B its quadrant-2 neighbour turned −θ, at w = 1e-3 and θ = 1e-7. The material overlap is at most wθ = 1e-10 < ε. Yet the reader decides `CoincidentWedgesOverlap`. Since #5779, `census_interference_solids` reads that as the two solids' interference, which contradicts #5745's `an_overlap_within_the_band_is_no_interference`. It still refuses, so nothing goes silent. The wrong part is the "interference" label: localization runs, and the arrivals' records are blocked.
 
 This is the class `gap-reads-vertex-and-edge-cells`'s review caught (M1: a dihedral levered by the edge's length), against `geom_brep::dihedral`'s rule that a wedge is levered by its faces' reach (`topo::wedge_reach`). Lever `line_wedges` the same way. If `material-and-convexity-are-read-three-ways`'s `topo::link` can read a coincident line's wedges, route it there instead, and note that it is a fourth material reader.
+
+## Moved from ATREST, 2026-12-29
+
+P1, since `two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly`
+waits on it. Two blocks whose touching sides lean 0.9 ε apart over a width of
+0.5 are read as overlapping by 10.8 ε at height 6, since the angle is weighed
+over the edge's length. The principle is settled: Ev answered on PR 9727
+(2026-12-22) that weighing an angle over the narrower face's run follows from
+geometry being correct to within ε.

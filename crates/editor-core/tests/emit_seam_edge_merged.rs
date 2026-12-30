@@ -105,7 +105,7 @@ fn a_chord_between_two_merged_faces_is_named_as_its_members_rim_edge() {
 /// inside `c`, and x = 0.4..1.5 runs along `a`'s rim and on along
 /// `b`'s, one edge named for the set of the two (`emit_union::Flush`),
 /// which holds the rest of the rim, so the lone piece is not the rim
-/// whole (N3).
+/// whole (N3), and each of the two states its ends (N2).
 fn assert_rim_pieces(
     doc: &editor_core::ProfileDoc,
     ev: &editor_core::Evaluation<f64>,
@@ -165,13 +165,22 @@ fn assert_rim_pieces(
         crate::fixture::member_entity(union, crate::fixture::out(doc, b), rim(b), EntityKind::Edge),
     ];
     set.sort();
-    let joined = StableName {
-        kind: EntityKind::Edge,
-        node: union,
-        path: vec![RoleSeg::Merged(set)],
+    // The lone piece lies along one of the two rims, so the set's edge says
+    // which stretch it is too (N2, "What a name cites bare").
+    let joined: Vec<&StableName> = t
+        .iter()
+        .map(|(n, _)| n)
+        .filter(|n| n.kind == EntityKind::Edge && n.path[0] == RoleSeg::Merged(set.clone()))
+        .collect();
+    let [joined] = joined[..] else {
+        panic!("{order:?}: one edge is named for the set: {joined:?}");
     };
+    assert!(
+        matches!(joined.path[1..], [RoleSeg::Fragment(Qualifier::Ends(_))]),
+        "{order:?}: it is named by its ends: {joined:?}"
+    );
     assert_eq!(
-        span(&joined),
+        span(joined),
         (micro(0.4), micro(1.5)),
         "{order:?}: the set-named edge"
     );
