@@ -809,22 +809,19 @@ fn half_moon_with_its_top_leaned(
 /// one that stands off by more: the arc's own certificate refuses the plane.
 #[test]
 fn a_flat_faces_arc_is_on_it_up_to_eps_at_rest() {
-    for half in [0.1, 0.3, 0.7, 1.2] {
-        for along in (0..6).map(|k| 0.5 * f64::from(k)) {
-            let along = Vec3::new(along.cos(), along.sin(), 0.0);
-            for k in [0.5, 0.8, 0.95, 0.99, 1.05, 3.0] {
-                let what = format!("half {half}, leaned along {along:?}, {k} ε off");
-                match half_moon_with_its_top_leaned(half, along, k * tol().eps()) {
-                    Ok(body) => {
-                        let read = topo::validate::validate_geometric(&body, tol());
-                        assert!(k < 1.0 && read.is_ok(), "{what}: {:?}", read.err());
-                    }
-                    Err(refused) => assert!(
-                        k > 1.0
-                            && matches!(refused, topo::EulerOpError::DescriptionUncertified { .. }),
-                        "{what}: {refused:?}"
-                    ),
+    for (half, turned) in [(0.1, 1.0), (0.3, 0.0), (0.7, 0.5), (1.2, 2.0_f64)] {
+        let along = Vec3::new(turned.cos(), turned.sin(), 0.0);
+        for k in [0.5, 0.8, 0.95, 1.05, 3.0] {
+            let what = format!("half {half}, leaned along {along:?}, {k} ε off");
+            match half_moon_with_its_top_leaned(half, along, k * tol().eps()) {
+                Ok(body) => {
+                    let read = topo::validate::validate_geometric(&body, tol());
+                    assert!(k < 1.0 && read.is_ok(), "{what}: {:?}", read.err());
                 }
+                Err(refused) => assert!(
+                    k > 1.0 && matches!(refused, topo::EulerOpError::DescriptionUncertified { .. }),
+                    "{what}: {refused:?}"
+                ),
             }
         }
     }

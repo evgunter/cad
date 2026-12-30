@@ -17440,6 +17440,7 @@ mod incidence {
     ) -> Result<Option<T>, AttemptEnd> {
         use super::projected::{Locus, Meters};
         use crate::implicit::{conic_form_sup, range_over_span};
+        use geom_core::canonical_form::{ConeShape, cone_axial};
         let Some(conic) = carrier.conic() else {
             return Ok(None);
         };
@@ -17454,15 +17455,24 @@ mod incidence {
                 return Ok(Some(super::conic_height_sup(position, frame, span)));
             }
             Surface::Cone(cone) => {
-                let height = position.height(cone.apex(), cone.axis());
+                // Read from the held point, as the turn is
+                // ([`super::cone_conic_incidence`]): the least on the span's
+                // one side of the apex.
+                let height = position.height(cone.held_point(), cone.axis());
                 let (lo, hi) = range_over_span(&height, span);
-                let clear = lo.max(T::zero() - hi);
-                let clears = Margin::of(clear);
+                let either = |lo: T, hi: T| lo.max(T::zero() - hi);
+                let clears = Margin::of(either(cone.above_apex(lo), cone.above_apex(hi)));
                 match geom_core::k_stats::decide(ChartClass::ConeNappe, clears, band)? {
                     Sign::Positive => {}
                     Sign::Zero | Sign::Negative => return Ok(None),
                 }
-                (near(cone.apex(), cone.axis_unit()), clear)
+                let shape = |z: T| {
+                    let (sin, cos) = cone.slope().sin_cos();
+                    let radius = cone.radius();
+                    cone_axial(ConeShape { radius, sin, cos }, z)
+                };
+                let axial = either(shape(lo), shape(hi));
+                (near(cone.held_point(), cone.axis_unit()), axial)
             }
             Surface::Torus { frame, .. } => (near(frame.origin(), frame.axis_unit()), T::zero()),
             // The others' conversions hold a floor of their own.
