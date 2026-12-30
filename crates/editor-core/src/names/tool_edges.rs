@@ -253,12 +253,28 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     ///
     /// As [`joined_along`].
     pub(super) fn lies(&self, key: EdgeKey) -> Result<Option<Lies<'_>>, NamingError> {
+        Ok(self.lies_with(key, false)?.map(|(lies, _)| lies))
+    }
+
+    /// [`Self::lies`], with the edges of the tool that it says; and, where
+    /// `all`, also those that `key` overlaps over a length beside one that it
+    /// lies within.
+    ///
+    /// # Errors
+    ///
+    /// As [`joined_along`].
+    fn lies_with(
+        &self,
+        key: EdgeKey,
+        all: bool,
+    ) -> Result<Option<(Lies<'_>, Vec<Lain>)>, NamingError> {
         if !self.holds(key) {
             return Ok(None);
         }
         let Some(m) = self.edges.get(&key) else {
-            return Ok(Some(Lies::Untold));
+            return Ok(Some((Lies::Untold, Vec::new())));
         };
+        let within = |l: Lain| Ok(Some((Lies::Within(l), vec![l])));
         let sources = m.sides.each_ref().map(|s| {
             let of_tool = s.iter().map(|&f| ((), f));
             of_tool.collect::<Vec<_>>()
@@ -270,28 +286,36 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         // Between a face of the tool and another, each the one its side
         // holds, all of the edge is an edge of both: the one they share.
         if let ([[_], [_]], [(r, _)]) = (m.sides.each_ref().map(Vec::as_slice), &candidates[..]) {
-            return Ok(Some(Lies::Within(self.lain(m, *r, key)?)));
+            return within(self.lain(m, *r, key)?);
         }
         let along = |edges| Lies::Along {
             edges,
             sides: &m.sides,
         };
         if let EdgeCarrier::Unread = EdgeCarrier::of_edge(m.body, m.edge)? {
-            return Ok(Some(match candidates.as_slice() {
-                [] => along(Vec::new()),
-                [(r, _)] if self.told(key) == Some(*r) => Lies::Within(self.lain(m, *r, key)?),
-                _ => Lies::Untold,
-            }));
+            return match candidates.as_slice() {
+                [] => Ok(Some((along(Vec::new()), Vec::new()))),
+                [(r, _)] if self.told(key) == Some(*r) => within(self.lain(m, *r, key)?),
+                _ => Ok(Some((Lies::Untold, Vec::new()))),
+            };
         }
         let cover = joined_along(m.body, m.edge, candidates, self.bnd)?;
         let each = |rs: Vec<EdgeKey>| -> Result<Vec<Lain>, NamingError> {
             rs.into_iter().map(|r| self.lain(m, r, key)).collect()
         };
-        Ok(Some(match cover.within[..] {
-            [r] => Lies::Within(self.lain(m, r, key)?),
-            [] => along(each(cover.along)?),
-            _ => along(each(cover.within)?),
-        }))
+        let inside = each(cover.within)?;
+        let overlapped = if all || inside.is_empty() {
+            each(cover.along)?
+        } else {
+            Vec::new()
+        };
+        let said: Vec<Lain> = inside.iter().chain(&overlapped).copied().collect();
+        let lies = match inside[..] {
+            [l] => Lies::Within(l),
+            [] => along(overlapped),
+            _ => along(inside),
+        };
+        Ok(Some((lies, said)))
     }
 
     /// The edge of the tool that the kernel's record tells `key` as.
@@ -554,10 +578,11 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         let mut rims: BTreeMap<EdgeKey, [bool; 2]> = BTreeMap::new();
         let mut loose = Vec::new();
         for &e in &at.edges {
-            let lain = match self.lies(e)? {
-                Some(Lies::Within(l)) => vec![l],
-                Some(Lies::Along { edges, .. }) => self.at(&edges, p)?,
-                Some(Lies::Untold) | None => return Ok(None),
+            // Of a line that parts share, each part's edge that comes to the
+            // point is one, also where the material's edge ends past it.
+            let lain = match self.lies_with(e, true)? {
+                Some((Lies::Untold, _)) | None => return Ok(None),
+                Some((_, all)) => self.at(&all, p)?,
             };
             let m = &self.edges[&e];
             let (start, end) = edge_ends(m.body, m.edge);
