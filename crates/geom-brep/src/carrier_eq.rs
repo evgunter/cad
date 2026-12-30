@@ -723,7 +723,7 @@ fn one_plane_over_faces<T: Decide>(
     extent: &ConsumedExtent<T>,
     faces: &FacesReach<T>,
     band: Band,
-) -> Result<Option<CarrierVerdict>, CarrierEqError> {
+) -> Result<Option<CarrierVerdict>, Indeterminate> {
     let sup = |relation| faces.sup(&PlaneGap::of(p1, p2, relation));
     let (Some(aligned), Some(opposed)) = (
         sup(CarrierRelation::SameOriented),
@@ -732,17 +732,14 @@ fn one_plane_over_faces<T: Decide>(
         return Ok(None);
     };
     let gap = |gap| {
-        decide_reported(CarrierEqRead::PlaneReach, Margin::of(gap), band).map_err(|diag| {
-            CarrierEqError::Escalated {
-                rung: PlaneRung::Offset,
-                diag: diag.erased(),
-            }
-        })
+        decide_reported(CarrierEqRead::PlaneReach, Margin::of(gap), band)
+            .map_err(|diag| diag.erased())
     };
     if gap(aligned.min(opposed))?.sign != Sign::Zero {
         return Ok(None);
     }
-    let relation = crate::plane_eq::orientation(p1, p2, extent, band)?;
+    let relation =
+        crate::plane_eq::orientation(p1, p2, extent, band).map_err(|why| why.reported())?;
     let Decided { sign, margin, .. } = gap(match relation {
         CarrierRelation::SameOpposite => opposed,
         CarrierRelation::SameOriented | CarrierRelation::Distinct => aligned,
