@@ -2,8 +2,9 @@
 id: a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605
 kind: issue
 title: A turned node pair refuses at the default ε since PR 11815 and at the least ε since PR 11605
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -65,3 +66,10 @@ after 110 minutes, so it is not run there: the sphere's red stood in front of
 it. That is
 `work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`,
 and the pose goes back in when it answers.
+
+2026-12-29 (SECTARMS), closed: the plane turned 0.7 carries at every ε. The march
+settled a step predicted onto the node, where the gradient vanishes, and went on
+along the other line; it now ends at the node's box before it settles
+(`ssi::march::Exit::enters`). The pin is out, and the turn is back in
+`a_saddles_node_carries_however_it_is_turned`. The settle's idle rule was not at
+fault: it changed where the rounding threw the step.

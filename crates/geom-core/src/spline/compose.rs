@@ -1621,11 +1621,12 @@ mod tests {
             ),
             (
                 CanonicalSurface::Cone {
-                    cos2: Interval::point(ang.cos().powi(2)),
-                    sin2: Interval::point(ang.sin().powi(2)),
+                    radius: Interval::point(big),
+                    sin: Interval::point(ang.sin()),
+                    cos: Interval::point(ang.cos()),
                 },
                 Box::new(move |x, y, z| {
-                    ang.cos().powi(2) * (x * x + y * y) - ang.sin().powi(2) * z * z
+                    ang.cos().powi(2) * (x * x + y * y) - (ang.sin() * z + big * ang.cos()).powi(2)
                 }),
             ),
             (
@@ -2234,8 +2235,9 @@ mod tests {
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
         let cone = CanonicalSurface::Cone {
-            cos2: Interval::one(),
-            sin2: Interval::point(tg).sqr(),
+            radius: Interval::zero(),
+            sin: Interval::point(tg),
+            cos: Interval::one(),
         };
         let form = canonical_composite(&data, &cone).unwrap();
         let worst = assert_sound(&form, &kv, &w, &coords, |p| {
@@ -2752,8 +2754,9 @@ mod tests {
             CanonicalSurface::Cylinder { radius: at(0.9) },
             CanonicalSurface::Sphere { radius: at(1.1) },
             CanonicalSurface::Cone {
-                cos2: at(0.75),
-                sin2: at(0.25),
+                radius: at(0.7),
+                sin: at(0.6),
+                cos: at(0.8),
             },
             CanonicalSurface::Torus {
                 major: at(1.5),

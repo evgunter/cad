@@ -14,7 +14,9 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Band, Interval, Point3, UnitVec3, Vec3};
 use test_utils::fuzz;
 
-use super::{EdgePairPose, Hit, MeetFault, MeetRefusal, Meetings, Pose, Sense, Span, meet, pose};
+use super::{
+    EdgePairPose, Hit, MeetFault, MeetRead, MeetRefusal, Meetings, Pose, Sense, Span, meet, pose,
+};
 use crate::exact_q::Q;
 
 type V = [f64; 3];
@@ -375,7 +377,7 @@ fn a_pair_refused_by_an_offset_logs_it() {
         (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
         "{why:?}"
     );
-    let asked = EdgePairPose::LinesLie.erased();
+    let asked = MeetRead::Meets.erased();
     let [open] = log
         .iter()
         .filter(|e| e.predicate() == asked)
