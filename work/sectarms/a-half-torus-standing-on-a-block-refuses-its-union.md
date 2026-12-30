@@ -34,13 +34,10 @@ with the block's top round both ovals, and across the edge of one.
 
 ## Closed
 
-A germ along a torus's exact oval, on the torus's face and in the other
-solid's plane, runs on that oval, as one along a circle runs on the circle
-(`oval_in_a_plane`, `crates/topo/src/boolean/join.rs`, which says why that is
-sound). The lane that draws the two ovals was there. The rows are
-`crates/sweep/tests/a_half_torus_is_cut_again_across_its_oval.rs`.
+By PR 12196, whose first rule lets a germ along an edge of one solid inside
+the other's face ride the pair's section, an exact oval's as a fitted one's.
+The rows are `crates/sweep/tests/a_half_torus_is_cut_again_across_its_oval.rs`.
 
 What still refuses, each typed: a block's top some 3 zeros off the ovals'
-plane; and a part cut within 30 zeros of the plane where the two ovals meet, or
-past it, where the section is no pair of ovals
-(`work/sectarms/a-brick-flush-on-a-seam-cut-in-one-torus-refuses-at-the-germ-frame.md`).
+plane; and a part cut at the plane where the two ovals meet or within 3 zeros
+of it, where the cut itself refuses.
