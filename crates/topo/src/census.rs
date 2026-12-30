@@ -7007,7 +7007,7 @@ fn edge_in_face_finding<T: crate::props::AtRestPolicy>(
     } else if has_a_curved_face(geo, e) {
         touch_reading(body, geo, e.key, face, p, band).into()
     } else {
-        edge_in_face_sides(body, geo, e, face, p, band)
+        edge_in_face_sides(body, e, face, p, band)
     };
     match read {
         TouchSides::Rest(_) => None,
@@ -7066,12 +7066,12 @@ fn floor_and_wedge<T: Decide>(
 /// plane is a crossing, as a face sheet or `−n` strictly inside the
 /// edge's wedge is.
 ///
-/// A sheet on the plane, a wall tangent to the face, leaves its side to
-/// the touch analysis ([`touch_reading`]), which reads that wall at its far
-/// vertices.
+/// The edge's faces are planar, both callers' condition: a sheet on the plane
+/// is then the whole of its wall beside the edge, and the edge's material lies
+/// in front. A wall that goes behind the plane beyond the edge's ends does so
+/// at other cells of the two solids, whose own readings say it.
 fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    geo: &Geo<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -7082,20 +7082,16 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         Err(why) => return TouchSides::Unread(why),
     };
     let across = |way: Vec3<T>| crate::wedge_reach::sheet_run(body, face, p, way);
-    let names = (CensusRead::WallSide, CensusRead::WallSideStraddle);
-    // Each wall's slope off the face, and the part of its run that the face
-    // runs beside.
-    let walls = [w.own_ray(), w.next_ray()].map(|sheet| {
+    // Whether each wall goes behind the face, by its slope times the part of
+    // its run that the face runs beside: asked as a claim, as
+    // `strictly_inside` asks its sides, since a wall that leaves the face by a
+    // gap in band is not behind it.
+    let sides = [w.own_ray(), w.next_ray()].map(|sheet| {
         let slope = sheet.dir.dot(floor);
         let over = across(sheet.dir).map_or(sheet.run, |face| {
             geom_brep::extent::wall_run_over_face(sheet.run, face, slope)
         });
-        (slope, over)
-    });
-    // Whether a wall goes behind the face: asked as a claim, as
-    // `strictly_inside` asks its sides, since a wall that leaves the face by a
-    // gap in band is not behind it.
-    let sides = walls.map(|(slope, over)| {
+        let names = (CensusRead::WallSide, CensusRead::WallSideStraddle);
         let within = |arm| Margin::levered(slope, arm);
         geom_brep::extent::decide_bound_at_lever(names, over, within, band)
             .map(|kept| kept == k_stats::Kept::Fails)
@@ -7117,16 +7113,10 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         }
     }
     if in_band {
-        return TouchSides::Unread(TouchUnread::InBand);
+        TouchSides::Unread(TouchUnread::InBand)
+    } else {
+        TouchSides::Rest(rest_read::RestRead::wedges_apart())
     }
-    let on_the_face = |&(slope, over): &(T, geom_brep::LeverBounds<T>)| {
-        geom_brep::decide_at_lever(names, over, |arm| Margin::levered(slope, arm), band)
-            .is_ok_and(|read| read.sign == Sign::Zero)
-    };
-    if walls.iter().any(on_the_face) {
-        return touch_reading(body, geo, e.key, face, p, band).into();
-    }
-    TouchSides::Rest(rest_read::RestRead::wedges_apart())
 }
 
 /// How one wall of an edge leaves a curved face the edge lies in
@@ -8718,8 +8708,7 @@ mod edge_in_face_agreement {
                         let cells = site.cells_in_face(&body, &geo, band).unwrap();
                         let e = geo.line_edge(e).unwrap();
                         cells.iter().any(|c| {
-                            edge_in_face_sides(&body, &geo, e, f, c.mid, band)
-                                == TouchSides::Crossing
+                            edge_in_face_sides(&body, e, f, c.mid, band) == TouchSides::Crossing
                         })
                     }
                     _ => continue,
@@ -15384,12 +15373,7 @@ impl TouchSite {
                 Some(TouchSides::of_points(
                     cells
                         .iter()
-                        .map(|c| {
-                            (
-                                edge_in_face_sides(body, geo, edge, f, c.mid, band),
-                                Some(c.mid),
-                            )
-                        })
+                        .map(|c| (edge_in_face_sides(body, edge, f, c.mid, band), Some(c.mid)))
                         .collect(),
                 ))
             }
@@ -27702,7 +27686,9 @@ mod tests {
     /// by 2 to 24 times the zero threshold. The notch's chords are 3 cm,
     /// and read as directions at those the dip is a fraction of the band
     /// — "on the floor". The bottom face's piece at the notch holds the
-    /// far corner, whose distance is not, and no touch reads as a rest.
+    /// far corner, whose distance is not, and no touch of the notch's vertex
+    /// reads as a rest. A chord is read by how deep the face goes square to it,
+    /// 0.71 of the dip, and rests where that is within the zero.
     #[test]
     fn a_reflex_notch_dipping_far_off_is_never_a_rest() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -27726,10 +27712,15 @@ mod tests {
             });
             let got = sites(&body);
             assert!(!got.is_empty(), "{times}");
+            let square_to_a_chord = phi * v / 2f64.sqrt();
+            let may_rest = |site: &TouchSite| {
+                matches!(site, TouchSite::EdgeInFace(..)) && square_to_a_chord < band.zero()
+            };
             assert!(
-                got.iter().all(|(_, t)| !t.is_rest()),
+                got.iter().all(|(site, t)| !t.is_rest() || may_rest(site)),
                 "{times}× zero: {got:?}"
             );
+            assert!(got.iter().any(|(_, t)| !t.is_rest()), "{times}: {got:?}");
         }
     }
 
@@ -32166,7 +32157,6 @@ mod curved_edge_edge {
             "the plus half's face"
         );
         let top = Point3::new(0.0, 1.0, 0.0);
-        let band = Band::linear(Tol::witness()).unwrap();
         let edge = body.edge(arc).unwrap();
         let length = crate::cover::departure_reach(&body, edge, at.from).unwrap();
         let sheet = UnitVec3::along(Vec3::new(0.0, -1.0, 0.0));

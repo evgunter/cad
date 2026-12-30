@@ -185,15 +185,14 @@ pub(crate) fn sheet_run<T: Decide>(
                 BoundaryMember::Edge { edge, .. } => edge,
             };
             let curve = edge.certified()?;
-            let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
-            let ends = [carrier.eval(t0), carrier.eval(t1)];
-            run = run.max(if carrier.as_line().is_some() {
-                geom_brep::LeverBounds::Exact(points(&ends))
+            let below = points(&crate::cover::quarters(curve));
+            run = run.max(if curve.carrier().as_line().is_some() {
+                geom_brep::LeverBounds::Exact(below)
             } else {
                 // cover-reader: from above — a planar face's bounding curve reaches no farther along a sheet than its cover: a looser cover lengthens the run from above alone, and a sign the two bounds do not share is refused
                 let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
                 geom_brep::LeverBounds::Between {
-                    below: points(&[ends[0], ends[1], carrier.mid_point(t0, t1)]),
+                    below,
                     above: geom_brep::extent::cover_run_from(&cover, at, sheet),
                 }
             });
