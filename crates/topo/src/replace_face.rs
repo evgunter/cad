@@ -6720,6 +6720,7 @@ struct ReadOver<'m, T: Real> {
     long: LongLoops<'m>,
 }
 
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 impl<'m, T: Real> ReadOver<'m, T> {
     /// The ball about the edge, or the whole section.
     const fn about_the_edge(long: LongLoops<'m>) -> Self {
