@@ -4036,20 +4036,17 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         Zone::of(body, (host, host_of), seam, ends),
         Zone::of(body, (guest, host_of.other()), guest_seam, [g_start, g_end]),
     ];
-    // The source seam that each region's pieces are recorded against.
-    let source_seam = |zone: &Zone| match zone.of {
-        RimOutline::Opened => Ok(zone.seam),
-        RimOutline::Hollow => (twins.edges.get(zone.seam))
-            .unwrap_or_else(|| ungrafted(EntityId::Edge(zone.seam)))
-            .edge()
-            .ok_or_else(|| {
-                not_expressible(
-                    "the inset parts the seam of the designated chart otherwise than the \
-                     designated face does",
-                )
-            }),
+    // Every piece is one of the opened face's own seam, or of its twin.
+    let (own, twin) = match host_of {
+        RimOutline::Opened => (seam, guest_seam),
+        RimOutline::Hollow => (guest_seam, seam),
     };
-    let sources = [source_seam(&zones[0])?, source_seam(&zones[1])?];
+    if twins.edges.get(twin) != Some(&EdgeOrigin::Edge(own)) {
+        return Err(not_expressible(
+            "the inset parts the seam of the designated chart otherwise than the designated \
+             face does",
+        ));
+    }
 
     // ---- Every reading, before any write. ----
     let mut kept: [[Option<T>; 2]; 2] = [[None; 2]; 2];
@@ -4181,7 +4178,7 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
             .map_err(rim_error)?;
         seam_pieces.push(SeamPiece {
             piece,
-            seam: sources[zone],
+            seam: own,
             of: zones[zone].of,
         });
     }

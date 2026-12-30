@@ -1199,6 +1199,16 @@ fn ends_in_bands(
     assert_eq!(rim.parts.len(), 2, "{what}");
     assert_eq!(rim.seam_pieces.len(), 2, "{what}: a seam to each");
     assert!(rim.crossings.is_empty(), "{what}: nothing crosses");
+    // The side whose shell the wall is on keeps its face where a band lies in
+    // its region.
+    let (kept, key) = match rim.side {
+        topo::RimShell::Outer => (RimOutline::Opened, Some(wall)),
+        topo::RimShell::Void => (RimOutline::Hollow, made.naming.inner_of(wall)),
+    };
+    if bands.iter().any(|(of, _)| *of == kept) {
+        let on = rim.parts.iter().find(|part| part.of == kept);
+        assert_eq!(on.map(|part| part.face), key, "{what}: the kept face");
+    }
     let height = |v| {
         made.body
             .vertex_points()
@@ -1453,31 +1463,31 @@ fn a_flanged_void_opens_at_its_narrow_wall() {
     }
 }
 
-/// A flat ring of a void in the flange. The wall round it and the flange's own
-/// have room between them at 1 mm, and at 2 mm the one's round wall is outside
-/// the other's, while every flat wall has room still: the hollow crosses
-/// itself, and is asked.
+/// A ring of a void in the flange. The wall round it and the flange's own have
+/// room between them at 0.5 mm. At 1 mm the one's round wall is outside the
+/// other's, while every flat wall has room still, and no two of them are near
+/// with air between: the hollow crosses itself, and is asked.
 #[test]
 fn a_ring_in_the_flange_too_near_its_edge_crosses_the_hollow() {
     let ring = |r0: f64, r1: f64, y0: f64, y1: f64| [(r0, y0), (r1, y0), (r1, y1), (r0, y1)];
-    let void = ring(12., 17., 4.9, 5.1);
+    let void = ring(12., 18.5, 3.8, 6.2);
     let body = less(
         &turned(&FLANGED, Revolution::Full),
         &turned(&void, Revolution::Full),
     );
     let wall = round_wall(&body, 10.);
     let hollow = [
-        (5., 1.),
-        (19., 1.),
-        (19., 9.),
-        (10., 9.),
-        (10., 39.),
-        (5., 39.),
+        (4.5, 0.5),
+        (19.5, 0.5),
+        (19.5, 9.5),
+        (10., 9.5),
+        (10., 39.5),
+        (4.5, 39.5),
     ];
-    let round = ring(11., 18., 3.9, 6.1);
+    let round = ring(11.5, 19., 3.3, 6.7);
     let want = swept(&FLANGED) - swept(&hollow) + swept(&round) - swept(&void);
-    stands("a ring in the flange", &body, &[wall], 1., (want, 3));
-    let crossed = refused("a ring in the flange", &body, wall, 2.);
+    stands("a ring in the flange", &body, &[wall], 0.5, (want, 3));
+    let crossed = refused("a ring in the flange", &body, wall, 1.);
     assert!(
         matches!(crossed, ShellError::CavityCrosses { .. }),
         "{crossed}"
