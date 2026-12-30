@@ -121,6 +121,38 @@ pub fn cut_notch(
     )
 }
 
+/// `body` less all of it over height `h` along the unit vector `n`.
+///
+/// # Errors
+///
+/// The cut's own refusal.
+pub fn cut_past(
+    body: &AtRestBody<f64>,
+    (n, h): (Vec3<f64>, f64),
+    tol: Tol,
+) -> Result<AtRestBody<f64>, BooleanError> {
+    let past = brick::<f64>((-9.0, 9.0), (0.0, 12.0), (-9.0, 9.0), tol);
+    let across = Vec3::unit_y().cross(n);
+    let lean = Affine3::rotation_about_axis(
+        Point3::origin(),
+        across.normalize(),
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
+        Real::atan2(across.norm(), Vec3::unit_y().dot(n)),
+    );
+    let past = [lean, Affine3::translation(n * h)]
+        .iter()
+        .fold(past, |past, by| {
+            match topo::transform_rigid(&past, &geom_core::test_support::rigid(by, tol)) {
+                Ok(placed) => placed,
+                Err(e) => panic!("the half space is placed: {e:?}"),
+            }
+        });
+    kept(
+        topo::subtract(body, &finished("past it", past, tol), tol)?,
+        tol,
+    )
+}
+
 /// `body` with its flat face at `y = top` moved outward by `d`.
 ///
 /// # Errors

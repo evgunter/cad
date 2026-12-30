@@ -273,11 +273,10 @@ fn past_a_slow_side_in_band_the_side_refuses_at_interval() {
     past_a_slow_side_refuses::<Interval>();
 }
 
-/// **In band inside a side, a chart whose weights vary both ways refuses
-/// by its weights**, as it does clear of the side: the band only picks the
-/// lane, and it is the lane it picks that has no way through.
+/// **In band inside a side, a chart whose weights vary both ways reads its
+/// column**, as it does clear of the side: the band only picks the lane.
 #[test]
-fn in_band_of_a_side_weights_that_do_not_separate_are_what_refuses() {
+fn in_band_of_a_side_a_chart_weighted_both_ways_reads_its_column() {
     let chart = slow_at_its_side(true);
     let s = stretch(&chart);
     let side = NurbsCurve3::new(
@@ -287,12 +286,13 @@ fn in_band_of_a_side_weights_that_do_not_separate_are_what_refuses() {
     )
     .unwrap();
     for metres in [2.0 * band().escalate(), 2.0 * band().zero()] {
-        let refused = certify::<f64>(&chart, &side, metres / s).unwrap_err();
-        assert!(
-            matches!(refused, PcurveCertifyError::IsoUnsupported { what }
-                if what.contains("weight net varies in both directions")),
-            "{metres:e} m inside: {}",
-            refused.render(geom_brep::recourse::Reading::Build)
-        );
+        let row = certify::<f64>(&chart, &side, metres / s).unwrap_or_else(|e| {
+            panic!(
+                "{metres:e} m inside: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        // The side is slow, so the column is nearer than its parameter says.
+        assert!(row.certificate().envelope.hi() <= band().zero());
     }
 }

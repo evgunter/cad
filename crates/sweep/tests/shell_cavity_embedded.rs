@@ -3,7 +3,7 @@
 //! moved clone is asked the verdict door's question
 //! (`topo::clearance::embedded`) before it is inserted. At `f64` the
 //! shell does not ask yet, and the rows that will pin it there wait on
-//! `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+//! `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 //!
 //! - a vessel holding a coaxial void whose dilation reaches past the
 //!   eroded wall refuses `CavityCrosses` at `Interval` and at

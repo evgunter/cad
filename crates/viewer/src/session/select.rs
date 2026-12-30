@@ -541,13 +541,12 @@ impl Selection {
         &self,
         doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ) -> Vec<RecipeNodeId> {
-        // The node that spelled the name, where it is this document's.
+        // The node that spelled the name.
         let picked = |name: &StableName, feature: Option<RecipeNodeId>, on| {
-            let spelled = match doc.read_at(on).whose(name) {
-                pncad::select::Whose::Here => Some(name.node),
-                pncad::select::Whose::Part(_) | pncad::select::Whose::Unknown => None,
-            };
-            spelled.into_iter().chain(feature).chain([on]).collect()
+            core::iter::once(name.node)
+                .chain(feature)
+                .chain([on])
+                .collect()
         };
         match self {
             Self::Node(id) => vec![*id],
