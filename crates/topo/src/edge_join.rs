@@ -713,7 +713,7 @@ pub(crate) fn free_vertices<T: Real>(
 /// a locus of the surface pair (transverse, tangent, or a row of both
 /// charts, which says nothing of how the surfaces meet), an iso family
 /// of one surface's chart, or, for a locus the pair under-determines
-/// (`OnPair`), the edge's own carrier.
+/// (`OnPair`) and for a spline on one surface's chart, the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
     Transverse,
@@ -1110,9 +1110,17 @@ fn joined_at<T: crate::props::AtRestPolicy>(
         Ok(match (pair_locus(d), c.description()) {
             (Some(locus), _) => Some((locus, None)),
             (None, geom_brep::EdgeDescription::Chart(chart)) if sf == sg && chart.surface == sf => {
-                geom_brep::chart_iso_family(c.carrier(), c.params(), surf_f, band)
+                match geom_brep::chart_iso_family(c.carrier(), c.params(), surf_f, band)
                     .map_err(|e| undecided(JoinReading::ChartClass(e)))?
-                    .map(|read| (Locus::Iso(read.family), read.zero))
+                {
+                    Some(read) => Some((Locus::Iso(read.family), read.zero)),
+                    // A spline states no family, and may be split all the
+                    // same: its pieces are one where they are one carrier.
+                    None if c.carrier().kind() == geom::CurveKind::Nurbs => {
+                        Some((Locus::Carrier, None))
+                    }
+                    None => None,
+                }
             }
             (None, _) => None,
         })

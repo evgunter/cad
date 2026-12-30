@@ -233,9 +233,12 @@ mod restatement_census {
     /// as the column of both walls it parts, its one wall's boundary
     /// iso, or the column of the net it parts from a plane (`loft.rs`), a
     /// screw's rims and struts on the rows of the walls they bound
-    /// (`screw.rs`), and a blend's contact edge on the carrier its surgery
-    /// builds (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 3] = [
+    /// (`screw.rs`), a blend's contact edge on the carrier its surgery
+    /// builds (`blend/surgery.rs`), and the same edge on the same carrier in
+    /// the body that its carve cut it in, where a straight stand-in is stored
+    /// (`blend/cut_parts.rs`).
+    const COMPUTED: [(&str, &str, usize); 4] = [
+        ("blend/cut_parts.rs", "set_edge_curve", 1),
         ("blend/surgery.rs", "set_edge_curve", 1),
         ("loft.rs", "set_edge_curve", 2),
         ("screw.rs", "set_edge_curve", 2),

@@ -737,9 +737,9 @@ impl ConeParts {
     /// by nothing.
     fn quadric(&self) -> Interval {
         let OverBox(quadric) = cone(
-            (self.cos.sqr(), self.sin.sqr()),
+            self.cos.sqr(),
             &OverBox(norm_sq(&self.w)),
-            &OverBox(self.h.sqr()),
+            &OverBox(self.sin.sqr() * self.h.sqr()),
         );
         quadric
     }
@@ -1945,10 +1945,10 @@ impl Held {
 /// Against another spline wall it is one of the two walls' own, its normal
 /// and its tangent at a station of its chart ([`NurbsBoxes::own_seat`]).
 ///
-/// Against a curved partner ([`NurbsBoxes::seated_at`]) it is the
+/// Against any other partner ([`NurbsBoxes::seated_at`]) it is the
 /// partner's own at the window's [`station`], its axis where it has one
-/// and the direction from its centre or axis to the wall's point there,
-/// with the wall's tangent across a sphere's. Each is a function of the
+/// (a plane's normal) and the direction from its centre or axis to the
+/// wall's point there, with the wall's tangent across a sphere's. Each is a function of the
 /// two surfaces' geometry and of the wall's chart, which a rigid map
 /// leaves alone, so a map of the pair, however either surface's frame is
 /// stored, moves a wall's boxes in it by rounding alone.
