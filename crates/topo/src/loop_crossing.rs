@@ -616,7 +616,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
         let ends = a.shared_ends(&b);
         let on = a.on_face(self.body).zip(b.on_face(self.body));
         let on = on.as_ref().map(|(x, y)| [x, y]);
-        !ends.is_empty()
+        false && !ends.is_empty()
             && geom_brep::curve_pair::apart_past_ends(&a.span, &b.span, &ends, on, self.band)
     }
 
