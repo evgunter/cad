@@ -1650,7 +1650,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// read").
     ///
     /// Where their normals agree along all of it they run on
-    /// ([`Self::run_on_read`]). Otherwise at every point of the edge one
+    /// ([`Self::runs_on`]). Otherwise at every point of the edge one
     /// of four holds, read at the stations and carried across each span
     /// ([`Self::spans`]):
     ///
@@ -1725,13 +1725,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// unit normals moves by no more than they do together. A span that is
     /// not carried is halved, as [`Self::covers`]' is.
     ///
-    /// An error says nothing of the faces: the normals oppose, or are not read
-    /// to agree.
+    /// `false` says nothing of the faces: the normals oppose, or are not read
+    /// to agree. It is the part of [`Self::parts`] that costs little: a corner
+    /// square or sharper is told at its first reading.
     ///
     /// It is one question, and every reading of it, a span whole and in its
     /// halves, goes through the reader door ([`runs_on_in_turn`]): the record
     /// holds the answer once, or one escalation where a margin that was not
     /// decided positive kept it from answering.
+    #[must_use]
+    pub fn runs_on(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
+        runs_on_in_turn([()], |()| self.run_on_read(reach.below(), band)).is_ok()
+    }
+
+    /// [`Self::runs_on`]'s reading, inside its door.
     fn run_on_read(&self, arm: geom_core::Lever<T>, band: Band) -> Result<(), AttemptEnd> {
         let faces = [self.plus, self.minus];
         if let Some(agree) =
@@ -2373,7 +2380,7 @@ impl<T: Decide> FoldRead<T> {
     }
 }
 
-/// **[`WedgeWalk::run_on_read`]'s question, or its part over one piece of the
+/// **[`WedgeWalk::runs_on`]'s question, or its part over one piece of the
 /// edge, asked of `attempts` in turn** ([`geom_core::k_stats::read_in_turn`]):
 /// the first that shows the normals to agree answers, and none that ended
 /// before it stays on the record. An error is the part's ending in the
@@ -2394,7 +2401,7 @@ pub(crate) fn runs_on_in_turn<I>(
     answer.map(|_| ()).map_err(|_| AttemptEnd::Unread)
 }
 
-/// Whether a product of two outward normals ([`WedgeWalk::run_on_read`]) is
+/// Whether a product of two outward normals ([`WedgeWalk::runs_on`]) is
 /// decided positive over `arm`. Less a turn, it is what the product keeps
 /// at least.
 fn agreed<T: Decide>(

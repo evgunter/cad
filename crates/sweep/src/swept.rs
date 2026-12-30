@@ -1486,7 +1486,7 @@ where
 /// What is asked first of an edge between two walls ([`rest_by_wedge`]).
 #[derive(Clone, Copy)]
 enum AskedFirst {
-    /// Whether it is a row of both charts that the walls part along.
+    /// Whether it is a row of both charts that the walls run on from.
     Row,
     /// Whether the walls cross: they are two planes, whose line their pair
     /// names ([`geom_brep::analytic_shared_row`]).
@@ -1511,15 +1511,19 @@ impl AskedFirst {
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
 /// sweep verbs store a join, rim or hinge by.
 ///
-/// Where the faces part along the edge, on to opposite sides of it or one
-/// over the other with a thickness between them
-/// ([`topo::edge_faces_part`]), an edge that is a row of both walls'
-/// charts is stated as that row ([`rest_shared_row`]), and how the walls
-/// meet is not asked. Two planes that cross name their line by their pair,
-/// so they are asked first whether they do, and their edge is the row where
-/// that is undecided. Where the faces are not read to part, how
-/// they meet is all that holds them apart, so it is decided before a row is
-/// stated.
+/// An edge that is a row of both walls' charts is stated as that row
+/// ([`rest_shared_row`]) where the faces part along the edge, on to opposite
+/// sides of it or one over the other with a thickness between them
+/// ([`topo::edge_faces_part`]): how the walls meet need not be decided then.
+/// Where they are not read to part, how they meet is all that holds them
+/// apart, and it is decided before a row is stated. Two planes that cross
+/// name their line by their pair, so their edge is the row only where whether
+/// they cross is undecided.
+///
+/// Whether they run on is asked first ([`topo::edge_faces_run_on`]), which
+/// costs little, then their wedge, which a clear corner answers. Whether
+/// one stands over the other walks the whole edge, and is asked only where the
+/// wedge is undecided.
 ///
 /// An edge that is no row is described by what its wedge demands
 /// ([`topo::edge_wedge_description`], [`store_demanded`]). A wedge that has
@@ -1547,39 +1551,31 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let row_where_they_part = |body: &mut Body<T>| {
-        Ok::<_, E>(
-            topo::edge_faces_part(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
-        )
-    };
-    let demanded = |body: &Body<T>| {
+    let first = AskedFirst::of(body, edge);
+    if matches!(first, AskedFirst::Row)
+        && topo::edge_faces_run_on(body, edge, band)
+        && rest_shared_row(body, edge, band, tol)?
+    {
+        return Ok(());
+    }
+    let demanded = geom_core::k_stats::sealed(|| {
         topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
             unreachable!(
                 "{edge:?} was minted by this sweep with a certified carrier between two walls"
             )
         })
-    };
-    let demanded = match AskedFirst::of(body, edge) {
-        AskedFirst::Row => {
-            if row_where_they_part(body)? {
-                return Ok(());
-            }
-            let demanded = demanded(body).map_err(refuse)?;
-            if rest_shared_row(body, edge, band, tol)? {
-                return Ok(());
-            }
-            demanded
-        }
-        AskedFirst::Crossing => {
-            let demanded = geom_core::k_stats::sealed(|| demanded(body));
-            let row = demanded.look().is_err() && row_where_they_part(body)?;
-            let demanded = demanded.splice_where(|_| !row);
-            if row {
-                return Ok(());
-            }
-            demanded.map_err(refuse)?
-        }
-    };
+    });
+    let undecided = demanded.look().is_err();
+    let row = if undecided {
+        topo::edge_faces_part(body, edge, band)
+    } else {
+        matches!(first, AskedFirst::Row)
+    } && rest_shared_row(body, edge, band, tol)?;
+    let demanded = demanded.splice_where(|_| !(undecided && row));
+    if row {
+        return Ok(());
+    }
+    let demanded = demanded.map_err(refuse)?;
     store_demanded(body, edge, demanded, tol)?;
     Ok(())
 }
