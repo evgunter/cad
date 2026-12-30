@@ -3334,7 +3334,17 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             rd.band.zero_width().at::<T>() + rd.slack()
         };
         let at = |t: T| q.between(w, t).ok_or(Unsettled::Spread);
-        let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
+        // A place that some members have elsewhere says nothing of them where it
+        // decides nothing: one of them may be placed.
+        let for_all = q.drawn_for_all() && w.drawn_for_all();
+        let refused = |why| if for_all { why } else { Unsettled::Spread };
+        let missed = |hit: bool| {
+            if hit {
+                Ok(0)
+            } else {
+                Err(refused(Unsettled::Unplaced))
+            }
+        };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
@@ -3353,11 +3363,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
                 let x = q.meet(w, (oq, at_q), (ow, at_w)).ok_or(Unsettled::Spread)?;
-                match s.place(p, x, rd)? {
+                match s.place(p, x, rd).map_err(refused)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
                     Place::Inside => Ok(-1),
                     Place::Outside => Ok(0),
-                    Place::Bound => Err(Unsettled::Unplaced),
+                    Place::Bound => Err(refused(Unsettled::Unplaced)),
                 }
             }
         }

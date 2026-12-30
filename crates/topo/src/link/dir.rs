@@ -444,6 +444,12 @@ impl<T: Decide> Dir<T> {
         .map(|d| d.sign)
     }
 
+    /// Whether the far point that a place is drawn from is at one extent, and
+    /// not at the lesser of two bounds.
+    pub(super) fn drawn_at_one_extent(self) -> bool {
+        geom_brep::Bounded::is_exact(&self.spread)
+    }
+
     /// **`x`'s side of the ray along `self`**, in the plane of unit
     /// normal `m`: Positive to its left about `m`, at the lesser of the
     /// two extents.
