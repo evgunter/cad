@@ -2877,7 +2877,8 @@ pub struct Certificate<T: Real> {
     carrier_off: Option<[(SurfaceKey, crate::OffBy); 2]>,
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where C2's limbs certify the edge (an
-    /// `Intersection` with no shared row): `None` on every other.
+    /// `Intersection` with no shared row), or an edge stated as a line of a
+    /// chart is a piece of a section they certified: `None` on every other.
     locus: Option<LocusCertificate<T>>,
     /// How the edge's two surfaces meet along it, with the support that
     /// was read over ([`crate::contact_certificate`]), where a reading of
@@ -8253,6 +8254,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             carrier_off = Some([(*key1, off1), (*key2, off2)]);
             Some(locus)
         }
+        // A stated line of a spline chart keeps the proof of the section it
+        // is a chord of, for the edge restated as that section's
+        // `Intersection` once its two faces are its own.
+        Resolved::Chart { surface, .. } => (kept.loci.iter())
+            .find(|held| held.holds_on(surface, stored, (t0, t1)))
+            .map(|held| (*held).clone()),
         _ => spline_locus,
     };
 

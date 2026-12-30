@@ -173,7 +173,20 @@ impl Door {
         doc: &Doc<ProfileProgram>,
         standing: &RunStanding,
         product: &[Entry],
+        asked: (VarId, Asked),
+    ) -> Result<Self, Refusal> {
+        Self::of_listed(doc, standing, product, asked, false)
+    }
+
+    /// [`Self::of`]; or, where `listed`, for a press whose list has what is
+    /// asked for already, as [`brought_back`] wrote it: the branch that brings
+    /// the group in as it is then.
+    fn of_listed(
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        product: &[Entry],
         (read, asked): (VarId, Asked),
+        listed: bool,
     ) -> Result<Self, Refusal> {
         let not_a_body = || Refusal::NotABodyRead {
             read: Box::new(Operand::Var(read)),
@@ -209,7 +222,8 @@ impl Door {
         }
         let elsewhere = group::stand_elsewhere(doc, standing, body);
         let used_up = every(&|at| elsewhere.contains(at));
-        if member.is_some_and(|at| shows.itself(body, at)) {
+        // A copy that stands on a member the product shows is that member.
+        if !listed && member.is_some_and(|at| shows.stands(body, at)) {
             return already(node);
         }
         if doc.space_of(body) == Some(VarId::WORLD) {
@@ -417,6 +431,14 @@ impl Door {
                     Some(var) => group::said(doc, &[var], &placed),
                     None => crate::nodes::said_in(doc, &crate::combine::operand_said(doc, of)),
                 };
+                // What follows "A but A[1] and" reads as left out too.
+                let mut relations = relations;
+                relations.sort_by_key(|relation| match relation {
+                    Relation::Place { body, .. } => named(body).contains(" but "),
+                    Relation::Move { .. } => false,
+                });
+                let all = group::said(doc, &group.entering(doc), &placed);
+                let then = named_once(&then, &all);
                 crate::combine::into_words_naming(doc, &relations, &then, &named)
             }
             Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) | Self::Member { .. } => {
@@ -424,6 +446,19 @@ impl Door {
             }
         }
     }
+}
+
+/// `then`, what follows "Place `placed` into the world and", with "those" for
+/// `placed` where it says that again and it names several members.
+fn named_once(then: &str, placed: &str) -> String {
+    if placed.matches('[').count() < 2 {
+        return then.to_owned();
+    }
+    let mut then = then.to_owned();
+    for before in ["with ", "add ", "and "] {
+        then = then.replace(&format!("{before}{placed}"), &format!("{before}those"));
+    }
+    then
 }
 
 /// The refusal of an add of `asked` of what `read` reads where there is nothing
@@ -502,7 +537,13 @@ fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
     added.retain(|var| !held || !swapped.iter().any(|(_, now)| now.contains(var)));
     let swapped: Vec<String> = swapped
         .into_iter()
-        .map(|(goes, now)| format!("{goes} with {}", group::said(doc, &now, &shown)))
+        .map(|(goes, now)| {
+            // What is there already is not what comes.
+            let new = now.iter().filter_map(|&body| group::drawn_as(doc, body));
+            let new = { new }.any(|body| comes.iter().any(|&(var, _)| var == body));
+            let of = if new { &comes } else { &shown };
+            format!("{goes} with {}", group::said(doc, &now, of))
+        })
         .collect();
     let swapped = swapped.join(" and ");
     let changed = group.placements_changed(doc);
@@ -662,7 +703,8 @@ impl Bench {
                     && let Some(brings) = &group.brings
                 {
                     brought_back(run, brings, asked)?;
-                    door = Door::of(run.doc(), &self.standing, &product, (read, asked))?;
+                    let as_listed = (read, asked_of_the_list(asked));
+                    door = Door::of_listed(run.doc(), &self.standing, &product, as_listed, true)?;
                 }
                 let places = matches!(door, Door::Add(_) | Door::Place(_));
                 let of_members = |entry: &Entry| entry.var() == read && entry.is_member();
@@ -883,7 +925,7 @@ impl Bench {
             (None, [_], Asked::Whole) => Asked::AsItIs,
             _ => asked,
         };
-        if !group::lists_each_body_once(run.doc(), &self.standing, list, (body, asked)) {
+        if !group.is_listed(run.doc(), &self.standing, list, (body, asked)) {
             return Err(Refusal::NotBroughtIn { body: read });
         }
         let place = match &group.in_world {
@@ -956,7 +998,8 @@ impl Bench {
         brought_back(&mut run, brings, asked).ok()?;
         let doc = run.doc();
         let product = lists::of_the_product(doc);
-        match Door::of(doc, &self.standing, &product, (read, asked)).ok()? {
+        let as_listed = (read, asked_of_the_list(asked));
+        match Door::of_listed(doc, &self.standing, &product, as_listed, true).ok()? {
             Door::Group(after) => Some((doc.clone(), after.pressed_on(group))),
             _ => None,
         }
@@ -1910,11 +1953,22 @@ impl Way {
         };
         let shows = Shows::by_the_product(doc, standing, &product);
         let absent = listed.absent(&shows, asked);
+        // Where the group shows what those were made of, that gives way.
+        // An add of the whole feature is of the list that has it.
+        let only = listed.group().filter(|_| asked == Asked::Whole);
+        if listed.group().is_some()
+            && let Some(made) = group::drawn_as(doc, read)
+            && group::takes_a_place(&shows, only, (made, &absent))
+        {
+            return Self::Door(asked);
+        }
         if !absent.is_empty() {
             return Self::Back(listed, asked, absent);
         }
         match (doc.operation_of(read), member) {
-            (_, Some(at)) => Self::Door(Asked::Shown(at)),
+            // One that is there by a body that it stands on is as it was asked.
+            (_, Some(at)) if listed.shows_member(at) => Self::Door(Asked::Shown(at)),
+            (_, Some(_)) => Self::Door(asked),
             (Some(node), None) if listed.group().is_some() && listed.shows_none() => {
                 Self::There(node)
             }
@@ -1970,6 +2024,16 @@ fn put_back(
         };
         back.ok_or(Refusal::NotBroughtIn { body: read })
     })
+}
+
+/// What is asked of the list once [`brought_back`] wrote it for an add of
+/// `asked`: it has every member then, and what is left is what they were made
+/// of.
+fn asked_of_the_list(asked: Asked) -> Asked {
+    match asked {
+        Asked::Whole => Asked::AsListed,
+        of_one => of_one,
+    }
 }
 
 /// [`put_back`], for a group that the product does not hold yet.
