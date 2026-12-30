@@ -5,7 +5,9 @@
 //!
 //! The loft has square sections of half-width 1, 1.4 and 1 at `z = 0, 1, 2`,
 //! so its half-width at `z` is `h(z) = 1 + 0.8 z − 0.4 z²`. Its end rims run
-//! along `x = 1`, where the block's side stands.
+//! along `x = 1`, where the block's side stands. The last rows ask the same
+//! of a tool whose side holds part of a corner edge, where two of the loft's
+//! walls meet.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::roots::Unsettled;
@@ -162,6 +164,12 @@ fn built(told: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>) -> 
 /// Holds the four answers to finished bodies with closed meshes, each at the
 /// volume that sharing `shared` gives it.
 fn all_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
+    all_but_the_block_less_the_loft_build(told, a, b, shared);
+    let less = built(told, topo::boolean::subtract(b, a, tol()));
+    holds(told, "it less the loft", (a, b), less, volume(b).0 - shared);
+}
+
+fn all_but_the_block_less_the_loft_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
     let (va, vb) = (volume(a).0, volume(b).0);
     let common = built(told, topo::boolean::intersect(a, b, tol()));
     holds(told, "the common part", (a, b), common, shared);
@@ -169,8 +177,6 @@ fn all_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
     holds(told, "the union", (a, b), union, va + vb - shared);
     let less = built(told, topo::boolean::subtract(a, b, tol()));
     holds(told, "the loft less it", (a, b), less, va - shared);
-    let less = built(told, topo::boolean::subtract(b, a, tol()));
-    holds(told, "it less the loft", (a, b), less, vb - shared);
 }
 
 /// Holds `op`'s volume to `want`, within the bars of the three bodies.
@@ -313,6 +319,10 @@ fn the_block_given_first_builds_the_same() {
 /// the block given first.
 fn pocket(told: &str, loft: &Solid, block: &Solid, shared: f64) {
     all_build(told, loft, block, shared);
+    the_block_first_unites(told, loft, block, shared);
+}
+
+fn the_block_first_unites(told: &str, loft: &Solid, block: &Solid, shared: f64) {
     let union = built(told, topo::boolean::union(block, loft, tol()));
     let want = volume(loft).0 + volume(block).0 - shared;
     holds(told, "the block first", (loft, block), union, want);
@@ -450,6 +460,193 @@ fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {
                 why: Unsettled::Floor | Unsettled::Spent(_),
                 ..
             })
+        ),
+        "{refused:?}"
+    );
+}
+
+/// A prism along z over `z` whose section is the triangle from the axis to
+/// `p` and `q`, the side to `p` in the plane of the loft's corner edge there.
+fn wedge(p: Span, q: Span, z: Span) -> Solid {
+    let at = |(x, y): Span| (Point2::new(x, y), 0.0);
+    let foot = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, z.0)));
+    let made = prism_on(foot, vec![at((0.0, 0.0)), at(p), at(q)], z.1 - z.0, tol());
+    finished("the wedge", made, tol())
+}
+
+/// What a wedge over an eighth of the plane takes of a square of half-width
+/// `h`, `part` of it.
+fn eighth(z: Span, half: impl Fn(f64) -> f64, part: f64) -> f64 {
+    part * integral(z, |z| 0.5 * half(z) * half(z))
+}
+
+/// **A wedge whose side holds part of a loft's corner edge** is united with
+/// the loft, taken from it and kept in common with it. The corner edge is a
+/// spline in the plane of that side, straight here, and both walls that meet
+/// there are on one side of the plane.
+#[test]
+fn a_wedge_on_a_frustums_corner_edge() {
+    let frustum = loft_of_degree(1, [1.0, 1.5].map(square), &[0.0, 2.0]);
+    let half = |z: f64| 1.0 + 0.25 * z;
+    for (top, end) in [(1.0, 1.0), (2.0, 2.0), (2.5, 2.0)] {
+        let wedge = wedge((3.0, 3.0), (0.0, 3.0), (0.5, top));
+        let shared = eighth((0.5, end), half, 1.0);
+        pocket(&format!("to {top}"), &frustum, &wedge, shared);
+    }
+}
+
+/// As [`a_wedge_on_a_frustums_corner_edge`], for corner edges that bow in the
+/// plane, below the loft's middle and across it, at two corners, and in the
+/// side of a wedge that is sharper.
+#[test]
+fn a_wedge_on_a_barrels_corner_edge() {
+    for (told, p, q, z, part) in [
+        ("across the middle", (3.0, 3.0), (0.0, 3.0), (0.5, 1.5), 1.0),
+        ("below the middle", (3.0, 3.0), (0.0, 3.0), (0.5, 0.9), 1.0),
+        ("another corner", (-3.0, 3.0), (-3.0, 0.0), (0.5, 1.5), 1.0),
+        (
+            "a sharp wedge",
+            (3.0, 3.0),
+            (1.0, 3.0),
+            (0.5, 1.5),
+            2.0 / 3.0,
+        ),
+    ] {
+        let shared = eighth(z, half_width, part);
+        pocket(told, &barrel(), &wedge(p, q, z), shared);
+    }
+}
+
+/// A degree-1 loft that turns 20° as it rises, its foot turned `from`
+/// degrees, with a block that runs along x whose slanted side holds the loft's
+/// first corner edge between two heights, and the volume the two share.
+fn turned_loft_and_block(from: f64) -> (Solid, Solid, f64) {
+    let ring = |half: f64, degrees: f64| {
+        let (s, c) = degrees.to_radians().sin_cos();
+        [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+            .map(|(x, y): Span| (half * (x * c - y * s), half * (x * s + y * c)))
+    };
+    let (foot, head) = (ring(1.0, from), ring(1.5, from + 20.0));
+    let polygon = |of: [Span; 4]| RawLoop::polygon(of.map(|(x, y)| Point2::new(x, y)));
+    let loft = loft_of_degree(1, [foot, head].map(polygon), &[0.0, 2.0]);
+    let corner_at = |k: usize, z: f64| {
+        let ((x, y), (u, v)) = (foot[k], head[k]);
+        (x + 0.5 * z * (u - x), y + 0.5 * z * (v - y))
+    };
+    let (low, high) = (0.5, 1.5);
+    let at = |y: f64, z: f64| (Point2::new(y, z), 0.0);
+    let section = vec![
+        at(0.0, low),
+        at(corner_at(0, low).1, low),
+        at(corner_at(0, high).1, high),
+        at(0.0, high),
+    ];
+    let plane = SketchPlane::from_frame(RigidMotion::axes_yz(Point3::new(-1.0, 0.0, 0.0)));
+    let block = finished("the block", prism_on(plane, section, 4.0, tol()), tol());
+    let shared = integral((low, high), |z| {
+        let top = corner_at(0, z).1;
+        let mut ring: Vec<Span> = (0..4).map(|k| corner_at(k, z)).collect();
+        for inside in [
+            &(|p: Span| p.0 + 1.0) as &dyn Fn(Span) -> f64,
+            &|p| p.1,
+            &|p| top - p.1,
+        ] {
+            ring = clipped(&ring, inside);
+        }
+        let next = ring.iter().cycle().skip(1);
+        let twice = ring.iter().zip(next).map(|(p, q)| p.0 * q.1 - q.0 * p.1);
+        0.5 * twice.sum::<f64>()
+    });
+    (loft, block, shared)
+}
+
+/// **A block that holds a turned loft's corner edge in its side**, both walls
+/// at the edge clear of that side, is united with the loft where the block is
+/// given first, and the block less the loft and their common part build too.
+/// With the loft first the join refuses, a ring on a wall unread
+/// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
+#[test]
+fn a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first() {
+    let (loft, block, shared) = turned_loft_and_block(35.0);
+    let (vl, vb) = (volume(&loft).0, volume(&block).0);
+    let told = "a turned loft";
+    for (op, answer, want) in [
+        (
+            "the common part",
+            topo::boolean::intersect(&block, &loft, tol()),
+            shared,
+        ),
+        (
+            "the union",
+            topo::boolean::union(&block, &loft, tol()),
+            vl + vb - shared,
+        ),
+        (
+            "the block less it",
+            topo::boolean::subtract(&block, &loft, tol()),
+            vb - shared,
+        ),
+    ] {
+        holds(told, op, (&loft, &block), built(told, answer), want);
+    }
+    for answer in [
+        topo::boolean::intersect(&loft, &block, tol()),
+        topo::boolean::union(&loft, &block, tol()),
+        topo::boolean::subtract(&loft, &block, tol()),
+    ] {
+        let refused = answer.err();
+        assert!(
+            matches!(refused, Some(BooleanError::Join(_))),
+            "{refused:?}"
+        );
+    }
+}
+
+/// **Where the block's side holds the turned loft's foot edge too**, one
+/// wall's control point stands on that side at the foot, and the block less
+/// the loft refuses: which side the wall leaves to is not read off such a row
+/// (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`).
+/// The other answers build, but at ε 1e-6, where the wall bends too little for
+/// the band to tell it from flat and every one escalates.
+#[test]
+fn a_block_that_holds_a_turned_lofts_foot_and_corner_edges_is_united_with_it() {
+    let (loft, block, shared) = turned_loft_and_block(0.0);
+    let less = topo::boolean::subtract(&block, &loft, tol()).err();
+    if geom_core::Band::linear(tol()).unwrap().zero() > 1e-7 {
+        for refused in [less, topo::boolean::union(&loft, &block, tol()).err()] {
+            assert!(
+                matches!(refused, Some(BooleanError::Escalated(..))),
+                "{refused:?}"
+            );
+        }
+        return;
+    }
+    let told = "a turned loft and its foot";
+    all_but_the_block_less_the_loft_build(told, &loft, &block, shared);
+    the_block_first_unites(told, &loft, &block, shared);
+    assert!(
+        matches!(
+            less,
+            Some(BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::SideTurns,
+                ..
+            })
+        ),
+        "{less:?}"
+    );
+}
+
+/// **With a wall of the turned loft on each side of the block's**, the
+/// section of the wall that the block's side cuts is not found
+/// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
+#[test]
+fn a_block_whose_side_parts_a_turned_lofts_walls_refuses() {
+    let (loft, block, _) = turned_loft_and_block(-20.0);
+    let refused = topo::boolean::union(&loft, &block, tol()).err();
+    assert!(
+        matches!(
+            refused,
+            Some(BooleanError::GermSectionUnbuilt { .. } | BooleanError::Escalated(..))
         ),
         "{refused:?}"
     );

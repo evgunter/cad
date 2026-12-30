@@ -91,7 +91,8 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    self, Answered, AttemptEnd, CandidateRead, Ended, SearchSite, read_candidate,
+    self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Says, SearchSite, ask_of_several,
+    read_candidate,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
@@ -973,6 +974,10 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Where a point on a sector's plane lies against the sector, asked of
+        /// its wedges together: Positive inside, Negative outside, Zero on one
+        /// of its bounds.
+        InSector,
         /// Whether two materials keep apart at a touch, over the parts of
         /// their faces that are read in turn ([`Faces::in_turn`]).
         Materials,
@@ -1425,6 +1430,18 @@ pub(crate) enum Place {
     Bound,
 }
 
+impl Answer for Place {
+    /// [`LinkRead::InSector`]'s sign.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Bound => Sign::Zero,
+        }
+        .says()
+    }
+}
+
 /// **A cone of directions at a point `p`**: its sectors, each a plane
 /// and a fan of rays. Its material near `p` is the set of directions an
 /// odd number of its sectors separate from outside ([`Cone::reads_over`]),
@@ -1555,7 +1572,9 @@ pub(crate) enum Unsettled<T> {
     /// though each end's side of it is decided: the chord's place is taken
     /// over all the readings stand for, and spreads with them. In band (row
     /// 1(b)): it is placed at one member of a box where it is not over the
-    /// box.
+    /// box. Or the arc's stretch by that plane does not miss the sector, and
+    /// ends at a length that only some members have ([`ArcEnd::for_all`]): the
+    /// others' is shorter.
     Spread,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
@@ -1603,7 +1622,8 @@ impl<T> Unsettled<T> {
     /// variant states it here before it compiles.
     pub(crate) const fn lost_over_a_box(&self) -> bool {
         match self {
-            // The place is taken over the box, and a member's has an extent.
+            // The place is taken over the box, and a member's has an extent, or
+            // is another.
             Self::Spread => true,
             // On the record already where a member may decide it.
             Self::InBand(_) => false,
@@ -2634,18 +2654,46 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// its plane: each wedge `(p, a, b)` read by `x`'s side of its two
     /// rays (a wedge is under half a turn, so strictly left of `a` and
     /// right of `b` is strictly inside). Unsettled where a reading the
-    /// answer needs is in band: the kept reading the ladder ranks first. The
-    /// record holds every one, and a caller that goes on past this refusal asks
-    /// it whether a member may be placed ([`Answering::FirstOver`]).
+    /// answer needs is in band: the kept reading the ladder ranks first.
+    ///
+    /// One question, [`LinkRead::InSector`]. A wedge that holds `x` over a box
+    /// holds it at every member, whatever another wedge left undecided; a
+    /// bound, or outside, has every wedge decided or ruled out by one of its
+    /// turns.
     ///
     /// **One ray that decides `x` out of a wedge is enough, whatever the other
-    /// ray reads**, so the record holds that `x` is out, and neither ray's
-    /// reading: a member may decide the one that the box left open. Over a box
-    /// the sign decided of `x` against that ray is decided of an enclosure of
-    /// both, so it is the sign of every member's own `x` and ray, and each
-    /// member is out of the wedge by it. Where neither ray decides `x` out, the
-    /// answer rests on both, and what either left undecided stands.
+    /// ray reads**, so nothing is left of a turn that the other ruled out: over
+    /// a box the sign decided of `x` against that ray is decided of an
+    /// enclosure of both, so it is the sign of every member's own `x` and ray,
+    /// and each member is out of the wedge by it.
+    ///
+    /// A refusal is final only where every wedge's is
+    /// ([`k_stats::ask_of_several`]): a caller that goes on past it asks whether
+    /// a member may be placed ([`Answering::FirstOver`]), and the wedge that the
+    /// refusal does not name may place one.
+    ///
+    /// Refused on no margin, it leaves nothing where every member is refused
+    /// alike ([`Unsettled::lost_over_a_box`]): [`Link::reading`] and the
+    /// references of [`Cone::reads_given`] go past it and answer.
     fn place(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
+        let read = || {
+            self.place_by_wedges(p, x, rd)
+                .map(Answered::<Place, ()>::bare)
+        };
+        let ending = |why: &Unsettled<T>| match why {
+            Unsettled::InBand(diag) => AttemptEnd::Undecided(*diag),
+            _ if why.lost_over_a_box() => AttemptEnd::Unsettled,
+            _ => AttemptEnd::Decided,
+        };
+        let soften = |why| match why {
+            Unsettled::InBand(diag) => Unsettled::InBand(diag.a_split_may_decide()),
+            why => why,
+        };
+        Ok(ask_of_several(LinkRead::InSector, read, ending, soften)?.answer)
+    }
+
+    /// [`Self::place`]'s reading.
+    fn place_by_wedges(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
         if self.whole() {
             return Ok(Place::Inside);
         }
@@ -2658,7 +2706,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+        // any-climb: pin — a_wedge_that_holds_a_point_answers_past_one_in_band
         let climbed = climb(
             Answering::Any,
             self.wedges.iter().enumerate(),
@@ -2679,7 +2727,6 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                 let turns =
                     k_stats::step(ONE_RAY, || (a.turn(p, m, x, rd), b.turn(p, m, x, rd)), out);
                 if out(&turns) {
-                    k_stats::answered(LinkRead::Wedge, Sign::Negative);
                     return Rung::Passes;
                 }
                 let got = match turns {
@@ -3318,10 +3365,12 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, w.read_at, rd)?;
-        let w = if at_w == Sign::Zero {
-            w.read_at
-        } else {
-            w.drawn_to
+        // An end that some members have farther out says nothing of them where
+        // the stretch that it ends does not miss: theirs is shorter, and may.
+        let (w, not_missed) = match at_w {
+            Sign::Zero if !w.for_all => (w.read_at, Unsettled::Spread),
+            Sign::Zero => (w.read_at, Unsettled::Unplaced),
+            _ => (w.drawn_to, Unsettled::Unplaced),
         };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
@@ -3334,17 +3383,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             rd.band.zero_width().at::<T>() + rd.slack()
         };
         let at = |t: T| q.between(w, t).ok_or(Unsettled::Spread);
-        // A place that some members have elsewhere says nothing of them where it
-        // decides nothing: one of them may be placed.
-        let for_all = q.drawn_for_all() && w.drawn_for_all();
-        let refused = |why| if for_all { why } else { Unsettled::Spread };
-        let missed = |hit: bool| {
-            if hit {
-                Ok(0)
-            } else {
-                Err(refused(Unsettled::Unplaced))
-            }
-        };
+        let missed = |hit: bool| if hit { Ok(0) } else { Err(not_missed) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
@@ -3363,11 +3402,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
                 let x = q.meet(w, (oq, at_q), (ow, at_w)).ok_or(Unsettled::Spread)?;
-                match s.place(p, x, rd).map_err(refused)? {
+                match s.place(p, x, rd)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
                     Place::Inside => Ok(-1),
                     Place::Outside => Ok(0),
-                    Place::Bound => Err(refused(Unsettled::Unplaced)),
+                    Place::Bound => Err(Unsettled::Unplaced),
                 }
             }
         }
@@ -9398,3 +9437,7 @@ mod depth_rows;
 mod meet_rows;
 #[cfg(test)]
 mod on_carrier_rows;
+
+#[cfg(test)]
+#[path = "link/place_question_rows.rs"]
+mod place_question_rows;

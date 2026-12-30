@@ -333,6 +333,18 @@ impl<'c, T: Decide> Foot<'c, T> {
         self.t
     }
 
+    /// **The place to read on from**, with how far along another candidate for
+    /// it could lie: [`Self::seed`] with the reach that it goes without. One that
+    /// no search admitted has a reach that bounds nothing.
+    pub fn sought(&self) -> Sought<T> {
+        let unbounded = Some(Reach::metres(f64::INFINITY));
+        let along = match self.own {
+            Some(own) if !matches!(self.held, Standing::Seed(_)) => own.reach,
+            _ => unbounded,
+        };
+        Sought::at(self.t, along)
+    }
+
     /// **The parameter of the point's nearest point of the whole
     /// carrier**, where the kind makes the foot that point (module docs:
     /// a line, a circle); `None` on every other kind, and on a foot whose
@@ -1954,7 +1966,8 @@ impl<T: Decide> Curve3<T> {
     /// clearing test's name decided positive where every piece clears, and
     /// where the walk stops the reading of the piece that it stops at,
     /// undecided or not. A piece that is not shown clear, or whose reach is
-    /// not shown within the band, is halved, and its halves cover it. A
+    /// not shown within the band, is halved, and its halves cover it; where
+    /// some members of a box stop at it, its reach goes on the record too. A
     /// walk that runs out leaves what it halved for want of: over a span
     /// whose ends are known to a width, no piece's reach narrows below that
     /// width, and a narrower box may read it.

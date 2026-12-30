@@ -13,6 +13,9 @@ pub(super) struct ArcEnd<R> {
     pub(super) drawn_to: R,
     /// Where its side is read: no farther out than `drawn_to`.
     pub(super) read_at: R,
+    /// Whether every member of a box has `read_at` where the box has it
+    /// ([`Sector::runs_along`]).
+    pub(super) for_all: bool,
 }
 
 impl<R: Copy> ArcEnd<R> {
@@ -21,6 +24,7 @@ impl<R: Copy> ArcEnd<R> {
         Self {
             drawn_to: w,
             read_at: w,
+            for_all: true,
         }
     }
 }
@@ -47,9 +51,12 @@ impl<T: Decide> Cone<T, Dir<T>> {
         on: &Sector<T, Dir<T>>,
         s: &Sector<T, Dir<T>>,
     ) -> ArcEnd<Dir<T>> {
+        let (run, on_it) = on.runs_along(w, w.arm());
+        let (run, on_both) = s.runs_along(w, run);
         ArcEnd {
             drawn_to: w,
-            read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
+            read_at: w.at_extent(run),
+            for_all: geom_core::one_member::<T>() || (on_it && on_both),
         }
     }
 }
@@ -65,24 +72,28 @@ impl<T: Decide> Sector<T, Dir<T>> {
     ///
     /// Over a box this is an enclosure, by value and not decided: a wedge
     /// that holds `w` for some values alone bounds the length from below and
-    /// not from above, so each value's own length lies between the two.
-    pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> LeverBounds<T> {
+    /// not from above, so each value's own length lies between the two. The
+    /// `bool` is whether no wedge did, and each bound is an enclosure of every
+    /// value's own.
+    pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> (LeverBounds<T>, bool) {
         let (zero, m) = (T::zero(), self.outward);
-        self.wedges.iter().fold(length, |held, &(a, b)| {
-            let (Some(run_a), Some(run_b)) = (a.run_at(w), b.run_at(w)) else {
-                return held;
-            };
-            let (a, b, w) = (a.unit().get(), b.unit().get(), w.unit().get());
-            let turn = a.cross(b).dot(m);
-            let (on_a, on_b) = (w.cross(b).dot(m) / turn, a.cross(w).dot(m) / turn);
-            if structure_ascends(on_a, zero) || structure_ascends(on_b, zero) {
-                return held;
-            }
-            let spread = Spread::of_reach(run_a)
-                .weighted(on_a)
-                .plus(Spread::of_reach(run_b).weighted(on_b));
-            let holds = structure_ascends(zero, on_a) && structure_ascends(zero, on_b);
-            spread.within(held, holds)
-        })
+        self.wedges
+            .iter()
+            .fold((length, true), |(held, for_all), &(a, b)| {
+                let (Some(run_a), Some(run_b)) = (a.run_at(w), b.run_at(w)) else {
+                    return (held, for_all);
+                };
+                let (a, b, w) = (a.unit().get(), b.unit().get(), w.unit().get());
+                let turn = a.cross(b).dot(m);
+                let (on_a, on_b) = (w.cross(b).dot(m) / turn, a.cross(w).dot(m) / turn);
+                if structure_ascends(on_a, zero) || structure_ascends(on_b, zero) {
+                    return (held, for_all);
+                }
+                let spread = Spread::of_reach(run_a)
+                    .weighted(on_a)
+                    .plus(Spread::of_reach(run_b).weighted(on_b));
+                let holds = structure_ascends(zero, on_a) && structure_ascends(zero, on_b);
+                (spread.within(held, holds), for_all && holds)
+            })
     }
 }

@@ -433,7 +433,7 @@ fn a_box_encloses_the_run_of_each_of_its_values() {
         };
         let w = Vec3::new(turn.cos(), turn.sin(), T::zero()) * fixture::<T>(3.0);
         let w = super::point_ray(Point3::origin(), Point3::origin() + w);
-        sheet.runs_along(w, w.arm())
+        sheet.runs_along(w, w.arm()).0
     }
     let quarter = core::f64::consts::FRAC_PI_2;
     for (mid, half) in [

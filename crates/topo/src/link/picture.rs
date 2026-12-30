@@ -104,12 +104,6 @@ pub(crate) trait Picture<T: Decide>: Pictured<T> + Copy + core::fmt::Debug {
     /// The probe a fraction `t` of the way from `self` to `w`.
     fn between(self, w: Self, t: T) -> Option<Self>;
 
-    /// **Whether a place drawn from `self` ([`Picture::between`],
-    /// [`Picture::meet`]) holds every member's own.** A direction is drawn from
-    /// its far point at the lesser of its extent's two bounds, so where some
-    /// members have a longer one, theirs is another place.
-    fn drawn_for_all(self) -> bool;
-
     /// The probe midway from `self` to `w`.
     fn mid(self, w: Self) -> Option<Self>;
 
@@ -240,10 +234,6 @@ impl<T: Decide> Picture<T> for Point3<T> {
 
     fn between(self, w: Self, t: T) -> Option<Self> {
         Some(self + (w - self) * t)
-    }
-
-    fn drawn_for_all(self) -> bool {
-        true
     }
 
     fn mid(self, w: Self) -> Option<Self> {
@@ -422,10 +412,6 @@ impl<T: Decide> Picture<T> for Dir<T> {
             w,
             t / w.spread(below),
         )
-    }
-
-    fn drawn_for_all(self) -> bool {
-        geom_core::one_member::<T>() || self.drawn_at_one_extent()
     }
 
     fn mid(self, w: Self) -> Option<Self> {
