@@ -385,7 +385,7 @@ fn a_wrap_tip_on_a_cylinder_has_no_singularity_to_lie_on() {
             },
             ValidationError::LoopCrossesItself {
                 face,
-                r#loop: body.get_half_edge(he).unwrap().r#loop,
+                r#loop: body.get_half_edge(he).unwrap().parent_loop,
                 parts: [topo::Cell::Edge(seam), topo::Cell::Edge(made.edge)],
             },
         ]),
