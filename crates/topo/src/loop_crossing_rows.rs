@@ -183,6 +183,7 @@ fn arm<T: geom_core::Bounds + AtRestPolicy>(
         crate::validate::PlusVCheck::NotMade,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
+    eprintln!("ZZ {errors:?}");
     let words = errors
         .into_iter()
         .filter(|e| {
