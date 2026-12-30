@@ -48,3 +48,4 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - 2026-12-30T03:33Z (PR 12310): the fix pass is whole at `7bd6e672edc14c96296d5d24ed83d5e5b4283d91` (4 h 11 min, tokens not known). The drawn second reviewer is dispatched on it, over the whole unit, with the first brief's claims and the findings whose fixes it confirms.
 
 - 2026-12-30T04:05Z (PR 12342): the one review is in (dispatched 01:41Z): APPROVE-WITH-FIXES, 0 MAJOR, 2 MINOR, 3 NOTE; kept as `pr-12342/R1.md`. No MAJOR, so the drawn second reviewer does not run.
+- 2026-12-30T05:28Z (PR 12310): the second review is in (dispatched 03:34Z): APPROVE-WITH-FIXES, 0 MAJOR, 3 MINOR, 3 NOTE; kept as `pr-12310/R2.md`. Its m1 is main's too, and is filed.
