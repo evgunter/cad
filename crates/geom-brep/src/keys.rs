@@ -72,7 +72,7 @@ key_display!(PointKey, CurveKey, SurfaceKey);
 /// twice is refused at the certification door
 /// (`IntersectionSameSurface`), where the other geometric refusals
 /// are, not here.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SurfacePair {
     lo: SurfaceKey,
     hi: SurfaceKey,

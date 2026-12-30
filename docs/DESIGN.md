@@ -404,7 +404,7 @@ reader stands. What may then be read again depends on what the fact is.
 
 So whether one surface holds some faces is read over all of those faces,
 and how two surfaces meet over where their faces can meet. *Not yet*
-(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+(`work/honeone/a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece.md`,
 `work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
 
 **Total**: a reading is one exhaustive match over its kind or kind pair,

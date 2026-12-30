@@ -329,7 +329,7 @@
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_brep::{ExtentBall, LeverBounds};
+use geom_brep::{ExtentBall, LeverBounds, SurfacePair};
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Pick, decide, decide_reported, steer_at};
@@ -345,6 +345,7 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
+use crate::offset_derive::PairSections;
 use crate::offset_restate::{chart_moves, keep_turn, reauthor};
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
 use crate::replace_face::{ReplaceFaceError, Unmoved};
@@ -775,8 +776,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     // (`docs/DESIGN.md` `[one-way.region]`), so that all of them hold
     // parts of one curve. Read here, before any corner is solved, so a
     // section the pose leaves undecided refuses first.
-    let mut cone_pairs: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapEdges<'_, T>> =
-        std::collections::BTreeMap::new();
+    let mut cone_edges = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
@@ -804,21 +804,17 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // cover-reader: two-sided — the hull of the pair's old edges' covers is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edges read in band; an edge with no cover refuses typed
         let cover =
             crate::replace_face::region_cover(edge, crate::cover::edge_cover_linked(body, view))?;
-        cone_pairs
-            .entry(cone_cap_key(ca, cb))
-            .or_insert_with(|| ConeCapEdges {
-                first: edge,
-                cone,
-                cap,
-                covers: Vec::new(),
-            })
-            .covers
-            .push(cover);
+        cone_edges.push((edge, (cone, cap), pair_of(ca, cb), cover));
     }
-    let mut cone_sections: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapSection<T>> =
-        std::collections::BTreeMap::new();
-    for (key, pair) in cone_pairs {
-        cone_sections.insert(key, cone_cap_section(pair, band)?);
+    let cone_sections: PairSections<T, ConeCapSection<T>> = PairSections::new(
+        cone_edges
+            .iter()
+            .map(|(_, _, pair, cover)| (*pair, vec![geom_brep::Reach::Region(cover.clone())])),
+    );
+    for (edge, charts, pair, _) in cone_edges {
+        if let Some(slot) = cone_sections.of(pair) {
+            slot.read_with(|region| cone_cap_section(edge, charts, region, band))?;
+        }
     }
 
     // ---- Decide: every corner, before anything is written. ----
@@ -965,7 +961,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 (t0_old, t1_old),
                 (p_start, p_end),
                 (ca, cb),
-                cone_sections.get(&cone_cap_key(ca, cb)),
+                cone_section(&cone_sections, ca, cb),
                 &frame,
                 band,
             )?)
@@ -992,7 +988,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         };
         if arc_ends.is_some()
-            && let Some(ConeCapSection::Conic(section)) = cone_sections.get(&cone_cap_key(ca, cb))
+            && let Some(ConeCapSection::Conic(section)) = cone_section(&cone_sections, ca, cb)
         {
             conic_arcs.push((edge, section.conic()));
         }
@@ -3550,21 +3546,18 @@ fn cone_and_cap<'c, T: Real>(
     }
 }
 
-/// The key a pair of charts' one section is held by, whichever chart an
-/// edge names first.
-fn cone_cap_key<T: Real>(ca: &MovedChart<T>, cb: &MovedChart<T>) -> [SurfaceKey; 2] {
-    geom_brep::SurfacePair::new(ca.old_key, cb.old_key).keys()
+/// The pair two charts' one section is held by, whichever an edge names first.
+fn pair_of<T: Real>(ca: &MovedChart<T>, cb: &MovedChart<T>) -> SurfacePair {
+    SurfacePair::new(ca.old_key, cb.old_key)
 }
 
-/// A moved cone wall and a moved cap, with every edge between them.
-struct ConeCapEdges<'c, T: Real> {
-    /// The first of the edges in the body's order. It stands for the pair in
-    /// a refusal, and read alone it may be decided.
-    first: EdgeKey,
-    cone: &'c MovedChart<T>,
-    cap: &'c MovedChart<T>,
-    /// The old edges' covers, one or more.
-    covers: Vec<geom::cover::Cover<T>>,
+/// What the pair of `ca` and `cb` was read as, where it is a cone and a cap.
+fn cone_section<'s, T: Real>(
+    sections: &'s PairSections<T, ConeCapSection<T>>,
+    ca: &MovedChart<T>,
+    cb: &MovedChart<T>,
+) -> Option<&'s ConeCapSection<T>> {
+    sections.of(pair_of(ca, cb))?.read()
 }
 
 /// **The moved cone wall's section with its moved cap**, one for the pair.
@@ -3579,8 +3572,9 @@ enum ConeCapSection<T: Real> {
     Neither,
 }
 
-/// The moved cone wall's section with its moved cap, read over the
-/// hull of all their old edges' covers.
+/// The moved cone wall's section with its moved cap, read over `region`, the
+/// hull of all their old edges' covers. `edge`, the first of them in the body's
+/// order, stands for the pair in a refusal, and read alone it may be decided.
 ///
 /// The hull can read in band where each edge alone is decided: the reading
 /// sums a miss that is greatest at the edge nearest the apex and a rounding
@@ -3594,48 +3588,50 @@ enum ConeCapSection<T: Real> {
 /// is, with that reading; and [`ReplaceFaceError::TogetherAxialEdge`] where
 /// the section refuses the moved cone as an operand.
 fn cone_cap_section<T: Decide>(
-    pair: ConeCapEdges<'_, T>,
+    edge: EdgeKey,
+    (cone, cap): (&MovedChart<T>, &MovedChart<T>),
+    region: &geom_brep::Reach<T>,
     band: Band,
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
-    let (edge, cone, cap) = (pair.first, pair.cone, pair.cap);
-    let Some(region) = pair.covers.into_iter().reduce(geom::cover::Cover::hull) else {
-        unreachable!("{edge:?}: a pair is gathered from its edges, each with its cover")
-    };
-    let reach = &geom_brep::Reach::Region(region);
-    let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
-        |error| match error {
-            geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
-                source: margin.reading(),
-            },
-            geom_brep::SectionError::Spent(cap) => unreachable!(
-                "{edge:?}: a plane's section with a cone is a closed form, which spends no \
+    let section =
+        geom_brep::plane_cone_section(&cap.new, &cone.new, region, band).map_err(|error| {
+            match error {
+                geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                    source: margin.reading(),
+                },
+                geom_brep::SectionError::Spent(cap) => unreachable!(
+                    "{edge:?}: a plane's section with a cone is a closed form, which spends no \
                  counted work, and {cap}"
-            ),
-            undecided @ geom_brep::SectionError::ApexStandOff(_) => ReplaceFaceError::EdgeSection {
-                edge,
-                kind: cap.new.kind(),
-                other_kind: cone.new.kind(),
-                verdict: crate::offset_derive::SectionVerdict::Closed(undecided),
-            },
-            geom_brep::SectionError::WrongLane { .. }
-            | geom_brep::SectionError::DegenerateOperand { .. }
-            | geom_brep::SectionError::ConeAtTheBand { .. }
-            | geom_brep::SectionError::RoutesToGeneralRung { .. }
-            | geom_brep::SectionError::NoRegion { .. }
-            | geom_brep::SectionError::CoincidentSurfaces
-            | geom_brep::SectionError::Carrier(_)
-            | geom_brep::SectionError::Size { .. }
-            | geom_brep::SectionError::Spiric(_)
-            | geom_brep::SectionError::Pinched { .. }
-            | geom_brep::SectionError::Unordered { .. }
-            | geom_brep::SectionError::NoMarch { .. }
-            | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
-                edge,
-                what: "an edge between a cone wall and an axis-parallel cap whose moved \
+                ),
+                undecided @ geom_brep::SectionError::ApexStandOff(_) => {
+                    ReplaceFaceError::EdgeSection {
+                        edge,
+                        kind: cap.new.kind(),
+                        other_kind: cone.new.kind(),
+                        verdict: crate::offset_derive::SectionVerdict::Closed(undecided),
+                    }
+                }
+                geom_brep::SectionError::WrongLane { .. }
+                | geom_brep::SectionError::DegenerateOperand { .. }
+                | geom_brep::SectionError::ConeAtTheBand { .. }
+                | geom_brep::SectionError::RoutesToGeneralRung { .. }
+                | geom_brep::SectionError::NoRegion { .. }
+                | geom_brep::SectionError::CoincidentSurfaces
+                | geom_brep::SectionError::Carrier(_)
+                | geom_brep::SectionError::Size { .. }
+                | geom_brep::SectionError::Spiric(_)
+                | geom_brep::SectionError::Pinched { .. }
+                | geom_brep::SectionError::Unordered { .. }
+                | geom_brep::SectionError::NoMarch { .. }
+                | geom_brep::SectionError::Unaccounted { .. } => {
+                    ReplaceFaceError::TogetherAxialEdge {
+                        edge,
+                        what: "an edge between a cone wall and an axis-parallel cap whose moved \
                            cone the section refuses as an operand",
-            },
-        },
-    )?;
+                    }
+                }
+            }
+        })?;
     Ok(match section {
         geom_brep::PlaneConeSection::ApexLinePair { l1, l2 } => ConeCapSection::Generators(l1, l2),
         geom_brep::PlaneConeSection::OpenConic(section) => ConeCapSection::Conic(section),
