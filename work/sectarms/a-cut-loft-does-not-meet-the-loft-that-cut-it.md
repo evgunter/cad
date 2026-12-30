@@ -46,6 +46,30 @@ wrong is built.
 
 Main before PR 11582 never got here, since the first operation refused.
 
+## Traced (2026-12-30)
+
+The same 32 cells (eight operations, four poses), 1e-9, release: on main at
+`33004aa5df3`, and there with PR 12196 merged in (`492d36b8011`).
+
+| | main | with 12196 |
+|---|---|---|
+| answers, right in volume and counts | 4 | 10 |
+| refuses | 28 | 22 |
+
+Main now builds (A ∖ B) ∪ (A ∩ B) on the square rod too. 12196 cures 1 in the
+list above, ten cells: six then build, and four go on to what is below. The 22
+that are left have three causes:
+
+1. **A crossing's own edge is measured against a spline wall that the glue has
+   no record of it on**, and reads 1.3 ε and 2.2 ε: `side_read` and
+   `charged_read` in `boolean/sectors.rs`. The first six operations on the
+   cylinders and on the cone, twelve cells.
+2. **A spline face has no outward normal at a corner** by the door that
+   `boolean/fate.rs`, `normal_at`, asks, from `places`, where a flush face's
+   edge is placed. Nine cells on all four poses: (A ∖ B) ∖ B, (A ∪ B) ∩ A and
+   (A ∪ B) ∪ A. Traced on the rod and the cylinders. The side notch lane has it.
+3. **`ShellWitnessExhausted`**, the rod's (A ∪ B) ∪ A, as 5 above.
+
 ## The poses
 
 Each loft has straight sides and stands on `z` unless said:
