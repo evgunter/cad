@@ -1,0 +1,4 @@
+SHELL	Off	6465	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	d3cf0c161e47a1d7	0.2	0	1e-9	Cylinder2,Plane6	0.023194	Ok
+SHELL	Off	6465	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	cbe0aa3cb3c6c495	0.2	0	1e-9	Cylinder8,Plane6	0.056926	Ok
+SHELL	Off	6465	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	afa3ab20371e6fc1	0.2	0	1e-9	Cylinder32,Plane6	0.366293	Ok
+SHELL	Off	6465	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	80b0f94fde1514bf	0.2	0	1e-9	Cylinder72,Plane6	1.143003	Ok

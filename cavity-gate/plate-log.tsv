@@ -1,0 +1,8 @@
+ASK	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	5dcbd28bac2b6d39	Cylinder2,Plane6	Embedded	0.001777	0.014305	30 5 0 18	1e-9		
+SHELL	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	d3cf0c161e47a1d7	0.2	0	1e-9	Cylinder2,Plane6	0.030941	Ok
+ASK	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	263f67fd40ad4d31	Cylinder8,Plane6	Embedded	0.004845	0.057928	64 18 0 36	1e-9		
+SHELL	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	cbe0aa3cb3c6c495	0.2	0	1e-9	Cylinder8,Plane6	0.121147	Ok
+ASK	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	09699d5dd8993fc3	Cylinder32,Plane6	Embedded	0.015420	0.379274	206 76 0 108	1e-9		
+SHELL	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	afa3ab20371e6fc1	0.2	0	1e-9	Cylinder32,Plane6	0.768565	Ok
+ASK	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	a67f5848ff9fd911	Cylinder72,Plane6	Embedded	0.034059	1.455454	444 174 0 228	1e-9		
+SHELL	Log	6603	cavity_gate_known_wrong::plate_of_holes#cavity_gate_known_wrong::plate_of_holes	f64	80b0f94fde1514bf	0.2	0	1e-9	Cylinder72,Plane6	2.777573	Ok
