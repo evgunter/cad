@@ -1,6 +1,7 @@
 //! **Two moved faces meet only along the edges between them**: the reading
-//! that every door which moves a body's faces asks of each two it made that
-//! share an edge ([`crate::replace_face::moved_boundary_holds`]).
+//! that every door which moves a body's faces asks of each two that share an
+//! edge where it gave one of them a new surface or a new boundary
+//! ([`crate::replace_face::moved_boundary_holds`]).
 //!
 //! The surfaces of two such faces can meet in more than the edges between
 //! them: a drilled hole's wall and its rod's meet where the hole goes in and
@@ -84,7 +85,8 @@ impl Answer for WallsStand {
     }
 }
 
-/// **Whether two faces of `body` that share an edge of `moved` cross
+/// **Whether two faces of `body` that share an edge, one of them beside an edge
+/// of `moved`, cross
 /// or touch anywhere off their edges** (module docs). `marched` gives an edge's pair's
 /// section where the move followed it whole; any other is read here, over one
 /// of the two faces.
@@ -149,19 +151,32 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
     band: Band,
 ) -> Result<(), WallsMeet> {
     let on = |face: FaceKey| body.proven_face(face).record().surface;
-    // The pairs of surfaces that `moved` has an edge between, with the first
-    // such edge, and all the edges between any two.
+    // A face beside a moved edge has a new boundary, if not a new surface: a
+    // floor that goes deeper takes its hole's wall down with it.
+    let changed: BTreeSet<FaceKey> = moved
+        .iter()
+        .flat_map(|&edge| crate::edge_faces(body, edge))
+        .collect();
+    // The pairs of surfaces with an edge between that has a changed face beside
+    // it, with one such edge, a moved one where there is one, and all the edges
+    // between any two.
     let mut pairs: BTreeMap<[SurfaceKey; 2], EdgeKey> = BTreeMap::new();
     let mut between: BTreeMap<[SurfaceKey; 2], Vec<EdgeKey>> = BTreeMap::new();
     for view in body.edge_views() {
         let edge = view.key();
-        let [a, b] = crate::edge_faces(body, edge).map(on);
+        let sides = crate::edge_faces(body, edge);
+        let [a, b] = sides.map(on);
         if a == b {
             continue;
         }
         let pair = [a.min(b), a.max(b)];
         between.entry(pair).or_default().push(edge);
         if moved.contains(&edge) {
+            let first = pairs.entry(pair).or_insert(edge);
+            if !moved.contains(first) {
+                *first = edge;
+            }
+        } else if sides.iter().any(|side| changed.contains(side)) {
             pairs.entry(pair).or_insert(edge);
         }
     }

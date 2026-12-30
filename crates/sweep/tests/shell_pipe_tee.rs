@@ -1455,13 +1455,47 @@ fn a_floor_that_comes_to_stand_on_the_far_wall_refuses() {
         tol,
     );
     let reach = ((big - t).powi(2) - (hole + t).powi(2)).sqrt() - t;
-    let drilled = |short: f64| cut_by(&ball, &rod_z(hole, (short - reach, 0.020)));
+    let drilled = |short: f64| {
+        let hole = finished("a hole", rod_z(hole, (short - reach, 0.020)), tol);
+        cut_by(&ball, &hole)
+    };
     let error = face_refusal("a floor on the wall", &drilled(0.0), t);
     let touches =
         matches!(error, topo::ReplaceFaceError::MovedWallsTouch { face, other } if face != other);
     assert!(touches, "{error:?}");
     let clear = topo::shell(&drilled(1e-4), t, tol, geom_core::WorkAllowance::ONE);
     assert!(clear.is_ok(), "a floor short of the wall: {clear:?}");
+}
+
+/// **A floor that goes deeper alone takes its hole's wall through the far one**,
+/// and refuses: the hole's wall is longer, though it and the ball stay where
+/// they are and no edge between them moves. The other way the floor rises, and the
+/// move answers. Red where only two faces with a moved edge between are read.
+#[test]
+fn a_floor_that_moves_alone_through_the_far_wall_refuses() {
+    let tol = Tol::witness();
+    let ball = finished(
+        "a ball",
+        ball_poled_z(0.010, Vec3::new(0.0, 0.0, 0.0), tol),
+        tol,
+    );
+    let hole = finished("a hole", rod_z(0.003, (-0.009, 0.020)), tol);
+    let drilled = cut_by(&ball, &hole);
+    let is_floor =
+        |k: &FaceKey| matches!(drilled.face_surface(*k), Ok(geom::Surface::Plane { .. }));
+    let floor: Vec<FaceKey> = drilled.faces().map(|(k, _)| k).filter(is_floor).collect();
+    // The far wall is 9.54 mm down beside the hole.
+    let answers = [0.0007, -0.0007].map(|by| {
+        let mut body: Body<f64> = (*drilled).clone();
+        let one = geom_core::WorkAllowance::ONE;
+        topo::replace_faces_offset(&mut body, &floor, by, tol, one).map(|_| ())
+    });
+    let crossed = |a: &Result<(), topo::ReplaceFaceError<f64>>| {
+        matches!(a, Err(topo::ReplaceFaceError::MovedWallsCross { .. }))
+    };
+    let (deeper, risen): (Vec<_>, Vec<_>) = answers.iter().partition(|a| crossed(a));
+    assert_eq!(deeper.len(), 1, "{answers:?}");
+    assert!(risen.iter().all(|a| a.is_ok()), "{answers:?}");
 }
 
 /// **A slot at a slant that comes through the cavity's far wall refuses**: its
