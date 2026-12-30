@@ -5,3 +5,5 @@
 - Byte 210 from /dev/urandom, arm **OO**, 2026-12-29T23:32Z
 - Frozen head: a2e317bab5ef2e818c66c9ade283cbdda92ef4ae
 - An earlier form of this work, PR 10980, had one full review. It was redone on a fresh branch since, and that review is no part of this pair.
+- Both dispatched 2026-12-29 23:33Z as fresh subagents of the orchestrator, side by side on one machine, on one brief word for word. R1's directory is `rv-m1`, R2's `rv-m2`. At 23:46Z both were given a second compile lock by one message, word for word.
+- R2 reported 2026-12-30 00:54Z, APPROVE-WITH-FIXES, 1 MAJOR, 3 MINOR, 4 NOTE. It saw the path of R1's harness directory in a process listing, and nothing in it. Served by claude-opus-5-6; 82 min; 330,916 tokens as the harness reports a subagent; by its transcript output 80,168, cache read 17,252,695, cache write 987,042, uncached input 154; 110 tool uses.
