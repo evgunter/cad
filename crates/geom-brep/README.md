@@ -1068,6 +1068,10 @@ reader.
   by nothing there, and the factor that vanishes is divided out of its
   direction (`PosedRow::ways`). Between the ends the sine is the same, and
   at the point it is the limit of the sines up to it.
+  Only an edge's class is read so. Where a crease changes sign is read of the
+  direction as it stands, which has no bound on its lean at the point, so that
+  a fold beside it is told however narrow the wall is
+  (`crates/sweep/README.md`, "Beside a vertex").
 
 **A fitted face's contact is read from what the face describes.** A fit
 is within ε of the surface that it stands for, and says nothing exact of

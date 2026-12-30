@@ -3481,6 +3481,19 @@ impl<T: Real> Bend<T> {
     }
 }
 
+/// **What a wall's sine is read of at an end where the wall is one point**
+/// ([`PosedRow::ways`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AtAPoint {
+    /// The limit of its directions, for the class of a whole edge.
+    Limit,
+    /// Its direction there as it stands, which is zero, for where a crease
+    /// changes sign ([`change`]). A lean there has no bound, so a fold beside
+    /// the point is told however narrow the wall is
+    /// (`crates/sweep/README.md`, "Beside a vertex").
+    AsItStands,
+}
+
 /// **A wall's row, run along the edge**: its chart posed so the row is
 /// its `v`-start ([`Posed`]) and its `u` increases with the edge's
 /// parameter.
@@ -3627,6 +3640,15 @@ impl<T: Decide> PosedRow<T> {
             weights: on.into_iter().map(|(_, w)| w).collect(),
             weight_products,
         }))
+    }
+
+    /// The row with its [`ways`](Self::ways) as `at_a_point` says.
+    fn read(self, at_a_point: AtAPoint) -> Self {
+        let ways = match at_a_point {
+            AtAPoint::Limit => self.ways,
+            AtAPoint::AsItStands => self.leaves.clone(),
+        };
+        Self { ways, ..self }
     }
 
     /// [`Self::ways`] of the `leaves` across the `v`-start row of `chart`.
@@ -4333,6 +4355,7 @@ pub(crate) fn net_cover<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [Wall<'_, T>; 2],
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let (HeldImage(image_plus), HeldImage(image_minus)) = (image_plus, image_minus);
@@ -4355,6 +4378,7 @@ pub(crate) fn net_cover<T: Decide>(
     if !(edge.takes(&plus.run) && edge.takes(&minus.run)) {
         return None;
     }
+    let (plus, minus) = (plus.read(at_a_point), minus.read(at_a_point));
     Some(net_pieces(&edge, &plus, Partner::Row(&minus), span, band))
 }
 
@@ -4391,6 +4415,7 @@ pub(crate) fn plane_cover<T: Decide>(
     plane_plus: bool,
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let edge = EdgeSpans::of(carrier, span)?;
@@ -4406,6 +4431,7 @@ pub(crate) fn plane_cover<T: Decide>(
         origin: Vec3::new(origin.x, origin.y, origin.z),
         plus: plane_plus,
     };
+    let row = row.read(at_a_point);
     Some(net_pieces(&edge, &row, partner, span, band))
 }
 
@@ -4747,7 +4773,7 @@ fn identity_over<T: Decide>(
         };
         return Some(cover.and_then(|cover| decide_cover(cover, arms, Some(faces), band)));
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, AtAPoint::Limit, band)?;
     Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
 }
 
@@ -4819,7 +4845,7 @@ pub(crate) fn sides_along<T: Decide>(
     if conic_reaches([plus, minus], carrier) {
         return None;
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, AtAPoint::Limit, band)?;
     Some(cover.and_then(|cover| {
         let last = cover.iter().map(|p| p.origin).max();
         let first = cover
@@ -5163,6 +5189,7 @@ fn row_pieces<T: Decide>(
     [(plus, image_plus), (minus, image_minus)]: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
+    at_a_point: AtAPoint,
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let plane = |face: &Surface<T>| match face {
@@ -5171,14 +5198,16 @@ fn row_pieces<T: Decide>(
     };
     match (plane(plus), plane(minus)) {
         (None, Some(plane)) => {
-            plane_cover(wall(plus, image_plus)?, plane, false, carrier, span, band)
+            let wall = wall(plus, image_plus)?;
+            plane_cover(wall, plane, false, carrier, span, at_a_point, band)
         }
         (Some(plane), None) => {
-            plane_cover(wall(minus, image_minus)?, plane, true, carrier, span, band)
+            let wall = wall(minus, image_minus)?;
+            plane_cover(wall, plane, true, carrier, span, at_a_point, band)
         }
         _ => {
             let walls = [wall(plus, image_plus)?, wall(minus, image_minus)?];
-            net_cover(walls, carrier, span, band)
+            net_cover(walls, carrier, span, at_a_point, band)
         }
     }
 }

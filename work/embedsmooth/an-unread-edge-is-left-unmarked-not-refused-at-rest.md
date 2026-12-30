@@ -158,10 +158,10 @@ it, by 10 to 150 degrees, both ways.
 
 | Loft | before | now |
 |---|---|---|
-| wrap, v-degree 1 (288) | 286, of which 212 | 288, none |
+| wrap, v-degree 1 (288) | 286, of which 212 | 286, none |
 | polygon pinned, v-degree 1 (120) | 120, of which 84 | 120, none |
 | polygon pinned, v-degree 2 (120) | 120, all | 120, all |
-| circle pinned, v-degree 1 and 2 (40) | 27, all | 39, all |
+| circle pinned, v-degree 1 and 2 (40) | 27, all | 27, all |
 
 At 1e-6 and 1.37e-12 the wraps and the pinned polygons count alike. No edge's
 mark went from one side to the other at any ε. So what the refusal still

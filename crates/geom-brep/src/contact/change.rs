@@ -34,7 +34,7 @@ use crate::EdgeEnd;
 use crate::dihedral::decide_magnitude;
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, EdgeSpans,
+    Along, AtAPoint, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, EdgeSpans,
     HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, row_pieces, touch,
 };
 
@@ -154,7 +154,7 @@ pub(crate) fn faces_at_end<T: Decide>(
     end: EdgeEnd,
     band: Band,
 ) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, AtAPoint::AsItStands, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -247,7 +247,7 @@ fn turns_along<T: Decide>(
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, AtAPoint::AsItStands, band)?;
     let along = EdgeSpans::of(carrier, span)?;
     let narrower = |stretch| {
         let reach = faces.map(|face| reach_over(face, span, stretch, band));
@@ -899,7 +899,7 @@ pub(crate) fn place_at<T: Decide>(
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, AtAPoint::AsItStands, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
