@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side, a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner]
+blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds, a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
@@ -44,8 +44,8 @@ The refusal itself is kept as a patch,
 
 **Blocked on** these rows, each with tests red under the refusal in the
 count of 2026-12-29 below:
-- `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`
-  (the ruled collapsed corner's end, at `f64` and at `Interval`)
+- `a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds`
+  (a posed collapsed side at `Interval`)
 - `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`
@@ -72,11 +72,10 @@ keep no class. Both are seams between two spline walls. The other 12 seams
 read convex, with the same role and the same kinds of face, so an author
 who asks for this loft's sharp edges is refused and has no predicate that
 parts the two from the rest. A circle wrapped to a square refuses too, and
-so does a square to a polygon to a circle. The first is pinned by
-`a_wrapped_lofts_unread_seams_are_like_its_read_ones`
-(`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`),
-which goes red when these seams are read. What leaves them unread was not
-looked at.
+so does a square to a polygon to a circle. All of
+these are read since 2026-12-30 (the last section below), and the first is
+held by `a_wrapped_lofts_seams_all_read_convex`
+(`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`).
 
 ## 2026-12-29: what the refusal breaks on today's main
 
@@ -143,3 +142,37 @@ Reds on ground that no blocker holds:
 So the refusal costs one scene, and every loft in the first table: corners
 pinned through several sections, partial and full turns about a pinned
 vertex, and circle elbows near their tangent.
+
+## 2026-12-30: walls that come to a point are read
+
+A wall's direction across its row is now read with the factor that vanishes
+at a point end divided out (`PosedRow::ways`,
+`crates/geom-brep/src/contact.rs`). That takes the adapter, the half disc's
+lune and the collapsed-end rows at `f64` out of the tables above, and
+`a_pinned_corners_wall_is_embedded_at_interval_as_built_and_far_out`.
+
+Bodies that build, and how many of them hold an unread edge, at 1e-9. The
+wraps are between regular polygons of 3, 4, 5, 6, 8 and 12 sides and circles
+of two and four arcs. The pinned lofts tilt one such outline about a point on
+it, by 10 to 150 degrees, both ways.
+
+| Loft | before | now |
+|---|---|---|
+| wrap, v-degree 1 (288) | 288, of which 214 | 288, none |
+| polygon pinned, v-degree 1 (120) | 120, of which 84 | 120, none |
+| polygon pinned, v-degree 2 (120) | 120, all | 120, all |
+| circle pinned, v-degree 1 and 2 (40) | 27, all | 27, all |
+
+At 1e-6 and 1.37e-12 the wraps and the pinned polygons count alike, and the
+same bodies build before and now at each ε. No edge's
+mark went from one side to the other at any ε. So what the refusal still
+costs is a corner pinned through three sections and an arc's rim at a pinned
+corner, and no wrap.
+
+**The count of 2026-12-29 was short.** Four more slow rows of `sweep` are red
+under the refusal, and it named them nowhere:
+`a_lunes_wall_is_embedded_at_interval_as_built_and_far_out`,
+`a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval`,
+`a_pinched_elbow_is_embedded_however_its_rims_are_cut` and
+`a_pinched_elbow_with_a_seam_in_two_edges_is_embedded`. Slow rows that nobody
+named were not run, so the count is a lower bound.

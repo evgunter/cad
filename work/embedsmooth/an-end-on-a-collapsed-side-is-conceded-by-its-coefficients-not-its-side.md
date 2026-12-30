@@ -2,11 +2,11 @@
 id: an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side
 kind: issue
 title: The contact reader concedes an end on a chart's collapsed side only where its coefficients read exactly zero
-status: parked
+status: closed
 opened: 2026-12-24
+closed: 2026-12-30
 priority: P1
 cost: M
-blocked_on: [a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
 ---
 
 **What happens.** The end reading (`end_read`,
@@ -47,3 +47,17 @@ is likely this; what stops it was not printed.
 **Done when** an end on a collapsed side is conceded by the side and not
 by its coefficients' exactness, and the rows above build. It waits on the
 row that rewrites the end reading.
+
+## Closed
+
+The side is asked, and not its coefficients. Where the wall's net holds one
+stored point along that end of the row, the wall's direction across the row
+is read with the vanishing factor divided out (`PosedRow::ways`,
+`crates/geom-brep/src/contact.rs`), so the end reads an angle and concedes
+nothing. It did not need the rewrite of the end reading that it was parked
+on. With an unread edge refused at rest, every row above builds at 1e-9,
+1e-6 and 1.37e-12 but one:
+`a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval`. Its
+posed corner is a wide box, whose two copies may be two members, so nothing
+is divided there. What is missing is the statement that the side is one
+point, which is `a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds`.
