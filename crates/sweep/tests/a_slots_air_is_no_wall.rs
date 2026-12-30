@@ -522,7 +522,7 @@ fn cut_blocks_shell_to_the_grids_volume() {
                     holds(&label, &out, part.walls(t));
                 }
                 Err(e) => {
-                    let splits = |e: &ReplaceFaceError| {
+                    let splits = |e: &ReplaceFaceError<f64>| {
                         matches!(e, ReplaceFaceError::TogetherCorner { planes: 4.., .. })
                     };
                     let (kind, excused) = match &e {
