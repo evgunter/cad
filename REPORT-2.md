@@ -3,7 +3,6 @@
 **Verdict: APPROVE-WITH-FIXES.** The code stands: nothing in the wider rule built something wrong or refused
 what the old head or main builds. The fixes are words: the title table's taper line covers one end of the taper
 only (D1), and a rule about which refusal returns that no row holds and that is wrong half the time (D2).
-
 Read: the eight non-merge commits, each of the three merges against its automatic merge (`--remerge-diff` empty
 for all three: none was edited by hand), the new title and body. No comments on the PR. Probes and mutants are
 on this branch.
@@ -39,7 +38,6 @@ wrong thing as often as the right one.** `cuts.rs`, `let stands = if used_up { f
 - 8 are not: chamfers of 0.8, 1.2 and 1.3 mm, seam 19° (1.3 also at 20°). "A wall this thick leaves the conical
   face, 0.0808 mm across, no width … use a thinner wall". The face is the seam's own sliver; at 25° and at 90°
   the same shaft shells.
-
 The comment's reason, that a thinner wall is the way through, is of no use at 0.08 mm. Main says the same words,
 so this is no step back but what is left of m1. So the body's "The chamfers' still say that two edges meet" is
 true of the 2 mm chamfer only. Mend: a row for the true case, and where a cut ends at that edge, "or turn the
@@ -47,7 +45,6 @@ wall so that its seam stands clear".
 
 **D3 (nit; high).** The new P1 row says "with the keyway out of an end, 17° to 19°". That was for my keyway from
 z = 0; the PR's own, from −12 mm, refuses at 16 to 19, as its test says.
-
 **D4 (nit; high).** The cost row's "The time grows with the number of lines and not faster" now follows a table
 where 4, 8, 16 steps take 0.07, 0.50, 5.3 s. The body grows there too, so say "at one size of body".
 
@@ -111,8 +108,7 @@ and it refuses as main does. The two rules stand together.
 | m5 nappe untested | closed |
 | n1 looser oracle | closed: the doc says what it misses, and that is what mine missed (seam at 5°) |
 | n2 cost, n3 slow controls, n4 stale body | closed (D4) |
-| Style 1 to 5 | closed: one `as_minted`, the constructor's doc and `moved`, the public doc, the refusal passed on, "72 places" |
-| Style 6, 7 | not looked at again; no weight |
+| Style 1 to 5 | closed: one `as_minted`, the constructor's doc and `moved`, the public doc, the refusal passed on, "72 places"; 6 and 7 not looked at again |
 
 ## Not run
 Topo's own unit tests (the machine's note); no claim here needs one. `refusal_concision_chains`, `step-import`'s
@@ -120,5 +116,4 @@ row, `viewer`, `pncad-py`, clippy, the wide suites. The merge with main at 6cf49
 merges without a text conflict, and I did not build it. It should be built and `shell_keyed_shaft` run before
 landing.
 
-Tokens (this session by message, phase 2 alone): input 96, cache write 2.22 M, cache read 7.67 M, output 42 k,
-before this report.
+Tokens (phase 2, by message): input 96, cache write 2.22 M, cache read 7.67 M, output 42 k, before this report.

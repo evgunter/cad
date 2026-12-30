@@ -1216,7 +1216,10 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                     unjoined.get_or_insert(refusal.clone());
                 }
                 if std::env::var("DBG").is_ok() {
-                    eprintln!("   DBG {} lines off: {refusal:?} cut {on:?} left {left:?}", lines.len());
+                    eprintln!(
+                        "   DBG {} lines off: {refusal:?} cut {on:?} left {left:?}",
+                        lines.len()
+                    );
                 }
                 (last, cut) = (refusal, on);
             }

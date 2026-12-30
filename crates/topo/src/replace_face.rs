@@ -1199,7 +1199,9 @@ impl<T: Real> ReplaceFaceError<T> {
                 // A face with no width left may be the sliver between a seam
                 // and what stands beside it, and its short edge then ends at
                 // the seam.
-                PassCause::UsedUp(_) if mutant("as-main") || mutant("no-usedup") => MayTurnOn::NoCut,
+                PassCause::UsedUp(_) if mutant("as-main") || mutant("no-usedup") => {
+                    MayTurnOn::NoCut
+                }
                 PassCause::Seam | PassCause::Unnamed | PassCause::UsedUp(_) => {
                     MayTurnOn::EndsOf(edge)
                 }
