@@ -31158,11 +31158,8 @@ fn ball_rests_on_flat(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band)
     // `r − √(r² − s²)`, `s` how far the vertex is from the axis, so that the
     // radius is not taken from a root all but equal to it.
     let s2 = to_v.cross(n).norm_squared();
-    let height = s2 / (r + (r * r - s2).sqrt());
-    matches!(
-        decide(InjectiveRead::EndDepth, Margin::of(depth + height), band),
-        Ok(Sign::Zero)
-    )
+    let height = s2 / (r + (r.powi(2) - s2).sqrt());
+    zero_at(InjectiveRead::EndDepth, depth + height, band)
 }
 
 /// **Two flat faces that share one crease and nothing past its ends, parted
