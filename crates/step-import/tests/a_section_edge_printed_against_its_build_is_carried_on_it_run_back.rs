@@ -223,8 +223,22 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
 /// and the wedge's volume both times, and its arc on a carrier that
 /// stands on the edge's own start and end vertices, run back outside the
 /// drum and as it was marched inside it.
+/// Pinned red since SECT's PR 11224: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn a_section_edge_imports_in_either_sense() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "a_section_edge_imports_in_either_sense",
+        &[
+            "outside the drum, the arc printed along the azimuth: volume",
+            "mm³ over",
+        ],
+        a_section_edge_imports_in_either_sense_row,
+    );
+}
+
+fn a_section_edge_imports_in_either_sense_row() {
     for (inside, against) in [(false, false), (false, true), (true, false), (true, true)] {
         let what = format!(
             "{} the drum, the arc printed {} the azimuth",

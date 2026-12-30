@@ -208,6 +208,27 @@ fn a_line_definitely_off_the_cone_ends_as_its_incidence_read() {
     );
 }
 
+fn cone_shape<T>(radius: T, sin: T, cos: T) -> geom_core::canonical_form::ConeShape<T> {
+    geom_core::canonical_form::ConeShape { radius, sin, cos }
+}
+
+/// **The held radius is a term of the form's rounding**: beside the axis of
+/// a wide cone the coordinates are small, and the axial part still rounds at
+/// the radius's size.
+#[test]
+fn the_cone_forms_rounding_holds_the_held_radius() {
+    let (radius, alpha) = (1e3_f64, 0.6_f64);
+    let at = Vec3::new(1e-3, 0.0, 0.0);
+    let sup = projected::line_off_cone_form(at, at, cone_shape(radius, alpha.sin(), alpha.cos()));
+    let rho = 1e-3 * alpha.cos();
+    let form = (radius * alpha.cos() - rho) * (radius * alpha.cos() + rho);
+    let charge = geom_core::rounding_charge(radius * radius);
+    assert!(
+        sup - form >= 0.5 * charge,
+        "{sup:e} over the form's {form:e}, and a radius's rounding is {charge:e}"
+    );
+}
+
 /// [`projected::line_off_cone_form`] covers the cone's form densely
 /// sampled along a segment, at `f64` and at `Interval`: a chord between
 /// two points of a rim (its middle inside the cone: red under
@@ -240,13 +261,13 @@ fn the_cone_form_sup_covers_the_segments_form() {
         let sampled = (0..=4096)
             .map(|i| form(q0 + (q1 - q0) * (f64::from(i) / 4096.0)).abs())
             .fold(0.0, f64::max);
-        let at_f64 = projected::line_off_cone_form(q0, q1, (0.0, sa, ca));
+        let at_f64 = projected::line_off_cone_form(q0, q1, cone_shape(0.0, sa, ca));
         let f = Interval::from_f64;
         let lift = |v: Vec3<f64>| Vec3::new(f(v.x), f(v.y), f(v.z));
         let at_interval = projected::line_off_cone_form(
             lift(q0),
             lift(q1),
-            (f(0.0), f(alpha).sin(), f(alpha).cos()),
+            cone_shape(f(0.0), f(alpha).sin(), f(alpha).cos()),
         )
         .hi();
         let slack = 16.0 * f64::EPSILON;
@@ -256,7 +277,8 @@ fn the_cone_form_sup_covers_the_segments_form() {
              form {sampled:e}"
         );
         let down = Vec3::new(0.0, 0.0, up);
-        let from_circle = projected::line_off_cone_form(q0 - down, q1 - down, (radius, sa, ca));
+        let from_circle =
+            projected::line_off_cone_form(q0 - down, q1 - down, cone_shape(radius, sa, ca));
         assert!(
             (from_circle - at_f64).abs() <= 4.0 * slack,
             "{what}: {from_circle:e} from a circle, {at_f64:e} from the apex"
@@ -297,8 +319,8 @@ fn cone_lines_incidence(hold: &str) {
     for (t0, t1, once_over) in [(0.5, 2.0, 3.5), (1e-3, 2.0, 1e3)] {
         let (q0, q1) = (p + l * t0, p + l * t1);
         let lever = |q: Vec3<f64>| q.x.hypot(q.y) * ca + q.z * sa + radius * ca;
-        let once =
-            projected::line_off_cone_form(q0, q1, (radius, sa, ca)) / lever(q0).min(lever(q1));
+        let once = projected::line_off_cone_form(q0, q1, cone_shape(radius, sa, ca))
+            / lever(q0).min(lever(q1));
         assert!(
             once > once_over * off,
             "[{t0}, {t1}]: one conversion over-reads, {once:e} past {once_over}·{off:e}"

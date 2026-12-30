@@ -42,6 +42,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
+| What each carve cuts off its supports and side edges, for the carry of the body's touches | `crates/sweep/src/blend/cut_parts.rs` |
 
 ## Conventions every sweep keeps
 
@@ -82,14 +83,49 @@ validation, however the author wrote them.
 - **A half turn's two caps are one plane** facing one way, so the
   revolve ends by merging them into one cap.
 
+### How a loft ends
+
+**Each end of a loft is an outline, closed by a flat cap, or a point, which
+closes the walls by itself. Between its ends a loft runs through outlines
+only.** A loft is a family of closed curves joined point to point, and its
+body is what the walls enclose once the two ends are closed. A curve that has
+shrunk to a point is closed already. So a point is a fact about an end: it is
+no section of the loft, no profile and no operation of its own.
+
+- **The match says nothing of it.** The match pairs the points of outlines,
+  and a point has none to pair: every strut that reaches that end runs on to
+  it. So an outline and a point have one loft, whichever match is written.
+- **Its walls are the walls that any loft has** ("What a loft's wall is"),
+  with `P_k(u)` the one point for every `u`. At v-degree 1 the slab beside the
+  point is the cone over the outline: a side gives a flat triangle, an arc a
+  piece of a cone. That slab never crosses itself, whatever the outline and
+  wherever the point stands off its plane. The point is sharp at every
+  degree. A rounded nose is a condition on how the walls leave an end, and
+  that would be written on the end too.
+- **It is placed as a later section is**, by a station from the first
+  outline, so dimensions and formulas move it and no mate does. It is held to
+  the order of the stack like any section: in the plane of the outline beside
+  it, or on the wrong side of it, the loft refuses.
+- **The body has one vertex there and no cap or rims.** The vertex is named
+  by its end of the loft, as a cap is. An edit from an outline to a point
+  drops the names of the cap and its rims, and nothing takes their place in a
+  selection.
+- **Two solids that touch at a point are not one loft.** So a point between
+  two outlines can't be written. An outline with a hole beside a point does
+  have a meaning, its two walls touching at the one point, and refuses as
+  not built.
+
+*Not yet:* an end that is a point
+(`work/loftmatch/a-loft-cannot-end-at-a-point.md`).
+
 ### A loft's correspondence is written on the loft
 
 **Which point of one section joins which point of the next is
 information the sections do not hold.** So the loft states it, as its
 **match**, and the kernel never supplies one. A match is stored as a
 rule, so it follows an edit to a profile. It yields the loft's
-**struts**, each a seam through one point of every section, and one wall
-runs between consecutive struts. Every vertex of every section lies on
+**struts**, each a seam through one point of every section, and on to an
+end that is a point, and one wall runs between consecutive struts. Every vertex of every section lies on
 one. A match that does not decide the walls refuses, naming the sections
 and a match that would build. Loops pair outer to outer and holes in
 written order, and different hole counts refuse.
@@ -247,6 +283,15 @@ last piece is then a crease by itself. Today, with the lean the sine
 between the two walls at the point: a fold is told from a lean of about
 ten times ε, under which the walls pass each other by half the lean
 squared, and a flat turn is cut from a lean of about a thousand.
+
+**Between its vertices an edge is read on wherever a turn may be hidden**,
+however close two turns are, until each is found or the same two lengths
+say that there is none. What is within the band by neither, and cannot be
+told, refuses as undecided. `WedgeWalk::changes`
+(`crates/geom-brep/src/edge_wedge/change.rs`) states the rule. Today a
+stretch may hide a turn where the Bernstein coefficients of the walls' sine
+that may pass the band change sign more often than the crossings beside it
+say.
 
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.
@@ -548,15 +593,48 @@ definition.
   somewhere else, or a flat of that setback can be drawn between feet that
   have passed each other.
 
-*Not yet*: a band with no closed form
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+**A band with no closed form is fitted**, and is carved where its run
+closes on itself. The run bears one face, whatever its walls' seams cut it
+into, since a face is maximal and the band is smooth across them.
 
-**An edge that no arm covers is judged before it refuses as not built**
+- **A wall's seam ends on the band's edge at an intersection**: the
+  crossing of that edge with the half-plane of the seam, and never a
+  sample. The band's own slit starts at one of these, where the ball's
+  centre is solved in that half-plane and the fit starts from it. Each
+  trim meets its own wall's seams in the order the edge does from there,
+  each clear of the next by a length that an edge can have, so the start is
+  a crossing for which that holds.
+- **The other wall's edge runs through** there, with no vertex. So two
+  walls' seams may stand in one order on the edge and in the other across
+  the band.
+- **It is carved after every band with a closed form**, and its reach is
+  read on the body that they leave. So it meets them as faces.
+- **It refuses where no fit lies within the tolerance** (`Unfitted`), and
+  where the seams leave the slit nowhere to start (`UnbuiltRun`), which
+  another drawing of the same solid mends.
+
+The means are `blend/fitted.rs`, on the same moves as a rim's band
+(`blend/cycle.rs`).
+
+*Not yet*: a run that ends
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`),
+seams that cross the band at two places or in another order at every start
+(`work/canal/a-fitted-band-whose-seams-part-or-pass-refuses.md`), a wall
+whose seam lies beside the edge and does not meet it
+(`work/canal/a-seam-in-a-fitted-bands-strip-refuses.md`), a boolean or a
+split that meets the band
+(`work/canal/a-boolean-that-meets-a-fitted-band-refuses.md`), a
+chamfer (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`),
+and any scalar but `f64`
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
+
+**An edge that no arm covers is judged before it is fitted or refused**
 (`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
 exists, it refuses `Ungrown`, which says what fails: the ball is caught
 between the faces or fills a face's bend, a face reaches no farther than
 the setback, the two contacts meet, or the band folds. Where one does
-exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+exist it is built, or refuses `SpineUnsupported` or
+`ChamferArmUnsupported`.
 
 - **Those two say something of the kernel and nothing of the part.** They
   are given, too, for an edge that is not judged: one with a support whose
@@ -645,6 +723,36 @@ is read. Along a crease of two planes, a flat face with straight edges is
 read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
 overlap, but for a depth in the band.
 
+**A touch that the body arrives with is read against what the blend cuts
+off** (`blend/cut_parts.rs`): the strip of each support between its trimline and
+the blended edge, and the piece of each side edge that goes with it. The
+lineage names them removed, each in the body that the carve cut it in.
+A band's own seam, or a junction's section, that takes the key of such a piece
+is no piece of the edge: it lies on the band. The face that a band ends in is
+named by which way its corner points there. Where the corner points out, the
+band cuts a part of it off, or covers it, as a fill does to the wall or floor it
+ends at, and that part is named with the strips. Where it points in, the band
+gives the face more, as a fill does to the top it ends in. Such a face is named
+as grown, whatever another band takes of it, and is read as made. What is named does not depend on
+whether the body has a touch at all.
+
+- *A touch wholly on them* goes, whether the band takes them off or covers
+  them. One that lies partly on them keeps its record on what is left. What is
+  left beside a round fill can go unread, and is said so.
+- *A touch on a strip that `F` covers* is in the added material, so the two
+  overlap there for certain, whatever the reading above says of the other
+  solid's walls. It is one overlap with whatever that reading finds: two solids
+  are said once, however many fills they meet in. A strip is covered where no
+  band that takes material off meets its edge. At a corner where one does, it
+  takes some of `F` too, so what lies on the strips there is read of the added
+  material itself. The touch is read on what every band of the request leaves of the
+  other solid, so one whose own band takes it off the strip is in no fill.
+- *A touch at the trimline* is read there as any touch is, against what the
+  band made. A solid that ends on it, from outside, touches it and shares no
+  volume with `F`. One that leans from it into a chamfer's `F` overlaps it, and
+  has no touch there. One that rests on the band's own face has that rest on
+  record, which holds the trimline too.
+
 *Not yet:*
 
 - Over a curved support `F` is not certified to be all material, so there an
@@ -653,9 +761,11 @@ overlap, but for a depth in the band.
   face of the other solid that dips a little way into `F` can go uncertified
   over plane supports too. Both are said undecided, and never clear
   (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
-- Another solid that rests on the blended one within `F` refuses the blend,
-  though the rule builds it
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`).
+- A band of the request that cuts the other solid, or that cuts the filled one
+  at an end of the filled edge, is not read by which side of it `F` lies on. Nor
+  is a band that fills an edge of the other solid. So a solid that is clear of
+  `F` there, or flush with it, is said undecided too
+  (`work/bypiece/a-fill-flush-with-the-cut-of-another-piece-is-said-undecided.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
@@ -705,18 +815,19 @@ bound of its distance clears the face. What is not shown clear refuses as a
 bound, never as a crossing. The supports are the one thing that the region
 touches, in the strip its contacts sweep, so what is read there is whether
 the strip stays on them. **A band is of the edges its growth went over**, and
-one put together from any others is refused. Today's means is `grown_reach`,
-and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
-out.
+one put together from any others is refused. Another solid refuses nothing here
+either, as beside any band: it is read where the band adds material, and what is
+not shown clear is said, as an overlap where a corner of it or the middle of an
+edge lies in the fill, or it holds the run's first vertex, and else undecided.
+Today's means is `grown_neighbours`, and the head of `blend/reach/grown.rs`
+lists what it reads and what it leaves out.
 
-*Not yet:* no blend asks for it, since none is carved from a growth. A
-chamfer's region is not kept
-(`work/canal/a-grown-chamfers-region-is-not-kept.md`). A band with a closed
-form is not read against a grown one of the same request
-(`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
-Nor is a band read
+*Not yet:* a chamfer's region is not kept
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
 against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+Another solid that only touches a grown fill is not shown clear, so it is said
+undecided, where the table above says nothing.
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 
@@ -759,7 +870,7 @@ decides which face that is. At a vertex of three edges between planes:
 |---|---|---|
 | one | the **cut-off** | the end face's section of the band: a chord for a chamfer; for a fillet a circle where the face is square to the edge and an ellipse otherwise |
 | two | the **mitre** | the two bands meet along their intersection. Where one band's foot on the third edge is further, that band is cut off past the mitre by the other band's face of that edge, the **overrun** |
-| all three, rounding one way | the **patch** | the ball at rest, a sphere octant, or the chamfer's plane through the three feet |
+| all three, rounding one way | the **patch** | the ball at rest, a triangle of a sphere, or the chamfer's plane through the three feet |
 
 - **Mitre or overrun** is decided on two readings, the gap between the
   feet and the overrun's chord, because a small gap can carry a definite
@@ -820,15 +931,25 @@ where the two walls lean alike off the shared face.
   or a whole circle, a side that is cut off at an end face or ends at a
   corner of mixed convexity, and a band that has gone right over a hole,
   whose trims cross nothing: other checks read those.
+- **All three edges beside a round rim** take the fillet's patch, as
+  between planes: the ball at rest stands one radius below the trims'
+  crossing, touches the shared face there and both walls, and all three
+  bands end on great circles of it. So no seam is read, and a corner nearly
+  tangent builds as far as its upright edge does alone.
 - *Not yet*, beside a round rim: a fillet whose two bands cross at too
   small an angle for the certificate. It refuses at every size tried within
   a degree of tangent and close under the largest size, and at scattered
   sizes at wider angles, the more of them the coarser the tolerance
   (`work/band/a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle.md`);
   walls that lean off the shared face, alike
-  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); the
-  patch of three requested edges
-  (`work/band/a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch.md`);
+  or not (`work/band/a-round-corner-over-walls-that-lean-refuses.md`); a
+  chamfer of all three edges, whose upright has no strip
+  (`work/band/chamfer-over-an-upright-edge-of-a-round-wall-has-no-strip.md`)
+  and whose patch waits on it
+  (`work/band/the-chamfers-corner-patch-over-a-round-wall-is-not-built.md`);
+  all three where the upright rounds unlike the rims, which refuses
+  `RoundMixedCorner`
+  (`work/band/a-mixed-corner-with-a-round-rim-builds-no-link.md`);
   and a turn on a curved shared face
   (`work/band/a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre.md`).
 
@@ -867,6 +988,7 @@ site:
 | `NearlyTangent` | at a corner with a round rim, the two edges cross by no more than the tolerance, so they are as good as tangent, at any size |
 | `SeamUnread` | at a corner with a round rim, two fillets cross too close to tangent for the seam to be certified at this tolerance: the edges are nearly tangent there, or the bands are about to come apart, or the tolerance is coarse |
 | `WallsLeanApart` | at a corner with a round rim, the two walls lean differently off that face |
+| `RoundMixedCorner` | all three edges of a corner with a round rim are requested, and the one between the two walls, which it names, rounds unlike the rims |
 | `FootInsideAFace` | a foot lands inside a support and not on its rim |
 | `FeetCross` | two ends' feet cross along one edge |
 | `Valence`, `DependentNormals`, `Seam`, `Indeterminate` | the vertex is not a trihedron that can be read |

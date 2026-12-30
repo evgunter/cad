@@ -130,14 +130,14 @@ fn r2p2_the_apex_window_rows_inner_assertion_short_circuits() {
             Err(ReplaceFaceError::ApexWindow {
                 v_min,
                 v_max,
-                shift,
+                slide,
                 ..
             }) => {
                 println!(
-                    "[r2p2] {what}: v_min={v_min} v_max={v_max} shift={shift} \
-                     v_min*v_max={} (v_min+shift)*(v_max+shift)={}",
+                    "[r2p2] {what}: v_min={v_min} v_max={v_max} slide={slide} \
+                     v_min*v_max={} (v_min+slide)*(v_max+slide)={}",
                     v_min * v_max,
-                    (v_min + shift) * (v_max + shift)
+                    (v_min + slide) * (v_max + slide)
                 );
                 assert!(
                     v_min * v_max > 0.0,

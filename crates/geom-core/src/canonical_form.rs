@@ -277,15 +277,30 @@ pub fn round<S, P: FormTerm<S>, W: Weight<S, P>>(r2: S, square: &P, w2: &W) -> P
     w2.less(square, r2)
 }
 
+/// **A cone by the numbers its form reads**: its radius where it is held
+/// (`z = 0` in its frame), and its half-angle's sine and cosine.
+#[derive(Clone, Copy, Debug)]
+pub struct ConeShape<S> {
+    /// The radius at `z = 0`.
+    pub radius: S,
+    /// The half-angle's sine.
+    pub sin: S,
+    /// The half-angle's cosine.
+    pub cos: S,
+}
+
 /// **A cone's axial part at the height `z`**, `z·sin α + r·cos α`, for one
 /// of radius `r` at `z = 0`: how far the point of the axis there stands
 /// from the generator line, positive on the nappe that opens along the
 /// axis and negative on its mirror. It is `sin α` times the height above
 /// the apex, formed with no quotient by the slope, so it is good to a
 /// rounding of the radius beside a wall whose apex is kilometres off.
+/// [`CanonicalSurface::along`] forms the same part of a carrier's channel,
+/// and so does the error-bounded form of a section's residual (`value_at`
+/// of geom-brep's `ImplicitForm`).
 #[must_use]
 pub fn cone_axial<S: Copy + Add<Output = S> + Mul<Output = S>>(
-    (radius, sin, cos): (S, S, S),
+    ConeShape { radius, sin, cos }: ConeShape<S>,
     z: S,
 ) -> S {
     z * sin + radius * cos
@@ -376,7 +391,7 @@ impl<S: Real> CanonicalSurface<S> {
             ),
             Self::Cone { radius, sin, cos } => {
                 let across = two * cos.powi(2);
-                let axial = cone_axial((radius, sin, cos), q.z);
+                let axial = cone_axial(ConeShape { radius, sin, cos }, q.z);
                 Vec3::new(across * q.x, across * q.y, -(two * sin * axial))
             }
             Self::Torus { major, minor } => {
@@ -412,6 +427,7 @@ impl<S: Real> CanonicalSurface<S> {
                 &w2,
             ),
             Self::Cone { radius, sin, cos } => {
+                // [`cone_axial`], of a channel.
                 let axial = w.more(&z.scaled(sin), radius * cos);
                 cone(cos.powi(2), &radial(), &axial.squared())
             }

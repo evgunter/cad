@@ -2,10 +2,11 @@
 id: a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order
 kind: issue
 title: A block less a ring's cap and a post across the cap's seam has other faces and names when its tools are listed the other way round
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/merged-walls-in-any-order
 ---
 
 

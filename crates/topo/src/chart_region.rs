@@ -953,6 +953,9 @@ pub struct RegionLane<T: geom_core::Certifies> {
     /// [`shares_a_point_along`]: the interior witness from a place the
     /// caller read the two faces to meet at. Pinned the same way.
     shares_along: fn(&Body<T>, FaceKey, &Body<T>, FaceKey, Point3<T>, &[UnitVec3<T>], Band) -> bool,
+    /// [`crate::census::spline_faces_apart`]: whether two faces, one or
+    /// both on a spline, are shown apart in space. Pinned the same way.
+    spline_apart: fn(&Body<T>, FaceKey, &Body<T>, FaceKey, Band) -> bool,
 }
 
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
@@ -965,6 +968,7 @@ impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionL
             chart_overlap: chart_region_overlap::<T>,
             declared_overlap: glued_pair_overlap::<T>,
             shares_along: shares_a_point_along::<T>,
+            spline_apart: crate::census::spline_faces_apart::<T>,
         }
     }
 
@@ -980,6 +984,9 @@ impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionL
         ) && std::ptr::fn_addr_eq(
             self.shares_along,
             shares_a_point_along::<T> as fn(_, _, _, _, _, _, _) -> _,
+        ) && std::ptr::fn_addr_eq(
+            self.spline_apart,
+            crate::census::spline_faces_apart::<T> as fn(_, _, _, _, _) -> _,
         )
     }
 }
@@ -1030,6 +1037,16 @@ impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionL
 ///     ) -> bool {
 ///         unimplemented!()
 ///     }
+///     fn spline_apart(
+///         self,
+///         _a: &Body<f64>,
+///         _fa: FaceKey,
+///         _b: &Body<f64>,
+///         _fb: FaceKey,
+///         _band: Band,
+///     ) -> bool {
+///         unimplemented!()
+///     }
 /// }
 /// ```
 pub trait RegionLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
@@ -1065,6 +1082,17 @@ pub trait RegionLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync
         face_b: FaceKey,
         from: Point3<T>,
         along: &[UnitVec3<T>],
+        band: Band,
+    ) -> bool;
+
+    /// Whether two faces, one or both on a spline, are shown apart in space
+    /// (`census::spline_faces_apart`).
+    fn spline_apart(
+        self,
+        body_a: &Body<T>,
+        face_a: FaceKey,
+        body_b: &Body<T>,
+        face_b: FaceKey,
         band: Band,
     ) -> bool;
 }
@@ -1105,6 +1133,17 @@ impl<T: geom_core::Certifies> RegionLaneOf<T> for RegionLane<T> {
     ) -> bool {
         (self.shares_along)(body_a, face_a, body_b, face_b, from, along, band)
     }
+
+    fn spline_apart(
+        self,
+        body_a: &Body<T>,
+        face_a: FaceKey,
+        body_b: &Body<T>,
+        face_b: FaceKey,
+        band: Band,
+    ) -> bool {
+        (self.spline_apart)(body_a, face_a, body_b, face_b, band)
+    }
 }
 
 impl<T: Decide> RegionLaneOf<T> for geom_core::NoLane {
@@ -1139,6 +1178,17 @@ impl<T: Decide> RegionLaneOf<T> for geom_core::NoLane {
         _face_b: FaceKey,
         _from: Point3<T>,
         _along: &[UnitVec3<T>],
+        _band: Band,
+    ) -> bool {
+        match self {}
+    }
+
+    fn spline_apart(
+        self,
+        _body_a: &Body<T>,
+        _face_a: FaceKey,
+        _body_b: &Body<T>,
+        _face_b: FaceKey,
         _band: Band,
     ) -> bool {
         match self {}
@@ -1183,6 +1233,12 @@ mod wiring_rows {
             shares_a_point_along::<T> as fn(_, _, _, _, _, _, _) -> _,
         ) {
             return Err("shares_along is not `shares_a_point_along`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.spline_apart,
+            crate::census::spline_faces_apart::<T> as fn(_, _, _, _, _) -> _,
+        ) {
+            return Err("spline_apart is not `spline_faces_apart`");
         }
         Ok(())
     }
@@ -3751,8 +3807,8 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   ([`geom::RingTorus`]), so no gate decides them again. The window
 ///   would sharpen it and is deliberately not used — a window-free
 ///   bound cannot be wrong about a branch.
-/// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
-///   `|v|`, which is zero exactly when the window straddles the apex.
+/// - **Cone** `(ρ_inf, 1)` with `ρ_inf` the window's smallest
+///   `|r + v·sin α|`, zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
 /// - **Spline charts** take `geom_brep::chart_stretch_inf`'s
 ///   derivative-net reading and finish the assembly that door
@@ -4098,7 +4154,7 @@ enum LoopSides {
 /// under ε everywhere in the window, where one under ε at the least arm may
 /// be a strip metres wide further out. The arms are a cylinder's radius, an
 /// elliptic one's greatest semi-axis; a
-/// cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
+/// cone's greatest radius over the window, `|r + v·sin α|`; a sphere's radius; a
 /// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
 /// spline's greatest stretch over its whole chart. The pair's hull is
 /// metred first, so that a pair that fits asks neither face.

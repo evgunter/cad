@@ -227,15 +227,27 @@ fn the_per_chart_doors_reach_is_not_the_rim_tolerance() {
 ///
 /// The threshold is the slant from the apex to the near rim times
 /// `tan α`: `0.0322119…` m for both frustums here.
+///
+/// The reach is the same wherever the cone is held: at its apex, and at a
+/// circle 0.02 and 0.5 up its axis. Red where the window is read as `v`,
+/// which a held circle moves toward the apex.
 #[test]
 fn the_apex_window_gate_fires_at_the_same_reach_whichever_way_the_wall_narrows() {
     let over = 0.04;
     let under = 0.03;
-    for (what, body) in [
+    for (what, held, body) in [
         ("narrowing upward", narrowing_frustum()),
         ("widening upward", widening_frustum()),
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|(what, body)| [0.0, 0.02, 0.5].map(|held| (what, held, body.clone())))
+    {
         let faces = cone_faces(&body);
+        let mut body = body;
+        if held > 0.0 {
+            topo::test_support::hold_cones_at(&mut body, held, Tol::witness());
+        }
+        let what = format!("{what}, held {held} up");
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
             let mut work = body.clone();
             let got = topo::replace_faces_offset(
@@ -250,7 +262,7 @@ fn the_apex_window_gate_fires_at_the_same_reach_whichever_way_the_wall_narrows()
                     Err(ReplaceFaceError::ApexWindow {
                         v_min,
                         v_max,
-                        shift,
+                        slide,
                         ..
                     }),
                     true,
@@ -263,9 +275,9 @@ fn the_apex_window_gate_fires_at_the_same_reach_whichever_way_the_wall_narrows()
                     let near = if *v_min > 0.0 { *v_min } else { *v_max };
                     let sense = if *v_min > 0.0 { 1.0 } else { -1.0 };
                     assert!(
-                        (near + shift) * sense <= 0.0,
+                        (near + slide) * sense <= 0.0,
                         "{what} d={d}: the shifted near end must reach the apex \
-                         (v [{v_min}, {v_max}], shift {shift})"
+                         (v [{v_min}, {v_max}], slide {slide})"
                     );
                 }
                 (Ok(_), false) => {}

@@ -362,7 +362,7 @@ a `⊔`'s result is finished by the operation that consumes it
 ### One reading per question `[one-way.readings]`
 
 Every decision the kernel takes about geometric carriers is a *reading*:
-of one carrier and a point (its residual, distance, foot and chart
+of one carrier and a point (its distance, side, foot and chart
 coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
 parallel axes, point touch, line tangent, generic, in band); or of a
 pair *outcome* (the section's carrier, C5; its components and their
@@ -376,6 +376,13 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**A point is placed against a carrier by its distance to the locus that
+the carrier stores**: on it by a proven upper bound on that distance, off
+it by a proven lower bound. An implicit residual is a proxy for the
+distance ([intrinsic.meaning]), so it serves to find roots and decides
+nothing. *Not yet*
+(`work/honeone/point-to-carrier-distance-is-spelled-seven-times.md`).
 
 **Over the region where the answer is used** `[one-way.region]`: a fact
 about two carriers is read over the points that its answer is used for,
@@ -1053,11 +1060,6 @@ tier 3 kept takes the bundle, never the bare body.
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
-  a blend refuses where another piece rests on the blended one within its
-  fill
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
-  a draft refuses where the material it adds overlaps another piece
-  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
@@ -1665,7 +1667,8 @@ placement's alone.
   plane forgets motion in the plane, an axis slide and spin along
   itself. A **flag** is a plane, a line in it and the side of the line
   its face lies on, and forgets slide along the line: a face with one of
-  its edges, or a plane cut by a plane. A **pivot** is an axis with a
+  its edges, a plane cut by a plane, or an axis with a direction across it,
+  whose plane holds the axis and faces that way. A **pivot** is an axis with a
   point on it, and forgets spin: a circular edge, a cone, a torus, or a
   face with a vertex. There is a kind for each subgroup that is the
   symmetry of something a cell determines, alone or with one cell
@@ -1679,10 +1682,18 @@ placement's alone.
   variable.
 - **A finer pose is built from a coarser one and one more pose.** The
   first is held whole, and the second says only what the first leaves
-  open. Today's means is the cut, by a plane or an axis that crosses what
-  it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
-  axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross.
+  open. So it is read as the kind that says just that, and what else it
+  says is a fact of the part's shape, which the finer pose does not state.
+  Beside an axis that is held, a face says which way the part faces: it is
+  read as a direction, and not for how far it stands from the axis. Today's
+  means are two. *Where* the second meets the first: a plane cut by a plane
+  is a flag, a plane cut by an axis or an axis cut by a plane is a pivot, and
+  a flag cut by a plane or an axis is a frame. And *which way* a direction
+  points across an axis, which ends the turn about it: an axis taken with one
+  is a flag whose line is the axis, and a pivot taken with one is a frame.
+  Either refuses where the second says nothing of what is open.
+  *Not yet*: a flag cut by an axis, and either use of a direction
+  (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1762,8 +1773,10 @@ a number is.
 - **Only an act of the person writes the drawing**: drawing, dragging,
   changing the relations, or asking for it. A changed value does not, and
   no evaluation does. After such an act the drawing holds solved numbers.
-  It is the one place where a document stores what could be computed,
-  since nothing else says which solution its author accepted.
+- **A document stores what could be computed only as such a witness**,
+  where nothing else says which of several answers its author accepted:
+  today a drawing, and a pick of one of the places that a name fits
+  (`crates/editor-core/src/names/README.md`, N2).
 
 **The solve is part of evaluation.** `[sketches.solve]` It is
 deterministic ([determinism]) and its answer is numbers that pass through
@@ -2272,7 +2285,10 @@ one space ([placement.spaces]).
 - **A shell's role is read from outside it**: off a ray aimed at one of
   its faces, and off the certified sign of its volume where no ray
   reads. A ray that meets an edge within the band counts half a crossing
-  for each face the edge bounds ([verdicts]). It refuses only on two
+  for each face the edge bounds ([verdicts]). *Not yet:* it reads nothing
+  where one of those faces crosses it past the band from the edge
+  (`work/attempts/a-ray-that-meets-an-edge-refuses-where-one-face-crosses-its-carrier-past-the-band.md`).
+  It refuses only on two
   faces that do not meet whose crossings lie in band of each other, and
   one that meets a corner or a wedge reads nothing. The volume's sign is
   certified by its enclosure alone, so how thin a result is gets judged

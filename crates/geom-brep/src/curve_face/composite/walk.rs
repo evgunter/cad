@@ -112,7 +112,7 @@ use std::sync::Arc;
 use geom::{NurbsCurve3, Surface};
 use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
-use geom_core::canonical_form::cone_axial;
+use geom_core::canonical_form::{ConeShape, cone_axial};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
 use geom_core::work::{Allowed, Cap, Counted};
@@ -981,7 +981,7 @@ pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item =
         Meters::Cone {
             radius, sin, cos, ..
         } => {
-            let axial = |z: T| cone_axial((radius, sin, cos), z).abs();
+            let axial = |z: T| cone_axial(ConeShape { radius, sin, cos }, z).abs();
             rho * cos + axial(lo[2]).max(axial(hi[2]))
         }
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {

@@ -2,8 +2,9 @@
 id: a-planar-piece-in-band-refuses-a-self-touch-its-sectors-read
 kind: issue
 title: A planar face whose piece at a self-touch is in band refuses it, where the face's sector there reads
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-25
 priority: P2
 cost: M
 ---
@@ -36,3 +37,16 @@ do at the poses whose tilt is ε exactly.
 Read the sectors where the piece is in band, as `Link::tangent_of` reads any
 face, and never where the piece decided. That turns a refusal in band into a
 verdict, so weigh it before building.
+
+## 2026-12-25: built (CENSUSREAD, `censusread/record-sides`)
+
+A touch that the faces' pieces leave in band is read again with each planar
+face as its whole sector (`link::Faces::in_turn`), and keeps the pieces'
+cause where the sectors do not decide either. The one ladder serves a touch
+of one solid and of two. The argument is in `crates/topo/src/link/README.md`,
+"A planar face at the point".
+
+It was needed at the gate, which now reads a solid's recorded points: at the
+least ε two valid builds had refused `PieceInBand` and build again
+(`sweep near_tangent_pierce_poses::the_edge_and_twin_witnesses_build`, and
+`self_intersection_proves_injectivity::the_plate_built_far_off_the_origin_is_told_a_finding_at_interval`).

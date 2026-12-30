@@ -263,7 +263,7 @@ impl<V: Copy + 'static> Drop for Restore<V> {
 /// and returns how many reductions inside [`ops_under_test`] held two
 /// crossing pairs at one vertex: what the results must not depend on.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
+pub(in crate::boolean) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let _restore = Restore {
         cell: &REVERSED,
         prior: REVERSED.replace(Some(0)),
@@ -275,7 +275,7 @@ pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize)
 /// Runs `f` as the ops a row tests, apart from the booleans that built
 /// their operands: [`with_vertex_pairs_reversed`] counts only these.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
+pub(in crate::boolean) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
     let _restore = Restore {
         cell: &UNDER_TEST,
         prior: UNDER_TEST.replace(true),
@@ -545,7 +545,19 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     if survivors.is_empty() {
         return Ok(plan); // touching without crossing: 3′ contact only
     }
+    // Beside a touch that abstains, a bound is held `On` as an interim, which
+    // can mark a crossing that is not there. An odd count shows one such
+    // reading. An even count is taken as read, and is not proven right
+    // (`work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`):
+    // where it leaves loose ends on the touch's faces alone, the join refuses
+    // by the same name.
     if !survivors.len().is_multiple_of(2) {
+        let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
+        if let Some(faces) =
+            super::sectors::abstaining_touches(a_sectors, b_sectors, touch, band).next()
+        {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::ClassificationInvariant {
             what: "odd number of surviving crossing records at a vertex pair",
         });
@@ -661,7 +673,14 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 )
                 .map(|(branch, _)| branch);
             }
-            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
+            super::join::germ_branch(
+                &declared.sections,
+                pair.0,
+                pair.1,
+                l,
+                (site, dir.dir.map(geom_core::Real::without_tangent)),
+                band,
+            )
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of

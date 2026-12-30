@@ -7,7 +7,6 @@ branch: honeone/one-nappe
 opened: 2026-09-08
 priority: P1
 cost: H
-pr: 10985
 ---
 
 

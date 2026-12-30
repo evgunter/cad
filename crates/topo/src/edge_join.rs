@@ -125,12 +125,15 @@
 //! joinable; a reading in the margin band refuses typed
 //! ([`JoinUndecided`]).
 //!
-//! A vertex that shares its point key with another vertex is not
-//! joinable either: it is one cone of a pinch (Ev, PR 4057), or a
-//! corner of one lump touching another where a boolean decided them one
-//! point (`ops::record_classes`), and the joined edge would run through
-//! the other vertex on that point, a vertex-on-edge contact no record
-//! names. The boolean's own join frees a vertex its operands' carried
+//! A vertex that shares its point key with another vertex is one cone of
+//! a pinch (Ev, PR 4057: a pinch is one vertex per cone), or a corner of
+//! one lump touching another where a boolean decided them one point
+//! (`ops::record_classes`). Joined alone, its edge would run through the
+//! other vertex, a vertex-on-edge contact no record names. So it is not
+//! joinable, except by a boolean's records, in two cases. The cones of one
+//! shell's pinch go together or not at all ([`joins_at`]), where the records
+//! tie them ([`tied`]): their edges are lines that then lie along each other,
+//! or cross at the point. And a vertex goes alone that its operands' carried
 //! records name, where no other vertex of its shell sits on its key
 //! ([`free_vertices`]): the carry places those records after the join, so
 //! the contact stays named.
@@ -151,14 +154,12 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 use crate::body::Body;
 use crate::cell::Cell;
 use crate::describe::{complete_faces_beside, describe_edges};
-use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::merge_faces::DescribeRefusal;
 use crate::readback::edge_sides_of;
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 use crate::{BooleanError, BooleanErrorKind};
 
 geom_core::decisions! {
@@ -544,27 +545,137 @@ pub(crate) fn certified_line<'a, T: Real>(
 /// vertices the caller frees from that rule ([`free_vertices`]).
 struct Pass<'f> {
     starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>>,
-    shared: BTreeSet<PointKey>,
-    free: &'f BTreeSet<VertexKey>,
+    shared: BTreeMap<PointKey, Vec<VertexKey>>,
+    freed: &'f Freed,
+}
+
+/// **The vertices that a boolean's records free from the rule on a shared
+/// point** (module docs). Empty where no record is read: at rest, and at every
+/// door but the boolean's.
+#[derive(Default)]
+pub(crate) struct Freed {
+    /// Those that go alone ([`free_vertices`]).
+    pub(crate) alone: BTreeSet<VertexKey>,
+    /// Two of one shell on one point that go together, the lesser key first
+    /// ([`tied`]).
+    pub(crate) pairs: BTreeSet<[VertexKey; 2]>,
+}
+
+impl Freed {
+    /// Whether the records tie every two of `on`.
+    fn ties(&self, on: &[VertexKey]) -> bool {
+        on.iter().enumerate().all(|(i, &w)| {
+            on[i + 1..]
+                .iter()
+                .all(|&u| self.pairs.contains(&[w.min(u), w.max(u)]))
+        })
+    }
+}
+
+/// **The pairs of one shell's vertices on one point whose touch stays said
+/// once both are joined away** ([`Freed`]). Each has two edges, all four are
+/// lines, and either
+///
+/// - the edges run along each other on both sides of the point, which `contacts`
+///   says of each two or their ends do, on two points both times: joined, the
+///   longer edges lie along each other, as the shorter ones did; or
+/// - `contacts` holds the two vertices, and no face bounds both: joined, the
+///   record is of two lines that cross at the point.
+///
+/// A vertex that `contacts` puts on an edge or a face is in no pair: what it
+/// touches is not joined with it. Nor is one with more edges than two, as one is
+/// that was put on an edge for a face to be divided there.
+///
+/// Curves are left out. Two that touch at a point do so inside both once they
+/// are joined, which the gate refuses where no record names it, and a mesh of
+/// a face that both bound has no vertex to turn on.
+pub(crate) fn tied<T: Real>(
+    body: &Body<T>,
+    contacts: &crate::contact_records::ContactRecords,
+) -> BTreeSet<[VertexKey; 2]> {
+    let mut on: BTreeMap<PointKey, Vec<VertexKey>> = BTreeMap::new();
+    for (w, v) in body.vertices() {
+        on.entry(v.point).or_default().push(w);
+    }
+    on.retain(|_, on| on.len() > 1);
+    if on.is_empty() {
+        return BTreeSet::new();
+    }
+    let shared: BTreeSet<VertexKey> = on.values().flatten().copied().collect();
+    let mut starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>> = BTreeMap::new();
+    for (k, h) in body.half_edges() {
+        if shared.contains(&h.start) {
+            starts.entry(h.start).or_default().push(k);
+        }
+    }
+    // A vertex's two edges, each a line, with the point key at its other end,
+    // and the faces they bound.
+    type Two = ([(EdgeKey, PointKey); 2], BTreeSet<FaceKey>);
+    let two = |w: VertexKey| -> Option<Two> {
+        let &[h1, h2] = starts.get(&w)?.as_slice() else {
+            return None;
+        };
+        let line = |h| {
+            let edge = body.get_half_edge(h)?.edge;
+            certified_line(body.linked_edge(edge, EntityId::HalfEdge(h), "edge"))?;
+            let far = body.get_half_edge(body.mate(h)?)?.start;
+            Some((edge, body.get_vertex(far)?.point))
+        };
+        let faces = [h1, h2].into_iter().flat_map(|h| [Some(h), body.mate(h)]);
+        let faces = faces.filter_map(|h| body.face_of_half_edge(h?)).collect();
+        Some(([line(h1)?, line(h2)?], faces))
+    };
+    let ordered = |a: VertexKey, b: VertexKey| [a.min(b), a.max(b)];
+    let met: BTreeSet<_> = (contacts.vertex_vertex())
+        .map(|(a, b)| ordered(a, b))
+        .collect();
+    let along: BTreeSet<_> = (contacts.edge_edge())
+        .map(|(a, b)| [a.min(b), a.max(b)])
+        .collect();
+    let runs_along = |(e, far): (EdgeKey, PointKey), (f, other): (EdgeKey, PointKey)| {
+        e != f && (far == other || along.contains(&[e.min(f), e.max(f)]))
+    };
+    let edges = contacts.vertex_edge().map(|(w, _)| w);
+    let elsewhere: BTreeSet<VertexKey> = edges
+        .chain(contacts.vertex_face().map(|(w, _)| w))
+        .collect();
+    let mut pairs = BTreeSet::new();
+    for on in on.values() {
+        for (i, &w) in on.iter().enumerate() {
+            for &u in &on[i + 1..] {
+                let rests = elsewhere.contains(&w) || elsewhere.contains(&u);
+                if rests || shell_of(body, w) != shell_of(body, u) {
+                    continue;
+                }
+                let (Some((a, a_faces)), Some((b, b_faces))) = (two(w), two(u)) else {
+                    continue;
+                };
+                let both = |b: [_; 2]| runs_along(a[0], b[0]) && runs_along(a[1], b[1]);
+                let crosses = || met.contains(&ordered(w, u)) && a_faces.is_disjoint(&b_faces);
+                if both(b) || both([b[1], b[0]]) || crosses() {
+                    pairs.insert(ordered(w, u));
+                }
+            }
+        }
+    }
+    pairs
 }
 
 impl<'f> Pass<'f> {
-    fn of<T: Real>(body: &Body<T>, free: &'f BTreeSet<VertexKey>) -> Self {
+    fn of<T: Real>(body: &Body<T>, freed: &'f Freed) -> Self {
         let mut starts: BTreeMap<VertexKey, Vec<HalfEdgeKey>> = BTreeMap::new();
         for (k, h) in body.half_edges() {
             starts.entry(h.start).or_default().push(k);
         }
-        let mut seen = BTreeSet::new();
-        let mut shared = BTreeSet::new();
-        for (_, v) in body.vertices() {
-            if !seen.insert(v.point) {
-                shared.insert(v.point);
-            }
+        let mut shared: BTreeMap<PointKey, Vec<VertexKey>> = BTreeMap::new();
+        for (w, v) in body.vertices() {
+            shared.entry(v.point).or_default().push(w);
         }
+        shared.retain(|_, on| on.len() > 1);
         Self {
             starts,
             shared,
-            free,
+            freed,
         }
     }
 }
@@ -580,12 +691,7 @@ pub(crate) fn free_vertices<T: Real>(
     // A vertex no edge leaves lies in no shell, and the join takes none.
     let mut at: BTreeMap<VertexKey, (crate::entity::ShellKey, PointKey)> = BTreeMap::new();
     for (w, v) in body.vertices() {
-        let shell = v
-            .emanating
-            .and_then(|he| body.face_of_half_edge(he))
-            .and_then(|f| body.get_face(f))
-            .map(|f| f.shell);
-        if let Some(shell) = shell {
+        if let Some(shell) = shell_of(body, w) {
             at.insert(w, (shell, v.point));
         }
     }
@@ -604,7 +710,7 @@ pub(crate) fn free_vertices<T: Real>(
 /// a locus of the surface pair (transverse, tangent, or a row of both
 /// charts, which says nothing of how the surfaces meet), an iso family
 /// of one surface's chart, or, for a locus the pair under-determines
-/// (`OnPair`), the edge's own carrier.
+/// (`OnPair`) and for a spline on one surface's chart, the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
     Transverse,
@@ -778,8 +884,80 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
     clamped(&first) && clamped(&second) && !reaches(&second, &first) && reaches(&first, &second)
 }
 
-/// `w`'s join, if `w` is joinable (module docs). The half-edges in
-/// `pass` were read out of the arena, so every hop past them is a link.
+/// `w`'s join, if `w` is joinable (module docs).
+///
+/// # Errors
+///
+/// As [`joins_at`].
+fn joinable<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    pass: &Pass<'_>,
+    band: Band,
+) -> Result<Option<Join<T>>, JoinUndecided> {
+    let joins = joins_at(body, w, pass, band)?;
+    Ok(joins.into_iter().find_map(|(v, j)| (v == w).then_some(j)))
+}
+
+/// **The joins that take `w` out**, none where it is not joinable: its own,
+/// and where it shares its point, that of every vertex there, which the
+/// boolean's records have to tie ([`Freed`]). All are read
+/// off `body` as it is, before any is made, so the point is left whole or
+/// not touched. No two of them share an edge, so making one changes nothing
+/// that another was read from.
+///
+/// # Errors
+///
+/// [`JoinUndecided`] where a reading at one of them lands in the margin band
+/// and none of them is decided to stay.
+fn joins_at<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    w: VertexKey,
+    pass: &Pass<'_>,
+    band: Band,
+) -> Result<Vec<(VertexKey, Join<T>)>, JoinUndecided> {
+    let point = proven(&body.vertices, w, EntityId::Vertex).point;
+    let on = match pass.shared.get(&point) {
+        Some(on) if !pass.freed.alone.contains(&w) => on.as_slice(),
+        _ => core::slice::from_ref(&w),
+    };
+    if on.len() > 1 {
+        let mut edges = BTreeSet::new();
+        let apart = on
+            .iter()
+            .flat_map(|v| pass.starts.get(v))
+            .flatten()
+            .all(|&h| edges.insert(proven(&body.half_edges, h, EntityId::HalfEdge).edge));
+        if !apart || !pass.freed.ties(on) {
+            return Ok(Vec::new());
+        }
+    }
+    let mut joins = Vec::with_capacity(on.len());
+    let mut undecided = None;
+    for &v in on {
+        // An undecided reading waits until the last is read: a vertex decided to
+        // stay keeps every other on its point, whatever theirs read.
+        match joined_at(body, v, pass, band) {
+            Ok(Some(join)) => joins.push((v, join)),
+            Ok(None) => return Ok(Vec::new()),
+            Err(why) => {
+                undecided.get_or_insert(why);
+            }
+        }
+    }
+    undecided.map_or(Ok(joins), Err)
+}
+
+/// The shell that vertex `w` lies in: none where no edge leaves it.
+fn shell_of<T: Real>(body: &Body<T>, w: VertexKey) -> Option<crate::entity::ShellKey> {
+    let he = body.get_vertex(w)?.emanating?;
+    let face = body.get_face(body.face_of_half_edge(he)?)?;
+    Some(face.shell)
+}
+
+/// The join that would take `w` out, by its own two edges alone, whatever
+/// else stands on its point. The half-edges in `pass` were read out of the
+/// arena, so every hop past them is a link.
 ///
 /// # Errors
 ///
@@ -789,7 +967,7 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
     clippy::disallowed_methods,
     reason = "reader door, home: where the edges' carriers decide the vertex, the pair's undecided class decides nothing"
 )]
-fn joinable<T: crate::props::AtRestPolicy>(
+fn joined_at<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
     pass: &Pass<'_>,
@@ -798,12 +976,6 @@ fn joinable<T: crate::props::AtRestPolicy>(
     let [h1, h2] = pass.starts.get(&w).map_or(&[][..], Vec::as_slice) else {
         return Ok(None);
     };
-    let w_point = proven(&body.vertices, w, EntityId::Vertex).point;
-    // A pinch's cone, or a touching lump's corner: the joined edge would
-    // run through another vertex on this point (module docs).
-    if pass.shared.contains(&w_point) && !pass.free.contains(&w) {
-        return Ok(None);
-    }
     let edge = |h: HalfEdgeKey| proven(&body.half_edges, h, EntityId::HalfEdge).edge;
     let (e1, e2) = (edge(*h1), edge(*h2));
     if e1 == e2 {
@@ -935,9 +1107,17 @@ fn joinable<T: crate::props::AtRestPolicy>(
         Ok(match (pair_locus(d), c.description()) {
             (Some(locus), _) => Some((locus, None)),
             (None, geom_brep::EdgeDescription::Chart(chart)) if sf == sg && chart.surface == sf => {
-                geom_brep::chart_iso_family(c.carrier(), c.params(), surf_f, band)
+                match geom_brep::chart_iso_family(c.carrier(), c.params(), surf_f, band)
                     .map_err(|e| undecided(JoinReading::ChartClass(e)))?
-                    .map(|read| (Locus::Iso(read.family), read.zero))
+                {
+                    Some(read) => Some((Locus::Iso(read.family), read.zero)),
+                    // A spline states no family, and may be split all the
+                    // same: its pieces are one where they are one carrier.
+                    None if c.carrier().kind() == geom::CurveKind::Nurbs => {
+                        Some((Locus::Carrier, None))
+                    }
+                    None => None,
+                }
             }
             (None, _) => None,
         })
@@ -1541,7 +1721,7 @@ pub fn joinable_vertices<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<VertexKey>, JoinUndecided> {
-    let none = BTreeSet::new();
+    let none = Freed::default();
     let pass = Pass::of(body, &none);
     let mut out = Vec::new();
     for (w, _) in body.vertices() {
@@ -1562,7 +1742,7 @@ pub(crate) fn joinable_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<Result<VertexKey, JoinUndecided>> {
-    let none = BTreeSet::new();
+    let none = Freed::default();
     let pass = Pass::of(body, &none);
     body.vertices()
         .filter_map(|(w, _)| match joinable(body, w, &pass, band) {
@@ -1604,15 +1784,11 @@ pub enum JoinRefusal {
     /// stored contradiction and ends in the door's defect ending.
     Kernel {
         /// The boolean refusal's kind.
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         kind: BooleanErrorKind,
     },
 }
 
 /// A refusal kind as its variant's name.
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 fn error_kind_word(kind: BooleanErrorKind) -> String {
     format!("{kind:?}")
 }
@@ -1621,15 +1797,9 @@ impl JoinRefusal {
     /// The join door's refusal, typed for a door that is not the
     /// boolean.
     #[must_use]
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     pub fn of(refusal: &BooleanError) -> Self {
         match refusal {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinUndecided(e) => Self::Undecided(e.clone()),
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             BooleanError::JoinCarrierUnsupported {
                 carrier, closed, ..
             } => Self::CarrierUnsupported {
@@ -1738,8 +1908,6 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         &mut self,
         band: Band,
         tol: Tol,
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         // Nothing to join: no clone. Every reading in the band refuses
         // here, before any kill.
@@ -1752,7 +1920,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         // Staged: a refusal past the first kill leaves `self` as found.
         let mut work = self.clone();
         let mut staged = work.begin_surgery();
-        let (joined, dead, _) = join_all(&mut staged, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joined, dead, _) = join_all(&mut staged, band, tol, &|_| true, &Freed::default())?;
         staged.drop_rows(dead);
         staged.sweep_and_close();
         self.adopt(work);
@@ -1767,11 +1935,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
         band: Band,
         tol: Tol,
         within: &dyn Fn(VertexKey) -> bool,
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     ) -> Result<Vec<EdgeJoin>, BooleanError> {
         let mut body = self.begin_surgery();
-        let (joined, dead, _) = join_all(&mut body, band, tol, within, &BTreeSet::new())?;
+        let (joined, dead, _) = join_all(&mut body, band, tol, within, &Freed::default())?;
         if joined.is_empty() {
             // No kill ran: the body is as the caller handed it, so this
             // call has no postcondition to sweep.
@@ -1835,49 +2001,52 @@ pub(crate) fn join_all<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     within: &dyn Fn(VertexKey) -> bool,
-    free: &BTreeSet<VertexKey>,
+    freed: &Freed,
 ) -> Result<Joined, JoinFault> {
     let mut joined = Vec::new();
     let mut dead = Vec::new();
     let mut zeros = Vec::new();
     loop {
-        let pass = Pass::of(body, free);
-        let mut next = None;
+        let pass = Pass::of(body, freed);
+        let mut next = Vec::new();
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
-            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
-            // the last one left.
-            if let Some(j) = joinable(body, w, &pass, band).map_err(JoinFault::Undecided)? {
-                next = Some((w, j));
+            // question-mark: not-a-search — join_all is a fixpoint: each point's joins are read on
+            // the body the last ones left.
+            next = joins_at(body, w, &pass, band).map_err(JoinFault::Undecided)?;
+            if !next.is_empty() && next.iter().all(|&(v, _)| within(v)) {
                 break;
             }
+            next.clear();
         }
-        let Some((w, join)) = next else {
+        if next.is_empty() {
             return Ok((joined, dead, zeros));
-        };
-        if let Some(margin) = join.class {
-            zeros.push(ClassZero {
+        }
+        for (w, join) in next {
+            if let Some(margin) = join.class {
+                zeros.push(ClassZero {
+                    gone: join.gone,
+                    kept: join.kept,
+                    margin,
+                });
+            }
+            if let Some(gone) = body.get_edge(join.gone) {
+                dead.extend([gone.he_plus, gone.he_minus]);
+            }
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+            // last one left.
+            join_one(body, w, &join, band, tol)?;
+            complete_kept_faces(body, join.kept, tol);
+            // A closed join's survivor is conventional unless another edge
+            // still ends there (a seam strut on the rim it closed).
+            let conventional = (join.closed && crate::cell::is_conventional_vertex(body, join.far))
+                .then_some(join.far);
+            joined.push(EdgeJoin {
+                vertex: w,
                 gone: join.gone,
                 kept: join.kept,
-                margin,
+                conventional,
             });
         }
-        if let Some(gone) = body.get_edge(join.gone) {
-            dead.extend([gone.he_plus, gone.he_minus]);
-        }
-        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
-        // last one left.
-        join_one(body, w, &join, band, tol)?;
-        complete_kept_faces(body, join.kept, tol);
-        // A closed join's survivor is conventional unless another edge
-        // still ends there (a seam strut on the rim it closed).
-        let conventional = (join.closed && crate::cell::is_conventional_vertex(body, join.far))
-            .then_some(join.far);
-        joined.push(EdgeJoin {
-            vertex: w,
-            gone: join.gone,
-            kept: join.kept,
-            conventional,
-        });
     }
 }
 
@@ -2390,7 +2559,7 @@ mod crease {
         capped: bool,
     ) -> Result<bool, JoinUndecided> {
         let (body, w) = split_equator(t, capped);
-        let none = std::collections::BTreeSet::new();
+        let none = super::Freed::default();
         let pass = Pass::of(&body, &none);
         let band = Band::linear(Tol::witness()).unwrap();
         joinable(&body, w, &pass, band).map(|join| join.is_some())
@@ -3373,7 +3542,6 @@ mod kernel_text {
     #[test]
     fn a_refused_join_ends_by_its_door() {
         let refusal = JoinRefusal::Kernel {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             kind: crate::BooleanErrorKind::Euler,
         };
         let lead = "the join of two edges meeting at a vertex on one curve refused (Euler). ";
@@ -3422,11 +3590,8 @@ mod class_zero_rows {
     //! ending on its lever.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use std::collections::BTreeSet;
-
     use geom_core::{Band, Decide, Point3, Tol, Vec3};
 
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     use super::{BooleanError, JoinFault, JoinReading, join_all};
     use crate::body::Body;
     use crate::construction::{FaceSurface, MefSite, MevSite};
@@ -3561,7 +3726,8 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = cap::<T>(tilt, grow, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joins, _, zeros) =
+            join_all(&mut body, band, tol, &|_| true, &super::Freed::default())?;
         Ok((joins.len(), zeros, band))
     }
 
@@ -3798,7 +3964,8 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = ruled::<T>(off, tol);
-        let (joins, _, zeros) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new())?;
+        let (joins, _, zeros) =
+            join_all(&mut body, band, tol, &|_| true, &super::Freed::default())?;
         Ok((joins.len(), zeros))
     }
 
@@ -3937,7 +4104,7 @@ mod class_zero_rows {
         }
         assert_eq!(pieces, 2, "{scalar}: both rim pieces are chart-described");
         let (joins, _, zeros) =
-            join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()).unwrap();
+            join_all(&mut body, band, tol, &|_| true, &super::Freed::default()).unwrap();
         assert_eq!(joins.len(), 1, "{scalar}: the two rim arcs are one edge");
         let [zero] = zeros.as_slice() else {
             panic!("{scalar}: one class Zero for the one join, got {zeros:?}");
@@ -3968,12 +4135,11 @@ mod class_zero_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = bent::<T>(6.0 * eps, tol);
-        let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()) else {
+        let Err(refusal) = join_all(&mut body, band, tol, &|_| true, &super::Freed::default())
+        else {
             panic!("{scalar}: a ruling turned in band refuses the join");
         };
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let refusal = BooleanError::from(refusal);
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         let BooleanError::JoinUndecided(undecided) = &refusal else {
             panic!("{scalar}: the join's own refusal, got {refusal:?}");
         };
@@ -4052,7 +4218,6 @@ mod class_zero_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod pair_carrier {
-    use std::collections::BTreeSet;
 
     use geom_core::{Band, Decide, Interval, Point3, Tol, Vec3};
 
@@ -4243,8 +4408,14 @@ mod pair_carrier {
     fn joined<T: Decide + crate::props::AtRestPolicy>(
         mut body: Body<T>,
     ) -> (Body<T>, usize, usize) {
-        let (joins, _, zeros) =
-            join_all(&mut body, band(), tol(), &|_| true, &BTreeSet::new()).unwrap();
+        let (joins, _, zeros) = join_all(
+            &mut body,
+            band(),
+            tol(),
+            &|_| true,
+            &super::Freed::default(),
+        )
+        .unwrap();
         (body, joins.len(), zeros.len())
     }
 
@@ -4664,8 +4835,7 @@ mod pair_carrier {
 /// **A join undecided at rest stands as its words read, on every
 /// reading** (`ValidationError::JoinUndecidedAtRest`): the agreement
 /// row's rule (`finish::standing_tests::ending_disagrees`) over each arm
-/// of [`JoinReading`], built here because the samples beside the row may
-/// not spell the engine's names (`scripts/gates/engine-leaves.sh`). Red
+/// of [`JoinReading`]. Red
 /// where an arm's standing parts from its ending: a margin in band, an
 /// unwalked carrier, a face not read, a chart class undecided or a
 /// chart image refused.
@@ -4850,7 +5020,7 @@ mod spline_face {
     /// with.
     fn says<T: AtRestPolicy>((body, w): &(Body<T>, VertexKey)) -> Says {
         let band = Band::linear(Tol::witness()).unwrap();
-        let none = BTreeSet::new();
+        let none = super::Freed::default();
         let says = match joinable(body, *w, &Pass::of(body, &none), band) {
             Ok(Some(_)) => Says::Joins,
             Ok(None) => Says::Stays,
@@ -5256,7 +5426,6 @@ mod spline_face {
         let before = format!("{body:?}");
         let got = body.join_edges(band, tol);
         assert!(
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             matches!(got, Err(crate::BooleanError::JoinUndecided(_))),
             "{got:?}"
         );

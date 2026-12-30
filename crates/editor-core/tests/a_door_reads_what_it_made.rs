@@ -79,9 +79,7 @@ fn split(
 
 /// `of` hollowed to walls `t` thick, sealed.
 fn shell(doc: ProfileDoc, of: RecipeNodeId, t: f64) -> (ProfileDoc, RecipeNodeId) {
-    let open = Operand::select(of, Vec::new());
-    let thickness = len(t);
-    insert(doc, Node::Shell { thickness, open })
+    insert(doc, Node::shell(of, len(t), None))
 }
 
 /// A prism over `ring`, 1 tall from z 0 on its own xy.

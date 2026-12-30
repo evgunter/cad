@@ -35,7 +35,7 @@ top, crossing the face's boundary at its corner `(1.5, 1, 1)` (a
 vertex-on-edge record, divided), and overlaps the line body's own
 coincident edges along `z ∈ [1, 1.7]`: edge-edge records between edges
 on one line, which `divide` refuses. Main refused these cells
-`LineWedges`.
+`CoincidentWedges`.
 
 ## Fix
 

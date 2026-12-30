@@ -245,6 +245,7 @@ impl<T: Real> Cone<T> {
     /// nappe by, wherever the cone is held. It errs by a rounding of the
     /// apex's own height, which only a point beside a far apex feels. A
     /// reader that wants the sign alone has it from [`Self::radius_at`].
+    /// geom-brep's `Meters::above_apex` is its twin on a form's numbers.
     #[must_use]
     pub fn above_apex(&self, h: T) -> T {
         self.radius_at(h) / self.slope.get()

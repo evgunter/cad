@@ -191,6 +191,29 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     z: f64,
     tol: Tol,
 ) -> FaceKey {
+    cone_cap_on(body, (alpha, z), 0.0, tol)
+}
+
+/// [`cone_cap`] with its cone held at the circle at height `held`.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug), and where
+/// `held` is not above the apex.
+pub fn cone_cap_held(alpha: f64, z: f64, held: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    assert!(held > 0.0, "a circle of the cone");
+    let mut body = Body::new();
+    let face = cone_cap_on(&mut body, (alpha, z), held, tol);
+    (body, face)
+}
+
+/// [`cone_cap_into`] with its cone held `held` up its axis from its apex.
+fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    (alpha, z): (f64, f64),
+    held: f64,
+    tol: Tol,
+) -> FaceKey {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let f = geom_core::test_support::fixture::<T>;
@@ -200,10 +223,14 @@ pub fn cone_cap_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
         Vec3::new(f(1.0), f(0.0), f(0.0)),
     );
     let cone = || {
-        Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(p(0.0, 0.0, 0.0), unit_z, unit_x),
-            geom::ConeSlope::fixture_half_angle(f(alpha)),
-        ))
+        let slope = geom::ConeSlope::fixture_half_angle(f(alpha));
+        let frame = geom::Frame::new(p(0.0, 0.0, held), unit_z, unit_x);
+        Surface::Cone(if held == 0.0 {
+            geom::Cone::at_apex(frame, slope)
+        } else {
+            let radius = f(held * geom_core::Real::tan(alpha));
+            geom::Cone::at_circle(frame, geom::Radius::fixture(radius, tol), slope)
+        })
     };
     let r = z * geom_core::Real::tan(alpha);
     let on = |u: f64| p(r * geom_core::Real::cos(u), r * geom_core::Real::sin(u), z);
@@ -2666,6 +2693,33 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
+/// **Each cone of `body` held at the circle `up` along its axis from its
+/// apex**, in its place: the same cones, their `v` measured from there, and
+/// every face's images minted again. Topology, carriers and what each edge
+/// says of its surfaces are kept.
+///
+/// # Panics
+///
+/// Where `up` gives no radius, or a held cone's face takes no image (a
+/// kernel bug).
+#[cfg(feature = "test-support")]
+// pcurve-posture: Maintains — a test-support door that restates the cones in place, then runs the
+// pass over the body
+// tier1: survives — a datum write that moves no cell: a test-support door that overwrites stored
+// cones in place; no vertex, edge, loop, face or shell is touched, so tier 1 holds as it found it
+pub fn hold_cones_at(body: &mut Body<f64>, up: f64, tol: Tol) {
+    for (_, slot) in &mut body.surfaces {
+        if let Some(Surface::Cone(cone)) = slot.plain_mut_for_tests() {
+            let slope = cone.slope();
+            let frame = cone.apex_frame();
+            let frame = frame.with_origin(frame.origin() + frame.axis() * up);
+            let radius = geom::Radius::fixture(up * slope.get(), tol);
+            *cone = geom::Cone::at_circle(frame, radius, slope);
+        }
+    }
+    crate::pcurves::mint_pcurves(body, tol).unwrap();
+}
+
 /// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
 /// spheres centred there restated as the spheroids they become, with its
 /// topology and its pcurves kept: a sphere's images are its spheroid's, the
@@ -3858,19 +3912,35 @@ pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]) {
-    use geom::NurbsCurve3;
-    use geom_brep::CurveSelector;
-    use geom_core::spline::{KnotVector, Knots};
     let cube = |at: (f64, f64)| brick::<f64>(at, at, (0.0, 1.0), tol);
     let mut body = cube((0.0, 1.0));
     crate::instance::graft_disjoint(&mut body, &cube((1.0, 2.0))).unwrap();
+    let shared = splined(&mut body, |q| q.x == 1.0 && q.y == 1.0, tol);
+    let [(a, a0), (b, b0)] = shared[..] else {
+        panic!("an edge of each cube: {}", shared.len())
+    };
+    assert!(a0.z == b0.z, "both run one way, so on one net");
+    (body, [a, b])
+}
+
+/// Re-carries each edge of `body` both of whose ends are `on` as a degree-1
+/// spline between them: the edges, each with its start.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn splined(
+    body: &mut Body<f64>,
+    on: impl Fn(Point3<f64>) -> bool,
+    tol: Tol,
+) -> Vec<(EdgeKey, Point3<f64>)> {
+    use geom::NurbsCurve3;
+    use geom_brep::CurveSelector;
+    use geom_core::spline::{KnotVector, Knots};
     let shared: Vec<_> = body
         .edges()
         .filter_map(|(k, e)| {
             let (v0, v1) = body.edge_vertices(k)?;
             let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
             let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
-            let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
             (on(p0) && on(p1)).then_some((k, [e.he_plus, e.he_minus], p0, p1))
         })
         .collect();
@@ -3892,11 +3962,7 @@ pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]
         };
         body.set_edge_curve(key, spec, tol).unwrap();
     }
-    let [(a, _, a0, _), (b, _, b0, _)] = shared[..] else {
-        panic!("an edge of each cube: {}", shared.len())
-    };
-    assert!(a0.z == b0.z, "both run one way, so on one net");
-    (body, [a, b])
+    shared.into_iter().map(|(k, _, p0, _)| (k, p0)).collect()
 }
 
 /// **What a reading answers, and all that it leaves on the record**: what a

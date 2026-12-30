@@ -230,6 +230,14 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
+/// **The arm of a ring's bend round its axis** at the distance `off` from
+/// it: `off·√(r/R)`, whose square is one over how fast that bend,
+/// `(R − off)/(off·r)`, changes with `off`.
+#[must_use]
+pub(crate) fn round_a_ring<T: Real>(ring: &geom::RingTorus<T>, off: T) -> Lever<T> {
+    Lever::curvature_radius(off * (ring.minor_radius() / ring.major_radius()).sqrt())
+}
+
 /// An arm over an edge, as one cut of a spline chart's cells bounds it
 /// ([`chart_arm_over`]). `A` is what the arm is: the chart's own is an
 /// `f64` bound, and one folded with readings a [`geom_core::Held`].

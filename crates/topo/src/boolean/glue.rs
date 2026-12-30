@@ -68,11 +68,11 @@ use crate::geometry::SurfaceKey;
 /// lump and the containment fallback cut only B's copies. A class of
 /// one-carrier pairs lists this side's records first
 /// (`ops::GluedClasses`).
-pub(crate) const FIRST_WRITTEN: Operand = Operand::A;
+pub(in crate::boolean) const FIRST_WRITTEN: Operand = Operand::A;
 
 /// A pair's two sides as `(first-written, other)` ([`FIRST_WRITTEN`]):
 /// given `side`'s `x` and the other operand's `y`.
-pub(crate) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
+pub(in crate::boolean) fn written_first<X: Copy>((side, x): (Operand, X), y: X) -> (X, X) {
     if side == FIRST_WRITTEN {
         (x, y)
     } else {
@@ -231,7 +231,7 @@ impl GlueCensus {
 /// The tangent witness lane's own refusal of a pair ([`distinct`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
-pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     decls: &'d Glue<T>,
@@ -515,11 +515,11 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
 /// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
-/// sides and each operand's own rim edge is convex: the rim's identity
+/// sides and the operands' rim edges pass C4's test: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
 /// along it. A rim that is not one is read as before: the table along
-/// its turn, and the routing after a touch, a π seam whose operands'
-/// edges are not both convex gluing as `Tangent`.
+/// its turn, and the routing after a touch, a π seam that fails C4's test
+/// gluing as `Tangent`.
 ///
 /// A verdict that the pair is not tangent, a pair outside the lane and a
 /// junction the routing places outside what the zip builds are no glue
@@ -619,8 +619,12 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// ([`super::section_table::SectionTable`]), read over every cross pair
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
-/// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band,
+/// spline wall and a partner with an implicit residual
+/// ([`geom_brep::SplineImplicitPose::of`]) or two spline walls, held
+/// unread, the two with what their faces share handed in, `settled` the
+/// face pairs decided one carrier
+/// ([`super::section_table::SectionReader::hold_splines`]); at the
+/// operation's band,
 /// every pair that `geom_brep::reads_its_own_region` (which names the
 /// traced kinds left out) over the region its own faces can share (C3,
 /// [`pair_domains`]), and every other pair over the region
@@ -644,10 +648,10 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// it once for all the operation's searches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
 // amendment's funnel shape
-pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
+pub(in crate::boolean) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
-    decls: &Glue<T>,
+    (decls, settled): (&Glue<T>, &[(FaceKey, FaceKey)]),
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> (SectionTable<T>, Vec<crate::Coincidence>) {
@@ -694,6 +698,10 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
+        if sa.spline_chart().is_some() && sb.spline_chart().is_some() {
+            hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
+            continue;
+        }
         // A pair the door built no region for (it does not read its own,
         // or no hull holds one of its face pairs) is read over the
         // operation's region if traced, and over none otherwise.
@@ -735,10 +743,52 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     (table.finish(), rows)
 }
 
+/// **Holds the section of two faces' spline walls**
+/// ([`super::section_table::SectionReader::hold_splines`]), as the pair
+/// `place` of the door's search. What the faces share is decided here and
+/// read off the table by whoever asks for the section, so its decisions stay
+/// on record.
+fn hold_spline_faces<T: crate::props::AtRestPolicy>(
+    table: &mut super::section_table::SectionReader<T>,
+    place: [usize; 2],
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    settled: &[(FaceKey, FaceKey)],
+) {
+    let (ra, rb) = (a.proven_face(fa), b.proven_face(fb));
+    let (ka, kb) = (ra.record().surface, rb.record().surface);
+    let (sa, sb) = (ra.expect_described(), rb.expect_described());
+    read_candidate(SECTION_PAIRS, place, || {
+        let read = table.hold_splines((a, fa, ka, sa), (b, fb, kb, sb), settled);
+        (read, ())
+    });
+}
+
+/// **[`section_door`] for the pairs of spline walls alone**, which no guard
+/// reads off a table that does not hold them: for a report that reads every
+/// other pair by its surfaces (`ops::no_event_section_report`).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the box sweep of [`section_door`],
+// for the pairs of spline walls
+#[cfg(any(test, feature = "test-support"))]
+pub(super) fn spline_section_door<T: crate::props::AtRestPolicy + Bounds>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    settled: &[(FaceKey, FaceKey)],
+    band: Band,
+) -> SectionTable<T> {
+    let mut table = SectionTable::reader(T::ssi_lane(), None, band);
+    let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
+    for (place, (fa, fb)) in overlapping_pairs(SECTION_PAIRS, a, b, spline) {
+        hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
+    }
+    table.finish()
+}
+
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
-/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull over those face pairs of where their covers
-/// meet ([`crate::cover::covers_meet`]), met with where the two operands'
+/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull
+/// over those face pairs of where their covers meet
+/// ([`crate::cover::covers_meet`]), met with where the two operands'
 /// covers meet, each the hull of its faces' (which holds every face
 /// pair's meet, so the meet narrows no region and only the readings of
 /// it), and widened by `tolerance`, the band a section point of two faces
@@ -877,7 +927,7 @@ fn coincidence_site(
 /// theirs (`honejoin/a-face-pair-row-only-where-its-decision-shaped-the-result`).
 /// Rows of any other shape are kept as they are. Returns the kept rows'
 /// indices in `rows`, ascending.
-pub(crate) fn touched<T: geom_core::Real>(
+pub(in crate::boolean) fn touched<T: geom_core::Real>(
     rows: &[crate::Coincidence],
     pending: &[super::reduce::PendingRow],
     splits: &super::Mints,
@@ -944,8 +994,7 @@ mod face_read_rows {
     /// against planes alone a torus forms the plane × torus pair, and
     /// against a cone the cone × torus pair; a cone against planes forms
     /// the plane × cone pair. A spline wall against a body of spline walls
-    /// alone is not read: that pair's reader takes the rows and corners
-    /// the two share, which this door does not hold
+    /// alone is read too, held with the rows and corners the two share
     /// ([`geom_brep::pair_section::builds`]). Red where only classified
     /// pairs are built.
     #[test]
@@ -967,7 +1016,7 @@ mod face_read_rows {
         assert!(face_read(Cone, &[Plane]));
         assert!(face_read(Torus, &[Cone, Plane]));
         assert!(face_read(Cone, &[Torus]));
-        assert!(!face_read(Nurbs, &[Nurbs, Approx]));
+        assert!(face_read(Nurbs, &[Nurbs, Approx]));
     }
 }
 
@@ -1003,7 +1052,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(&a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
@@ -1103,7 +1152,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
@@ -1218,7 +1267,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
