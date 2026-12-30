@@ -509,8 +509,8 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
 /// passes, and each of these is refused.
 ///
 /// At a hundred ε no edge is near the point, but the wall's loop still
-/// steps along the whole side at corner 0, so the point is on no side of
-/// it. *Breaks if* a point that no edge is near is taken to be outside.
+/// steps along the whole side at corner 0, where its edges meet no more, so
+/// it has no image to place the point by. *Breaks if* a point that no edge is near is taken to be outside.
 #[test]
 fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
     use geom_brep::chart_singularity::{SplineSideUnread, Undecided};
@@ -565,7 +565,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
             } => {
                 let read = match reading {
                     Undecided::Boundary(_) => 5.0,
-                    Undecided::SplineSide(SplineSideUnread::EdgeNear) => 100.0,
+                    Undecided::SplineSide(SplineSideUnread::NoImage) => 100.0,
                     _ => return false,
                 };
                 *face == wall && off == read
