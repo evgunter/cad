@@ -49,6 +49,12 @@ step along its oval, to one side of which the crossing is the only one
 (`on_the_plane`, `spiric_plane.rs`). It lost no answer. A line has no such arc: what
 keeps the step to its root is the quartic's own count and parting.
 
+**One home for the reading, and not for the move.** `cross` places every solved root in
+one place (`cross.rs`, where `Place::Solved` is made), and could read there how far its
+point stands from the surface, for every arm. That would refuse what these two doors
+leave off. The move needs what the arm knows, that no other root lies between. Alone,
+the reading would refuse some 6 in 100 of the thin roots above at 1.37e-12.
+
 ## Done when
 
 No root that the door answers stands past the zero from the torus on the draw above,

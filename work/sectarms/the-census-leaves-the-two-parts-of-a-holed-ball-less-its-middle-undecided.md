@@ -62,3 +62,23 @@ Here a plane between the parts clears them, and both flats are such planes.
 
 All six pass tier 3′ at the three ε, and two parts whose curved faces do
 touch are still refused.
+
+## The two ends of a bend, too (2026-12-30, SPLICE's elbow lane)
+
+Smallest: an elbow (0.25 on 1, a straight of 1 and a bend of 1 rad) less the slab
+1.2 < z < 1.4, two parts of one torus 0.2 apart in `z`. The volume is right, and the
+census finds `CurvedWithinReach` of their two pairs of torus walls, at 1e-6 and 1e-9.
+`an_elbow_cut_level_twice_in_its_bend_unites` (`crates/sweep/tests`) lets that body be
+undecided, and is to be strict again when this closes.
+
+Of 24 drawn cuts of the elbow against bricks at 1e-9, 15 of some 165 bodies are left so.
+Seven poses were read pair by pair: always two parts that one cut left, a torus wall of
+one against a torus, a cylinder or a plane of the other. **The Boolean's edges are not
+what does it**: the brick taken from the whole elbow and then the slab, with no
+union between, is left undecided in the same poses.
+
+**It turns on the order of the operands in two**: `part ∩ brick` passes and
+`brick ∩ part` is undecided, of one volume (the elbow less 1.222 < z < 1.3532 against
+the brick −0.24128 ≤ x ≤ 1.2, −0.6 ≤ y ≤ −0.1128, 0.9968 ≤ z ≤ 1.35608; and less
+0.8525 < z < 1.11 against −0.1016 ≤ x ≤ 1.2, −0.6 ≤ y ≤ 0.034, 0.821 ≤ z ≤ 1.2326). Not
+traced.
