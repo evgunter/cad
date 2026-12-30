@@ -420,3 +420,33 @@ fn a_shaft_whose_seam_stays_keeps_its_cells() {
         }
     }
 }
+
+#[test]
+fn explore_chamfers() {
+    for by in [0.0003_f64, 0.0008] {
+        for (what, slots) in [("keyed", vec![run_out(keyway(0.0))]), ("bare", vec![])] {
+            for seam in 0..46 {
+                if seam > 30 && seam % 5 != 0 {
+                    continue;
+                }
+                let shaft = Turned {
+                    profile: &[
+                        (0.01 - by, -0.03),
+                        (0.01, by - 0.03),
+                        (0.01, 0.03 - by),
+                        (0.01 - by, 0.03),
+                    ],
+                    seam: f64::from(seam),
+                    slots: &slots,
+                };
+                let Ok(body) = shaft.inset(0.0, Tol::witness()) else {
+                    println!("CH {by} {what} {seam} unbuilt");
+                    continue;
+                };
+                let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
+                let got = got.map_or_else(|e| format!("{e:?}"), |_| "shells".to_owned());
+                println!("CH {by} {what} {seam} {got:.260}");
+            }
+        }
+    }
+}
