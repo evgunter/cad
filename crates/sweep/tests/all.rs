@@ -181,6 +181,8 @@ mod a_dual_body_copies_out_to_its_plain_build;
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
 mod a_face_entered_for_its_side_measures_as_the_body_alone;
+#[path = "a_face_is_one_region.rs"]
+mod a_face_is_one_region;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
 mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 #[path = "a_face_off_the_tangent_ruling.rs"]
@@ -423,6 +425,8 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
+#[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
+mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
 mod a_round_wall_clear_of_a_leaned_one_combines;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
