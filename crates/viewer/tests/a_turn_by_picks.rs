@@ -916,10 +916,11 @@ fn a_pair_that_comes_to_lean_says_the_angle_as_it_stands() {
     );
 }
 
-/// **Two round walls drawn in pieces stand as far apart as their axes do**,
-/// and say nothing where they are one: a piece's middle is off its axis.
+/// **A round wall drawn in quarters stands as far from another as their axes
+/// do**, and says nothing where they are one: a quarter's middle is off its
+/// axis.
 #[test]
-fn two_quarter_walls_say_how_far_apart_their_axes_are() {
+fn a_quarter_wall_says_how_far_apart_the_axes_are() {
     let quartered = |[x, y]: [f64; 2]| {
         let corners = boxed([-0.02, -0.01], [0.03, 0.03]);
         let at = corners.iter().map(|&[a, b]| (x + a, y + b));
@@ -936,7 +937,8 @@ fn two_quarter_walls_say_how_far_apart_their_axes_are() {
             on: None,
         })
     };
-    let mut scene = Scene::of([&quartered, &quartered]);
+    let whole = holed(boxed([-0.02, -0.01], [0.03, 0.03]), vec![[0.0; 2]]);
+    let mut scene = Scene::of([&whole, &quartered]);
     let mut tool = scene.editor();
     let front = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
     let fronts = vec![front(PART), front(PLATE)];
