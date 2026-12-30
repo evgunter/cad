@@ -221,8 +221,8 @@ pub(crate) struct Profile<T> {
 
 /// [`Profile`] of planar `face` about the line through `at` along `axis`, along
 /// `sheet`, both unit, `sheet` as [`sheet_run`] takes it. An edge on a line is
-/// its own stretch. Any other is read a quarter of its span at a time: it
-/// takes every height between the quarter's ends and stands no nearer than its
+/// its own stretch. Any other is read a sixteenth of its span at a time: it
+/// takes every height between the piece's ends and stands no nearer than its
 /// cover there, and no farther. `None` where an edge has no certified curve or
 /// no cover.
 pub(crate) fn profile<T: Decide>(
@@ -236,6 +236,7 @@ pub(crate) fn profile<T: Decide>(
         below: Vec::new(),
         above: Vec::new(),
     };
+    const PIECES: u32 = 16;
     let (_, members, _) = body.proven_face(face).boundary_by_loop().next()?;
     for member in members {
         let BoundaryMember::Edge { edge, .. } = member else {
@@ -249,10 +250,10 @@ pub(crate) fn profile<T: Decide>(
             profile.above.push(stretch);
             continue;
         }
-        for k in 0..4_u32 {
-            let ends = [k, k + 1].map(|k| T::station(t0, t1, k, 4_u32));
+        for k in 0..PIECES {
+            let ends = [k, k + 1].map(|k| T::station(t0, t1, k, PIECES));
             let window = geom::cover::ParamWindow::new(ends[0], ends[1]);
-            // cover-reader: two-sided — a quarter of a boundary curve stands between its cover's near and far ends off the line: a looser cover widens the two bounds, and a sign that they do not share is refused
+            // cover-reader: two-sided — a piece of a boundary curve stands between its cover's near and far ends off the line: a looser cover widens the two bounds, and a sign that they do not share is refused
             let cover = curve.carrier().cover_over(window).ok()?;
             let ((low, high), (near, far)) =
                 (cover.range_along(at, axis), cover.range_along(at, sheet));

@@ -2,10 +2,11 @@
 id: a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span
 kind: issue
 title: A line's wedge weighs a face at its farthest point from the line, also beside a part of the line that the other face does not reach
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
-cost: E
+cost: M
+closed: 2026-12-30
 ---
 
 `crates/topo/src/wedge_reach.rs` `sheet_run` gives the farthest point of a
@@ -19,7 +20,7 @@ each with an arm 1 long and 0.02 tall, one at the seam's foot and one at its
 top. The second leans into the first by 12 ε per unit. They lie on each other
 over 0.02 alone, where the overlap is 0.24 ε, and the wedges read
 `CoincidentWedgesOverlap`. Pinned with that answer in
-`census::wedge_run_rows::two_l_plates_with_their_arms_apart_are_read_at_the_arms_run`.
+`census::wedge_run_rows`.
 
 **A short seam that built refuses.** Found by CENSUSREAD's sweep of the lever
 (`censusread/leaning-rows`): a seam 0.5 tall, an L beside a wide plate or one
@@ -29,8 +30,38 @@ the seam's 0.5 it rested; weighed over the arms' 20 it refuses.
 The error is on the refusing side: the length is never shorter than the run
 that the two share, so no overlap is read as none by it.
 
-What it takes: the farthest point of the face beside the shared span, a
-polygon cut to a strip. The cut asks of each corner whether it is beside the
-span, which is a decision with a band of its own, so it needs a name in
-`census::CensusRead` and a rule for a corner at the strip's edge (the bound
-from below leaves an undecided corner out, the bound from above takes it in).
+**A cut to the span that the two edges share does not mend it**, though this row
+first asked for that: in the example both seams run the whole height, so both
+arms are beside the shared span, at two different heights.
+
+## Built (2026-12-30)
+
+At a point of the two sheets the overlap is the angle times its distance from the
+line, so what counts is the farthest point that both faces have at one height:
+the lesser of the two runs at each height, and the greatest of those over the
+heights (`wedge_reach::shared_run`). At a height a face runs to its farthest
+point there, past any notch nearer the line.
+
+- It is asked only where the whole runs do not already say that nothing goes in,
+  so whatever rested before rests still.
+- It is asked of two flat sheets of two solids off a straight edge. The turn of
+  one solid's own two sheets keeps the whole runs.
+- Two stretches that share less height than ε are not over each other. Between ε
+  and K·ε the bound from above counts them and the bound from below does not, so
+  a lean that they decide refuses.
+- A curved boundary is read a sixteenth of its span at a time, between its
+  cover's near and far ends.
+
+**Where one arm has ended, other readings find what goes in.** A post on an arm
+that reaches past the seam's plane at the other arm's height, square, slanted or
+leaning, is found by pass 4, each of its four edges through that arm's face, and
+by the pair of faces turned the same way (`SameSideInterference`). A post flush
+with the arm's side is one face with it, so the line reads it. The row is
+`a_post_past_an_arms_end_is_found_by_its_edges_or_by_the_line`.
+
+What changes on a body: the L beside the gallows, 0.9 ε into it over what they
+share, was reported as an interference (`TouchInterference`) and is not now. It
+is still not recorded as a contact, and the census says that it is undecided:
+the two faces are one plane only where the whole of each is within ε of the
+other's (`lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces`). A
+narrow block beside a wide one ends the same way.

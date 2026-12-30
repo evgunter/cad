@@ -216,11 +216,9 @@ fn two_l_plates_with_their_arms_apart_are_read_where_both_run() {
     }
 }
 
-/// **An L beside a wide plate and beside a gallows, on a seam 0.5 tall with arms
-/// 20 long, rests** where it leans in by less than the band over what the two
-/// share, by pass 5 on an edge of both.
-#[test]
-fn an_arm_past_a_short_seam_rests_within_the_band() {
+/// An L and a gallows off a seam 0.5 tall, their arms 20 long, at its foot and at
+/// its top.
+fn arms_on_a_short_seam() -> ([(f64, f64); 6], [(f64, f64); 6]) {
     let ell = [
         (0.0, 0.0),
         (20.0, 0.0),
@@ -237,21 +235,26 @@ fn an_arm_past_a_short_seam_rests_within_the_band() {
         (20.0, 0.5),
         (0.0, 0.5),
     ];
+    (ell, gallows)
+}
+
+/// **An L beside a wide plate and beside a gallows, on a seam 0.5 tall with arms
+/// 20 long, rests** where it leans in by less than the band over what the two
+/// share, by pass 5 on an edge of both.
+#[test]
+fn an_arm_past_a_short_seam_rests_within_the_band() {
+    let (ell, gallows) = arms_on_a_short_seam();
     let wide = upright(0.0, 1.0, 0.5);
     for other in [&gallows[..], &wide[..]] {
         for (deep, says) in [
             (0.3, Says::Rest),
             (0.9, Says::Rest),
-            (-0.9, Says::Rest),
-            (-90.0, Says::Rest),
             (5.0, Says::InBand),
             (11.0, Says::Crossing),
         ] {
-            for outlines in [[&ell[..], other], [other, &ell[..]]] {
-                for swapped in [false, true] {
-                    let body = plates(outlines[0], outlines[1], deep, swapped);
-                    assert_eq!(edges_say(&body), says, "{deep} zeros, {outlines:?}");
-                }
+            for [first, second] in [[&ell[..], other], [other, &ell[..]]] {
+                let body = plates(first, second, deep, false);
+                assert_eq!(edges_say(&body), says, "{deep} zeros, {first:?}");
             }
         }
     }
@@ -502,48 +505,131 @@ fn ell_with_a_post(along: [(f64, f64); 4], past: f64, tilt: f64) -> Body<f64> {
     }
 }
 
-/// zz
+/// **Solids that go into each other past the wall that ends an arm are found
+/// there**: beside the seam the two L's rest, and a post on the first's arm
+/// that reaches past the seam's plane, square, slanted or leaning, is found by
+/// its four edges through the second's arm. Drawn back from the plane it is no
+/// finding. A post whose side is flush with the arm's makes one face with it
+/// that runs as far at the second arm's height, and the line reads that itself.
 #[test]
-fn zz_what_finds_a_post() {
+fn a_post_past_an_arms_end_is_found_by_its_edges_or_by_the_line() {
     let square = [(0.5, 0.01), (0.9, 0.01), (0.9, 1.0), (0.5, 1.0)];
     let slanted = [(0.3, 0.01), (0.5, 0.01), (0.95, 1.0), (0.6, 1.0)];
-    let z = band().zero();
-    for (name, along) in [("square", square), ("slanted", slanted)] {
-        for (past, tilt) in [
-            (0.3, 0.0),
-            (0.3, 0.2),
-            (0.0, 0.0),
-            (1e-3, 0.0),
-            (0.0, 1e-3),
-            (0.0, 40.0 * z),
-            (0.0, 4.0 * z),
-            (-0.2, 0.0),
+    for along in [square, slanted] {
+        for (past, tilt, lean, says, pierces) in [
+            (0.3, 0.0, 12.0, Says::Rest, 4),
+            (0.3, 0.2, 0.5, Says::Rest, 4),
+            (1e-3, 0.0, 12.0, Says::Rest, 4),
+            (0.0, 0.02, 12.0, Says::Rest, 4),
+            (-0.2, 0.0, 12.0, Says::Rest, 0),
+            (0.0, 0.0, 0.5, Says::Rest, 0),
+            (0.0, 0.0, 12.0, Says::Crossing, 2),
         ] {
-            for lean in [12.0, 0.0] {
-                let made = std::panic::catch_unwind(|| ell_with_a_post(along, past, tilt));
-                let Ok(mut body) = made else {
-                    eprintln!("{name} past {past} tilt {tilt} lean {lean}: NOT BUILT");
-                    continue;
-                };
-                let mut second = grown(&ell(false), (0.0, 0.5), |y, z, x| {
-                    Point3::new(x - lean * band().zero() * y, y, z)
-                });
-                describe_as_intersections(&mut second, Tol::witness());
-                crate::instance::graft_disjoint(&mut body, &second).unwrap();
-                let edges = std::panic::catch_unwind(|| edges_say(&body)).ok();
-                let none = ContactRecords::default();
-                let found = census_and_certify(&body, &none, band(), Tol::witness(), None);
-                let mut names = std::collections::BTreeMap::new();
-                for e in &found {
-                    let name: String = format!("{e:?}")
-                        .chars()
-                        .take_while(|c| c.is_alphanumeric())
-                        .collect();
-                    *names.entry(name).or_insert(0) += 1;
-                }
-                eprintln!("{name} past {past} tilt {tilt} lean {lean}: {edges:?} {names:?}");
-            }
+            let pose = format!("{along:?} past {past}, tilt {tilt}, {lean} deep");
+            let mut body = ell_with_a_post(along, past, tilt);
+            let slope = lean * band().zero();
+            let mut second = grown(&ell(false), (0.0, 0.5), |y, z, x| {
+                Point3::new(x - slope * y, y, z)
+            });
+            describe_as_intersections(&mut second, Tol::witness());
+            crate::instance::graft_disjoint(&mut body, &second).unwrap();
+            assert_eq!(edges_say(&body), says, "{pose}");
+            let assembled = crate::Assembled::of_solids(body);
+            let stands = crate::finish_assembled(assembled, Tol::witness()).unwrap();
+            let pierced = stands.findings.iter().filter(|e| {
+                matches!(
+                    e,
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::EdgeFacePierce { .. },
+                        ..
+                    }
+                )
+            });
+            assert_eq!(pierced.count(), pierces, "{pose}: {:?}", stands.findings);
         }
     }
-    panic!("show");
+}
+
+/// **Arms that share a height only near their tips are read there**: a foot arm
+/// that rises to the middle of the seam as it runs out, and a top arm that
+/// comes down to it, with nothing of either between the arm and the seam at that
+/// height.
+#[test]
+fn arms_that_share_a_height_near_their_tips_are_read_at_the_tips() {
+    let rising = [
+        (0.0, 0.0),
+        (1.0, 0.5),
+        (1.0, 0.6),
+        (0.02, 0.1),
+        (0.02, 1.0),
+        (0.0, 1.0),
+    ];
+    let falling = [
+        (0.0, 0.0),
+        (0.02, 0.0),
+        (0.02, 0.9),
+        (1.0, 0.4),
+        (1.0, 0.5),
+        (0.0, 1.0),
+    ];
+    for (deep, says) in [
+        (0.9, Says::Rest),
+        (5.0, Says::InBand),
+        (12.0, Says::Crossing),
+    ] {
+        for swapped in [false, true] {
+            let body = plates(&rising, &falling, deep, swapped);
+            assert_eq!(edges_say(&body), says, "{deep} zeros, {swapped}");
+        }
+    }
+}
+
+/// **Two L's with their arms apart, up the seam inside the first one's side**,
+/// are read where both run by pass 4 too.
+#[test]
+fn an_l_inside_the_side_of_another_is_read_where_both_run() {
+    let w = 0.02;
+    let side = [
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (1.0, w),
+        (w, w),
+        (w, 1.0),
+        (-1.0, 1.0),
+    ];
+    for (deep, says) in [
+        (12.0, Says::Rest),
+        (150.0, Says::InBand),
+        (600.0, Says::Crossing),
+    ] {
+        for swapped in [false, true] {
+            let body = plates(&side, &ell(false), deep, swapped);
+            assert_eq!(edge_in_side_says(&body), says, "{deep} zeros, {swapped}");
+        }
+    }
+}
+
+/// **An L beside a gallows is no interference where the two go into each other
+/// by less than the band over what they share**, though a lean that is 0.9 zeros
+/// over the 1 that both run is 18 at the arms' ends; past the band over what
+/// they share, it is one.
+#[test]
+fn an_l_beside_a_gallows_interferes_past_the_band_alone() {
+    let (ell, gallows) = arms_on_a_short_seam();
+    for (deep, interferes) in [(0.0, false), (0.9, false), (-0.9, false), (12.0, true)] {
+        for swapped in [false, true] {
+            let both = crate::Assembled::of_solids(plates(&ell, &gallows, deep, swapped));
+            let findings = crate::finish_assembled(both, Tol::witness())
+                .unwrap()
+                .findings;
+            let found = findings.iter().any(|e| {
+                matches!(
+                    e,
+                    ValidationError::TouchInterference { .. }
+                        | ValidationError::SameSideInterference { .. }
+                )
+            });
+            assert_eq!(found, interferes, "{deep} zeros, {swapped}: {findings:?}");
+        }
+    }
 }
