@@ -24,7 +24,7 @@ use editor_core::{
     Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName, ValuePayload,
     VarId, apply,
 };
-use fixture::{len, on_frame, run, square};
+use fixture::{desc, len, on_frame, run, square};
 use geom_core::Tol;
 
 /// A block of half-width `half` centred at `(x, y)`, from `0` to
@@ -1502,44 +1502,62 @@ fn a_copy_of_a_joined_tool_is_named_in_every_order() {
     cut.one_table("one of a row of cuts");
 }
 
-/// **Two round posts of one radius, one on the other**, refuse where the cut
-/// unites them, in both orders, and before any name is read
-/// (`work/topo/a-cut-by-two-round-posts-stacked-refuses-to-unite-them.md`).
+/// **Two parts stacked on one round rim are cut as their union is, in both
+/// orders**: two posts of one radius, and two plates with one bore through both.
+/// A cut that holds the joint, and one that ends on it. Both orders name the same
+/// cells.
+///
+/// *Not yet* by the same names: a corner of both parts is named for one of them,
+/// and the edges that end there with it
+/// (`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`).
+///
+/// *Breaks if* the fold of the tool's parts is told of their seat alone, and not
+/// that their round walls are flush.
 #[test]
-fn round_posts_of_one_radius_stacked_refuse_to_be_united() {
-    let (mut doc, frame) = block(doc("dprime3-posts"), [0.0; 2], 1.0, 1.0);
-    let mut parts = Vec::new();
-    for z in [0.0, 0.2] {
-        let circle = editor_core::LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(0.3),
-        };
-        let (d, profile) = put(
-            doc,
-            Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.into()],
-                ids: Vec::new(),
-                on: None,
-            }),
-        );
-        let (d, post) = put(
-            d,
-            Node::Extrude {
-                profile: profile.into(),
-                distance: len(0.2),
-                slide: editor_core::straight(),
-            },
-        );
-        let part;
-        (doc, part) = fixture::slid(d, frame, post, [0.0, 0.0, z]);
-        parts.push(part);
-    }
-    let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), [0.1, 0.3]);
-    for why in Fused::less(doc, parts, from).refusals() {
-        assert!(
-            why.contains("fusing the cut's tool pieces into one material refused"),
-            "{why}"
-        );
+fn parts_stacked_on_one_round_rim_are_cut_as_their_union() {
+    let round = || editor_core::LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(0.3),
+    };
+    for drilled in [false, true] {
+        for z in [[0.1, 0.3], [0.2, 0.3]] {
+            let (mut doc, frame) = block(doc("dprime3-round-stack"), [0.0; 2], 1.0, 1.0);
+            let mut parts = Vec::new();
+            for foot in [0.0, 0.2] {
+                let mut section = if drilled {
+                    desc(vec![oblong([-1.0, 1.0], [-1.0, 1.0])])
+                } else {
+                    desc(Vec::new())
+                };
+                section.loops.push(round().into());
+                let (d, profile) = put(doc, Node::Profile(section));
+                let (d, part) = put(
+                    d,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: len(0.2),
+                        slide: editor_core::straight(),
+                    },
+                );
+                let placed;
+                (doc, placed) = fixture::slid(d, frame, part, [0.0, 0.0, foot]);
+                parts.push(placed);
+            }
+            let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), z);
+            let at = format!("drilled {drilled}, z {z:?}");
+            let cut = Fused::less(doc, parts, from);
+            let [cells, turned] = [&cut.doc, &cut.turned()].map(|doc| {
+                let ev = run(doc, &EvalOptions::default());
+                let [got, want] = [cut.cut, cut.by_union].map(|n| Fused::volume(&ev, n));
+                assert!((got - want).abs() < 1e-9, "{at}: {got} against {want}");
+                let mut cells: Vec<_> = (cut.placed_names(&ev).into_iter())
+                    .map(|(name, at)| (name.kind, at))
+                    .collect();
+                cells.sort();
+                cells
+            });
+            assert_eq!(cells, turned, "{at}");
+        }
     }
 }
 

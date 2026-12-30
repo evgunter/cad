@@ -76,7 +76,7 @@ found and closed.
   `crates/topo/tests/a_figure_eight_hole_cut_through_its_pinch.rs`. A
   plate with a figure-eight hole, one loop through the origin twice, is
   built raw (`drill_hole`, described, `finish`), since the public doors
-  refuse it (`LineWedges` overlap). It is then cut through the pinch by
+  refuse it (`CoincidentWedges` overlap). It is then cut through the pinch by
   `split` (x + y = 0) and by `subtract` and `intersect` against a prism
   whose face lies on x + y = 0. Each side keeps its own lobe, merged into
   its face's outer loop, and the boolean results pass the census.

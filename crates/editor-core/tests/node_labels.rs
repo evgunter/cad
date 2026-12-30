@@ -1023,7 +1023,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
         ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
         NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, resolve::Diagnosis, select, select_where,
+        Selector, SlotId, resolve::Diagnosis, select_where,
     };
 
     let tol = Tol::witness();
@@ -1103,7 +1103,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         "{poisoned}"
     );
 
-    let wall = select(&ev, extrude, &faces)
+    let wall = editor_core::test_support::selected(&ev, extrude, &faces)
         .into_iter()
         .next()
         .expect("the extrude names its faces");
