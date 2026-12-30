@@ -1990,3 +1990,111 @@ pub(super) fn other_charts_within(
     within[2] = torus_coefficients_within(carrier, at, axis, r, small);
     within
 }
+
+/// Review probe: the form with the apex derived from a held circle, against
+/// the exact form of the held numbers, beside the form from the apex.
+#[test]
+fn review_probe_the_conic_form_from_a_circle() {
+    use crate::exact_q::Q;
+    let mut s = fuzz::start("review::conic_form_from_a_circle");
+    // per class: draws, misses from the apex, from the circle, the greatest error over bound of each
+    let mut tally = [[0.0_f64; 5]; 3];
+    let mut worst = [[0.0_f64; 2]; 3];
+    for _ in 0..600 {
+        let class = usize::try_from(s.below(3)).unwrap();
+        let alpha = match class {
+            0 => s.log_uniform(1e-4, 0.05),
+            1 => s.range(1.52, core::f64::consts::FRAC_PI_2 - 1e-4),
+            _ => s.range(0.05, 1.5),
+        };
+        let far = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.log_uniform(1.0, 1e5)
+        };
+        let axis =
+            Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0)).normalize();
+        let u_ref = axis.cross(Vec3::new(0.3, 1.0, -0.2)).normalize();
+        let frame = geom::Frame::new(
+            Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
+            axis,
+            u_ref,
+        );
+        let slope = geom::ConeSlope::fixture_half_angle(alpha);
+        let at_apex = geom::Cone::at_apex(frame, slope);
+        let h = s.log_uniform(1e-4, 1e3) * if s.below(2) == 0 { 1.0 } else { -1.0 };
+        let up = h.abs() * s.log_uniform(1e-2, 1e2);
+        let held = geom::Cone::at_circle(
+            frame.with_origin(frame.origin() + frame.axis() * up),
+            geom::Radius::fixture(up * slope.get(), geom_core::Tol::witness()),
+            slope,
+        );
+        let tau = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.log_uniform(1e-9, 1e-2)
+        };
+        let Some(carrier) = section_circle(&Surface::Cone(at_apex), alpha, h, tau) else {
+            continue;
+        };
+        let conic = carrier.conic().unwrap();
+        let (a, b) = conic.semi_axes();
+        tally[class][0] += 1.0;
+        for (slot, cone) in [at_apex, held].into_iter().enumerate() {
+            let form = crate::implicit::conic_cone_form(
+                conic,
+                geom::Line {
+                    origin: cone.apex(),
+                    dir: geom::stated_direction(cone.axis()),
+                },
+                slope,
+            );
+            let ax = q3(cone.axis());
+            let d = q_sub(
+                &q3(conic.frame().origin() - Point3::origin()),
+                &q3(cone.held_point() - Point3::origin()),
+            );
+            let (u, v) = (q3(conic.frame().u_ref()), q3(conic.frame().v_ref()));
+            let (k, r) = (Q::of(slope.get()), Q::of(cone.radius()));
+            let cc = Q::of(1.0).div(&Q::of(1.0).add(&k.mul(&k)));
+            let mut missed = false;
+            for i in 0..16 {
+                let t = f64::from(i) * TAU / 16.0;
+                let (sn, cs) = geom_core::Real::sin_cos(t);
+                let got = form.f.value_at(t);
+                let q: Q3 = core::array::from_fn(|i| {
+                    d[i].add(&Q::of(a).mul(&u[i]).mul(&Q::of(cs)))
+                        .add(&Q::of(b).mul(&v[i]).mul(&Q::of(sn)))
+                });
+                let along = q_dot(&ax, &q);
+                let w: Q3 = core::array::from_fn(|i| q[i].sub(&ax[i].mul(&along)));
+                let line = k.mul(&along).add(&r);
+                let exact = cc.mul(&q_dot(&w, &w).sub(&line.mul(&line)));
+                let off = Q::of(got.value).mul(&Q::of(form.per)).sub(&exact).abs();
+                let bound = got.error * form.per * (1.0 + 1e-12);
+                missed |= !off.le(&Q::of(bound));
+                // The ratio, by halvings of a power of two.
+                let mut ratio = 1024.0;
+                while ratio > 1e-3 && off.le(&Q::of(bound * ratio)) {
+                    ratio *= 0.9;
+                }
+                tally[class][3 + slot] = tally[class][3 + slot].max(ratio);
+                if missed {
+                    worst[class][slot] = worst[class][slot].max(got.error * ratio);
+                }
+            }
+            if missed {
+                tally[class][1 + slot] += 1.0;
+            }
+        }
+    }
+    eprintln!("PROBE2 [draws, missed from apex, from circle, off/bound apex, circle]");
+    for (name, row, w) in [
+        ("needle", tally[0], worst[0]),
+        ("wide", tally[1], worst[1]),
+        ("middling", tally[2], worst[2]),
+    ] {
+        eprintln!("PROBE2 {name}: {row:?}, greatest miss in metres of F {w:?}");
+    }
+    panic!("PROBE2: read the lines above");
+}
