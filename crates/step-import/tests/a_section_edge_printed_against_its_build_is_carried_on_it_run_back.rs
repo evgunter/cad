@@ -223,7 +223,7 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
 /// and the wedge's volume both times, and its arc on a carrier that
 /// stands on the edge's own start and end vertices, run back outside the
 /// drum and as it was marched inside it.
-/// Pinned red since SECT's PR 11224: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_section_edge_imports_in_either_sense() {
     test_utils::pinned_red::row(

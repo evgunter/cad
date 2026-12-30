@@ -345,6 +345,11 @@ accounting of the whole domain shows that none was missed.
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives
@@ -582,10 +587,8 @@ arcs meet.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
-    and a corner near one of the other's corners and not at it refuses
-    before the guard is asked
-    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
-    or in it
+    and a corner within the band's zero of one of the other's, and not at
+    it, can refuse
     ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
@@ -1764,7 +1767,8 @@ inside out, a moved face two of whose edges meet away from a corner
 (`MovedEdgesMeet`), or with an edge that meets itself
 (`MovedEdgeMeetsItself`), or where whether they do is not decided
 (`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
-two parallel planar walls closer than `2t`, or a wall no
+two parallel planar walls with less than `2t` of material between
+them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
@@ -1772,9 +1776,11 @@ walls that leave none of the opening (`OpeningFilled`), and two walls of which
 one's outside just touches the other's inside, since something there is exactly
 `t` away (`OpeningTouched`).
 
-- *Not yet*: the last is asked only in the interval lanes. At `f64`
-  **two curved walls closer than `2t` make a body that crosses itself
-  and passes tier 3**, with a wrong volume. The engine cannot yet
+- *Not yet*: whether the cavity crosses itself is asked in the interval
+  lanes, and at `f64` only of a body that holds two flat walls closer
+  than `2t` with air between them, as a narrow slot's sides are. In any
+  other, at `f64`, **two curved walls closer than `2t` make a body that
+  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
   (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the

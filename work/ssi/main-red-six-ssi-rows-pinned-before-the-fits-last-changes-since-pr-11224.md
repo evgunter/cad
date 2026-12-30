@@ -63,3 +63,12 @@ named the pair β = 3, which it no longer reaches; it is on this one now.
   halved before the fit are the first place to look.
 - The sliver: ask for the two arms where the tube is narrower than the gap
   between them, read what the later walls answer, and find the 400 seconds.
+
+## Confirmed by GREEN lane A (2026-12-30)
+
+Bisected locally over main's merges from the 12-28 nightly, the five pinned rows
+(the level loop, the oblique arc, the open arc, the uncertified door and
+`deviation2a`) turn at `2db5e2c2fe7` and pass at `9c814fdcf6d`. Their pins, set in
+round 15 on a duplicate SECT row, now cite this row. The sliver's hyperbola stop is
+pinned here already. The two step-import rows that turned at the same merge are on
+`work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
