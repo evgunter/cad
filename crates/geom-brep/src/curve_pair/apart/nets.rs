@@ -26,7 +26,7 @@ use geom_core::{Real, SpanLocate};
 /// How many pairs of pieces, or of runs of them, [`search`] may read of two
 /// chains, in a chart or in space.
 // work-bound: cap — the two are not shown clear: of two spans the reader who asked says undecided (`NotApart::NotShown`), and of two trim loops tier 3 refuses as `ValidationError::LoopsNotShownApart` and the volume refuses
-pub const PAIR_VISITS: usize = 1 << 16;
+pub const PAIR_VISITS: usize = 1 << 14;
 
 /// A box: each coordinate's ends.
 pub type Extents<const N: usize> = [(f64, f64); N];
