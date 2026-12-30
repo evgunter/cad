@@ -2133,9 +2133,30 @@ fn shows_a_rival(
     })
 }
 
+/// Of `material` ([`material_of`]), the bodies that were made of no other: what it
+/// all comes from.
+fn sources(
+    doc: &Doc<ProfileProgram>,
+    material: &BTreeMap<(VarId, u32), BTreeSet<RecipeNodeId>>,
+) -> BTreeSet<(VarId, u32)> {
+    // A copy that stands on nothing is a body of its own.
+    let is_one = |&of: &(VarId, u32)| {
+        let node = doc.operation_of(of.0).and_then(|node| doc.node(node));
+        if node.is_some_and(Node::makes_a_copy) {
+            stands_on(doc, of).is_none()
+        } else {
+            made_into(doc, of).is_empty()
+        }
+    };
+    material.keys().copied().filter(is_one).collect()
+}
+
 /// The members at `members` of `body` that are another version of what was
 /// clicked, `clicked` or its member `pressed`: two features each took one body on
 /// the way to them. A split's halves part at one feature, and are two bodies.
+/// One that comes from any body that what was clicked does not come from is none:
+/// it would take that one out with it, and a body that is there twice is seen,
+/// where a lost one is not.
 fn rivals_of(
     doc: &Doc<ProfileProgram>,
     (body, members): (VarId, &BTreeSet<u32>),
@@ -2147,8 +2168,13 @@ fn rivals_of(
         .filter(|&at| pressed.is_none_or(|pressed| pressed == at))
         .map(of)
         .collect();
+    let comes: BTreeSet<(VarId, u32)> = clicked.iter().flat_map(|of| sources(doc, of)).collect();
     let rival = |&&at: &&u32| {
         let holds = material_of(doc, (body, at));
+        // One that holds anything else would take that with it.
+        if !sources(doc, &holds).is_subset(&comes) {
+            return false;
+        }
         clicked.iter().any(|theirs| {
             holds.iter().any(|(of, by)| {
                 let other = theirs.get(of).filter(|other| !other.is_empty());
