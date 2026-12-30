@@ -6394,7 +6394,9 @@ impl ValidationError {
                 )
             ),
             Self::ChartSingularityUndecided { point, reading, .. } => {
-                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
+                use geom_brep::chart_singularity::{
+                    CuspKind, SideUnread, SplineSideUnread, Undecided,
+                };
                 let what = singularity_noun(*point);
                 let ending = at.map(|at| reading.recourse(at));
                 match reading {
@@ -6444,11 +6446,17 @@ impl ValidationError {
                          other past the vertex they share{}",
                         ended(ending)
                     ),
-                    Undecided::SplineSide => write!(
+                    Undecided::SplineSide(why) => write!(
                         f,
-                        "whether {what} lies in a face on that surface cannot be read: the \
-                         face's edges are not shown to stand clear of it, or its loops do not \
-                         say which side of them it is on{}",
+                        "whether {what} lies in a face on that surface cannot be read: {}{}",
+                        match why {
+                            SplineSideUnread::NoImage =>
+                                "the face's loops have no image on the surface that is read",
+                            SplineSideUnread::EdgeNear =>
+                                "an edge of the face is not shown to stand clear of it",
+                            SplineSideUnread::NoCount =>
+                                "the face's loops do not say which side of them it is on",
+                        },
                         ended(ending)
                     ),
                     Undecided::EveryPoint => write!(
@@ -10892,7 +10900,9 @@ pub(crate) fn tier3_local_checks_marked<
     // ending.
     // ------------------------------------------------------------------
     let sheet_unshown = |face: FaceKey, errors: &mut Vec<ValidationError>| {
-        use geom_brep::chart_singularity::{Singularity, singular_points};
+        use geom_brep::chart_singularity::{
+            Singularity, SplineSideUnread, Undecided, singular_points,
+        };
         let Some(surface) = body
             .faces
             .get(face)
@@ -10912,7 +10922,7 @@ pub(crate) fn tier3_local_checks_marked<
                 Singularity::Side(_) => errors.push(ValidationError::ChartSingularityUndecided {
                     face,
                     point,
-                    reading: geom_brep::chart_singularity::Undecided::SplineSide,
+                    reading: Undecided::SplineSide(SplineSideUnread::NoImage),
                 }),
                 Singularity::North | Singularity::South | Singularity::Apex => {}
             }
@@ -10974,16 +10984,16 @@ pub(crate) fn tier3_local_checks_marked<
                 && matches!(placed, Ok(None) | Err(Unread::Carrier { .. }))
             {
                 match crate::spline_trim::holds_collapsed_side(body, face, (side, x), band) {
-                    Some(false) => {}
-                    Some(true) => errors.push(ValidationError::ChartSingularityNotAVertex {
+                    Ok(false) => {}
+                    Ok(true) => errors.push(ValidationError::ChartSingularityNotAVertex {
                         face,
                         point,
                         lies: SingularityLies::Interior,
                     }),
-                    None => errors.push(ValidationError::ChartSingularityUndecided {
+                    Err(why) => errors.push(ValidationError::ChartSingularityUndecided {
                         face,
                         point,
-                        reading: Undecided::SplineSide,
+                        reading: Undecided::SplineSide(why),
                     }),
                 }
                 continue;

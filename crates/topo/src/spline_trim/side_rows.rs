@@ -2257,8 +2257,9 @@ fn a_point_is_placed_by_the_loops_round_it() {
             )
             .unwrap();
             let point = Point3::new(x, 2.0, 0.0);
-            let read = sheet.holds_a_point(point, [[x, 2.0]], witness());
-            assert_eq!(read, Ok(want), "x = {x}");
+            let clear = sheet.stands_off(point, witness()).unwrap();
+            let read = clear.then(|| sheet.holds_a_point([[x, 2.0]])).flatten();
+            assert_eq!(read, want, "x = {x}");
         }
     }
 }

@@ -69,11 +69,20 @@ reads a spline face's side with (`topo::spline_trim`, `holds_collapsed_side`).
 Every edge must stand more than 3ε from the point. No edge's image on the chart
 then reaches the collapsed side, so the loops go round the whole side one number
 of times: none is outside the face, and any is inside. What that does not decide
-refuses as before.
+refuses as before, and says whether an image, an edge or the count is at fault.
+
+An image stands within ε of its edge at one parameter. An iso image also runs on
+past its edge's end to where it meets the next image, and that run is not
+measured (`an-iso-images-meets-are-not-held-clear-of-the-point`). It does not
+reach the side either: the meet is within 2ε of the edge's end, so it is off the
+point, and an iso line comes to an end of the chart only where it ends itself.
 
 The lead above ("What the reading could rest on") is right, and is what the
-count comes to on a chart that does not close along the side. It is counted and
-not assumed, so one reading serves both kinds of chart.
+count comes to on a chart that does not close along the side. A chart that does
+comes to none as well wherever the loops bound a region of it, since the side is
+an end of the chart and no loop goes past it. The count is taken and not
+assumed, so that a chain read wrong refuses. No body can hold it to more than
+that, so what holds it is the unit row `a_point_is_placed_by_the_loops_round_it`.
 
 The two corner cuts, the slab, the egg's cuts and the lofts to a point cut at
 `z = 0.5` all build, each with the volume that an independent form gives

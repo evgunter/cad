@@ -860,30 +860,20 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
         Some(if up == 1 { -sum } else { sum })
     }
 
-    /// **Whether the loops bound the one point `point` that a side of the
-    /// chart is**, `along` some places of that side: `Some(false)` where it is
-    /// outside them, and `None` where it is not read.
+    /// **Whether the loops bound the one point that a side of the chart is**,
+    /// `along` some places of that side, where every edge stands off the point
+    /// ([`Self::stands_off`]); `None` where no place is read.
     ///
-    /// An image stands within ε of its carrier at one parameter. So where
-    /// every edge stands more than 3ε from `point`, as [`stands`] asks with no
-    /// normal, no image reaches the sheet's point there, and so none meets the
-    /// side, each place of which is that point. The loops then wind one number
-    /// of times round every place of it, and any one that is read says it.
-    ///
-    /// # Errors
-    ///
-    /// [`Self::stands_clear`]'s.
-    pub(super) fn holds_a_point(
-        &self,
-        point: Point3<S>,
-        along: impl IntoIterator<Item = [f64; 2]>,
-        band: Band,
-    ) -> Result<Option<bool>, SideUnread> {
-        if !self.stands_off(point, band)? {
-            return Ok(None);
-        }
+    /// No image reaches the side then, so the loops wind one number of times
+    /// round every place of it, and any one that is read says it. An image
+    /// stands within ε of its carrier at one parameter, and the carrier more
+    /// than 3ε from the point. The run of an iso image past its carrier's end
+    /// to its meet is not measured (*not yet*, the module docs); the meet is
+    /// within 2ε of that end, so off the point, and an iso line touches an end
+    /// of the chart only where it ends itself.
+    pub(super) fn holds_a_point(&self, along: impl IntoIterator<Item = [f64; 2]>) -> Option<bool> {
         let winds = along.into_iter().find_map(|at| self.winds_round(at));
-        Ok(winds.map(|n| n != 0))
+        winds.map(|n| n != 0)
     }
 
     /// Whether every edge stands more than 3ε from `point`, a point of the

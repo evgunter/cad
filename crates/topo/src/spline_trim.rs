@@ -104,6 +104,7 @@ use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::surface_boundary::SurfaceWalk;
 use crate::validate::decide;
+use geom_brep::chart_singularity::SplineSideUnread;
 use geom_brep::recourse::{End, ReadAt, RefusedArm, undecided_at};
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
 
@@ -1526,74 +1527,72 @@ pub(crate) fn chart_side<T: Decide>(
 }
 
 /// Where along a collapsed side the loops' winding is read, in shares of it:
-/// any place will do that no loop's start lies over
-/// ([`side::Sheet::holds_a_point`]), and the two loops that wind a channel
-/// start at two places at the most.
+/// any place that no loop's start lies over will do
+/// ([`side::Sheet::holds_a_point`]), and where one lies over every place here
+/// the point is not placed.
 const ALONG_A_SIDE: [f64; 3] = [0.382, 0.618, 0.146];
 
-/// **Whether `face` holds the point `point` that the side `side` of its
-/// spline chart collapses to**: `Some(true)` in its interior, `Some(false)`
-/// outside it, and `None` where that is not shown.
+/// **Whether the loops of `face` hold the point `point` that the side `side`
+/// of its spline chart collapses to**, on their left about its outward normal.
 ///
 /// Off the face's boundary the loops wind one number of times round the whole
-/// side ([`side::Sheet::holds_a_point`]), and that count is the answer. On a
-/// chart that does not close along the side it can only come to none: the side
-/// is an end of the chart, which no loop runs past.
-///
-/// The count says what the loops bound, which is the face where they run about
-/// its outward normal. Check 6 asks that of them by itself ([`chart_side`]), and
-/// refuses a face that is what its loops leave of the chart.
+/// side ([`side::Sheet::holds_a_point`]), and that count is the answer. It can
+/// only come to none, since the side is an end of the chart, past which no
+/// loop runs. It is counted all the same, so that a chain read wrong refuses.
 ///
 /// Loops that wind the channel along the side, and not back, part the chart
-/// into its two ends, and the face is the part on their left about its
-/// outward normal: a rim round an egg's pole with nothing at the pole. The end
-/// it holds is `Some(true)`. The other is `None`, since the loops alone bound
-/// no region of the chart, and check 6 refuses the face for that
-/// ([`chart_side`]).
+/// into its two ends, and the face is the part on their left
+/// ([`end_on_the_left`]): a rim round an egg's pole with nothing at the pole.
+///
+/// Whether the loops bound a region of the chart at all, and one that the
+/// face's normal agrees with, is [`chart_side`]'s to say.
+///
+/// # Errors
+///
+/// [`SplineSideUnread`]. The end that winding loops leave on their right is
+/// [`SplineSideUnread::NoCount`], since they bound no region to be outside of.
 pub(crate) fn holds_collapsed_side<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (side, point): (ChartSide, Point3<T>),
     band: Band,
-) -> Option<bool> {
+) -> Result<bool, SplineSideUnread> {
+    let unread = SplineSideUnread::NoImage;
     let view = body.proven_face(face);
-    let surface = view.surface().ok()?;
-    let chart = surface.spline_chart()?;
-    let sheet = TrimChart::of(surface, chart, band).ok()?;
+    let surface = view.surface().map_err(|_| unread)?;
+    let chart = surface.spline_chart().ok_or(unread)?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(|_| unread)?;
     let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
-    let chains = (view.area_loops().ok()?.cycles())
-        .map(|(lp, _)| read_chain(body, Lift::read(body, lp.key()), chain).ok())
-        .collect::<Option<Vec<_>>>()?;
+    let chains = (view.area_loops().map_err(|_| unread)?.cycles())
+        .map(|(lp, _)| read_chain(body, Lift::read(body, lp.key()), chain).map_err(|_| unread))
+        .collect::<Result<Vec<_>, _>>()?;
     let decks: Vec<_> = chains.iter().map(|(wound, _)| wound.deck).collect();
     let closed = sheet.periods.map(|p| p.is_some());
     let strip = strip_channel(&decks, closed);
     let on = chart.value_view();
     let loops: Vec<_> = chains.iter().map(as_loop).collect();
-    let on_sheet = side::Sheet::of(
-        side::Net::of(&on),
-        (sheet.domain, sheet.start.map(T::without_tangent)),
-        sheet.periods.map(|p| p.map(T::without_tangent)),
-        &loops,
-        strip.ok().flatten(),
-        band,
-    )
-    .ok()?;
+    let wound = strip.ok().flatten();
+    let laid = laid_on(&sheet, side::Net::of(&on), &loops, wound, band).map_err(|_| unread)?;
     let point = point.map(T::without_tangent);
-    if strip.is_ok() {
+    if !matches!(laid.stands_off(point, band), Ok(true)) {
+        return Err(SplineSideUnread::EdgeNear);
+    }
+    let held = if strip.is_ok() {
         let end = |(lo, hi): (f64, f64)| match side.end {
             ChartEnd::Low => lo,
             ChartEnd::High => hi,
         };
         let share = |(lo, hi): (f64, f64), s: f64| lo + (hi - lo) * s;
         let Rect { u, v } = sheet.domain;
-        let places = ALONG_A_SIDE.map(|s| match side.fixed {
+        laid.holds_a_point(ALONG_A_SIDE.map(|s| match side.fixed {
             ChartAxis::U => [end(u), share(v, s)],
             ChartAxis::V => [share(u, s), end(v)],
-        });
-        return on_sheet.holds_a_point(point, places, band).ok()?;
-    }
-    let held = end_on_the_left(&decks, side.fixed, closed, view.sense())?;
-    (held == side.end && on_sheet.stands_off(point, band).ok()?).then_some(true)
+        }))
+    } else {
+        (end_on_the_left(&decks, side.fixed, closed, view.sense()) == Some(side.end))
+            .then_some(true)
+    };
+    held.ok_or(SplineSideUnread::NoCount)
 }
 
 /// **Which end of the channel `across` a face holds whose loops wind the other
@@ -1911,6 +1910,29 @@ fn one_outline(
     }
 }
 
+/// The reader of `loops` on `sheet`, whose chart is `on`, that wind the
+/// channel `wound` where they do not close.
+///
+/// # Errors
+///
+/// [`side::Sheet::of`]'s.
+fn laid_on<'a, T: Decide, C: side::Chart<T::Value>>(
+    sheet: &TrimChart<T>,
+    on: C,
+    loops: &[side::Loop<'a, T::Value, C::Stretch>],
+    wound: Option<Channel>,
+    band: Band,
+) -> Result<side::Sheet<'a, T::Value, C>, side::SideUnread> {
+    side::Sheet::of(
+        on,
+        (sheet.domain, sheet.start.map(T::without_tangent)),
+        sheet.periods.map(|p| p.map(T::without_tangent)),
+        loops,
+        wound,
+        band,
+    )
+}
+
 /// The side that `loops` on `sheet`, whose chart is `on`, bound, winding the
 /// channel `strip` where they do not close.
 ///
@@ -1924,14 +1946,7 @@ fn loops_side<T: Decide, C: side::Chart<T::Value>>(
     strip: Option<Channel>,
     band: Band,
 ) -> Result<Sign, CurvedSideWhy> {
-    let sheet = side::Sheet::of(
-        on,
-        (sheet.domain, sheet.start.map(T::without_tangent)),
-        sheet.periods.map(|p| p.map(T::without_tangent)),
-        loops,
-        strip,
-        band,
-    )?;
+    let sheet = laid_on(sheet, on, loops, strip, band)?;
     Ok(sheet.side(band)?)
 }
 

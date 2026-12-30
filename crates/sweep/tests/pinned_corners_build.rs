@@ -513,7 +513,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
 /// it. *Breaks if* a point that no edge is near is taken to be outside.
 #[test]
 fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
-    use geom_brep::chart_singularity::Undecided;
+    use geom_brep::chart_singularity::{SplineSideUnread, Undecided};
     use topo::ValidationError as E;
     use topo::construction::{Construct, FaceSurface};
     let tol = Tol::witness();
@@ -565,7 +565,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
             } => {
                 let read = match reading {
                     Undecided::Boundary(_) => 5.0,
-                    Undecided::SplineSide => 100.0,
+                    Undecided::SplineSide(SplineSideUnread::EdgeNear) => 100.0,
                     _ => return false,
                 };
                 *face == wall && off == read

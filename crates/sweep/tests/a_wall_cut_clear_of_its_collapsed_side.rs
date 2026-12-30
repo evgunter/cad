@@ -306,9 +306,8 @@ struct Rise {
     weights: [f64; 5],
 }
 
-/// An egg's meridian, square to the axis at both ends, its weights apart by
-/// `w`.
-fn egg(w: f64) -> Rise {
+/// An egg's meridian, square to the axis at both ends, and weighted.
+fn egg() -> Rise {
     Rise {
         points: [
             (0.0, -1.0),
@@ -317,7 +316,7 @@ fn egg(w: f64) -> Rise {
             (0.5, 1.3),
             (0.0, 1.3),
         ],
-        weights: [1.0, 1.0 + 2.0 * w, 1.0 - 2.0 * w, 1.0 + w, 1.0],
+        weights: [1.0, 1.1, 0.9, 1.05, 1.0],
     }
 }
 
@@ -359,8 +358,7 @@ impl Rise {
             let t = 0.5 * (lo + hi);
             if self.at(t).1 < z { lo = t } else { hi = t }
         }
-        // By parts, so that no derivative is asked: `r²z − ∫2 r z dr` would
-        // ask one as well, so a fine sum of cones between sections.
+        // A fine sum of cones between sections, which asks no derivative.
         let n = 40_000;
         let at = |i: u32| self.at(lo * f64::from(i) / f64::from(n));
         (0..n)
@@ -485,12 +483,11 @@ fn cut_between_its_points(what: &str, outline: &Outline, rise: &Rise) {
     near(&format!("{what}, the slab"), &run, of(0.5) - of(-0.2));
 }
 
-/// **An egg loses an end, and its middle**, its meridian unweighted and
-/// weighted: a weighted wall's edges are rational.
+/// **An egg loses an end, and its middle.** Its meridian is weighted, so its
+/// walls' edges are rational; the spindle's are not.
 #[test]
 fn an_egg_loses_an_end() {
-    cut_between_its_points("the egg", &circle(), &egg(0.0));
-    cut_between_its_points("the weighted egg", &circle(), &egg(0.05));
+    cut_between_its_points("the egg", &circle(), &egg());
 }
 
 /// **A spindle loses a sharp point.**

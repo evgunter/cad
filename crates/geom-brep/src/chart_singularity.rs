@@ -616,6 +616,19 @@ impl<T> Unread<T> {
     }
 }
 
+/// Why a face's loops do not place a spline net's collapsed side
+/// ([`Undecided::SplineSide`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplineSideUnread {
+    /// The loops' images on the chart are not read.
+    NoImage,
+    /// An edge is not shown to stand clear of the side's point.
+    EdgeNear,
+    /// Every edge stands clear of the point, and the loops do not say which
+    /// side of them it is on.
+    NoCount,
+}
+
 /// **A reading in band**, owned: what import refuses a point [`locate`]
 /// could not place on its boundary or a side of it, and tier 3 one
 /// [`place_on_boundary`] or the face's point-in-face door could not, and
@@ -630,9 +643,8 @@ pub enum Undecided {
     Boundary(Indeterminate),
     /// The side of one of its loops is undecided ([`LOOP_SIDE`]).
     Side(SideUnread),
-    /// A spline net's collapsed side that the face's loops do not place: an
-    /// edge not shown clear of it, or loops that say no side of it.
-    SplineSide,
+    /// A spline net's collapsed side that the face's loops do not place.
+    SplineSide(SplineSideUnread),
     /// Every point of a circle edge is within the band of it, at no
     /// vertex ([`Unread::EveryPoint`]): it lies on that edge at no one
     /// place, the edge's vertices off its circle.
@@ -646,7 +658,7 @@ impl Undecided {
         match why {
             Unread::Boundary { cause, .. } => Some(Self::Boundary(*cause)),
             Unread::Side { why, .. } => Some(Self::Side(*why)),
-            Unread::SplineSide => Some(Self::SplineSide),
+            Unread::SplineSide => Some(Self::SplineSide(SplineSideUnread::NoImage)),
             Unread::EveryPoint { .. } => Some(Self::EveryPoint),
             Unread::Carrier { .. } | Unread::Loop { .. } => None,
         }
@@ -661,7 +673,7 @@ impl Undecided {
             // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
             Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
-            | Self::SplineSide
+            | Self::SplineSide(_)
             | Self::EveryPoint => None,
         }
     }
@@ -703,7 +715,7 @@ impl Undecided {
             Self::Side(SideUnread::Cusp(CuspKind::Tangent, zero)) => {
                 End::Sized(TANGENT_JUNCTION, RefusedArm::Zero(*zero))
             }
-            Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
+            Self::SplineSide(_) => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
             Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
     }
