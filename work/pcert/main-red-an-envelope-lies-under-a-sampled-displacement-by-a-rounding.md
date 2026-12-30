@@ -19,7 +19,7 @@ The sample is 1.19e-15 over the envelope. The row allows 1e-15 and 1e-9 of the
 sample, 1.11e-15 together. The seed is drawn anew in each run, so the row goes
 red now and then.
 
-**Not known**: whether the sample's own rounding makes the 1.19e-15 (its points
-are of size 1), and the row's allowance is short, or the envelope is short.
+**Not known**: whether the sample's own rounding makes the 1.19e-15,
+and the row's allowance is short, or the envelope is short.
 
 **Done when** that is told apart, and the seed passes.
