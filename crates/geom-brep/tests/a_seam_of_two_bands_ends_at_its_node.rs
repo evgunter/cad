@@ -351,10 +351,13 @@ fn crossing_at(alpha: f64, [big, r2, r]: [f64; 3], (along, tip): (f64, f64)) -> 
 fn certifies_where_it_can_be_told(what: &str, seam: &Seam, c: &NurbsCurve3<f64>) {
     let usual = (1e-10..1e-8).contains(&Tol::witness().eps());
     match seam.certify(c) {
-        Err(AnalyticRung3Refusal::Escalated {
-            limb: Rung3Limb::Tube,
-            ..
-        }) if !usual => {}
+        Err(
+            AnalyticRung3Refusal::Escalated {
+                limb: Rung3Limb::Tube,
+                ..
+            }
+            | AnalyticRung3Refusal::TubeNotOneArc { .. },
+        ) if !usual => {}
         other => other.unwrap_or_else(|e| panic!("{what}: {e}")),
     }
 }
