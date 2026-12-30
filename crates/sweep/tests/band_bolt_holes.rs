@@ -21,7 +21,7 @@ use sweep::test_support::{at_rest, sketch_from_axes};
 use topo::{AtRestBody, ContactRecords, validate_geometric, validate_pseudomanifold};
 
 use super::band_feet_and_mouths::moves;
-use super::band_round_turn::{Outline, VERBS, Verb, edges_where, prism, tol, volume};
+use super::band_round_turn::{Outline, VERBS, Verb, arc, edges_where, prism, tol, volume};
 
 /// What stands on the face beside the outline.
 #[derive(Clone, Copy, Debug)]
@@ -388,6 +388,40 @@ fn a_feature_in_the_strip_refuses() {
                         let what = format!("{what}, {feature:?}, boss {boss}");
                         refuses(&what, &made, verb, 0.4);
                     }
+                }
+            }
+        }
+    }
+}
+
+/// A slot 0.1 wide bent round the post's corner at (2, 0), its inner arc of
+/// the radius `r`, from 120° short of the front side's line to 30° past it.
+fn bent(r: f64) -> Outline {
+    let at = |r: f64, deg: f64| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        (2.0 + r * cos, r * sin)
+    };
+    let ((a, b), (c, d)) = (at(r + 0.1, -120.0), at(r + 0.1, 30.0));
+    let ((e, f), (g, h)) = (at(r, 30.0), at(r, -120.0));
+    let turn = arc(150.0);
+    vec![(a, b, turn), (c, d, 1.0), (e, f, -turn), (g, h, 1.0)]
+}
+
+/// **A bent slot with a corner of the blend in its crook**: the blend's
+/// outline comes out to 0.5657 from the post's corner, and the slot's inner
+/// arc goes round it. No one direction parts the two, and each piece of the
+/// arc stands clear.
+#[test]
+fn a_bent_slot_round_a_corner_leaves_the_foot_to_build() {
+    for frame in poses() {
+        for (r, clear) in [(1.2, true), (0.58, true), (0.55, false)] {
+            let made = scene((&post(), true), &[(bent(r), Feature::Hole)], frame);
+            for verb in VERBS {
+                let what = format!("bent at {r}");
+                if clear {
+                    builds(&what, &made, verb, 0.4, moves(verb, &post(), 0.4));
+                } else {
+                    refuses(&what, &made, verb, 0.4);
                 }
             }
         }

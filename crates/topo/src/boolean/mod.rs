@@ -73,6 +73,7 @@
 //! tests pin both directions on brick fixtures.
 
 mod arcs;
+mod by_solid;
 mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
@@ -222,6 +223,7 @@ mod join;
 mod join_stage;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
+mod lineage;
 mod nary;
 mod node;
 #[cfg(test)]
@@ -241,6 +243,8 @@ pub(in crate::boolean) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
+#[cfg(test)]
+mod shared_row_smooth_rows;
 #[cfg(test)]
 mod shared_run_rows;
 #[cfg(any(test, feature = "test-support"))]
@@ -334,6 +338,7 @@ pub use crate::contain::{
 // `CurvedPlacement` and the helper `one_vertex_at`; the engine reads
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
+pub use by_solid::{RunLeft, SolidFrom, SolidRun, SolidRuns, boolean_by_solid};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
 pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
@@ -429,6 +434,30 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         crate::shell::ShellRead::SidesTurn.erased(),
         "whether both sides of a cut wind round the face's axis",
+    ),
+    (
+        crate::shell::ShellRead::GroupWraps.erased(),
+        "whether a group of faces goes all the way round its axis",
+    ),
+    (
+        crate::shell::ShellRead::MovedWallsCross.erased(),
+        "whether two moved walls cross",
+    ),
+    (
+        crate::ring_path::RingPathRead::Parity.erased(),
+        "whether a path crosses a loop an odd number of times",
+    ),
+    (
+        crate::replace_face::ReplaceFaceRead::GapPast.erased(),
+        "whether two places of one corner are apart",
+    ),
+    (
+        crate::replace_face::ReplaceFaceRead::CarriedAlike.erased(),
+        "whether two moved faces carry the edge between them alike",
+    ),
+    (
+        crate::link::LinkRead::InSector.erased(),
+        "where a direction at a corner lies against a face there",
     ),
     (
         crate::shell::ShellRead::MeetsAxis.erased(),
@@ -942,6 +971,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RayConeIncidence
             | R::RayTorusIncidence
+            | R::RootOffFace
             | R::Advance
             | R::Denom
             | R::Order
@@ -5801,16 +5831,16 @@ pub enum BooleanError {
     /// each piece, and one run keeps it once. So one run is not begun where
     /// two solids of a cut's target, or of either operand of a meet, overlap
     /// within the other operand's reach
-    /// (`crates/topo/README.md`, `[topo.one-run]`). A union that made the two one
-    /// solid would decide away the overlap that the assembly states, and is
-    /// refused once it has run.
+    /// (`crates/topo/README.md`, `[topo.one-run]`); [`boolean_by_solid`] runs
+    /// once for each. A union that made the two one solid would decide away the
+    /// overlap that the assembly states, and is refused once it has run.
     ///
     /// A limit: a cut or a meet of overlapping pieces as one, not built
     /// (row 2). Where the two could not be told apart, `unread`'s own.
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them.
+        /// Two of them, as a union would fuse them or one run read them.
         solids: [crate::SolidKey; 2],
         /// Where whether they overlap is not decided, the refusal of its last
         /// reading, their own meet's: the first of the two is its operand A.
@@ -6665,16 +6695,16 @@ pub enum BooleanError {
     },
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
-    /// edge of that face with both ends free, a ring of its own
-    /// (`slit::close_struts`, `crate::strut`'s `StrutRefusal::Curved`), or
-    /// a chart cut's piece is one (`slit::close_cuts`). Deleting it leaves
-    /// a lone vertex, whose bridge to the outline is a line chord, which
-    /// lies in no curved face. A strut whose free end is a singular point of
-    /// the face's chart stops here too: the chart needs its vertex there. A
+    /// edge of that face (`slit::close_struts`, `crate::strut`'s
+    /// `StrutRefusal`), or into a chart cut's piece
+    /// (`slit::close_cuts`), and that edge does not go: an end of it that
+    /// would go with it is a singular point of the face's chart, which needs
+    /// its vertex there, or the edge is the face's whole outline, without
+    /// which the face is a closed surface that no edge bounds. A
     /// construction gap, with no lever.
     ///
-    /// A limit: a lone strut's deletion from a curved face not built
-    /// (row 2).
+    /// A limit: a face with no vertex at its chart's singular point, or with
+    /// no edge, not built (row 2).
     CurvedFaceClosesAcrossSlit {
         /// The curved face, in the result's keys.
         face: FaceKey,
@@ -8481,8 +8511,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "whether two pieces of the {} solid overlap where the other reaches them could \
-                 not be read: {why}",
+                 not be read: {}",
                 operand_word(*operand),
+                read_at(&**why, at),
             ),
             Self::ToolSeatUnread {
                 record,
@@ -8922,8 +8953,8 @@ impl BooleanError {
                 f,
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
-                 an edge whose ends meet no other, or that ends at a pole of the face's \
-                 chart, is not yet deleted from a curved face. {}",
+                 an edge that ends at a pole of a curved face's chart, or is all of the \
+                 face's outline, is not yet deleted from it. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::RecordedEdgeUngluedFace {
