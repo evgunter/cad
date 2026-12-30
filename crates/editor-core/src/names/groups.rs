@@ -134,9 +134,9 @@ pub(crate) struct Rederived {
     pub(crate) groups: GroupRecord,
     /// The vertex bases the fold's entity-followed groups answer for.
     pub(crate) by_fold: BTreeSet<StableName>,
-    /// Whose names the body that a cut continues holds bare, which the
-    /// cut marks (`names::placed`).
-    pub(crate) kept: Option<super::placed::Bare>,
+    /// The edges that share the line their name cites with another
+    /// (`names::shared_lines`), which the fold's own steps may not see.
+    pub(crate) shared: BTreeSet<topo::EdgeKey>,
 }
 
 /// One group's count, as the rung reads it: the distinct entities of
@@ -163,7 +163,6 @@ enum Read {
         steps: Vec<BTreeMap<StableName, Vec<Count>>>,
         published: BTreeMap<StableName, Vec<Count>>,
         by_fold: BTreeSet<StableName>,
-        kept: Option<super::placed::Bare>,
     },
 }
 
@@ -323,7 +322,6 @@ impl FragmentGroups {
             steps: counted,
             published: counts(&published.groups),
             by_fold: published.by_fold.clone(),
-            kept: published.kept.clone(),
         })
     }
 
@@ -359,15 +357,13 @@ impl FragmentGroups {
             } if rederived(*node, base) && !by_fold.contains(base) => {
                 published.get(base).cloned().unwrap_or_default()
             }
-            Read::Folded {
-                node, steps, kept, ..
-            } => {
+            Read::Folded { node, steps, .. } => {
                 let mut found = None;
                 for step in steps.iter().rev() {
                     let mut hit: Option<&Vec<Count>> = None;
                     for (b, counts) in step {
                         let b = super::emit_union::collapse_name(*node, b).ok()?;
-                        if super::emit_union::passed_on(*node, kept.as_ref(), &b) != *base {
+                        if super::emit_union::passed_on(*node, &b) != *base {
                             continue;
                         }
                         if hit.is_some() {

@@ -19,7 +19,7 @@
 //!
 //! The plate is built raw (`drill_hole`, described, finished holding the
 //! records of its pinch, [`pinch`]): the public doors refuse its subtract
-//! (`LineWedges` overlap at the pinch line). The split carries those
+//! (`CoincidentWedges` overlap at the pinch line). The split carries those
 //! records to its sides, and the census passes each on its own.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

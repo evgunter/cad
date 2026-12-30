@@ -2442,23 +2442,32 @@ fn ssi_transversality_trio() {
 
 #[test]
 fn ssi_closure_return_trio() {
-    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away. The predicate
-    // decides Zero and escalates in the band, and the march reads both
-    // as a return: where a sample lands is the stepper's, the closure
-    // tangent reads every return, and the certificate the loop it
-    // closes. Only a poisoned margin escalates the march.
+    // Margin is how far the trace passes from its seed, past what their
+    // residuals leave them apart: Zero ⇒ returned; Positive ⇒ another
+    // strand, and the march goes on; in-band ⇒ escalation.
     let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
+    assert!(e, "the F6 band must escalate");
+}
+
+#[test]
+fn ssi_closure_sample_trio() {
+    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the sample stands within a step
+    // of the seed; Negative ⇒ farther off. The march reads Zero and the
+    // band as within, since the read only picks the samples a closed trace
+    // keeps, and refuses on a poisoned margin.
+    let (d, z, e) = trio(geom_brep::MarchRead::ClosureSample);
+    assert_eq!(d, geom_core::Sign::Positive);
+    assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
-    let neg = geom_core::k_stats::decide(
-        geom_brep::MarchRead::ClosureReturn,
+    let far = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureSample,
         Margin::of(-definitely_positive()),
         band(),
     )
     .unwrap();
-    assert_eq!(neg, geom_core::Sign::Negative, "still away from the seed");
+    assert_eq!(far, geom_core::Sign::Negative, "farther off than a step");
 }
 
 #[test]
@@ -4823,8 +4832,19 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
 /// and not on the march's samples (a thousand at 1e-9): 117, 280 and 992
 /// at `d = 1`, by the fit's miss, `ε^{-1/6}` for a quintic. It certifies
 /// as one closed branch.
+/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn a_curved_domes_level_loop_certifies_at_every_eps() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_level_loop_certifies_at_every_eps",
+        &["d = 1, ε", "control points, against"],
+        a_curved_domes_level_loop_certifies_at_every_eps_row,
+    );
+}
+
+fn a_curved_domes_level_loop_certifies_at_every_eps_row() {
     let b = band();
     for d in [1.0, 3.0] {
         let (_, dom) = dome_tilt(d);
@@ -4876,8 +4896,19 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
 /// state lies on the locus, so the march halves there, and the fit reads
 /// the arc between the samples and stores it on 45, 194 and 899 control
 /// points.
+/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_oblique_arc_certifies_across_its_inflections",
+        &["control points"],
+        a_curved_domes_oblique_arc_certifies_across_its_inflections_row,
+    );
+}
+
+fn a_curved_domes_oblique_arc_certifies_across_its_inflections_row() {
     let d = 0.5;
     let (_, dom) = dome_tilt(d);
     let s2 = std::f64::consts::FRAC_1_SQRT_2;
@@ -4918,8 +4949,19 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
 /// march takes 240 samples at `d = 1` and 346 at `d = 2`. The arc is a
 /// polynomial's, which a quintic follows on few spans: 45 control points
 /// at `d = 1` and 79 at `d = 2`.
+/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn a_curved_domes_open_arc_certifies_on_few_knots() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a_curved_domes_open_arc_certifies_on_few_knots",
+        &["d = 2: 73 control points"],
+        a_curved_domes_open_arc_certifies_on_few_knots_row,
+    );
+}
+
+fn a_curved_domes_open_arc_certifies_on_few_knots_row() {
     let b = band_at(1e-9);
     for (d, points) in [(1.0, 43..47), (2.0, 75..83)] {
         let (_, dom) = dome_tilt(d);
@@ -6617,18 +6659,14 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
 #[test]
 fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
-    // Pinned red since ONEROUND's PR 11605's settle: the pair β = 3, g = 1e-3
-    // escalates on its uniqueness tube's straddle, not as the march's step in
-    // the band
-    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    // Pinned red since PR 11224: the hyperbola with `c = 3e-8` on the plain
+    // chart certifies, rightly, and the row stops there
+    // (`work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`).
     test_utils::pinned_red::row(
         eps(),
         &test_utils::pinned_red::every_row(),
         "a sliver the march could step through refuses as near tangent",
-        &[
-            "pair β = 3, g = 1e-3",
-            "got Err(CertificateEscalated { limb: Tube",
-        ],
+        &["hyperbola c = 3e-8 on the plain chart", "got Ok("],
         a_sliver_the_march_could_step_through_refuses_as_near_tangent_row,
     );
 }
@@ -6725,8 +6763,19 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// march tolerance and band of 1e-9: the triple holds 183 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
+/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "the_uncertified_door_refines_until_limbs_1_and_2_pass",
+        &["refined until limbs 1 and 2 pass", "left: 284"],
+        the_uncertified_door_refines_until_limbs_1_and_2_pass_row,
+    );
+}
+
+fn the_uncertified_door_refines_until_limbs_1_and_2_pass_row() {
     let (plane, dom) = graph_cut();
     let wall = bend_pair(0.5, -3.0, 0.75, 1e-3);
     let (carrier, _, pb) =

@@ -177,7 +177,7 @@ use std::collections::BTreeMap;
 
 use super::fan::FanRead;
 use super::refusal_routes::AskedReading;
-use super::shell_witness::{Against, ShellWitnessRead, complex_side};
+use super::shell_witness::{Against, Asked, ShellWitnessRead, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SideCode,
@@ -193,7 +193,7 @@ use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
-use crate::stands::Strict;
+use crate::stands::{Rungs, Strict};
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{Answered, AttemptEnd, Ended, checking, read_in_turn_with};
@@ -723,6 +723,7 @@ impl SolidJoin {
             partner_key: self.aux.get(&datum).copied(),
             lever: seated.lever,
             nodes: seated.nodes.clone(),
+            joints: seated.joints,
         };
         let curve = self.curve(body, plan, JoinLane::Carried(&mut ctx), leave)?;
         if let Some(k) = ctx.partner_key {
@@ -1501,6 +1502,9 @@ pub(super) struct Connected {
     /// The cuts dividing each dropped coincident face where its fate
     /// changes, made after the join ([`super::fate::cut`]).
     pub fates: super::fate::FateCuts,
+    /// Whether a section loop may cross either operand uncut: what the
+    /// finish's reading of a shell may rest on.
+    pub uncut: UncutLoops,
 }
 
 #[cfg(feature = "sweep-testing")]
@@ -1533,13 +1537,26 @@ fn in_armed_order<S: Copy>(segments: Vec<S>) -> Vec<S> {
     })
 }
 
+/// Whether a section loop inside a face of each operand may be there, which
+/// the join leaves uncut: what the interior-loop guard said, before the join
+/// (`ops::Joined::Connected`'s `interior_loops`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UncutLoops {
+    /// The guard read every pair but the glued ones, and none holds one.
+    Excluded,
+    /// The guard refused: it found one, or could not exclude it.
+    Possible,
+}
+
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
-/// completion order, with [`NullFacePair::Boolean`] records set.
+/// completion order, with [`NullFacePair::Boolean`] records set. `uncut`
+/// is what the role reading may rest on ([`resolve_roles_geometric`]).
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Indexed<'_, T>,
     b_pristine: &Indexed<'_, T>,
+    uncut: UncutLoops,
     band: Band,
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
@@ -2032,7 +2049,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     let mut resolved = Vec::with_capacity(completed.len());
     for c in completed {
         let (a_in_loop, a_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::A,
             b_pristine,
             c.a_face,
@@ -2041,7 +2058,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             tol,
         )?;
         let (b_in_loop, b_out_loop) = resolve_roles_geometric(
-            red,
+            (red, uncut),
             Operand::B,
             a_pristine,
             c.b_face,
@@ -2079,6 +2096,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|r| r.a.iter().filter(|(_, u)| !u).count())
         .sum();
     if leftovers != 0 {
+        // A bound held `On` for an abstaining touch can mark a crossing on
+        // either of the touch's faces, whose end elsewhere on that face then
+        // has no partner, at whichever record it lies. An end on neither face
+        // of such a touch is left loose by something else, which keeps its
+        // own name.
+        let touches: Vec<_> = red.crossed.abstaining(band).collect();
+        let named: Option<Vec<_>> = open
+            .iter()
+            .flat_map(|r| r.a.iter().filter(|(_, used)| !used))
+            .map(|(germ, _)| {
+                touches
+                    .iter()
+                    .find(|[a, b]| germ.a_face == *a || germ.b_face == *b)
+            })
+            .collect();
+        if let Some(&&faces) = named.as_ref().and_then(|named| named.first()) {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::from(JoinError::UnpairedLooseEnds {
             count: leftovers,
         }));
@@ -2092,6 +2127,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         absorbed: [sa.joiner.take_absorbed(), sb.joiner.take_absorbed()],
         along: [sa.along, sb.along],
         fates: super::fate::FateCuts::default(),
+        uncut,
     })
 }
 
@@ -3162,7 +3198,8 @@ pub(super) fn pair_section_straight<T: Decide>(
 }
 
 /// **The loop a germ rides** ([`SectionPick`]), decided where the germ
-/// is minted, at its site `site` (the A copy's point) with its face pair
+/// is minted, at its site `site` (the A copy's point), leaving it along
+/// `dir`, with its face pair
 /// `(face_a, face_b)` and its loci: a germ along an edge rides that
 /// edge's own curve ([`germ_locus`]). A germ inside a face of
 /// each operand on a pair the operation's section table holds rides the
@@ -3170,6 +3207,8 @@ pub(super) fn pair_section_straight<T: Decide>(
 /// ([`geom_brep::CarriedSection::site`], [`SectionPick::Component`]),
 /// the pair carried here if no germ carried it before. Every other pair
 /// rides its section's one loop or one straight line, read at the join.
+/// At a joint of the section, where two arc ends are one point
+/// ([`geom_brep::SectionJoint`]), it is the end `dir` leaves along.
 /// A germ leaving a node names no arc here: the node's own reader
 /// takes the arc its direction leaves along.
 ///
@@ -3184,7 +3223,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     (locus_a, locus_b): (super::Locus, super::Locus),
-    site: Point3<T>,
+    (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
@@ -3238,11 +3277,11 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             (body_b, face_b),
             band,
         );
-        return match section.site(site, band).map_err(refused)? {
-            geom_brep::SiteReading::OnArc(foot) => Ok(SectionPick::Component(foot.component)),
+        return match section.left(site, dir, band).map_err(refused)? {
+            geom_brep::LeftAlong::Arc { foot, .. } => Ok(SectionPick::Component(foot.component)),
             // A germ the sweep mints at a node (an operand's edge through
             // it) names no arc there; the node pass mints the node's own.
-            geom_brep::SiteReading::AtNode(_) => Err(BooleanError::NodeUnbuilt {
+            geom_brep::LeftAlong::Node(_) => Err(BooleanError::NodeUnbuilt {
                 a_face: face_a,
                 b_face: face_b,
                 why: super::NodeWhy::GermOnNode,
@@ -3356,16 +3395,17 @@ fn carried_seats<T: crate::props::AtRestPolicy>(
                 .a
                 .half_edge_start_point(here.he)
                 .ok_or(desync("germ site has no point"))?;
-            let t = match section.site(site, band).map_err(site_refusal)? {
-                geom_brep::SiteReading::OnArc(foot) if foot.component == k => foot.t,
-                geom_brep::SiteReading::OnArc(_) => {
+            let left = section.left(site, here.dir, band).map_err(site_refusal)?;
+            let t = match left {
+                geom_brep::LeftAlong::Arc { foot, .. } if foot.component == k => foot.t,
+                geom_brep::LeftAlong::Arc { .. } => {
                     return Err(desync(
                         "a carried segment's site lies on another component than its germ's \
                          branch names",
                     ));
                 }
                 // A site at a node stands at its arc's end there.
-                geom_brep::SiteReading::AtNode(n) => {
+                geom_brep::LeftAlong::Node(n) => {
                     match section.end_at(k, n, section.ray_along(n, here.dir)) {
                         Ok(geom_brep::ArcPlace::AtEnd { t, .. }) => t,
                         Ok(geom_brep::ArcPlace::At(_)) => {
@@ -3398,6 +3438,8 @@ struct SeatedCarried<T: geom_core::Real> {
     component: geom_brep::CarriedComponent<T>,
     lever: geom_core::Lever<T>,
     nodes: Vec<geom_brep::SectionNode<T>>,
+    /// The joints its start and its end stand at.
+    joints: geom_brep::EndJoints<T>,
 }
 
 /// **Component `k` of `germ`'s carried section, seated** at its seat
@@ -3422,6 +3464,7 @@ fn carried_component<T: crate::props::AtRestPolicy>(
             component: component.clone(),
             lever: section.lever(),
             nodes: section.nodes().to_vec(),
+            joints: section.joints_of(k),
         }),
         Some(Err(why)) => Err(faces_section_unbuilt(why, faces.0, faces.1)),
     }
@@ -3459,11 +3502,14 @@ pub(super) fn section_unbuilt(
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
-            // A plane×cone section's parabola or hyperbola branch whose
-            // arc over the region did not mint.
-            if let geom_brep::CarryRefusal::Unminted(why) = refusal
-                && let Some(conic) = why.open_conic()
-            {
+            // A plane×cone section's parabola or hyperbola, listed with no
+            // arc or with one that did not mint over the region.
+            let open = match refusal {
+                geom_brep::CarryRefusal::Unminted(why) => why.open_conic(),
+                geom_brep::CarryRefusal::OpenArc { conic, .. } => Some(*conic),
+                _ => None,
+            };
+            if let Some(conic) = open {
                 return BooleanError::GermSectionOpenConic {
                     a_face,
                     a_kind,
@@ -3878,11 +3924,12 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
     use super::section_table::{FootLane, FootRefusal, GermFoot};
     let desync = |what| BooleanError::JoinDesync { what };
     let read = |germ: &HalfGerm<T>, p| -> Result<GermFoot<T>, FootRefusal> {
-        let foot = match section.site(p, band).map_err(FootRefusal::Site)? {
-            geom_brep::SiteReading::OnArc(foot) => foot,
+        let left = section.left(p, germ.dir, band).map_err(FootRefusal::Site)?;
+        let (foot, up) = match left {
+            geom_brep::LeftAlong::Arc { foot, up } => (foot, up),
             // A germ at a node was minted from its arc's end there, which
             // fixes its foot and the way it leaves.
-            geom_brep::SiteReading::AtNode(n) => {
+            geom_brep::LeftAlong::Node(n) => {
                 let SectionPick::Component(k) = germ.branch else {
                     return Err(FootRefusal::Desync(
                         "a germ at a node names no arc of its section",
@@ -3910,6 +3957,9 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
             return Err(FootRefusal::Desync(
                 "a germ's site has its foot on another component than its branch names",
             ));
+        }
+        if let Some(up) = up {
+            return Ok(GermFoot { foot, up });
         }
         match section.heading(GermJoinRead::FootHeading, &foot, germ.dir, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
@@ -4537,7 +4587,7 @@ fn ring_order<T: Decide>(
 /// ([`BooleanError::EdgeCarrierUnsupported`], naming `operand`'s edge
 /// and `face`) on a wall's or a quadric's closing, whose windings do not
 /// read one; a carried chord's path reads one where it is certified on
-/// the face ([`crate::ring_path::SplineArc`]).
+/// the face ([`crate::ring_path::CertifiedArc`]).
 ///
 /// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
 /// unrolled, [`crate::chord_join::chart_island_region`], with the run
@@ -5479,8 +5529,13 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// **A loop whose regions no witness reads** reads its regions' germs
 /// at its seam instead ([`seam_germ_side`]), where a limit met nothing:
 /// a region face narrower than the band holds no point off it.
+///
+/// **A point inside a spline region face is asked only where no section loop
+/// may be left uncut** ([`UncutLoops`]). It speaks for the whole of its region
+/// where nothing crosses the region, and may lie past a loop that the join
+/// left uncut, on the other side of the boundary.
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
+    (red, uncut): (&BooleanReduction<T>, UncutLoops),
     side: Operand,
     other_pristine: &Indexed<'_, T>,
     face: FaceKey,
@@ -5494,9 +5549,8 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     };
     // The premise: the regions are read once every polygon is cut, so no
     // crossing that the join cut runs through one. A section loop inside a
-    // region's face is not among those, and where the guard did not exclude
-    // one the operation refuses after the join, whatever is read here
-    // ([`super::shell_witness`], "On the crossings path").
+    // region's face is not among those: where the guard did not exclude one the
+    // operation refuses ([`super::shell_witness`], "On the crossings path").
     //
     // No lines are handed in: a cut region leaves the other boundary along
     // the chords it was cut by, and those are read below, where no point of
@@ -5505,17 +5559,18 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     // along every chord of both loops that part from the boundary further on,
     // and chords that two sheets of the other hold
     // (`work/boxfinish/a-union-on-a-rim-that-two-sheets-hold-refuses-at-the-role-read.md`).
-    let read = |l: LoopKey| -> Result<Against, BooleanError> {
+    let read = |l: LoopKey, rungs: Rungs| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
+            Asked::Region(rungs),
             (other_pristine, side.other()),
-            None,
             band,
             tol,
         )
     };
-    let (mut o, mut r) = (read(outer)?, read(ring)?);
+    let below = Rungs::BelowSpline;
+    let (mut o, mut r) = (read(outer, below)?, read(ring, below)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
     let undecided = |x: &Against| match x {
@@ -5538,6 +5593,13 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
                     SideCode::Out => Against::Off(Strict::Out),
                     SideCode::On => continue,
                 };
+            }
+        }
+    }
+    if uncut == UncutLoops::Excluded && undecided(&o) && undecided(&r) {
+        for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
+            if let side @ Against::Off(_) = read(l, Rungs::SplineAlone)? {
+                *reading = side;
             }
         }
     }
@@ -5871,9 +5933,9 @@ pub(super) enum Line<'a, T: Real> {
 /// **The premise: the sheets' wedges of material are disjoint.** Two of a
 /// solid's own along one line are. A void's edge that lies in the outer face
 /// from within breaks it, since the face's inside holds the void's wedge. No
-/// answer rests on such a body today: a boolean builds none (it parts the face
-/// at the edge, or refuses [`BooleanError::LineWedges`]), and one that is
-/// handed in was seen to refuse before this is asked
+/// answer rests on such a body today: no boolean is known to build one (it
+/// parts the face at the edge, or refuses [`BooleanError::CoincidentWedges`]),
+/// and one that is handed in was seen to refuse before this is asked
 /// ([`BooleanError::PartnerAlongFace`], [`BooleanError::VertexReadTwice`]).
 ///
 /// **The midpoint speaks for the line.** The sweep split each edge of either
@@ -6371,13 +6433,10 @@ impl HoldingUnread {
 /// [`JoinError::SectionLoopUndecided`]: every witness of both
 /// loops' regions read the other boundary or too near it, and no chord
 /// read a germ ([`seam_germ_side`]). A crossing's two flanks can both do
-/// that only where no region face offers an interior witness off it.
-/// One such face is curved
-/// (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
-/// Another is planar, with an inward line from each edge's midpoint that
-/// meets no line or conic carrier beyond the band (`crate::stands`,
-/// rung 3), such as one whose nearest boundary there is a spline or a
-/// spiric.
+/// that only where no region face offers an interior witness off it: a
+/// planar one, say, whose nearest boundary along the inward line from each
+/// edge's midpoint is a spline or a spiric (`crate::stands`, rung 3), or a
+/// spline one too narrow for its chart's grid (rung 4).
 /// No in-band reading is named as the cause: it is about one point. A
 /// witness refused near a face the door cannot read is, as it is for a
 /// shell ([`super::shell_witness`]).
@@ -10743,6 +10802,33 @@ mod of_join_rows {
             assert!(
                 text.contains(&why.to_string()) && text.ends_with(&*why.recourse()),
                 "{why:?}: the walk's refusal and its recourse: {text}"
+            );
+        }
+    }
+
+    /// A carry that refuses an open conic names the conic, whether the
+    /// component was listed with no arc or its arc did not mint.
+    #[test]
+    fn an_open_conic_the_carry_refuses_is_named() {
+        let face = FaceKey::default();
+        let conic = geom_brep::OpenConic::Hyperbola;
+        for refusal in [
+            geom_brep::CarryRefusal::Unminted(geom_brep::NoCarrier::Hyperbola),
+            geom_brep::CarryRefusal::OpenArc {
+                conic,
+                source: geom_brep::ConicArcError::SpansUnsettled,
+            },
+        ] {
+            let got = section_unbuilt(
+                super::super::section_table::Uncarried::Carry(&geom_brep::CarryError::Refused(
+                    refusal.clone(),
+                )),
+                (face, geom::SurfaceKind::Plane),
+                (face, geom::SurfaceKind::Cone),
+            );
+            assert!(
+                matches!(&got, BooleanError::GermSectionOpenConic { conic: named, .. } if *named == conic),
+                "{refusal:?}: {got:?}"
             );
         }
     }

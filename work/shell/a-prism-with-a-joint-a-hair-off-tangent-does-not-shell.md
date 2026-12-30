@@ -2,8 +2,9 @@
 id: a-prism-with-a-joint-a-hair-off-tangent-does-not-shell
 kind: issue
 title: A prism whose line runs into its arc a hair off tangent does not shell
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: shell/axial-corner-pairs
@@ -50,11 +51,50 @@ A joint that states or reads a tangency takes another way there: `touches`
 carries the corner's azimuth, and asks only that the moved plane still passes
 through it.
 
-## What closes it
+## What PR 12076 left of it
 
-By reading; not tried. The profile solve beside this one already meets the
+Near a touch the azimuth is now the old corner's, carried
+(`carried_corner`). Counted again on that branch, over the sketches of the
+file above with each body's volume read against a closed form: walls of 0.5, 2
+and 10 mm, sealed and with one end opened.
+
+| ε | refused at 2 mm, decided | undecided | tangent |
+|---|---|---|---|
+| 1e-9 | 6 of 286 | 1 of 27 | 2 of 95 |
+| 1e-6 | 1 of 74 | 1 of 36 | 1 of 80 |
+| 1.37e-12 | 7 of 318 | 3 of 49 | 0 of 64 |
+
+At 0.5 mm none refuses. Every body that is built has the volume it should.
+Every one that refuses, at 2 mm and at 10, is a sketch whose arc the wall uses
+up: its line no longer meets the moved arc, or the arc's ends have passed.
+
+Left:
+
+- **The tie outside the band of a touch.** `Branch` still compares the two
+  azimuths by their distance from the old corner. On a joint δ off tangent
+  that is about 2δ²r(r − t)/t, and the comparison is undecided out
+  to 10 ε while the carry ends where the gap rδ²/2 leaves the band, so a wall
+  thicker than some 0.8 r has joints that fall to neither. The sketches above
+  hold none; the review's own prisms gave two at 1e-9 and 2 mm.
+- **The words.** An arc that the wall uses up is told that the plane "does
+  not cut this corner's circle transversally".
+
+## What closed it
+
+**`shell/axial-corner-pairs`: the corner keeps the sense its two curves cross
+in** (`offset_axial::meet`), at the azimuth and in the profile alike. No
+offset moves a centre or turns a line, so the two crossings stay mirror
+images in one fixed line, and at the one the curves cross the one way round,
+at the other the other. Nothing is compared by its distance from the old
+corner. `shell_smooth_joints::a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells`
+has the tie outside the band, and an arc that the wall uses up is refused
+because its corners have passed, or because the surfaces have parted.
+
+The reading that stood here before was near it: on which side of the pair's
+foot the old corner stands is that sense, for a line and a circle.
+
+As it stood: the profile solve beside this one already meets the
 same tie: it asks on which side of the pair's foot the old corner stands
 (`OffsetAxialRead::BranchSide`), which is of first order in δ. The azimuth
 needs the same question, and where the separation itself is zero the foot is
-the corner, as `tangent_foot` answers there. Neither reads the class of the
-joint.
+the corner. Neither reads the class of the joint.

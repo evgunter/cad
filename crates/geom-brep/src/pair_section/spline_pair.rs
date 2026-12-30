@@ -66,6 +66,8 @@ use crate::ssi::{
 
 #[cfg(test)]
 pub(super) mod carry_rows;
+#[cfg(test)]
+mod turned_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -158,6 +160,7 @@ impl<T: Real> SplinePairPose<T> {
             components,
             nodes: Vec::new(),
             node_sets: Vec::new(),
+            joints: Vec::new(),
             lever,
         }
     }
@@ -241,7 +244,7 @@ fn section_read(
     let [na, nb] = &pose.nets;
     // A row the caller hands in that is not a row on a side of each
     // chart is the caller's defect, refused naming it.
-    let rows = pose
+    let mut rows = pose
         .known
         .rows
         .iter()
@@ -252,10 +255,16 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // In the order they lie, not the order the caller found them in.
+    rows.sort_by(PairRow::order);
+    let mut corners = pose.known.corners.clone();
+    corners.sort();
+    let mut stands = pose.known.stands.clone();
+    stands.sort_by(PairStand::order);
     let known = AdmittedPair {
         rows,
-        corners: pose.known.corners.clone(),
-        stands: pose.known.stands.clone(),
+        corners,
+        stands,
     };
     let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
         .map_err(super::whole_reading_refused)?

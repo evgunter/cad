@@ -56,6 +56,7 @@ fn faces(ev: &Evaluation<f64>, node: RecipeNodeId, seg: SegPat) -> Vec<StableNam
         node,
         &Selector::of(NamePat::of_kind(EntityKind::Face).seg(seg)),
     )
+    .expect("a pattern that can match here")
 }
 
 /// The volume and the lateral area of the zone between stations `y0` and
@@ -101,7 +102,7 @@ fn the_pot_is_a_wall_about_a_cavity_and_opens_at_its_mouth() {
     let wall = Formula::literal(WALL, Dimension::Length).expect("a length");
     let sealed = insert(
         &mut r.doc,
-        Node::shell(Operand::output(r.solid_pot, 0), wall, Vec::new()),
+        Node::shell(Operand::output(r.solid_pot, 0), wall, None),
         tol,
     );
     let ev = &eval(&r.doc, tol);

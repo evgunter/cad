@@ -293,24 +293,27 @@ fn a_million_eps_into_the_wall_builds_the_lens_or_refuses_by_name() {
 }
 
 /// **A slab that ends inside the near arc is not a point touch**, and the
-/// pair refuses by name, at the slab's own upright edge: it stands off the
-/// wall by `rise`, a third of the band's far edge or one and a half times
-/// it, and the reading of a line on a spline face has no answer that near
-/// a touch
+/// pair refuses by name. The slab's own upright edge stands off the wall by
+/// `rise`. At a third of the band's far edge the reading of a line on a
+/// spline face has no answer that near a touch
 /// (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// At one and a half times it the edge reads clear of the wall, and the
+/// section refuses: the slab's face is nearly tangent to the wall, and
+/// nothing crossed
+/// (`work/sectarms/a-point-touch-close-to-the-end-of-the-face-refuses.md`).
 #[test]
 fn a_face_that_ends_inside_the_near_arc_is_not_glued() {
     let far = Band::linear(tol()).unwrap().escalate();
     let barrel = barrel();
-    for rise in [far / 3.0, 1.5 * far] {
+    type Refusal = fn(&BooleanError) -> bool;
+    let edge: Refusal = |e| matches!(e, BooleanError::SplineCrossingUnsettled { .. });
+    let section: Refusal = |e| matches!(e, BooleanError::FallbackExtentUnsupported { .. });
+    for (rise, refusal) in [(far / 3.0, edge), (1.5 * far, section)] {
         // The wall's height a way `y` round it is `y²/2r`.
         let end = (2.0 * 1.4 * rise).sqrt();
         let slab = slab(30.0, 1.4, (-3.0, end));
         for e in refusals("an end inside the arc", &barrel, &slab) {
-            assert!(
-                matches!(e, BooleanError::SplineCrossingUnsettled { .. }),
-                "{rise:e}: {e:?}"
-            );
+            assert!(refusal(&e), "{rise:e}: {e:?}");
         }
     }
 }

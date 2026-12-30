@@ -24,7 +24,8 @@
 //!   the band on it is a box definitely within the band of the surface.
 //!   On the torus the divisor's lower bound is `(ρ + R)² − r²`, positive
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
-//!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
+//!   before anything reads it. On the cone it is `ρ cos α + |w|`, `w` the
+//!   axial part ([`cone_axial`](geom_core::canonical_form::cone_axial)),
 //!   zero at the apex alone, so the ceiling there is the lesser of that
 //!   quotient and `√|f|` ([`Meters::certified`]).
 //!
@@ -426,6 +427,7 @@ impl ImplicitForm {
             Meters::Cone {
                 radius, sin, cos, ..
             } => {
+                // The axial part (`canonical_form::cone_axial`), error-bounded.
                 let rim = within(radius).mul(within(cos));
                 cone(
                     within2(cos),

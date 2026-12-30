@@ -5,7 +5,7 @@
 //! # What the question is
 //!
 //! Both the splitting lane (`splitting::neighborhood`) and the boolean
-//! lane ([`crate::boolean::sectors`]) walk a vertex orbit and, for the
+//! lane (`crate::boolean::sectors`) walk a vertex orbit and, for the
 //! sector CW-after orbit half-edge `he`, must resolve two things before
 //! any predicate can run:
 //!
@@ -566,7 +566,6 @@ fn spline_normal<T: Decide>(
         reach,
         band,
     )
-    .map(|(normal, _)| normal)
     .map_err(|reading| SectorFaceError::Crease {
         face,
         kind,
