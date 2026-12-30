@@ -175,7 +175,7 @@ fn a_block_less_a_rounded_loft_and_a_prism_that_meet_where_its_walls_are_smooth(
                     let points = o
                         .iter()
                         .map(|&(x, y, b)| (Point2::new(x * size, y * size), b));
-                    vec![bulge_loop(points.collect()).into()]
+                    vec![bulge_loop(points.collect())]
                 })
                 .collect();
             // The sections rise from the pocket's floor at half a size.

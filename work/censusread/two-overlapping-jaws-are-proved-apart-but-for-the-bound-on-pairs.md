@@ -91,15 +91,24 @@ another family may come under the bound, and that one would be a P0.
 ## How it closed
 
 `census::run_sheets` crosses no normal with a slope. It asks how the one face's
-normal turns to the other's, `(m × n)·τ`, about one direction `τ` of the run: a
-line's or a conic's own, and beside a fitted spline the line that the edge's two
-faces share, `m₁ × m₂`. Two sheets that cross have no such turn.
+normal turns to the other's about an axis that is held near the run
+(`crates/topo/src/link/README.md`, "The sheets of a run"). A fitted spline's slope
+serves as one only over a stretch of at least 16 ε along which it stays within
+7.2° of one direction, since its place then says where it goes. A turn counts only
+where it has one sign about every axis that near.
 
-`census::overlap_row` is the body, asked of the proof with 16,384 pairs. It is
-refused there. It passes where two sheets, each a normal crossed with its edge's
-slope, are parted by any component of their product, as they were when this was
-filed. Main has read the component along the run since
-(`sheets_that_cross_are_not_apart_along_edges_a_little_off_parallel`), and that
-alone refuses this body too: at a crossing, a slope off by `δ` moves that
-component by `δ²`. What closes here is that the proof asks for no slope that
-nothing certifies.
+**The first answer here was wrong.** It read the turn about the line that the
+edge's two faces share, `m₁ × m₂`. Where an edge's two faces pass through one plane,
+that line swings round. If the other solid's sheet crosses at the same place, the turn
+and the line change sign together, and the crossing is missed. PR 11499's review built such
+bodies: overlapping by 1,500 to 4,500 ε, they were proved apart in 9,077 to
+11,935 pairs, and only the bound on pairs refused them.
+
+Rows, each asked of the proof past its bound:
+
+- `census::overlap_row`, the body above, with 16,384 pairs. It passes where two
+  sheets, each a normal crossed with its edge's slope, are parted by any component of
+  their product. Main has read the component along the run since this was filed, and
+  that refuses it too.
+- `census::swung_axis_rows`, the review's bodies, with 65,536 pairs. They pass
+  where the turn is read about `m₁ × m₂`.

@@ -332,6 +332,7 @@ use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
 pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
+pub(crate) use spline_apart::spline_faces_apart;
 pub use stands_on::StandsOnRead;
 use std::collections::BTreeSet;
 
@@ -4440,7 +4441,7 @@ pub(crate) enum WedgeRefusal {
     /// the line, which a Boolean's result carries unchanged from its
     /// operands, so moving the parts reaches them: the Boolean types both
     /// as an escalation of its input
-    /// ([`crate::BooleanDecision::LineWedges`]).
+    /// ([`crate::BooleanDecision::CoincidentWedges`]).
     Inside(Escalation<LineWedgeRead>),
     /// A lower door's decision landed in band, or a wedge has no reading
     /// at this tolerance (a spike, an arm too short to meter).
@@ -4519,7 +4520,7 @@ fn turned_band<T: Decide>(
 }
 
 /// What a wedge test of coincident pairs read ([`wedges_overlap`]).
-type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
+pub(crate) type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 
 /// **A coincident pair whose material wedges overlap**: for each pair
 /// `pairs` lists ([`collinear_overlaps`]), the two edges' material
@@ -4639,7 +4640,7 @@ fn wedges_overlap_at<P, T: Decide>(
 /// pair it is). One question, [`CensusRead::WedgesOverlap`]. The pair's
 /// index is on no record: its callers read it only to
 /// name the fault's edges (`ValidationError::CoincidentWedgesOverlap`,
-/// `BooleanError::LineWedges`), so which overlapping pair answers does
+/// `BooleanError::CoincidentWedges`), so which overlapping pair answers does
 /// not matter to them. No pair asks nothing. `wedge(pair, side)` reads one of a pair's two wedges,
 /// `probes` a wedge's three directions, and `inside` whether a direction
 /// lies strictly inside a wedge. A pair or a probe read in band refuses
@@ -5413,7 +5414,7 @@ fn on_edge_interior_reading<T: geom::StoresFoot>(
     let e = e.span();
     let line = geom::Curve3::line(e.p0, e.dir);
     match CarrierSpan::new(&line, (T::zero(), e.arc)).contact(q, T::zero(), band) {
-        Ok(Some(Hit::On { t, margin })) => Ok(Some((t, margin))),
+        Ok(Some(Hit::On { t, margin, .. })) => Ok(Some((t, margin))),
         Ok(Some(Hit::End(_)) | None) => Ok(None),
         Err(refusal) => Err(refusal
             .escalation()
@@ -9400,7 +9401,8 @@ pub(crate) fn curved_overlap<T: geom::StoresFoot>(
 
 /// The meeting pass 5′ reads of `a` and `b`, its refusals dropped:
 /// [`curved_overlap`]'s reading, and each candidate's of
-/// [`curved_overlaps`].
+/// [`curved_overlaps`]. A meeting placed is returned though another part of
+/// the pair's reading refused: the refusal is dropped with the rest.
 pub(crate) fn curved_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
@@ -9434,19 +9436,35 @@ fn met_or_clear<M>(met: Option<Option<M>>) -> (CandidateRead, Option<Option<M>>)
     (read, met)
 }
 
+/// Two curved edges read overlapping along one curve ([`curved_overlaps`]).
+pub(crate) struct CurvedOverlap<T: Real> {
+    /// The two edges, in arena order.
+    pub(crate) edges: [EdgeKey; 2],
+    /// Their meeting on the curve, `edges[0]`'s reading first.
+    met: curved::Interior<T>,
+}
+
+impl<T: Real> CurvedOverlap<T> {
+    /// The point of the run their meeting is at.
+    pub(crate) const fn at(&self) -> Point3<T> {
+        self.met.point
+    }
+}
+
 /// **Every two curved edges of `body` [`curved_overlap`] reads overlapping
-/// along one curve**, each pair in arena order with the point they meet
-/// at, candidates where their boxes (`boxed`, the caller's padded edge
+/// along one curve**, each pair in arena order with their meeting,
+/// candidates where their boxes (`boxed`, the caller's padded edge
 /// boxes, as pass 5′'s) meet: the curved twin of [`collinear_overlaps`],
 /// which ∖ refuses before it reverts an operand part
-/// (`boolean::ops::no_unjoined_coincidence`). A pair whose reading
-/// escalates is not one; where its edges tie at a vertex tier 3 refuses
-/// the tie (`crate::tied_vertex::settle`, `CurveAlike`).
+/// (`boolean::ops::no_unjoined_coincidence`) and whose material the result
+/// gate reads ([`curved_wedges`]). A pair whose meeting is not read is not
+/// one: where its edges tie at a vertex tier 3 refuses the tie
+/// (`crate::tied_vertex::settle`, `CurveAlike`).
 pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
     boxed: impl Fn(EdgeKey) -> Aabb,
-) -> Vec<([EdgeKey; 2], Point3<T>)> {
+) -> Vec<CurvedOverlap<T>> {
     let curved: Vec<(EdgeKey, Aabb)> = body
         .edges
         .keys()
@@ -9464,7 +9482,7 @@ pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
                 met_or_clear(curved_meeting(body, a, b, band))
             });
             if let Some(met) = one_curve(met) {
-                found.push((ordered(a, b), met.point));
+                found.push(CurvedOverlap { edges: [a, b], met });
             }
         }
     }
@@ -10450,15 +10468,10 @@ fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let points = side_points(body, (a, b), met, band);
     // The two edges' directions at the first point, the meeting.
     let mut ways = [None; 2];
-    let read = wedges_overlap_at(body, &points, band, |point, side| {
-        let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
-        let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
-        let at = curved_edge_at(body, edge, (q, t), band)?;
-        ways[side].get_or_insert(at.along.dir);
-        Ok((at, q))
+    let read = curved_wedges_of(body, &[([a, b], met)], band, |side, dir| {
+        ways[side].get_or_insert(dir);
     });
     let apart = || {
         if !run_sheets::owed(body, (a, b))? {
@@ -10477,6 +10490,53 @@ fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
         read => read,
     };
     sides_finding(ordered(a, b), met.point, read)
+}
+
+/// **A curved overlap whose material wedges overlap** ([`curved_overlaps`]):
+/// the curved twin of [`line_wedges`], each pair's sides read at the points
+/// tier 3′ reads them at ([`side_points`]), with the pair's index.
+///
+/// It answers for those points. Tier 3′ also owes the proof that no sheet
+/// crosses another between them ([`curved_overlap_sides`]), which is not
+/// asked here: it is made on the enclosures of a spline face's image, and an
+/// image fitted to a cut has none, so every body with two such edges would
+/// refuse.
+pub(crate) fn curved_wedges<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    pairs: &[CurvedOverlap<T>],
+    band: Band,
+) -> WedgeTest {
+    let pairs: Vec<_> = pairs.iter().map(|pair| (pair.edges, &pair.met)).collect();
+    curved_wedges_of(body, &pairs, band, |_, _| {})
+}
+
+/// [`curved_wedges`] over borrowed meetings: one ladder over every point of
+/// every pair's run ([`side_points`]). `heard` is told which side was read,
+/// and its edge's direction there, in the order of the points.
+fn curved_wedges_of<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
+    band: Band,
+    mut heard: impl FnMut(usize, UnitVec3<T>),
+) -> WedgeTest {
+    let points: Vec<(usize, RunPoint<T>)> = pairs
+        .iter()
+        .enumerate()
+        .flat_map(|(i, &([a, b], met))| {
+            side_points(body, (a, b), met, band)
+                .into_iter()
+                .map(move |point| (i, point))
+        })
+        .collect();
+    wedges_overlap_at(body, &points, band, |(i, point), side| {
+        let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
+        let edge = pairs[*i].0[side];
+        let at = curved_edge_at(body, edge, (q, [ta, tb][side]), band)?;
+        heard(side, at.along.dir);
+        Ok((at, q))
+    })
+    .map(|at| at.map(|at| points[at].0))
+    .map_err(|(at, why)| (points[at].0, why))
 }
 
 /// A point of two edges' run along one curve with its parameter on each
@@ -11396,22 +11456,28 @@ fn meeting_pairs<'a>(
 }
 
 /// **What two faces that end in one solid were found to be to each other**
-/// ([`joined_rest`]), where they are not certified to share no area.
+/// ([`opposed_rest`]), where they are not certified to share no area.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum JoinedRest {
+enum JoinedRest {
     /// They rest on each other over an area.
     Rests,
     /// Whether they do was not read.
     Unread(crate::RestUnread),
 }
 
-/// What [`joined_rest`] found, and of which two faces: `None` where every
-/// pair asked is certified to share no area.
-pub(crate) type FirstRest = Option<([FaceKey; 2], JoinedRest)>;
+/// **What [`joined_rest`] found of the pairs it was asked**.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum JoinedRests {
+    /// These two faces rest on each other over an area: the first found to.
+    Rests([FaceKey; 2]),
+    /// None was found to. These are the pairs whose reading did not decide,
+    /// each with why, and every other is certified to share no area.
+    Unread(Vec<([FaceKey; 2], crate::boolean::RestUnread)>),
+}
 
 /// **Whether any two faces of `body` that `asked` names rest on each other
-/// over an area**: the first pair found to, else the first whose reading did
-/// not decide, else `None` ([`opposed_rest`]). Its caller chooses the pairs,
+/// over an area**: the first pair found to, else every one whose reading did
+/// not decide ([`opposed_rest`]). Its caller chooses the pairs,
 /// two faces of one solid among them, where no census reads.
 ///
 /// At a scalar with no region door the pairs are read at its base
@@ -11427,7 +11493,7 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
     asked: impl Fn(FaceKey, FaceKey) -> bool + Copy,
     band: Band,
     tol: Tol,
-) -> Result<FirstRest, crate::copy_out::CopyOutError> {
+) -> Result<JoinedRests, crate::copy_out::CopyOutError> {
     let pad = sweep_pad(band);
     let keys: Vec<FaceKey> = body.faces.keys().collect();
     let boxes = (keys.iter())
@@ -11437,14 +11503,14 @@ pub(crate) fn joined_rest<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let faces = Class::build(CensusStrategy::Realized, boxes);
     let pairs: Vec<[usize; 2]> = meeting_pairs(&keys, &faces, JOINED_FACE_PAIRS, asked).collect();
     if pairs.is_empty() {
-        return Ok(None);
+        return Ok(JoinedRests::Unread(Vec::new()));
     }
     let asked = RestAsked {
         keys: &keys,
         pairs: &pairs,
         band,
     };
-    if let Some(read) = asked.first(body, T::region_lane()) {
+    if let Some(read) = asked.read(body, T::region_lane()) {
         return Ok(read);
     }
     let Some(read) = T::at_base(crate::lane_seal::Token(()), body, tol, asked) else {
@@ -11594,14 +11660,14 @@ struct RestAsked<'a> {
 }
 
 impl<T: crate::props::AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RestAsked<'_> {
-    type Answer = FirstRest;
+    type Answer = JoinedRests;
 
     fn ask(self, base: &Body<T::Value>, _: Tol) -> Self::Answer
     where
         T::Value: crate::props::AtRestPolicy,
     {
         let region = <T::Value as crate::props::AtRestPolicy>::region_lane();
-        let Some(read) = self.first(base, region) else {
+        let Some(read) = self.read(base, region) else {
             unreachable!("a dual's base certifies, so it holds a region door")
         };
         read
@@ -11609,17 +11675,17 @@ impl<T: crate::props::AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RestAsk
 }
 
 impl RestAsked<'_> {
-    /// The first pair found to rest, else the first not read. `None` where
-    /// the scalar holds no region door, whose pairs are read at its base.
-    fn first<T: crate::props::AtRestPolicy>(
+    /// The first pair found to rest, else those not read. `None` where the
+    /// scalar holds no region door, whose pairs are read at its base.
+    fn read<T: crate::props::AtRestPolicy>(
         &self,
         body: &Body<T>,
         region: Option<T::RegionLane>,
-    ) -> Option<FirstRest> {
+    ) -> Option<JoinedRests> {
         region?;
         let geo = snapshot(body);
         let mut balls = FaceBalls::of_a_search(body, self.band);
-        let mut unread = None;
+        let mut unread = Vec::new();
         for &[i, j] in self.pairs {
             let (a, b) = (*candidate(self.keys, i), *candidate(self.keys, j));
             let found = read_candidate(JOINED_FACE_PAIRS, [i, j], || {
@@ -11632,12 +11698,12 @@ impl RestAsked<'_> {
                 (read, found)
             });
             match found {
-                Some(JoinedRest::Rests) => return Some(Some(([a, b], JoinedRest::Rests))),
-                Some(why) if unread.is_none() => unread = Some(([a, b], why)),
-                Some(_) | None => {}
+                Some(JoinedRest::Rests) => return Some(JoinedRests::Rests([a, b])),
+                Some(JoinedRest::Unread(why)) => unread.push(([a, b], why)),
+                None => {}
             }
         }
-        Some(unread)
+        Some(JoinedRests::Unread(unread))
     }
 }
 
@@ -11654,8 +11720,10 @@ impl RestAsked<'_> {
 ///
 /// Whatever is left open, the two share no area where they are shown to stand
 /// clear of each other ([`stand_clear`]), which [`door_one`] has asked already
-/// where Door 1 decides nothing. A pass that holds no region door reads no
-/// area.
+/// where Door 1 decides nothing, or where one is a spline face and the part
+/// of its wall that it covers stands clear of the other
+/// ([`spline_faces_apart`]). A pass that holds no region door reads neither
+/// an area nor such a part.
 fn opposed_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11687,15 +11755,13 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
         | DoorOne::Clear => return None,
         DoorOne::Neither => match off_surface::carriers_part(balls, (fa, fb), band) {
             Parting::Each | Parting::OneWay => return None,
-            Parting::Neither if planar().is_some() => {
-                match area(CarrierPremise::InBand(Facing::Opposite)) {
-                    Some(OpposedArea::NoArea) => return None,
-                    Some(OpposedArea::Shared | OpposedArea::Unread(_)) | None => {
-                        RestUnread::Unparted
-                    }
+            Parting::Neither => {
+                let in_band = || area(CarrierPremise::InBand(Facing::Opposite));
+                if planar().is_some() && matches!(in_band(), Some(OpposedArea::NoArea)) {
+                    return None;
                 }
+                RestUnread::Unparted
             }
-            Parting::Neither => RestUnread::Unparted,
         },
         DoorOne::Undecided(why) => match area(CarrierPremise::InBand(Facing::Opposite)) {
             Some(OpposedArea::NoArea) => return None,
@@ -11703,8 +11769,15 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
                 return Some(JoinedRest::Unread(RestUnread::Carriers(why)));
             }
         },
-        DoorOne::Splines => return Some(JoinedRest::Unread(RestUnread::Unparted)),
-        DoorOne::Unread(why) => return Some(JoinedRest::Unread(RestUnread::Pair(why))),
+        unread @ (DoorOne::Splines | DoorOne::Unread(_)) => {
+            if region.is_some_and(|lane| lane.spline_apart(body, fa, body, fb, band)) {
+                return None;
+            }
+            return Some(JoinedRest::Unread(match unread {
+                DoorOne::Unread(why) => RestUnread::Pair(why),
+                _ => RestUnread::Unparted,
+            }));
+        }
     };
     match stand_clear(body, geo, (fa, fb), planar(), band) {
         Ok(()) => None,
@@ -13765,6 +13838,7 @@ mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
+mod spline_apart;
 #[cfg(test)]
 mod standing_rows;
 pub(crate) mod stands_on;
@@ -13818,6 +13892,8 @@ mod self_touch_curved;
 mod solids_apart_rows;
 #[cfg(test)]
 mod stand_clear_rows;
+#[cfg(test)]
+mod swung_axis_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
@@ -14060,7 +14136,7 @@ impl TouchUnread {
     /// The reason and its recourse, where two coincident edges' wedges
     /// on one line were not read
     /// ([`ValidationError::CoincidentWedgesOverlapUndecided`],
-    /// [`crate::BooleanError::LineWedges`]): a face or an edge there,
+    /// [`crate::BooleanError::CoincidentWedges`]): a face or an edge there,
     /// read along the line rather than at a point.
     ///
     /// A defect's reason ends as [`Self::fault`] names it, at `at`.
@@ -28817,7 +28893,7 @@ mod tests {
             let pad = crate::boxes::sweep_pad(band());
             let boxed = |e| crate::boxes::edge_box(&body, e, pad);
             let named = curved_overlaps(&body, band(), boxed);
-            let named: Vec<_> = named.into_iter().map(|(edges, _)| edges).collect();
+            let named: Vec<_> = named.into_iter().map(|pair| pair.edges).collect();
             assert_eq!(named, vec![crate::census::ordered(a, b)], "∖'s");
         }
 
@@ -32369,6 +32445,16 @@ mod curved_edge_edge {
                 body.pcurves.insert(he, image);
             }
         }
+        not_parted_where_they_meet(&body, (a, b), "a slope off");
+    }
+
+    /// [`super::run_sheets::apart_at`] parts no sheet of the edges `a` and `b`
+    /// ([`edges_on_the_bulge`]) at the four places where the bulge's slope along
+    /// its edge is `0.1`, which is the slab's: each asked of a short piece of
+    /// either edge.
+    fn not_parted_where_they_meet(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey), what: &str) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
         // The bulge's slope along the edge ([`bulges_beside`]'s net).
         let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
         let runs_up = |e| {
@@ -32396,9 +32482,23 @@ mod curved_edge_edge {
             } else {
                 super::run_sheets::Run::Opposed
             };
-            let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), run);
-            assert_eq!(apart, Ok(false), "the sheets that meet at {low}");
+            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), (run, band));
+            assert_eq!(apart, Ok(false), "{what}: the sheets that meet at {low}");
         }
+    }
+
+    /// **Nor do two edges a little off parallel part them**: the same slab
+    /// raised along the edge by a part of ε, both edges straight. Red where any
+    /// component of the two normals' product parts two sheets: one across the
+    /// run holds no zero where they meet. Asked of a whole run, the proof
+    /// spends its bound on pairs first, and says nothing either way.
+    #[test]
+    fn two_edges_a_little_off_parallel_do_not_part_sheets_that_meet() {
+        let rise = 0.3 * Tol::witness().eps();
+        let (body, [a, b]) = bulges_beside(false, |u, v, w| {
+            Point3::new(u, v, 1.0 + rise * u + 0.1 * v + w)
+        });
+        not_parted_where_they_meet(&body, (a, b), "off parallel");
     }
 
     /// [`super::line_wedges`] of the pair `(a, b)`, over the run between
