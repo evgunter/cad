@@ -29,7 +29,10 @@
 //!   touch treatment. A touch at an end
 //!   of the span is the end vertex's at its point, but its arc's stretch
 //!   inside the span is the span's: that stretch is read as an inside
-//!   touch's arc is, and only then is the meeting the vertex's. A touch the
+//!   touch's arc is, and only then is the meeting the vertex's. On a closed
+//!   carrier the arc is read on each copy of it a turn either way, so at a
+//!   whole turn's seam, where it runs on past one end into the other, both
+//!   of its sides are read, whichever copy the pose named. A touch the
 //!   face may hold carries its point to the lane's touch treatment: on a
 //!   plane it is split there (the graze net), on a curved face it is the
 //!   typed frontier.
@@ -327,7 +330,13 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // seam of a whole turn the arc runs on past one end into the
                 // other, and both of its sides are the span's, whichever
                 // copy the pose named the touch on and wherever the closed
-                // curve starts.
+                // curve starts. On a conic the touch is within half a turn
+                // of the span's middle (`geom_brep::curve_face::Touch::at`),
+                // so on a span of a turn or less these three copies reach
+                // every part of the span the arc holds. On another closed
+                // carrier (a spiric oval, a periodic spline) the pose makes
+                // no such claim, and a copy that misses the span reads
+                // nothing, as the one copy did before.
                 let turn = span
                     .carrier()
                     .period()

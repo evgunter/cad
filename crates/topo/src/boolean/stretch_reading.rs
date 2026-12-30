@@ -24,10 +24,10 @@
 //!   it. On a whole turn the two ends are one point, and a meeting the
 //!   pass names at either end is both ends' (`at_both_ends`), each reading
 //!   its stretch from its own end, so the seam's two sides are read alike
-//!   wherever the closed curve starts. A span that lies in a boundary edge's zero from end to end has one
-//!   meeting there, named at one end, and the whole span is that end's: it is
-//!   in the zero of the face's boundary, and no point of it is the face's
-//!   beside that meeting.
+//!   wherever the closed curve starts. A span that lies in a boundary
+//!   edge's zero from end to end has one meeting there, named at one end,
+//!   and the whole span is that end's: it is in the zero of the face's
+//!   boundary, and no point of it is the face's beside that meeting.
 //! - **Every other piece** is cut at each meeting's stretch and read by
 //!   the walk: a piece clear of the carrier past the band holds no
 //!   meeting ([`Side::Clear`]); a piece inside a meeting's `within` is
@@ -403,10 +403,13 @@ fn run_side<T: geom_brep::ScalarLanes>(
 /// that names no meeting has no piece, and the stretch beside it, from the
 /// seam back along the span, is cut and read as though no meeting stood
 /// there; so which side of the seam was the end's turned on which end the
-/// pass named, and that on where the closed curve starts. A turn the band
-/// leaves undecided lists no twin, and its unnamed end's stretch is held as
-/// before. A meeting the pass names at both ends already is listed once at
-/// each.
+/// pass named, and that on where the closed curve starts. A meeting the
+/// pass names at both ends already is listed once at each.
+///
+/// A span whose turn the band leaves undecided lists no twin: its unnamed
+/// end has no piece, and a run beside the seam within the band of the
+/// boundary does not place (`Side::Unplaced`), which the reading holds, as
+/// every whole turn's was before PR 12113.
 fn at_both_ends<T: geom_brep::ScalarLanes>(
     span: &Span<'_, T>,
     edges: &[(geom_core::Point3<T>, Span<'_, T>)],
@@ -415,8 +418,11 @@ fn at_both_ends<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<BoundaryMeeting<T>> {
     let mut all = meetings.to_vec();
-    if span.is_whole_turn(band) != Ok(true) {
-        return all;
+    match span.is_whole_turn(band) {
+        Ok(true) => {}
+        // Not a whole turn, its two ends apart, each with its own meetings;
+        // or undecided, and the unnamed end's side is held (above).
+        Ok(false) | Err(_) => return all,
     }
     let named = |end: SpanEnd, m: &BoundaryMeeting<T>| {
         meetings

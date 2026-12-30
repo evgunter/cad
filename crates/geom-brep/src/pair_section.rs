@@ -2292,10 +2292,12 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 ///
 /// A plane and a cylinder of either kind read their own region's cover by
 /// its window along the wall's axis. The tilted conic is anchored at that
-/// window's middle ([`crate::plane_cylinder_section`]), so a narrower
-/// region starts the same closed curve elsewhere; what the Boolean reads
-/// of a closed edge does not turn on where it starts (`topo`'s
-/// `stretch_reading::at_both_ends` and the face reading's touch at a seam).
+/// window's middle ([`crate::plane_cylinder_section`]), so another region
+/// starts the same closed curve elsewhere, and the tilt row's lever is
+/// read from there: the pair's own, which may be longer or shorter than
+/// the operation's was. `topo`'s Boolean reads both sides of a whole
+/// turn's seam, so what it reads of a closed edge does not turn on where
+/// the curve starts.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)

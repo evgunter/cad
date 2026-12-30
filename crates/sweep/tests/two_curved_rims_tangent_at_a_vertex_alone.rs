@@ -442,12 +442,15 @@ fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
 /// union reads a whole turn whose seam touches a face. How far the rod
 /// reaches, and the slab's width, move the region the slab's bottom face and
 /// the rod's wall can share (C3), and with it where the rim's parameter
-/// starts (asserted: the unturned rims start at two parameters or more; measured,
-/// `−9.0867` and `−3.5487`, the second the start whose seam the face reading
-/// once refused). Red if the
-/// seam's touch is read on one side alone, the side its parameter's copy lands
-/// on (`topo` face reading), or if the end the boundary pass does not name has
-/// no piece of its own on a whole turn (`stretch_reading::at_both_ends`).
+/// starts: the unturned rims start at `−9.0867` and `−3.5487` (measured), and
+/// the row asserts that one starts at the second, the start whose seam the
+/// face reading refused before PR 12113 (`CurvedPierceUnsupported`), and at
+/// one more. Red if the end the boundary pass does not name has no piece of
+/// its own on a whole turn (`topo` `stretch_reading::at_both_ends`), or if
+/// plane × cylinder is read over the operation's region again (every rim then
+/// starts at `−9.0867`). Both sides of these seams read off the face, so
+/// reading the seam's touch on one side alone builds here too: `topo`'s
+/// `a_whole_turns_seam_touch_is_read_on_both_sides` parts the sides.
 #[test]
 fn bosses_tangent_at_a_vertex_build_wherever_their_rims_start() {
     let turn =
@@ -514,8 +517,10 @@ fn bosses_tangent_at_a_vertex_build_wherever_their_rims_start() {
     assert!(refused.is_empty(), "{}", refused.join("\n"));
     starts.sort_by(f64::total_cmp);
     starts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    // The start whose seam refused before the face reading read both its sides.
+    let refused_at = -3.5487;
     assert!(
-        starts.len() > 1,
-        "the foot rims start at more than one parameter: {starts:?}"
+        starts.len() > 1 && starts.iter().any(|s| (s - refused_at).abs() < 1e-3),
+        "the foot rims start at {refused_at} and at another parameter: {starts:?}"
     );
 }
