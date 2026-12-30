@@ -54,6 +54,21 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+/// PR 12113 fix pass's mutant switch (probe branch only, never merged): the
+/// environment's `R12113_KMASK` bits. 1 hands plane × cylinder of either
+/// kind the operation's region again, 8 plane × elliptic cylinder alone; 2
+/// lists no twin in `topo`'s `at_both_ends`; 4 reads one copy of a touch's
+/// arc in `topo`'s face reading.
+#[must_use]
+pub fn review_12113_mask() -> u8 {
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *ENV.get_or_init(|| {
+        std::env::var("R12113_KMASK")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    })
+}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;

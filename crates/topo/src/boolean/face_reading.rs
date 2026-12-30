@@ -341,6 +341,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     .carrier()
                     .period()
                     .map(geom_core::period::Period::length);
+                let turn = turn.filter(|_| geom_brep::review_12113_mask() & 4 == 0);
                 let copies = turn.map_or(vec![T::zero()], |p| vec![T::zero() - p, T::zero(), p]);
                 let mut held = false;
                 for by in copies {

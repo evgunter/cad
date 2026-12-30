@@ -200,3 +200,85 @@ fn a_wall_tilted_in_band_off_a_rods_axis_refuses_with_its_own_lever_in_any_frame
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+// ===== PR 12113 fix pass's mutant drive (probe branch only, never merged) =====
+
+/// Runs this binary on `filters` once for each ε and mask, two children at
+/// a time, and reports each child's failed rows beside the unmutated ones.
+fn r12113_drive(filters: &[&str]) {
+    let exe = std::env::current_exe().unwrap();
+    let mut runs = Vec::new();
+    for eps in ["1e-6", "default", "1.37e-12"] {
+        for mask in [0_u8, 1, 2, 4, 8] {
+            runs.push((eps, mask));
+        }
+    }
+    let run = |(eps, mask): (&str, u8)| {
+        let path = std::env::temp_dir().join(format!(
+            "r12113_{}_{eps}_{mask}.txt",
+            std::process::id()
+        ));
+        let file = std::fs::File::create(&path).unwrap();
+        let mut c = std::process::Command::new(&exe);
+        c.args(filters)
+            .args(["--skip", "r12113_", "--test-threads", "2"])
+            .env("R12113_KMASK", mask.to_string())
+            .stdout(std::process::Stdio::from(file))
+            .stderr(std::process::Stdio::null());
+        if eps == "default" {
+            c.env_remove("CAD_TOLERANCE_EPS");
+        } else {
+            c.env("CAD_TOLERANCE_EPS", eps);
+        }
+        let start = std::time::Instant::now();
+        let status = c.status().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let (mut ok, mut failed) = (0, Vec::new());
+        for l in text.lines() {
+            if let Some(rest) = l.strip_prefix("test ") {
+                if rest.ends_with("... ok") {
+                    ok += 1;
+                } else if rest.ends_with("... FAILED") {
+                    failed.push(rest.trim_end_matches(" ... FAILED").to_string());
+                }
+            }
+        }
+        (eps, mask, start.elapsed().as_secs(), status.code(), ok, failed)
+    };
+    let mut out = Vec::new();
+    for pair in runs.chunks(2) {
+        let got: Vec<_> = std::thread::scope(|s| {
+            let hs: Vec<_> = pair.iter().map(|&r| s.spawn(move || run(r))).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        out.extend(got);
+    }
+    let mut lines = Vec::new();
+    for (eps, mask, secs, code, ok, failed) in &out {
+        let base = out
+            .iter()
+            .find(|r| r.0 == *eps && r.1 == 0)
+            .map(|r| r.5.clone())
+            .unwrap_or_default();
+        let new: Vec<_> = failed.iter().filter(|f| !base.contains(f)).collect();
+        let gone: Vec<_> = base.iter().filter(|f| !failed.contains(f)).collect();
+        lines.push(format!(
+            "R12113 eps {eps} mask {mask}: {secs} s, exit {code:?}, ok {ok}, failed {}: {failed:?}; red beyond mask 0: {new:?}; green beyond mask 0: {gone:?}",
+            failed.len()
+        ));
+    }
+    panic!("R12113 mutants\n{}", lines.join("\n"));
+}
+
+#[test]
+fn r12113_drive_sweep() {
+    r12113_drive(&[
+        "a_wall_tilted_in_band_off_a_rods_axis::",
+        "two_curved_rims_tangent_at_a_vertex_alone::",
+        "section_end_poses::",
+        "band_apart_partners_on_a_steep_ellipse::",
+        "a_plane_along_an_elliptic_cut::",
+        "section_ellipse_seam_poses::",
+        "a_keel_ring_in_an_elliptic_section::",
+    ]);
+}

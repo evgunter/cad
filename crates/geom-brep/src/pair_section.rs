@@ -2300,6 +2300,15 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// the curve starts.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    let mask = crate::review_12113_mask();
+    let back = match arm(a, b) {
+        Arm::PlaneCylinder => mask & 1 != 0,
+        Arm::PlaneElliptic => mask & (1 | 8) != 0,
+        _ => false,
+    };
+    if back {
+        return false;
+    }
     traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)
 }
 

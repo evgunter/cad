@@ -424,6 +424,9 @@ fn at_both_ends<T: geom_brep::ScalarLanes>(
         // or undecided, and the unnamed end's side is held (above).
         Ok(false) | Err(_) => return all,
     }
+    if geom_brep::review_12113_mask() & 2 != 0 {
+        return all;
+    }
     let named = |end: SpanEnd, m: &BoundaryMeeting<T>| {
         meetings
             .iter()
