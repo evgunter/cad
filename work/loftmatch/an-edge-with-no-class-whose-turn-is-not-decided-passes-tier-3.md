@@ -29,6 +29,16 @@ without is read beside the vertex (`geom_brep::WedgeWalk::turn_beside`). Where
 that decides nothing, the vertex is passed over without a word, and a fold that
 was cut there passes with it.
 
+**Three poses that pass so**, at ε 1e-9. Two walls folded over each other
+round the unit circle, `two_leaned(false, leans, off)` in
+`crates/sweep/tests/a_fold_that_is_cut_is_refused_at_rest.rs`, whose edges
+have no class by `WedgeRung::Span`. In each, one or two of the three edges read
+their turns undecided at `WedgeRung::Span`, and tier 3 has no finding of a turn:
+
+- `leans` `[0.4, 0.0]`, cut 3 ε short of the fold (`off` −3e-9);
+- `leans` `[0.0, -0.4]`, cut there too;
+- `leans` `[1e-5, 0.0]`, cut a milliradian past the fold (`off` 1e-3).
+
 Refusing the undecided answer would refuse sound bodies, whose edges have no
 class for want of work and not of shape.
 
