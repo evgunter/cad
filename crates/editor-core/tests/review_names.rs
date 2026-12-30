@@ -332,7 +332,8 @@ fn places(tub: &Tub, ev: &Evaluation<f64>) -> BTreeMap<StableName, [f64; 3]> {
             EntityKey::Face(f) => {
                 let mut all = Vec::new();
                 for (e, d) in body.edges() {
-                    let sides = [d.he_plus, d.he_minus].map(|he| body.face_of_half_edge(he).expect("f"));
+                    let sides =
+                        [d.he_plus, d.he_minus].map(|he| body.face_of_half_edge(he).expect("f"));
                     if sides.contains(&f) {
                         let (a, b) = body.edge_vertices(e).expect("live");
                         all.extend([at(a), at(b)]);
@@ -347,11 +348,23 @@ fn places(tub: &Tub, ev: &Evaluation<f64>) -> BTreeMap<StableName, [f64; 3]> {
     out
 }
 
-fn compare(what: &str, a: &BTreeMap<StableName, [f64; 3]>, b: &BTreeMap<StableName, [f64; 3]>, far: f64) {
+fn compare(
+    what: &str,
+    a: &BTreeMap<StableName, [f64; 3]>,
+    b: &BTreeMap<StableName, [f64; 3]>,
+    far: f64,
+) {
     let role = |n: &StableName| {
         let s = format!("{:?}/{:?}", n.kind, n.path.first());
-        s.chars().take_while(|c| !"({ ".contains(*c) || s.len() < 3).collect::<String>()
-            + &s.split("Some(").nth(1).unwrap_or("").chars().take_while(|c| c.is_alphanumeric()).collect::<String>()
+        s.chars()
+            .take_while(|c| !"({ ".contains(*c) || s.len() < 3)
+            .collect::<String>()
+            + &s.split("Some(")
+                .nth(1)
+                .unwrap_or("")
+                .chars()
+                .take_while(|c| c.is_alphanumeric())
+                .collect::<String>()
     };
     let count = |x: &BTreeMap<StableName, [f64; 3]>, y: &BTreeMap<StableName, [f64; 3]>| {
         let mut c = BTreeMap::<String, usize>::new();
@@ -360,7 +373,12 @@ fn compare(what: &str, a: &BTreeMap<StableName, [f64; 3]>, b: &BTreeMap<StableNa
         }
         c
     };
-    println!("NAMES {what}: both {}, only first {:?}, only second {:?}", a.keys().filter(|n| b.contains_key(*n)).count(), count(a, b), count(b, a));
+    println!(
+        "NAMES {what}: both {}, only first {:?}, only second {:?}",
+        a.keys().filter(|n| b.contains_key(*n)).count(),
+        count(a, b),
+        count(b, a)
+    );
     for (n, p) in a {
         if let Some(q) = b.get(n) {
             let d = (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
@@ -372,10 +390,19 @@ fn compare(what: &str, a: &BTreeMap<StableName, [f64; 3]>, b: &BTreeMap<StableNa
 }
 
 fn mode_of(tub: &Tub, mode: topo::OpeningMode) -> ProfileDoc {
-    let Some(Node::Shell { open, .. }) = tub.doc.node(tub.shell) else { panic!("a shell") };
+    let Some(Node::Shell { open, .. }) = tub.doc.node(tub.shell) else {
+        panic!("a shell")
+    };
     let faces = open.opening().expect("open").faces;
-    let open = editor_core::ShellOpen::Faces(topo::Opening { faces: Operand::Var(faces), mode });
-    let edit = DocEdit::SetShellOpen { node: tub.shell, open, fresh: Vec::new() };
+    let open = editor_core::ShellOpen::Faces(topo::Opening {
+        faces: Operand::Var(faces),
+        mode,
+    });
+    let edit = DocEdit::SetShellOpen {
+        node: tub.shell,
+        open,
+        fresh: Vec::new(),
+    };
     apply(&tub.doc, &edit, Tol::witness()).expect("applies").doc
 }
 
@@ -390,15 +417,40 @@ fn review_names() {
         let level = built(&leaning(&t, 0, 12.0), t.shell);
         let back = built(&leaning(&t, 0, -5.0), t.shell);
         let p = places(&t, &one);
-        compare(&format!("{what}: 5,12 to 14,12"), &p, &places(&t, &two), 0.3);
-        compare(&format!("{what}: 5,12 to 12,12"), &p, &places(&t, &level), 0.3);
-        compare(&format!("{what}: 5,12 to -5,12"), &p, &places(&t, &back), 0.4);
+        compare(
+            &format!("{what}: 5,12 to 14,12"),
+            &p,
+            &places(&t, &two),
+            0.3,
+        );
+        compare(
+            &format!("{what}: 5,12 to 12,12"),
+            &p,
+            &places(&t, &level),
+            0.3,
+        );
+        compare(
+            &format!("{what}: 5,12 to -5,12"),
+            &p,
+            &places(&t, &back),
+            0.4,
+        );
         let flat = built(&mode_of(&t, topo::OpeningMode::Flat), t.shell);
-        compare(&format!("{what}: square to flat"), &p, &places(&t, &flat), 0.05);
+        compare(
+            &format!("{what}: square to flat"),
+            &p,
+            &places(&t, &flat),
+            0.05,
+        );
         // The same body with the drafts made in the other order.
         let u = tub(outline, &[(&[sides[1]][..], 12.0), (&[sides[0]][..], 5.0)]);
         let other = built(&u.doc, u.shell);
-        compare(&format!("{what}: drafts in the other order"), &p, &places(&u, &other), 1e-9);
+        compare(
+            &format!("{what}: drafts in the other order"),
+            &p,
+            &places(&u, &other),
+            1e-9,
+        );
     }
     // What the document says of a refusal on a face of the cut.
     let t = tub(&BOX, &[(&[0, 1, 2, 3][..], 8.0)]);

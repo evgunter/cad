@@ -368,7 +368,13 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         let below = Margin::of(below.max(T::zero()));
         decide(ShellRead::StripStands, below, site.band)
             .map(|sign| sign == Sign::Positive)
-            .or_else(|e| if mutant("undecided") { Ok(false) } else { Err(e) })
+            .or_else(|e| {
+                if mutant("undecided") {
+                    Ok(false)
+                } else {
+                    Err(e)
+                }
+            })
             .map_err(|source| ShellError::SquareEndUndecided {
                 face,
                 wall,
@@ -472,13 +478,12 @@ fn strip<T: Decide + crate::props::AtRestPolicy>(
         at,
         along: ahead(body, mate_of(body, he)),
     };
-    let mut end =
-        square_end((surface, sense), &edge, site.thickness, site.band).map_err(
-            |why| match why {
-                NoSquareEnd::NoKind => barred(face, wall, SquareEndBar::Edge),
-                NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
-            },
-        )?;
+    let mut end = square_end((surface, sense), &edge, site.thickness, site.band).map_err(
+        |why| match why {
+            NoSquareEnd::NoKind => barred(face, wall, SquareEndBar::Edge),
+            NoSquareEnd::Undecided(source) => ShellError::Escalated { source },
+        },
+    )?;
     let normal = implicit_outward_normal(surface, sense, carrier.eval(at)).vec();
     if mutant("sense") {
         end.sense = end.sense.reversed();
@@ -1619,23 +1624,24 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
         let read = one_sided(ShellRead::ChordOnEnd, Margin::of(off), site.band, why);
         read.answers(SizedPass::Zero).is_some()
     };
-    let held = mutant("chord") || [a, b].iter().all(|surface| {
-        let on = || zero(geom_brep::implicit_residual(surface, middle));
-        // How far the chord leaves the ruling that runs along `ruling`.
-        let off_ruling = |ruling: Vec3<T>| {
-            let along = ruling.normalize();
-            let run = to - from;
-            (run - along * run.dot(along)).norm()
-        };
-        match surface {
-            Surface::Plane { .. } => true,
-            _ if mutant("ruling") => on(),
-            Surface::Cylinder { frame, .. } => on() && zero(off_ruling(frame.axis())),
-            // A cone's origin is its apex.
-            Surface::Cone(cone) => on() && zero(off_ruling(middle - cone.apex())),
-            _ => on(),
-        }
-    });
+    let held = mutant("chord")
+        || [a, b].iter().all(|surface| {
+            let on = || zero(geom_brep::implicit_residual(surface, middle));
+            // How far the chord leaves the ruling that runs along `ruling`.
+            let off_ruling = |ruling: Vec3<T>| {
+                let along = ruling.normalize();
+                let run = to - from;
+                (run - along * run.dot(along)).norm()
+            };
+            match surface {
+                Surface::Plane { .. } => true,
+                _ if mutant("ruling") => on(),
+                Surface::Cylinder { frame, .. } => on() && zero(off_ruling(frame.axis())),
+                // A cone's origin is its apex.
+                Surface::Cone(cone) => on() && zero(off_ruling(middle - cone.apex())),
+                _ => on(),
+            }
+        });
     if held {
         return Ok(straight);
     }

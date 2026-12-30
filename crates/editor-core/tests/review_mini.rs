@@ -3,5 +3,5 @@
 mod blocks;
 mod corpus;
 mod fixture;
-mod wire;
 mod review_names;
+mod wire;
