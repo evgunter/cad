@@ -1999,7 +1999,7 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
                 node,
                 open: pncad::document::ShellOpen::Faces(opening),
                 ..
-            }] if *node == shell && opening.mode == pncad::topo::OpeningMode::Flat
+            }] if *node == shell && opening.mode == viewer::shelltool::STARTS_AT
         ),
         "one write of the shell's open faces, its walls ending as they did: {:?}",
         outcome.committed

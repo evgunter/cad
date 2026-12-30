@@ -311,7 +311,7 @@ class TestRefusals(unittest.TestCase):
         refusal = self.refusal(doc, hollow)
         self.assertEqual((refusal.kind, refusal.inner_kind), ("shell", "mode_not_built"))
         self.assertIn("mitred", str(refusal))
-        self.assertIn("Recourse: open it square", str(refusal))
+        self.assertIn("Recourse: open it flat or square", str(refusal))
         doc.apply(DocEdit.set_shell_open(hollow, box, Opening([top], OpeningMode.Flat)))
         self.assertEqual(evaluate(doc).all_faces(hollow), names)
 

@@ -567,7 +567,7 @@ fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
     assert_eq!(mode(&bench), Some(unbuilt));
     assert!(
         matches!(bench.row(shell), RowStatus::Failed { .. })
-            && bench.says("Recourse: open it square"),
+            && bench.says("Recourse: open it flat or square"),
         "{}",
         bench.driver.dump()
     );
@@ -626,13 +626,14 @@ fn a_shell_re_picked_asks_how_its_walls_end() {
     assert!(asks(&bench), "{}", bench.driver.dump());
     bench.driver.click(&commit, 0).expect("the face is opened");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    assert_eq!(mode(&bench), Some(crate::shelltool::STARTS_AT));
 
-    let square = SessionOp::SetOpeningMode {
+    // A mode that the tool does not start at.
+    let flat = SessionOp::SetOpeningMode {
         node: shell,
-        mode: OpeningMode::Square,
+        mode: OpeningMode::Flat,
     };
-    bench.driver.app.perform_batch(vec![square]);
+    bench.driver.app.perform_batch(vec![flat]);
     bench.driver.settle().expect("settles");
     re_pick(&mut bench);
     assert!(asks(&bench), "{}", bench.driver.dump());
@@ -645,13 +646,13 @@ fn a_shell_re_picked_asks_how_its_walls_end() {
             .expect("the re-pick is open");
         tool.opening().expect("a shell's").mode
     };
-    assert_eq!(held(&bench), OpeningMode::Square, "the mode it has");
-    bench.driver.click("flat", 0).expect("flat is built");
+    assert_eq!(held(&bench), OpeningMode::Flat, "the mode it has");
+    bench.driver.click("square", 0).expect("square is built");
     bench.driver.settle().expect("settles");
-    assert_eq!(held(&bench), OpeningMode::Flat);
+    assert_eq!(held(&bench), OpeningMode::Square);
     bench.driver.click(&commit, 0).expect("the mode is written");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    assert_eq!(mode(&bench), Some(OpeningMode::Square));
 }
 
 /// **What reads the node being worked out waits, by name**: its box in the
