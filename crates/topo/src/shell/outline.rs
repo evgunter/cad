@@ -16,6 +16,11 @@
 //! that crosses none, bounds one of the two differences, as an outer boundary
 //! or as a hole, and [`part`] makes a face of each piece.
 //!
+//! Along an edge between two opened faces no wall ends, and the two outlines
+//! run along each other ([`Regions::shared`]). They part at the ends of that
+//! stretch, where the walks change over as at a crossing ([`ties`]), and nothing
+//! is left between them ([`close`]).
+//!
 //! At a crossing the four ways out alternate, so its two parts lie across
 //! from each other, one of each kind, and each kind's boundary is traced
 //! the way its face's boundary is.
@@ -42,7 +47,6 @@ use crate::loop_winding::LoopWinding;
 use crate::moved_cells::EdgeOrigin;
 use crate::validate::{KnownMeetings, LoopCrossing, NoCrossings};
 
-const BESIDE_OPEN: &str = "it shares an edge with another open face, so no wall ends there";
 const UNREAD: &str = "whether an outline of the open face meets one of the hollow behind it could \
                       not be read";
 const PLACE_UNREAD: &str = "whether an outline of the open face lies over the hollow behind it, \
@@ -64,9 +68,6 @@ pub(super) struct Regions {
     pub(super) keeps: RimOutline,
     /// The face a refusal names.
     pub(super) designated: FaceKey,
-    /// Whether another opened face shares an edge with the opened one: the
-    /// two regions then run along each other there.
-    pub(super) beside_open: bool,
     /// The stretches where the hollow's outline runs along the opened face's
     /// own, each the opened face's edge and the hollow's: another opened face
     /// is on its other side, so no wall ends there ([`super::beside`]).
@@ -158,13 +159,9 @@ impl Regions {
     /// regions have a place in common, so that a wall a little thicker leaves
     /// some of the opening too.
     fn touch<T: Real>(&self, opens: bool) -> ShellError<T> {
-        if self.beside_open {
-            self.refuse(BESIDE_OPEN)
-        } else {
-            ShellError::OpeningTouched {
-                face: self.designated,
-                thicker: opens,
-            }
+        ShellError::OpeningTouched {
+            face: self.designated,
+            thicker: opens,
         }
     }
 
@@ -233,10 +230,10 @@ impl Regions {
     ///
     /// # Errors
     ///
-    /// Where two meet and do not cross (at a corner, along an edge or in a
-    /// touch), [`ShellError::OpeningTouched`], or
-    /// [`ShellError::OpenFaceRimNotExpressible`] beside another opened face,
-    /// and the latter too where that or a side is not read;
+    /// Where two meet away from the shared stretches and do not cross (at a
+    /// corner, along an edge or in a touch), [`ShellError::OpeningTouched`];
+    /// [`ShellError::OpenFaceRimNotExpressible`] where that or a side is not
+    /// read;
     /// [`ShellError::Escalated`] where it is not decided;
     /// [`ShellError::OpeningFilled`] where the two regions have nothing in
     /// common.
@@ -1173,9 +1170,9 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
         };
         faces.push(face);
     }
+    let mut closing: Vec<FaceKey> = Vec::with_capacity(spent.len());
     for &ring in spent.iter().filter(|&&key| key != held) {
-        let face = promoted(body, ring, host_of, host_of)?;
-        close(body, face, regions, dead, tol)?;
+        closing.push(promoted(body, ring, host_of, host_of)?);
     }
     match bounds {
         Held::Stays => {}
@@ -1192,13 +1189,18 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
         // made anew.
         Held::Turns(at) => {
             let other = (0..pieces.len()).find(|&other| other != at);
-            let other = other.ok_or_else(|| regions.refuse(LIE_TORN))?;
-            filled(body, &pieces[at], faces[other])?;
-            body.kfmrh(faces[other], host).map_err(rim)?;
+            let other = other.map(|other| (faces[other], pieces[other].of));
+            let other = other.or_else(|| Some((*closing.first()?, host_of)));
+            let (other, of) = other.ok_or_else(|| regions.refuse(LIE_TORN))?;
+            filled(body, &pieces[at], other)?;
+            body.kfmrh(other, host).map_err(rim)?;
             dead.faces.push(host);
-            faces[at] = promoted(body, held, pieces[other].of, pieces[at].of)?;
+            faces[at] = promoted(body, held, of, pieces[at].of)?;
             filled(body, &pieces[at], faces[at])?;
         }
+    }
+    for face in closing {
+        close(body, face, regions, dead, tol)?;
     }
     let of = pieces.iter().map(|piece| piece.of);
     Ok(faces.into_iter().zip(of).collect())

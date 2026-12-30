@@ -333,9 +333,11 @@
 //! survives it is the band's seam, kept, and [`seamed_band`] collapses
 //! its tip onto the ring. What survives step 3 is genuinely about the
 //! region and is refused typed
-//! ([`ShellError::OpenFaceRimNotExpressible`]): a chart whose faces are
+//! ([`ShellError::OpenFaceRimNotExpressible`],
+//! [`ShellError::OpeningTouched`]): a chart whose faces are
 //! not one region, and an outline of one region that meets one of the
-//! other's and does not cross it. The invariant is
+//! other's and does not cross it, but along an edge between two opened faces,
+//! which is gone from the result. The invariant is
 //! stated once more at rest by tier 3's check 9
 //! ([`ValidationError::RingMeetsOuter`](crate::ValidationError::RingMeetsOuter)), so a ring standing on its own
 //! outer loop is loud wherever it is minted and not only here.
@@ -699,9 +701,10 @@ pub enum ShellError<T: Real> {
     /// two boundaries, two seamed bands, one at each. It is none of them
     /// where the chart could not be reduced to the one face each region has
     /// to be (its faces do not merge into one region, or a slit is neither a
-    /// hole's nor a band's seam); where an outline of the opened face meets
-    /// one of the hollow's and does not cross it, or whether it does, or what
-    /// either bounds, is not read; or where a wrapping chart is not the band
+    /// hole's nor a band's seam); where whether an outline of the opened face
+    /// meets one of the hollow's, or what either bounds, is not read; where an
+    /// edge that it shares with another opened face goes all the way round, or
+    /// is parted otherwise in the hollow; or where a wrapping chart is not the band
     /// its surgery cuts (neither one face whose seam ends at a pole nor two
     /// branches whose seams meet at one, not one face walking one seam, or
     /// the counterpart's corners not projecting onto the seam strictly inside
@@ -718,8 +721,8 @@ pub enum ShellError<T: Real> {
         what: &'static str,
     },
     /// **Two outlines touch where the walls end**: an outline of the opened
-    /// face and one of the hollow's in its surface meet and do not cross,
-    /// with no other opened face along either. Something beside the opening
+    /// face and one of the hollow's in its surface meet and do not cross, apart
+    /// from where another opened face is across. Something beside the opening
     /// stands off it by exactly the walls' thickness.
     OpeningTouched {
         /// The designated face.
@@ -2568,11 +2571,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             .flat_map(|&face| face_neighbours(body, face))
             .any(|other| open_faces.contains(&other) && !group.contains(&other));
         if let Some(&(shell, components)) = parted.iter().find(|&&(at, _)| at == designated_shell)
-            && (wraps || beside_open)
+            && wraps
         {
-            // A band's walls stand all of the way round, at one end each, and
-            // two opened faces that share an edge leave no wall along it.
+            // A band's walls stand all of the way round, at one end each.
             return Err(ShellError::OpenFacesDisconnect { shell, components });
+        }
+        if wraps && beside_open {
+            return Err(ShellError::OpenFaceRimNotExpressible {
+                face: designated,
+                what: beside::ROUND,
+            });
         }
         let keeps = |which: RimShell| wraps && side == which;
         let mouth = if keeps(RimShell::Outer) {
@@ -2703,7 +2711,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             hollow,
             keeps: outline::Regions::outer(side),
             designated,
-            beside_open,
             shared,
             fused: left,
             ties,
@@ -6890,10 +6897,11 @@ fn joined<T: Decide>(
         let on = |rim: &&RimNaming| {
             proven(&operand.faces, rim.sources[0], EntityId::Face).shell == shell
         };
-        let Some(rim) = rims.iter().find(on) else {
-            unreachable!("{shell:?} was parted by a designation, and each has a rim")
+        // A face that only opened faces surround has no part left.
+        let Some(part) = rims.iter().filter(on).find_map(|rim| rim.parts.first()) else {
+            unreachable!("{shell:?} was parted by a designation, so a kept wall ends in a rim")
         };
-        let made = proven(&result.faces, rim.parts[0].face, EntityId::Face).shell;
+        let made = proven(&result.faces, part.face, EntityId::Face).shell;
         let faces = &proven(&result.shells, made, EntityId::Shell).faces;
         let components = count_components(result, &claims, made, faces, faces);
         if components != 1 {
@@ -7056,7 +7064,6 @@ mod tests {
             hollow: hollow.expect("the face across"),
             keeps: RimOutline::Opened,
             designated: opened,
-            beside_open: false,
             shared: Vec::new(),
             fused: Vec::new(),
             ties: Vec::new(),

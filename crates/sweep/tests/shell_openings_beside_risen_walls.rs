@@ -21,10 +21,10 @@ use topo::{AtRestBody, Body, EdgeKey, FaceKey, RimOutline, RimPlace, ShellError,
 /// Two thicknesses.
 const WALLS: [f64; 2] = [1.0, 2.0];
 
-type Span = (f64, f64);
+pub(crate) type Span = (f64, f64);
 
 /// The prism over `z` of an outline whose sides bulge.
-fn bulged(outline: &[(f64, f64, f64)], z: Span) -> AtRestBody<f64> {
+pub(crate) fn bulged(outline: &[(f64, f64, f64)], z: Span) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let verts = outline
         .iter()
@@ -34,17 +34,17 @@ fn bulged(outline: &[(f64, f64, f64)], z: Span) -> AtRestBody<f64> {
     finished("the prism", body, tol)
 }
 
-fn bar(outline: &[(f64, f64)], z: Span) -> AtRestBody<f64> {
+pub(crate) fn bar(outline: &[(f64, f64)], z: Span) -> AtRestBody<f64> {
     let straight: Vec<_> = outline.iter().map(|&(x, y)| (x, y, 0.0)).collect();
     bulged(&straight, z)
 }
 
-fn block(x: Span, y: Span, z: Span) -> AtRestBody<f64> {
+pub(crate) fn block(x: Span, y: Span, z: Span) -> AtRestBody<f64> {
     bar(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], z)
 }
 
 /// A round bar standing on `at`.
-fn rod(at: (f64, f64), r: f64, z: Span) -> AtRestBody<f64> {
+pub(crate) fn rod(at: (f64, f64), r: f64, z: Span) -> AtRestBody<f64> {
     bulged(&[(at.0 - r, at.1, 1.0), (at.0 + r, at.1, 1.0)], z)
 }
 
@@ -53,16 +53,16 @@ fn one(what: topo::BooleanResult<f64>) -> AtRestBody<f64> {
     finished("the part", body, Tol::witness())
 }
 
-fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+pub(crate) fn less(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     one(topo::subtract(a, b, Tol::witness()).expect("the cut"))
 }
 
-fn with(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+pub(crate) fn with(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     one(topo::union(a, b, Tol::witness()).expect("the join"))
 }
 
 /// The flat face of `body` that `at` is on, `axis` its normal's.
-fn face(body: &AtRestBody<f64>, at: [f64; 3], axis: [f64; 3]) -> FaceKey {
+pub(crate) fn face(body: &AtRestBody<f64>, at: [f64; 3], axis: [f64; 3]) -> FaceKey {
     let at = at.map(|c| c * 1e-3);
     let found: Vec<FaceKey> = body
         .faces()
@@ -103,7 +103,7 @@ fn face(body: &AtRestBody<f64>, at: [f64; 3], axis: [f64; 3]) -> FaceKey {
     only
 }
 
-fn open(
+pub(crate) fn open(
     body: &AtRestBody<f64>,
     faces: &[FaceKey],
     t: f64,
@@ -114,7 +114,7 @@ fn open(
 
 /// `body` opens at `faces`: valid at rest, `shells` shells of volume `want`,
 /// and it meshes.
-fn opens_in(
+pub(crate) fn opens_in(
     what: &str,
     body: &AtRestBody<f64>,
     faces: &[FaceKey],
@@ -277,10 +277,21 @@ fn covers_once(
             read[1] += ends;
         }
     }
-    assert!(read != [0; 2], "{what}: no point read is on the rim");
+    // A face that only opened faces surround leaves nothing.
+    assert_eq!(
+        read == [0; 2],
+        rim.parts.is_empty(),
+        "{what}: a point read is on the rim where it has a part"
+    );
 }
 
-fn opens(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, want: f64) -> Shelled<f64> {
+pub(crate) fn opens(
+    what: &str,
+    body: &AtRestBody<f64>,
+    faces: &[FaceKey],
+    t: f64,
+    want: f64,
+) -> Shelled<f64> {
     opens_in(what, body, faces, t, (want, 1))
 }
 
@@ -1184,24 +1195,6 @@ fn a_flanged_tubes_narrow_wall_does_not_open() {
                 "{past}"
             );
         }
-    }
-}
-
-/// Two openings that share an edge: no wall ends at it, and the refusal says
-/// so, and nothing of a wall's thickness.
-#[test]
-fn two_openings_that_share_an_edge_refuse_by_that() {
-    let body = block((0., 40.), (0., 40.), (0., 20.));
-    let (top, side) = (
-        face(&body, [20., 20., 20.], [0., 0., 1.]),
-        face(&body, [40., 20., 10.], [1., 0., 0.]),
-    );
-    match open(&body, &[top, side], 1.) {
-        Err(e) => {
-            let e = e.to_string();
-            assert!(e.contains("shares an edge with another open face"), "{e}");
-        }
-        Ok(_) => panic!("it opens"),
     }
 }
 

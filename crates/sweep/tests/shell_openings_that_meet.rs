@@ -1,94 +1,309 @@
-//! **Openings of several faces that share an edge**: the edge bounds no wall,
-//! and is gone from the opened body.
+//! **Openings of faces that share an edge**: no wall stands along the edge,
+//! and it is gone from the opened body.
 //!
-//! Each hollow is added up from the drawing. Metres throughout.
+//! Each volume is the drawing's less its hollow's, and the hollow is the
+//! drawing with every kept wall moved in by the thickness, and no opened one,
+//! added up here by hand. Millimetres throughout.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol, Vec3};
-use sweep::test_support::{finished, prism};
-use topo::{AtRestBody, FaceKey, Opening, OpeningMode, ShellError, Shelled};
+use core::f64::consts::PI;
+use geom_core::{Interval, Point2, Real, Tol};
+use sweep::Revolution;
+use sweep::test_support::{finished, prism, revolved_about_y};
+use topo::{AtRestBody, FaceKey, Opening, OpeningMode, ShellError};
 
-fn open(
-    body: &AtRestBody<f64>,
-    faces: &[FaceKey],
-    t: f64,
-    mode: OpeningMode,
-) -> Result<Shelled<f64>, ShellError<f64>> {
-    let opening = Opening::of_list(faces.to_vec(), mode).expect("an opened face");
-    let one = geom_core::WorkAllowance::ONE;
-    topo::shell_open(body, t, &opening, Tol::witness(), one)
+use crate::shell_openings_beside_risen_walls::{
+    bar, block, bulged, face, less, open, opens, opens_in, rod, with,
+};
+
+/// Every choice of `count` of `0..n`.
+fn choices(n: usize, count: u32) -> Vec<Vec<usize>> {
+    let all = 0_u32..1 << n;
+    all.filter(|bits| bits.count_ones() == count)
+        .map(|bits| (0..n).filter(|&i| bits >> i & 1 == 1).collect())
+        .collect()
 }
 
-fn volume(body: &AtRestBody<f64>, what: &str) -> (f64, f64) {
-    let tol = Tol::witness();
-    let got = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
-        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
-        .enclosure;
-    (got.volume, got.volume_pad)
-}
-
-/// `body` opens at `faces`: one valid shell of `want`, which meshes.
-fn opens(
-    what: &str,
-    body: &AtRestBody<f64>,
-    faces: &[FaceKey],
-    t: f64,
-    mode: OpeningMode,
-    want: f64,
-) -> Shelled<f64> {
-    let tol = Tol::witness();
-    let what = format!("{what}, {mode}");
-    let cup = open(body, faces, t, mode).unwrap_or_else(|e| panic!("{what}: {e} {e:?}"));
-    assert_eq!(topo::validate_geometric(&cup.body, tol), Ok(()), "{what}");
-    assert_eq!(cup.body.shells().count(), 1, "{what}: one shell");
-    let (got, pad) = volume(&cup.body, &what);
-    assert!(
-        (got - want).abs() <= 1e-9 * want + pad,
-        "{what}: got {got} (pad {pad}), want {want}",
-    );
-    let mesh = mesh::tessellate(&cup.body, 1e-3, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}");
-    cup
-}
-
-/// The face that looks along `n`.
-fn facing(body: &AtRestBody<f64>, n: Vec3<f64>) -> FaceKey {
-    let looks = |face: FaceKey| match body.face_surface(face) {
-        Ok(geom::Surface::Plane { frame }) => {
-            let out = body.get_face(face).unwrap().sense.signed(frame.axis());
-            out.dot(n) > 1.0 - 1e-9
-        }
-        _ => false,
-    };
-    let hits: Vec<FaceKey> = (body.faces().map(|(face, _)| face))
-        .filter(|&face| looks(face))
-        .collect();
-    let [face] = hits[..] else {
-        panic!("one face looks that way: {hits:?}")
-    };
-    face
-}
-
-/// A box opened at two, three and four of its faces, each beside the next.
+/// **A box opens at any two, three or four of its faces that leave its walls
+/// in one piece**, and a kept wall takes its thickness off the hollow. Where
+/// four go round it, the two that are left stand apart.
 #[test]
-fn a_box_opens_at_faces_that_share_edges() {
-    let tol = Tol::witness();
-    let (l, h, w, t) = (6.0, 3.0, 4.0, 0.2);
-    let outline = [(0.0, 0.0), (l, 0.0), (l, h), (0.0, h)];
-    let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
-    let body = finished("the box", prism(outline, w, tol), tol);
-    let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-    let [right, top, front] = [x, y, z].map(|out| facing(&body, out));
-    let back = facing(&body, -z);
-    let solid = l * h * w;
-    for mode in [OpeningMode::Flat, OpeningMode::Square] {
-        let two = solid - (l - 2.0 * t) * (h - t) * (w - t);
-        opens("top and front", &body, &[top, front], t, mode, two);
-        opens("front and top", &body, &[front, top], t, mode, two);
-        let three = solid - (l - t) * (h - t) * (w - t);
-        opens("a corner", &body, &[top, front, right], t, mode, three);
-        let four = solid - (l - t) * (h - t) * w;
-        opens("an L", &body, &[top, front, right, back], t, mode, four);
+fn a_box_opens_at_any_of_its_faces() {
+    let (size, t) = ([60.0, 40.0, 30.0], 2.0);
+    let body = block((0.0, size[0]), (0.0, size[1]), (0.0, size[2]));
+    // The faces low and high along x, then y, then z.
+    let faces: [FaceKey; 6] = core::array::from_fn(|k| {
+        let mut at = size.map(|s| s / 2.0);
+        at[k / 2] = if k % 2 == 0 { 0.0 } else { size[k / 2] };
+        let axis = core::array::from_fn(|i| if i == k / 2 { 1.0 } else { 0.0 });
+        face(&body, at, axis)
+    });
+    for count in 2..=4 {
+        for (turn, set) in choices(6, count).into_iter().enumerate() {
+            let mut list: Vec<FaceKey> = set.iter().map(|&k| faces[k]).collect();
+            // The order says which rim is cut first.
+            list.rotate_left(turn % set.len());
+            let kept = |axis: usize| 2 - set.iter().filter(|&&k| k / 2 == axis).count();
+            let apart = count == 4 && (0..3).any(|axis| kept(axis) == 2);
+            if apart {
+                let refused = open(&body, &list, t).expect_err("two plates");
+                assert!(
+                    matches!(
+                        refused,
+                        ShellError::OpenFacesDisconnect { components: 2, .. }
+                    ),
+                    "{set:?}: {refused}"
+                );
+                continue;
+            }
+            let hollow: f64 = (0..3).map(|i| size[i] - t * kept(i) as f64).product();
+            let want = size.iter().product::<f64>() - hollow;
+            opens(&format!("the box at {set:?}"), &body, &list, t, want);
+        }
     }
+}
+
+/// The outline with side `k`, from its corner `k` to the next, moved in by `t`
+/// where it is not in `opened`: its area, and that of the drawing.
+fn areas(outline: &[(f64, f64)], opened: &[usize], t: f64) -> (f64, f64) {
+    let n = outline.len();
+    let lines: Vec<(f64, f64, f64)> = (0..n)
+        .map(|k| {
+            let (a, b) = (outline[k], outline[(k + 1) % n]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let long = dx.hypot(dy);
+            let (x, y) = (dy / long, -dx / long);
+            let into = if opened.contains(&k) { 0.0 } else { t };
+            (x, y, x * a.0 + y * a.1 - into)
+        })
+        .collect();
+    let moved: Vec<(f64, f64)> = (0..n)
+        .map(|k| {
+            let (a, b) = (lines[(k + n - 1) % n], lines[k]);
+            let det = a.0 * b.1 - a.1 * b.0;
+            ((a.2 * b.1 - b.2 * a.1) / det, (a.0 * b.2 - b.0 * a.2) / det)
+        })
+        .collect();
+    let area = |of: &[(f64, f64)]| {
+        let twice = (0..n).map(|k| {
+            let (a, b) = (of[k], of[(k + 1) % n]);
+            a.0 * b.1 - a.1 * b.0
+        });
+        twice.sum::<f64>() / 2.0
+    };
+    (area(outline), area(&moved))
+}
+
+/// **Beside a re-entrant corner the hollow goes on past the edge's end**: the
+/// wall that rises there ends beside the opened side, and the rim of the end of
+/// the bar goes round that end. An L and a wedge with a notch, opened at sides
+/// and ends in each order, a side and one end, a side and both, two sides.
+#[test]
+fn a_bar_with_a_re_entrant_corner_opens_at_a_side_and_an_end() {
+    const L: [(f64, f64); 6] = [
+        (0.0, 0.0),
+        (40.0, 0.0),
+        (40.0, 15.0),
+        (15.0, 15.0),
+        (15.0, 40.0),
+        (0.0, 40.0),
+    ];
+    const NOTCHED: [(f64, f64); 5] = [
+        (0.0, 0.0),
+        (50.0, 4.0),
+        (47.0, 31.0),
+        (24.0, 17.0),
+        (-3.0, 29.0),
+    ];
+    let (high, t) = (25.0, 2.0);
+    let read = |what: &str, outline: &[(f64, f64)], sets: &[(&[usize], usize)]| {
+        let body = bar(outline, (0.0, high));
+        let n = outline.len();
+        let ends: Vec<FaceKey> = [0.0, high]
+            .map(|z| face(&body, [5.0, 5.0, z], [0.0, 0.0, 1.0]))
+            .to_vec();
+        let side = |k: usize| {
+            let (a, b) = (outline[k], outline[(k + 1) % n]);
+            let long = (b.0 - a.0).hypot(b.1 - a.1);
+            let at = [(a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, high / 2.0];
+            face(&body, at, [(b.1 - a.1) / long, (a.0 - b.0) / long, 0.0])
+        };
+        for &(sides, caps) in sets {
+            let (whole, moved) = areas(outline, sides, t);
+            let want = whole * high - moved * (high - t * (2 - caps) as f64);
+            let mut list: Vec<FaceKey> = sides.iter().map(|&k| side(k)).collect();
+            list.extend(&ends[..caps]);
+            for order in 0..2 {
+                let what = format!("{what} at sides {sides:?} and {caps} ends, order {order}");
+                opens(&what, &body, &list, t, want);
+                list.reverse();
+            }
+        }
+    };
+    let sets: [(&[usize], usize); 8] = [
+        (&[3], 1),
+        (&[2], 1),
+        (&[3], 2),
+        (&[2, 3], 0),
+        (&[3, 4], 0),
+        (&[2, 3], 1),
+        (&[3, 4], 2),
+        (&[4, 5], 1),
+    ];
+    read("the L", &L, &sets);
+    let sets: [(&[usize], usize); 4] = [(&[2], 1), (&[2, 3], 1), (&[1, 2], 2), (&[0, 4], 1)];
+    read("the notched bar", &NOTCHED, &sets);
+}
+
+/// Beside round walls: half a bar opened at its flat side and an end, a quarter
+/// at its two flat sides, and a ball's quarter at the two flats that meet on
+/// its axis.
+#[test]
+fn round_walls_stand_round_openings_that_meet() {
+    let (r, high, t) = (20.0_f64, 25.0, 2.0);
+    let half = bulged(&[(-r, 0.0, 0.0), (r, 0.0, 1.0)], (0.0, high));
+    let flat = face(&half, [0.0, 0.0, 10.0], [0.0, 1.0, 0.0]);
+    let end = face(&half, [0.0, 5.0, high], [0.0, 0.0, 1.0]);
+    let want = PI / 2.0 * (r * r * high - (r - t).powi(2) * (high - t));
+    opens("half a bar", &half, &[flat, end], t, want);
+
+    let quarter = [(0.0, 0.0, 0.0), (r, 0.0, (PI / 8.0).tan()), (0.0, r, 0.0)];
+    let quarter = bulged(&quarter, (0.0, high));
+    let flats = [
+        face(&quarter, [5.0, 0.0, 10.0], [0.0, 1.0, 0.0]),
+        face(&quarter, [0.0, 5.0, 10.0], [1.0, 0.0, 0.0]),
+    ];
+    let want = PI / 4.0 * (r * r * high - (r - t).powi(2) * (high - 2.0 * t));
+    opens("a quarter of a bar", &quarter, &flats, t, want);
+
+    let tol = Tol::witness();
+    let arc = vec![
+        (Point2::new(0.0, -r * 1e-3), 1.0),
+        (Point2::new(0.0, r * 1e-3), 0.0),
+    ];
+    let ball = revolved_about_y(arc, Revolution::Partial(PI / 2.0), tol);
+    let ball = finished("a quarter of a ball", ball, tol);
+    let flat = |&f: &FaceKey| matches!(ball.face_surface(f), Ok(geom::Surface::Plane { .. }));
+    let flats: Vec<FaceKey> = ball.faces().map(|(f, _)| f).filter(flat).collect();
+    assert_eq!(flats.len(), 2);
+    let want = PI / 3.0 * (r.powi(3) - (r - t).powi(3));
+    opens("a quarter of a ball", &ball, &flats, t, want);
+}
+
+/// A plate with a boss nearer to its low edge than the wall is thick, opened at
+/// its top and at the side across: the wall round the boss ends in part under
+/// the plate's own. At exactly a wall's thickness the two touch, and the
+/// refusal says that.
+#[test]
+fn a_top_round_a_boss_opens_with_a_side() {
+    let built = |d: f64| {
+        let plate = block((0.0, 40.0), (0.0, 40.0), (0.0, 10.0));
+        let body = with(&plate, &rod((5.0 + d, 20.0), 5.0, (5.0, 25.0)));
+        let faces = [
+            face(&body, [38.0, 38.0, 10.0], [0.0, 0.0, 1.0]),
+            face(&body, [40.0, 20.0, 5.0], [1.0, 0.0, 0.0]),
+        ];
+        (body, faces)
+    };
+    for (d, t) in [(0.4, 2.0), (0.98, 1.0)] {
+        let (body, mut faces) = built(d);
+        let boss = |r: f64, high: f64| PI * r * r * high;
+        let hollow = (40.0 - t) * (40.0 - 2.0 * t) * (10.0 - t) + boss(5.0 - t, 15.0 - t);
+        let want = 16_000.0 + boss(5.0, 15.0) - hollow;
+        opens(&format!("a boss {d} in"), &body, &faces, t, want);
+        faces.reverse();
+        opens(&format!("a boss {d} in, reversed"), &body, &faces, t, want);
+    }
+    let (body, faces) = built(1.0);
+    let refused = open(&body, &faces, 1.0).expect_err("a touch");
+    assert!(
+        matches!(refused, ShellError::OpeningTouched { thicker: true, .. }),
+        "{refused}"
+    );
+}
+
+/// A void opened at two sides that meet: the walls of the void and of the solid
+/// round it are two solids.
+#[test]
+fn a_void_opens_at_two_sides_that_meet() {
+    let t = 1.0;
+    let whole = block((0.0, 60.0), (0.0, 60.0), (0.0, 60.0));
+    let body = less(&whole, &block((20.0, 40.0), (15.0, 45.0), (20.0, 40.0)));
+    let sides = [
+        face(&body, [20.0, 30.0, 30.0], [1.0, 0.0, 0.0]),
+        face(&body, [30.0, 30.0, 40.0], [0.0, 0.0, 1.0]),
+    ];
+    let solid = 60_f64.powi(3) - 58_f64.powi(3);
+    let round = 21.0 * 32.0 * 21.0 - 20.0 * 30.0 * 20.0;
+    opens_in("the void", &body, &sides, t, (solid + round, 3));
+}
+
+/// **A curved solid that is opened so is asked whether its walls cross**: a
+/// round void 1 mm from the round wall leaves no room for two of 1 mm.
+#[test]
+fn a_round_void_too_near_a_round_wall_refuses() {
+    let half = bulged(&[(-20.0, 0.0, 0.0), (20.0, 0.0, 1.0)], (0.0, 25.0));
+    let body = less(&half, &rod((0.0, 12.0), 7.0, (6.0, 19.0)));
+    let faces = [
+        face(&body, [0.0, 0.0, 3.0], [0.0, 1.0, 0.0]),
+        face(&body, [0.0, 2.0, 25.0], [0.0, 0.0, 1.0]),
+    ];
+    let refused = open(&body, &faces, 1.0).expect_err("no room");
+    assert!(
+        matches!(refused, ShellError::CavityCrosses { .. }),
+        "{refused}"
+    );
+    open(&body, &faces, 0.4).expect("room for two walls");
+}
+
+/// **An edge that goes all the way round between two opened faces refuses by
+/// name**: a bar's end and its round side, in each order.
+#[test]
+fn an_end_and_the_round_side_of_a_bar_refuse() {
+    let body = rod((0.0, 0.0), 10.0, (0.0, 20.0));
+    let end = face(&body, [0.0, 0.0, 20.0], [0.0, 0.0, 1.0]);
+    let sides: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+    let round = |&f: &FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+    let mut list: Vec<FaceKey> = sides.into_iter().filter(round).collect();
+    list.push(end);
+    for _ in 0..2 {
+        let refused = open(&body, &list, 1.0).expect_err("not built");
+        assert!(
+            matches!(refused, ShellError::OpenFaceRimNotExpressible { .. })
+                && refused.to_string().contains("all the way round"),
+            "{refused}"
+        );
+        list.reverse();
+    }
+}
+
+/// The same over a box of numbers: half a bar at its flat side and an end.
+#[test]
+fn openings_that_meet_are_certified_over_a_box() {
+    let tol = Tol::witness();
+    let at = |x: f64, y: f64| Point2::new(Interval::from_f64(x), Interval::from_f64(y));
+    let outline = vec![
+        (at(-0.02, 0.0), Interval::zero()),
+        (at(0.02, 0.0), Interval::one()),
+    ];
+    let half = prism(outline, Interval::from_f64(0.025), tol);
+    let body: AtRestBody<Interval> = finished("half a bar", half, tol);
+    let flat = |&f: &FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+    let flats: Vec<FaceKey> = body.faces().map(|(f, _)| f).filter(flat).collect();
+    let mut opened = 0;
+    for pair in choices(flats.len(), 2) {
+        let list: Vec<FaceKey> = pair.iter().map(|&k| flats[k]).collect();
+        let opening = Opening::of_list(list, OpeningMode::Flat).unwrap();
+        let one = geom_core::WorkAllowance::ONE;
+        match topo::shell_open(&body, Interval::from_f64(0.002), &opening, tol, one) {
+            Ok(made) => {
+                assert_eq!(topo::validate_geometric(&made.body, tol), Ok(()));
+                opened += 1;
+            }
+            // The two ends share no edge, and leave the walls in one piece.
+            Err(refused) => panic!("{pair:?}: {refused}"),
+        }
+    }
+    assert_eq!(opened, 3);
 }

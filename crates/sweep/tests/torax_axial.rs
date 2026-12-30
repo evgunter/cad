@@ -869,13 +869,9 @@ fn torax_the_sphere_lune_hollows_to_its_closed_form() {
 /// the ball of radius `R = r − t` on `{x ≥ t, z ≥ 0}`,
 /// `(π/2)(2R³/3 − R²t + t³/3)`.
 ///
-/// **Both caps** lift too — the second lift moves the rim corner the
-/// two cavity caps met at ONTO the axis, the pole the two moved caps
-/// now meet at — and stop at the rim glue: the two mouths are adjacent
-/// across the axis, so a counterpart's boundary meets its designated
-/// face's, which a box opened at two adjacent faces meets the same way
-/// (`ShellError::OpenFaceRimNotExpressible`'s own scope; scheduled as
-/// `work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`).
+/// **Both caps** lift too: the second lift moves the rim corner that the two
+/// cavity caps met at onto the axis, the pole that the two moved caps meet at.
+/// The edge between the two mouths is gone, and the ball's wall is left.
 #[test]
 fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
     let (r, t) = (0.3, 0.05);
@@ -914,10 +910,14 @@ fn torax_the_sphere_lune_lifts_its_rims_onto_the_caps() {
         "opened wall {got:.15e} != {want:.15e}"
     );
 
-    let both = open(&caps[..]).expect_err("two mouths adjacent across the axis");
+    // Opened at both, only the round wall is left.
+    let both = open(&caps[..]).unwrap_or_else(|e| panic!("both caps open, got {e}"));
+    let both = topo::test_support::finished("both", both.body, tol());
+    let got = topo::test_support::pinned_volume("opened at both", &both, tol()).volume;
+    let want = pi / 3.0 * (r.powi(3) - big_r.powi(3));
     assert!(
-        matches!(both, ShellError::OpenFaceRimNotExpressible { .. }),
-        "the lifts pass and the glue refuses, got {both:?}"
+        (got - want).abs() / want < 1e-12,
+        "opened wall {got:.15e} != {want:.15e}"
     );
 }
 

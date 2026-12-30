@@ -18,7 +18,11 @@ use crate::voids::VoidInserted;
 
 const NONE_ALONG: &str = "it shares an edge with another open face, and the hollow behind them has \
                           an edge on the same line that does not run along it";
-const CLOSED: &str = "it shares a whole closed edge with another open face";
+const PARTED: &str = "it shares an edge with another open face, and the seams of the hollow behind them \
+                      part that edge otherwise";
+/// Of two opened faces with an edge that goes all the way round between them.
+pub(super) const ROUND: &str =
+    "it shares an edge that goes all the way round with another open face";
 
 /// **A stretch that the two outlines of an opened face share**, where the
 /// hollow's edge runs along the operand's.
@@ -100,13 +104,14 @@ enum Stop {
 }
 
 /// The stretch of each of [`edges`] that the hollow's own edge there runs
-/// along. An edge that the hollow does not come to has none.
+/// along. An edge that the hollow does not come to has none, and stays.
 ///
 /// # Errors
 ///
-/// [`ShellError::OpenFaceRimNotExpressible`] where the edge is closed, or the
-/// hollow's has no stretch of it, and [`ShellError::Escalated`] where it is not
-/// decided which of the two ends first.
+/// [`ShellError::OpenFaceRimNotExpressible`] where the edge is closed, where the
+/// hollow's has no stretch of it, or where the hollow's is not of it alone, and
+/// [`ShellError::Escalated`] where it is not decided which of the two ends
+/// first.
 pub(super) fn stretches<T: Decide>(
     (operand, opened): (&Body<T>, &[FaceKey]),
     (hollow, cells): (&Body<T>, &MovedCells),
@@ -155,11 +160,13 @@ pub(super) fn stretches<T: Decide>(
             })
         };
         for (mouth, data) in hollow.edges() {
-            if cells.edge(mouth) != EdgeOrigin::Edge(edge) {
-                continue;
+            match cells.edge(mouth) {
+                EdgeOrigin::Edge(of) if of == edge => {}
+                origin if origin.edges().contains(&edge) => return Err(refused(PARTED)),
+                _ => continue,
             }
             if corners[0] == corners[1] {
-                return Err(refused(CLOSED));
+                return Err(refused(ROUND));
             }
             let own = hollow
                 .stored_curve(mouth)

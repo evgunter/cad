@@ -1096,6 +1096,8 @@ mod a_revolve_turns_about_a_line_of_its_profile;
 mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_shell_names_the_parts_of_a_recut_seam.rs"]
 mod a_shell_names_the_parts_of_a_recut_seam;
+#[path = "a_shell_opens_faces_that_share_an_edge.rs"]
+mod a_shell_opens_faces_that_share_an_edge;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]
