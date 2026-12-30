@@ -1517,6 +1517,25 @@ pub(in crate::ssi) mod tests {
         }
     }
 
+    /// **An end on a knot is read as one on a side is**: the tube's box stops
+    /// at `u₁ = v₁ = ½`, where the second wall's `v = 0` side meets the first,
+    /// so the section starts on three faces of the box and one side of the
+    /// domain.
+    #[test]
+    fn an_end_where_the_box_stops_at_a_knot_is_reached() {
+        let (a, b) = (
+            bilinear(|i, j| [0.0, i, j]),
+            across_the_first(1.0, 0.5, false),
+        );
+        let domain = Box4::of_charts(&a, &b);
+        let cut = Box4([(0.5, 1.0), (0.5, 1.0), domain.0[2], domain.0[3]]);
+        let ends = [([0.5, 0.5, 0.5, 0.0], 1), ([1.0, 1.0, 0.5, 0.5], 1)];
+        for eps in [1e-6, 1e-9, 1e-12] {
+            let got = one_arc_pair(&boxed(&a, &b), (&[cut], domain, None), ends, eps);
+            assert_eq!(got, Ok(()), "{eps:e}");
+        }
+    }
+
     /// **Two ends on a box's sides make an arc only where the section runs
     /// between them**: the slice halfway holds a point of it where the walls
     /// cross, and none where the second stands clear of the first.

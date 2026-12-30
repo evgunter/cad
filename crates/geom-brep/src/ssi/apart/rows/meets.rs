@@ -3,7 +3,7 @@
 //! the `x` axis, and a graph over `x ∈ [0.4, 1.4]`, `y ∈ [−½, ½]`, its `u = 0`
 //! side on `x = 0.4`. The two sides cross at `(0.4, 0, 0)`.
 
-use super::{alone, eps, height, known, read, stand, wall};
+use super::{ORIGIN, alone, eps, height, known, read, stand, wall};
 use crate::ssi::pair::{PairReading, PairRegion};
 use crate::ssi::{BranchEnd, ChartAxis, ChartEnd, ChartSide, PairMeet, SsiError};
 use geom::NurbsSurface;
@@ -123,6 +123,49 @@ fn a_branch_that_ends_beside_its_start_keeps_both_ends() {
     }
 }
 
+/// **A branch from one crossing to another is one branch**, wherever within ε
+/// the sides cross, as where two lofts of one height stand on one plane: the
+/// plane over `y ∈ [0, 1]`, and `z = X` over `y ∈ [e, 1 + e]`, meet along
+/// `X = 0`, and both their `v` sides cross there.
+#[test]
+fn a_branch_between_two_crossings_is_one_branch() {
+    for shift in [0.0, 0.05, 0.5, -0.5] {
+        let e = shift * eps();
+        let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
+        let leaning = height(&[((0, 0), -0.5), ((1, 0), 1.0)]);
+        let leaning = wall(leaning, (-0.1, 1.0), (e, 1.0));
+        let meets = [ChartEnd::Low, ChartEnd::High].map(|end| PairMeet {
+            sides: [ChartSide {
+                fixed: ChartAxis::V,
+                end,
+            }; 2],
+            at: [0.4, 0.5],
+        });
+        for (turned, pair) in [(&plane, &leaning), (&leaning, &plane)]
+            .into_iter()
+            .enumerate()
+        {
+            let meets = meets.map(|m| PairMeet {
+                at: if turned == 1 { [0.5, 0.4] } else { m.at },
+                ..m
+            });
+            let known = AdmittedPair {
+                meets: meets.to_vec(),
+                ..AdmittedPair::default()
+            };
+            let crossings = super::section(pair, known.clone()).and_then(|s| s.crossings());
+            let got = read(pair, known);
+            let ends = one_branch(&got)
+                .unwrap_or_else(|| panic!("{shift} {turned}: {crossings:?}, {got:?}"));
+            for y in [e.max(0.0), 1.0 + e.min(0.0)] {
+                let end = Point3::new(0.4, y, 0.0);
+                let near = ends.iter().filter(|p| p.distance(end) <= 0.5 * eps());
+                assert_eq!(near.count(), 1, "{shift} {turned}: {ends:?}");
+            }
+        }
+    }
+}
+
 /// **A crossing at a knot of either wall starts its branch**: the plane has a
 /// knot at `x = 0.4`, and the graph one at `y = 0`, where it is creased or
 /// runs on straight.
@@ -217,6 +260,25 @@ fn a_crossing_beside_a_standing_corner_is_not_listed_twice() {
                 "{along:e} {turned}: {got:?}"
             );
         }
+    }
+}
+
+/// **A branch that starts at a shared corner is not started again by a
+/// crossing within the corner's cell**: `z = x − y/1.4` over the plane's own
+/// corner, the crossing handed in a fraction of ε along each side.
+#[test]
+fn a_crossing_beside_a_shared_corner_starts_no_second_branch() {
+    let graph = height(&[((1, 0), 1.0), ((0, 1), -0.5)]);
+    let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
+    let graph = wall(graph, (0.0, 1.0), (0.0, 0.7));
+    for along in [0.0, 0.2 * eps()] {
+        let mut held = known(Vec::new(), vec![ORIGIN]);
+        held.meets = vec![PairMeet {
+            sides: [PLANE_SIDE, GRAPH_SIDE],
+            at: [along; 2],
+        }];
+        let got = read((&plane, &graph), held);
+        assert!(one_branch(&got).is_some(), "{along:e}: {got:?}");
     }
 }
 
