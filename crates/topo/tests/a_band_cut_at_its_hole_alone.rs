@@ -120,19 +120,8 @@ fn at_interval(toward: Toward, up: f64) -> Result<topo::SplitResult<Interval>, t
 /// turns a quarter of the way round. With it at `+x` the section's far
 /// point stands over the middle of the rim's one edge and half a turn from
 /// its vertex, so no path's turn is decided, and the join escalates on it.
-/// Pinned red since SECTARMS's PR 12090, the join picking a side the row reads as undecided (unjudged, so the row is P1): `work/sectarms/a-divided-rings-undecided-side-is-picked-at-interval-since-pr-12090.md`.
 #[test]
 fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &test_utils::pinned_red::every_row(),
-        "an_undecided_side_of_a_divided_ring_escalates_at_interval",
-        &["normal +1: the side is undecided, and one was picked"],
-        an_undecided_side_of_a_divided_ring_escalates_at_interval_row,
-    );
-}
-
-fn an_undecided_side_of_a_divided_ring_escalates_at_interval_row() {
     for up in [1.0, -1.0] {
         let r = at_interval(Toward::Y, up).unwrap_or_else(|e| panic!("normal {up:+}: {e:?}"));
         assert!(r.above.body().is_some() && r.below.body().is_some());
