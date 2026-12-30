@@ -396,3 +396,42 @@ fn a_cut_that_grazes_an_oval_is_never_a_wrong_body() {
     }
     assert!(built >= 8, "{built} built");
 }
+
+/// **A torus cut in two and united is cut again by the brick that cut it**,
+/// along the edge that the union keeps: past the hole, where that edge is one
+/// fitted curve in the brick's flat side. The two answers are the two parts.
+/// Red where a germ along a fitted edge of one solid has no locus.
+#[test]
+fn a_brick_flush_on_the_seam_of_a_torus_cut_in_two_parts_it_again() {
+    let tol = Tol::witness();
+    let body = |what: &str, got: Result<BooleanResult<f64>, BooleanError>| match got {
+        Ok(BooleanResult::Body(got)) => got.body,
+        other => panic!("{what}: {other:?}"),
+    };
+    let whole = 4.0 * std::f64::consts::PI.powi(2);
+    for cut in [1.5, 2.6] {
+        let ring = arc_polygon(2, 1.0, Point2::new(2.0, 0.0));
+        let torus = finished(
+            "the torus",
+            revolved_about_y(ring, Revolution::Full, tol),
+            tol,
+        );
+        let at = [(cut, 5.0), (-3.0, 3.0), (-5.0, 5.0)];
+        let (brick, past) = (block(at, tol), held_past(cut, WHOLE));
+        let low = body("the low part", topo::subtract(&torus, &brick, tol));
+        let high = body("the high part", topo::intersect(&torus, &brick, tol));
+        let one = body("the two united", topo::union(&low, &high, tol));
+        for (op, got, volume) in [
+            ("less", topo::subtract(&one, &brick, tol), whole - past),
+            ("in", topo::intersect(&one, &brick, tol), past),
+            ("holding", topo::intersect(&brick, &one, tol), past),
+        ] {
+            holds(
+                &format!("the torus {op} the brick at {cut}"),
+                got,
+                volume,
+                tol,
+            );
+        }
+    }
+}
