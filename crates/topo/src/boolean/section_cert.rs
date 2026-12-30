@@ -439,8 +439,9 @@
 //!   side of the plane, the patch lying in the net's convex hull (its
 //!   weights are positive); a net within the zero band everywhere is
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
-//!   collapsed side not decided clear of the plane refuses at the door
-//!   (R-reach). Through the march door the boundary pass refuses a graze
+//!   collapsed side in band of the plane refuses at the door (R-reach), and
+//!   one on it by name, whatever the value lists
+//!   (`section_table::clear_of_poles`). Through the march door the boundary pass refuses a graze
 //!   or a side held tangent (R-tan, named), whatever the plane face
 //!   reaches (F1 has declined by here), and the regularity sweep reads
 //!   the surfaces loop-free: the wall's normal bounded off the
@@ -876,16 +877,7 @@ pub(in crate::boolean) fn classify<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> Section<T> {
-    classify_known(
-        f,
-        g,
-        reach,
-        region,
-        lane,
-        band,
-        geom_brep::KnownPair::default(),
-        &|| false,
-    )
+    classify_known(f, g, reach, region, lane, band, &|| false)
 }
 
 /// **The faces before a march**: `marched`, but where `cleared` holds. The
@@ -902,10 +894,10 @@ pub(super) fn unless_cleared<T: Real>(
     }
 }
 
-/// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
-/// before an implicit pair is marched ([`unless_cleared`]).
-#[allow(clippy::too_many_arguments)]
+/// **The classifier of a pair the section table does not hold**:
+/// [`classify`], with `cleared`, asked before an implicit pair is marched
+/// ([`unless_cleared`]). Two spline walls are always held
+/// (`ops::surfaces_verdict`), so its arm for them has nothing handed in.
 pub(in crate::boolean) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
@@ -913,7 +905,6 @@ pub(in crate::boolean) fn classify_known<T: crate::props::AtRestPolicy>(
     region: Option<ExtentBall<T>>,
     lane: Option<T::SsiLane>,
     band: Band,
-    known: geom_brep::KnownPair<T>,
     cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
@@ -957,7 +948,7 @@ pub(in crate::boolean) fn classify_known<T: crate::props::AtRestPolicy>(
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
-            spline_pair(f, g, known, lane, band)
+            spline_pair(f, g, geom_brep::KnownPair::default(), lane, band)
         }
         _ => Section::Intractable,
     }
@@ -999,7 +990,9 @@ fn spline_implicit<T: crate::props::AtRestPolicy>(
 ) -> Section<T> {
     let whole = |s: &geom_brep::PairSection<T>| Some(s.read_whole(lane, band));
     match geom_brep::pair_section(f, g, None, lane, band) {
-        Ok(geom_brep::SectionRead::Built(section)) => of_listed(&Ok(section), band, whole),
+        Ok(geom_brep::SectionRead::Built(section)) => {
+            of_listed(&super::section_table::clear_of_poles(section), band, whole)
+        }
         Ok(geom_brep::SectionRead::Elsewhere(_)) => Section::Intractable,
         Err(e) => of_listed(&Err(e), band, whole),
     }

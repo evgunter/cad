@@ -301,3 +301,39 @@ fn image(body: &Body<f64>, edge: EdgeKey) -> Pcurve<f64> {
     };
     (*chart.pcurve).clone()
 }
+
+/// **A block that notches the wall beside its seam is cut**: the seam
+/// crosses the notch, or stands in it, and a piece that a chord walls off
+/// is bounded by a stretch of the seam. The seam is described on its own wall
+/// and is no section of it, and a ring is homed beside it by that
+/// description. Both hands of the seam and two heights build every operation,
+/// at the closed form.
+///
+/// Red against: a reader that takes of a round wall's spline edges only its
+/// sections, where three of the four refused `RingIslandUnread`.
+#[test]
+fn a_notch_beside_a_turning_seam_homes_its_rings() {
+    let tol = Tol::witness();
+    // The disc's part with x < -0.3 and -0.3 < y < 0, 0.2 high.
+    let want = 0.2 * (0.5 * 0.3 * 0.4 + 0.5 * R * R * 0.6_f64.asin() - 0.3 * 0.3);
+    for right in [true, false] {
+        let pin = finished("the pin", pin(0.7, right).0, tol);
+        for z in [0.5, 0.7] {
+            let what = format!("right {right}, the block at {z}");
+            let tool = block((-1.2, -0.3), (-0.3, 0.0), (z, z + 0.2));
+            cut(&what, &pin, &tool, want);
+            let rest = built(&what, topo::subtract(&tool, &pin, tol));
+            volume(
+                &format!("{what}, the block's rest"),
+                &rest,
+                0.9 * 0.3 * 0.2 - want,
+            );
+            let whole = built(&what, topo::union(&pin, &tool, tol));
+            volume(
+                &format!("{what}, united"),
+                &whole,
+                PI * R * R * H + 0.9 * 0.3 * 0.2 - want,
+            );
+        }
+    }
+}
