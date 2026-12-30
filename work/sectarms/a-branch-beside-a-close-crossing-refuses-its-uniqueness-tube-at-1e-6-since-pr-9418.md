@@ -2,8 +2,9 @@
 id: a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418
 kind: issue
 title: geom-brep: two arms that leave a wall's side 1e-4 apart are refused at 1e-6, where they were certified before PR 9418
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -87,3 +88,13 @@ and 540 aimed at them (PR 11224's review) paired none wrongly:
 
 What is left is this row's first question: the two arms refuse at these
 gaps, and should certify.
+
+## Closed
+
+At 1e-6 the march at gap 1e-4 first lays a carrier that doubles back along its
+own arc by 5.2 ε. Nothing read how a carrier runs along its arc, so that
+carrier went on to the later steps, and the section refused. The certificate
+now holds a carrier to running its arc once
+(`a-spline-carriers-reversal-between-stations-certifies-into-a-finished-body`):
+it refuses the first carrier, and the next one certifies. Both arms certify at
+1e-6, and the pin is off.

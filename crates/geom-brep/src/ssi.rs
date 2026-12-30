@@ -120,6 +120,7 @@ pub(crate) mod known_line;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
+pub(crate) mod onward;
 pub(crate) mod own_frames;
 pub(crate) mod pair;
 pub(crate) mod pose;
@@ -636,7 +637,9 @@ pub enum SsiError {
         /// How many rungs were read whole, as graphs over their chain, and
         /// not proved one arc: a measure of the work, not of the ladder. A
         /// rung is read no further than the first thing that refuses it, and
-        /// one so passed by is not counted unless it is the one reported.
+        /// one so passed by is not counted unless it is the one reported. A
+        /// carrier that surely does not run the arc once ends the climb at
+        /// the rung that shows it.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -1186,6 +1189,10 @@ impl core::fmt::Display for SsiError {
                 verdict.margin(),
                 certify::HalvedUntil(*stop)
             ),
+            Self::TubeNotOneArc {
+                cause: cause @ OneArcRefusal::ComesBack { .. },
+                ..
+            } => write!(f, "ssi: the uniqueness tube holds one arc, and {cause}"),
             Self::TubeNotOneArc { cause, .. } => write!(
                 f,
                 "ssi: the uniqueness tube was a graph but at no rung proved one arc; at the \
@@ -3348,6 +3355,8 @@ impl OneArcRefusal {
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
+            | Self::ComesBack { .. }
+            | Self::TurnsBack { .. }
             | Self::JoinsArms
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
@@ -6631,6 +6640,20 @@ mod ending_tests {
                 SsiError::TubeNotOneArc {
                     rungs: 3,
                     cause: super::OneArcRefusal::Short,
+                },
+            ),
+            (
+                "tube not one arc, turns back",
+                SsiError::TubeNotOneArc {
+                    rungs: 3,
+                    cause: super::OneArcRefusal::TurnsBack { by: Some(0.2) },
+                },
+            ),
+            (
+                "tube not one arc, comes back",
+                SsiError::TubeNotOneArc {
+                    rungs: 1,
+                    cause: super::OneArcRefusal::ComesBack { by: 0.2 },
                 },
             ),
             (

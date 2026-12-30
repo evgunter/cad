@@ -5732,24 +5732,8 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// images take the same samples within a tenth, each its curvature's
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
-///
-/// Pinned red at 1e-6, where gap 1e-4 is refused since SECTARMS's PR 9418:
-/// limb 3 finds the chain joining the two arms along the side between them:
-/// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
-    test_utils::pinned_red::row(
-        eps(),
-        &[1e-6],
-        "the branch beside a close crossing",
-        &["gap 1e-4 at ε 1e-6", "it joins two arcs of the"],
-        a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
-    );
-}
-
-/// The row [`a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`]
-/// runs, under its pin.
-fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.5, 0.0, 0.5),

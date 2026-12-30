@@ -58,6 +58,8 @@ mod a_bands_contact_is_read_from_its_description;
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
+#[path = "a_carrier_runs_its_arc_once.rs"]
+mod a_carrier_runs_its_arc_once;
 #[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]

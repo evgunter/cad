@@ -180,6 +180,19 @@ pub(crate) enum Shortfall {
     /// domains at once, each within the end box: its root may sit on
     /// their shared edge or corner, which no face's walk isolates.
     EndOnSides(u32),
+    /// The chain is one arc, and the carrier surely does not run it once:
+    /// it backs up along it, or runs past its own start, by at least this
+    /// many metres ([`super::onward`]).
+    ComesBack {
+        /// The least it falls back, in metres.
+        by: f64,
+    },
+    /// The chain is one arc, and the carrier is not proved to run it
+    /// once ([`super::onward`]).
+    TurnsBack {
+        /// The most it backs up, in metres; `None` where no bound reads.
+        by: Option<f64>,
+    },
     /// The chain ends at a node, a cone's apex on the partner or a
     /// crossing tangency, whose reading claims no cube about the
     /// carrier's end there (`super::certify`'s `cube_ends`): at the

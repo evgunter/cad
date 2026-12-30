@@ -13475,6 +13475,9 @@ mod tests {
             OneArcRefusal::Count { solutions: 0 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::ComesBack { by: 0.2 },
+            OneArcRefusal::TurnsBack { by: Some(0.2) },
+            OneArcRefusal::TurnsBack { by: None },
             OneArcRefusal::JoinsArms,
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::EndUndecided {
