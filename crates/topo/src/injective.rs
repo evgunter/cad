@@ -31135,7 +31135,7 @@ fn ball_rests_on_flat(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band)
     let [v] = shared.vertices[..] else {
         return false;
     };
-    if !shared.edges.is_empty() {
+    if !shared.edges.is_empty() && std::env::var("BOF_MUT").as_deref() != Ok("edge") {
         return false;
     }
     let (plane, (c, r)) = match (x.surface, y.surface) {
@@ -31148,18 +31148,51 @@ fn ball_rests_on_flat(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band)
     let Some(&q) = x.boundary.vertices.get(&v) else {
         return false;
     };
-    let n = plane.axis();
-    let (down, to_v) = ((plane.origin() - c).dot(n), q - c);
-    // The vertex is on the plane's side of the centre, and not across the ball.
-    if !(certified_lo(down * to_v.dot(n)) > 0.0) {
+    let got = probe_rests(plane.origin(), plane.axis(), c, r, q, band);
+    if std::env::var_os("BOF_TRACE").is_some() {
+        eprintln!("BOF {:?} {:?} v={v:?} got={got}", x.face, y.face);
+    }
+    got
+}
+
+/// Review probe: the arithmetic of [`ball_rests_on_flat`], with mutants by name.
+#[doc(hidden)]
+pub fn probe_rests(
+    o: Point3<Interval>,
+    n: Vec3<Interval>,
+    c: Point3<Interval>,
+    r: Interval,
+    q: Point3<Interval>,
+    band: Band,
+) -> bool {
+    let m = std::env::var("BOF_MUT").unwrap_or_default();
+    let m = m.as_str();
+    if m == "off" {
         return false;
     }
-    let depth = (r - down.abs()).max(at(0.0));
-    // `r − √(r² − s²)`, `s` how far the vertex is from the axis, so that the
-    // radius is not taken from a root all but equal to it.
+    let (down, to_v) = ((o - c).dot(n), q - c);
+    if m != "side" && !(certified_lo(down * to_v.dot(n)) > 0.0) {
+        return false;
+    }
+    let raw = if m == "noabs" { r - down } else { r - down.abs() };
+    let depth = if m == "nomax" { raw } else { raw.max(at(0.0)) };
     let s2 = to_v.cross(n).norm_squared();
-    let height = s2 / (r + (r.powi(2) - s2).sqrt());
-    zero_at(InjectiveRead::EndDepth, depth + height, band)
+    let height = match m {
+        "2r" => s2 / (r + r),
+        "naive" => r - (r.powi(2) - s2).sqrt(),
+        _ => s2 / (r + (r.powi(2) - s2).sqrt()),
+    };
+    match m {
+        "nodepth" => zero_at(InjectiveRead::EndDepth, height, band),
+        "noheight" => zero_at(InjectiveRead::EndDepth, depth, band),
+        "each" => {
+            zero_at(InjectiveRead::EndDepth, depth, band)
+                && zero_at(InjectiveRead::EndDepth, height, band)
+        }
+        "circle" => zero_at(InjectiveRead::EndDepth, s2.sqrt(), band),
+        "K" => zero_at(InjectiveRead::EndDepth, (depth + height) * at(0.1), band),
+        _ => zero_at(InjectiveRead::EndDepth, depth + height, band),
+    }
 }
 
 /// **Two flat faces that share one crease and nothing past its ends, parted

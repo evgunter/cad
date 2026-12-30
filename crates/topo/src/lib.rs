@@ -252,6 +252,8 @@ pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod graft;
 pub(crate) mod injective;
+#[doc(hidden)]
+pub use injective::probe_rests;
 #[cfg(test)]
 mod near_run_bodies;
 pub(crate) mod order_two;
@@ -264,6 +266,8 @@ pub(crate) mod region;
 mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
+#[cfg(test)]
+mod review_12391_rows;
 #[cfg(test)]
 mod slipped_plane_rows;
 pub mod solid_contain;

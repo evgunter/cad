@@ -3769,7 +3769,7 @@ impl Fine {
     /// budget is answered at it.
     fn of(sweep: &Sweep, injective: bool) -> Option<Self> {
         (injective && sweep.budgets.max_cell_depth >= DEFAULT_MAX_CELL_DEPTH).then(|| Self {
-            left: FINE_SPLITS,
+            left: std::env::var("BOF_FINE").ok().and_then(|s| s.parse().ok()).unwrap_or(FINE_SPLITS),
             by_level: FINE_BY_LEVEL,
             wider_than: FINE_CELL * sweep.band.zero(),
         })
@@ -3925,6 +3925,9 @@ impl Walk {
                 let children = children.map(|pair| Task { pair, ..task });
                 let mut down = self.going_down;
                 if let (Taken::Past(_), Some(fine)) = (taken, &mut self.fine) {
+                    if std::env::var_os("BOF_FT").is_some() {
+                        eprintln!("FINETAKEN k={} left={}", task.k, fine.left);
+                    }
                     fine.left -= 1;
                     let taken = self.fine_of.entry(task.k).or_default();
                     down |= *taken >= fine.by_level;

@@ -244,3 +244,141 @@ fn a_ball_whose_neighbours_touch_within_its_own_circle_is_embedded() {
         "{got:?}"
     );
 }
+
+mod review_12391 {
+    use super::*;
+    use geom_core::{Band, Interval, Real as _, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+    fn iv(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+    fn p(x: f64, y: f64, z: f64) -> Point3<Interval> {
+        Point3::new(iv(x), iv(y), iv(z))
+    }
+    fn v3(x: f64, y: f64, z: f64) -> Vec3<Interval> {
+        Vec3::new(iv(x), iv(y), iv(z))
+    }
+    /// `z = 0`, ball sunk `d`, vertex `off` out, everything moved by `at`.
+    fn ask(r: f64, d: f64, off: f64, at: f64, flip: bool) -> bool {
+        let s = if flip { -1.0 } else { 1.0 };
+        topo::probe_rests(
+            p(at, at, at),
+            v3(0.0, 0.0, 1.0),
+            p(at, at, at + s * (r - d)),
+            iv(r),
+            p(at + off, at, at),
+            band(),
+        )
+    }
+    fn out_to(r: f64, rise: f64) -> f64 {
+        (rise * (2.0 * r - rise)).max(0.0).sqrt()
+    }
+
+    #[test]
+    fn arithmetic() {
+        let eps = Tol::witness().eps();
+        let mut wrong = 0;
+        for at in [0.0, 1.0, 1e3, 1e5] {
+            for r in [0.1 * eps, 0.45 * eps, 0.6 * eps, 2.0 * eps, 1e3 * eps, 0.002, 1.0, 40.0, 1e4] {
+                let mut line = String::new();
+                for (df, hf) in [
+                    (0.0, 0.0), (0.4, 0.4), (0.6, 0.6), (0.99, 0.0), (1.01, 0.0), (0.0, 0.99),
+                    (0.0, 1.01), (-0.6, 1.3), (-5.0, 0.0), (3.0, 0.0),
+                ] {
+                    for flip in [false, true] {
+                        let (d, h) = (df * eps, hf * eps);
+                        if h > r { line += "-"; continue; }
+                        let got = ask(r, d, out_to(r, h), at, flip);
+                        let truth = d.max(0.0) + h <= eps;
+                        line += match (got, truth) { (true, true) => "Y", (false, false) => "n", (false, true) => "?", (true, false) => { wrong += 1; "X" } };
+                    }
+                    line += " ";
+                }
+                println!("at {at:e} r {r:e}: {line}");
+            }
+        }
+        // the vertex at and past the equator, poison, straddles
+        for (what, off, r) in [("equator", 1.0, 1.0), ("outside", 1.5, 1.0), ("nan", f64::NAN, 1.0), ("hair in", 1.0 - 1e-16, 1.0)] {
+            println!("{what}: {}", ask(r, 0.0, off, 0.0, false));
+        }
+        let wide = |d: (f64, f64), h: f64| topo::probe_rests(
+            p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0),
+            Point3::new(iv(0.0), iv(0.0), Interval::from_bounds(1.0 - d.1, 1.0 - d.0)),
+            iv(1.0), p(out_to(1.0, h), 0.0, 0.0), band());
+        println!("depth in [-.5,.5]eps: {}", wide((-0.5 * eps, 0.5 * eps), 0.0));
+        println!("depth in [.5,1.5]eps: {}", wide((0.5 * eps, 1.5 * eps), 0.0));
+        println!("depth in [-1,3]eps: {}", wide((-eps, 3.0 * eps), 0.0));
+        println!("centre in [-1,1]: {}", wide((0.0, 2.0), 0.0));
+        assert_eq!(wrong, 0);
+    }
+
+    fn turned(body: &AtRestBody<f64>, tol: Tol) -> AtRestBody<f64> {
+        let m = geom_core::test_support::rigid(
+            &sweep::test_support::turn_about([3.7, -11.3, 2.9], [0.3, -0.5, 0.81], 0.7345),
+            tol,
+        );
+        let b = topo::transform_rigid(body, &m).expect("moves");
+        finished("the turned cup", b, tol)
+    }
+
+    #[test]
+    fn cups() {
+        let tol = Tol::witness();
+        for long in [0.06, 2.0, 60.0] {
+            for draft in [1e-6, 0.01, 0.5, 30.0, 45.0, -20.0] {
+                let cup = Cup::sized(long, draft, true);
+                let r = std::panic::catch_unwind(|| {
+                    let b = cup.body(tol);
+                    let t = std::time::Instant::now();
+                    let here = asked(&b, tol);
+                    let s = t.elapsed().as_secs_f64();
+                    println!("CUP {long} {draft}: {here:?} {s:.1}s");
+                    if let Ok(dir) = std::env::var("BOF_STEP") {
+                        let text = step_export::step_string(&b, &step_export::StepOptions::default(), tol).expect("exports");
+                        std::fs::write(format!("{dir}/cup_{long}_{draft}.step"), text).unwrap();
+                    }
+                    let b = turned(&b, tol);
+                    println!("CUP {long} {draft} turned: {:?}", asked(&b, tol));
+                });
+                if let Err(e) = r {
+                    println!("CUP {long} {draft} PANIC {:?}", e.downcast_ref::<String>());
+                }
+            }
+        }
+    }
+
+    /// The solid between a floor and a ball that rests on it at the tip of a
+    /// wedge: the ball's face and the floor cover the same ground from the
+    /// one vertex they share.
+    fn thorn(r: f64, sink: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
+        let sec = vec![(Point2::new(0.0, 0.0), 0.0), (Point2::new(0.5 * r, -0.2 * r), 0.0), (Point2::new(0.5 * r, 0.2 * r), 0.0)];
+        let w = prism_on(SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, 0.0))), sec, 0.5 * r, tol);
+        let w = finished("wedge", w, tol);
+        let ball = sweep::test_support::ball_poled_z(r, geom_core::Vec3::new(0.0, 0.0, r - sink), tol);
+        let ball = finished("ball", ball, tol);
+        match topo::subtract(&w, &ball, tol) {
+            Ok(topo::BooleanResult::Body(b)) => Ok(topo::Body::clone(&b.body)),
+            Ok(_) => Err("not one body".into()),
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
+    #[test]
+    fn thorns() {
+        let tol = Tol::witness();
+        for r in [0.01, 1.0, 40.0] {
+            for sink in [0.0, 0.5 * tol.eps(), 2.0 * tol.eps(), -0.5 * tol.eps()] {
+                match thorn(r, sink, tol) {
+                    Ok(b) => match std::panic::catch_unwind(|| finished("thorn", b, tol)) {
+                        Ok(b) => println!("THORN {r} {sink:e}: {:?}", asked(&b, tol)),
+                        Err(e) => println!("THORN {r} {sink:e}: not at rest {:?}", e.downcast_ref::<String>()),
+                    },
+                    Err(e) => println!("THORN {r} {sink:e}: refused {}", &e[..e.len().min(300)]),
+                }
+            }
+        }
+    }
+}
