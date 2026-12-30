@@ -382,7 +382,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Pick::Positive => (other, self),
             Pick::Negative | Pick::Tie => (self, other),
         };
-        if one_member::<T>() {
+        if geom_core::one_member::<T>() {
             return kept;
         }
         let (Some(own), Some(lost)) = (kept.own, left.own) else {
@@ -449,7 +449,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     fn not_passed_by(&self, at: &Self, band: Band) -> Option<ReadBy> {
         let zero = Held::bound(band.zero());
         match (self.own, at.own) {
-            (Some(own), Some(at)) if !one_member::<T>() => {
+            (Some(own), Some(at)) if !geom_core::one_member::<T>() => {
                 if under(own.most + zero, at.least) {
                     None
                 } else if under(at.most, own.least + zero) {
@@ -2169,13 +2169,6 @@ fn zero_at_every_member<T: Decide>(x: T) -> bool {
         geom_core::k_stats::prove(FootRead::Closes, Margin::of(x))
     });
     matches!(read, Ok(Sign::Zero))
-}
-
-/// Whether the scalar is a point, a box of one member. The scalar says it and
-/// no gap does: two that a rounding tells apart are equal expressions over a
-/// box, and a gap that is no number is at no point.
-fn one_member<T: Decide>() -> bool {
-    matches!(T::WITNESS, geom_core::Witness::Inexact)
 }
 
 #[cfg(test)]

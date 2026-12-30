@@ -261,6 +261,14 @@ pub enum Witness {
     Inexact,
 }
 
+/// **Whether `T` reads a point**, a box of one member. The scalar says it and
+/// no gap does: two that a rounding tells apart are equal expressions over a
+/// box, and a gap that is no number is at no point.
+#[must_use]
+pub const fn one_member<T: Real>() -> bool {
+    matches!(T::WITNESS, Witness::Inexact)
+}
+
 /// `v/|v|` by the plain formula ([`Vec3::normalize`](crate::Vec3::normalize)):
 /// [`Real::unit_along`] over the reals.
 pub(crate) fn plain_unit_along<T: Real>([x, y, z]: [T; 3]) -> [T; 3] {
