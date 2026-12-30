@@ -2,17 +2,19 @@
 # an interval (`wide-weight-readers.sh`): file, number of calls, one line.
 # "Products and sums" is (w·P, w) carried through blossoms, basis sums and
 # one division by the weight: every step encloses every member.
+crates/geom-brep/src/collapsed_normal.rs 1 copied into the row's own curve, whose refinement refuses one that it cannot insert past; only their positive sign is read
 crates/geom-brep/src/contact.rs 3 products and sums; a boundary row's own weights, copied
 crates/geom-brep/src/curve_face/composite/walk.rs 1 products and sums
 crates/geom-brep/src/curve_face/spline_face.rs 3 copied to both sides of the ruled sheet, and to the chart closed on its seam; a seam's two rows are alike as numbers or as one symbol, else the wall is read as open
 crates/geom-brep/src/curve_pair/apart.rs 1 products and sums
 crates/geom-brep/src/edge_nurbs.rs 1 one weight copied, after constant_weight() answered: never an interval
 crates/geom-brep/src/intersect/section_bounds.rs 1 products and sums over its enclosure
-crates/geom-brep/src/nurbs_iso.rs 3 a boundary row's own weights, copied; an interior row's factors, where the net says of itself that its weights are constant along a direction, else refused
+crates/geom-brep/src/nurbs_iso.rs 4 a boundary row's own weights, copied; an interior row's factors, where the net says of itself that its weights are constant along a direction, else refused; a row for any weights is sums and quotients over the enclosures, and its reader charges what its own differ by
 crates/geom-brep/src/offset_meters.rs 1 a memo key by both ends: no claim about the value
 crates/geom-brep/src/one_net.rs 4 two nets' weights are one where their difference is decided zero, else not one basis; least and greatest are bounds; products and sums
+crates/geom-brep/src/pair_section/spline_implicit/pole_lines.rs 1 an f64 wall's alone, each entered as a point
 crates/geom-brep/src/patch_bound.rs 1 products and sums, over one power of two; refused where an end is outside the weight regime
-crates/geom-brep/src/pcurve_cache.rs 8 how far a seam's weights part its rows is a bound over every member, so one too wide to show the seam closed leaves it open; joint weights are one value where the difference is exactly zero, else the image states them, and what they may differ by is charged; a sub-arc's ratio is taken as it is held and decided by its margin; a seam carrier's are each positive for every member or refused, and what they may differ by from the row's is charged
+crates/geom-brep/src/pcurve_cache.rs 9 how far a seam's weights part its rows is a bound over every member, so one too wide to show the seam closed leaves it open; joint weights are one value where the difference is exactly zero, else the image states them, and what they may differ by is charged; a sub-arc's ratio is taken as it is held and decided by its margin; a seam carrier's are each positive for every member or refused, and what they may differ by from the row's is charged; computed ones are brought to the carrier's factor by a quotient, and charged alike
 crates/geom-brep/src/pcurve_cache/projected.rs 3 products and sums
 crates/geom-brep/src/pcurve_cache/rate.rs 1 products and sums
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs 2 products and sums
@@ -20,6 +22,7 @@ crates/geom-brep/src/props/quad/cover.rs 3 its enclosure, copied; copied beside 
 crates/geom-brep/src/props/rational_rim.rs 1 products and sums
 crates/geom-brep/src/ssi/certify.rs 1 products and sums over its enclosure
 crates/geom-brep/src/ssi/enclose.rs 4 products and sums over its enclosure; the compensated point answers None at one that is no number
+crates/geom-brep/src/ssi/known_line.rs 3 an f64 wall's and line's alone, each entered as a point
 crates/geom-brep/src/wall_touch.rs 2 products and sums
 crates/geom/src/cover/readings.rs 1 products and sums
 crates/geom/src/curves/nurbs.rs 2 products and sums

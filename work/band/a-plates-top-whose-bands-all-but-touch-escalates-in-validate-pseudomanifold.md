@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-29
 priority: P2
 cost: M
-refs: [12165]
+refs: [12165, 12207]
 ---
 
 Found by the review of PR 12165 (scene 20782 of its slit run); it is the same
@@ -27,6 +27,13 @@ extruded from z = -3 to z = 0, its whole top rim filleted at
 1e-9 it says `CensusEscalated` for an edge against a face, with the margin
 8.822691952579375e-9 in the band (1e-9, 1e-8), predicate
 `topo::CensusRead::CurvedResidual`. The chamfer of the same size passes.
+
+**A second witness** (the review of PR 12207, scene 45055 of its draws, branch
+`borders/lost-regions-by-extent-review`, `FROM=45055 COUNT=1 DUMP=1 cargo run`
+in `analysis/review/slot-draws`): the foot of a polygon with rounded corners at
+0.58236, ε 1e-6. The same predicate, `CurvedResidual`, with a margin of 9.7e-6
+for the fillet and 3.7e-6 for the chamfer. At ε 1e-9 both pass. So a foot has it
+as a top does, and a chamfer as a fillet does.
 
 **Reach**: a size close under the largest that fits, and the reader is told
 that it could not be decided, not that the body is wrong. One body of 20,600
