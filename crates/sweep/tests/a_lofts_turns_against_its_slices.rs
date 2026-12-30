@@ -1124,7 +1124,10 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 /// by far more than a band where the strut ends; and the tread is `tread`
 /// wide at its foot, so it is still tens of bands wide where the fold starts.
 /// So neither the lean nor the wall's width leaves the edge whole.
-fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> String {
+///
+/// A wall that is flat is a plane as the loft stores it, and a net
+/// `on_nets`: the tread is, and the riser is not.
+fn fold_at_a_struts_end(on_nets: bool, height: f64, [tread, wide]: [f64; 2], bands: f64) -> String {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let wide = wide * zero;
     // The riser's side runs the tread's way back at `wide * lean / 2` of the
@@ -1146,7 +1149,12 @@ fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> Str
         [1.0, -1.0],
     ];
     let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
-    let out = loft_body::<f64>(
+    let loft = if on_nets {
+        sweep::test_support::loft_body_on_nets::<f64>
+    } else {
+        loft_body::<f64>
+    };
+    let out = loft(
         &[section(&foot), section(&head)],
         &stacked_at(&[0.0, height]),
         &sweep::test_support::vertex_struts(&[&ends]),
@@ -1169,19 +1177,44 @@ fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> Str
 /// is not decided within the band.
 #[test]
 fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
-    assert_eq!(
-        [0.2, 0.5, 2.0, 30.0].map(|bands| fold_at_a_struts_end(1.0, [100.0, 1e3], bands)),
-        ["whole", "whole", "folds", "folds"]
-    );
+    for on_nets in [false, true] {
+        assert_eq!(
+            [0.2, 0.5, 2.0, 30.0].map(|bands| fold_at_a_struts_end(
+                on_nets,
+                1.0,
+                [100.0, 1e3],
+                bands
+            )),
+            ["whole", "whole", "folds", "folds"],
+            "on nets: {on_nets}"
+        );
+    }
 }
 
-/// **So it is on a strut nearly as long as the session box is wide.** Red at
-/// the least tolerance if the reading stops farther from the vertex than a
-/// band there, as it does at `2^-40` of the strut.
+/// **So it is on a strut nearly as long as the session box is wide**, between
+/// nets. Red at the least tolerance if the reading stops farther from the
+/// vertex than a band there, as it does at `2^-40` of the strut.
 #[test]
 fn a_fold_at_the_end_of_a_long_strut_is_refused() {
     assert_eq!(
-        [30.0, 300.0].map(|bands| fold_at_a_struts_end(900.0, [900.0, 300.0], bands)),
+        [30.0, 300.0].map(|bands| fold_at_a_struts_end(true, 900.0, [900.0, 300.0], bands)),
         ["folds"; 2]
+    );
+}
+
+/// **Beside a plane it is refused once the walls pass each other by more
+/// than the band.** They lean `2·bands / (strut·wide)` apart where the strut
+/// ends, and the riser is `wide` bands wide there, so they pass by
+/// `2·bands / strut` of a band at most. The tread's normal is one all along,
+/// so that length is decided. Between nets it is not: the tread's net comes
+/// to a point at the strut's end, with no normal there to bound a lean by.
+/// Red if a plane's edge is not asked for its turns, or is asked for the lean
+/// alone.
+#[test]
+fn a_fold_beside_a_plane_is_told_by_how_far_the_walls_pass() {
+    // The walls pass by 0.07, 0.7 and 67 bands.
+    assert_eq!(
+        [30.0, 300.0, 3e4].map(|bands| fold_at_a_struts_end(false, 900.0, [900.0, 300.0], bands)),
+        ["whole", "whole", "folds"]
     );
 }
