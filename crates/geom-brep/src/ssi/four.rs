@@ -700,22 +700,24 @@ fn reaches_end<T: CertifiedBounds>(
     }
 }
 
-/// **An end of an arc where it crosses two or more sides of the domain at
-/// once**, read over a cell about it ([`end_on_sides`]).
+/// **An end of an arc where it crosses two or more faces of its box at once**,
+/// read over a cell about it ([`end_on_sides`]).
 struct EndOnSides {
-    /// The cell, whose solutions on the domain's sides are this end alone.
+    /// The cell, whose solutions on the box's faces are this end alone.
     cell: Box4,
     /// A box that holds the end.
     end: Box4,
 }
 
-/// **The one solution on the sides that the state `at` lies on**, two or
-/// more of `domain`'s, each within the end box ([`end_reach`]), where no
-/// face's walk isolates it: it lies on an edge that the faces share, or
-/// nearer to one than the arithmetic tells.
+/// **The one solution on the faces of `r` that the state `at` lies on**, two or
+/// more, each within the end box ([`end_reach`]), where no face's walk isolates
+/// it: it lies on an edge that the faces share, or nearer to one than the
+/// arithmetic tells. `r` is the tube's box at that end, whose faces there are
+/// sides of the domain or knots of a chart: the solutions on either are what
+/// the walk counts.
 ///
-/// The cell is read inside `r`, the tube's box at that end, from each side
-/// inward and each way along the other coordinates. Where the section's
+/// The cell is read inside `r`, from each such face, its sides below, inward,
+/// and each way along the other coordinates. Where the section's
 /// direction has a sign over the cell across every one of those sides, and
 /// it runs into the domain across all of them or out across all of them:
 ///
@@ -736,14 +738,14 @@ struct EndOnSides {
 /// walk fewer pieces near the end.
 fn end_on_sides<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
-    (r, domain): (Box4, Box4),
+    r: Box4,
     at: [f64; 4],
     eps: f64,
 ) -> Option<EndOnSides> {
     // The side each coordinate stands on, and whether it runs up from it.
     let on: [Option<(f64, bool)>; 4] = core::array::from_fn(|k| {
         let near = |side: f64| (at[k] - side).abs() <= end_reach(eps, pair.speeds[k]);
-        let (lo, hi) = domain.0[k];
+        let (lo, hi) = r.0[k];
         if near(lo) {
             Some((lo, true))
         } else {
@@ -836,7 +838,7 @@ pub(crate) fn heaviest(axes: &[usize], w: impl Fn(usize) -> f64) -> usize {
 /// - **Hypothesis:** the graph margin is zero-free over every box, each
 ///   cut to the product of the two knot rectangles, `domain`.
 /// - **Each box:** exactly two simple solutions on its boundary
-///   ([`face_roots`]). An end on two or more of `domain`'s sides counts as one
+///   ([`face_roots`]). An end on two or more of the box's faces counts as one
 ///   of them, read by [`end_on_sides`], and the walk skips its cell. The
 ///   section in the box is arcs from boundary to boundary, so another
 ///   solution there proves the end's: the walk's, or, where both of the box's
@@ -891,7 +893,7 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
     for (i, r) in cut.iter().enumerate() {
         for j in 0..2 {
             if end_boxes[j] == i {
-                held[j] = end_on_sides(pair, (*r, domain), ends[j].0, eps);
+                held[j] = end_on_sides(pair, *r, ends[j].0, eps);
             }
         }
         let here: Vec<&EndOnSides> = (0..2)

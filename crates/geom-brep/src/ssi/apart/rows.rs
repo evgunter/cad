@@ -729,4 +729,19 @@ fn a_corner_off_the_side_clears_to_eps_alone() {
     }
 }
 
+/// **A sliver of overlap at a corner that stands on a side is that corner**: the
+/// walls cross over a segment shorter than ε there, from one of the corner's
+/// sides to the other wall's, and no branch is listed for it.
+#[test]
+fn a_sliver_at_a_standing_corner_is_the_corner() {
+    for bands in [0.1, 0.3] {
+        let e = bands * eps();
+        let [a, b] = standing(&[((0, 0), -0.15 * e), ((1, 0), 0.5), ((0, 1), 0.3)], -e);
+        for (turned, x, y) in [(false, &a, &b), (true, &b, &a)] {
+            let got = read((x, y), stand(0.4, turned));
+            assert!(alone(&got, 1), "{bands} {turned}: {got:?}");
+        }
+    }
+}
+
 mod meets;
