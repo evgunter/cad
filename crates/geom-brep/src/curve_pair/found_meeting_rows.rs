@@ -25,7 +25,7 @@ use test_utils::fuzz::{self, Rng};
 use super::pose::EdgePairPose;
 use super::{
     Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, PlaceRead, Ring, Span, WindowBound,
-    WindowSpans, meet, posed, ring,
+    WindowSpans, meet, meet_by_route, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -259,7 +259,7 @@ fn a_shallow_crossing_is_solved_for() {
             [0.0, (1.0 - nu * nu).sqrt(), nu],
         );
         let bracket = Bracket::open();
-        let met = meet(
+        let met = meet_by_route(
             &Span::new(&c, (0.0, FRAC_PI_2)),
             &Span::new(&l, (0.0, 1.0)),
             band(),
@@ -449,6 +449,7 @@ fn found_at_the_origin() -> Found<Boxed> {
     let on = Hit::On {
         t: Boxed::zero(),
         margin: MarginDiag::value(0.0),
+        members: crate::curve_pair::Members::Enclosed,
     };
     let mut found = Found::default();
     found.points.push(Meeting {
@@ -490,6 +491,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -547,6 +549,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     spans: WindowSpans::Held,
                 }),
                 root: crate::curve_pair::Root::Own,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
@@ -589,6 +592,7 @@ fn a_candidate_in_a_found_ring_leaves_its_places_windowed_or_not() {
                 spans: WindowSpans::Held,
             }),
             root: crate::curve_pair::Root::Own,
+            members: [crate::curve_pair::Members::Enclosed; 2],
         };
         let bracket = Bracket::open();
         let places = [&a, &b].map(|span| PlaceRead::of(span, k(0.0), band()));
@@ -618,7 +622,7 @@ fn answered(
     let (sl, cl) = tilt.sin_cos();
     let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
     let bracket = Bracket::open();
-    let _ = meet(
+    let _ = meet_by_route(
         &Span::new(conic, (0.0, 1.5)),
         &Span::new(&l, (0.0, 1.0)),
         band(),
@@ -681,41 +685,54 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
     assert!(!zero(1.4 * Z), "past it");
 }
 
-/// **Beside the crossing's threshold the box's record parts from its
-/// member's**, pinned as it stands: the member answers by
-/// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. Two meetings' sides
-/// (`EdgePairPose::RootSide`) and a root past an end (`EdgePairPose::PastEnd`)
-/// part the records the same way. A touch (`EdgePairPose::TouchZero`) that the box
-/// leaves open is undecided there. An answering
-/// reading that a box cannot take is
-/// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
+/// A line that leans out of the plane of a circle of radius `radius` about the
+/// origin, `low` under the plane where it passes `(radius, 0)` and turned by
+/// `turn` off the tangent there, met over `run`: how many meetings and how many
+/// places taken in, and how much is left open.
+fn leaning<T: StoresFoot>(
+    lean: T,
+    [radius, low, turn]: [f64; 3],
+    run: [f64; 2],
+) -> (Option<(usize, usize)>, usize) {
+    let k = T::from_f64;
+    let level = (k(1.0) - lean.powi(2)).sqrt();
+    let from = Point3::new(k(radius), k(0.0), k(-low));
+    let dir = Vec3::new(k(-turn) * level, level, lean);
+    let l = Curve3::line(from, UnitVec3::along(dir));
+    let c = circle(k(0.0), k(0.0), k(radius));
+    let (arc, run) = ((k(0.0), k(1.5)), (k(run[0]), k(run[1])));
+    let bracket = Bracket::open();
+    let met = meet(&Span::new(&c, arc), &Span::new(&l, run), band());
+    let open = bracket.finish().escalations.len();
+    (met.ok().map(|m| (m.points.len(), m.took_in.len())), open)
+}
+
+/// **A box across the crossing's threshold is left open, and no member is**. Past
+/// the threshold a member is shown to have no other meeting
+/// (`EdgePairPose::FoundOne`) and names no place that the meeting took in. Short of
+/// it the crossing is solved for, and is such a place where it stands past the
+/// meeting's ring. Red where the box drops the reading: it then names the place,
+/// with nothing open, over members that name none.
 #[test]
-fn both_runs_leave_one_record_beside_the_crossings_threshold() {
-    fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
-        let k = T::from_f64;
-        let from = Point3::new(k(0.5), k(0.0), k(0.0));
-        let dir = Vec3::new(k(0.0), (k(1.0) - tilt.powi(2)).sqrt(), tilt);
-        let l = Curve3::line(from, UnitVec3::along(dir));
-        let c = circle(k(0.0), k(0.0), k(0.5));
-        let (arc, run) = ((k(0.0), k(1.5)), (k(0.0), k(0.5)));
-        let bracket = Bracket::open();
-        let met = meet(&Span::new(&c, arc), &Span::new(&l, run), band());
-        let log = bracket.finish();
-        let verdicts = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
-        let met = met.ok().map(|m| m.points.len());
-        (met, verdicts, log.escalations.len())
+fn a_box_across_the_crossings_threshold_is_left_open() {
+    let cases = [
+        ("the crossing is the end", [0.5, 0.0, 0.0], [0.0, 0.5], 0),
+        (
+            "it is past its ring",
+            [1.0, 0.3 * Z, 1e-9],
+            [-5e-3, 5e-3],
+            1,
+        ),
+    ];
+    for (label, at, run, taken) in cases {
+        // Just steep enough: `ν³ = 4eκ` is the threshold.
+        let steep = (4.0 * E / at[0]).cbrt();
+        let member = |share: f64| leaning(share * steep, at, run);
+        assert_eq!(member(0.99), (Some((1, taken)), 0), "{label}, short of it");
+        assert_eq!(member(1.01), (Some((1, 0)), 0), "{label}, past it");
+        let boxed = over_a_box(steep, 0.01 * steep, |lean| leaning(lean, at, run));
+        assert!(boxed.1 > 0, "{label}: {boxed:?}");
     }
-    // Just steep enough: `ν³ = 4eκ` is the threshold.
-    let steep = 1.005 * (4.0 * E / 0.5_f64).cbrt();
-    let member = read(steep);
-    let boxed = over_a_box(steep, 0.01 * steep, read);
-    assert_eq!((member.0, member.2), (Some(1), 0), "the member answers");
-    assert_eq!((boxed.0, boxed.2), (Some(1), 0), "and so does the box");
-    let what = "two records of one crossing";
-    test_utils::pinned_red::row(1e-9, &[1e-9], what, &["one record"], || {
-        assert_eq!(boxed.1, member.1, "one record");
-    });
 }
 
 /// **The run in the plane counts `π` and the conic's speed**: through a

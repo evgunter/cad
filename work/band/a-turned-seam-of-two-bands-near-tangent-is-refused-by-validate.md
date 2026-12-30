@@ -2,8 +2,9 @@
 id: a-turned-seam-of-two-bands-near-tangent-is-refused-by-validate
 kind: issue
 title: "blend: a fillet round a nearly straight corner builds, and validate_geometric refuses the body where it is turned"
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [11084, 11184]
@@ -55,3 +56,18 @@ lies along the axes. A part turned on the table is enough to lose it.
 **What would close it**: the analytic pair and its carrier written in a frame
 of their own before they are boxed, as the spline's is, so that a turn of the
 pair moves the reading by its rounding alone.
+
+## Closed
+
+An edge at rest between two analytic surfaces is read along the world's axes as
+before, and where they do not prove it, again in a frame of the pair's own
+(`ssi::certify::SeatedPair`): the section's tangent and the two gradients'
+common line, at the place where the two are nearest parallel. Either reading is
+a proof, so nothing that certified is lost.
+
+Both witnesses are held turned by `crates/sweep/tests/band_turned_seams.rs`, the
+plate at six turns and the foot at every 15 degrees, and the seam alone by
+`a_seam_near_tangent_certifies_at_every_turn` in `geom-brep`. What still turns
+on the pose is `a-seam-nearer-tangent-than-three-thousandths-certifies-only-at-some-turns`,
+and the march's own tube is SSI's
+`the-marchs-tube-boxes-an-analytic-pair-along-the-worlds-axes`.

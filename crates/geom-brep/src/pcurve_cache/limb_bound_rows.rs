@@ -222,6 +222,7 @@ fn a_nappes_reading_is_not_undercut_by_the_double_cones() {
             let (a, b) = (rho * cos - z * sin, rho * cos + z * sin);
             let read = |locus| {
                 projected::Meters::Cone {
+                    radius: pt(0.0),
                     sin: pt(sin),
                     cos: pt(cos),
                     locus,
@@ -473,6 +474,7 @@ fn a_nappes_reading_is_over_its_parts_distance() {
             (crate::Nappe::Mirror, (-z.1, -z.0)),
         ] {
             let read = projected::Meters::Cone {
+                radius: pt(0.0),
                 sin: pt(sin),
                 cos: pt(cos),
                 locus: projected::Locus::Nappe(nappe),
@@ -497,6 +499,7 @@ fn nappe_read(alpha: f64, f: f64, rho: (f64, f64), z: (f64, f64)) -> f64 {
     let pt = |x: f64| Interval::from_bounds(x, x);
     let (sin, cos) = alpha.sin_cos();
     projected::Meters::Cone {
+        radius: pt(0.0),
         sin: pt(sin),
         cos: pt(cos),
         locus: projected::Locus::Nappe(crate::Nappe::Opening),

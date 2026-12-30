@@ -2,8 +2,9 @@
 id: adding-one-members-image-to-a-placed-group-swaps-all-its-originals
 kind: issue
 title: "Adding one member's image to a placed group takes in every image and drops every original, and the button does not say so"
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -24,6 +25,8 @@ The rule in force (DOORS log) is that an add of one member adds that one.
 The probes are on `analysis/doors/pattern-of-any-family-probes` (`fxprobe` in
 `crates/viewer/tests/pattern_of_a_pattern.rs`), which is not for main.
 
+**Cured, with its twin.** Two causes, both in `crates/viewer/src/group.rs`. `takers` counted a mirror among the features that take a body, so an image stood in for its original, on an add of the pattern itself too; it does not count now. And with the group in the product, an add of one body that a feature made of each member swapped the whole family: one shell of three brought all three (1.848 boxes, now 2.616). Now that one takes its own member's place. `rows_in_lists::an_add_of_one_made_body_is_of_its_own_member`, `an_image_comes_alone_and_takes_no_place`.
+
 ## The same cause, with features and no mirror
 
 Found by the reviews of PR 11262 (`review/pr-11262/report-3.md` on
@@ -37,13 +40,11 @@ advises such adds, so following it can put a body in twice.
    member 2 of Shell …: add those instead". The add of member 0 of that Shell
    brings the row and every shell of each (3.696), and that of member 2 then
    gives 2.464, with one body twice.
-2. A placed group that is not in the product lists boxes 0 and 2 one by one, or
-   0 alone. There is a shell of each and a second shell of box 0. The advice is
-   "add that instead", for the shell of each, and that add brings both shells of
-   box 0 (2.464).
+Cured by the same change: each shell comes alone, and the advice followed to its
+end gives a shell of each (`rows_in_lists::an_advised_shell_comes_without_the_others`).
 
-**Done when** also each of these adds brings the one that is asked for, and the
-advice of both followed to its end has no body twice.
+The same words over a group that is not in the product yet have another cause:
+`a-group-that-comes-in-brings-both-shells-of-one-box`.
 
 ## Read 2026-12-26 (nothing run)
 

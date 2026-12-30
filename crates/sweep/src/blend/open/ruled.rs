@@ -74,6 +74,7 @@ use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, end_rims, fo
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
 use crate::blend::band_end::CutOffs;
+use crate::blend::cut_parts::CutParts;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
@@ -248,7 +249,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
@@ -261,7 +262,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     // crease runs along a through-hole. ----
     let mut cuts: Vec<CutRims> = Vec::with_capacity(2);
     for end in &plan.ends {
-        let (rims, row) = cut_off(body, end, crease, (l.face_a, l.face_b), rec, tol)?;
+        let (rims, row) = cut_off(body, end, l, rec, tol)?;
         described.push(row);
         cuts.push(rims);
     }
@@ -303,9 +304,11 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
+        rec.cut_part(body, &created, (crease, l.convexity));
         trims.push(created.edge);
     }
 
+    cut_parts.hold(body, rec);
     // ---- (3) Excise the crease across its two strips. ----
     sources.kef_minted(body, hp, "ruled crease kef", tol)?;
     rec.dead.edges.push(crease);
