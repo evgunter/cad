@@ -49,7 +49,7 @@ on one pair shows them holding one choice.
 ## 2026-12-29: done
 
 `offset_charts_together_staged` reads each cone and cap once, over the hull of
-the old edges' covers, and holds the answer by pair (`cone_cap_key`).
+the old edges' covers, and holds the answer by pair (`offset_derive::PairSections`).
 
 **The pose.** A frustum of `tan α = 1/50` over `y ∈ [5, 20]`, its apex at the
 origin, with a flat at `x = 0.08` that a notch breaks in two. The wall moves in

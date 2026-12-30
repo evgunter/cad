@@ -32,7 +32,7 @@ given. Each exists: its corners keep their order, by the closed forms.
 
 - An open curve has no turn to name an end on (`replace_face::on_its_turn`), and
   an edge that does not run forward is not read again
-  (`replace_face::over_a_wider_ball`), so `replace_face::corners_in_order`
+  (`replace_face::over_wider_regions`), so `replace_face::corners_in_order`
   refuses with `MovedCornersPass`. In the first body the loop has one corner,
   which has nothing to pass.
 - In the last, a corner stands on the part that was cut away, and
@@ -46,25 +46,22 @@ given. Each exists: its corners keep their order, by the closed forms.
   tier 3 with no cut off. For the last, the ends must be sought again there too.
 
 **The second reading is cut open, where the first was not**: `MovedEdgeOffRegion`,
-"There is no way through yet".
+"There is no way through yet". This was seen while the second reading was over a
+ball about the one edge.
 
 - Through, 16.936°, `r` 2.3523, `off` 0; hole 1 from 4.4729, run 2 from 0.3251;
-  `t` 0.1588, and 0.15, at this size and at 100 times it. It shells at 0.1, 0.13,
-  0.17, 0.2, 0.25, 0.3 and 0.4. That is at an ε of 1e-9 m. At 1e-6 and 1e-7 it
-  shells by 0.1588 and 0.15 too, to its closed volume and past tier 3; at 1e-8
-  and 1.37e-12 it refuses. What is read against the band there is not traced.
-  `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds the shell
-  at a coarse ε and today's refusal at a fine one. With no question whether an
-  edge stays in its reading (`replace_face::inside_its_reading`) it shells there
-  too, to its closed volume: the refusal holds back no wrong body here.
+  `t` 0.1588, and 0.15, at this size and at 100 times it. It refused at an ε of
+  1e-8 and finer. The second reading is over the ball of the whole pair now, and
+  it shells by 0.1588 to its closed volume
+  (`shell_pipe_tee::a_loop_that_one_edges_second_ball_cuts_open_shells`). 0.15,
+  and the body at 100 times the size, were not run again.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
-  0.7654; `t` 0.1961. It shells with a cut off
-  (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
+  0.7654; `t` 0.1961. It shelled with a cut off
+  (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`), and
+  whether the cut stays on now was not read.
 
-In the last of these the loop was marched over the ball that holds every edge
-of its pair (`offset_derive::section_components`), and is whole. The edge leaves its
-own ball of 19.1 mm, and is read again over one of 20.8 mm that holds its own
-points. The second ball is wider than the edge's first, and still cuts the loop.
+The second ball holds every edge of the pair, and still it is not known to be
+wider than the first where the loop runs out of both.
 
 ## The one defect
 
@@ -72,7 +69,7 @@ Four mechanisms widen a ball, and none knows what another read over:
 
 - `replace_face::region_widths`, where a cut lands in the band;
 - `replace_face::past_its_reading`, for a corner outside the ball;
-- `replace_face::over_a_wider_ball`, for an edge that leaves it;
+- `replace_face::over_wider_regions`, for an edge that leaves it;
 - the ball of the whole pair, in `offset_derive::section_components`.
 
 What is wanted is one place that says which ball a loop was read over, with a

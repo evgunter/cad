@@ -189,3 +189,21 @@ fn a_flat_moved_up_to_an_apex_takes_one_section() {
     let by = 0.005 - 12.0 * lean * tol.eps();
     takes_one(&operand, normal, by, CurveKind::Nurbs, tol);
 }
+
+/// **Edges far apart are read no nearer the apex than they are.** A flat on a
+/// cone of `tan α = 0.3` moves to `ε/2` off its axis, and all four edges, the
+/// nearest `0.5` from the apex, take rulings. A ball round the four holds the
+/// apex, and over it the section reads as neither the rulings nor the
+/// hyperbola.
+#[test]
+fn a_flat_moved_up_to_a_cones_axis_takes_its_rulings() {
+    let tol = Tol::witness();
+    let cut = flatted(
+        &[(0.0, 0.5), (0.15, 0.5), (1.5, 5.0), (0.0, 5.0)],
+        (Point3::new(0.05, 0.0, 0.0), Vec3::unit_x()),
+        tol,
+    );
+    let operand = slotted(&cut, -0.2, 4.0, (1.5, 2.5), tol);
+    let by = 0.5 * tol.eps() - 0.05;
+    takes_one(&operand, Vec3::unit_x(), by, CurveKind::Line, tol);
+}

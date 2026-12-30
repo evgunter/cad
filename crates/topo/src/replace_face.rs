@@ -6676,7 +6676,8 @@ fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> Vec<T> {
 /// lane, and those take none): the old edge's ball, inflated by twice the
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
-/// edge's middle and `θ` the angle between their normals there; one ball
+/// edge's middle and `θ` the angle between their normals there, and by twice
+/// the band's end, so an edge that hardly moves is read to stay; one ball
 /// for each of `widths`, that many times over ([`region_widths`]). The pair
 /// is read over a ball that holds every such ball of its edges
 /// ([`crate::offset_derive::PairSections`]).
@@ -6731,7 +6732,7 @@ fn moved_region<T: Decide>(
     let slide = (geom_brep::implicit_residual(a, mid).abs()
         + geom_brep::implicit_residual(b, mid).abs())
         / sine;
-    let pad = T::from_f64(2.0) * slide;
+    let pad = T::from_f64(2.0) * (slide + band.escalate_width().at());
     if let geom_brep::Reach::Region(cover) = region
         && let (SurfaceKind::Plane, SurfaceKind::Cone) | (SurfaceKind::Cone, SurfaceKind::Plane) =
             (a.kind(), b.kind())
@@ -7250,7 +7251,7 @@ fn over_wider_regions<T: Decide>(
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     let mut left = std::collections::BTreeSet::new();
-    for plan in &*plans {
+    for plan in &mut *plans {
         if plan.read_over.is_some() && matches!(held(plan, band)?, Held::Leaves) {
             let own = its_own_cover(plan)?;
             let over = match landed.remove(&plan.edge) {
@@ -7274,7 +7275,7 @@ fn over_wider_regions<T: Decide>(
                 return Err(refused);
             }
             ended(i, &mut wider)?;
-            whole = whole && matches!(held(&wider, band)?, Held::Whole);
+            whole = whole && matches!(held(&mut wider, band)?, Held::Whole);
             again.push((i, wider));
         }
         if whole {
@@ -7327,13 +7328,16 @@ enum Held {
     NotForward,
 }
 
-/// How `plan`'s edge is [`Held`] by its reading.
-fn held<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<Held, ReplaceFaceError<T>> {
+/// How `plan`'s edge is [`Held`] by its reading, once it is trimmed to its
+/// ends ([`trimmed_to_its_ends`]): the arc before that is stated over all of
+/// the region, and its cover is as loose.
+fn held<T: Decide>(plan: &mut EdgePlan<T>, band: Band) -> Result<Held, ReplaceFaceError<T>> {
     let spec = &plan.spec;
     let ends = (spec.param_start, spec.param_end);
     if !runs_forward(&spec.carrier, ends, plan.start == plan.end, band)? {
         return Ok(Held::NotForward);
     }
+    trimmed_to_its_ends(plan, band)?;
     let Some(read_over) = &plan.read_over else {
         return Ok(Held::Whole);
     };

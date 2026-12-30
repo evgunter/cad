@@ -65,17 +65,25 @@ walking the join) finds that they are not.
 
 **What was built.** `PairSections` holds one section for each pair that an
 offset moves an edge of, a plane's pairs included: the pose, the closed form's
-choice, and the march where one is asked, read over one ball that holds all of
-the pair's edges' balls. Each edge takes its branch or component from there.
+choice, and the march where one is asked, read over one region that holds all of
+the pair's edges' own. Each edge takes its branch or component from there. The
+axial door holds its cones and caps in the same type.
+
+- The region is a ball round the edges' balls, and for a plane and a cone the
+  hull of the edges' covers. That reading turns on how near its region comes to
+  the apex, and a ball round edges far apart comes nearer than any of them. With
+  balls there, 23 of 104 flats moved to within ε of a cone's axis refused that
+  built before.
 
 - `arm_serves` and `neighbour_section` read the held pose.
 - An open conic's arc is trimmed to the new edge's ends on the held conic
   (`replace_face::trimmed_to_its_ends`), and nothing is read again there. An
-  edge outside the ball refuses as before (`inside_its_reading`).
+  edge outside the region refuses as before (`inside_its_reading`).
 - The second march over an edge's own ball is gone.
 - The widths (`region_widths`) are read for all of a pair's edges at once.
-- Where a corner lands past the ball, the pair is read again over one that
-  holds the corner, for every edge of it.
+- Where a corner lands past the region (`past_its_reading`), or an edge between
+  two corners leaves it (`over_wider_regions`), the pair is read again over one
+  that holds it, for every edge of the pair.
 - A cone and a sphere or a torus chose by the edge's own reach too. They are
   held the same way.
 
