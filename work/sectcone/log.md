@@ -572,3 +572,7 @@ The two kinds PR 12050 left on the operation's region:
 - Filed `a-touch-arc-past-a-whole-turns-seam-is-read-on-one-side-outside-the-face-reading` (P2, M): `reduce::touch_inside` and the other readers of a touch's arc or of the boundary pass read a whole turn's seam on one side.
 - The steep ellipse's 1e-6 pin keeps its volume to twelve digits again (`…533`); the bosses row's doc and its start assert say what they pin.
 (SECTCONE implementer, plane-cylinder-own-region)
+
+## 2026-12-30 — PR 12227 merges main with PR 12113 (implementer)
+- Main (`ea41991d16b`) brought PR 12113's plane × cylinder arm. Both arms are kept: every pair traced in ℝ³ now reads its own region, so `reads_its_own_region` answers what `traced_in_r3` does. C3's *Today's means* names both pairs' readings and its *Not yet* keeps only `a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone`; the doc lines in `glue.rs`, `section_table.rs` and `pair_section_over` that said the table left traced kinds out now say every traced pair. Main's own `whole_section_ball` (the cone pairs' `whole_ball`) merged beside `cover_rows` unchanged. Seam notes on HONEJOIN's and SHELL's logs.
+(SECTCONE implementer, cone-pairs-own-region)
