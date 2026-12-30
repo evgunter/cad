@@ -34,13 +34,12 @@ cross, by the fixtures' own numbers. The same rows still refuse 30 bands of
 the strut 1 up, where the walls part by 60 ε. So the turn reader keeps the
 undivided direction (`AtAPoint::AsItStands`).
 
-**What the refusal costs.** Seen on 2026-12-30 with the limit read by both:
-of 288 wraps between regular polygons and circles and 280 lofts tilted about a
-point on one outline, 14 that are refused would build, as undecided turns or
-as pinched walls. They are a pentagon wrapped to a triangle turned by 0.3, a
-pentagon to an octagon, and twelve circles tilted about a point on them. Each
-passes the at-rest check, meshes closed and has the volume of its sections (for
-the three at v-degree 2, with the middle section where the net has it).
+**What the refusal costs.** With the limit read by both, 12 lofts that main
+refuses as pinched walls would build, of 280 that tilt one outline about a
+point on it: all 12 are circles (seen on 2026-12-30 at 1e-9 and 1.37e-12, over
+a main before PR 12204; the 12 are refused on `f8bad2875f1` too). Each passes
+the at-rest check, meshes closed and has the volume of its sections (for the
+three at v-degree 2, with the middle section where the net has it).
 
 **The question.** The sweep README ("Beside a vertex, an edge is left whole")
 says that an edge is whole where "the walls are within the band of each
