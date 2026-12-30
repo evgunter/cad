@@ -113,8 +113,11 @@ const PRE_PASS: usize = 42;
 /// point's distance from the box's centre, against the rounding reach
 /// (`geom_brep::SessionBoxRead::StoredReach`): 24 more. A line of two planes
 /// is certified by incidence alone, so none of them reads the faces' angle
-/// at its stations or their contact over the edge: 180 fewer.
-const EXTRUDE_LOG: usize = 773;
+/// at its stations or their contact over the edge: 180 fewer. The reading of
+/// each of the 12 edges by its whole wedge asks at each of its 7 stations
+/// whether the two faces get clear of each other within the shorter one's run
+/// (`geom_brep::WedgeRead::Parting`): 84 more.
+const EXTRUDE_LOG: usize = 857;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 37;

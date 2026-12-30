@@ -328,6 +328,7 @@ const WORDLESS: &[(&str, &[geom_core::Predicate])] = &[
             geom_brep::CertifyRead::OnSurface1.erased(),
             geom_brep::CertifyRead::OnSurface2.erased(),
             geom_brep::WedgeRead::Arm.erased(),
+            geom_brep::WedgeRead::Parting.erased(),
             geom_brep::WedgeRead::Sign.erased(),
             geom_brep::WedgeRead::Wedge.erased(),
             geom_brep::EntersRead::Enters.erased(),

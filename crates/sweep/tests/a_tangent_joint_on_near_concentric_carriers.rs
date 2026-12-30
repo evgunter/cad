@@ -5,12 +5,13 @@
 //! a legal EDGE is decided where it becomes one. The extrude reads its
 //! second-order arm there: walls whose curvatures differ by `d` ≈ 17ε
 //! part by `d·r²/2` ≈ 8.5ε at the unit arm, in band. A cusp there
-//! refuses, since that parting is all that holds its two walls apart. A
-//! smooth joint builds: its walls run on to opposite sides of the strut,
-//! and only what the joint is stays undecided. At 40ε and 100ε they part
-//! definitely and the body builds and passes tier 3. A joint at a crossing of such
-//! carriers turns by `√(2gd)`, a definite corner at the unit arm, which
-//! the profile's joint pass reads as one and the extrude builds sharp.
+//! stands by how thick it gets over its walls' run, 17ε, and one that
+//! gets no thicker than 9.6ε refuses. A smooth joint builds: its walls run
+//! on to opposite sides of the strut, and only what the joint is stays
+//! undecided. At 40ε and 100ε they part definitely and the body builds and
+//! passes tier 3. A joint at a crossing of such carriers turns by
+//! `√(2gd)`, a definite corner at the unit arm, which the profile's joint
+//! pass reads as one and the extrude builds sharp.
 //! Every row runs at `f64` and at `Interval`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -146,36 +147,28 @@ fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
     diag.margin.diagnostic_f64_for_error_text().value()
 }
 
-/// **Walls 6ε apart in curvature refuse at a cusp**, and at `f64` the margin is
-/// the bend's at the unit arm. They leave it no thicker than 9.6ε over their
-/// run: `6ε·(1 − cos 1.6) = 6.2ε` of bend, and `√(d² − (d − ½ε)²) = 2.4ε` of
-/// turn over a chord of 1.43. The second radius is that half an ε short, which
-/// is what lets the profile door pass walls that near. Two radii that are not
-/// short, `g = 0`, are pinned at 1e-6 only, where the profile validates them
-/// (at the finer rows the stored radius rounds `g` into a chord the pair pass
-/// refuses).
+/// **Walls 9.3ε apart in curvature refuse at a cusp**, and at `f64` the margin
+/// is the bend's at the unit arm. They leave it no thicker than
+/// `9.3ε·(1 − cos 1.6) = 9.57ε` over their run. The second radius is half an ε
+/// short, which puts the far end of its arc 10.07ε inside the first circle,
+/// where the profile door tells the line home from it. At two radii that are
+/// not short the door passes no gap of 10ε or less, and past 10ε the cusp is
+/// thick, so no such cusp refuses here.
 #[test]
 fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
     let eps = Tol::witness().eps();
-    let mut rows = vec![-0.5];
-    if format!("{eps:e}") == "1e-6" {
-        rows.push(0.0);
-    }
-    for g in rows {
-        let (v, lifted) = validated(&joint_loop(6.0 * eps, g * eps, 0.0, 2.0, -1.6));
-        let lane = |lane: &str| format!("g = {g}ε at {lane}");
-        let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
-            .expect("an f64 margin is a point");
-        sliver_margin(
-            &lane("Interval"),
-            extrude(&lifted, up(), Tol::witness()).map(|_| ()),
-        );
-        assert!(
-            (margin / eps - 3.0).abs() < 1e-3,
-            "g = {g}ε: the walls part by d·r²/2 = 3ε at the unit arm, got {:e}ε",
-            margin / eps
-        );
-    }
+    let (v, lifted) = validated(&joint_loop(9.3 * eps, -0.5 * eps, 0.0, 2.0, -1.6));
+    let margin = sliver_margin("f64", extrude(&v, up(), Tol::witness()).map(|_| ()))
+        .expect("an f64 margin is a point");
+    sliver_margin(
+        "Interval",
+        extrude(&lifted, up(), Tol::witness()).map(|_| ()),
+    );
+    assert!(
+        (margin / eps - 4.65).abs() < 1e-3,
+        "the walls part by d·r²/2 = 4.65ε at the unit arm, got {:e}ε",
+        margin / eps
+    );
 }
 
 /// **The same walls at a smooth joint build** (DESIGN `[edges]`): the
