@@ -1,0 +1,6 @@
+eps 0.000000001
+cone1 :: 31.3s in f8 (cyl 2, cone 4) e18 v12 SHELLS f18 (cyl 4, cone 10) e48 v32 vol ok (2.4e-15) mesh ok origins ok other [0, 4, 0] 
+cone2 :: 25.2s in f8 (cyl 2, cone 4) e18 v12 SHELLS f18 (cyl 4, cone 10) e48 v32 vol ok (1.2e-15) mesh ok origins ok other [0, 4, 0] 
+bore38 :: 36.8s in f12 (cyl 10, cone 0) e32 v20 SHELLS f26 (cyl 22, cone 0) e76 v48 vol ok (1.0e-11) mesh ok origins ok other [0, 4, 0] 
+bore38in :: 3.3s in f11 (cyl 8, cone 0) e24 v16 SHELLS f23 (cyl 17, cone 0) e54 v36 vol ok (3.2e-12) mesh ok origins ok other [0, 2, 0] 
+dholemid :: 1.5s in f7 (cyl 3, cone 0) e12 v8 SHELLS f14 (cyl 6, cone 0) e24 v16 vol WRONGVOL (6.5e0) MESHBAD Ok(Err("VolumeMismatch { mesh: 3.849336324421987e-6, expected: 5.146315974271353e-7, bound: 7.734536357877111e-7 }")) origins ok other [0, 0, 0] 

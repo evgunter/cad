@@ -1,0 +1,13 @@
+f_mid file=/root/.local/share/cad-work/review-12183-r2-scratch/d_mid.step
+f_sliver file=/root/.local/share/cad-work/review-12183-r2-scratch/d_sliver.step
+f_sliver2 file=/root/.local/share/cad-work/review-12183-r2-scratch/d_sliver2.step
+f_two file=/root/.local/share/cad-work/review-12183-r2-scratch/d_two.step
+f_two_thin file=/root/.local/share/cad-work/review-12183-r2-scratch/d_two.step t=.0001
+out4 wall=.010:.002 rod:.010:-.03:.03:-31,31,149,211 -:.006:0:0:0:-.06:.06:0:0,180
+in4 wall=.010:-.001 rod:.010:-.03:.03:-40,40,140,220 -:.006:0:0:0:-.06:.06:0:0,180
+holegrow wall=.006:.0015 rod:.010:-.03:.03:-40,40,140,220 -:.006:0:0:0:-.06:.06:0:0,180
+holeshrink wall=.006:-.0015 rod:.010:-.03:.03:-32,32,148,212 -:.006:0:0:0:-.06:.06:0:0,180
+step4 step again=.0001 rod:.010:-.03:.03:-45,45,135,225 -:.006:0:0:0:-.06:.06:0:0,180
+again4 again=.0002 rod:.010:-.03:.03:-45,45,135,225 -:.006:0:0:0:-.06:.06:0:0,180
+opened4 open=2 rod:.010:-.03:.03:-45,45,135,225 -:.006:0:0:0:-.06:.06:0:0,180
+opened1 open=1 again=.0002 rod:.010:-.03:.03:-45,45,135,225 -:.006:0:0:0:-.06:.06:0:0,180

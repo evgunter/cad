@@ -1,0 +1,12 @@
+eps 0.000000001
+branchhole :: 17.3s in f13 (cyl 10, cone 0) e30 v20 SHELLS f28 (cyl 22, cone 0) e72 v48 vol ok (4.8e-16) mesh ok origins ok other [0, 4, 0] 
+joined6 :: 4.2s in f12 (cyl 9, cone 0) e30 v20 SHELLS f23 (cyl 17, cone 0) e54 v36 vol ok (2.5e-12) mesh ok origins ok other [1, 0, 0] 
+joinuneq :: 4.8s in f16 (cyl 13, cone 0) e42 v28 SHELLS f29 (cyl 23, cone 0) e75 v50 vol ok (3.2e-13) mesh ok origins ok other [3, 0, 0] 
+joinhole :: 7.7s in f16 (cyl 11, cone 0) e36 v24 SHELLS f33 (cyl 23, cone 0) e78 v52 vol ok (3.5e-12) mesh ok origins ok other [0, 3, 0] 
+usedup :: 12.6s in f8 (cyl 6, cone 0) e24 v16 SHELLS f14 (cyl 10, cone 0) e42 v28 vol ok (7.4e-16) mesh ok origins ok other [0, 0, 2] 
+drod :: 0.0s in f4 (cyl 1, cone 0) e6 v4 SHELLS f8 (cyl 2, cone 0) e12 v8 vol ok (4.2e-15) mesh ok origins ok other [0, 0, 0] 
+drodhole :: 1.5s in f7 (cyl 3, cone 0) e12 v8 SHELLS f14 (cyl 6, cone 0) e24 v16 vol ok (7.1e-13) mesh ok origins ok other [0, 0, 0] 
+drodsliver :: 0.0s in f4 (cyl 1, cone 0) e6 v4 SHELLS f8 (cyl 2, cone 0) e12 v8 vol ok (7.8e-15) mesh ok origins ok other [0, 0, 0] 
+bore4 :: 5.2s in f12 (cyl 10, cone 0) e32 v20 SHELLS f24 (cyl 20, cone 0) e64 v40 vol ok (1.0e-15) mesh ok origins ok other [0, 0, 0] 
+inside :: 1.4s in f11 (cyl 8, cone 0) e24 v16 SHELLS f22 (cyl 16, cone 0) e48 v32 vol ok (3.5e-16) mesh ok origins ok other [0, 0, 0] 
+slotflat :: 0.0s in f4 (cyl 1, cone 0) e6 v4 SHELLS f8 (cyl 2, cone 0) e12 v8 vol ok (1.3e-15) mesh ok origins ok other [0, 0, 0] 

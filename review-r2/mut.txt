@@ -1,0 +1,45 @@
+none a_wall_whose_inset_has_other_faces_shells 1 
+none an_open_run_whose_inset_has_other_faces_shells 1 
+none a_wall_whose_inset_uses_faces_up_shells 1 
+none an_open_run_whose_inset_uses_faces_up_shells 1 
+none a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M9 a_wall_whose_inset_has_other_faces_shells 0 assertion `left == right` failed: joined, open: false
+M9 an_open_run_whose_inset_has_other_faces_shells 0 assertion `left == right` failed: joined, open: true
+M9 a_wall_whose_inset_uses_faces_up_shells 1 
+M9 an_open_run_whose_inset_uses_faces_up_shells 1 
+M9 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M2 a_wall_whose_inset_has_other_faces_shells 1 
+M2 an_open_run_whose_inset_has_other_faces_shells 1 
+M2 a_wall_whose_inset_uses_faces_up_shells 1 
+M2 an_open_run_whose_inset_uses_faces_up_shells 1 
+M2 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M3 a_wall_whose_inset_has_other_faces_shells 1 
+M3 an_open_run_whose_inset_has_other_faces_shells 1 
+M3 a_wall_whose_inset_uses_faces_up_shells 1 
+M3 an_open_run_whose_inset_uses_faces_up_shells 1 
+M3 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M5 a_wall_whose_inset_has_other_faces_shells 1 
+M5 an_open_run_whose_inset_has_other_faces_shells 1 
+M5 a_wall_whose_inset_uses_faces_up_shells 0 internal error: entered unreachable code: face 4v13, which this call minted and kept, resolved, or read out of a record, does not resolve: nothing removes a record during a plan, a call keeps every re
+M5 an_open_run_whose_inset_uses_faces_up_shells 0 internal error: entered unreachable code: face 4v13, which this call minted and kept, resolved, or read out of a record, does not resolve: nothing removes a record during a plan, a call keeps every re
+M5 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M6 a_wall_whose_inset_has_other_faces_shells 1 
+M6 an_open_run_whose_inset_has_other_faces_shells 1 
+M6 a_wall_whose_inset_uses_faces_up_shells 1 
+M6 an_open_run_whose_inset_uses_faces_up_shells 1 
+M6 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M7 a_wall_whose_inset_has_other_faces_shells 1 
+M7 an_open_run_whose_inset_has_other_faces_shells 1 
+M7 a_wall_whose_inset_uses_faces_up_shells 1 
+M7 an_open_run_whose_inset_uses_faces_up_shells 1 
+M7 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M4 a_wall_whose_inset_has_other_faces_shells 0 assertion `left == right` failed: joined and parted, open: false
+M4 an_open_run_whose_inset_has_other_faces_shells 0 assertion `left == right` failed: joined and parted, open: true
+M4 a_wall_whose_inset_uses_faces_up_shells 1 
+M4 an_open_run_whose_inset_uses_faces_up_shells 1 
+M4 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 
+M1 a_wall_whose_inset_has_other_faces_shells 1 
+M1 an_open_run_whose_inset_has_other_faces_shells 1 
+M1 a_wall_whose_inset_uses_faces_up_shells 1 
+M1 an_open_run_whose_inset_uses_faces_up_shells 1 
+M1 a_cut_that_ends_on_a_joint_of_two_lengths_shells 1 

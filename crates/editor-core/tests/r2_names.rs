@@ -11,12 +11,12 @@ use fixture::{ang, len, len2, minted};
 use geom_core::Tol;
 
 type R = corpus::Recorder;
-fn solid(r: &mut R, loops: Vec<LoopProgram<editor_core::Formula>>, long: f64, on: Option<DrawnOn>) -> RecipeNodeId {
+fn solid(r: &mut R, loops: Vec<LoopProgram<editor_core::Formula>>, long: f64, on: Option<DrawnOn<Operand>>) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram { loops: loops.into_iter().map(Into::into).collect(), ids: Vec::new(), on }));
     r.insert(Node::Extrude { profile: p.into(), distance: len(long), slide: editor_core::straight() })
 }
 fn round(r: f64, n: u32, phase: f64) -> LoopProgram<editor_core::Formula> { LoopProgram::CircleSplit { centre: len2([0.0, 0.0]), radius: len(r), n, phase: ang(phase.to_radians()) } }
-fn frame(r: &R, on: RecipeNodeId, o: [f64; 3], x: [f64; 3], y: [f64; 3]) -> Option<DrawnOn> {
+fn frame(r: &R, on: RecipeNodeId, o: [f64; 3], x: [f64; 3], y: [f64; 3]) -> Option<DrawnOn<Operand>> {
     Some(DrawnOn { frame: frame_on(&r.doc, &Operand::output(on, 0), &axes_at(o, x, y), Tol::witness()), faces: Vec::new() })
 }
 fn short(n: &StableName) -> String {
@@ -86,6 +86,17 @@ fn main() {
             follow(&r.doc, sh, &thin.into_iter().filter(|n| short(&n.0).contains("Side") ).take(12).collect::<Vec<_>>());
         }
     }
+    if on("far") {
+        for (label, at) in [("the far hole clear of the seam", 80.0f64), ("the far hole on the seam", 45.0)] {
+            let (mut r, c) = rod(4, 45.0, 0.006);
+            let (s, co) = at.to_radians().sin_cos();
+            let f = frame(&r, c, [0.0, 0.0, 0.052], [-s, co, 0.0], z);
+            let b = solid(&mut r, vec![round(0.002, 2, 0.0)], 0.030, f);
+            let c = r.insert(Node::Subtract { from: c.into(), tool: b.into() });
+            let sh = shell(&mut r, c, 0.001);
+            report(label, &r.doc, sh);
+        }
+    }
     if on("follow") {
         let (mut r, c) = rod(4, 45.0, 0.006);
         let sh = shell(&mut r, c, 0.0001);
@@ -94,6 +105,6 @@ fn main() {
         let parted = report("4 arcs, 1.0", &thick, sh);
         follow(&thick, sh, &thin);
         println!(" back:"); follow(&r.doc, sh, &parted);
-        let (mut r, c) = rod(2, 30.0, 0.006);
+        
     }
 }

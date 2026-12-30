@@ -1,0 +1,5 @@
+f_mid file=/root/.local/share/cad-work/review-12183-r2-scratch/d_mid.step
+f_sliver file=/root/.local/share/cad-work/review-12183-r2-scratch/d_sliver.step
+f_sliver2 file=/root/.local/share/cad-work/review-12183-r2-scratch/d_sliver2.step
+f_two file=/root/.local/share/cad-work/review-12183-r2-scratch/d_two.step
+f_two_thin file=/root/.local/share/cad-work/review-12183-r2-scratch/d_two.step t=.0001

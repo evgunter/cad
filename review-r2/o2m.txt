@@ -1,0 +1,5 @@
+eps 0.000000001
+out4 :: in f10 (cyl 8, cone 0) e30 v20 vol 1.669459330431e-5 MOVED f8 (cyl 6, cone 0) e18 v12 origins Ok(()) other [2, 0, 0] dense [] true vol 2.451673143771e-5 mesh Some(true)
+in4 :: in f8 (cyl 6, cone 0) e18 v12 vol 1.669459331503e-5 MOVED f10 (cyl 8, cone 0) e30 v20 origins Ok(()) other [0, 4, 0] dense [] true vol 1.335286533689e-5 mesh Some(true)
+holegrow :: in f8 (cyl 6, cone 0) e18 v12 vol 1.669459331503e-5 MOVED f10 (cyl 8, cone 0) e30 v20 origins Ok(()) other [0, 4, 0] dense [] true vol 1.558541021706e-5 mesh Some(true)
+holeshrink :: in f10 (cyl 8, cone 0) e30 v20 vol 1.669459330430e-5 MOVED f8 (cyl 6, cone 0) e18 v12 origins Ok(()) other [2, 0, 0] dense [] true vol 1.761028906610e-5 mesh Some(true)

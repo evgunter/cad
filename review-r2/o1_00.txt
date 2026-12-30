@@ -1,0 +1,10 @@
+eps 0.000000001
+parted4 :: 10.6s in f8 (cyl 6, cone 0) e18 v12 SHELLS f18 (cyl 14, cone 0) e48 v32 vol ok (3.9e-13) mesh ok origins ok other [0, 4, 0] 
+uneq1 :: 11.0s in f10 (cyl 8, cone 0) e27 v18 SHELLS f23 (cyl 19, cone 0) e66 v44 vol ok (2.5e-12) mesh ok origins ok other [0, 6, 0] 
+uneq2 :: 17.0s in f11 (cyl 9, cone 0) e30 v20 SHELLS f25 (cyl 21, cone 0) e72 v48 vol ok (1.1e-12) mesh ok origins ok other [0, 6, 0] 
+many18 :: 18.3s in f26 (cyl 24, cone 0) e78 v52 SHELLS f56 (cyl 52, cone 0) e168 v112 vol ok (1.9e-16) mesh ok origins ok other [0, 8, 0] 
+twoholescut :: 19.1s in f10 (cyl 8, cone 0) e24 v16 SHELLS f24 (cyl 20, cone 0) e72 v48 vol ok (7.0e-16) mesh ok origins ok other [0, 6, 0] 
+threeholes :: 27.8s in f12 (cyl 10, cone 0) e30 v20 SHELLS f30 (cyl 26, cone 0) e96 v64 vol ok (8.1e-16) mesh ok origins ok other [0, 8, 0] 
+crossedholes :: 18.4s in f10 (cyl 8, cone 0) e24 v16 SHELLS f24 (cyl 20, cone 0) e72 v48 vol ok (7.2e-12) mesh ok origins ok other [0, 8, 0] 
+tilt :: 4.4s in f8 (cyl 6, cone 0) e18 v12 SHELLS f16 (cyl 12, cone 0) e36 v24 vol ok (1.9e-16) mesh ok origins ok other [0, 0, 0] 
+twowalls :: 22.5s in f16 (cyl 12, cone 0) e36 v24 SHELLS f34 (cyl 26, cone 0) e84 v56 vol ok (1.2e-15) mesh ok origins ok other [0, 4, 0] 

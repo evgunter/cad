@@ -1,0 +1,5 @@
+none test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 143.94s 
+N1 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.30s 
+M2 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.13s 
+M3 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 130.65s 
+M5 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 131.78s 

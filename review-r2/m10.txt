@@ -1,0 +1,2 @@
+eps 0.000000001
+h12 :: 42.8s in f14 (cyl 12, cone 0) e42 v28  REFUSED a face could not be offset inward: a wall this thick carries two corners of a face past each other along the edge between them. Recourse: use a thinner wall, or turn a round wall so that its seam stands farther from the other corner || Face { face: FaceKey(12v15), error: MovedCornersPass { edge: EdgeKey(50v1), cause: Seam } }

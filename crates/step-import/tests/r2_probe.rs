@@ -102,6 +102,7 @@ fn describe(b: &Body<f64>, f: FaceKey) -> String {
     }
     format!("[{:.2},{:.2}]x[{:.2},{:.2}]x[{:.2},{:.2}]", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2])
 }
+static OPENF: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 fn main() {
     let tol = Tol::witness();
     println!("eps {}", tol.eps());
@@ -109,7 +110,7 @@ fn main() {
     for line in std::io::stdin().lines() {
         let line = line.unwrap(); let line = line.trim();
         if line.is_empty() || line.starts_with('#') { continue; }
-        let toks: Vec<&str> = line.split_whitespace().collect(); unsafe { std::env::remove_var("OPENF") };
+        let toks: Vec<&str> = line.split_whitespace().collect(); *OPENF.lock().unwrap() = None;
         let mut t = 0.001; let (mut open, mut step, mut again, mut reach) = (0, false, 0.0, 6.0); let mut body = Vec::new(); let mut wall = None; let mut file = None;
         for k in &toks[1..] {
             if let Some(v) = k.strip_prefix("t=") { t = v.parse().unwrap() }
@@ -117,7 +118,7 @@ fn main() {
             else if let Some(v) = k.strip_prefix("reach=") { reach = v.parse().unwrap() }
             else if let Some(v) = k.strip_prefix("wall=") { let (r, by) = v.split_once(':').unwrap(); wall = Some((r.parse::<f64>().unwrap(), by.parse::<f64>().unwrap())) }
             else if let Some(v) = k.strip_prefix("file=") { file = Some(v.to_string()) }
-            else if let Some(v) = k.strip_prefix("openf=") { unsafe { std::env::set_var("OPENF", v) }; }
+            else if let Some(v) = k.strip_prefix("openf=") { *OPENF.lock().unwrap() = Some(v.to_string()); }
             else if *k == "step" { step = true }
             else if let Some(v) = k.strip_prefix("again=") { again = v.parse().unwrap() }
             else { body.push(*k) }
@@ -151,7 +152,7 @@ fn check(b: AtRestBody<f64>, t: f64, open: usize, again: f64, reach: f64, spec: 
     let start = std::time::Instant::now();
     let mut ends: Vec<FaceKey> = b.faces().filter(|(f, _)| matches!(b.face_surface(*f), Ok(geom::Surface::Plane { frame, .. }) if frame.axis().z.abs() > 0.99)).map(|(f, _)| f).collect();
     ends.truncate(open);
-    if let Ok(v) = std::env::var("OPENF") { let all: Vec<FaceKey> = b.faces().map(|(f, _)| f).collect(); if v == "list" { return all.iter().enumerate().map(|(i, f)| format!("\n  {i} {}", describe(&b, *f))).collect(); } ends = v.split(',').map(|k| all[k.parse::<usize>().unwrap()]).collect(); }
+    if let Some(v) = OPENF.lock().unwrap().clone() { let all: Vec<FaceKey> = b.faces().map(|(f, _)| f).collect(); if v == "list" { return all.iter().enumerate().map(|(i, f)| format!("\n  {i} {}", describe(&b, *f))).collect(); } ends = v.split(',').map(|k| all[k.parse::<usize>().unwrap()]).collect(); }
     let open = ends.len();
     let shelled = match topo::test_support::flat(ends) { None => topo::shell(&b, t, tol, WorkAllowance::ONE), Some(o) => topo::shell_open(&b, t, &o, tol, WorkAllowance::ONE) };
     let secs = start.elapsed().as_secs_f64();
@@ -163,7 +164,7 @@ fn check(b: AtRestBody<f64>, t: f64, open: usize, again: f64, reach: f64, spec: 
     if open == 0 && !spec.is_empty() { match build(spec, t, tol) {
         Ok(inner) => { let want = vol(&b, tol).0 - vol(&inner, tol).0; let rel = (v - want).abs() / want; out += &format!("vol {} ({rel:.1e}) ", if rel < 1e-9 + 6e-3 * tol.eps() / want * 3.0 { "ok" } else { "WRONGVOL" });
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let m = mesh::tessellate(&sh.body, 1e-4, tol).map_err(|e| format!("{e:?}"))?; mesh::validate::check_mesh(&m).map_err(|e| format!("{e:?}"))?; mesh::validate::check_volume(&m, want, a, 1e-4).map_err(|e| format!("{e:?}")) })) { Ok(Ok(_)) => out += "mesh ok ", o => out += &format!("MESHBAD {o:?} ") } }
-        Err(e) => out += &format!("noref {e} "),
+        Err(e) => out += &format!("noref vol {v:.15e} {e} "),
     } } else { let m = mesh::tessellate(&sh.body, 1e-4, tol).map(|m| mesh::validate::check_mesh(&m).is_ok()); out += &format!("mesh {:?} ", m.ok()); }
     let said = topo::test_support::SaidOrigins::of_shell(&sh.naming);
     match topo::test_support::origins_stand(&b, &sh.body, &said, reach * t, tol) { Ok(()) => out += "origins ok ", Err(e) => out += &format!("ORIGINS {e} ") }
