@@ -127,7 +127,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::SizedPass;
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove};
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
@@ -1564,7 +1564,7 @@ fn proved_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
 fn shown_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
     let why = "a proof: a turn not found leaves the piece to be cut, and each part is read as any \
                piece is; one found is read against the band on its own";
-    one_sided(read, Margin::sign_of(v), Band::least(), why).prunes(SizedPass::AnySign)
+    prove_one_sided(read, Margin::sign_of(v), why).prunes(SizedPass::AnySign)
 }
 
 /// A slope coefficient `v`'s sign, proved strictly one side of zero
