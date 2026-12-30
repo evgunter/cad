@@ -35,8 +35,8 @@ A count of points agrees too, as far as it is good.
 **By reading.** The step deals out *records*, and moves no geometry. `landings` reads each pair
 of pieces for whether they touch, so a pair that does not is no row, and one that it cannot
 read refuses. A row goes unsaid only where the touch is found on what the op took away, as with
-one divided face. A wrong or missing record would show in a later operation: about a third of
-the scenes had a cut before and after, and agree.
+one divided face. A wrong or missing record would show in a later operation: each
+scene has a cut before the step and after it, and they agree.
 
 ## Notes
 
@@ -56,8 +56,10 @@ the scenes had a cut before and after, and agree.
 
 ## Not run
 
-The hosted run of the slow sets (`probe`) was still pending when I wrote this; the other
-hosted jobs on this head are green. Interval scalars. Three divided faces cannot be: a row
+**The hosted jobs have not read this head yet.** It is a draft, so lint and tests are
+skipped and `gate ok` says nothing; the `probe` of the slow sets is pending. Here `clippy`
+on `topo`, all targets, and `rustfmt` are clean, and the PR adds one doc link, to
+an item that is there. The whole gate has still to run before it lands. Interval scalars. Three divided faces cannot be: a row
 has two.
 
 ## Style
