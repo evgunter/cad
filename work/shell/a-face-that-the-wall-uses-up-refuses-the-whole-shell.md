@@ -24,10 +24,10 @@ round of radius under `t`, does not shell closed. Run at `t` = 0.2: legs of
 0.21 shells. That is most small edge breaks. Opened flat beside such a
 chamfer, the block shells.
 
-The square end asks for it too: a block with a round narrower than the wall
+The end square to the opening asks for it too: a block with a round narrower than the wall
 opens to a flat rim and a straight inside, and this stands in its way. A
 chamfer at the mouth need not wait, since the hollow that flat makes holds all
-that the square end needs.
+that this end needs.
 
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses` is the same fault for
 the pieces of one round wall. Found while weighing how a wall ends behind a

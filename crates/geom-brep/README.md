@@ -1687,9 +1687,9 @@ which each face's offset was short of collapsing.
 
 *Opened* (`shell_open`). **An opened shell is the walls of the faces that
 are kept, and its author says how a wall ends beside an opened face.** The
-geometry does not settle it. No one way of ending a wall gives a box a flat
-rim, changes steadily as an edge becomes smooth, and lets any two walls
-agree at a corner. So the way is part of what the author means
+geometry does not settle it. No one way of ending a wall gives a level rim,
+keeps a leaning wall's full thickness to its end, and changes steadily as an
+edge becomes smooth. So the way is part of what the author means
 (`[intent.stored]`). The document stores it with the opened faces, and no
 door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
@@ -1697,33 +1697,41 @@ door of the kernel has a default for it (`[intrinsic.no-guess]`).
 Between two kept faces it is found as in the closed shell. **Every wall that
 reaches an opened face has its own end there, and an end stops no wall but its
 own**, whether or not the two faces share an edge. A *mode* says how it ends.
-Today there are three:
+Today there are four:
 
 - **Flat**: its inner side is the moved face, as far as the opened one, which
   has not moved. Every rim lies in the opened face.
-- **Square**: the inner side ends square to the opened face. It is the moved
-  face as far as the opened one, or goes straight out, along the opened face's
-  normals, from where the moved face lies `t` below the opened one, whichever
-  leaves the narrower rim. Every rim lies in the opened face here too. The two
-  agree where a wall stands upright, and the rim narrows steadily to nothing as
-  a wall comes to run smoothly into the opening, so nothing jumps. A wall that
-  leans in over the opening is thinner than `t` over its last `t`.
+- **Square to the opening**: the inner side ends square to the opened face. It
+  is the moved face as far as the opened one, or goes straight out, along the
+  opened face's normals, from where the moved face lies `t` below the opened
+  one, whichever leaves the narrower rim. Every rim lies in the opened face here
+  too. The two agree where a wall stands upright, and the rim narrows steadily
+  to nothing as a wall comes to run smoothly into the opening, so nothing jumps.
+  A wall that leans in over the opening is thinner than `t` over its last `t`.
+- **Square to the wall**: straight in from the edge that the two faces share,
+  along the kept face's own normals, or where the moved face meets the opened
+  one if that comes first. The wall is `t` thick up to its end. The rim is flat
+  where the walls stand upright or the mouth widens, and square to its wall
+  where the mouth narrows or runs smoothly into it. At 90° the two are one
+  surface, so nothing jumps there.
 - **Mitred**: on the strip from the edge to where the moved face meets the
-  opened one moved in as well.
-  That is the closed shell less the opened faces' share of it, and between
+  opened one moved in as well. That is the closed shell less the opened faces' share of it, and between
   flat faces each end lies halfway between the two. The walls of two
   separate sets of faces of one body fit together with no gap and no
   overlap.
 
-**A mode that has no such place at an edge refuses, and names one that
-has.** None borrows another's end. Flat has none where the two faces run
-smoothly together, or where the wall does not reach the opened face. Mitred
-has none where there is no closed hollow.
+**A mode that has no such end for a wall refuses, and names one that has.** None borrows another's end. Flat has none where the two faces run
+smoothly together, or where the wall does not reach the opened face. Square to
+the wall has none where a wall reaches the opened face behind a kept one that is
+narrower than itself, as behind a small chamfer or round, since it has no edge
+there to end straight in from. Mitred has none where there is no closed hollow.
 
 The result never leaves `B`. An edge between two opened faces bounds no
 wall, and is gone from it. Two walls join as their faces do. At a convex
 edge each runs on into the other, and both are kept. At a re-entrant one
-each is carried on, its end included, until it meets the other.
+each is carried on, its end included, until it meets the other. Where two ends
+square to their walls stand at different heights, the step between them is part
+of a wall's inner side, and so no new kind of face.
 
 **One routine makes a set of faces thick**, with the mode as its argument,
 and shell is its caller. Any other operation that thickens faces calls the
@@ -1734,9 +1742,11 @@ The mode and the faces are one value (`topo::Opening`), which no opening is
 without and no closed shell has.
 
 *Not yet*: every end but the flat one
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
-written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+(`work/shell/a-wall-does-not-end-square-to-the-opening.md`,
+`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
+`work/shell/a-shell-has-no-mitred-rim.md`). `OpeningMode::Square` is square to
+the wall. It and the mitred mode can be written, and refuse by name before any
+geometry is read (`ModeNotBuilt`). Square to the opening cannot be written.
 Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
 that a square end would have one where that is so. A flat wall that rises from the
 opened face's edge ends in that face's surface too, facing down into the
@@ -1747,8 +1757,10 @@ boundary
 (`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
 and a wall that goes all the way round between two flanges, or beside one
 (`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
-At first the square end will refuse where the wall uses up a face, as it does
-a round narrower than itself
+At first the end square to the wall will refuse along an edge that is neither
+straight nor a circle, and where two curved walls that lean differently meet at
+the rim. The end square to the opening will refuse where the wall uses up a
+face, as it does a round narrower than itself
 (`work/shell/a-face-that-the-wall-uses-up-refuses-the-whole-shell.md`); along
 an edge where the wall changes from leaning in to leaning out, as at a tube cut
 on a slant; beside two opened faces that share an edge; and on a curved opened
