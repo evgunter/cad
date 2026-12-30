@@ -28,6 +28,8 @@ genuine counterexample to `cone_form_within` on main; PR 9029's change
 (limb 2's stop) does not touch the cone section's form. Not read
 further: whether the form or the bound is wrong.
 
+**A likely cause, not proven** (the review of PR 12332, 2026-12-30): the row's exact form takes the frame's third axis as the exact product `n × u`, and the form takes the stored, rounded one. A wide cone multiplies that rounding by `2·h²·tan α`. With the row reading the stored axis (`frame.v_ref()` in `cone_form_within`), seeds `0x4ddeaae3f9a79ff0` and `0xa07f68fa97e0aeea` pass, and so do 568 other draws from the apex. If that holds for the other seeds, the row is wrong and not the form's bound.
+
 ## Done when
 
 The draw is pinned as a deterministic row beside the fix, and the fuzz
@@ -50,3 +52,5 @@ passes on its seed.
 - 2026-12-30 (PR 11948's hosted slow set; replayed red on `origin/main` at `d8770b895d`, probe 52647384763, with the same figures): another seed, `CAD_FUZZ_SEED=0x550b9f9ef0224354`, on a tilted section: `draw 429: α 1.5683556149448945e0, far 0e0, h -2.1600569042616896e-2, τ 5.704257900253061e-8` (widest `1.05e-17`). At its worst station the form misses by `4.40e-18`, 1.77 times its bound there. The branch does not touch the cone section's form.
 - 2026-12-30 (PR 12332's hosted slow set; replayed red on `origin/main` at `d8770b895d` in the same probe, with the same figures): another seed, `CAD_FUZZ_SEED=0xa07f68fa97e0aeea`, on a tilted section: `draw 568: α 1.5653998191798977e0, far 0e0, h 1.3245231010310152e-2, τ 5.606751584555088e-7` (widest `2.00e-18`). At its worst station the form misses by `1.83e-18`, 1.07 times its bound there.
 - 2026-12-30 (PR 12363's hosted slow set, replayed on main with PR 12355 in, in a local debug build): a fifth seed, `CAD_FUZZ_SEED=0x395f7f7f8c23c2cd`, on a level section: `draw 275: α 1.5705056207348962e0, far 1.1955269809218759e1, h 6.063082618520074e-4, τ 0e0` (widest `4.41e-20`).
+- 2026-12-30 (PR 12332's hosted slow set; replayed red on `origin/main`, probe 52667193957, with the same figures): another seed, `CAD_FUZZ_SEED=0x72c5e4744a562a79`, on a tilted section: `draw 161: α 1.568347228520644e0, far 5.841011745138986e4, h 4.016994036581412e0, τ 1.0093869508983494e-7` (widest `3.72e-13`). At its worst station the form misses by `1.64e-13`, 1.16 times its bound there.
+- 2026-12-30 (measured, 60 seeds from `0xa07f68fa97e0aeea` on, `origin/main` at `d8770b895d`): 31 of them are red, 42 draws in all, the worst at 6.15 times its bound (seed `0x326925cff1f73f76`, draw 338). So about every second run of this row is red.

@@ -2,10 +2,11 @@
 id: five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224
 kind: issue
 title: Five ssi fit rows read other counts than PR 11224 set for them at its own merge, and two step-import read-backs turned with them
-status: open
+status: closed
 opened: 2026-12-30
 priority: P2
 cost: M
+closed: 2026-12-30
 ---
 
 
@@ -58,3 +59,11 @@ Both pinned at those ε, citing this row.
 Read why the merged tree stores fewer spans (and the uncertified door more points)
 than the branch did, and either re-take the rows' counts with that reason or put
 the fit back where they say. A fix takes each pin out.
+
+## Closed (2026-12-30, GREEN lane A): a duplicate
+
+The five ssi rows were already held, read in more depth, by
+`work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`
+(opened 2026-12-28), which this row missed; their pins now cite it. The two
+step-import read-backs move to
+`work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
