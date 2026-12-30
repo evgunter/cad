@@ -25,8 +25,8 @@ use topo::{FaceKey, ReplaceFaceError};
 use crate::common::approx::band;
 use crate::common::charts::{charts, moves_by};
 use crate::common::cone_nappe::{
-    H, R_NARROW, R_WIDE, T, cone_faces, corners, hold_cone_at, mirror_frustum, opening_frustum,
-    reanchor_cone, revolved, stations, surface_of,
+    H, R_NARROW, R_WIDE, T, cone_faces, corners, mirror_frustum, opening_frustum, reanchor_cone,
+    revolved, stations, surface_of,
 };
 
 fn cone_of(body: &topo::Body<f64>, face: FaceKey) -> Surface<f64> {
@@ -245,7 +245,7 @@ fn the_apex_window_gate_fires_on_both_nappes_at_the_same_reach() {
         let faces = cone_faces(&body);
         let mut body = body;
         if held > 0.0 {
-            hold_cone_at(&mut body, &faces, held);
+            topo::test_support::hold_cones_at(&mut body, held, Tol::witness());
         }
         let what = format!("{what}, held {held} up");
         for (d, expect_window) in [(-over, true), (-under, false), (over, false)] {
