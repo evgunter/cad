@@ -1,10 +1,10 @@
 ---
 id: a-rod-and-a-post-that-touches-its-wall-refuse-as-two-tools-in-one-order
 kind: issue
-title: A block less a rod and a post whose sides touch the rod's wall refuses as a kernel bug when the rod is listed first
+title: A bored block or ball and a post as wide as its bore refuse as a kernel bug, and so do a rod and such a post as two tools in one order
 status: open
 opened: 2026-12-25
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -36,6 +36,21 @@ unturned, so as wide as the rod. Their union refuses with the same words in some
 orders. 42 scenes of a sweep of balls, rods and posts gave it
 (`review-probes/names-12230/zn_least.py` at `073b33a4045` on `doors/lists-keep-their-entries-review`). P1 for
 that: three plain parts, in a verb that has no other way round to offer.
+
+**One bore and one post** (2026-12-29, main `31004f8997e`, through Python). A block of 2 × 2 × 2 about the origin, bored
+through along y with radius 0.5, and a post of 1 × 1 along x, from -1.5 to 1.5, whose sides at z = ±0.5 touch the bore's
+wall. Cut, joined and met, in both orders, all six refuse with the same words. Two plain parts and no other verb to
+turn to, so P0.
+
+| Scene, all six results | Bore's seams at ±x, or turned 30° | Bore's seams at ±z, where the post touches |
+|---|---|---|
+| Block, post from -1.5 to 1.5 | refuse with these words | cut and join build; met: "the parting is not built" |
+| Ball of radius 1 bored so, post from -0.9 to 0.9 or longer | refuse with these words | as above |
+| Block, post from -0.9 to 0.9, its ends inside | cut and join build; met: a contact record "could not be read" | as above |
+| Block, post 0.8 wide | build | build |
+
+The cut refuses too with a post 0.6 high, and with one that touches the bore on one side alone. A post 0.9998 wide
+builds, and so does the bare rod less the post.
 
 ## Where
 
