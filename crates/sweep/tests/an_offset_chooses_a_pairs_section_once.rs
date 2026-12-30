@@ -209,17 +209,17 @@ fn a_flat_moved_up_to_a_cones_axis_takes_its_rulings() {
 }
 
 /// **An edge that leaves the region its pair was read over is read again with
-/// the pair.** A flat on a cone of 15°, `0.05` steeper than its side and `0.4`
-/// from the apex, moves out by `0.02`. An edge slides farther than twice what
-/// its middle says, and the pair is read over what all four became.
+/// the pair.** A flat on a cone of 45°, `0.05` steeper than its side and `0.4`
+/// from the apex, moves out by `0.02`. Its nearest edges slide farther than
+/// their middles say, out of the first region, and the pair is read over what
+/// all four became.
 #[test]
 fn a_flat_whose_edge_slides_past_its_region_takes_one_section() {
     let tol = Tol::witness();
-    let side = 15.0_f64.to_radians();
-    let slope = side - 0.05;
+    let slope = core::f64::consts::FRAC_PI_4 - 0.05;
     let normal = Vec3::new(slope.cos(), -slope.sin(), 0.0);
     let cut = flatted(
-        &[(0.0, 0.5), (0.5, 0.5), (6.0, 6.0), (0.0, 6.0)].map(|(x, y)| (x * side.tan(), y)),
+        &[(0.0, 0.05), (0.05, 0.05), (6.0, 6.0), (0.0, 6.0)],
         (Point3::origin() + normal * -0.4, normal),
         tol,
     );

@@ -9799,7 +9799,7 @@ mod place_on_pair_rows {
 /// [`held_to_its_reading`]: a line of the pair through a cone's apex stands
 /// for the section only where the ball that chose it reaches.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod held_to_its_reading_rows {
     use geom::{Curve3, Surface};
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
