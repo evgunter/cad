@@ -3639,9 +3639,10 @@ pub(super) fn bounds_overlap<T: crate::props::AtRestPolicy>(
         Ok(near?.is_some() || far?.is_some())
     };
     // Whether two bounds leave along each other, by the record or as measured.
-    let one = |(i, x), (j, y)| match alike(i, j)? {
-        Some(said) => Ok::<_, BooleanError>(said),
-        None => Ok(along(x, y)?),
+    let one = |(i, x), (j, y)| match alike(i, j) {
+        Ok(Some(said)) => Ok(said),
+        Ok(None) => along(x, y),
+        Err(open) => Err(open),
     };
     // any-climb: pin — coplanar_sectors_overlap_past_a_bound_read_in_band
     let climbed = climb(Answering::Any, 0..readings.len() + 2, |k| {

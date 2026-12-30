@@ -938,7 +938,6 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         used[i] = true;
         let mut group = vec![mentions[i]];
         for j in (i + 1)..mentions.len() {
-            // question-mark: not-a-search — recl_edges classifies every mention pair.
             if !used[j] && one_ray(&mentions[i], &mentions[j])? {
                 used[j] = true;
                 group.push(mentions[j]);
@@ -948,7 +947,6 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         // one ray only if every pair reads so.
         for (p, &m) in group.iter().enumerate().skip(1) {
             for &n in &group[p + 1..] {
-                // question-mark: not-a-search — recl_edges classifies every mention pair.
                 if !one_ray(&m, &n)? {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a ray event's directions are each on the seed's ray but not \
