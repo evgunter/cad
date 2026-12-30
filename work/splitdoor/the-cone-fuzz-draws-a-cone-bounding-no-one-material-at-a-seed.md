@@ -169,3 +169,5 @@ cone 0`, split and conic, the same message. Not replayed on main.
 `CAD_FUZZ_SEED=0x93fbdf5e08f6a96c CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 9` (the
 12-28 nightly, main `2d867c8eb8`), and `CAD_FUZZ_SEED=0xbb83014fd746a1fa
 CAD_FUZZ_EFFORT=1`, `ε 1e-6, cone 4` (PR 11922's slow-set job). Not replayed.
+
+- 2026-12-30, PR 12244's slow set: `CAD_FUZZ_SEED=0x54092e7335c8e4df CAD_FUZZ_EFFORT=1`, at its ε-1e-6 draw, cone 26, split and conic. Not replayed on main.
