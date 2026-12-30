@@ -815,7 +815,9 @@ pub(super) fn refuse_wanted<T: Decide + crate::props::AtRestPolicy>(
 /// leaves away. A germ toward the joint has a chord that ends there. With no
 /// germ on either arc the section passes whole, inside or out, and this says
 /// nothing. Two sites that are not told apart along the arc
-/// read as the one nearer that leaves toward the joint.
+/// read as the one nearer that leaves toward the joint. No body known
+/// reaches that: two sites of one face so near refuse the crossing pass first,
+/// one read in the band of the other's vertex.
 ///
 /// **What catches a joint wrongly cleared** is the join: it pairs a chord's
 /// ends on one arc and never past the arc's end, so the ends of a chord that
