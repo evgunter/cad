@@ -101,7 +101,6 @@ mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 mod a_cut_makes_a_finer_pose;
 #[path = "a_direction_ends_a_turn.rs"]
 mod a_direction_ends_a_turn;
-mod rv_12264;
 #[path = "a_document_sweeps_along_a_screw.rs"]
 mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
@@ -478,6 +477,7 @@ mod review_a_10367;
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]
 mod review_replay_switch_rows;
+mod rv_12264;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "set_drawn_on_doors.rs"]
