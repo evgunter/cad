@@ -346,7 +346,7 @@ fn plate(n: usize) -> AtRestBody<f64> {
     let mut body = done(brick((0.0, side), (0.0, side), (0.0, 3.0), tol()));
     for i in 0..n * n {
         let at = Point2::new(2.0 + 4.0 * (i % n) as f64, 2.0 + 4.0 * (i / n) as f64);
-        body = cut(&body, cylinder_of_arcs_at(1, 0.8, at, -1.0, 5.0, tol()));
+        body = cut(&body, cylinder_of_arcs_at(2, 0.8, at, -1.0, 5.0, tol()));
     }
     body
 }
