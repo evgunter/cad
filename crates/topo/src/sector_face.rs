@@ -46,7 +46,7 @@
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
 use geom::SurfaceKind;
-use geom_brep::OutwardNormal;
+use geom_brep::{Nappe, OutwardNormal};
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Point3, Vec3};
 
@@ -144,6 +144,10 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     pub slope: geom::ConeSlope<T>,
     /// The face's `sense` bit.
     pub sense: geom_brep::FaceSense,
+    /// The half of the double cone the face lies on, read where its
+    /// corners stand ([`crate::offset_nappe::face_nappe_reading`]) and
+    /// never off the way an edge leaves the apex.
+    pub nappe: Nappe,
 }
 
 impl<T: geom_core::Real> ConeApex<T> {
@@ -173,6 +177,15 @@ impl<T: geom_core::Real> ConeApex<T> {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
             slope: geom::ConeSlope::fixture_half_angle(half_angle),
             sense,
+            nappe: Nappe::Opening,
+        }
+    }
+
+    /// The fixture's face on the cone's other half, the one below its apex.
+    pub(crate) fn mirrored(self) -> Self {
+        Self {
+            nappe: Nappe::Mirror,
+            ..self
         }
     }
 }
@@ -183,69 +196,70 @@ impl<T: Decide> ConeApex<T> {
         geom::Surface::Cone(geom::Cone::at_apex(self.frame, self.slope))
     }
 
-    /// The outward normal along the ruling `d` leaves the apex by: the
-    /// chart normal at the ruling's point a unit from the apex, the
-    /// face's sense folded once. A cone's normal is constant along a
-    /// ruling, so this is the normal at every point of it, and the limit
-    /// of the face's normal at points approaching the apex along it.
+    /// The outward normal along the ruling `d` of the face's nappe: the
+    /// chart normal at the ruling's point a unit from the apex, the face's
+    /// sense folded once. A cone's normal is constant along a ruling, so
+    /// this is the normal at every point of it, and the limit of the face's
+    /// normal at points approaching the apex along it.
     pub(crate) fn normal_along(&self, d: Vec3<T>) -> OutwardNormal<T> {
         let chart = geom_brep::implicit_gradient(&self.surface(), self.apex() + d.normalize());
         OutwardNormal::from_chart(chart.normalize(), self.sense)
     }
 
-    /// The cone's unit axis turned toward the nappe `like` (a ruling the
-    /// face leaves the apex along) lies on.
+    /// The cone's unit axis turned to the half the face lies on
+    /// ([`ConeApex::nappe`]): exact.
+    pub(crate) fn nappe_axis(&self) -> UnitVec3<T> {
+        match self.nappe {
+            Nappe::Opening => self.axis(),
+            Nappe::Mirror => self.axis().reversed(),
+        }
+    }
+
+    /// The unit ruling of the face's nappe on the line through the apex
+    /// along `d`: the line holds one ruling of each nappe, opposite in
+    /// azimuth.
+    pub(crate) fn onto_nappe(&self, d: Vec3<T>) -> Vec3<T> {
+        d.normalize().turned_toward(self.nappe_axis().get())
+    }
+
+    /// The circle the face's rulings run through on the unit sphere about
+    /// the apex.
+    pub(crate) fn rulings(&self) -> RulingCircle<T> {
+        let (sin, cos) = self.slope.sin_cos();
+        RulingCircle {
+            about: self.nappe_axis(),
+            sin,
+            cos,
+        }
+    }
+
+    /// Which way round the axis the face's interior leaves each of its
+    /// rulings `r` (`n × r`, `n` the outward normal along it: the orbit's
+    /// interior-left convention), as `±1` against `axis × r`.
     ///
-    /// *Not yet* safe where `like` is the way a spline leaves the apex,
-    /// which may point at the other nappe: this, and every reader below
-    /// that takes such a direction, reads the wrong half there
-    /// (`work/embedgate/the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope.md`).
-    pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> UnitVec3<T> {
-        // The unit axis, its sign chosen: exact.
-        self.axis().turned_toward(like)
-    }
-
-    /// The unit ruling along the line through the apex along `d`, on the
-    /// nappe `like` (a ruling the face leaves the apex along) lies on: the
-    /// line holds one ruling of each nappe, opposite in azimuth. Turned
-    /// toward `like`'s axial part, `a(a·like)`, rather than toward
-    /// [`ConeApex::nappe_axis`], so the turn reads one sign: in real
-    /// arithmetic `d̂` agrees with the one where it agrees with the
-    /// other, and over an enclosure both hull where `a·like` holds a
-    /// zero.
-    pub(crate) fn onto_nappe_of(&self, d: Vec3<T>, like: Vec3<T>) -> Vec3<T> {
-        d.normalize()
-            .turned_toward(self.axis().get() * like.dot(self.axis().get()))
-    }
-
-    /// Which way round the axis the face's interior leaves the ruling
-    /// along `d` (`n × d̂`, `n` the outward normal along it: the orbit's
-    /// interior-left convention), as `±1` against `axis × d̂`. Constant
-    /// over the face's rulings.
-    pub(crate) fn sweep(&self, d: Vec3<T>) -> T {
-        let d = d.normalize();
-        self.normal_along(d)
-            .vec()
-            .cross(d)
-            .dot(self.axis().get().cross(d))
-            // copysign-mint: asked — the cone apex sweep sense, ±1 against axis × d̂
-            .unit_sign()
+    /// With `A` the axis turned to the nappe and `ê` the ruling's unit
+    /// across it, `r = A cos α + ê sin α` and the cone's own outward normal
+    /// is `ê cos α − A sin α`, so `n × r = −A × ê` and `A × r = sin α·(A × ê)`:
+    /// `−1` against `A`, turned over once by each of the mirror nappe and a
+    /// face against its chart.
+    pub(crate) fn sweep(&self) -> T {
+        self.sense.signed(self.nappe.turn(-T::one()))
     }
 
     /// How far the face's sweep turns from the ruling along `from` to the
-    /// one along `to`, as the chord between their points a unit out from
-    /// the apex, signed by [`ConeApex::sweep`]: positive where `to` lies
-    /// less than a half-turn into the sweep.
+    /// one along `to`, both of the face's nappe, as the chord between their
+    /// points a unit out from the apex, signed by [`ConeApex::sweep`]:
+    /// positive where `to` lies less than a half-turn into the sweep.
     pub(crate) fn turn(&self, from: Vec3<T>, to: Vec3<T>) -> T {
         let (f, t) = (from.normalize(), to.normalize());
         (t - f)
             .norm()
             // copysign-mint: asked — the signed turn chord between two rulings
-            .copysign(f.cross(t).dot(self.axis().get()) * self.sweep(f))
+            .copysign(f.cross(t).dot(self.axis().get()) * self.sweep())
     }
 
-    /// The azimuth the face's sweep turns through from the ruling along
-    /// `from` to the one along `d`, in `(0, 2π]`: zero along `from`,
+    /// The azimuth the face's sweep turns through from the ruling at
+    /// `from`'s to the one at `d`'s, in `(0, 2π]`: zero along `from`,
     /// increasing the way the face's interior leaves it
     /// ([`ConeApex::sweep`]).
     pub(crate) fn azimuth_from(&self, from: Vec3<T>, d: Vec3<T>) -> T {
@@ -255,24 +269,24 @@ impl<T: Decide> ConeApex<T> {
         a.select_le_zero(a + T::tau(), a)
     }
 
-    /// The unit ruling the face's sweep reaches from the one along `from`
-    /// after turning through `azimuth` ([`ConeApex::azimuth_from`]), on
-    /// `from`'s nappe.
+    /// The unit ruling the face's sweep reaches from the one at `from`'s
+    /// azimuth after turning through `azimuth`
+    /// ([`ConeApex::azimuth_from`]).
     pub(crate) fn ruling_from(&self, from: Vec3<T>, azimuth: T) -> Vec3<T> {
         let (e1, e2) = self.sweep_frame(from);
         // A cone's slope is positive and bounded, held by its type, so
         // `cos α > 0` and scaling the nappe axis by it keeps the nappe.
         let (sin, cos) = self.slope.sin_cos();
-        let along = self.nappe_axis(from).get() * cos;
+        let along = self.nappe_axis().get() * cos;
         along + (e1 * azimuth.cos() + e2 * azimuth.sin()) * sin
     }
 
-    /// The sweep's frame square to the axis at the ruling along `from`:
-    /// `e1` along its azimuth, `e2` the way the face's interior leaves it.
+    /// The sweep's frame square to the axis at `from`'s azimuth: `e1`
+    /// along it, `e2` the way the face's interior leaves it.
     fn sweep_frame(&self, from: Vec3<T>) -> (Vec3<T>, Vec3<T>) {
         let from = from.normalize();
         let e1 = (from - self.axis().get() * from.dot(self.axis().get())).normalize();
-        (e1, self.axis().get().cross(e1) * self.sweep(from))
+        (e1, self.axis().get().cross(e1) * self.sweep())
     }
 
     /// Whether the face's material lies inside its cone: the outward
@@ -335,6 +349,196 @@ pub(crate) enum SectorFaceError {
         /// The escalation.
         diag: geom_core::Indeterminate,
     },
+    /// The vertex is the apex of a cone face, and the rulings the face
+    /// leaves it along are not read.
+    ApexUnread {
+        /// The cone face.
+        face: FaceKey,
+        /// What is not read.
+        why: ApexUnread,
+    },
+}
+
+geom_core::decisions! {
+    /// How a curved edge leaves its cone's apex.
+    pub enum ApexSlopeRead {
+        /// The two faces beside the edge cross along the ruling it leaves
+        /// by, and neither coincide nor touch there.
+        Crosses,
+        /// Which of the two rulings they share the edge's tangent is nearer.
+        Nearer,
+        /// The edge's tangent has a part across the axis.
+        AcrossAxis,
+    }
+}
+
+/// **The straight ways a face leaves a cone's apex**, as the circle they run
+/// through on the unit sphere about it: a cone's half about its axis, or a
+/// plane through the apex, the circle square to its normal.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RulingCircle<T: geom_core::Real> {
+    /// The unit axis the circle is about.
+    about: UnitVec3<T>,
+    /// The sine of the angle between the axis and each ruling.
+    sin: T,
+    /// Its cosine.
+    cos: T,
+}
+
+impl<T: Decide> RulingCircle<T> {
+    /// The straight ways out of a point of the plane square to `normal`.
+    pub(crate) fn of_plane(normal: UnitVec3<T>) -> Self {
+        Self {
+            about: normal,
+            sin: T::one(),
+            cos: T::zero(),
+        }
+    }
+
+    /// **The ruling a curved edge between this cone's half and `other`
+    /// leaves the apex along**, `slope` its tangent there and `extent` how
+    /// far it runs.
+    ///
+    /// The edge lies on both faces, so it leaves along a ruling they share,
+    /// and its certificate, which bounds where it lies, leaves its slope
+    /// free: the slope may lean off the ruling as far as the other half.
+    /// So the slope only chooses:
+    ///
+    /// - Where the two circles cross, at two rulings, it is **the one nearer
+    ///   the slope**. It lies on both faces, and the slope's error is not in
+    ///   it while that is under half the angle between the two.
+    /// - Else (one cone's two faces along a seam, two faces that touch along
+    ///   the edge, or a surface that is no plane and no cone at its apex,
+    ///   `other` then `None`) it is **this circle's nearest to the slope**,
+    ///   at the slope's azimuth. The slope's part along the axis is not read,
+    ///   and the ruling is off the true one by at most twice the slope's
+    ///   error, which nothing bounds (*not yet*:
+    ///   `work/embedgate/a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex.md`).
+    ///
+    /// They cross where the square of the sine they cross at, over the
+    /// edge's extent, is decided off zero: an edge within ε of both is then
+    /// within the root of ε over its extent of the shared ruling, as an
+    /// angle.
+    ///
+    /// # Errors
+    ///
+    /// [`ApexUnread::NoRuling`] where whether they cross is in band, or the
+    /// slope does not choose: it is not decided nearer one shared ruling than
+    /// the other, or its part across the axis is not decided off zero.
+    pub(crate) fn left_by(
+        &self,
+        other: Option<Self>,
+        slope: UnitVec3<T>,
+        extent: geom_core::Lever<T>,
+        band: Band,
+    ) -> Result<UnitVec3<T>, ApexUnread> {
+        use crate::validate::decide;
+        use geom_core::{Margin, Sign};
+        let (slope, a) = (slope.get(), self.about.get());
+        let sign = |read: ApexSlopeRead, margin: Margin<T>| {
+            decide(read, margin, band).map_err(|why| ApexUnread::NoRuling {
+                diag: Some(why.erased()),
+            })
+        };
+        let unread = Err(ApexUnread::NoRuling { diag: None });
+        if let Some(other) = other {
+            let b = other.about.get();
+            let (k, turn) = a.cross(b).direction_and_length();
+            // The planes of both circles meet in a line along `k`, which stands
+            // `across / turn` off `a`'s own foot in the plane of the two axes,
+            // and meets the sphere at the root of `sin² − (across / turn)²` on
+            // either side of it. `turn` divides only what is decided to cross.
+            let across = other.cos - a.dot(b) * self.cos;
+            let crossing = (self.sin * turn).powi(2) - across.powi(2);
+            let crosses = Margin::levered(crossing, extent);
+            if sign(ApexSlopeRead::Crosses, crosses)? == Sign::Positive {
+                let off = crossing.sqrt() / turn;
+                let off = match sign(ApexSlopeRead::Nearer, Margin::levered(slope.dot(k), extent))?
+                {
+                    Sign::Positive => off,
+                    Sign::Negative => -off,
+                    Sign::Zero => return unread,
+                };
+                let ruling = a * self.cos + k.cross(a) * (across / turn) + k * off;
+                return Ok(UnitVec3::along(ruling));
+            }
+        }
+        let across = slope - a * slope.dot(a);
+        let round = Margin::levered(across.norm(), extent);
+        if sign(ApexSlopeRead::AcrossAxis, round)? != Sign::Positive {
+            return unread;
+        }
+        let ruling = a * self.cos + across.normalize() * self.sin;
+        Ok(UnitVec3::along(ruling))
+    }
+}
+
+/// **What of a cone's apex is not read**, the vertex decided to be the apex.
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names
+/// this rung; the disposition table cites this paragraph as its home).
+/// A Rust caller can already name and match it — `pncad` re-exports
+/// `topo` whole — and each refusal's sentence says which it is and states
+/// its own recourse: move the parts, or the plane, clear of the cone's tip.
+/// No arm asks another act of a caller.
+///
+/// **The falsifier is a caller that acts on the arm by itself**: a driver
+/// that tightens its tolerance on `HalfInBand` and redraws an edge on
+/// `NoRuling`. Then carry it and delete this paragraph and the disposition
+/// row with it.
+#[derive(Clone, Copy, Debug)]
+pub enum ApexUnread {
+    /// Which half of the double cone the face lies on is undecided: a corner
+    /// of the face stands in band of the apex's height, and its other corners
+    /// do not settle it ([`crate::face_nappe`]).
+    HalfInBand {
+        /// The escalation.
+        diag: geom_core::Indeterminate,
+    },
+    /// The face stands on both halves, or on neither: its corners stand on
+    /// both sides of the apex, or all at it.
+    BothHalves,
+    /// Which ruling a curved edge leaves the apex along is undecided
+    /// ([`RulingCircle::left_by`]): it leaves along the axis, or midway
+    /// between the two rulings its faces share, or in band of either, or
+    /// whether its faces cross or touch there is in band.
+    NoRuling {
+        /// The escalation, where it is in band.
+        diag: Option<geom_core::Indeterminate>,
+    },
+}
+
+impl ApexUnread {
+    /// What it says of the cone, for a refusal's sentence.
+    pub(crate) const fn what(&self) -> &'static str {
+        match self {
+            Self::HalfInBand { .. } => {
+                "another corner of the face is so nearly level with the tip that this tolerance \
+                 does not say which side of the tip the face is on"
+            }
+            Self::BothHalves => {
+                "the face has corners on both sides of the tip, or none away from it, so it lies \
+                 on no one half of the cone"
+            }
+            Self::NoRuling { .. } => {
+                "a curved edge of the face leaves the tip in a direction that names no one \
+                 straight line of the cone, so it is not known which way round the cone it runs"
+            }
+        }
+    }
+
+    /// What may cure it: a reading in band stands as every reading in band
+    /// of an apex does, and a face or an edge decided to be as it is is a
+    /// limit.
+    pub(crate) const fn standing(&self) -> geom_core::ladder::Refusal {
+        match self {
+            Self::HalfInBand { .. } | Self::NoRuling { diag: Some(_) } => {
+                geom_core::ladder::Refusal::of_apex()
+            }
+            Self::BothHalves | Self::NoRuling { diag: None } => geom_core::ladder::Refusal::Limit,
+        }
+    }
 }
 
 /// The face orbit half-edge `he`'s sector at `vertex` is a corner of:
@@ -344,6 +548,65 @@ pub(crate) enum SectorFaceError {
 pub(crate) fn face_of<T: Decide>(body: &Body<T>, vertex: VertexKey, he: HalfEdgeKey) -> FaceKey {
     let mate = body.proven_mate(he, crate::live::link(EntityId::Vertex(vertex), "orbit"));
     body.face_of_linked(mate.mate)
+}
+
+/// **Which half of its cone the face `face` lies on**, for a corner of it at
+/// the apex: where its corners stand
+/// ([`crate::offset_nappe::face_nappe_reading`]). The way an edge leaves the
+/// apex does not say it, since a spline's may point at the other half.
+///
+/// The least and the greatest of the corners' heights above the apex are
+/// asked, which hold every other between them. Tier 3 refuses a face that
+/// runs on both halves (`geom_brep::props::PropsError::NappeSpanning`), so the
+/// second refusal answers only a body that no gate has passed.
+///
+/// # Errors
+///
+/// [`ApexUnread::HalfInBand`] where one of the two is in band of the apex's
+/// height and the other does not settle it; [`ApexUnread::BothHalves`] where
+/// they are on both sides of it, or both at it.
+pub(crate) fn half_at_apex<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Result<Nappe, ApexUnread> {
+    use crate::offset_nappe::NappeRefusal;
+    crate::offset_nappe::face_nappe_reading(body, face, band).map_err(|why| match why {
+        NappeRefusal::Stale => unreachable!("{face:?} was read off this body's own orbit"),
+        NappeRefusal::Escalated(diag) => ApexUnread::HalfInBand { diag },
+        NappeRefusal::Straddles { .. } => ApexUnread::BothHalves,
+    })
+}
+
+/// `face`'s cone at `vertex`, where that is decided to be its apex; `None`
+/// for any other face or vertex, and where that is not decided.
+///
+/// # Errors
+///
+/// [`half_at_apex`]'s.
+pub(crate) fn cone_at_apex<T: Decide>(
+    body: &Body<T>,
+    vertex: VertexKey,
+    face: FaceKey,
+    band: Band,
+) -> Result<Option<ConeApex<T>>, ApexUnread> {
+    let view = body.proven_face(face);
+    let Ok(geom::Surface::Cone(cone)) = view.surface() else {
+        return Ok(None);
+    };
+    let at = body.point_of(
+        vertex,
+        crate::live::proven(&body.vertices, vertex, EntityId::Vertex),
+    );
+    let Ok(ConePoint::Apex) = crate::face_normal::cone_point(cone, at, band) else {
+        return Ok(None);
+    };
+    Ok(Some(ConeApex {
+        frame: cone.apex_frame(),
+        slope: cone.slope(),
+        sense: view.sense(),
+        nappe: half_at_apex(body, face, band)?,
+    }))
 }
 
 /// Resolves the sector CW-after `he` (`face(loop(mate(he)))`) to its
@@ -474,6 +737,8 @@ pub(crate) fn resolve<T: Decide>(
                         frame: cone.apex_frame(),
                         slope: cone.slope(),
                         sense,
+                        nappe: half_at_apex(body, face, band)
+                            .map_err(|why| SectorFaceError::ApexUnread { face, why })?,
                     }),
                     carrier: SectorCarrier::Cone,
                 }),
@@ -1457,6 +1722,241 @@ mod review_5802 {
                 (n.z.abs() - 1.0).abs() < 1e-12 && n.x.abs() < 1e-12 && n.y.abs() < 1e-12,
                 "sense {sense}: {n:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod apex_half_rows {
+    use super::*;
+
+    /// **The sweep's sense, stated, is the one measured**: `n × r` against
+    /// `axis × r` at rulings `r` round the cone, `n` the outward normal as the
+    /// chart and the sense give it at a point of `r`; on both halves and in
+    /// both senses. A slope that leans from its ruling as far as the other half
+    /// names that ruling, and one that leans down the axis names none.
+    #[test]
+    fn the_sweep_stated_is_the_sweep_measured() {
+        let axis = UnitVec3::along(Vec3::new(0.3, -0.8, 0.5));
+        let across = Vec3::new(0.8, 0.3, 0.0);
+        let at = Point3::new(1.0, 2.0, -3.0);
+        for (alpha, sense) in [0.2, 0.8, 1.4]
+            .into_iter()
+            .flat_map(|alpha| [true, false].map(|sense| (alpha, sense)))
+        {
+            let sense = geom_brep::FaceSense::of_same_sense(sense);
+            let up = ConeApex::stated(at, axis, alpha, across, sense);
+            for cone in [up, up.mirrored()] {
+                for turn in 0..7 {
+                    let r = cone.ruling_from(across, f64::from(turn));
+                    assert!(r.dot(cone.nappe_axis().get()) > 0.0, "{cone:?}: {r:?}");
+                    let chart = geom_brep::implicit_gradient(&cone.surface(), at + r);
+                    let n = OutwardNormal::from_chart(chart.normalize(), sense).vec();
+                    let measured = n.cross(r).dot(axis.get().cross(r));
+                    assert!(measured * cone.sweep() > 0.0, "{cone:?}: {measured}");
+                    assert!((cone.normal_along(r).vec() - n).norm() < 1e-12);
+                    let leaning = UnitVec3::along(r - cone.nappe_axis().get() * 2.0);
+                    let got = left(cone.rulings(), None, leaning.get()).unwrap();
+                    assert!((got - r).norm() < 1e-12, "{cone:?}: {got:?}");
+                }
+            }
+        }
+    }
+    /// The band at an ε of 1e-9, over which the rows' figures are stated.
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    /// How far the rows' edges run.
+    const LONG: f64 = 0.5;
+
+    /// The ruling an edge leaves along by `slope`, between two circles.
+    fn left(
+        circle: RulingCircle<f64>,
+        other: Option<RulingCircle<f64>>,
+        slope: Vec3<f64>,
+    ) -> Result<Vec3<f64>, ApexUnread> {
+        let slope = UnitVec3::along(slope);
+        let extent = geom_core::test_support::fixture_lever(LONG);
+        let ruling = circle.left_by(other, slope, extent, band())?;
+        Ok(ruling.get())
+    }
+
+    /// The circle of the rulings that stand `alpha` from `about`.
+    fn circle(about: Vec3<f64>, alpha: f64) -> RulingCircle<f64> {
+        let (sin, cos) = alpha.sin_cos();
+        let about = UnitVec3::along(about);
+        RulingCircle { about, sin, cos }
+    }
+
+    /// `v` turned by `angle` about the unit `about`.
+    fn turned(v: Vec3<f64>, about: Vec3<f64>, angle: f64) -> Vec3<f64> {
+        let (sin, cos) = angle.sin_cos();
+        v * cos + about.cross(v) * sin + about * (about.dot(v) * (1.0 - cos))
+    }
+
+    /// The ruling at azimuth 0 of the cone up `z` of half-angle `alpha`, and
+    /// the way round it there.
+    fn at_zero(alpha: f64) -> (Vec3<f64>, Vec3<f64>) {
+        let ruling = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+        (ruling, Vec3::unit_y())
+    }
+
+    /// **An edge between two faces that cross along a ruling leaves along it,
+    /// from whichever face it is read, and its slope's error is not in it**:
+    /// a cone and a plane through that ruling, and two cones that share it,
+    /// the slope leaning 0.25 rad every way. Red where the ruling is read at
+    /// the slope's azimuth.
+    #[test]
+    fn an_edge_leaves_along_the_ruling_its_faces_share() {
+        for alpha in [0.5, 1.4] {
+            let (r, round) = at_zero(alpha);
+            let cone = circle(Vec3::unit_z(), alpha);
+            let steps = (1..12).map(|k| f64::from(k) * 0.25);
+            let planes = steps.clone().map(|by| {
+                let normal = turned(round, r, by);
+                RulingCircle::of_plane(UnitVec3::along(normal))
+            });
+            let cones = steps.map(|by| circle(turned(r, turned(round, r, by), 0.9), 0.9));
+            // The other ruling shared is this one's mirror image in the plane
+            // of the two axes, and stands clear of every slope.
+            let clear = |other: &RulingCircle<f64>| {
+                let across = cone.about.get().cross(other.about.get()).normalize();
+                2.0 * r.dot(across).abs() > 0.6
+            };
+            let others: Vec<_> = planes.chain(cones).filter(clear).collect();
+            assert!(others.len() > 8, "{alpha}: {}", others.len());
+            for other in others {
+                for lean in 0..12 {
+                    let aside = turned(round, r, f64::from(lean) * 0.5);
+                    let slope = r * 0.25_f64.cos() + aside * 0.25_f64.sin();
+                    for (one, two) in [(cone, other), (other, cone)] {
+                        let got = left(one, Some(two), slope).unwrap();
+                        let off = (got - r).norm();
+                        assert!(off < 1e-12, "{alpha}, {other:?}, {lean}: {off}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Where the faces barely cross, their crossing says nothing of where
+    /// the edge runs**: two cones about axes 4e-8 rad apart, an edge within ε
+    /// of both all the way round, and leaving a quarter-turn from where they
+    /// cross. Red where the crossing is given whenever there is one: the edge
+    /// then reads past a neighbour a tenth of a turn off.
+    #[test]
+    fn faces_that_barely_cross_leave_the_edge_where_its_slope_is() {
+        let (r, _) = at_zero(1.0);
+        let cone = circle(Vec3::unit_z(), 1.0);
+        let other = circle(Vec3::new(4e-8, 0.0, 1.0), 1.0);
+        for (one, two) in [(cone, other), (other, cone)] {
+            let got = left(one, Some(two), r).unwrap();
+            assert!((got - r).norm() < 1e-7, "{got:?}");
+        }
+    }
+
+    /// **Apexes that stand 0.6 ε apart do not move a crossing that is
+    /// given by more than the root of ε over the edge's length**: each such
+    /// step, along an axis or across it, moves a face's circle at the edge's
+    /// far end by up to 0.6 ε over that length.
+    #[test]
+    fn apexes_a_part_of_eps_apart_hardly_move_the_ruling_given() {
+        let (r, round) = at_zero(0.8);
+        let step = 0.6e-9 / LONG;
+        let most = (1e-9 / LONG).sqrt();
+        let moved = |c: RulingCircle<f64>, by: f64| circle(c.about.get(), c.cos.acos() + by);
+        let mut taken = 0;
+        // From a tangent plane to one that crosses the cone squarely.
+        for k in 0..=60 {
+            let off_tangent = 10_f64.powf(-6.0 + f64::from(k) * 0.1);
+            let outward = r.cross(round);
+            let cone = circle(Vec3::unit_z(), 0.8);
+            let plane = RulingCircle::of_plane(UnitVec3::along(turned(outward, r, off_tangent)));
+            // A slope clear of the ruling's own midway point.
+            let slope = r + round * (0.1 * off_tangent.sin());
+            let slope = [slope, r - round * (0.1 * off_tangent.sin())]
+                .into_iter()
+                .map(|s| (s, left(cone, Some(plane), s)))
+                .filter_map(|(s, got)| Some((s, got.ok()?)))
+                .find(|(_, got)| (*got - r).norm() < 1e-9);
+            let Some((slope, got)) = slope else { continue };
+            for (a, b) in [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)] {
+                // A step may leave the crossing in band, which refuses.
+                let near = left(moved(cone, a), Some(moved(plane, b)), slope);
+                let Ok(near) = near else { continue };
+                let off = (near - got).norm();
+                assert!(off <= most, "{off_tangent}: {off} past {most}");
+                taken += 1;
+            }
+        }
+        assert!(taken > 100, "{taken}");
+    }
+
+    /// **A slope that chooses no ruling refuses**: one down the axis or a
+    /// rounding off it, and one midway between the two rulings shared. Red
+    /// where the slope's azimuth is read as it comes.
+    #[test]
+    fn a_slope_that_chooses_no_ruling_refuses() {
+        let (r, _) = at_zero(0.5);
+        let cone = circle(Vec3::unit_z(), 0.5);
+        for off in [0.0, 1e-16, 1e-11, 1e-9, 1e-8] {
+            for along in [1.0, -1.0] {
+                let slope = Vec3::new(0.0, off, along);
+                let got = left(cone, None, slope);
+                assert!(matches!(got, Err(ApexUnread::NoRuling { .. })), "{got:?}");
+            }
+        }
+        // The plane through the axis shares two opposite rulings.
+        let plane = RulingCircle::of_plane(UnitVec3::along(Vec3::unit_y()));
+        for (slope, chosen) in [(r, true), (Vec3::unit_z(), false)] {
+            let got = left(cone, Some(plane), slope);
+            assert_eq!(got.is_ok(), chosen, "{got:?}");
+        }
+    }
+    /// **Each of an apex's unread readings says what it is**, in the
+    /// Boolean's words and in the split's, and stands in band where a finer
+    /// tolerance may answer it and as a limit where none does.
+    #[test]
+    fn an_apex_unread_says_why() {
+        use geom_core::ladder::Refusal;
+        let aslant = left(circle(Vec3::unit_z(), 0.5), None, Vec3::new(0.0, 6e-9, 1.0));
+        let Err(ApexUnread::NoRuling {
+            diag: Some(in_band),
+        }) = aslant
+        else {
+            panic!("in band of the axis: {aslant:?}")
+        };
+        let (half, both, ruling) = (
+            "so nearly level with the tip",
+            "both sides of the tip",
+            "names no one straight line of the cone",
+        );
+        for (why, says, stands) in [
+            (
+                ApexUnread::HalfInBand { diag: in_band },
+                half,
+                Refusal::of_apex(),
+            ),
+            (ApexUnread::BothHalves, both, Refusal::Limit),
+            (ApexUnread::NoRuling { diag: None }, ruling, Refusal::Limit),
+            (
+                ApexUnread::NoRuling {
+                    diag: Some(in_band),
+                },
+                ruling,
+                Refusal::of_apex(),
+            ),
+        ] {
+            let (face, vertex) = (FaceKey::default(), VertexKey::default());
+            let split = crate::SplitReduceError::ConeApexUnread { vertex, face, why }.to_string();
+            let operand = crate::Operand::A;
+            let boolean = crate::BooleanError::ConeApexUnread { operand, face, why }.to_string();
+            for said in [split, boolean] {
+                assert!(said.contains(says) && said.contains("Recourse: "), "{said}");
+            }
+            assert_eq!(why.standing(), stands, "{why:?}");
         }
     }
 }

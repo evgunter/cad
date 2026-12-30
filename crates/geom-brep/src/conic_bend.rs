@@ -129,6 +129,30 @@ impl<T: Decide> ConicDeparture<T> {
             bend,
         }
     }
+
+    /// `self`, the departure of `curve`'s walk (`he_plus`), taken along
+    /// `ruling` in place of its tangent: the straight way out of the vertex
+    /// that a caller knows the edge to lie along to within its certificate.
+    /// A spline's or a spiric section's reaches ([`BendBounds::Within`]) are
+    /// read about the new direction, since they bound the edge off the one
+    /// they are read about and no other; any other bend stands.
+    #[must_use]
+    pub fn along(
+        self,
+        curve: &crate::EdgeCurve<T>,
+        he_plus: bool,
+        ruling: geom_core::UnitVec3<T>,
+    ) -> Self {
+        let mut bend = self.bend;
+        if matches!(bend.bounds, BendBounds::Within { .. }) {
+            bend.bounds = within(curve.carrier(), curve.params(), he_plus, ruling.get());
+        }
+        Self {
+            tangent: ruling,
+            bend,
+            ..self
+        }
+    }
 }
 
 /// The share of an edge's reach below which a sample's stand off the
@@ -612,5 +636,44 @@ mod rows {
         ];
         let read = on_both(3, &net, &[1.0; 4], (0.0, 1.0), [0.0, 1.0, 0.0]);
         assert_eq!(read[0], Some(EntersMaterial::Tangent));
+    }
+
+    /// **Reaches read about a ruling are the ruling's** ([`ConicDeparture::along`]):
+    /// a spline that leaves its vertex 0.25 rad off the ruling it runs along,
+    /// out of the plane `y = 0` that holds the ruling. It is in the plane
+    /// where it strays a tenth of the zero, though its slope is not, and is
+    /// not where it strays thirty times that far. Red where the slope's
+    /// reaches are read about the ruling: the first then does not read.
+    #[test]
+    fn a_spline_aslant_of_its_ruling_is_read_along_the_ruling() {
+        let eps = Tol::witness().eps();
+        let (lean, y) = (0.25_f64, Vec3::unit_y());
+        for (off, want) in [(0.1, Some(EntersMaterial::Tangent)), (30.0, None)] {
+            let out = off * eps;
+            let step = out / lean.tan();
+            let net = [
+                [0.0, 0.0, 0.0],
+                [0.0, out, step],
+                [0.0, 0.0, 2.0 * step],
+                [0.0, 0.0, 3.0 * step],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, 1.5],
+                [0.0, 0.0, 2.0],
+            ];
+            let edge = spline(3, &net, &[1.0; 7]);
+            let slope = edge.deriv(0.0);
+            let read = |about: Vec3<f64>, along: Vec3<f64>| {
+                let bend = ConicBend {
+                    curvature: curvature_vector(slope, edge.deriv2(0.0)),
+                    bounds: within(&edge, (0.0, 2.0), true, about),
+                };
+                let reference = ReferenceNormal::of_split_plane(y);
+                conic_bend_side(along, 2.0, bend, reference, band()).ok()
+            };
+            let ruling = Vec3::unit_z();
+            assert_eq!(read(ruling, ruling), want, "strays {off} of the zero");
+            assert_eq!(read(slope, slope), None, "along its slope");
+            assert_eq!(read(slope, ruling), None, "the slope's reaches");
+        }
     }
 }

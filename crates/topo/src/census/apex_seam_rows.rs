@@ -22,11 +22,11 @@ use std::sync::Arc;
 type P = Point3<f64>;
 
 /// The cone's half-angle, and its height.
-const WIDE: f64 = 1.4;
-const HIGH: f64 = 0.1;
+pub(crate) const WIDE: f64 = 1.4;
+pub(crate) const HIGH: f64 = 0.1;
 /// The least ε a spline that ends at the apex certifies at, along the axes:
 /// 1e-9.
-const LEAST: f64 = 0.9e-9;
+pub(crate) const LEAST: f64 = 0.9e-9;
 /// Where the apex stands.
 const TIP: P = P::new(0.0, 0.0, 0.0);
 
@@ -78,12 +78,17 @@ fn glue(body: &mut Body<f64>, part: &Body<f64>, z: f64, up: f64) {
 ///
 /// Its face lies on the `half` of the double cone that its surface states:
 /// the axis runs up the cone, or down out of its apex.
-fn cone(off: f64, half: Nappe) -> Body<f64> {
+pub(crate) fn cone(off: f64, half: Nappe) -> Body<f64> {
+    cone_to(HIGH, off, half)
+}
+
+/// [`cone`] with its base at `z = high`.
+pub(crate) fn cone_to(high: f64, off: f64, half: Nappe) -> Body<f64> {
     let cap = match half {
         Nappe::Opening => cone_cap,
         Nappe::Mirror => cone_cap_mirrored,
     };
-    let (mut body, wall) = cap(WIDE, HIGH, tol());
+    let (mut body, wall) = cap(WIDE, high, tol());
     let outer = body.get_face(wall).unwrap().outer;
     let crate::entity::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary
     else {
@@ -321,17 +326,18 @@ fn a_chamber_that_leaves_through_its_blocks_bottom_is_not_embedded() {
     );
 }
 
-/// **The half is read off both a face's extreme corners** ([`apex_nappe`]): a
+/// **The half is read off both a face's extreme corners** ([`crate::sector_face::half_at_apex`]): a
 /// cap's two corners, each stood at a height of its own above the apex. A
 /// corner at the apex says nothing, one on each side refuses, and one in band
 /// of the apex refuses unless the other settles it.
 #[test]
 fn a_faces_half_is_read_off_both_its_extreme_corners() {
+    use crate::ApexUnread;
     use crate::test_support_fixtures::{Stored, restate_geometry};
     let (cap, wall) = cone_cap(0.5, 1.0, tol());
     let near = 5.0 * tol().eps();
-    let unread = Err(TouchUnread::Curved(CurvedUnread::NoTangentPlane));
     let (up, down) = (Ok(Nappe::Opening), Ok(Nappe::Mirror));
+    let (unread, in_band) = (Err("both halves"), Err("in band"));
     for (heights, want) in [
         ([0.5, 0.7], up),
         ([0.0, 0.7], up),
@@ -339,10 +345,10 @@ fn a_faces_half_is_read_off_both_its_extreme_corners() {
         ([0.0, -0.7], down),
         ([-0.5, 0.7], unread),
         ([0.0, 0.0], unread),
-        ([near, 0.7], Err(TouchUnread::InBand)),
-        ([-near, 0.7], Err(TouchUnread::InBand)),
-        ([-near, -0.7], Err(TouchUnread::InBand)),
-        ([near, 0.0], Err(TouchUnread::InBand)),
+        ([near, 0.7], in_band),
+        ([-near, 0.7], in_band),
+        ([-near, -0.7], in_band),
+        ([near, 0.0], in_band),
     ] {
         for heights in [heights, [heights[1], heights[0]]] {
             let mut body = cap.clone();
@@ -355,7 +361,13 @@ fn a_faces_half_is_read_off_both_its_extreme_corners() {
                 if n % 3 == 2 { heights[n / 3] } else { x }
             });
             assert_eq!(met.get(), 6, "two corners");
-            assert_eq!(apex_nappe(&body, wall, band()), want, "{heights:?}");
+            let got = crate::sector_face::half_at_apex(&body, wall, band());
+            let got = got.map_err(|why| match why {
+                ApexUnread::HalfInBand { .. } => "in band",
+                ApexUnread::BothHalves => "both halves",
+                other => panic!("{heights:?}: {other:?}"),
+            });
+            assert_eq!(got, want, "{heights:?}");
         }
     }
 }

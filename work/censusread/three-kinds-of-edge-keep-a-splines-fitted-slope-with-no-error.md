@@ -18,11 +18,11 @@ reads every spline edge so.
 |---|---|---|
 | Both its sides are on one surface (`ground::edge_direction`, `f == g`) | Where one smooth sheet is divided in two | By reading, harmless to first order: the two parts have one tangent plane, whatever the line between them. No body was built. |
 | Its two faces are described as tangent along it, or their join is left open (`ground::kind_is_silent`) | Where two sheets that share a tangent plane there meet | By reading, the same to first order. To second order the two sheets bend apart by where the line runs, and that was not worked out. No body was built. |
-| It ends at a cone's apex | Which half of the cone the face is on, and one of its rulings | **Wrong**, on main today: a body that crosses itself passes. It is a row and a fix of its own, on `embedgate/an-apex-reads-the-half-its-face-lies-on`. |
+| It ends at a cone's apex, between two faces of one cone | Where round the cone's axis it leaves | The half of the cone was wrong too, and is mended (EMBEDGATE, PRs 12063 and 12099). What is left is [a row of its own](../embedgate/a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex.md); no wrong answer is known. |
 
 A spline face beside the edge is a fourth kind, and is PR 11499's.
 
 ## Done when
 
 The first two have a body or an argument each, and the second's argument covers
-the bend.
+the bend. The third is done when its own row is.

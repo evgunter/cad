@@ -209,10 +209,9 @@ fn a_splines_slope_at_the_apex_does_not_say_which_half<T: Decide>() {
             let seam = Dir::row(v::<T>(1.0, lean, 0.0).normalize());
             let nappe = |sense, along: bool| {
                 TangentPiece::Apex(ApexLobe {
-                    cone: cone(p, sense),
+                    cone: cone(p, sense).mirrored(),
                     carrier: carriers(1)[0],
                     vertex: p,
-                    nappe: Nappe::Mirror,
                     ends: [(seam, edges(1)[0]); 2],
                     along: [along; 2],
                     spur: true,
@@ -257,7 +256,7 @@ fn a_splines_slope_at_the_apex_does_not_say_which_half<T: Decide>() {
                 lobe.along = along;
             }
             if let TangentPiece::Apex(lobe) = &mut two[1] {
-                lobe.nappe = other;
+                lobe.cone.nappe = other;
             }
             two.push(whole(p, up));
             read(p, two)
@@ -949,11 +948,10 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
                 TangentPiece::Apex(ApexLobe {
                     cone: crate::sector_face::ConeApex {
                         slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                        ..cone(p, sense)
+                        ..cone(p, sense).mirrored()
                     },
                     carrier: k,
                     vertex: p,
-                    nappe: Nappe::Mirror,
                     ends: [(Dir::row(v(1.0, 0.0, 0.0)), e[0]); 2],
                     along: [false; 2],
                     spur: true,

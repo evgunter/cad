@@ -2611,7 +2611,10 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
 /// `face` among those the re-chart strands (`stranded`, from
 /// [`Body::stranded_by`]) whose description names the chart the face
 /// wears now, stated as an image in that chart, or, for a conventional
-/// pair, as the pair it is. The re-chart reads
+/// pair, as the pair it is. An image the edge holds in that chart is stated
+/// as it stands where its other face keeps the chart: a wall's seam that the
+/// cut runs along, whose image may be one that nothing derives (a spline's at
+/// a cone's apex). Else it is asked for anew. The re-chart reads
 /// that image as the chart the face moves onto, or, where the edge's
 /// other face keeps the chart, as that chart itself
 /// ([`Body::rechart_restating`], which restates the carrier and
@@ -2657,7 +2660,22 @@ pub(in crate::splitting) fn section_plane_restatements<T: Decide>(
             ) {
                 curve.restated_description()
             } else {
-                curve.restated_in_chart(chart).description
+                let mut asked = curve.restated_in_chart(chart).description;
+                let across = [edge_data.record().he_plus, edge_data.record().he_minus]
+                    .into_iter()
+                    .map(|half| body.face_of_linked(half))
+                    .find(|&f| f != face);
+                let keeps = across.is_some_and(|f| body.proven_face(f).record().surface == chart);
+                if let (
+                    true,
+                    geom_brep::EdgeDescription::Chart(held),
+                    geom_brep::EdgeDescriptionSpec::Chart { image, .. },
+                ) = (keeps, curve.description(), &mut asked)
+                    && held.surface == chart
+                {
+                    *image = Some(held.pcurve.clone());
+                }
+                asked
             };
             out.push((edge, description));
         }
@@ -5038,6 +5056,68 @@ mod span_ending_rows {
             let edge = EdgeKey::default();
             let text = SplitFinishError::WedgeEscalated { edge, escalation }.render(Reading::Build);
             assert!(text.ends_with(ending), "{text}");
+        }
+    }
+}
+
+/// Which image a section face's re-chart restates an edge with
+/// ([`section_plane_restatements`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod kept_image_rows {
+    use super::section_plane_restatements;
+    use crate::tier3_tests::{ArcChart, other_face, pillow_with_an_arc_past_a_turn_in};
+    use geom_brep::{EdgeDescription, EdgeDescriptionSpec};
+    use geom_core::Tol;
+
+    /// **An edge's stated image is kept where its other face keeps the
+    /// chart that the image is in, and asked for anew where that face is on
+    /// another.** The edge is an arc between two faces, described in the
+    /// chart the first wears: the second on that chart, then on its own.
+    /// Red at the second where the image is kept whatever chart the other
+    /// face is on, and at the first where it is always asked for.
+    #[test]
+    fn an_edges_image_is_kept_only_where_its_other_face_keeps_the_chart() {
+        let tol = Tol::witness();
+        let past = 10.0 * tol.k() * tol.eps();
+        let (mut body, split) = pillow_with_an_arc_past_a_turn_in(tol, past, ArcChart::Wrap);
+        let other = other_face(&body, &split);
+        let chart = body.get_face(split.face).unwrap().surface;
+        let own = body.get_face(other).unwrap().surface;
+        assert_ne!(chart, own, "the second face's own chart is another");
+        let held = match body
+            .proven_edge(split.edge)
+            .certified()
+            .unwrap()
+            .description()
+        {
+            EdgeDescription::Chart(held) if held.surface == chart => held.pcurve.clone(),
+            other => panic!("described in the first face's chart: {other:?}"),
+        };
+        for (worn, kept) in [(chart, true), (own, false)] {
+            body.get_face_mut(other).unwrap().surface = worn;
+            let restated = section_plane_restatements(&body, split.face, &[split.edge]);
+            let [
+                (
+                    edge,
+                    EdgeDescriptionSpec::Chart {
+                        surface,
+                        image,
+                        wrap,
+                        ..
+                    },
+                ),
+            ] = &restated[..]
+            else {
+                panic!("one edge, in a chart: {restated:?}")
+            };
+            assert_eq!((*edge, *surface, *wrap), (split.edge, chart, false));
+            let want = kept.then(|| format!("{held:?}"));
+            assert_eq!(
+                image.as_ref().map(|i| format!("{i:?}")),
+                want,
+                "kept: {kept}"
+            );
         }
     }
 }

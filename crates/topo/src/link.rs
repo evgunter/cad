@@ -3916,10 +3916,6 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) carrier: crate::SurfaceKey,
     /// The corner's vertex.
     pub(crate) vertex: Point3<T>,
-    /// The half of the double cone the face lies on, read where its corners
-    /// stand ([`crate::offset_nappe::face_nappe_reading`]) and never off
-    /// the way an edge leaves the apex.
-    pub(crate) nappe: crate::offset_nappe::Nappe,
     /// The departure out of the vertex and the one back into it, each at its
     /// edge's reach, with its edge.
     pub(crate) ends: [(Dir<T>, EdgeKey); 2],
@@ -3934,16 +3930,6 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) spur: bool,
 }
 
-impl<T: Decide> ApexLobe<T> {
-    /// The cone's unit axis turned to the half the face lies on.
-    pub(crate) fn axis(&self) -> geom_core::UnitVec3<T> {
-        match self.nappe {
-            crate::offset_nappe::Nappe::Opening => self.cone.axis(),
-            crate::offset_nappe::Nappe::Mirror => self.cone.axis().reversed(),
-        }
-    }
-}
-
 #[cfg(test)]
 impl<T: Decide> ApexLobe<T> {
     /// A row's corner on the half `nappe` of `cone`, whose `ends` leave along
@@ -3955,11 +3941,11 @@ impl<T: Decide> ApexLobe<T> {
         ends: [(Dir<T>, EdgeKey); 2],
         spur: bool,
     ) -> Self {
+        let cone = crate::sector_face::ConeApex { nappe, ..cone };
         Self {
             cone,
             carrier,
             vertex,
-            nappe,
             ends,
             along: [true; 2],
             spur,

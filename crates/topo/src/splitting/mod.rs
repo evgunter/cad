@@ -68,6 +68,8 @@
 //! [`plane_section`] stops after join and reads the polygons off the
 //! scratch clone.
 
+#[cfg(test)]
+mod apex_half_rows;
 mod classify;
 pub(in crate::splitting) mod finish;
 mod insert;
@@ -693,6 +695,17 @@ pub enum SplitReduceError {
         /// The escalation.
         diag: Indeterminate,
     },
+    /// The vertex is the apex of a cone face, and the straight ways the face
+    /// leaves it are not read: which half of the cone the face lies on, or
+    /// the ruling one of its curved edges leaves along.
+    ConeApexUnread {
+        /// The apex vertex.
+        vertex: VertexKey,
+        /// The cone face.
+        face: FaceKey,
+        /// What is not read.
+        why: crate::ApexUnread,
+    },
     /// A sector's bounding chord has **no finite length**: its
     /// components overflow the norm (past ~1e154), or one of them is
     /// not a number. Distinct from
@@ -1082,6 +1095,12 @@ impl SplitReduceError {
                 "a corner of a cone face lies too near the cone's axis to say whether it is \
                  the cone's tip ({}). Recourse: {SPLIT_COINCIDENCE_RECOURSE}",
                 diag.payload()
+            ),
+            Self::ConeApexUnread { why, .. } => write!(
+                f,
+                "the split plane passes through the tip of a cone face, and {}. Recourse: \
+                 {SPLIT_COINCIDENCE_RECOURSE}",
+                why.what()
             ),
             Self::NonFiniteSectorChord { .. } => write!(
                 f,

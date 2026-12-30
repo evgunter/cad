@@ -40,7 +40,8 @@ use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
     /// The split's refusal of `vertex`, whose sector the walk could not
-    /// resolve: a kind the split does not cut, or a cone's apex undecided.
+    /// resolve: a kind the split does not cut, or a cone's apex undecided or
+    /// not read.
     ///
     /// A spline wall with no one normal at the vertex, or whose image of
     /// the corner was not read, refuses as the section of that wall not
@@ -67,6 +68,9 @@ impl SectorFaceError {
             }
             Self::ApexUndecided { face, diag } => {
                 SplitReduceError::ApexUndecided { vertex, face, diag }
+            }
+            Self::ApexUnread { face, why } => {
+                SplitReduceError::ConeApexUnread { vertex, face, why }
             }
         }
     }

@@ -3504,6 +3504,53 @@ mod tests {
                 Err(geom_brep::props::PropsError::NappeSpanning)
             );
         }
+
+        /// **A spline that leaves the apex aslant bounds a cap on the half it
+        /// runs on, and one that truly dips past the apex does not.** Its
+        /// middle heights near the apex are `0, −w, 20/3, 10` in `ε`. Where
+        /// `w` is 1.2 the hull stands 1.7 ε past the apex, in band, and the
+        /// curve 0.2 ε: it passes, where the hull alone refuses. Where `w` is
+        /// 10 the curve dips 4 ε, in band, and where it is 60, some 30 ε.
+        #[test]
+        fn a_spline_aslant_at_the_apex_is_held_by_its_curve_and_not_its_hull() {
+            use geom_brep::props::PropsError;
+            let tol = geom_core::Tol::witness();
+            let (eps, band) = (tol.eps(), geom_core::Band::linear(tol).unwrap());
+            let (cone, edges) = parabola_cap(Point3::new(-1.0, 1.0, 1.0));
+            let read = |w: f64| {
+                let (last, long) = (10.0 * eps, 2.0);
+                let on = |z: f64| Point3::new(0.0, z, z);
+                let step = (long - last) / 3.0;
+                let poles = vec![
+                    Point3::origin(),
+                    Point3::new(0.0, 10.0 / 3.0 * eps, -w * eps),
+                    on(last * 2.0 / 3.0),
+                    on(last + step),
+                    on(last + step * 2.0),
+                    on(long),
+                ];
+                let knots = [0.0, 0.0, 0.0, 0.0, last, last, long, long, long, long];
+                let knots = KnotVector::clamped(knots.to_vec(), 3).unwrap();
+                let knots = geom_core::spline::Knots::from(knots);
+                let seam = geom::NurbsCurve3::new(knots, poles, vec![1.0; 6]).unwrap();
+                let (dir, len) =
+                    geom_core::UnitVec3::chord(Point3::origin() - Point3::new(-2.0, 0.0, 2.0));
+                let back = Curve3::line(Point3::new(-2.0, 0.0, 2.0), dir);
+                let loop_edges = [
+                    LoopEdge::hand_built(Curve3::Nurbs(seam.into()), 0.0, long, true, 0, 1),
+                    edges[1].clone(),
+                    LoopEdge::hand_built(back, 0.0, len, true, 2, 0),
+                ];
+                geom_brep::props::require_cone_cap(cone, &[&loop_edges], band)
+            };
+            assert_eq!(read(1.2), Ok(()));
+            assert!(
+                matches!(read(10.0), Err(PropsError::Escalated { .. })),
+                "{:?}",
+                read(10.0)
+            );
+            assert_eq!(read(60.0), Err(PropsError::NappeSpanning));
+        }
     }
 
     /// The scalar bracket seam, at the `Interval` scalar.

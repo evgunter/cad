@@ -125,6 +125,7 @@ macro_rules! each_cited {
             | BooleanError::NormalAtConeApex { operand, face, .. }
             | BooleanError::VertexPairAtConeApex { operand, face }
             | BooleanError::VertexNearConeAxis { operand, face, .. }
+            | BooleanError::ConeApexUnread { operand, face, .. }
             | BooleanError::ApexSection { operand, face, .. }
             | BooleanError::NormalAtSplineCrease { operand, face, .. }
             | BooleanError::PierceLeverUnread { operand, face, .. }

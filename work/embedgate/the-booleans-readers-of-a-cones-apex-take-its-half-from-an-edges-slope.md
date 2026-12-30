@@ -2,8 +2,9 @@
 id: the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope
 kind: issue
 title: The boolean's readers of a cone's corner at its apex take the half from the way an edge leaves it, which a spline does not certify
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-28
 priority: P1
 cost: M
 refs: [a-cones-apex-is-read-on-the-half-its-seams-slope-points-at]
@@ -64,14 +65,23 @@ in itself, and no gate of a finished body would see it.
 the import leaves no spline there. It takes an operand made through the API's edge
 door.
 
-## The cure
+## Closed 2026-12-28: the apex carries the half
 
-The half where the face's corners stand (`offset_nappe::face_nappe_reading`), read once
-in `sector_face::resolve`, which mints every `ConeApex` and holds the body and the
-face. No reader then takes it from a direction, and the five hand mappings of
-`NappeRefusal` become fewer.
+`sector_face::resolve`, which mints every `ConeApex`, reads the half once where the
+face's corners stand, and keeps it (`ConeApex::nappe`). Every reader in the table takes
+it from there, tier 3′'s too, and the sense of the sweep is stated from it. A spline
+bound's slope is turned into a ruling once, where the star is walked
+(`star::Departure::along_its_ruling`): the one that the edge's two faces share, or else
+the one nearest the slope. So every reader of a bound gets a ruling on the face's half,
+the splitter's germ and the record of an edge's side too.
 
-## Done when
+The cube's three edges are recorded `In`, seam straight and leaning alike, and a plate,
+an edge, a corner and a notch through the apex give one result either way
+(`boolean::apex_half_rows`). The search again, 300 pairs in three operations on both
+halves of the cone at ε 1e-9: the 420 operations that answer with the leaning seam all
+have the straight one's volume, faces and classes. The rest refuse beside the spline
+itself, which runs within a few ε of the plane through the apex square to the axis.
 
-The cube's three edges are recorded `In`, with the seam straight and leaning alike,
-and the table's readers take no half from a direction.
+**Left**: the slope still says where round the axis a spline bound is, and on a narrow
+cone it can be far off
+([a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex](a-spline-seams-slope-says-where-round-the-axis-it-leaves-an-apex.md)).
