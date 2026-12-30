@@ -12,8 +12,7 @@ use core::f64::consts::TAU;
 use geom::{Curve3, Frame, Radius, Surface};
 use geom_brep::{IncidenceRead, Pcurve, PcurveCache, chart_pcurve_over, read_incidence};
 use geom_core::lift::Stated;
-use geom_core::scalar_map::Included as _;
-use geom_core::{Interval, Point3, Size, Tol, Vec3};
+use geom_core::{Interval, Point3, Real, Size, Tol, Vec3};
 
 fn frame() -> Frame<f64> {
     Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
