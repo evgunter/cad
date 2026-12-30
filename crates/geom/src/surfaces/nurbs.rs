@@ -49,6 +49,10 @@ use std::sync::{Arc, OnceLock};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
+mod pieces;
+
+pub use pieces::{Pieces, Reach};
+
 /// The surface bounds' piece schedule per direction (D9: structure,
 /// never a decision): [`NurbsSurface::stretch_sup`],
 /// [`NurbsSurface::stretch_floor`] and [`NurbsSurface::area_floor`] read
@@ -739,10 +743,13 @@ impl<T: Real> NurbsSurface<T> {
     }
 
     /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the whole domain, read off
-    /// the control net alone**: past [`Self::stretch_sup`]'s by a factor
-    /// that grows with the weights' spread, at one pass over the net where
-    /// that forms a product a cell. For a reader the size of whose bound
-    /// does not matter, so long as it is one.
+    /// the control net alone**, at one pass over it, where
+    /// [`Self::stretch_sup`] forms a product a cell. It is the looser by a
+    /// factor that grows with the weights' spread and with the net's extent
+    /// over its own steps (a hundred on a long thread's wall). For a reader
+    /// that multiplies it by a rounding, and by no more. At `Interval`
+    /// certified, at `f64` the same expression in round-to-nearest. Not
+    /// kept: a second reading passes over the net again.
     ///
     /// About a point `c`, `S − c = A/W` with `A = Σ N·w(P − c)`, so
     /// `S_u = (A_u − (S − c)·W_u)/W`. `S` is in the hull of the control
@@ -755,8 +762,7 @@ impl<T: Real> NurbsSurface<T> {
     /// ```
     ///
     /// over the pairs `i` along `u` whose knots differ, the others' share
-    /// of the basis being none. `c` is the first control point. Poison
-    /// along an axis of degree below one.
+    /// of the basis being none. `c` is the first control point.
     #[must_use]
     pub fn stretch_sup_of_net(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
         let (nu, nv) = self.control_counts();
@@ -769,9 +775,6 @@ impl<T: Real> NurbsSurface<T> {
         let side = |knots: &Knots<T>, step: usize, across: usize, line_step: usize| {
             let (of, held) = (knots.structure(), knots.values());
             let p = of.degree();
-            if p == 0 {
-                return T::from_f64(f64::NAN);
-            }
             let (mut slope, mut weight) = (T::zero(), T::zero());
             for i in (0..of.control_count() - 1).filter(|i| !of.same_run(i + 1, i + p + 1)) {
                 let scale =
@@ -1891,6 +1894,27 @@ impl NurbsSurface<Interval> {
     }
 
     fn read_rect_net(&self, u: (f64, f64), v: (f64, f64)) -> Option<Vec<Point3<Interval>>> {
+        let mut points = Vec::new();
+        for (win, eu, ev) in self.rect_cells(u, v)? {
+            points.extend(restricted_points(win, eu, ev)?);
+        }
+        (!points.is_empty()).then_some(points)
+    }
+
+    /// The knot cells that `u × v` meets, each with its meet with it along
+    /// either axis; `None` for a rectangle past the knot domain.
+    #[allow(clippy::type_complexity)]
+    fn rect_cells(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<
+        Vec<(
+            SurfaceWindow<'_, Interval>,
+            (Interval, Interval),
+            (Interval, Interval),
+        )>,
+    > {
         let (iu, iv) = (
             Interval::from_bounds(u.0, u.1),
             Interval::from_bounds(v.0, v.1),
@@ -1915,7 +1939,7 @@ impl NurbsSurface<Interval> {
             let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
             (a <= b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
         };
-        let mut points = Vec::new();
+        let mut cells = Vec::new();
         for cu in su.0.span().index()..=su.1.span().index() {
             for cv in sv.0.span().index()..=sv.1.span().index() {
                 let Some(win) = self.window(cu, cv) else {
@@ -1927,10 +1951,10 @@ impl NurbsSurface<Interval> {
                 ) else {
                     continue;
                 };
-                points.extend(restricted_points(win, eu, ev)?);
+                cells.push((win, eu, ev));
             }
         }
-        (!points.is_empty()).then_some(points)
+        Some(cells)
     }
 }
 
