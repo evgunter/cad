@@ -53,7 +53,10 @@ impl FaceOrigin {
 /// sorted and holds no key twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EdgeOrigin {
-    /// It is this edge.
+    /// It is this edge: it runs between the same two corners, or is laid along
+    /// this cut and no other is. It is between the same two walls. The face that
+    /// it borders on each can be the wall's next one, where a cut that parts them
+    /// slid past the whole of it.
     Edge(EdgeKey),
     /// It is several edges in one: what parted them is gone.
     Whole(Vec<EdgeKey>),
@@ -125,6 +128,8 @@ pub struct MovedCells {
     /// The old body's cells whose keys the moved one does not hold, and its
     /// faces that no face of the moved one is of.
     gone: BTreeSet<Cell>,
+    /// [`Self::remade`].
+    remade: bool,
 }
 
 impl MovedCells {
@@ -135,6 +140,21 @@ impl MovedCells {
             && self.edges.is_empty()
             && self.vertices.is_empty()
             && self.gone.is_empty()
+            && !self.remade
+    }
+
+    /// **Whether a round wall came out otherwise than its cuts slid along**: a
+    /// face of it parted, one with another or used up, or a cut with nothing
+    /// left where it ran.
+    #[must_use]
+    pub fn remade(&self) -> bool {
+        self.remade
+    }
+
+    /// The same map, [`Self::remade`] where `so` says that it is, whatever it was.
+    pub(crate) fn remade_if(mut self, so: bool) -> Self {
+        self.remade |= so;
+        self
     }
 
     /// What `moved` is of the old faces.
@@ -184,6 +204,7 @@ impl MovedCells {
         self.edges.extend(other.edges);
         self.vertices.extend(other.vertices);
         self.gone.extend(other.gone);
+        self.remade |= other.remade;
         self
     }
 
@@ -295,6 +316,8 @@ pub(crate) struct Trace {
     stems: BTreeMap<EdgeKey, EdgeKey>,
     /// Each edge laid, and the old cuts that ran along it.
     laid: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    /// Whether some cut has nothing laid where it ran.
+    pub(crate) lost: bool,
 }
 
 impl Trace {
@@ -369,7 +392,7 @@ impl Trace {
             true => self.faces.values().any(|of| of.contains(k)),
             false => after.get_face(*k).is_some(),
         };
-        let gone = (before.faces())
+        let gone: BTreeSet<Cell> = (before.faces())
             .filter_map(|(k, _)| gone(Cell::Face(k), is_there(&k)))
             .chain(
                 before
@@ -382,11 +405,15 @@ impl Trace {
                     .filter_map(|(k, _)| gone(Cell::Vertex(k), after.get_vertex(k).is_some())),
             )
             .collect();
+        let used_up = |f: &FaceKey| gone.contains(&Cell::Face(*f));
+        let one = |origin: &FaceOrigin| origin.face().is_some();
+        let remade = self.lost || self.walls.keys().any(used_up) || !faces.values().all(one);
         Ok(MovedCells {
             faces,
             edges,
             vertices,
             gone,
+            remade,
         })
     }
 

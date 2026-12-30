@@ -36,8 +36,10 @@ switch is this unit. When it lands:
 **What asks already.** Where `wall_clearance` passes two flat walls nearer
 than two walls, with air between them (a narrow slot), every solid of that body
 with a curved face is asked at every scalar. The wall gate refused every such
-body whole, falsely, so asking loses none. `narrow_air` goes with `CavityGate`.
-What is left, on a rod of radius 1 with a flat round void of radius 0.9, by a
+body whole, falsely, so asking loses none. The same is asked where a round wall
+comes out of the inset with other faces, or with a cut covered
+(`MovedCells::remade`), which the offset door used to refuse. `lifted` goes with
+`CavityGate`. What is left of the first, on a rod of radius 1 with a flat round void of radius 0.9, by a
 wall of 0.15:
 - the void 0.1 or 0.29 high refuses, and at 0.35 it still shells silently wrong;
 - so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
