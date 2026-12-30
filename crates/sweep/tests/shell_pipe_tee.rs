@@ -1163,7 +1163,9 @@ impl RimPin {
 /// times as long as the disc that keeps only its side. Followed whole, the
 /// first one's loop ends undecided far out, so it is red where the section is
 /// read only whole. In the second, the part of a loop near one edge does not
-/// hold that edge's end.
+/// hold that edge's end. The third is red where the walls' section is read over a
+/// ball that a face's corner stands at the rim of: 5 nm of it is left past the
+/// corner, too short to place.
 #[test]
 fn a_pin_along_a_discs_rim_shells() {
     let groove = RimPin {
@@ -1184,7 +1186,20 @@ fn a_pin_along_a_discs_rim_shells() {
         seams: (1, 1),
         spins: (3.674_308_95, 4.784_470_53),
     };
-    for (label, body, t) in [("a groove", groove, 0.000_489), ("a pin", pin, 0.000_123)] {
+    let stub = RimPin {
+        height: 0.006_803_905_594_654_459,
+        pin: 0.003_433_741_595_471_600_6,
+        at: (0.010_699_704_118_053_228, -0.003_288_463_189_423_282),
+        lean: 0.000_432_484_744_144_865_37,
+        groove: true,
+        seams: (2, 1),
+        spins: (5.082_973_058_872_594, 5.731_016_588_128_952),
+    };
+    for (label, body, t) in [
+        ("a groove", groove, 0.000_489),
+        ("a pin", pin, 0.000_123),
+        ("a wide groove", stub, 0.000_122),
+    ] {
         let row = "a_pin_along_a_discs_rim_shells";
         let (Some(whole), Some(inset)) = (body.moved(0.0, row), body.moved(t, row)) else {
             continue;
@@ -1424,6 +1439,29 @@ fn a_hole_that_comes_through_the_cavitys_far_wall_refuses() {
         let shelled = topo::shell(&short, 0.0004, tol, geom_core::WorkAllowance::ONE);
         assert!(shelled.is_ok(), "{label}, a shorter hole: {shelled:?}");
     }
+}
+
+/// **A blind hole whose floor comes to stand exactly on the cavity's far wall
+/// refuses, and is said to touch**: down a ball's own axis, where the floor's rim
+/// then lies on the wall all the way round. A hair short of that it shells. Red
+/// where only a loop inside both faces is read.
+#[test]
+fn a_floor_that_comes_to_stand_on_the_far_wall_refuses() {
+    let (big, hole, t) = (0.010_f64, 0.003, 0.0004);
+    let tol = Tol::witness();
+    let ball = finished(
+        "a ball",
+        ball_poled_z(big, Vec3::new(0.0, 0.0, 0.0), tol),
+        tol,
+    );
+    let reach = ((big - t).powi(2) - (hole + t).powi(2)).sqrt() - t;
+    let drilled = |short: f64| cut_by(&ball, &rod_z(hole, (short - reach, 0.020)));
+    let error = face_refusal("a floor on the wall", &drilled(0.0), t);
+    let touches =
+        matches!(error, topo::ReplaceFaceError::MovedWallsTouch { face, other } if face != other);
+    assert!(touches, "{error:?}");
+    let clear = topo::shell(&drilled(1e-4), t, tol, geom_core::WorkAllowance::ONE);
+    assert!(clear.is_ok(), "a floor short of the wall: {clear:?}");
 }
 
 /// **A slot at a slant that comes through the cavity's far wall refuses**: its

@@ -173,7 +173,18 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
     let mut touching: Option<WallsMeet> = None;
     for (pair, edge) in pairs {
         let sides = crate::edge_faces(body, edge);
-        let Some(section) = section_of_pair(body, sides, marched(edge), band) else {
+        let clock = std::time::Instant::now();
+        let read = section_of_pair(body, sides, marched(edge), band);
+        if std::env::var_os("FAR_LOG").is_some() {
+            let kinds = sides.map(|f| body.proven_face(f).surface().map(|s| s.kind()).ok());
+            eprintln!(
+                "FAR {kinds:?} hand={} read={} {:.3}s",
+                marched(edge).is_some(),
+                read.is_some(),
+                clock.elapsed().as_secs_f64()
+            );
+        }
+        let Some(section) = read else {
             continue;
         };
         for component in section.iter() {
@@ -184,7 +195,17 @@ fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
                             continue;
                         }
                         let faces = [a, b];
-                        match stretch_in_both(body, faces, component, stretch, band) {
+                        let met = stretch_in_both(body, faces, component, stretch, band);
+                        if std::env::var_os("FAR_LOG").is_some() && met.is_some() {
+                            let c = component.carrier().curve();
+                            eprintln!(
+                                "FAR? {faces:?} {met:?} span {:?} stretch {stretch:?} ends {:?} {:?}",
+                                component.span(),
+                                c.eval(stretch.0),
+                                c.eval(stretch.1)
+                            );
+                        }
+                        match met {
                             None => {}
                             Some(how @ HowWallsMeet::Cross) => {
                                 return Err(WallsMeet { faces, how });
