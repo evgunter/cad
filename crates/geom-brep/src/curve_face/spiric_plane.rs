@@ -169,7 +169,7 @@ fn spiric_roots<T: Decide>(
         .into_iter()
         .map(|y| param_of(span, y, mid))
         .collect::<Result<Vec<_>, _>>()?;
-    on_the_plane(span, at, (line, across, sine), band)
+    on_the_plane(span, at, mid, (line, across, sine), band)
 }
 
 /// **The meetings `at` as the plane `Q` holds them**: each where its own point
@@ -179,7 +179,10 @@ fn spiric_roots<T: Decide>(
 /// The step keeps to its root. The oval is convex, so its height off `Q` rises
 /// over one arc of it and falls over the other, and `Q` crosses each once: a
 /// step whose two ends climb one way (`SpiricOvalRead::Climb`) stays on its arc,
-/// and two meetings that climb opposite ways are two.
+/// and two meetings that climb opposite ways are two. Near a graze, where the
+/// arcs meet, the count has refused before (`spiric_roots`), and a climb read
+/// level refuses here. The span's ends take no part: the oval is read whole, each
+/// meeting within half a turn of `mid`, and is placed on the span after.
 ///
 /// # Errors
 ///
@@ -188,6 +191,7 @@ fn spiric_roots<T: Decide>(
 fn on_the_plane<T: Decide>(
     span: &Span<'_, T>,
     at: Vec<T>,
+    mid: T,
     (line, across, sine): (geom::Line<T>, Vec3<T>, T),
     band: Band,
 ) -> Result<Vec<T>, MeetFault> {
@@ -236,7 +240,9 @@ fn on_the_plane<T: Decide>(
             }
         }
         ways.push(way);
-        moved.push(to);
+        // The step can pass the seam half a turn from the span's middle.
+        let near = |t: T| span.carrier().period().map_or(t, |turn| turn.near(t, mid));
+        moved.push(near(to));
     }
     Ok(moved)
 }
@@ -942,7 +948,8 @@ mod tests {
     /// tubes cut nearly square to the torus's axis, from the oval's top down,
     /// where the ladder's roots stand off the plane by up to ten times the band's
     /// zero. The height of each answered meeting is read on the oval written out,
-    /// and the two meetings of a plane are one on either side of its top. Red
+    /// the two meetings of a plane are one on either side of its top, and the plane
+    /// held at another point and facing the other way gives the same two. Red
     /// where a root is answered as the ladder leaves it.
     #[test]
     fn a_meeting_on_a_thin_tube_is_on_the_plane_or_refuses() {
@@ -969,9 +976,17 @@ mod tests {
                         .map(|m| oval_at(torus, m.place.value()))
                         .collect();
                     *tally += at.len();
+                    // The same plane, held elsewhere on it and facing the other way.
+                    let held = origin + Vec3::new(1.0, 0.0, -normal.x / normal.z) * 0.7;
+                    let again = cross(&Span::new(&curve, SPAN), &plane(held, -normal), band);
+                    let apart = again.map_or(0.0, |again| {
+                        (got.meetings.iter().zip(&again.meetings))
+                            .map(|(m, n)| (m.place.point() - n.place.point()).norm())
+                            .fold(0.0, f64::max)
+                    });
                     let off = |p: &Point3<f64>| (*p - origin).dot(normal).abs() > 1.001 * zero;
                     let sides = at.len() == 2 && (at[0].y - top.y) * (at[1].y - top.y) >= 0.0;
-                    if at.iter().any(off) || sides {
+                    if at.iter().any(off) || sides || apart > 1e-3 * zero {
                         wrong.push((torus, zero, deep, at));
                     }
                 }
