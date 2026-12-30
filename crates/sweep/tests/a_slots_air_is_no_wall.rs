@@ -191,8 +191,8 @@ fn mirrored<const N: usize>(mut outline: [(f64, f64); N]) -> [(f64, f64); N] {
 }
 
 /// **A face is outside a plane only where all of it is**: a void's floor leans
-/// through the level of the block's shallow foot, 0.03 inside it at one end
-/// and 0.02 outside it at the other, where the block runs deeper.
+/// through the level of the block's shallow foot, inside it at one end and
+/// outside it at the other, where the block runs deeper.
 #[test]
 fn a_wall_that_leans_through_the_level_of_another_is_material() {
     let tol = Tol::witness();
@@ -205,17 +205,18 @@ fn a_wall_that_leans_through_the_level_of_another_is_material() {
         (3.0, 2.0),
         (-1.0, 2.0),
     ];
-    let void = [(0.2, 0.03), (1.8, -0.02), (1.8, 0.8), (0.2, 0.8)];
-    // The floor's plane is placed where it passes nearest the sketch's middle:
-    // drawn to one side, that is far outside the foot's.
-    let aside = |x: f64| move |(at, y): (f64, f64)| (at - x, y);
-    for (label, block, void) in [
-        ("a leaning floor", block, void),
-        ("drawn aside", block.map(aside(4.0)), void.map(aside(4.0))),
-    ] {
-        let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
-        let body = less(&finished("the block", slab(&block, 2.0), tol), void);
-        too_near(label, &body, 0.25);
+    // Between these, wherever along the floor its plane is placed, that place
+    // is outside the foot's plane in one of them.
+    for (near, far) in [(0.03, -0.02), (0.01, -0.04)] {
+        let void = [(0.2, near), (1.8, far), (1.8, 0.8), (0.2, 0.8)];
+        for (label, block, void) in [
+            ("a leaning floor", block, void),
+            ("its mirror image", mirrored(block), mirrored(void)),
+        ] {
+            let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
+            let body = less(&finished("the block", slab(&block, 2.0), tol), void);
+            too_near(&format!("{label}, {near} to {far}"), &body, 0.25);
+        }
     }
 }
 
