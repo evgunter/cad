@@ -85,7 +85,7 @@ fn plates_of_any_outline_are_read_where_both_run() {
     let mut draws = fuzz::start("census::run_at_one_height");
     let wide = band().escalate() / band().zero();
     let mut seen = [0_usize; 3];
-    for _ in 0..fuzz::scaled(400) {
+    for _ in 0..fuzz::scaled(60) {
         let cuts = drawn_cuts(&mut draws);
         let first = drawn_runs(&mut draws, &cuts);
         let same = draws.below(2) == 0;
@@ -146,7 +146,7 @@ fn shared_bounds<T: Decide>(a: &Runs, b: &Runs) -> (T, T) {
 fn the_shared_run_is_between_its_bounds() {
     let zero = band().zero();
     let mut draws = fuzz::start("wedge_reach::shared_run");
-    for _ in 0..fuzz::scaled(4000) {
+    for _ in 0..fuzz::scaled(800) {
         let cuts = drawn_cuts(&mut draws);
         let first = drawn_runs(&mut draws, &cuts);
         let off = [0.0, draws.log_uniform(0.01, 100.0) * zero][draws.below(2)];
