@@ -2,9 +2,10 @@
 id: a-ray-beside-a-ruling-panics-where-a-circle-is-started-at-a-point-off-it
 kind: issue
 title: A ray all but along a turned cylinder's ruling panics in a debug build, where a circle's start is handed a point that is not on it
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
+closed: 2026-12-29
 ---
 
 Found by the second review of PR 11018 (its NOTE 5), on main at 21697ef9adb and on
@@ -41,3 +42,10 @@ Not traced further, and not known from a whole point.
 ## Done
 
 When both rays are read or set aside with no panic, as a row.
+
+## What it was (2026-12-29)
+
+One fault with `a-ray-just-off-a-cylinders-ruling-counts-a-crossing-far-off-the-body`, and one cure. The ray
+meets the wall again 6e9 m away. The circle through that point is on the wall, and the point's own foot is
+more than 1e-6 m off it by rounding. No trim is asked of such a root now. The rod has to be one that is spun, with
+a wall that goes all the way round: an extruded one, in two walls, did not panic.

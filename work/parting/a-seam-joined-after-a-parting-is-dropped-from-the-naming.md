@@ -44,3 +44,8 @@ of each top corner two names, one of them short of a wall.
 (`crates/editor-core/tests/union_pinch_member_order.rs`) holds the names, and
 `a_pocket_along_the_walls_cut_in_parts_is_one_pocket` (`sweep`) that both edges
 along a parted line are seams.
+
+A second scene that lost its seam by them, found apart from that PR: a rod with
+one half of its end trimmed, and a cut that trims the other half flush and slits
+the wall, joins the cut's half of the top rim to the older half.
+`a_rim_joined_after_a_parting_holds_the_cuts_seam` (`sweep`) holds that one.
