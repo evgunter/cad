@@ -2,11 +2,12 @@
 id: a-ball-against-a-donut-turned-a-quarter-refuses-its-cut-in-at-1e-6
 kind: issue
 title: A ball against a donut turned a quarter refuses its oval's cut-in at ε 1e-6 (FallbackExtentUnsupported) where it builds at 1e-9 and 1e-12
-status: open
+status: closed
 opened: 2026-11-26
 priority: P2
 cost: M
 refs: [close-cuts-is-not-total-on-crossings-path-cut-ins]
+closed: 2026-12-30
 ---
 
 ## What
@@ -38,3 +39,13 @@ the tube. The oval is a few hundredths across, against a band of 1e-6.
 
 The row is pinned red at ε 1e-6 at that refusal
 (`test_utils::pinned_red::row`), and runs green at the other ε.
+
+## Closed (2026-12-30, GREEN lane A): the cut-in builds since SECT's PR 11224
+
+On the 12-29 nightly (main `ea04d42367`) the pin read "and it passed" at 1e-6:
+`mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders`
+builds every op in both orders there, at the closed forms with the lens. Bisected
+locally over main's merges from the 12-28 nightly: the pin holds at `9c814fdcf6d`
+and passes at SECT's PR 11224 (`2db5e2c2fe7`, "A fitted section curve holds only
+the spans its branch needs"), with only its STATUS render between. It passes so on
+main `f398916ed7e`. The pin is off; which reading the fit changed was not traced.

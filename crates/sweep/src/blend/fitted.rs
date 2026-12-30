@@ -47,7 +47,7 @@
 //!
 //! **The order.** Every chain with an arm is carved and described first, on
 //! the same clone, and the reach of the grown bands is read on that body
-//! ([`grown_reach`]). So a band beside a chain's meets it as a face, and a
+//! ([`grown_neighbours`]). So a band beside a chain's meets it as a face, and a
 //! trim of a chain's on a shared support is an edge there. The chains' own
 //! reach, read on the operand, never sees a grown band; this reading is
 //! the one between them.
@@ -78,10 +78,11 @@ use super::arms::frame_along;
 use super::battery::{BatteryVerdict, ball_side, carrier_of, outward};
 use super::build::fan_at;
 use super::chain::LinkAt;
+use super::cut_parts::CutParts;
 use super::cycle::{self, Crossing, Cycle, Side};
 use super::grown::{GrownRun, Part};
 use super::naming::BlendNaming;
-use super::reach::{GrownBand, grown_reach};
+use super::reach::{GrownBand, Neighbour, grown_neighbours};
 use super::surgery::{
     ContactCarrier, SourceFaces, attach_contact, disagrees, halves_of, invariant_broken, op,
     point_of, split_param_in_span, surface_missed, unbuilt_geometry, unresolved, unwalked,
@@ -124,11 +125,12 @@ struct Plan<T: geom_core::Real> {
 }
 
 /// **Carve every grown run of the verdict** into `body`, whose chains are
-/// carved (module docs). Returns their band faces, in the verdict's order.
+/// carved (module docs). Returns their band faces, in the verdict's order, and
+/// the solids that what they add may overlap.
 ///
 /// # Errors
 ///
-/// [`grown_reach`]'s; [`BlendError::Unfitted`] where a band has no fit
+/// [`grown_neighbours`]'s; [`BlendError::Unfitted`] where a band has no fit
 /// within the tolerance; a refusal of the plan or of the carve.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
 // bracket, and carries the bound to the reach and the plan that do
@@ -136,23 +138,29 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     verdict: &BatteryVerdict<T>,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     (band, tol): (Band, Tol),
-) -> Result<Vec<FaceKey>, BlendError> {
+) -> Result<(Vec<FaceKey>, Vec<Neighbour>), BlendError> {
     if verdict.grown.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     // Read on a copy with its images complete: a band carved above has none
     // yet, and the reach would meet the whole torus where the band is.
     let read = topo::completed_to_read(body, tol)
         .map_err(|findings| BlendError::NotFinished { findings })?;
-    reach(&read, &verdict.grown, band)?;
+    let neighbours = reach(&read, &verdict.grown, (band, tol))?;
     let mut faces = Vec::with_capacity(verdict.grown.len());
     for run in &verdict.grown {
         // Planned against the body as the runs before it left it: they
         // share no edge, and a seam one of them split is read as it is.
         let plan = plan(body, run, verdict, (band, tol))?;
-        let carved = cycle::carve(body, &plan.cycle, sources, rec, tol)?;
+        let carved = cycle::carve(
+            body,
+            &plan.cycle,
+            sources,
+            (&mut *rec, &mut *cut_parts),
+            tol,
+        )?;
         let sense = plan.sense;
         body.set_face_surface(
             carved.face,
@@ -173,19 +181,22 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
             unreachable!("a fitted band's cycle is planned with a slit (`Cycle::ring`)")
         };
         attach_contact(body, edge, slit, closing, band, tol)?;
+        let trims: Vec<EdgeKey> = carved.trims.iter().flatten().copied().collect();
+        cut_parts.shape(body, &trims, tol);
         faces.push(carved.face);
     }
-    Ok(faces)
+    Ok((faces, neighbours))
 }
 
-/// The runs' reach, each against the body and against the others.
+/// The runs' reach, each against the body and against the others, and the
+/// solids beside what they add.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads no
 // bracket, and carries the bound to the reach that does
 fn reach<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &Body<T>,
     runs: &[GrownRun],
-    band: Band,
-) -> Result<(), BlendError> {
+    (band, tol): (Band, Tol),
+) -> Result<Vec<Neighbour>, BlendError> {
     let mut bands = Vec::with_capacity(runs.len());
     for run in runs {
         let edges: Vec<EdgeKey> = run.parts.iter().map(|p| p.edge).collect();
@@ -196,7 +207,7 @@ fn reach<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         bands.push(GrownBand::of(body, (edges[0], &edges), &run.growth, band)?);
     }
-    grown_reach(body, &bands, band)
+    grown_neighbours(body, &bands, (band, tol))
 }
 
 /// The run of `edge` meets its supports at `at` in a way not built.
@@ -462,6 +473,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
             arcs,
             crossings: planned,
             closure: 0,
+            convexity: run.footing.convexity,
             supports: faces,
             size: verdict.size,
             ring: None,

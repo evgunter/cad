@@ -1268,7 +1268,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallOver => {
                 "which way over a face of the body a wall of a straight edge lying in that face leans"
             }
-            R::WallSide => {
+            R::WallSide | R::WallSideStraddle => {
                 "which side of a face of the body a wall of a straight edge lying in that face stands on"
             }
             R::WallParts => {
@@ -1331,8 +1331,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::LineWedgeRead as R;
-        // The line's wedges the result gate reads (`census::line_wedges`),
-        // tier 3's pinch-corner reading under names of its own.
+        // The line's wedges the result gate reads (`census::line_wedges`).
         return Some(match read {
             R::AfterLeaving
             | R::BeforeArriving

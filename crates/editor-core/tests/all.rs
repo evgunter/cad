@@ -65,6 +65,8 @@ mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
 mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
+#[path = "a_blend_over_an_assembly_is_each_pieces_blend.rs"]
+mod a_blend_over_an_assembly_is_each_pieces_blend;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
@@ -101,6 +103,8 @@ mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 mod a_cut_makes_a_finer_pose;
 #[path = "a_direction_ends_a_turn.rs"]
 mod a_direction_ends_a_turn;
+#[path = "a_divided_thing_leaves_its_name.rs"]
+mod a_divided_thing_leaves_its_name;
 #[path = "a_document_sweeps_along_a_screw.rs"]
 mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
