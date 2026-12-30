@@ -142,6 +142,10 @@ failure-output = "immediate-final"
 #    0.7 s  geom curves::on_carrier::members_rows::a_span_that_ends_about_a_knot_is_clear_where_its_members_are
 #    0.44 s geom-brep curve_face::end_root::rows::a_window_over_a_box_is_refused_at_no_member
 #    3.3 s  geom-brep curve_pair::roots_owed_rows::a_box_lists_the_meetings_of_its_members_about_a_touch
+# A box's answer against its members' (this box, dev, alone):
+#   10   s  geom-brep curve_pair::answer_rows::a_box_answers_as_its_members_beside_a_turn
+#    0.62 s geom-brep curve_pair::answer_rows::whether_two_ellipses_apart_are_one_is_left_open_over_a_box
+#    0.94 s geom-brep curve_pair::answer_rows::a_part_that_may_be_none_is_left_open
 #    0.34 s geom-brep curve_pair::plane::chart_rows::a_meetings_places_are_one_point_in_either_order (the hosted runner)
 # The march's in-box rows that read a wall too large for its coordinates and a far quadric pair (same run):
 #   43.1 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
@@ -6398,6 +6402,8 @@ failure-output = "immediate-final"
 #    2.7 s   geom-brep curve_pair::found_meeting_rows::a_ring_is_open_where_a_members_pair_may_leave_it (the same)
 #    2.2 s  geom-brep curve_pair::member_join_rows::a_box_about_two_ends_answers_as_its_members (hosted gate, alone)
 #    0.42 s  geom-brep curve_pair::member_join_rows::a_box_joins_no_ends_that_a_member_keeps_apart (hosted gate, alone)
+#    0.53 s  geom-brep curve_pair::answer_rows::whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box (local, alone)
+#    0.23 s  geom-brep curve_pair::answer_rows::whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box (local, alone)
 #    0.57 s  topo census::one_carrier::rows::two_parts_of_one_spline_wall_are_parted_past_the_band (hosted gate, alone)
 #    0.26 s  geom-brep ssi::apart::rows::a_corner_two_walls_share_is_all_they_share (hosted gate, alone)
 #    0.26 s  geom-brep ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared (hosted gate, alone)
@@ -6894,6 +6900,7 @@ not (
   (binary_id(geom) & test(=curves::on_carrier::members_rows::a_span_that_ends_about_a_knot_is_clear_where_its_members_are)) |
   (binary_id(geom-brep) & test(=curve_face::end_root::rows::a_window_over_a_box_is_refused_at_no_member)) |
   (binary_id(geom-brep) & test(=curve_pair::roots_owed_rows::a_box_lists_the_meetings_of_its_members_about_a_touch)) |
+  (binary_id(geom-brep) & (test(=curve_pair::answer_rows::a_box_answers_as_its_members_beside_a_turn) | test(=curve_pair::answer_rows::whether_two_ellipses_apart_are_one_is_left_open_over_a_box) | test(=curve_pair::answer_rows::a_part_that_may_be_none_is_left_open))) |
   (binary_id(geom-brep) & test(=curve_pair::plane::chart_rows::a_meetings_places_are_one_point_in_either_order)) |
   (binary_id(sweep::all) & test(=a_donut_and_a_prism_unite_in_either_order::a_donut_and_a_prism_unite_in_either_order)) |
   (binary_id(sweep::all) & (test(=a_wall_drilled_through_its_seam::a_flat_across_the_mouth_of_a_balls_hole_builds) | test(=a_wall_drilled_through_its_seam::a_flat_across_the_mouth_of_a_balls_round_hole_builds) | test(=a_wall_drilled_through_its_seam::a_flats_circle_keeps_its_vertex_in_either_order) | test(=a_wall_drilled_through_its_seam::a_pipe_is_cross_drilled_alike_wherever_its_seam_stands) | test(=a_wall_drilled_through_its_seam::a_cup_a_cone_and_a_rod_are_cross_drilled_alike) | test(=a_wall_drilled_through_its_seam::a_pipe_is_slotted_alike_wherever_its_seam_stands) | test(=a_wall_drilled_through_its_seam::a_cup_is_slotted_alike_wherever_its_seam_stands) | test(=a_wall_drilled_through_its_seam::a_rod_is_slotted_alike_wherever_its_seam_stands) | test(=a_wall_drilled_through_its_seam::a_thick_and_a_thin_pipe_are_slotted_alike) | test(=a_wall_drilled_through_its_seam::a_beam_through_a_pipe_unites_and_meets_it_wherever_its_seam_stands) | test(=a_wall_drilled_through_its_seam::a_tools_side_on_the_seam_cuts_as_clear_of_it) | test(=a_wall_drilled_through_its_seam::a_wedge_over_both_poles_of_a_ball_cuts_alike) | test(=a_wall_drilled_through_its_seam::two_wedges_in_one_tool_cut_a_ball_alike) | test(=a_wall_drilled_through_its_seam::a_wedge_flush_with_a_balls_holes_cuts_alike) | test(=a_wall_drilled_through_its_seam::a_hole_flush_with_one_of_two_wedges_is_cut) | test(=a_wall_drilled_through_its_seam::a_ball_drilled_through_its_seam_meets_a_wedge_over_both_poles) | test(=a_wall_drilled_through_its_seam::a_ball_with_two_corners_at_a_pole_builds) | test(=a_wall_drilled_through_its_seam::a_ball_with_three_corners_at_a_pole_builds) | test(=a_wall_drilled_through_its_seam::a_ball_drilled_clear_of_its_seam_with_two_corners_at_a_pole_builds) | test(=a_wall_drilled_through_its_seam::a_ball_drilled_through_its_seam_with_two_corners_at_a_pole_builds) | test(=a_wall_drilled_through_its_seam::a_drilled_ball_notched_at_a_pole_is_told_from_its_turn) | test(=a_wall_drilled_through_its_seam::a_flat_on_a_ball_leaves_its_round_holes_alone) | test(=a_cut_ins_rows_name_the_inputs_edges::a_post_across_a_balls_rims_is_classed_on_the_rims) | test(=a_wall_drilled_through_its_seam::a_flat_on_a_ball_bored_through_leaves_both_rims) | test(=a_wall_drilled_through_its_seam::a_flat_on_a_ball_with_a_tapered_hole_leaves_it) | test(=a_wall_drilled_through_its_seam::a_drilled_pipe_splits_through_its_seam_as_clear_of_it) | test(=a_wall_drilled_through_its_seam::a_flat_on_a_ball_leaves_its_holes_alone) | test(=a_wall_drilled_through_its_seam::a_wedge_with_a_far_face_leaves_a_balls_hole_alone) | test(=a_wall_drilled_through_its_seam::a_bracket_round_a_wedges_far_face_closes_to_one_face))) |
@@ -6905,6 +6912,8 @@ not (
   (binary_id(geom-brep) & (test(=curve_face::composite::member_rows::a_box_of_spans_that_start_on_the_plane_answers_as_every_member) | test(=curve_face::composite::member_rows::a_box_of_slides_answers_as_every_member) | test(=curve_face::composite::member_rows::a_crossing_about_the_end_of_a_starts_run_is_placed_as_at_every_member))) |
   (binary_id(geom-brep) & test(=curve_pair::member_join_rows::a_box_about_two_ends_answers_as_its_members)) |
   (binary_id(geom-brep) & test(=curve_pair::member_join_rows::a_box_joins_no_ends_that_a_member_keeps_apart)) |
+  (binary_id(geom-brep) & test(=curve_pair::answer_rows::whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box)) |
+  (binary_id(geom-brep) & test(=curve_pair::answer_rows::whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box)) |
   (binary_id(topo) & test(=census::one_carrier::rows::two_parts_of_one_spline_wall_are_parted_past_the_band)) |
   (binary_id(geom-brep) & test(=ssi::apart::rows::a_corner_two_walls_share_is_all_they_share)) |
   (binary_id(geom-brep) & test(=ssi::apart::rows::walls_that_meet_again_past_a_standing_corner_are_not_cleared)) |
