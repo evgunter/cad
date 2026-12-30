@@ -139,7 +139,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let (table, _) = super::glue::section_door(
                 &crate::face_boxes::Indexed::fresh(a, band()),
                 &crate::face_boxes::Indexed::fresh(b, band()),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band(),
             );

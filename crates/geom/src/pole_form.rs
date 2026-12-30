@@ -46,12 +46,15 @@ pub fn sphere_meridian<T: Real>(
 }
 
 /// The cone's generator in `frame`'s `w`–`u` plane: the line through the
-/// apex `frame.origin()` whose parameter is the surface's own slant `v`,
-/// `apex + (w·cos α + u·sin α)·v` ([`RigidMotion::swing`]), so `v > 0`
-/// runs on the nappe opening along the axis `w` and `v < 0` on the
+/// apex `frame.origin()` whose parameter is the slant `s` from it,
+/// `apex + (w·cos α + u·sin α)·s` ([`RigidMotion::swing`]), so `s > 0`
+/// runs on the nappe opening along the axis `w` and `s < 0` on the
 /// other, at the azimuth `u`. A caller holding an axis and an azimuth
 /// squares the azimuth about the axis first
 /// ([`RigidMotion::squared_about`]).
+///
+/// At a frame standing where the ruling passes the circle a cone is held
+/// at ([`crate::Cone::ruling_base`]) its parameter is the chart's `v`.
 ///
 /// **The line is held at the apex**, for a piece that starts there. A
 /// slender cone's apex stands far off the rest of its wall, so an edge on

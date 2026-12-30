@@ -49,9 +49,9 @@ three bending pairs) answer is not known.
 after, and it stops earlier now than it did. Where the time goes was not looked
 for.
 
-This row's own pin
+This row's own pin was
 (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`)
-names the pair β = 3, which it no longer reaches.
+named the pair β = 3, which it no longer reaches; it is on this one now.
 
 ## What would close it
 

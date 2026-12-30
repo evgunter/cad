@@ -964,11 +964,12 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
         unreachable!("a cone")
     };
     let apex = cone.apex();
-    // A cell straddling the slant origin, at the far side of the turn
-    // from the wall's quarter: the apex is its only feature.
-    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (-0.2, 0.2), band());
+    // A cell straddling the apex, at the far side of the turn from the
+    // wall's quarter: the apex is its only feature.
+    let v = |from_apex: f64| cone.apex_v() + from_apex;
+    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (v(-0.2), v(0.2)), band());
     assert!(
-        s.eval(PI + 0.2, 0.0).distance(apex) < 1e-9,
+        s.eval(PI + 0.2, v(0.0)).distance(apex) < 1e-9,
         "the cell holds the apex"
     );
     assert_eq!(
@@ -976,7 +977,7 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
         CellRegion::Undecided,
         "a cell round the apex is kept"
     );
-    let off = cell_region(&t.body, face, (PI, PI + 0.4), (0.6, 1.0), band());
+    let off = cell_region(&t.body, face, (PI, PI + 0.4), (v(0.6), v(1.0)), band());
     assert_eq!(
         off,
         CellRegion::Outside,
