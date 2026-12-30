@@ -246,8 +246,8 @@ fn tunnelled() -> Vec<(&'static str, Vec<Bar>)> {
 }
 
 /// **A wedge in the groove rests on the floor line, whatever touches that line
-/// from below**: a narrow wedge, and one that fills the groove. Neither shares a point of its inside with the
-/// block.
+/// from below**: a narrow wedge, and one that fills the groove. Neither shares a
+/// point of its inside with the block.
 #[test]
 fn a_wedge_in_a_groove_over_a_tunnel_rests() {
     for pose in poses() {
@@ -289,12 +289,17 @@ fn a_bar_in_the_tunnel_rests_under_the_groove() {
     }
 }
 
-/// **No overlap passes**: the wedge and the bar pushed into the block's walls,
-/// turned into them and grown past them, by two bands to a tenth, against
-/// [`depth`]. A pair is clean only where what it shares is no deeper than the
-/// zero band.
+/// **The census calls no overlap here clean**: the wedge and the bar pushed into
+/// the block's walls, turned into them and grown past them, by two bands to a
+/// tenth, against [`depth`]. A pair is clean only where what it shares is no
+/// deeper than the zero band.
+///
+/// This holds the whole census and not the reading of the crossing: such a tool
+/// goes through a wall elsewhere too, and is refused for that whatever the
+/// crossing says. [`the_crossing_agrees_with_what_the_solids_share_there`] holds
+/// the reading.
 #[test]
-fn nothing_that_stands_in_a_wall_rests() {
+fn no_pair_that_shares_more_than_the_band_is_clean() {
     let band = Band::linear(tol()).unwrap();
     let (zero, eps) = (band.zero(), tol().eps());
     let steps = [
@@ -378,8 +383,9 @@ fn edges_through(body: &Body<f64>, p: P, pose: &Pose) -> Vec<topo::EdgeKey> {
 /// beside the point.** Tools an edge of which goes through the origin, with a
 /// wedge about it on a 15 degree grid, against [`depth`]: every narrow wedge
 /// about the floor line and about a tunnel's ridge, where a tool can rest, and
-/// others about edges drawn at any angle. Each is small enough that only the walls through the origin reach
-/// it. The grid has walls and edges that lie in one plane.
+/// others about edges drawn at any angle. Each is small enough that only the
+/// walls through the origin reach it. The grid has walls and edges that lie in one
+/// plane.
 #[test]
 fn the_crossing_agrees_with_what_the_solids_share_there() {
     let band = Band::linear(tol()).unwrap();

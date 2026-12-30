@@ -1,8 +1,10 @@
-//! **What a solid holds at a point: every cell of it there, and each face as
-//! it holds the point.** The one home of both: which cells hold a point is read
-//! by where they lie ([`solid_cells_at`], [`every_cell_at`]), or handed over by a
-//! vertex's keys and ties ([`super::gather`]), and [`holds_of`] turns either
-//! into the holds that a link is built from ([`super::Germ::of_holds`]).
+//! **Which cells of a solid hold a point, by where they lie**
+//! ([`solid_cells_at`], [`every_cell_at`]), and what two solids say where their
+//! edges cross, read from all of them ([`from_every_cell`]).
+//!
+//! [`holds_of`] turns cells into the holds that a link is built from
+//! ([`super::Germ::of_holds`]), for these and for the cells that a vertex's keys
+//! and ties name ([`super::gather`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -73,6 +75,9 @@ pub(super) fn holds_of<T: Real>(
 /// that a face shown clear of `q` holds is clear of it too, and is not asked:
 /// an edge far off that no lane reads leaves nothing open.
 ///
+/// A vertex that is a loop by itself bounds no edge, and is not among them. The
+/// placement of its face names it, so [`every_cell_at`] refuses there.
+///
 /// # Errors
 ///
 /// A cell read in band ([`TouchUnread::InBand`]), since it may hold the point,
@@ -83,10 +88,20 @@ pub(super) fn solid_cells_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<Vec<Cell>, TouchUnread> {
+    bounds_at(body, &faces_near(body, solid, q, band)?, q, band)
+}
+
+/// [`solid_cells_at`] of the solid whose faces not shown clear of `q` are
+/// `near`.
+fn bounds_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    near: &BTreeSet<FaceKey>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<Vec<Cell>, TouchUnread> {
     use TouchUnread::Corrupt;
-    let near = faces_near(body, solid, q, band)?;
     let mut edges = BTreeSet::new();
-    for &f in &near {
+    for &f in near {
         let face = body.face(f).ok_or(Corrupt)?;
         edges.extend(face.edges().iter().map(|g| g.edge));
     }
@@ -139,15 +154,13 @@ pub(super) fn every_cell_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<Vec<Cell>, TouchUnread> {
-    let mut cells = solid_cells_at(body, solid, q, band)?;
+    let near = faces_near(body, solid, q, band)?;
+    let mut cells = bounds_at(body, &near, q, band)?;
     let bounded: BTreeSet<FaceKey> = cells
         .iter()
         .flat_map(|&cell| faces_of(body, cell))
         .collect();
-    for f in faces_near(body, solid, q, band)?
-        .difference(&bounded)
-        .copied()
-    {
+    for &f in near.difference(&bounded) {
         let at = placement_region_first(body, f, q, band).map_err(|why| match why {
             ContainError::Escalated { .. } => TouchUnread::InBand,
             _ => TouchUnread::Curved(CurvedUnread::Unreadable),
@@ -155,8 +168,8 @@ pub(super) fn every_cell_at<T: geom_brep::ScalarLanes>(
         match at {
             CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)) => {}
             CurvedPlacement::Trim(Some(FaceContainment::In)) => cells.push(Cell::Face(f)),
-            // On a boundary that no cell read above is of: two readings of one
-            // place that disagree within the band.
+            // On a boundary that no cell above is of: a vertex that is a loop by
+            // itself, or two readings of one place that disagree within the band.
             CurvedPlacement::Trim(Some(
                 FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
             )) => return Err(TouchUnread::InBand),
@@ -242,41 +255,34 @@ fn clear_of_face<T: geom_brep::ScalarLanes>(
 
 /// **Two solids where an edge of each crosses the other at `q`, inside both,
 /// read from every cell of each there** ([`every_cell_at`], [`rest::meet`]).
-/// `read` is what the two edges say. It stands where it is a rest, or a touch
-/// that no reading of a curved wall reaches, and where neither solid has another
-/// cell there.
+/// It is asked where the two edges alone cross or are in band. `None` leaves what
+/// they say: neither solid has another cell there, or one has a curved wall, or an
+/// edge whose lane does not read, that no planar reading reaches. That cause is
+/// not said, since it would be held on the touch's record, and a crossing passed
+/// with it.
 ///
 /// Each edge's wedge holds its solid's material along the edge, but a solid can
 /// touch itself at the point, and the wedge then holds the empty side of the
 /// solid's other cells. So a crossing of the two wedges is not yet one of the
 /// solids.
 ///
-/// - **A rest** is over the solids' whole links: every face that holds the point
-///   takes part, so no material there is left out, and none is counted that a
-///   wall of the solid's own cuts off.
+/// - **A rest** is over the solids' whole links: every face that holds the
+///   point takes part, so no material there is left out, and none is counted
+///   that a wall of the solid's own cuts off.
 /// - **A crossing** is of the same links.
 /// - **A cell in band of the point** may be there, so the touch is unread.
-/// - **Another cell that no planar reading reaches**, a curved wall or an edge
-///   whose lane does not read, leaves `read` as it was. A curved cause would be
-///   held on the touch's record, and a crossing passed with it.
 pub(super) fn from_every_cell<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     edges: (EdgeKey, EdgeKey),
     q: Point3<T>,
-    read: TouchSides,
     band: Band,
-) -> TouchSides {
-    match read {
-        TouchSides::Rest(_) => return read,
-        TouchSides::Unread(why) if why.curved_unread() => return read,
-        TouchSides::Crossing | TouchSides::Unread(_) => {}
-    }
+) -> Option<TouchSides> {
     match whole_links(body, geo, edges, q, band) {
-        Ok(None) => read,
-        Ok(Some(TouchVerdict::Unread(why))) | Err(why) if why.curved_unread() => read,
-        Ok(Some(whole)) => whole.into(),
-        Err(why) => TouchSides::Unread(why),
+        Ok(None) => None,
+        Ok(Some(TouchVerdict::Unread(why))) | Err(why) if why.curved_unread() => None,
+        Ok(Some(whole)) => Some(whole.into()),
+        Err(why) => Some(TouchSides::Unread(why)),
     }
 }
 

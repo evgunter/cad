@@ -15354,11 +15354,11 @@ impl TouchSite {
     /// middle of every cell of an edge in a face), as
     /// [`Self::verdict_at`] takes it where the wedge reading does not.
     ///
-    /// Two crossed edges are one cell of each solid. A rest of the two stands,
-    /// since every other two cells there are a site of their own. Anything else is
-    /// read again from every cell of both ([`cells_at::from_every_cell`]). An edge
-    /// at a face is read from its own two: `src/link/README.md` says what that
-    /// leaves out.
+    /// Two crossed edges are one cell of each solid. A rest of the two stands: the
+    /// census looks for every other two cells there as a site of their own, which
+    /// is a search and no proof. Anything else is read again from every cell of
+    /// both ([`cells_at::from_every_cell`]). An edge at a face is read from those
+    /// two alone (`src/link/README.md` says where that falls short).
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15394,35 +15394,39 @@ impl TouchSite {
         let Self::EdgeCross(a, b) = self else {
             return (links().into(), at.get());
         };
-        // The site's own two edges, and where they do not rest, every other
-        // cell that either solid has at the point.
         let q = geo.line_edge(a).zip(geo.line_edge(b));
         let q = q.map(|(ea, eb)| ee_cross_point(ea, eb));
-        let whole = |read| match q {
-            Some(q) => cells_at::from_every_cell(body, geo, (a, b), q, read, band),
-            None => read,
-        };
+        let every_cell = || cells_at::from_every_cell(body, geo, (a, b), q?, band);
         let read = k_stats::read_in_turn_with(
             CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall, CrossingBy::EveryCell],
+            [
+                CrossingBy::TwoEdges,
+                CrossingBy::AWall,
+                CrossingBy::EveryCell,
+            ],
             |by, _| {
                 let read = match by {
-                    CrossingBy::Links => match links().into() {
-                        TouchSides::Crossing => match whole(TouchSides::Crossing) {
-                            // Two cells whose wedges overlap: no wall parts
-                            // them, so nothing is left to ask.
-                            TouchSides::Unread(why) => return Err(why),
-                            read => read,
-                        },
-                        read => read,
-                    },
+                    CrossingBy::TwoEdges => links().into(),
                     CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
-                    CrossingBy::EveryCell => whole(TouchSides::Unread(TouchUnread::InBand)),
+                    // Where the cells say no more, the two edges' band stands.
+                    CrossingBy::EveryCell => {
+                        every_cell().unwrap_or(TouchSides::Unread(TouchUnread::InBand))
+                    }
+                };
+                // No wall parts two edges whose wedges overlap: every cell is
+                // asked at once, and its answer ends the turn.
+                let crossed = matches!((by, &read), (CrossingBy::TwoEdges, TouchSides::Crossing));
+                let read = if crossed {
+                    every_cell().unwrap_or(read)
+                } else {
+                    read
                 };
                 match read {
                     TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
                     TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
-                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand))
+                        if !crossed =>
+                    {
                         Ok(Err(Ended {
                             ending: AttemptEnd::Unsettled,
                             report: why,
@@ -15597,11 +15601,14 @@ impl TouchSite {
 /// ([`TouchSite::touch_verdict_at`]).
 #[derive(Clone, Copy, Debug)]
 enum CrossingBy {
-    /// The two links there.
-    Links,
-    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
+    /// The two edges' own faces ([`TouchSite::links`]). A crossing of them is
+    /// read again from every cell before it stands.
+    TwoEdges,
+    /// Where they are in band, a face's plane that parts the two edges
+    /// ([`parted_by_a_wall`]).
     AWall,
-    /// Every cell of the two solids there ([`cells_at::from_every_cell`]).
+    /// Where that is too, every cell that the solids have there
+    /// ([`cells_at::from_every_cell`]).
     EveryCell,
 }
 

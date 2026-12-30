@@ -67,13 +67,18 @@ solids are read again from every cell that holds the point
 (`census::cells_at::from_every_cell`): its edges and vertices, and the faces
 that have it inside. A cell in band of the point leaves the touch undecided.
 
-An edge that touches a flat or an outward-bulging face, inside both, needs no such
-reading. Beside the point the edge lies on the face or outside it. If its wedge
-has a direction to the face's inner side, then the wedge passes through the face
-as near to the edge as one likes, and just under the face is its solid's
-material, whatever hollow comes up to the point itself. So the two overlap.
-Across a trough the edge lies on the inner side, where a hollow can hold it.
-*Not yet*: a bar in that hollow is said to cross, with its touch on record
+An edge that touches a face inside both is read from those two alone. That is
+enough while every wall of the two solids at the point is flat, or the face
+itself bulges and the other walls are flat. Then the edge's wedge holds its
+solid's material as far from the edge as some share of the distance from the
+point. The face parts from the edge more slowly than that, with its own material
+just under it. So a wedge with a direction to the face's inner side shares
+material with it beside the point, whatever hollow comes up to the point. A
+curved wall can bend away between the edge and the face, or let the face itself
+bend away from it, and the two solids then rest though their two cells cross.
+*Not yet*: with the touch on record, a rod or a ball that rests in a round trough
+over a hollow's ridge is said to cross the ridge, and a bar in the hollow to
+cross the trough
 (`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`).
 
 *Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part

@@ -244,10 +244,12 @@ excuses no meeting and no face from being read. So every meeting of two
 solids is read for its sides, whether a sweep found it or a record named
 it. At a point, it is read once for the pair of solids, from every face
 that each has there. Where an edge of each crosses the other, the two edges
-answer if they rest, since every other two cells there are a touch of
-their own, and every cell of both solids answers otherwise. *Not yet*:
+answer if they rest, and every cell of both solids answers otherwise.
+Such a rest leans on the census finding every other two cells there as a
+touch of their own, which it searches for and does not prove. *Not yet*:
 such a point with a curved wall there beside the two edges, which keeps
-the crossing that the edges read
+the crossing that the edges read, and an edge that touches a round face
+that is hollow, or beside another curved wall
 (`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`),
 and a touch whose curved face or edge no reading reaches is held on its
 record, or on the confirmed pair that answers for it

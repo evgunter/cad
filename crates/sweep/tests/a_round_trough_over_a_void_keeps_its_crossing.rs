@@ -3,14 +3,14 @@
 //!
 //! A block has a round trough along z, and a void inside whose ridge touches the
 //! trough's bottom from below at the origin: one solid, that touches itself
-//! there. A wedge in the trough and a bar in the void share nothing with the
-//! block. No reading puts a round wall beside flat ones between two solids, and a
+//! there. A wedge in the trough, a rod resting in it and a bar in the void share
+//! nothing with the block. No reading puts a round wall beside flat ones between two solids, and a
 //! touch left unread for a curved wall would be held on its record, with an
 //! overlap as well.
 //!
 //! *Not yet*
 //! (`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`):
-//! the two are sound.
+//! the three are sound.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::{Point2, Point3, Tol, Vec3};
@@ -120,5 +120,36 @@ fn a_bar_under_a_round_trough_crosses_it_on_record() {
                 .any(|c| c.contains(&Cell::Edge(ridge)) && c.contains(&Cell::Face(trough))),
             "{found:?}"
         );
+    }
+}
+
+/// The rod rests on the trough's bottom, over the ridge, and is rounder than the
+/// trough. The ridge touches the rod's face inside both. With that touch on record
+/// the two cells are read, and by themselves they cross: the ridge's own two faces
+/// hold the trough.
+#[test]
+fn a_rod_in_a_round_trough_crosses_the_ridge_on_record() {
+    let rod = up(&[(-0.6, 0.6, 1.0), (0.6, 0.6, 1.0)], 1.0);
+    for first in [true, false] {
+        let both = beside(&rod, first);
+        let ridge = |e: &topo::EdgeKey| {
+            let (a, b) = both.edge_vertices(*e).unwrap();
+            let ends = [a, b].map(|v| topo::readback::vertex_point(&both, v).unwrap());
+            (ends.iter()).all(|p| p.y.abs() + p.z.abs() < 1e-12 && p.x.abs() > 1.2)
+        };
+        let ridge = both.edges().map(|(e, _)| e).find(ridge).unwrap();
+        let of_the_rod = |f: &topo::FaceKey| match both.face_surface(*f) {
+            Ok(geom::Surface::Cylinder { radius, .. }) => radius.get() < 0.9,
+            _ => false,
+        };
+        // Its lower half alone holds the point.
+        let crossed = (both.faces().map(|(f, _)| f).filter(of_the_rod)).filter(|&f| {
+            let touch = Contact::new(&both, Cell::Edge(ridge), Cell::Face(f)).unwrap();
+            let record = ContactRecords::from_iter([Cited::new(touch, Cites::decided(0))]);
+            interfering(&both, &record)
+                .iter()
+                .any(|c| c.contains(&Cell::Edge(ridge)) && c.contains(&Cell::Face(f)))
+        });
+        assert_eq!(crossed.count(), 1);
     }
 }
