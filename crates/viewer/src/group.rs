@@ -2092,8 +2092,9 @@ fn made_into(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> BTreeSet<(V
 
 /// Member `at` of `body`, or the one body, and all that it was made of, each
 /// with its member: through each feature, and through each pattern to what its
-/// copy stands on; and which nodes on the way read each. A tool is not in what
-/// it cuts.
+/// copy stands on; and which features on the way read each. A tool is not in what
+/// it cuts, and a copy is the body that it stands on: what reads the one reads
+/// the other, and the pattern is no feature on the way.
 fn material_of(
     doc: &Doc<ProfileProgram>,
     of: (VarId, u32),
@@ -2101,17 +2102,17 @@ fn material_of(
     let mut found: BTreeMap<(VarId, u32), BTreeSet<RecipeNodeId>> = BTreeMap::new();
     let mut next = vec![(of, None)];
     while let Some((on, by)) = next.pop() {
-        let new = !found.contains_key(&on);
-        found.entry(on).or_default().extend(by);
+        let mut new = !found.contains_key(&on);
+        new |= by.is_some_and(|by| found.entry(on).or_default().insert(by));
+        found.entry(on).or_default();
         let Some(node) = doc.operation_of(on.0).filter(|_| new) else {
             continue;
         };
-        let of: Vec<(VarId, u32)> = if doc.node(node).is_some_and(Node::makes_a_copy) {
-            stands_on(doc, on).into_iter().collect()
+        if doc.node(node).is_some_and(Node::makes_a_copy) {
+            next.extend(stands_on(doc, on).map(|of| (of, by)));
         } else {
-            made_into(doc, on).into_iter().collect()
-        };
-        next.extend(of.into_iter().map(|of| (of, Some(node))));
+            next.extend(made_into(doc, on).into_iter().map(|of| (of, Some(node))));
+        }
     }
     found
 }

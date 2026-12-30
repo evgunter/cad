@@ -935,3 +935,34 @@ fn a_box_that_goes_from_one_of_two_groups_is_said() {
                 with Shell[0] in the product";
     assert_eq!(label, says);
 }
+
+/// **A copy that stands on a box is that box, and no other version of it**: with
+/// a union of box 0 and its copy above in the group, the copy that stands on
+/// box 0 comes beside the union, as the box does; and an add of the whole
+/// pattern takes no union out. Red if the union goes, and its second box with it.
+#[test]
+fn a_copy_on_a_box_takes_no_union_of_it_out() {
+    let (doc, f, copies, u) = a_union_with_its_copy();
+    let boxes = held(&doc, vec![whole(f)]);
+    let with_one = after_adds(&boxes, &[(u, Some(0))]);
+    for (node, what) in [(copies, "the copy on box 0"), (f, "box 0")] {
+        an_add(&with_one, (node, Some(0)), Some(5.0), what);
+    }
+    let with_all = after_adds(&boxes, &[(u, None)]);
+    let had = shown_by_name(&with_all);
+    let mut session = landed(with_all);
+    // Held or not, no union goes.
+    let _ = session.perform(SessionOp::AddToProduct {
+        node: copies,
+        body: None,
+    });
+    session.pump();
+    let has = shown_by_name(session.committed_doc());
+    let unions = |shown: &Shown| {
+        shown
+            .keys()
+            .filter(|name| name.starts_with("Union"))
+            .count()
+    };
+    assert_eq!((unions(&had), unions(&has)), (3, 3), "{has:?}");
+}
