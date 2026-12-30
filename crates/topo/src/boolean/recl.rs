@@ -346,6 +346,25 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 let (na, nb) = (sa.plane(Operand::A)?, sb.plane(Operand::B)?);
                 structure_ascends(na.vec().dot(nb.vec()), T::zero())
             };
+            // A tangent pair with every bound held `On`, one that the touch
+            // abstains for among them, is dropped where the glue recorded one
+            // face on one side of the other's carrier: such a pair crosses
+            // nowhere. The record gives no bound a side here.
+            let on = |codes| codes == (SideCode::On, SideCode::On);
+            let sided = |own: Operand, of, target| {
+                matches!(
+                    declared.cover(own, of, own.other(), target),
+                    Some(super::CoverSide::Off(_))
+                )
+            };
+            if class == Some(GlueClass::Tangent)
+                && on(ca)
+                && on(cb)
+                && (sided(Operand::A, sa.face, sb.face) || sided(Operand::B, sb.face, sa.face))
+            {
+                records[i].intersect = false;
+                continue;
+            }
             let holds = |held_by: Operand, which| match held_by {
                 Operand::A => super::sectors::holds_bound(sa, sb, which, band),
                 Operand::B => super::sectors::holds_bound(sb, sa, which, band),
@@ -503,7 +522,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
 ///
 /// *Not yet*: an `On` that the other sector does not hold still names its
 /// ray where that sector has both bounds `On`, or none and is on both sides
-/// (`work/sectarms/a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault.md`).
+/// (`work/sectarms/a-touch-off-a-ray-that-the-other-sector-does-not-hold-can-still-name-it.md`).
 fn spoken(
     codes: [(SideCode, SideCode); 2],
     opposed: bool,
@@ -2020,6 +2039,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
+                declared.cover(own_op, own_sec.face, other_op, other_sec.face),
                 read,
                 band,
             )?
@@ -2457,6 +2477,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
+                declared.cover(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,
                 band,
             )?
@@ -4226,8 +4247,10 @@ mod tests {
         };
         let mid = (band.zero() + band.escalate()) / 2.0;
         let arms = [
-            (mid, "an in-band arm"),
-            (0.5 * band.zero(), "a zero-band arm"),
+            // In band the escalation is the question's that read the wedge
+            // (`Sector::place`); a decided zero's is minted outside it.
+            (mid, "an in-band arm", LinkRead::InSector),
+            (0.5 * band.zero(), "a zero-band arm", LinkRead::Wedge),
         ];
 
         // Planar flanks: two unit prisms side by side on the plane x = 1.
@@ -4261,10 +4284,10 @@ mod tests {
             .expect("the door reads every pair")
             .pairs
             .iter()
-            .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
+            .any(|p| (p.a, p.b) == (fa, fb) && p.class() == Some(GlueClass::Tangent)),
             "the glue door glues the planar flanks under no Tangent"
         );
-        for (arm, label) in arms {
+        for (arm, label, asked) in arms {
             for (class, read) in [
                 (None, DeclarationRead::Moot),
                 (
@@ -4291,9 +4314,9 @@ mod tests {
                     "{label}: the margin the funnel read rides the payload"
                 );
                 assert!(
-                    log.escalations
-                        .iter()
-                        .any(|e| e.source.predicate == LinkRead::Wedge.erased()),
+                    log.escalations.iter().any(|e| {
+                        e.source.predicate == asked.erased() && e.source.margin == diag.margin
+                    }),
                     "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
@@ -4343,7 +4366,7 @@ mod tests {
             glued.pairs.is_empty(),
             "no pair is glued over faces with no cover: {glued:?}"
         );
-        for (arm, label) in arms {
+        for (arm, label, _) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
             let Some((decision, _)) = err.escalated() else {
                 panic!("{label}: an escalation: {err:?}");

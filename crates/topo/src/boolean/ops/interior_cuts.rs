@@ -69,6 +69,11 @@ geom_core::decisions! {
         LoopHeight,
         /// A loop crosses the meridian, asked of both sides together.
         LoopCrosses,
+        /// Which side an end of an edge's region is on.
+        EdgeEnd,
+        /// An edge of the face stands clear of the cut, asked of every side
+        /// together.
+        EdgeClear,
     }
 }
 
@@ -84,7 +89,9 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::LoopHalf
             | Self::LoopSide
             | Self::LoopHeight
-            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopCrosses
+            | Self::EdgeEnd
+            | Self::EdgeClear => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -292,15 +299,21 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
             tube: component.runs.iter().map(|r| (r.lo, r.hi)).collect(),
         },
         meridian: None,
+        clear_of: Vec::new(),
+        turn: 1,
     }))
 }
 
-/// The meridian planes a crossings-path circle cut-in may run in, as
-/// the tangent of their turn about the sphere's axis from the plane
-/// through the circle's centre direction, tried in this order
-/// ([`closing_meridians`]). Each is a plane through the axis, so each
-/// meets the circle in a chord where it meets it at all.
-fn meridian_turns<T: Real>() -> [T; 9] {
+/// **The meridian planes a circle's cut-in may run in.** Any meridian will do
+/// that crosses the circle and meets nothing between the two crossings: the
+/// closing deletes the cut again. Which are tried is today's means: these
+/// turns, each the tangent of its angle about the sphere's axis from the plane
+/// through the circle's centre direction, in this order ([`closing_meridians`],
+/// [`super::apply_cut_ins`]). The first nine are the same turns
+/// whatever the circle; the rest run at quarters of its half-width, `half` the
+/// tangent of the turn to its foot's distance at its rim, so a small circle has
+/// some too.
+fn meridian_turns<T: Real>(half: T) -> [T; MERIDIANS] {
     [
         T::from_f64(0.0),
         T::from_f64(0.125),
@@ -311,7 +324,88 @@ fn meridian_turns<T: Real>() -> [T; 9] {
         T::from_f64(-0.375),
         T::from_f64(0.5),
         T::from_f64(-0.5),
+        half * T::from_f64(0.25),
+        half * T::from_f64(-0.25),
+        half * T::from_f64(0.5),
+        half * T::from_f64(-0.5),
+        half * T::from_f64(0.75),
+        half * T::from_f64(-0.75),
     ]
+}
+
+/// How many meridians there are to try ([`meridian_turns`]).
+// work-bound: cap — where none of them takes the cut, the op refuses as the circle's own does
+const MERIDIANS: usize = 15;
+
+/// The normal of the plane at the turn `at` ([`meridian_turns`]) from the
+/// circle's own, whose normal is `k0`, about the unit `axis`, for a circle of
+/// radius `rho`.
+fn turned_normal<T: Real>(k0: Vec3<T>, axis: Vec3<T>, rho: T, at: usize) -> Vec3<T> {
+    k0 + axis.cross(k0) * meridian_turns(rho / k0.norm())[at]
+}
+
+/// How many meridians are left to turn `cut` to after its first: none for a
+/// marched loop, whose tube is read along its own alone.
+pub(super) fn turns_left<T: Real>(cut: &SphereCutIn<T>) -> usize {
+    match cut.section {
+        CutSection::Circle { .. } => MERIDIANS.saturating_sub(cut.turn),
+        CutSection::Loop { .. } => 0,
+    }
+}
+
+/// **The normal of the meridian `cut` is turned to**, the `at`-th left
+/// ([`turns_left`]); `None` where it decidedly misses the circle, or lies in a
+/// plane the cut stands clear of ([`meridian_reads`]).
+///
+/// # Errors
+///
+/// A reading of it in band.
+pub(super) fn turned_meridian<T: Decide>(
+    cut: &SphereCutIn<T>,
+    at: usize,
+    body: &Body<T>,
+    band: Band,
+) -> Result<Option<Vec3<T>>, Undecided> {
+    let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
+    let (
+        CutSection::Circle {
+            foot,
+            rho,
+            normal,
+            u_ref,
+        },
+        geom::Surface::Sphere { frame, .. },
+    ) = (&cut.section, body.proven_face(cut.face).expect_described())
+    else {
+        return Ok(None);
+    };
+    let axis = frame.axis().normalize();
+    let sphere = (cut.center, axis);
+    let Some(k0) = circle_meridian(sphere, (*foot, *rho, *u_ref), sign)? else {
+        return Ok(None);
+    };
+    let k = turned_normal(k0, axis, *rho, cut.turn + at);
+    let clear = |k| off_sections(&cut.clear_of, cut.center, k, sign);
+    meridian_reads(sphere, (*foot, *rho, *normal), k, &clear, sign)
+}
+
+/// **Whether the meridian plane on the unit normal `k`** through `center` **is
+/// decidedly off every one of `planes`**: crossing it (`|n × k|` read apart from
+/// zero), or parallel to it and decidedly off it.
+fn off_sections<T: Decide>(
+    planes: &[(Point3<T>, Vec3<T>)],
+    center: Point3<T>,
+    k: Vec3<T>,
+    sign: impl Fn(InteriorCutRead, T) -> Result<Sign, Undecided>,
+) -> Result<bool, Undecided> {
+    for &(at, n) in planes {
+        if sign(InteriorCutRead::MeridianSectionParallel, n.cross(k).norm())? == Sign::Zero
+            && sign(InteriorCutRead::MeridianSectionOffset, n.dot(center - at))? == Sign::Zero
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// **The cut-ins with the meridians the output stage's closing holds
@@ -430,20 +524,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 .filter(|c| c.index != index && c.at == (cut.operand, cut.face))
                 .map(|c| (c.foot, c.normal)),
         );
-        // Whether the meridian plane on the unit normal `k` is decidedly
-        // off every section plane: crossing it (`|n × k|` read apart from
-        // zero), or parallel to it and decidedly off it.
-        let off_sections = |k: Vec3<T>| -> Result<bool, Undecided> {
-            for &(at, n) in &planes {
-                if sign(InteriorCutRead::MeridianSectionParallel, n.cross(k).norm())? == Sign::Zero
-                    && sign(InteriorCutRead::MeridianSectionOffset, n.dot(center - at))?
-                        == Sign::Zero
-                {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
-        };
+        let clear = |k: Vec3<T>| off_sections(&planes, center, k, sign);
         match cut.section {
             CutSection::Circle {
                 foot,
@@ -460,17 +541,11 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 // blocked does the op go on uncut, to the guard's refusal.
                 let mut in_band = None;
                 let mut chosen = None;
-                for t in meridian_turns::<T>() {
-                    let k = k0 + axis.cross(k0) * t;
-                    match meridian_reads(
-                        (center, axis),
-                        (foot, rho, normal),
-                        k,
-                        &off_sections,
-                        sign,
-                    ) {
+                for at in 0..MERIDIANS {
+                    let k = turned_normal(k0, axis, rho, at);
+                    match meridian_reads((center, axis), (foot, rho, normal), k, &clear, sign) {
                         Ok(Some(k)) => {
-                            chosen = Some(k);
+                            chosen = Some((at, k));
                             break;
                         }
                         Ok(None) => {}
@@ -480,7 +555,7 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                     }
                 }
                 match (chosen, in_band) {
-                    (Some(k), _) => cut.meridian = Some(k),
+                    (Some((at, k)), _) => (cut.meridian, cut.turn) = (Some(k), at + 1),
                     (None, Some(undecided)) => return Err(undecided.into()),
                     (None, None) => return Ok(None),
                 }
@@ -490,11 +565,12 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 if sign(InteriorCutRead::Meridian, k.norm())? != Sign::Positive {
                     return Ok(None);
                 }
-                if !off_sections(k.normalize())? {
+                if !clear(k.normalize())? {
                     return Ok(None);
                 }
             }
         }
+        cut.clear_of = planes;
         out.push(cut);
     }
     Ok(Some(out))
@@ -724,6 +800,44 @@ pub(super) fn height_against_tube<T: Decide>(
     })
 }
 
+/// **Whether an edge stands clear of a cut's half-meridian**, by the
+/// region it can occupy (`cover`, [`crate::cover::edge_cover_linked`]): the
+/// half-meridian lies in the plane through `center` normal to `k`, on the
+/// side `h` of it points to, so an edge wholly on one side of that plane, or
+/// wholly on the far side of the axis, does not meet it.
+///
+/// It is one question ([`InteriorCutRead::EdgeClear`]): which of the three
+/// readings shows it is on no record, and nothing goes on from it.
+///
+/// # Errors
+///
+/// The first reading left in band, where none shows it.
+pub(super) fn clear_of_meridian<T: Decide>(
+    cover: &geom::cover::Cover<T>,
+    (center, h, k): (Point3<T>, Vec3<T>, Vec3<T>),
+    band: Band,
+) -> Result<bool, Undecided> {
+    use geom_core::ladder::{Answering, Rung, climb};
+    let (low, high) = cover.range_along(center, k);
+    let (_, toward) = cover.range_along(center, h);
+    let readings = [
+        (low, Sign::Positive),
+        (high, Sign::Negative),
+        (toward, Sign::Negative),
+    ];
+    let end = |end: T| decide(InteriorCutRead::EdgeEnd, Margin::of(end), band);
+    asked_bare(InteriorCutRead::EdgeClear, || {
+        // any-climb: pin — a_region_in_band_of_the_plane_is_clear_by_the_half
+        climb(Answering::Any, readings, |(at, side)| match end(at) {
+            Ok(read) if read == side => Rung::Answers(()),
+            Ok(_) => Rung::Passes,
+            Err(diag) => Rung::InBand(diag),
+        })
+        .into_reading()
+        .map(|clear| clear.is_some())
+    })
+}
+
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
 /// by `read`: a search over the pieces through the ladder
 /// ([`geom_core::ladder::climb`]), a piece that `read` does not decide
@@ -749,6 +863,44 @@ fn some_piece_wholly(
     climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())
+}
+
+#[cfg(test)]
+mod clear_edge_rows {
+    #![allow(clippy::unwrap_used)]
+    use super::clear_of_meridian;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// Whether the segment from `a` to `b` is clear of the half-meridian about
+    /// `y` on `x`'s side.
+    fn clear(a: [f64; 3], b: [f64; 3]) -> bool {
+        let at = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let cover = geom::cover::Cover::segment(at(a), at(b)).unwrap();
+        let frame = (Point3::origin(), Vec3::unit_x(), Vec3::unit_z());
+        clear_of_meridian(&cover, frame, Band::linear(Tol::witness()).unwrap()) == Ok(true)
+    }
+
+    /// **An edge is clear of a cut's half-meridian on one side of its plane, or
+    /// past the axis**, and not where it only misses it between its ends or
+    /// stands in band of it.
+    #[test]
+    fn an_edge_is_clear_beside_the_plane_or_past_the_axis() {
+        assert!(clear([0.5, 0.0, 0.1], [0.7, 0.3, 0.4]), "one side");
+        assert!(clear([0.5, 0.0, -0.1], [-0.7, 0.3, -0.4]), "the other");
+        assert!(clear([-0.5, 0.0, -0.1], [-0.7, 0.3, 0.4]), "past the axis");
+        assert!(!clear([0.5, 0.0, -0.1], [0.7, 0.3, 0.4]), "across it");
+        assert!(!clear([0.5, 0.0, 0.0], [0.7, 0.3, 0.4]), "touching it");
+    }
+
+    /// **A region in band of the meridian's plane is clear by the half it lies
+    /// on.** *Breaks if* the search stops at its first undecided reading.
+    #[test]
+    fn a_region_in_band_of_the_plane_is_clear_by_the_half() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let hair = (band.zero() * band.escalate()).sqrt();
+        assert!(clear([-0.5, 0.0, hair], [-0.7, 0.3, 0.4]));
+        assert!(!clear([0.5, 0.0, hair], [0.7, 0.3, 0.4]));
+    }
 }
 
 #[cfg(test)]

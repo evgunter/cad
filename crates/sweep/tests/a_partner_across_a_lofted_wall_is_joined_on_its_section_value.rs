@@ -21,7 +21,7 @@
 use crate::common::differential::telling_apart;
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled_z, finished, loft_prism};
-use topo::{BooleanError, JoinError};
+use topo::BooleanError;
 
 /// Whether the run passed the join's lanes and the inside/outside test
 /// and stopped past both, at the result's checks.
@@ -466,15 +466,18 @@ fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
 }
 
 /// **A fork with one prong inside the flat wall's face and one across
-/// its bottom rim refuses by name**: the rim prong's chords run from the
+/// its bottom rim builds**: the rim prong's chords run from the
 /// wall's rim back to it, so the face one of them walls off is bounded
-/// by the wall's own rim edges beside the chords, and re-homing the
-/// inside prong's rings against that face reads a rim edge, which is no
-/// certified section of the wall. `RingIslandUnread` naming a spline
-/// face, in `prism ∪ fork` and `prism ∖ fork`
-/// (`work/boxfinish/re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge.md`).
+/// by the wall's own rim edges beside the chords. A rim edge is no section
+/// of the wall and is described on the cap, and re-homing the inside prong's
+/// rings against that face reads it by the wall's own chart row. Every
+/// operation builds, at the closed forms' volumes, with the join taking its
+/// segments in either order.
+///
+/// Red against: a reader that takes of a spline wall's edges only its
+/// sections, where every operation refused `RingIslandUnread`.
 #[test]
-fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name() {
+fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_homes_its_rings() {
     let t = Tol::witness();
     let prism = finished("the loft prism", loft_prism(t), t);
     let brick = |x, y, z| {
@@ -500,25 +503,24 @@ fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_na
         ),
         &brick((0.3, 0.6), (0.75, 1.5), (-0.25, 1.25)),
     );
-    for (what, run) in [
-        ("prism ∪ fork", topo::union(&prism, &fork, t)),
-        ("prism ∖ fork", topo::subtract(&prism, &fork, t)),
-    ] {
-        let refusal = run.expect_err("the re-homing reads no rim edge");
-        let BooleanError::Join(join) = &refusal else {
-            panic!("{what}: the join refuses the re-homing: {refusal:?}");
-        };
-        assert!(
-            matches!(
-                join.error(),
-                JoinError::RingIslandUnread {
-                    kind: geom::SurfaceKind::Nurbs,
-                    ..
-                }
-            ),
-            "{what}: the re-homing names the wall: {refusal:?}"
-        );
+    // The prongs are 0.3 by 0.75 by 0.5 and by 1.5, and stand 0.25 deep in
+    // the prism, the second over its height of 1.25 above the prism's bottom.
+    let volumes = (
+        PRISM_VOLUME,
+        0.3 * 0.75 * (0.5 + 1.5) + 1.2 * 0.3 * 0.5,
+        0.3 * 0.25 * (0.5 + 1.25),
+    );
+    let sites =
+        topo::test_support::boolean_segment_sites(topo::BooleanOp::Subtract, &prism, &fork, t)
+            .expect("the operands reduce")
+            .expect("they meet");
+    let count = sites.1.len();
+    for order in [None, Some((0..count).rev().collect::<Vec<_>>())] {
+        let what = format!("the fork across the flat wall's rim, joined {order:?}");
+        topo::join_segments_in_order(order);
+        every_op_builds_and_its_volumes_agree(&what, &prism, &fork, volumes, t);
     }
+    topo::join_segments_in_order(None);
 }
 
 /// **A slab round the prism closes a ring on each of its big faces**:

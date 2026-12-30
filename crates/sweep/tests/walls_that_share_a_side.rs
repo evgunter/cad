@@ -12,7 +12,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
 use topo::test_support::{no_event_section_report, pinned_volume};
-use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, FaceKey};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, FaceKey, PairRefusalSite};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -334,12 +334,12 @@ fn a_boss_flush_with_a_corner_unites() {
 }
 
 /// **A boss whose edge ends near the plinth's corner unites to the right
-/// volume where the two are one point, and refuses by type past that**,
-/// inside the corner and past it, in either order. At nine tenths of a zero
+/// volume where the two are one point, and where it ends plainly short of
+/// it**, in either order, and refuses by type else. At nine tenths of a zero
 /// the corners are one point too, and the union refuses. In the band the
-/// boss's corner is undecided. At 30 zeros it is plainly off the corner, and
-/// the edge's crossings beside it are not settled
-/// (`work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md`).
+/// boss's corner is undecided. At 30 zeros it is plainly off the corner: short
+/// of it the two unite, and past it the interior-loop guard refuses the walls
+/// (`work/sectarms/a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it.md`).
 #[test]
 fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
     type Refusal = fn(&BooleanError) -> bool;
@@ -358,15 +358,24 @@ fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
                 if matches!(asked.decision(), BooleanDecision::Containment { .. })
         )
     };
-    let apart: Refusal = |e| matches!(e, BooleanError::SplineCrossingUnsettled { .. });
+    let guarded: Refusal = |e| {
+        matches!(
+            e,
+            BooleanError::CurvedPairUnsupported {
+                site: PairRefusalSite::InteriorLoopGuard,
+                ..
+            }
+        )
+    };
     let low = plinth();
-    for (k, refusal) in [
-        (0.5, None),
-        (0.9, Some(near)),
-        (3.0, Some(undecided)),
-        (30.0, Some(apart)),
+    // How far, and what refuses the pose past the corner and the one short.
+    for (k, refusals) in [
+        (0.5, [None, None]),
+        (0.9, [Some(near), Some(near)]),
+        (3.0, [Some(undecided), Some(undecided)]),
+        (30.0, [Some(guarded), None]),
     ] {
-        for k in [k, -k] {
+        for (k, refusal) in [k, -k].into_iter().zip(refusals) {
             let high = boss(0.2, 1.0 + k * tol().eps());
             let what = format!("{k} zeros");
             let Some(refusal) = refusal else {

@@ -421,8 +421,17 @@ Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
 edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
 pair is one. The seam keeps the rim's own description:
-`TangentIntersection` where `κ_rel` is clear of zero along it, and
-otherwise the pair of surfaces.
+the row that both walls share, where it is a side of two spline walls'
+charts; `TangentIntersection` where `κ_rel` is clear of zero along it; and
+otherwise the pair of surfaces. A row's curve is known in advance, so no
+second order is asked of it: its certificate holds each wall's side to the
+edge, at the edge's own parameter, and reads the touch along the whole of it.
+A side that runs along the edge at another speed refuses there. *Not yet*: a
+smooth seam of a spline wall that is no such row refuses,
+since the second order has no reading of a spline. That is one inside a
+wall's chart, and one between a spline wall and a wall of another kind, as
+where a cylinder stands under a loft that leans off its rim
+(`work/sectarms/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
 
 **An edge that only touches the other operand's surface is not an
 event.** An edge may end on that surface and never cross it, and then
@@ -441,6 +450,11 @@ the *one-sided cover*:
   A tangency round a shared axis does count, whatever the kinds, since
   its pose proves the side.
 - **The side comes from the parent carrier**, and never from a value.
+- **A sector that no reading shows off the other face is on that side**, at a
+  tangency whose cover is recorded: its face is too short there to leave the
+  other's tangent plane by ε. A pair of sectors that both read so crosses
+  nowhere. Where the two faces do not both run beside a bound, the cover gives
+  it no side (`sectors::tangent_lump`).
 - **At a junction whose kinds prove no side**, the end's root belongs to
   the junction, and no cover is claimed. The edge has to leave on its
   own side of the rim, over a window that holds no other root
@@ -528,7 +542,9 @@ the result. So:
 - a touch is the tool's own decision, carried on and not decided again
   ([coincidence.booleans]). A planar face record between two solids is
   taken at its word, as a `Rest`. A false one refuses where the union
-  reads the glued faces, and never builds;
+  reads the glued faces, and never builds. No record says how the walls
+  beside a seat lie, which may be flush or tangent across it, so the union
+  of its two solids alone reads that;
 - an overlap is on no record, so it is read (`[topo.one-run]`). Only the
   solids that a seat or an overlap joins are united, and any other stands
   as it is. A record between two solids does not say that they overlap
@@ -545,11 +561,11 @@ the result. So:
 - a record that says less than a planar face record refuses
   `ToolSeatUnread`: one between curved faces, which may be an area or a
   line, or one between lower cells of two solids that do not overlap, where
-  the union is told of nothing but seats: the two have one, or seats alone
-  join their group. Any other two solids of a group are judged by their own
-  union, which has every meeting of theirs in it. A solid that touches itself
-  over an area is `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
-  that the target reaches and no reading decides;
+  they have a seat or seats alone join their group. Any other two solids of a
+  group are judged by their own union, which has every meeting of theirs in
+  it. A solid that touches itself over an area is `TouchesItself`.
+  `ToolFuseRefused` is a refusal of a union, or a pair that the target
+  reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
@@ -559,11 +575,13 @@ the result. So:
   divide a face of the tool. Where the union merged several faces of the tool
   into one, a region of the cut under it is read against each, and holds
   those that it meets (`Through::read_regions`). A reading in band is
-  refused, and never answered with all of them. *Not yet*: a point that the
-  union made, and an edge that it joined of an edge of the tool and a seam,
-  are not told, and a cut that keeps one refuses its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
-  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+  refused, and never answered with all of them. An edge that the union
+  joined can be several of the tool's, or one of them and a seam, whatever
+  key it kept. The naming reads each by where it lies
+  (`crates/editor-core/src/names/README.md`, "Flush edges"). *Not yet*: a
+  point that the union made is not told, and a cut that keeps one refuses
+  its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 
 **A point is asked of a body solid by solid.** `[topo.body-material]` A
 body's material is the union of its solids' materials (`BodyMaterial`).
@@ -589,15 +607,62 @@ result with each. One run holds it once. So:
   of an operand that a solid of the result holds are asked whether they
   overlap, and refuse `SolidsOverlap` if they do. So are two of which one
   has no face left: the other operand holds that one whole, so whatever
-  overlaps it was joined with it. Where `t` lies wholly inside both, the
-  assembly comes back as it was. The gate's own refusal of two joined solids
-  that rest on each other comes after;
+  overlaps it was joined with it. Where `t` lies wholly inside both, it
+  adds nothing to either and joins no two, so the assembly comes back as it
+  was: `[topo.by-solid]` answers so. *Not yet* in one run, which refuses there
+  (`work/bypiece/a-union-with-a-solid-inside-both-of-two-overlapping-pieces-refuses-in-one-run.md`).
+  The gate's own refusal of two joined solids that rest on each other comes
+  after;
 - a pair not decided refuses as one that overlaps does, and says what
   stopped the reading. To take it for a touch could keep the shared
   material once.
 
-*Not yet:* a run for each solid
-(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
+`[topo.by-solid]` is the door that answers there.
+
+**A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
+`(p ⊔ q) − t` is `(p − t) ⊔ (q − t)` ([operations.operators]), and one run
+cannot state it where `p` and `q` overlap (`[topo.one-run]`). Today's means
+is `boolean_by_solid`:
+
+- a solid that overlaps another of its operand, or that no reading at rest
+  shows to hold nothing in common with another, is a run of its own. The
+  others are read in one run. A solid run by itself is right either way, so
+  a pair that is not decided needs no decision. A cut's tool is always read
+  whole, as its material;
+- each run is published with the solids that it read, and its naming is
+  about the operands as the caller holds them;
+- the result says which solids of each operand each of its solids comes
+  from, in one form for one run or many (`SolidRuns::from`): a part of one
+  for a cut's target and for each side of a meet, every one it joins for a
+  union, and for a cut's tool those that left it a wall. The faces tell,
+  and of a solid that no face tells of, one that lies inside another, a
+  point of it does. Where neither decides it says which it may be, of those
+  whose boxes are not apart from its own;
+- a contact recorded between two solids of an operand that two runs read is
+  carried onto what the runs left of it, by the one carry of records, and
+  cites the operand's record ([coincidence.booleans]). One that lands
+  nowhere went with the material that a run removed. A cut's tool has
+  none: every run reads it whole, as one material, and its walls are that
+  run's;
+- what two runs' results do to each other where no one operand holds both
+  cells is read once, by the gate that every door has for what it made
+  ([topology.tiers]): a cell that a run made against any of another run's,
+  and a cell of A against a cell of B, each kept as it was. A touch there is
+  the operation's own record. An overlap is the operand's, and is not said
+  again. A vertex or an edge on the bound of a rest is held by the rest's own
+  record, so the gate puts it on none of its own. One run may, where a cut
+  makes a corner there;
+- a union joins two solids of its two operands where their own union is
+  one solid, and leaves every other solid standing. One that would so
+  fuse two overlapping solids of one operand refuses `SolidsOverlap`,
+  as `[topo.one-run]` says of one run. A solid that lies inside each of
+  several is of each, and joins none to another;
+- each run is the pair Boolean whole, so it settles how the pieces that it
+  joins meet, or refuses. No solid is joined of what two runs left.
+
+*Not yet*: a document's Boolean reads an overlapping pair whole where it
+is no assembly's
+(`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`).
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
@@ -750,6 +815,10 @@ a maker and its undoer: `mvfs`/`kvfs`, `mev`/`kev`, `mef`/`kef`,
 `kemr`/`mekr`, `kfmrh`/`mfkrh`. With them goes `ring_move`, which is not
 an Euler operator. It moves a hole from face to face within a shell,
 because `mef` does not sort the holes of the face that it divides.
+Inside the crate one more step deletes topology: `delete_lone_ring`
+(`strut.rs`), a ring that is a lone vertex, with its vertex. It is `mekr`
+and the `kev` of its bridge taken as one, so that no bridge is drawn. It
+proves everything before it writes, and leaves the body that the pair does.
 
 - **An operator does all or nothing.** Everything that can fail is
   checked before anything changes, and a refusal uses no key.
@@ -858,7 +927,13 @@ promises. Here is how each is checked.
   of exactly half a turn is a face going on, and the sectors are
   disjoint. So a doubled cusp is two edges at one place. A face that
   touches an edge from outside its wedge leaves one edge, and a contact.
-  No face passes through an edge's material.
+  No face passes through an edge's material. *Not yet*: a Boolean whose
+  join would pair the sheets otherwise, on a line or on a curve, refuses
+  (`BooleanError::CoincidentWedges`,
+  `work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`);
+  and two curved edges pass whose meeting is not read, or whose sheets are
+  not proved apart between the points read
+  (`work/sectarms/the-result-gate-passes-two-curved-edges-whose-meeting-is-not-read.md`).
 - **Such a line that ends inside a face** is a ring of that face with no
   area, which bounds nothing. Where it reaches the face's boundary it is
   a slit of that loop. Where it closes inside the face, it cuts the face
@@ -1057,8 +1132,12 @@ how a touch is kept.
   two surfaces is no answer by itself, since the two may stay within the
   band of each other over all of one face: it parts them only where a known
   point of each face is past the band from the other's surface
-  (`census/off_surface.rs`). Pieces that stay two solids are not asked
-  about. *Not yet*: two pieces that overlap
+  (`census/off_surface.rs`). A spline face is parted from any other by the
+  part of its wall that it covers (`census/spline_apart.rs`). A pair left
+  unread, such as a wall merged from both pieces and a face that it
+  borders, is asked again of the operand's own faces, and is parted where
+  every two that it came from are (`Held::apart_at_rest`). Pieces that stay
+  two solids are not asked about. *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **An op settles how the pieces it joins meet, or refuses.** Two solids
   of one operand that end in one solid are joined where the op can show
@@ -1099,7 +1178,14 @@ how a touch is kept.
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes
-  (DESIGN [topology.conventions]).
+  (DESIGN [topology.conventions]). *Not yet*: one that stands on a point
+  with another vertex, unless a boolean's records tie the two, both are of
+  one shell and all their edges are lines (`edge_join::tied`), or a record
+  names it and it is its shell's only one there (`edge_join::free_vertices`).
+  Joined, their edges would touch where no record says so
+  (`work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md`),
+  and two shells' are not paired yet
+  (`work/borders/lumps-that-touch-along-a-line-keep-a-vertex-where-their-edges-run-on.md`).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
@@ -1418,6 +1504,20 @@ touch whose own meeting is read in the band
 (`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
 A record whose pair is not confirmed answers for nothing.
 
+**Two walls with a seat between them.** Where two solids rest on each
+other, a wall of each may meet the other's along their rims, and no gap
+parts two faces that touch. The two have nothing to say of their own
+where each is shown to keep to its side of the seat's plane and to climb
+from it steeply. What they share is then at an edge or a vertex of each,
+and the sweeps ask for that one by one (`census::seat_between` has the
+argument). A wall that goes past the plane is not cleared, and neither is
+one that leaves it level, as a round tangent to the seat's face does: an
+edge can touch the inside of such a round, and no sweep asks for that.
+*Not yet*: a gap in the sliver band between an edge of one and the inside
+of a round wall of the other, whose rim is farther from that edge than
+the band, is not reported, as [topology.census] asks
+(`work/atrest/a-gap-in-the-band-beside-a-round-wall-over-a-seat-is-not-said.md`).
+
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
 and corners. It says whether the pair may hide an overlap. `ThinInBand`
@@ -1468,10 +1568,9 @@ comes from structure is one record already.
   control nets, for a net of the same basis. Any other cell is as far
   from the kept record as the certificate that names that record says.
   Where a certificate names only the record that is given up, the
-  distance between the nets is added to it. *Not yet*: an edge whose
-  certificate names neither, and that has no pcurve on the face, reads
-  nothing, and the class refuses
-  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`).
+  distance between the nets is added to it. Where it names neither, and
+  the edge has no pcurve on the face, it is read through another spline
+  record that it names: that record's distance from the kept one is added.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
@@ -1541,8 +1640,8 @@ comes from structure is one record already.
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
   record on both sides is a curve of that chart, and two records are
   their intersection. No value is read. *Not yet*: an edge between two faces
-  of one spline record refuses where the record's own seam parts them
-  (`work/sectarms/a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses.md`),
+  of one spline record refuses where the wall turns a corner along it
+  (`work/sectarms/a-spline-wall-with-a-corner-along-its-parting-line-refuses.md`),
   where it is no line of the chart
   (`work/sectarms/an-edge-inside-one-spline-wall-on-a-general-image-refuses.md`),
   and where it ends on a crease line

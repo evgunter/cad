@@ -30,6 +30,12 @@
 //!    the book conscripts near vertices into ON; we refuse — the
 //!    operand is ill-conditioned at this ε). Verdicts are cached per
 //!    vertex (one predicate site, one evaluation per vertex).
+//!
+//!    **A body all on one side ends here** (`classify::on_one_side`), before
+//!    a coincident vertex is read against the sections at it: one nowhere
+//!    past the plane by more than the band's zero goes whole to its side,
+//!    with nothing on the other, whatever it touches the plane at. What
+//!    follows reads a plane that is not shown to miss.
 //! 3. **Crossing insertion**: edges whose cached endpoint verdicts are
 //!    strictly opposite are split by [`crate::Body::split_edge`](crate::construction::Construct::split_edge) at the
 //!    interpolated carrier parameter — the crossing goes through the
@@ -340,6 +346,9 @@ pub struct SplitReduction<T: Real> {
     /// arena order. Null-edge copies are deliberately NOT members (they
     /// are the products of classification, not its inputs).
     pub on_vertices: Vec<VertexKey>,
+    /// The side the whole operand is shown to be on, where it is: nothing
+    /// was read of what the plane cuts, since it cuts nothing.
+    pub(in crate::splitting) whole: Option<PlaneSide>,
     /// Every null edge minted, in insertion order.
     pub null_edges: Vec<NullEdgeRecord>,
     /// Each null-edge half whose face is a cone at its apex there or a
@@ -358,9 +367,42 @@ pub struct SplitReduction<T: Real> {
     pub edge_pieces: crate::lineage::EdgeSplits,
 }
 
-/// **The reduce's coincidence rows** (D10): what a split records, on the
-/// cut path and the uncut one alike, since the reduce decides each the
-/// same way on either. Its fields are private, so it is mintable
+impl<T: Real> SplitReduction<T> {
+    /// `body` whole on `side`, each vertex on the plane or off it by its own
+    /// `offsets`.
+    fn uncut(
+        body: Body<T>,
+        plane: &SplitPlane<T>,
+        side: PlaneSide,
+        offsets: classify::Offsets<T>,
+    ) -> Self {
+        let classify::CrossingSplits {
+            pieces: edge_pieces,
+            lies,
+        } = classify::CrossingSplits::none();
+        Self {
+            body,
+            plane: *plane,
+            on_vertices: offsets.on_plane().collect(),
+            sides: offsets.sides,
+            whole: Some(side),
+            null_edges: Vec::new(),
+            section_germs: SecondaryMap::new(),
+            wall_runs: wall_runs::WallRuns::default(),
+            coincidences: ReducedRows {
+                rows: Vec::new(),
+                on_margins: SecondaryMap::new(),
+                lies,
+                one_run: Vec::new(),
+            },
+            edge_pieces,
+        }
+    }
+}
+
+/// **The reduce's coincidence rows** (D10): what a split of a body on both
+/// sides of the plane records. One shown whole on one side
+/// ([`SplitReduction::uncut`]) reads no coincidence and has none. Its fields are private, so it is mintable
 /// anywhere in `crate::splitting`'s subtree, the same scope as
 /// `finish::RawSplit::from_reduction`; outside tests the reduce is the
 /// one site that mints it. With no `Default` and no `take`, a split's
@@ -521,6 +563,15 @@ pub enum SplitReduceError {
         face: FaceKey,
         /// What was not read.
         why: WallSectionFault,
+    },
+    /// Whether the whole body is on one side of the plane is not decided: the
+    /// reading of a spline wall or edge ran out of its bound
+    /// ([`census::stands_on::one_side`](crate::census)).
+    SideSpent {
+        /// The wall or the edge.
+        at: EntityId,
+        /// The bound.
+        out: geom_core::work::RanOut,
     },
     /// The crossing reading of an edge against the plane left a window
     /// ([`geom_brep::curve_face::cross()`]): a pose rung or a root's
@@ -939,6 +990,12 @@ impl SplitReduceError {
                 }
             }
             Self::WallSection { why, .. } => why.write(f, at),
+            Self::SideSpent { at: spline, out } => write!(
+                f,
+                "whether the body is all on one side of the split plane is not decided at \
+                 {spline}: {out}. {}",
+                geom_core::KERNEL_LIMIT_RECOURSE
+            ),
             Self::TangencyUnsupported { .. } => write!(
                 f,
                 "the split plane is tangent to a curved face at a vertex, and a tangent \
@@ -1176,18 +1233,19 @@ pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPo
     let mut body = reduced.begin_surgery();
 
     classify::carrier_gate(&body, plane, band)?;
+    let offsets = classify::vertex_offsets(&body, plane, band)?;
+    if let Some(side) = classify::on_one_side(&body, plane, &offsets, band)? {
+        body.sweep_and_close();
+        return Ok(SplitReduction::uncut(reduced, plane, side, offsets));
+    }
     let tips = crate::sector_shape::SlitTips::of(&body);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
-        classify::classify_vertices_margined(&body, plane, &tips, band)?;
+        classify::classify_vertices_margined(&body, plane, offsets, &tips, band)?;
+    let read = (&mut sides, &mut on_vertices, &on_plane);
     let classify::CrossingSplits {
         pieces: edge_pieces,
         lies,
-    } = classify::insert_crossings(
-        &mut body,
-        plane,
-        (&mut sides, &mut on_vertices, &on_plane),
-        tol,
-    )?;
+    } = classify::insert_crossings(&mut body, plane, read, tol)?;
 
     let mut null_edges = Vec::new();
     let mut section_germs = SecondaryMap::new();
@@ -1235,6 +1293,7 @@ pub(in crate::splitting) fn reduce<T: geom_core::Decide + crate::props::AtRestPo
         plane: *plane,
         sides,
         on_vertices,
+        whole: None,
         null_edges,
         section_germs,
         wall_runs,
