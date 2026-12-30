@@ -493,7 +493,7 @@ fn a_divider_along_another_passs_edge_ends_where_the_face_does() {
             let along = turn.transform_vec(Vec3::new(-1.0, 1.0, 0.0)).normalize();
             let (bound, _) = (star.bounds.iter().zip(&star.sectors))
                 .find(|(b, s)| !b.real() && s.face == face)
-                .expect("a divider");
+                .unwrap();
             assert!((bound.dir.get() - along).norm() < 1e-9, "{:?}", bound.dir);
             let BoundSupport::Bisector { run: Some(run), .. } = bound.support() else {
                 panic!("a run along the edge: {bound:?}");
