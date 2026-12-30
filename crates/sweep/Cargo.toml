@@ -128,3 +128,8 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review: the PR's square rows alone.
+[[test]]
+name = "review_mini"
+path = "tests/shell_square_ends.rs"

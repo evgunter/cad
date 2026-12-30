@@ -69,6 +69,11 @@ pub enum SquareEndBar {
     Slid,
 }
 
+/// Review instrument: the mutant asked for in the environment.
+pub(super) fn mutant(n: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|m| m == n)
+}
+
 /// How a wall ends beside an opened face.
 #[derive(Clone, Debug)]
 pub(super) enum End<T: Real> {
@@ -203,6 +208,9 @@ pub(super) fn clear<T: Real>(
     cleared: Result<(), ShellError<T>>,
     opened: &[FaceKey],
 ) -> Result<(), ShellError<T>> {
+    if mutant("clear") {
+        return Ok(());
+    }
     cleared.map_err(|error| match error {
         ShellError::WallClearance {
             face,
@@ -347,11 +355,20 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
     let middle = reads(mid_param(span.0, span.1));
     // Level with the opened face or above it the end is flat, so which of the
     // two it is is not asked.
-    let below = |(_, starts, foot): (Vec3<T>, T, T)| starts.min(foot);
+    let below = |(_, starts, foot): (Vec3<T>, T, T)| {
+        if mutant("starts") {
+            starts
+        } else if mutant("foot") {
+            foot
+        } else {
+            starts.min(foot)
+        }
+    };
     let stands = |below: T| {
         let below = Margin::of(below.max(T::zero()));
         decide(ShellRead::StripStands, below, site.band)
             .map(|sign| sign == Sign::Positive)
+            .or_else(|e| if mutant("undecided") { Ok(false) } else { Err(e) })
             .map_err(|source| ShellError::SquareEndUndecided {
                 face,
                 wall,
@@ -455,7 +472,7 @@ fn strip<T: Decide + crate::props::AtRestPolicy>(
         at,
         along: ahead(body, mate_of(body, he)),
     };
-    let end =
+    let mut end =
         square_end((surface, sense), &edge, site.thickness, site.band).map_err(
             |why| match why {
                 NoSquareEnd::NoKind => barred(face, wall, SquareEndBar::Edge),
@@ -463,7 +480,15 @@ fn strip<T: Decide + crate::props::AtRestPolicy>(
             },
         )?;
     let normal = implicit_outward_normal(surface, sense, carrier.eval(at)).vec();
-    let foot = carried(carrier, at, normal, site.thickness)
+    if mutant("sense") {
+        end.sense = end.sense.reversed();
+    }
+    let pushed = if mutant("height") {
+        site.thickness * T::from_f64(0.9)
+    } else {
+        site.thickness
+    };
+    let foot = carried(carrier, at, normal, pushed)
         .ok_or_else(|| barred(face, wall, SquareEndBar::Round))?;
     if let Some(circle) = foot.as_circle() {
         let held = site.sign(ShellRead::FootRound, circle.radius())?;
@@ -1009,8 +1034,9 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             return level(foot.ok_or_else(|| short(after.of))?, reaches);
         }
         // The opened face is the highest that an end stands.
-        (Some(_), None) => true,
-        (None, Some(_)) => false,
+        (Some(_), None) => !mutant("low"),
+        (None, Some(_)) => mutant("low"),
+        (Some(_), Some(_)) if mutant("deeper") => true,
         (Some(b), Some(a)) => {
             let feet = (
                 b.foot.eval(before.near(true)),
@@ -1547,7 +1573,7 @@ fn ring_of<T: Decide>(
 /// one, as are the edges' opened faces, so the two edges are pieces of one
 /// curve.
 fn one_surface<T: Real>(operand: &Body<T>, a: &Side<T>, b: &Side<T>) -> bool {
-    surface_key(operand, a.of) == surface_key(operand, b.of)
+    !mutant("one_surface") && surface_key(operand, a.of) == surface_key(operand, b.of)
 }
 
 /// A transient spec along `carrier`, a line or a circle.
@@ -1593,7 +1619,7 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
         let read = one_sided(ShellRead::ChordOnEnd, Margin::of(off), site.band, why);
         read.answers(SizedPass::Zero).is_some()
     };
-    let held = [a, b].iter().all(|surface| {
+    let held = mutant("chord") || [a, b].iter().all(|surface| {
         let on = || zero(geom_brep::implicit_residual(surface, middle));
         // How far the chord leaves the ruling that runs along `ruling`.
         let off_ruling = |ruling: Vec3<T>| {
@@ -1603,6 +1629,7 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
         };
         match surface {
             Surface::Plane { .. } => true,
+            _ if mutant("ruling") => on(),
             Surface::Cylinder { frame, .. } => on() && zero(off_ruling(frame.axis())),
             // A cone's origin is its apex.
             Surface::Cone(cone) => on() && zero(off_ruling(middle - cone.apex())),

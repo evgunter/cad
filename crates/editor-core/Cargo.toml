@@ -192,3 +192,8 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review: the names of a square shell alone.
+[[test]]
+name = "review_mini"
+path = "tests/review_mini.rs"

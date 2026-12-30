@@ -2533,7 +2533,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // be had.
     let (mut cavity_body, need, cells) = first_to_stand(
         &mut move_in,
-        (ends.stays(), ends.any()),
+        // Review instrument: `first` forbids the second way, `second` the first.
+        if square::mutant("first") {
+            (true, false)
+        } else if square::mutant("second") && ends.any() {
+            (false, true)
+        } else {
+            (ends.stays(), ends.any())
+        },
         |move_in| move_in(&flat),
         |move_in| {
             let deep = |face: FaceKey| {
