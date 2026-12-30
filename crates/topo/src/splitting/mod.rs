@@ -1529,7 +1529,7 @@ where
     // The operand's records ride each side through the split's lineage,
     // a record the cut parts across the cut retired, and each side's gate
     // confirms what landed on it.
-    let carried = sides
+    let mut carried = sides
         .carried_across(
             records,
             band,
@@ -1539,6 +1539,15 @@ where
     // What the split minted on the plane, each recorded on the side
     // holding it, citing the operand cell's ON row.
     let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
+    // A touch that the cut leaves in pieces has an end at the cut on each, and
+    // keeps on one what the records say of its other ends.
+    sides.ends_carried(
+        (operand, records),
+        &mut carried,
+        &minted,
+        band,
+        <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
+    );
     let lineage = sides.lineage().clone();
     drop(sides);
     // Each side's gate reads the cells the cut made on it once against

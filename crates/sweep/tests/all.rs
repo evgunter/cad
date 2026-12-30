@@ -505,6 +505,8 @@ mod a_torus_wall_corner_against_its_cutting_plane;
 mod a_torus_walls_boxes_move_with_the_model;
 #[path = "a_touch_beside_its_face_record_is_confirmed_on_the_line.rs"]
 mod a_touch_beside_its_face_record_is_confirmed_on_the_line;
+#[path = "a_touch_of_two_faces_is_recorded_at_its_ends.rs"]
+mod a_touch_of_two_faces_is_recorded_at_its_ends;
 #[path = "a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs"]
 mod a_touch_on_a_glued_tangent_line_reads_the_glues_decision;
 #[path = "a_touch_on_record_clears_no_more_of_its_wall.rs"]
@@ -2139,3 +2141,10 @@ mod an_elbow_unites_with_what_is_cut_from_it;
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;
+
+#[path = "te_review_probe.rs"]
+mod te_review_probe;
+#[path = "te_missing.rs"]
+mod te_missing;
+#[path = "te_third.rs"]
+mod te_third;

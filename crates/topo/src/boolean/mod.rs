@@ -11004,7 +11004,10 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             // ([`locus_through_both_faces`]): the class is used only by
             // readers of each face's own reach from where they meet, so
             // the table reads across both faces' reach.
-            let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
+            let (t0, t1) = if matches!(
+                tangent_extents_meet(&line.carrier, line.overlap, band),
+                Ok(true)
+            ) {
                 table_reach = Some(
                     touch_reach_of(&shared, (&line.carrier, line.overlap), band)
                         .map_err(refused)?,
@@ -11665,7 +11668,7 @@ fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     read: DeclarationRead,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    if !tangent_extents_meet(overlap, band)
+    if !tangent_extents_meet(locus, overlap, band)
         .map_err(|why| BooleanError::with_read(why, Some(read)))?
     {
         return Ok(false);
