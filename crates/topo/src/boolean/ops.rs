@@ -3056,6 +3056,7 @@ pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
 ) -> Result<Option<FaceContainment>, BooleanError> {
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface())
         && surface.cone().is_some()
+        && band.zero() < 0.0
         && super::reduce::on_a_cones_other_half(&surface.value_view(), p, band)
     {
         return Ok(Some(FaceContainment::Out));
