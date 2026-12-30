@@ -193,17 +193,17 @@ fn leaning(by: f64) -> Vec<[f64; 2]> {
     let r = by.to_radians();
     // Along face 1: its normal turned a quarter.
     let (s, c) = r.sin_cos();
-    vec![[-0.02, -0.02], [0.01, -0.02], [0.01 - 0.02 * s, -0.02 + 0.02 * c], [-0.02, 0.015]]
+    vec![[-0.02, -0.01], [0.03, -0.01], [0.03 - 0.04 * s, -0.01 + 0.04 * c], [-0.02, 0.02]]
 }
 
 /// Beside an axis with no point, faces near 45 degrees to it: which is read,
 /// and whether the parts' places change it.
 #[test]
 fn rv_faces_at_forty_five_degrees() {
-    for (part, plate) in [(44.0, 46.0), (46.0, 44.0), (45.0, 45.0), (44.9999999, 44.9999999), (45.0000001, 45.0000001), (44.0, 44.0), (46.0, 46.0)] {
+    for (part, plate) in [(13.0, 10.0), (10.0, 10.0), (10.00001, 10.0), (45.0, 45.0), (44.0, 46.0), (46.0, 44.0), (45.0, 45.0), (44.9999999, 44.9999999), (45.0000001, 45.0000001), (44.0, 44.0), (46.0, 46.0)] {
         let mut scene = Scene::of([&holed(leaning(plate), vec![[0.0; 2]]), &holed(leaning(part), vec![[0.0; 2]])]);
         let mut tool = scene.editor();
-        let edge = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.02, 0.0], X));
+        let edge = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
         let axes = vec![edge(PART), edge(PLATE)];
         scene.turns(&mut tool, axes);
         let look = |by: f64| { let (s, c) = by.to_radians().sin_cos(); [c, s, 0.0] };
@@ -216,6 +216,15 @@ fn rv_faces_at_forty_five_degrees() {
         let kinds: Vec<_> = tool.rows().iter().map(|r| r.kind()).collect();
         eprintln!("part {part} plate {plate}: landed {ok} {kinds:?} left {} {:?}", scene.left(),
             if ok { scene.told(&tool).into_iter().map(|t| t.1).collect() } else { vec![scene.session.way_out(&tool).why.map(|w| w.to_string()).unwrap_or_default()] });
+        if ok && part < 45.1 && part == plate {
+            let (doc, ev) = scene.session.landed_pair().expect("landed");
+            let _ = ev;
+            for c in scene.bundle() {
+                if let Some(m) = c.mate() {
+                    eprintln!("   kinds {:?} {:?} sensed {:?} on {}", editor_core::mate::pin::side_kind(doc, &m.on), editor_core::mate::pin::side_kind(doc, &m.to), m.sensed.is_some(), format!("{:?}", m.on).chars().take(300).collect::<String>());
+                }
+            }
+        }
         // The part drawn anew at the other side of 45: does the held mate move?
         if ok {
             let was = scene.at([0.0, 0.0, 0.03]);

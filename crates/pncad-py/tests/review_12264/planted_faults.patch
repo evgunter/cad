@@ -1,0 +1,178 @@
+diff --git a/crates/editor-core/src/coincide/stated.rs b/crates/editor-core/src/coincide/stated.rs
+index 27454052c0f..e6f8af58f00 100644
+--- a/crates/editor-core/src/coincide/stated.rs
++++ b/crates/editor-core/src/coincide/stated.rs
+@@ -695,7 +695,7 @@ pub(super) fn pose_at<P: crate::program::ProfilePayload>(
+         (PoseDef::Cut { pose, .. }, role) => {
+             let held = match crate::mate::side_kind(doc, *pose) {
+                 Some(crate::VarKind::Plane) => Some(PoseRole::Plane),
+-                Some(crate::VarKind::Axis) => Some(PoseRole::Line),
++                Some(crate::VarKind::Axis) if !crate::mate::rv_fault("k8") => Some(PoseRole::Line),
+                 _ => None,
+             };
+             let (pose, turned) = crate::mate::unwound(doc, *pose);
+diff --git a/crates/editor-core/src/eval/wire.rs b/crates/editor-core/src/eval/wire.rs
+index d41eae1dc32..8ecaa83b389 100644
+--- a/crates/editor-core/src/eval/wire.rs
++++ b/crates/editor-core/src/eval/wire.rs
+@@ -1328,6 +1328,9 @@ where
+             (MateSide::On, on_results, m.on),
+             (MateSide::To, to_results, m.to),
+         ] {
++            if crate::mate::rv_fault("k4") && side == MateSide::To {
++                continue;
++            }
+             let sines = pose::turned_across(doc, results, seat(side), read, params, tol)
+                 .map_err(|kind| unevaluated(side, kind))?;
+             across.extend(sines.into_iter().map(|sine| (mate, sine)));
+diff --git a/crates/editor-core/src/eval/wire/pose.rs b/crates/editor-core/src/eval/wire/pose.rs
+index 3e68a8914de..c769e9ce9b2 100644
+--- a/crates/editor-core/src/eval/wire/pose.rs
++++ b/crates/editor-core/src/eval/wire/pose.rs
+@@ -399,6 +399,9 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+         }
+     }
+     for (_, &inner, role, _) in def.reads() {
++        if crate::mate::rv_fault("k1") {
++            break;
++        }
+         let inner = RoleRead { read: inner, role };
+         out.extend(turned_across(doc, results, slot, inner, env, tol)?);
+     }
+diff --git a/crates/editor-core/src/mate.rs b/crates/editor-core/src/mate.rs
+index 9f4b1d8e74d..1f8b9b103e8 100644
+--- a/crates/editor-core/src/mate.rs
++++ b/crates/editor-core/src/mate.rs
+@@ -47,6 +47,12 @@ pub mod seat;
+ pub mod solve;
+ pub mod turn;
+ pub mod unobservable;
++/// Review: whether the planted fault `n` is on.
++#[doc(hidden)]
++#[must_use]
++pub fn rv_fault(n: &str) -> bool {
++    std::env::var("RV_FAULT").is_ok_and(|on| on == n)
++}
+ pub(crate) mod value;
+ 
+ pub use corner::{PinRefusal, corner_frame, corner_frame_in};
+diff --git a/crates/editor-core/src/mate/finer.rs b/crates/editor-core/src/mate/finer.rs
+index fa262c16c59..ce1fc55dd6d 100644
+--- a/crates/editor-core/src/mate/finer.rs
++++ b/crates/editor-core/src/mate/finer.rs
+@@ -551,10 +551,11 @@ impl Asked {
+         };
+         // Past a right angle, it is the sense that they contradict and not
+         // the shapes that differ.
+-        let over = matches!(apart, Some(Gap::Angle(by)) if by > core::f64::consts::FRAC_PI_2);
++        let over = !crate::mate::rv_fault("k6") && matches!(apart, Some(Gap::Angle(by)) if by > core::f64::consts::FRAC_PI_2);
+         if over || faces(-to) {
+             NoFinerMate::Opposite
+-        } else if kind == K::Pivot && stand_alike(one, (on, to), band) == Some(true) {
++        } else if (kind == K::Pivot || crate::mate::rv_fault("k11"))
++            && stand_alike(one, (on, to), band) == Some(true) {
+             NoFinerMate::NotSquare
+         } else {
+             misfit
+@@ -771,7 +772,7 @@ fn along_an_edge(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Along>
+         match (&side.read, side.role) {
+             (Operand::Pose(def), None) => match &**def {
+                 // A round face's axis is no edge's.
+-                PoseDef::Axis { of } if is_an_edge(of) => Some(of.clone()),
++                PoseDef::Axis { of } if is_an_edge(of) || crate::mate::rv_fault("k9") => Some(of.clone()),
+                 _ => None,
+             },
+             _ => None,
+diff --git a/crates/editor-core/src/mate/value.rs b/crates/editor-core/src/mate/value.rs
+index 7d7d3d33031..e9cfe38074c 100644
+--- a/crates/editor-core/src/mate/value.rs
++++ b/crates/editor-core/src/mate/value.rs
+@@ -222,7 +222,8 @@ fn turned_beside<P>(
+         // Taken with a direction, an axis is the line itself.
+         PoseDef::Cut { pose: cut, by }
+             if pose.role == Some(PoseRole::Line)
+-                && super::side_kind(doc, *cut) == Some(crate::VarKind::Plane) =>
++                && (super::side_kind(doc, *cut) == Some(crate::VarKind::Plane)
++                    || super::rv_fault("k7")) =>
+         {
+             turned_beside(doc, *cut, count) != beside(*by)
+         }
+diff --git a/crates/viewer/src/one_mate.rs b/crates/viewer/src/one_mate.rs
+index 47ffd72cf5c..963f850d02e 100644
+--- a/crates/viewer/src/one_mate.rs
++++ b/crates/viewer/src/one_mate.rs
+@@ -200,7 +200,11 @@ pub(crate) fn looks_across(
+     by: &ProposedMate,
+ ) -> Option<bool> {
+     let [held, by] = [held, by].map(|mate| as_mating(doc, &mate.mate));
+-    Some(leans(doc, ev, (&held, &by), tol)? > core::f64::consts::FRAC_PI_4)
++    if editor_core::mate::rv_fault("v2") {
++        return Some(true);
++    }
++    let least = if editor_core::mate::rv_fault("v1") { 0.1 } else { core::f64::consts::FRAC_PI_4 };
++    Some(leans(doc, ev, (&held, &by), tol)? > least)
+ }
+ 
+ /// **The one mate that holds `by` whole and of `held` only what that
+@@ -869,7 +873,8 @@ fn unjoined(
+     let along = |a_has_it: bool| {
+         let place = |nth: usize| proposal.mates[nth].rows.iter().min().copied();
+         let a_first = place(a) < place(b);
+-        Some(Why::AlongTheAxis(usize::from(a_first != a_has_it)))
++        let at = usize::from(a_first != a_has_it);
++        Some(Why::AlongTheAxis(if editor_core::mate::rv_fault("v7") { 1 - at } else { at }))
+     };
+     // `None` where one of the two has no such reading: a point no direction.
+     let read_off = || {
+diff --git a/crates/viewer/src/placement.rs b/crates/viewer/src/placement.rs
+index 880e02a2384..c0c702295a0 100644
+--- a/crates/viewer/src/placement.rs
++++ b/crates/viewer/src/placement.rs
+@@ -6463,7 +6463,8 @@ impl PlacementEditor {
+                 let keys = |draft: &PlaceDraft, at: Option<usize>| {
+                     at.and_then(|at| draft.rows.get(at)).map(MateRow::key)
+                 };
+-                let kept = [keys(draft, draft.active), keys(draft, draft.just_landed)];
++                let kept = [keys(draft, draft.active), keys(draft, draft.just_landed)]
++                    .map(|key| key.filter(|_| !editor_core::mate::rv_fault("v4")));
+                 draft.rows.sort_by_key(|row| !mates(row));
+                 [draft.active, draft.just_landed] =
+                     kept.map(|key| draft.rows.iter().position(|row| Some(row.key) == key));
+diff --git a/crates/viewer/src/placement/pairs.rs b/crates/viewer/src/placement/pairs.rs
+index 43a5704c8e1..65635a645ce 100644
+--- a/crates/viewer/src/placement/pairs.rs
++++ b/crates/viewer/src/placement/pairs.rs
+@@ -313,7 +313,13 @@ impl Writer<'_, '_> {
+         let ((axis_on, axis_to), (on, to)) = (held.poses()?, faces.poses()?);
+         // Drawn, the copy's own face stands where the copy does.
+         let drawn = self.stands()?.inverse().ok()?;
+-        let into_copy = |end| drawn.transform_point(end);
++        let into_copy = |end| {
++            if editor_core::mate::rv_fault("v8") {
++                end
++            } else {
++                drawn.transform_point(end)
++            }
++        };
+         let ahead = |axis: &PoseValue<f64>, face: &PoseValue<f64>, side, own: &dyn Fn(_) -> _| {
+             let line = match axis {
+                 PoseValue::Axis(line) => *line,
+@@ -322,7 +328,9 @@ impl Writer<'_, '_> {
+             };
+             // Read level with the face's middle, since one that leans stands
+             // further from the axis at one end.
+-            let middle = self.middle_of(at, side).map_or(line.foot(), own);
++            let middle = (self.middle_of(at, side))
++                .filter(|_| !editor_core::mate::rv_fault("v3"))
++                .map_or(line.foot(), own);
+             let off = -pose::pose_distance(face, line.foot_of(middle))?;
+             (off.abs() > self.read.2.eps()).then_some(off > 0.0)
+         };
+@@ -419,6 +427,7 @@ impl Writer<'_, '_> {
+         let level = self.draft.mate_of(self.read, at, &level).ok()?;
+         let mut one = joined(self.read, mate, &level).ok()??;
+         if whole
++            && !editor_core::mate::rv_fault("v9")
+             && matches!(one.says, SaysSecond::Near)
+             && let Ok(Some(other)) = joined(self.read, &level, mate)
+         {
