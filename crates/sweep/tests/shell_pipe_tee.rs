@@ -1122,23 +1122,8 @@ fn a_parted_walls_loose_corners_are_joined_on_every_part() {
 #[test]
 fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
     let tol = Tol::witness();
-    let at = [
-        93.028,
-        203.873,
-        220.437,
-        251.419,
-        278.623,
-        344.418,
-        346.029_f64,
-    ];
-    let next = at[1..].iter().copied().chain([at[0] + 360.0]);
-    let outline = at.iter().zip(next).map(|(a, b)| {
-        let (sin, cos) = a.to_radians().sin_cos();
-        let bulge = ((b - a).to_radians() / 4.0).tan();
-        (Point2::new(BIG * cos, BIG * sin), bulge)
-    });
-    let run = prism_at(outline.collect(), -REACH, 2.0 * REACH, tol);
-    let run = finished("the run", run, tol);
+    let at = [93.028, 203.873, 220.437, 251.419, 278.623, 344.418, 346.029];
+    let run = run_with_corners(&at);
     let hole = |r, z, turn, spin, through| Cross {
         r,
         spin,
@@ -1173,6 +1158,60 @@ fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
     let body = small.inset(0.0).expect("it builds");
     let body = small.run(&far).crossed(body, 0.0, tol).expect("it builds");
     crosses_itself("beside a small face", &body);
+}
+
+/// **An edge is the edge it was where a cut slides past the whole of it**, though
+/// the face beside it is then the wall's next one. The run has two corners 7.6°
+/// apart in a hole's mouth, and the hole's own cut meets the mouth past both of
+/// them on the inset walls. The short edge between them was on one half of the
+/// hole and is on the other.
+#[test]
+fn an_edge_that_a_cut_slides_past_is_the_edge_it_was() {
+    let (t, tol) = (0.001, Tol::witness());
+    let at = [10.0, 204.8, 212.4];
+    let hole = Cross {
+        spin: 44.0,
+        through: true,
+        ..crossing(true, 0.0, 0.0)
+    };
+    let run = Run {
+        half: REACH,
+        arcs: at.len(),
+        seam: 0.0,
+        crosses: &[hole],
+    };
+    let body = run
+        .crossed(run_with_corners(&at), 0.0, tol)
+        .expect("it builds");
+    let want = run.volume(0.0) - run.volume(t);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let out = shells_as_said("a short edge", &body, (t, 5.0), &[], (want, rel));
+    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+    let slid = said.edges.iter().filter(|(moved, origin)| {
+        let topo::EdgeOrigin::Edge(was) = *origin else {
+            return false;
+        };
+        let was = topo::edge_faces(&body, was);
+        let beside = |f: &FaceKey| {
+            let of = said.faces.get(f).map(topo::FaceOrigin::faces);
+            of.is_some_and(|of| was.iter().any(|w| of.contains(w)))
+        };
+        !topo::edge_faces(&out.body, *moved).iter().all(beside)
+    });
+    assert!(slid.count() > 0, "no edge is beside another face");
+}
+
+/// The run of 10 mm with its corners at the angles `at`, in degrees.
+fn run_with_corners(at: &[f64]) -> AtRestBody<f64> {
+    let next = at[1..].iter().copied().chain([at[0] + 360.0]);
+    let outline = at.iter().zip(next).map(|(a, b)| {
+        let (sin, cos) = a.to_radians().sin_cos();
+        let bulge = ((b - a).to_radians() / 4.0).tan();
+        (Point2::new(BIG * cos, BIG * sin), bulge)
+    });
+    let tol = Tol::witness();
+    let run = prism_at(outline.collect(), -REACH, 2.0 * REACH, tol);
+    finished("the run", run, tol)
 }
 
 /// `body` refuses to shell by 1 mm, since its cavity crosses itself.
