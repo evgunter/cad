@@ -2,10 +2,11 @@
 id: a-brick-less-a-closed-spline-wall-across-its-seam-does-not-mesh
 kind: issue
 title: A brick less a closed spline wall that it crosses at the seam builds and does not mesh
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: tesslane/a-loop-across-a-closed-walls-seam-meshes
 ---
 
 Found by a drive of PR 11649's change, on that PR's branch.

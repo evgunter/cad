@@ -2,10 +2,12 @@
 id: a-ball-at-a-square-spline-walls-seam-reads-no-bound-on-its-sector-side
 kind: issue
 title: A ball at the seam of a rounded square spline wall escalates PierceCurvature at 1e-6, with no upper bound
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
+closed: 2026-12-30
 ---
+
 
 Found by the drive of `every-driven-boolean-on-a-closed-spline-wall-refuses`, on main at `9c4e2be5cbd`.
 
@@ -21,3 +23,11 @@ probe's and is in no fixture. Not traced.
 
 Done when the enclosure's end is bounded, or the pose is shown to build once
 the arcs are one.
+
+## Closed 2026-12-30: it stops elsewhere now
+
+On main with PR 12285 the pose gets past this reading at 1e-6 and refuses, as it
+does at 1e-9 and 1.37e-12, at
+`a-ball-or-rod-across-a-closed-walls-seam-stops-at-the-interior-loop-guard`. A
+rod still meets the unbounded reading at 1e-6:
+`a-ball-or-rod-centred-on-a-spline-walls-parting-line-refuses-its-sector-side`.

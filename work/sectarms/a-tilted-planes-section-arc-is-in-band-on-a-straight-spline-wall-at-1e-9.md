@@ -2,10 +2,12 @@
 id: a-tilted-planes-section-arc-is-in-band-on-a-straight-spline-wall-at-1e-9
 kind: issue
 title: A half space tilted 0.3 rad about y through a straight closed spline wall refuses in band at 1e-9: SectionLimbRead::HullSupChart
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
+closed: 2026-12-30
 ---
+
 
 Found by the drive of `every-driven-boolean-on-a-closed-spline-wall-refuses`.
 
@@ -24,3 +26,9 @@ With `splinewall/seam-ring` at `d1bacae0dc7` and PR 10966 merged in, the
 again there. So it may close with that branch.
 
 Done when the pose is run on main after the ring lands, and builds.
+
+## Closed 2026-12-30
+
+On main with PR 12285 the pose builds with the right volume at 1e-9 on the
+straight, the bulged and the square wall, parted at (0, 0.5) and at
+(0.05, 0.95), and at 1.37e-12 wherever the wall can be made.

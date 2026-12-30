@@ -8,6 +8,7 @@ priority: P2
 cost: M
 ---
 
+
 ## What
 
 A loft is cut into the part below z = 0.7 and the part above 0.7 + g. The
@@ -45,6 +46,14 @@ between undecided. The refusals come later:
 
 `two_ends_a_few_tolerances_apart_refuse`
 (`crates/sweep/tests/a_loft_cut_twice_unites_again.rs`) pins them.
+
+**A cut close beside a parting line reads the same way** (2026-12-30). A closed
+spline wall held as two faces that meet on its seam
+(`topo::test_support::barrel_solid`, `straight_barrel()` and two walls more, cut
+at 0 and 0.5), and an upright half space whose face runs beside that seam 20 ε
+off: all three operations refuse at `SplineRegionRead::Carrier`, margins 3.7 ε at
+1e-9 and 3.1 ε at 1.37e-12, and 4.3 ε at 1e-6. 1e-3 off, it builds. On a wall
+parted elsewhere the cut 20 ε off the seam builds.
 
 ## Done when
 

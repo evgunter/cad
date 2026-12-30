@@ -2,11 +2,13 @@
 id: a-brick-edge-on-a-closed-spline-walls-seam-or-beside-it-refuses
 kind: issue
 title: A pocket in the side of a closed spline barrel refuses three ways as its brick's edge stands on the wall's seam, beside it or a little off
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
+closed: 2026-12-30
 ---
+
 
 The solid is a straight barrel of one closed spline wall, radius about 1,
 z = 0 to 1 (`topo::test_support::barrel_solid(&straight_barrel(), (0.2,
@@ -93,3 +95,17 @@ Likely from the must-carry rule asked of a spline pair, not from any length.
   pocket's subtraction alone puts it there, is not traced.
 - Next step: a run that names the edge. The first two rows of the table do not
   come from this place.
+
+## Closed 2026-12-30: the three poses build
+
+Run on main with PR 12285: `y0` 0, −0.01 and 0.02, each as it stands and turned
+by 22.5° about the axis, on the straight and the bulged barrel, under
+`subtract`, `intersect` and `union`, at ε 1e-9 and 1.37e-12. All 72 build. Each
+holds the volume of an integral over chords made apart from the kernel, meshes
+closed to 0.02, and is the same body after a rigid move. The slowest took under
+95 s in release.
+
+What cured each row: the second-to-fourth stops of `y0 = 0` as listed above;
+the joints of a section at the seam for −0.01; and
+`an-edge-between-two-faces-of-one-spline-wall-refuses-when-an-op-re-reads-it`
+for 0.02.
