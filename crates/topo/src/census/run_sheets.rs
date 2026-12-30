@@ -100,6 +100,11 @@ fn STRETCH() -> f64 {
     *STRETCH_.lock().unwrap()
 }
 
+/// How often a stretch is cut in half to enclose its slopes, where an axis is
+/// asked for. An enclosure over a long one is wider than its slopes are.
+// work-bound: cap — the stretch has no axis, and its halves are asked: `CurvedUnread::SheetsNotShownApart` where none has one
+const CUTS: u32 = 6;
+
 /// The least cosine that a turn's product has with the axis: past
 /// `sin(2·asin CONE)`, which is under it, so that the product has one sign
 /// about every axis read at one place.
@@ -406,31 +411,39 @@ impl Edge {
     }
 
     /// **An axis for the edge over the stretch `(lo, hi)`** of its parameters
-    /// (module docs): the middle of its slopes over it, of any length. `None`
-    /// where they do not all stand within [`CONE`] of that, or the carrier is a
-    /// fitted one and the stretch no longer than [`STRETCH`].
+    /// (module docs): its chord. `None` where its slopes over the stretch are not
+    /// shown to stand within [`CONE`] of that, or the carrier is a fitted one and
+    /// the chord no longer than [`STRETCH`].
     fn axis(&self, (lo, hi): (f64, f64), band: Band) -> Option<Vec3<Interval>> {
-        let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
+        let [from, to] = [lo, hi].map(|t| self.carrier.eval(Interval::from_f64(t)));
+        let chord = to - from;
+        let least = Interval::from_f64(STRETCH() * band.zero()).powi(2);
+        if is_fitted(&self.carrier) && !positive(chord.norm_squared() - least) {
+            return None;
+        }
         let middle = |x: Interval| {
             let e = x.ends()?;
             Some(Interval::from_f64(geom::mid_param(e.lo(), e.hi())))
         };
-        let axis = Vec3::new(middle(slope.x)?, middle(slope.y)?, middle(slope.z)?);
+        let axis = Vec3::new(middle(chord.x)?, middle(chord.y)?, middle(chord.z)?);
+        self.keeps_to(axis, (lo, hi), CUTS).then_some(axis)
+    }
+
+    /// Whether every slope of the carrier over `(lo, hi)` is shown to stand
+    /// within [`CONE`] of `axis`, the stretch cut in half up to `cuts` times over.
+    fn keeps_to(&self, axis: Vec3<Interval>, (lo, hi): (f64, f64), cuts: u32) -> bool {
+        let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
         let along = slope.dot(axis);
         let within =
             Interval::from_f64(CONE()).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
         // `sin ≤ CONE·cos` is no more than `sin ≤ CONE`.
-        if !positive(along) || !positive(within) {
-            return None;
+        if positive(along) && positive(within) {
+            return true;
         }
-        if is_fitted(&self.carrier) {
-            let [from, to] = [lo, hi].map(|t| self.carrier.eval(Interval::from_f64(t)));
-            let least = Interval::from_f64(STRETCH() * band.zero()).powi(2);
-            if !positive((to - from).norm_squared() - least) {
-                return None;
-            }
-        }
-        Some(axis)
+        let mid = geom::mid_param(lo, hi);
+        cuts > 0
+            && self.keeps_to(axis, (lo, mid), cuts - 1)
+            && self.keeps_to(axis, (mid, hi), cuts - 1)
     }
 }
 
