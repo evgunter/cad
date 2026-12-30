@@ -35,7 +35,7 @@ use crate::validate::EdgeUses;
 /// The join census's ([`joined`]) is the OTHER half — two faces
 /// emitting one chord point under different `Shared` ids — and nothing
 /// here forecloses it, which is why that census stays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum PatchVertex {
     /// A mesh id minted before any face ran: a topology vertex, or a
     /// point on some edge's chord polyline.

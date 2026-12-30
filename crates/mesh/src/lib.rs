@@ -146,7 +146,11 @@
 //! welded by id, and a pole's polygon entries are copies of one mesh
 //! vertex. The chart lane's pole guard (`trimmed::repeat_columns`) keeps
 //! exactly one lattice column from standing between two chart places of
-//! one vertex, the shape of #678's non-manifold fan. A `debug_assert`
+//! one vertex, the shape of #678's non-manifold fan. Beside a spline
+//! chart's pole, where the lattice has no such count, the triangles two
+//! copies of the pole enclose are left out (`trimmed_pockets.rs`), and on
+//! every chart a side that still has more than two triangles is divided or
+//! refuses. A `debug_assert`
 //! re-derives that over each patch that holds a vertex at two chart
 //! places (`boundary::overused_identified_edge_in`), and `tessellate`
 //! counts the uses of every side between two shared ids across the whole
