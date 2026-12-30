@@ -28,6 +28,8 @@ genuine counterexample to `cone_form_within` on main; PR 9029's change
 (limb 2's stop) does not touch the cone section's form. Not read
 further: whether the form or the bound is wrong.
 
+**A likely cause, not proven** (the review of PR 12332, 2026-12-30): the row's exact form takes the frame's third axis as the exact product `n × u`, and the form takes the stored, rounded one. A wide cone multiplies that rounding by `2·h²·tan α`. With the row reading the stored axis (`frame.v_ref()` in `cone_form_within`), seeds `0x4ddeaae3f9a79ff0` and `0xa07f68fa97e0aeea` pass, and so do 568 other draws from the apex. If that holds for the other seeds, the row is wrong and not the form's bound.
+
 ## Done when
 
 The draw is pinned as a deterministic row beside the fix, and the fuzz

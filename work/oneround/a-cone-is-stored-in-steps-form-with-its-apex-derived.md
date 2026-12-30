@@ -64,7 +64,7 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 - *Mass* (geom-brep): `props::cone_shape`, whose heights and slants stand on the apex.
 - *One record*: step-import's `one_record::round_gap`, topo's `pcurves::decision::axis_distance`. step-import's `snap::datum` gives a cone's held point, and each of its callers reads a cone by its axis instead, so nothing turns on it. Every comparison of stored numbers reads one cone held at two points as two: `Surface::shares_content_by` (`locus_certificate`, `contact`, `pcurve_cache`, `ssi::pose`), `Surface::paired_with` (topo's `chart_region::surface_bits_equal`), and the folds of `Surface::data` that key or compare by it (mesh's memo key, and what `topo::validate` and `ssi` read of it). An identity missed so is a refusal or a second reading, and never a wrong answer: each says here whether it keeps that or compares by the wall.
 
-**C. Conic and line roots on a cone**, which wait for `oneround/conic-root-slacks`: `implicit::conic_cone_form` and `conic_form_sup`, `line_quadric` (`line_method`, `line_cone_roots`), `conic_quadric` (`conic_quadric_method`, `off_the_apex`), and the `ConeCharge` and `ConeRootSlack` that go with them.
+**C. Conic and line roots on a cone**, which wait for `oneround/conic-root-slacks`: `implicit::conic_cone_form` and `conic_form_sup`, `line_quadric` (`line_method`, `line_cone_roots`), `conic_quadric` (`conic_quadric_method`, `off_the_apex`), and the `ConeCharge` and `ConeRootSlack` that go with them. `conic_cone_form` misses its bound at `f64` on a cone held at a circle, so it moves before any mint holds one: `work/oneround/a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact.md`.
 
 **D. Certified readers.** The apex derived at `f64` carries a rounding that nothing bounds, so a reader that lifts it as an exact point is wrong for a cone held at a circle: `ssi::enclose` (three enclosures), `ssi::crossing::of`, topo's `section_cert::Cone::new` and `cone_torus`. Each builds a form of its own about the apex. The pattern for them is F's: the origin is the held point, a stored number that lifts exactly, and the axial part carries the held radius.
 
@@ -99,4 +99,4 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 - *A candidate direction*: `separation`'s `touching_axes`, between two origins. The proof along it is its own, so another origin can only lose or gain a candidate.
 - *The apex*: `mint_band`'s seam and the coaxial doors' lever (`DoorReach::about`), both mended in E. The others that want the apex ask `apex_frame`.
 
-**The order:** E, F, then D, each before any mint holds a circle.
+**The order:** E, F, then D, each before any mint holds a circle, and family C's `conic_cone_form` with them.

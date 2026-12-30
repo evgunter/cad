@@ -948,6 +948,11 @@ pub fn conic_sphere_form<T: Real>(
 /// ([`geom::ConicPoly::range_over_turn`]). It vanishes where the carrier
 /// may reach the apex, where the cone's gradient does. `R` is the
 /// greatest of `|q|²` over the turn, read the same way.
+///
+/// The bounds hold for the apex that it is given. *Not yet* for the cone held
+/// at a circle whose apex that is: at `f64` a derived apex carries a rounding
+/// that nothing here charges
+/// (`work/oneround/a-cone-sections-form-derives-its-apex-at-f64-as-if-it-were-exact.md`).
 #[must_use]
 pub fn conic_cone_form<T: Real>(
     conic: &dyn Conic<T>,
