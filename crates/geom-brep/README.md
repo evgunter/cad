@@ -624,6 +624,27 @@ a plane along a cone's side meets it in that line.
   and so does a spline wall that crosses itself at a cone's apex
   (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
 
+- **A spline wall's pole on a plane is on it by structure.** A whole side
+  of the chart is that one point, so the height over the plane is zero all
+  along the side, and no search tells the section from it. Its place is
+  decided once, at the point: in band refuses. The section is then the
+  lines of the chart that lie in the plane, each an arc that ends at the
+  pole's own point, with a proof read off the net
+  (`pair_section/spline_implicit/pole_lines.rs`); with none it is the pole
+  alone, a touch. Two such arcs of one wall meet at the pole and are not
+  joined there: each crossing at the pole takes the one that leaves the
+  way it does (`CarriedSection::left`). The proof is of the plane as it was
+  stated: an edge on the plane stated otherwise (another origin, the normal
+  the other way) has the line proved again there, with what it stands off
+  charged (`LocusCertificate::restated`). *Not yet*: a section from a
+  pole that is no line of the chart
+  (`work/splice/a-plane-that-leans-through-a-spline-walls-pole-refuses-to-split.md`),
+  and a Boolean's reading of one
+  (`work/splice/a-boolean-with-a-plane-through-a-spline-walls-pole-refuses.md`).
+- **The wall's normal at a pole is the limit of its normals there**, where
+  that is one direction all along the side (`collapsed_normal.rs`). A cone's
+  apex and a fold have none, and refuse.
+
 #### Two curves
 
 `curve_pair::meet` takes two *spans*, each a curve and an interval of
@@ -1034,7 +1055,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1736,7 +1761,7 @@ one's outside just touches the other's inside, since something there is exactly
   **two curved walls closer than `2t` make a body that crosses itself
   and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
-  (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+  (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
   two and on any carrier. Two that meet anywhere but at a corner they
@@ -1822,10 +1847,10 @@ code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
 - **The same support, bit for bit** (`LocusCertificate::covers`; for how an
-  edge's two faces meet, `ContactCertificate::covers`). *Not yet*: a locus
-  certificate and a row's compare neither a frame's stored second axis nor a
-  loop's openings, which can be a rounding apart
-  (`work/perf/a-held-certificate-does-not-compare-a-frames-stored-second-axis.md`).
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

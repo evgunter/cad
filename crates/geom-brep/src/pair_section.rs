@@ -2726,6 +2726,13 @@ impl<T: Decide> PairSection<T> {
         &self.decided
     }
 
+    /// **Whether a pole of the pair's spline wall is on its plane**: the
+    /// section is then whole lines of the wall's chart that end at the pole, or
+    /// the pole alone (`spline_implicit::pole_lines`).
+    pub fn through_a_pole(&self) -> bool {
+        matches!(&self.pose, PairPose::SplineImplicit(pose) if pose.through_a_pole())
+    }
+
     /// The components, as classified.
     pub fn components(&self) -> &Components<T> {
         &self.components
@@ -4948,8 +4955,8 @@ impl<T: Real> CarriedComponent<T> {
         self.certificate.as_ref()
     }
 
-    /// **The line of a screw's wall's chart that the component is**, where it
-    /// was known as one ([`crate::screw_stand`]): the parameter
+    /// **The line of a spline wall's chart that the component is**, where it was
+    /// known as one ([`crate::screw_stand`], and a plane through a pole): the parameter
     /// that it holds, and where. Its carrier runs along it at the chart's
     /// own parameter.
     #[must_use]
@@ -6184,10 +6191,80 @@ impl<T: Decide> CarriedSection<T> {
         }))
     }
 
+    /// **The line of a wall's chart that leaves `p` along `dir`**, where two
+    /// or more of them end at `p`, a pole of the wall on the plane: its foot
+    /// there, and whether it leaves `p` forward. At a pole with a tangent
+    /// plane the lines in one plane leave opposite ways, so the sign of `dir`
+    /// against each tells them apart. `None` anywhere else, and where the
+    /// signs name no one line.
+    ///
+    /// # Errors
+    ///
+    /// Whether `p` is on a line, or at an end of it, and which way it leaves,
+    /// undecided.
+    fn leaving_a_pole(
+        &self,
+        p: Point3<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<Option<(SiteFoot<T>, bool)>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        // Which of the lines hold `p` is asked of every one, and a line that
+        // the band does not place leaves the site unread.
+        let mut here = Vec::new();
+        for (k, c) in self.components.iter().enumerate() {
+            if c.chart_line().is_some() && c.witness(p, band)?.is_some() {
+                here.push((k, c));
+            }
+        }
+        if here.len() < 2 {
+            return Ok(None);
+        }
+        let mut leaving = None;
+        for (component, c) in here {
+            let (lo, hi) = c.span();
+            let end = |t: T| {
+                let off = Margin::norm3(p - c.carrier().eval(t));
+                geom_core::k_stats::decide(SectionSiteRead::SiteFootAtEnd, off, band)
+                    .map(|s| s == Sign::Zero)
+                    .map_err(|e| SiteRefusal::undecided(e.erased()))
+            };
+            let (t, up) = if end(lo)? {
+                (lo, true)
+            } else if end(hi)? {
+                (hi, false)
+            } else {
+                return Ok(None);
+            };
+            let tangent = c.carrier.ders1(t).1;
+            let along = (if up { tangent } else { -tangent }).map(Real::without_tangent);
+            let cos = Margin::levered(dir.dot(along) / along.norm(), self.lever.projected());
+            // question-mark: not-a-search — every line's heading is needed: a site is on the one
+            // that leaves its way only where the others do not.
+            let heads = geom_core::k_stats::decide(SectionSiteRead::NodeRaySense, cos, band)
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+            if heads == Sign::Positive {
+                if leaving.is_some() {
+                    return Ok(None);
+                }
+                let foot = SiteFoot {
+                    component,
+                    t,
+                    tangent,
+                };
+                leaving = Some((foot, up));
+            }
+        }
+        Ok(leaving)
+    }
+
     /// **The arc a germ at `p` leaves along**, in the direction `dir`: the
     /// one the site lies on ([`Self::site`]), and at a joint, where two
-    /// arc ends are one point, the one `dir` leaves it along. The one
-    /// place a joint is told from a point of an arc for a reader of germs.
+    /// arc ends are one point, the one `dir` leaves it along, as at a pole
+    /// that lines of a wall's chart run from. The one place a joint, or a
+    /// pole, is told from a point of an arc for a reader of germs.
     ///
     /// # Errors
     ///
@@ -6202,6 +6279,9 @@ impl<T: Decide> CarriedSection<T> {
     where
         T: geom::StoresFoot,
     {
+        if let Some((foot, up)) = self.leaving_a_pole(p, dir, band)? {
+            return Ok(LeftAlong::Arc { foot, up: Some(up) });
+        }
         Ok(match self.site(p, band)? {
             SiteReading::AtNode(n) => LeftAlong::Node(n),
             SiteReading::OnArc(foot) => LeftAlong::Arc { foot, up: None },

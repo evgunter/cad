@@ -1399,25 +1399,24 @@ fn member_rows(
     Ok(())
 }
 
-/// **A copy, named** (D10 `[placement.placement]`): a placement's or
-/// an instance's copy keeps every name of its source, so a placement
-/// adds no name segment. The copy's own body row is minted here, at the
-/// copying node, since the copy is that node's output; a family's rows,
-/// body rows included, pass through whole.
+/// **A copy, named** (D10 `[placement.placement]`): a placement's copy
+/// keeps every name of its source, so a placement adds no name segment,
+/// and an instance's keeps every name of its part with the instance's mark
+/// on it, which `source` has already ([`super::marked_through`]). The
+/// copy's own body row is minted here, at the copying node, since the copy
+/// is that node's output; a family's rows, body rows included, pass through
+/// whole.
 ///
 /// Keys hold verbatim, because a copy is its source's body under its
-/// frame. `bare` is whose names they are, where they are a placed part's.
+/// frame.
 pub(crate) fn name_copy<T: geom_core::Real>(
     node: RecipeNodeId,
     source: &NameTable,
-    bare: Option<super::Bare>,
     placed: &[&Body<T>],
 ) -> Result<Arc<NameTable>, NamingError> {
     source.seal_order();
     let one = placed.len() == 1;
-    let mut t = NameTable::made_from(source, bare, super::role::NameRef::clone, |e| {
-        Fate::Here(*e)
-    });
+    let mut t = NameTable::made_from(source, super::role::NameRef::clone, |e| Fate::Here(*e));
     if one {
         t.insert(
             name1(EntityKind::Body, node, super::role::RoleSeg::OutputBody),
@@ -1980,12 +1979,7 @@ fn renamed_table(
     table: &NameTable,
     renamed: &BTreeMap<EntityRef, StableName>,
 ) -> Result<NameTable, NamingError> {
-    let mut out = NameTable::made_from(
-        table,
-        table.bare().cloned(),
-        super::role::NameRef::clone,
-        |e| Fate::Here(*e),
-    );
+    let mut out = NameTable::made_from(table, super::role::NameRef::clone, |e| Fate::Here(*e));
     let mut by_name: BTreeMap<StableName, Vec<EntityRef>> = BTreeMap::new();
     for (e, name) in renamed {
         by_name.entry(name.clone()).or_default().push(*e);

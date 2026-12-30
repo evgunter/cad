@@ -957,7 +957,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SplitReduceError`'s arms, for the `Split/Reduce/` rows.
         pub(super) const SPLIT_REDUCE_ERROR: SplitReduceError = [
-            Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
+            Band, CurvedBooleanUnsupported, WallSection, SideSpent, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
@@ -2933,6 +2933,20 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 wall: face,
                 at: topo::KnifeEdgeSite::Vertex(vertex),
             }),
+        ),
+        (
+            "SideSpent",
+            R::SideSpent {
+                at: topo::EntityId::Face(face),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "one_side_cells",
+                        unit: "cells of a spline",
+                    },
+                    4096,
+                ))
+                .ran_out(4096),
+            },
         ),
         (
             "SliverVertex",
@@ -8239,6 +8253,17 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     kind: geom::SurfaceKind::Plane,
                     other_kind: geom::SurfaceKind::Nurbs,
                     verdict: topo::SectionVerdict::NoBranch,
+                },
+            ),
+            (
+                "EdgeSection(apex)",
+                R::EdgeSection {
+                    edge,
+                    kind: geom::SurfaceKind::Plane,
+                    other_kind: geom::SurfaceKind::Cone,
+                    verdict: topo::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag(),
+                    )),
                 },
             ),
             (
