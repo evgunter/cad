@@ -681,6 +681,7 @@ mod tests {
         match met {
             Meeting::NotRead => None,
             Meeting::NotMet => Some(Vec::new()),
+            Meeting::Ends { along, .. } => panic!("no arc ends on the ray: {along:?}"),
             Meeting::At(exits) => Some(exits),
         }
     }
