@@ -30,7 +30,7 @@ cell's row at `MEET` disagrees with the germ, and that row is what the
 reduction reads to build, so a body steered by it may differ from the right
 one where the probe does not look. If SPLICE finds it does, this row ranks
 up. The tally on main `e5036646f6d`: cells 3024, built 2084, empty 372,
-refused `Escalated` 480, `LineWedges::Overlap` 40, `PartnerAlongFace` 48,
+refused `Escalated` 480, `CoincidentWedges::Overlap` 40, `PartnerAlongFace` 48,
 `partner: Escalated` 4.
 
 **Bisected** at the default ε, locally on main's first parents from the 12-25 nightly

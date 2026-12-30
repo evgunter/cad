@@ -7,8 +7,8 @@
 //! overlapping only where a sheet of the one meets a sheet of the other.
 //! So wedges read disjoint at a point of the run are disjoint all along it
 //! where no such pair meets, and that is proved here on enclosures: each
-//! edge is cut into pieces, and over a piece its position, the direction it runs in and
-//! its faces' normals are enclosed ([`Edge::over`]). The band has no part in
+//! edge is cut into pieces, and over a piece its position and its faces' normals are
+//! enclosed ([`Edge::over`]). The band has no part in
 //! the proof: sheets shown apart are apart, and which side a wedge is on,
 //! where the band does decide, is the points' reading.
 //!
@@ -29,18 +29,38 @@
 //! own slack and one for each image, inside the reach that pieces are
 //! paired within.
 //!
-//! **What parts two sheets** is their faces' normals, `m` and `n`, and the
-//! direction `τ` that the run has. The two lie in one half-plane about `τ` only
-//! where the turn `(m × n)·τ` is zero and `m·n` has the sign that lies them one
-//! way ([`Piece::sheets_apart`]). So where the turn is never zero but on
-//! sheets that face apart, the order of the wedges about `τ` is the one that
-//! the points read. `τ` is one edge's all along the run ([`Edge::about`]):
-//! the two edges' differ by what the band lets two edges of one run differ
-//! by, and the order about either is the run's. A fitted spline's slope is
-//! certified nowhere (`crates/topo/src/link/README.md`, "A spline edge's
-//! direction"), so such an edge's is its two faces', `m₁ × m₂`
-//! ([`Edge::along`]). Whether the two edges run one way along the run is one
-//! fact of the whole run, and the caller's.
+//! **What parts two sheets** is their faces' normals, `m` and `n`, and an axis
+//! `x` near the way that the run goes. A plane square to `x` cuts each face in a
+//! ray `±m × x`, and two such rays lie along each other only where the turn
+//! `(m × n)·x` is zero and `m·n` has the sign that lies them one way
+//! ([`Piece::sheets_apart`]). So where neither happens the order of the wedges
+//! is the one that the points read. No axis is the run's own direction, which
+//! a fitted spline does not certify, and none has to be: what is owed is that
+//! it stands near it, and that two that are read at one place agree.
+//!
+//! **What an axis is** ([`Edge::axis`]). The chord of a stretch of one of the two
+//! edges, whose carrier's slope stays all over the stretch within [`CONE`] of
+//! it. A fitted carrier is certified by its place, so its stretch
+//! is also to be long against what the band lets it stray by ([`STRETCH`]):
+//! any curve that is within that of it goes the axis's way over the
+//! stretch, to within a quarter. A shorter piece has the axis of the stretch
+//! that it is cut from, and one that lies in none is shown apart from nothing.
+//!
+//! Two pieces that share a place of the edge can have two axes. Both are
+//! within [`CONE`] of the one slope there, and so within twice it of each
+//! other. A turn is read only where it has one sign about every direction that
+//! near to its axis, and a facing only where it is one about each
+//! (`crates/topo/src/link/README.md`, "The sheets of a run"). So what one piece
+//! reads on one side of the place, the next reads on the other.
+//!
+//! A sign of the turn alone would not do: an axis that lies nearly across the
+//! run, as the product of two normals can where they are nearly one, weighs
+//! what the normals lean along the run by and not the turn, and keeps its sign
+//! where the sheets cross.
+//!
+//! The axis is of one edge all along the run, the two running together, and
+//! whether they run one way along it is one fact of the whole run, and the
+//! caller's.
 //!
 //! **Which sheets are compared.** Those of which one at least is a spline
 //! face's. Two sheets of analytic faces are read at the points alone, as
@@ -52,7 +72,7 @@ use geom_core::scalar_map::Reads as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
 use super::WedgeRefusal;
-use super::ground::beside_a_spline;
+use super::ground::{beside_a_spline, is_fitted};
 use crate::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey};
 use crate::link::{CurvedUnread, TouchUnread};
@@ -63,6 +83,30 @@ use crate::link::{CurvedUnread, TouchUnread};
 /// nothing of the two sheets, which may be sound and near each other.
 // work-bound: cap — the two edges' sides are not read: `ValidationError::CoincidentWedgesOverlapUndecided`, for `CurvedUnread::SheetsNotShownApart`
 const MOST_PAIRS: usize = 4096;
+
+/// The sine of the most that an edge's slope stands off its axis by, over the
+/// stretch that the axis is of.
+const CONE: f64 = 0.125;
+
+/// The least that a stretch of a fitted edge is long, for its slope to be an
+/// axis, in the band's zeros. The run's other edge is within one of it, and
+/// each face's own end within one of its edge: a curve no more than two off it
+/// goes at most `asin(4/16)` off its way over the stretch.
+const STRETCH: f64 = 16.0;
+
+/// How often a stretch is cut in half to enclose its slopes, where an axis is
+/// asked for. An enclosure over a long one is wider than its slopes are.
+// work-bound: cap — the stretch has no axis, and its halves are asked: `CurvedUnread::SheetsNotShownApart` where none has one
+const CUTS: u32 = 6;
+
+/// The least cosine that a turn's product has with the axis: past
+/// `sin(2·asin CONE)`, which is under it, so that the product has one sign
+/// about every axis read at one place.
+const TURN: f64 = 0.25;
+
+/// The most cosine that a normal has with the axis, where its facing is read:
+/// 60°, which leaves it past 45° of every axis read at one place.
+const LEAN: f64 = 0.5;
 
 /// Which way two edges' carriers run along a run they share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,19 +204,11 @@ pub(super) fn apart_at(
     body: &Body<f64>,
     (a, ta): (EdgeKey, (f64, f64)),
     (b, tb): (EdgeKey, (f64, f64)),
-    run: Run,
+    (run, band): (Run, Band),
 ) -> Result<bool, TouchUnread> {
     let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
-    let about = Edge::about(&ea, &eb);
-    Ok(ea.over(ta).sheets_apart(&eb.over(tb), (run, about)))
-}
-
-/// Whose direction the turns along a run are read about, the one edge's or
-/// the other's: one all along it ([`Edge::about`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum About {
-    First,
-    Second,
+    let axis = ea.axis(ta, band).or_else(|| ea.axis(ea.params, band));
+    Ok(axis.is_some_and(|x| ea.over(ta).sheets_apart(&eb.over(tb), run, x)))
 }
 
 /// [`keep_apart`]'s half.
@@ -206,7 +242,12 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
         let ea = Edge::of(body, a).map_err(of(a))?;
         let eb = Edge::of(body, b).map_err(of(b))?;
-        let about = Edge::about(&ea, &eb);
+        // The axis is the first's: one whose slope is certified, if either is.
+        let (ea, eb) = if is_fitted(&ea.carrier) {
+            (eb, ea)
+        } else {
+            (ea, eb)
+        };
         let halves = |edge: &Edge, (lo, hi): (f64, f64)| {
             let mid = geom::mid_param(lo, hi);
             [(lo, mid), (mid, hi)].map(|t| (t, edge.over(t)))
@@ -214,9 +255,10 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
         let mut stack = vec![(
             (ea.params, ea.over(ea.params)),
             (eb.params, eb.over(eb.params)),
+            None,
         )];
         let mut read = 0_usize;
-        while let Some(((ta, pa), (tb, pb))) = stack.pop() {
+        while let Some(((ta, pa), (tb, pb), axis)) = stack.pop() {
             if pa.elsewhere(&pb, band) {
                 continue;
             }
@@ -226,12 +268,13 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                     CurvedUnread::SheetsNotShownApart,
                 )));
             }
-            if pa.sheets_apart(&pb, (run, about)) {
+            let axis = axis.or_else(|| ea.axis(ta, band));
+            if axis.is_some_and(|x| pa.sheets_apart(&pb, run, x)) {
                 continue;
             }
             for ha in halves(&ea, ta) {
                 for hb in halves(&eb, tb) {
-                    stack.push((ha, hb));
+                    stack.push((ha, hb, axis));
                 }
             }
         }
@@ -343,50 +386,50 @@ impl Edge {
             along: side.along,
             turns: side.turns(),
         });
-        let along = self.along(t, &sheets);
-        Piece { at, along, sheets }
+        Piece { at, sheets }
     }
 
-    /// **The direction the edge runs in over `t`**, of any length and either
-    /// sign: its carrier's, or, where that is a fitted spline, the one that
-    /// both its faces' normals are square to. Where its two faces are one
-    /// smooth sheet that is not certified, and shows nothing apart.
-    fn along(&self, t: Interval, sheets: &[Sheeted; 2]) -> Vec3<Interval> {
-        match self.carrier {
-            Curve3::Nurbs(_) => sheets[0].normal.cross(sheets[1].normal),
-            _ => self.carrier.deriv(t),
+    /// **An axis for the edge over the stretch `(lo, hi)`** of its parameters
+    /// (module docs): its chord. `None` where its slopes over the stretch are not
+    /// shown to stand within [`CONE`] of that, or the carrier is a fitted one and
+    /// the chord no longer than [`STRETCH`].
+    fn axis(&self, (lo, hi): (f64, f64), band: Band) -> Option<Vec3<Interval>> {
+        let [from, to] = [lo, hi].map(|t| self.carrier.eval(point(t)));
+        let chord = to - from;
+        let least = point(STRETCH * band.zero()).powi(2);
+        if is_fitted(&self.carrier) && !positive(chord.norm_squared() - least) {
+            return None;
         }
-    }
-
-    /// Which of `a` and `b` says the run's direction the better: one whose
-    /// carrier is no fitted spline, and of two that are, the one whose faces
-    /// meet the more squarely at its middle. Any answer is sound, and the
-    /// proof is made with one.
-    fn about(a: &Self, b: &Self) -> About {
-        let says = |edge: &Self| {
-            if !matches!(edge.carrier, Curve3::Nurbs(_)) {
-                return f64::INFINITY;
-            }
-            let mid = geom::mid_param(edge.params.0, edge.params.1);
-            let [m, n] = edge.over((mid, mid)).sheets.map(|s| s.normal);
-            let sine = m.cross(n).norm_squared() / (m.norm_squared() * n.norm_squared());
-            sine.ends().map_or(0.0, |e| e.lo())
+        let middle = |x: Interval| {
+            let e = x.ends()?;
+            Some(point(geom::mid_param(e.lo(), e.hi())))
         };
-        if says(b) > says(a) {
-            About::Second
-        } else {
-            About::First
+        let axis = Vec3::new(middle(chord.x)?, middle(chord.y)?, middle(chord.z)?);
+        self.keeps_to(axis, (lo, hi), CUTS).then_some(axis)
+    }
+
+    /// Whether every slope of the carrier over `(lo, hi)` is shown to stand
+    /// within [`CONE`] of `axis`, the stretch cut in half up to `cuts` times over.
+    fn keeps_to(&self, axis: Vec3<Interval>, (lo, hi): (f64, f64), cuts: u32) -> bool {
+        let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
+        let along = slope.dot(axis);
+        let within = point(CONE).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
+        // `sin ≤ CONE·cos` is no more than `sin ≤ CONE`.
+        if positive(along) && positive(within) {
+            return true;
         }
+        let mid = geom::mid_param(lo, hi);
+        cuts > 0
+            && self.keeps_to(axis, (lo, mid), cuts - 1)
+            && self.keeps_to(axis, (mid, hi), cuts - 1)
     }
 }
 
-/// A piece of an edge: a box about its points, one about the direction it
-/// runs in ([`Edge::along`]), of any length and either sign, and each of its
-/// two faces' sheets over it.
+/// A piece of an edge: a box about its points, and each of its two faces'
+/// sheets over it.
 #[derive(Clone, Copy)]
 struct Piece {
     at: Point3<Interval>,
-    along: Vec3<Interval>,
     sheets: [Sheeted; 2],
 }
 
@@ -403,9 +446,14 @@ struct Sheeted {
     turns: bool,
 }
 
-/// Whether `x` is certified and holds no zero.
-fn clear_of_zero(x: Interval) -> bool {
-    x.ends().is_some_and(|e| e.lo() > 0.0 || e.hi() < 0.0)
+/// The one number `x`.
+fn point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+/// Whether `x` is certified and more than zero.
+fn positive(x: Interval) -> bool {
+    x.ends().is_some_and(|e| e.lo() > 0.0)
 }
 
 impl Piece {
@@ -423,32 +471,39 @@ impl Piece {
 
     /// Whether every sheet of this piece keeps apart from every sheet of
     /// the other, over the pairs with a spline's in them: the turn from the
-    /// one normal to the other has a sign about the run's direction, or the
-    /// sheets face away from each other, as where one solid's face runs on
-    /// smoothly into the other's across the edge.
+    /// one normal to the other has a sign about `axis` and every direction near
+    /// it, or the sheets face away from each other, as where one solid's
+    /// face runs on smoothly into the other's across the edge.
     ///
     /// The turn about a direction is the normals' cross product's component
     /// along it. The product's components across the run say nothing: they are
     /// zero only where the two edges run exactly parallel, and where they do
     /// not they keep a sign past the place that the sheets cross.
-    fn sheets_apart(&self, other: &Self, (run, about): (Run, About)) -> bool {
-        let axis = match about {
-            About::First => self.along,
-            About::Second => other.along,
+    fn sheets_apart(&self, other: &Self, run: Run, axis: Vec3<Interval>) -> bool {
+        let square = |x: f64| point(x).powi(2);
+        let long = axis.norm_squared();
+        // Whether the normal stands across the axis, to within `LEAN`.
+        let across = |m: Vec3<Interval>| {
+            positive(square(LEAN) * m.norm_squared() * long - m.dot(axis).powi(2))
         };
         self.sheets.iter().all(|a| {
             other.sheets.iter().all(|b| {
-                let turn = a.normal.cross(b.normal).dot(axis);
+                if !(a.turns || b.turns) {
+                    return true;
+                }
+                let product = a.normal.cross(b.normal);
+                let turn = product.dot(axis);
+                // `cos² > TURN²`, by the sine that the product leaves.
+                let left = product.cross(axis).norm_squared() * square(TURN);
+                if positive(turn.powi(2) * (Interval::one() - square(TURN)) - left) {
+                    return true;
+                }
                 let facing = a.normal.dot(b.normal);
                 // Whether the two halves walk the run one way.
                 let together = (a.along == b.along) == (run == Run::Together);
-                !(a.turns || b.turns)
-                    || clear_of_zero(turn)
-                    || facing.ends().is_some_and(
-                        |e| {
-                            if together { e.hi() < 0.0 } else { e.lo() > 0.0 }
-                        },
-                    )
+                positive(if together { -facing } else { facing })
+                    && across(a.normal)
+                    && across(b.normal)
             })
         })
     }
