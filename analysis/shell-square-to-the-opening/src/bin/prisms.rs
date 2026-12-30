@@ -7,7 +7,7 @@ use topo::{AtRestBody, FaceKey};
 type S = Vec<(f64, f64, f64)>;
 fn go(name: &str, b: &AtRestBody<f64>, ts: &[f64], tol: Tol) {
     let fs: Vec<FaceKey> = b.faces().map(|(f, _)| f).collect();
-    for (i, f) in fs.iter().enumerate() {
+    for f in &fs {
         for &t in ts {
             let k = format!("{:?}", b.face_surface(*f).unwrap().kind());
             // The lean of each wall beside the opened face, read at three places of the edge.

@@ -143,13 +143,6 @@ fn area(p: &[V]) -> f64 {
     norm(s)
 }
 
-fn edge_point(a: Half, b: Half) -> V {
-    let c = dot(a.n, b.n);
-    let k = 1.0 - c * c;
-    let (x, y) = ((a.d - c * b.d) / k, (b.d - c * a.d) / k);
-    add([a.n[0] * x, a.n[1] * x, a.n[2] * x], b.n, y)
-}
-
 fn shared(solid: &Poly, a: Half, b: Half) -> bool {
     let Some((_, p)) = solid
         .faces
