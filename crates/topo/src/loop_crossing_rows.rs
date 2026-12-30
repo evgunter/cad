@@ -626,6 +626,50 @@ fn a_run_whose_ends_ask_for_two_sides_crosses() {
     }
 }
 
+/// **An edge that runs along another, leaves it and comes back is not
+/// passed**, by a reading of some of its runs alone: the upper jaw of a C rests
+/// on the lower one by one spline that lifts off it once, and then lifts off
+/// again or dips under it. The dip crosses, though each run's outer end is a
+/// touch.
+#[test]
+fn an_edge_that_leaves_a_run_and_comes_back_is_not_passed_over_a_dip() {
+    for (turn, dips) in [(0.4, false), (0.2, true)] {
+        let path = [
+            (0.4, 0.3),
+            (0.8, 0.3),
+            (1.0, 0.4),
+            (1.2, 0.3),
+            (1.6, 0.3),
+            (1.8, turn),
+            (2.0, 0.3),
+            (2.6, 0.3),
+        ];
+        let outline = [
+            (3.0, 0.3),
+            (0.0, 0.3),
+            (0.0, 0.6),
+            (0.4, 0.6),
+            path[0],
+            path[7],
+            (3.2, 0.6),
+            (3.2, 0.9),
+            (-0.5, 0.9),
+            (-0.5, -0.3),
+            (3.0, -0.3),
+        ];
+        for raise in [0, 2] {
+            let (mut body, _, e) = sheet(&outline, &[]);
+            set_path(&mut body, e[4], &path, raise);
+            let (words, _) = arm(&body);
+            let undecided = |w: &_| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
+            assert!(
+                !(dips && words.is_empty()) && (dips || words.iter().all(undecided)),
+                "to {turn}, raised {raise}: {words:?}"
+            );
+        }
+    }
+}
+
 /// The runs among `touched`.
 fn runs(touched: &[CensusContact]) -> usize {
     let run = |t: &&CensusContact| matches!(t, CensusContact::EdgeEdgeOverlap { .. });

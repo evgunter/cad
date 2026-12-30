@@ -11,6 +11,7 @@ use geom_core::k_stats::Wanting;
 use geom_core::{Band, Decide, Point3};
 
 use crate::body::Body;
+use crate::cell::Cell;
 use crate::census::{ApartAsked, MeetingAsked, Past};
 use crate::entity::{EdgeKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
@@ -326,8 +327,22 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
     /// is one place: the loop's own corner, the corner arm's pinch, or the
     /// cut between two parts of one edge.
     pub(crate) fn joined_at(&self, other: &Self, m: &Meeting<T>) -> bool {
-        matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y))
+        self.one_place(other, [m.on_a, m.on_b])
+    }
+
+    /// Whether `hits`, a place on this and on `other`, are an end of each and
+    /// one place.
+    pub(crate) fn one_place(&self, other: &Self, hits: [Hit<T>; 2]) -> bool {
+        matches!(hits, [Hit::End(x), Hit::End(y)]
             if self.end(x).same_place(other.end(y)))
+    }
+
+    /// The cell that `hit`, a place on this, lies on: the vertex at an end,
+    /// with its point key, or the edge.
+    pub(crate) fn cell(&self, hit: Hit<T>) -> (Cell, Option<PointKey>) {
+        (self.vertex(hit)).map_or((Cell::Edge(self.edge), None), |(vertex, key)| {
+            (Cell::Vertex(vertex), Some(key))
+        })
     }
 
     pub(crate) fn shares_a_vertex(&self, other: &Self) -> bool {

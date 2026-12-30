@@ -26,14 +26,10 @@ use geom_core::interval::Interval;
 use geom_core::{Band, Decide, Point3, SpanLocate, Vec3};
 
 use super::Span;
+pub(super) use nets::PAIR_VISITS;
 use nets::{Net, Node, Run, Way, across, between, search, strip};
 pub use parts::PartsUnread;
 pub(super) use parts::parts;
-
-/// How many pairs of pieces, or of runs of them, one pair of spans may
-/// have read.
-// work-bound: cap — the two spans are not shown apart (`NotApart::NotShown`), and the reader who asked says undecided
-pub(super) const PAIR_VISITS: usize = 1 << 14;
 
 /// Why two spans were not shown apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

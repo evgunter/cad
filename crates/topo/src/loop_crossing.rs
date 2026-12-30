@@ -109,7 +109,7 @@ use crate::census::ApartAsked;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
-use crate::loop_edge::{LoopEdge, Part};
+use crate::loop_edge::{LoopEdge, Part, PartEnd};
 use crate::rest_facts::SelfTouch;
 use crate::validate::{CensusContact, Sector, SectorUnread, TieReads};
 
@@ -425,6 +425,17 @@ struct Chain {
     between: Squeezed,
 }
 
+impl Chain {
+    /// A run of two edges whose ends are not read.
+    fn unread(edges: [EdgeKey; 2]) -> Self {
+        Self {
+            cells: edges.map(Cell::Edge),
+            ends: Vec::new(),
+            between: Squeezed::UNREAD,
+        }
+    }
+}
+
 /// The arm on one loop: what it reads, and what it has found.
 struct Arm<'a, 'b, T: geom_core::Real> {
     body: &'a Body<T>,
@@ -692,8 +703,9 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
                 At::Crosses(cells) => return (CandidateRead::Stands, Some(cells)),
             }
         }
-        if let (Some((sense, _)), Some(on)) = (run, met.points.first()) {
-            for chain in self.runs(a, b, sense, on) {
+        if let Some((sense, _)) = run {
+            let runs = met.points.first().map(|on| self.runs(a, b, sense, on));
+            for chain in runs.unwrap_or_else(|| vec![Chain::unread([a.edge, b.edge])]) {
                 self.go_on(chain);
             }
         }
@@ -732,13 +744,25 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// what its ends ask. A run ends where an end of one of the two lies on the
     /// other, which the reader does not list: each end is asked here.
     ///
-    /// Two edges run together once, but for two arcs of one circle that go all
-    /// round it between them: each may run along the other at both its ends, and
-    /// those are two runs, which ask nothing of each other. A run goes from
+    /// Two edges run together once, but for two arcs of one closed curve that go
+    /// all round it between them: each may run along the other at both its ends,
+    /// and those are two runs, which ask nothing of each other. There are no
+    /// more, on any surface: a run read as one ([`geom_brep::curve_pair::Meetings::as_one`]) stops
+    /// only where an edge does, each at two of the four ends. Two edges that
+    /// part inside both, and may come together again, are not read as one and
+    /// are undecided. So is a run of which fewer than two ends are found.
+    ///
+    /// A run goes from
     /// where one of the two starts, as the run goes, to where one stops; so
     /// where the start of one is the stop of the other there is no run, and they
     /// touch at a point.
-    fn runs(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, sense: Sense, on: &Meeting<T>) -> Vec<Chain> {
+    fn runs(
+        &self,
+        a: &LoopEdge<'_, T>,
+        b: &LoopEdge<'_, T>,
+        sense: Sense,
+        on: &Meeting<T>,
+    ) -> Vec<Chain> {
         let near = [a.span.at(on.on_a), b.span.at(on.on_b)];
         let mut unread = false;
         let mut lies = |read: &LoopEdge<'_, T>, q, near| {
@@ -770,7 +794,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
                 Hit::End(end) => Spot::End(read.end(end)),
                 Hit::On { .. } => Spot::Inside(read.edge),
             };
-            let start = if unread {
+            let start = if unread || ends.len() < 2 {
                 Squeezed::UNREAD
             } else {
                 Squeezed::EITHER
@@ -1053,7 +1077,12 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// # Errors
     ///
     /// A reading neither answer stands without.
-    fn two_touch(&self, normal: Vec3<T>, x: &Sector<T>, y: &Sector<T>) -> Result<Option<Squeezed>, SectorUnread> {
+    fn two_touch(
+        &self,
+        normal: Vec3<T>,
+        x: &Sector<T>,
+        y: &Sector<T>,
+    ) -> Result<Option<Squeezed>, SectorUnread> {
         for sector in [x, y] {
             self.ties.sector_turns(normal, sector, self.band)?;
         }

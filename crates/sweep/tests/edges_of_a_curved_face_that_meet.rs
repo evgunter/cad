@@ -430,8 +430,8 @@ fn a_rim_that_touches_itself_is_no_crossing() {
 /// **A rim that crosses itself along a stretch it runs twice refuses**: a
 /// figure of eight whose two passes run one arc opposite ways and change sides
 /// over it, though at either end alone they read as touching. One pass turns at
-/// the arc's ends, or both do, and one may take the arc in two edges. Two that
-/// keep their sides touch.
+/// the arc's ends, or both do, one may take the arc in two edges, and both may
+/// run a spline in its place. Two that keep their sides touch.
 #[test]
 fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
     let straight = [
@@ -464,23 +464,49 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         ]
     };
     let (waist, bent) = (round([0.2, 0.8]), round([0.8, 0.2]));
-    let mut halved = bent.to_vec();
-    halved.insert(8, (0.5, 0.5));
+    let halved = |rim: &[(f64, f64)]| {
+        let mut halved = rim.to_vec();
+        halved.insert(8, (0.5, 0.5));
+        halved
+    };
     let mut other = Vec::new();
     for wall in round_walls::<f64>() {
+        let (face, frame) = (wall.face, &wall.frame);
         let read = |rim: &[(f64, f64)]| {
             let mut body = wall.body.clone();
-            plant(&mut body, wall.face, &wall.frame, &placed(&wall, rim));
-            found_on(&body, wall.face)
+            plant(&mut body, face, frame, &placed(&wall, rim));
+            found_on(&body, face)
         };
-        assert_eq!(read(&waist), vec![], "{}: the waist", wall.name);
+        // Both passes on one spline, bowed off the parallel between its ends.
+        let splined = |rim: &[(f64, f64)]| {
+            let mut body = wall.body.clone();
+            let rim = placed(&wall, rim);
+            let bow = 0.1 * (wall.room.1 - wall.room.0);
+            plant_by(&mut body, face, frame, &rim, |body, k, a, b| {
+                if !matches!(k, 1 | 7) {
+                    return side(frame, a, b);
+                }
+                drawn(body, face, |t| {
+                    let (u, s) = (a.0 + (b.0 - a.0) * t, a.1 + bow * 4.0 * t * (1.0 - t));
+                    frame.at(u, s)
+                })
+            });
+            found_on(&body, face)
+        };
+        for (how, found) in [
+            ("whole", read(&waist)),
+            ("halved", read(&halved(&waist))),
+            ("splined", splined(&waist)),
+        ] {
+            assert_eq!(found, vec![], "{}: the waist, {how}", wall.name);
+        }
         let figures = [
-            ("bent", &bent[..]),
-            ("straight", &straight),
-            ("halved", &halved),
+            ("bent", read(&bent)),
+            ("straight", read(&straight)),
+            ("halved", read(&halved(&bent))),
+            ("splined", splined(&bent)),
         ];
-        for (how, rim) in figures {
-            let found = read(rim);
+        for (how, found) in figures {
             let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
             if !found.iter().any(crosses) {
                 other.push((wall.name, how, found));
@@ -488,6 +514,43 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         }
     }
     assert_eq!(other, vec![], "each names the crossing");
+}
+
+/// **Two arcs that go all round a wall between them run together twice, each run
+/// for itself**: the rim goes 4 rad along a parallel and up, on over the wall,
+/// down to the parallel a half past the full turn, back along it to 3, and down.
+/// The runs over `(3, 4)` and `(0, 0.5)` have the window between the two passes
+/// and the wall between them, and the rim crosses itself nowhere. Red where the
+/// two are taken for one run.
+#[test]
+fn a_rim_that_runs_along_itself_at_both_ends_of_an_arc_is_no_crossing() {
+    for wall in round_walls::<f64>() {
+        let (lo, hi) = wall.room;
+        let [low, mid, high] = [0.25, 0.5, 0.75].map(|s| lo + (hi - lo) * s);
+        let far = 2.0 * PI + 0.5;
+        let rim = [
+            (0.0, mid),
+            (4.0, mid),
+            (4.0, high),
+            (far, high),
+            (far, mid),
+            (3.0, mid),
+            (3.0, low),
+            (0.0, low),
+        ];
+        let mut body = wall.body.clone();
+        plant(&mut body, wall.face, &wall.frame, &rim);
+        let mut found = found_on(&body, wall.face);
+        // It goes over the wall's own edges, which is another finding's.
+        found.retain(|e| {
+            matches!(
+                e,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+            )
+        });
+        assert_eq!(found, vec![], "{}", wall.name);
+    }
 }
 
 fn a_window_between_two_conics_that_touch<T: Scalar>() {
