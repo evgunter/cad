@@ -4270,3 +4270,19 @@ pub fn share_a_point_key<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::Vert
         .point = point;
     body.points.remove(orphan);
 }
+
+/// Puts every half-edge that leaves the vertex `gone` at `keep`, which then
+/// stands for both, and drops `gone` with its point key.
+///
+/// # Panics
+///
+/// As [`share_a_point_key`].
+pub fn share_a_vertex<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
+    share_a_point_key(body, [keep, gone]);
+    for (_, half) in body.half_edges.iter_mut() {
+        if half.start == gone {
+            half.start = keep;
+        }
+    }
+    body.vertices.remove(gone);
+}

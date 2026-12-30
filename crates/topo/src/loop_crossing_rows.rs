@@ -17,7 +17,7 @@ use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
-use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key};
+use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key, share_a_vertex};
 use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
 
 fn tol() -> Tol {
@@ -707,6 +707,122 @@ fn runs_apart_on_one_loop_ask_nothing_of_each_other() {
     let (words, touched) = arm(&body);
     assert_eq!(words, vec![], "three touches are no refusal");
     assert_eq!(runs(&touched), 3, "{touched:?}");
+}
+
+/// **A run straight on through one point that the loop passes twice is asked
+/// there like anywhere else**, whether the point is on two keys, on one, or one
+/// vertex. Two blocks on a neck squeezed to nothing touch, the face between the
+/// passes; so do two jaws, closed as far as the notch behind them, the void
+/// between. A loop whose passes change places along the run crosses. Red where
+/// one key is taken for the void between, or asks nothing, and where two lines
+/// from one vertex are not read.
+#[test]
+fn a_run_straight_on_through_one_point_passed_twice() {
+    let neck = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (3.0, 1.0),
+        (3.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (3.0, 2.0),
+        (3.0, 1.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let jaws = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (0.0, 2.0),
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 1.5),
+        (3.0, 1.5),
+        (3.0, 0.5),
+        (2.0, 0.5),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let across = [
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ];
+    for (name, outline, pair, crossed) in [
+        ("neck", &neck[..], [3, 10], false),
+        ("jaws", &jaws[..], [5, 12], false),
+        ("across", &across[..], [1, 8], true),
+    ] {
+        for (at, joined) in [
+            ("two keys", None),
+            ("one key", Some(share_a_point_key as fn(&mut _, _))),
+            ("one vertex", Some(share_a_vertex)),
+        ] {
+            let (mut body, v, e) = sheet(outline, &[]);
+            if let Some(join) = joined {
+                join(&mut body, pair.map(|k| v[k]));
+            }
+            let label = format!("{name}, {at}");
+            if crossed {
+                let edges = e.iter().copied().map(Cell::Edge);
+                let among: Vec<_> = edges.chain(v.iter().copied().map(Cell::Vertex)).collect();
+                crosses(&label, &body, &among);
+            } else {
+                let (words, touched) = arm(&body);
+                assert_eq!(words, vec![], "{label}: a touch is no refusal");
+                assert_ne!(runs(&touched), 0, "{label}: {touched:?}");
+            }
+        }
+    }
+}
+
+/// **A run whose ends are each read by half is undecided, on the margin that
+/// was in band.** The corners of a loop that touches itself along a run stand
+/// up to 0.3 zeros off, so that on one of the two faces one end shows that the void may stand
+/// between the passes and leaves the face open, and the other the other way
+/// about.
+/// *Red* where a run passes on what no two of its ends agree on.
+#[test]
+fn a_run_with_each_end_half_read_is_undecided() {
+    let eps = tol().eps();
+    let outline = [
+        ((1.0, 0.2931), (0.0, 0.2592)),
+        ((0.0, 0.0951), (0.0, 0.0759)),
+        ((0.0, 0.0702), (1.0, -0.0039)),
+        ((3.0, 0.1878), (1.0, -0.2454)),
+        ((3.0, -0.0492), (3.0, -0.0936)),
+        ((4.0, -0.0132), (3.0, -0.0738)),
+        ((4.0, 0.2370), (1.0, 0.1938)),
+        ((2.0, -0.1842), (1.0, 0.2946)),
+        ((1.0, -0.0360), (1.0, -0.1719)),
+    ]
+    .map(|(x, y)| (x.0 + x.1 * eps, y.0 + y.1 * eps));
+    let (words, _) = arm(&sheet(&outline, &[]).0);
+    assert!(
+        matches!(
+            words[..],
+            [ValidationError::LoopSelfMeetingUndecided {
+                why: SelfMeetingUnread::Escalated(_),
+                ..
+            }]
+        ),
+        "one face's turn is in band: {words:?}"
+    );
 }
 
 /// Puts `edge` on the spline of degree `1 + raise` along the straight pieces of

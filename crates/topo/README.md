@@ -583,15 +583,62 @@ result with each. One run holds it once. So:
   of an operand that a solid of the result holds are asked whether they
   overlap, and refuse `SolidsOverlap` if they do. So are two of which one
   has no face left: the other operand holds that one whole, so whatever
-  overlaps it was joined with it. Where `t` lies wholly inside both, the
-  assembly comes back as it was. The gate's own refusal of two joined solids
-  that rest on each other comes after;
+  overlaps it was joined with it. Where `t` lies wholly inside both, it
+  adds nothing to either and joins no two, so the assembly comes back as it
+  was: `[topo.by-solid]` answers so. *Not yet* in one run, which refuses there
+  (`work/bypiece/a-union-with-a-solid-inside-both-of-two-overlapping-pieces-refuses-in-one-run.md`).
+  The gate's own refusal of two joined solids that rest on each other comes
+  after;
 - a pair not decided refuses as one that overlaps does, and says what
   stopped the reading. To take it for a touch could keep the shared
   material once.
 
-*Not yet:* a run for each solid
-(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
+`[topo.by-solid]` is the door that answers there.
+
+**A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
+`(p ⊔ q) − t` is `(p − t) ⊔ (q − t)` ([operations.operators]), and one run
+cannot state it where `p` and `q` overlap (`[topo.one-run]`). Today's means
+is `boolean_by_solid`:
+
+- a solid that overlaps another of its operand, or that no reading at rest
+  shows to hold nothing in common with another, is a run of its own. The
+  others are read in one run. A solid run by itself is right either way, so
+  a pair that is not decided needs no decision. A cut's tool is always read
+  whole, as its material;
+- each run is published with the solids that it read, and its naming is
+  about the operands as the caller holds them;
+- the result says which solids of each operand each of its solids comes
+  from, in one form for one run or many (`SolidRuns::from`): a part of one
+  for a cut's target and for each side of a meet, every one it joins for a
+  union, and for a cut's tool those that left it a wall. The faces tell,
+  and of a solid that no face tells of, one that lies inside another, a
+  point of it does. Where neither decides it says which it may be, of those
+  whose boxes are not apart from its own;
+- a contact recorded between two solids of an operand that two runs read is
+  carried onto what the runs left of it, by the one carry of records, and
+  cites the operand's record ([coincidence.booleans]). One that lands
+  nowhere went with the material that a run removed. A cut's tool has
+  none: every run reads it whole, as one material, and its walls are that
+  run's;
+- what two runs' results do to each other where no one operand holds both
+  cells is read once, by the gate that every door has for what it made
+  ([topology.tiers]): a cell that a run made against any of another run's,
+  and a cell of A against a cell of B, each kept as it was. A touch there is
+  the operation's own record. An overlap is the operand's, and is not said
+  again. A vertex or an edge on the bound of a rest is held by the rest's own
+  record, so the gate puts it on none of its own. One run may, where a cut
+  makes a corner there;
+- a union joins two solids of its two operands where their own union is
+  one solid, and leaves every other solid standing. One that would so
+  fuse two overlapping solids of one operand refuses `SolidsOverlap`,
+  as `[topo.one-run]` says of one run. A solid that lies inside each of
+  several is of each, and joins none to another;
+- each run is the pair Boolean whole, so it settles how the pieces that it
+  joins meet, or refuses. No solid is joined of what two runs left.
+
+*Not yet*: a document's Boolean reads an overlapping pair whole where it
+is no assembly's
+(`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`).
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one

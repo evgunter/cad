@@ -12938,6 +12938,25 @@ fn iso_envelope<T: Decide>(
     }
 }
 
+/// What a [`Traversed`] column's weights are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowWeights {
+    /// The net's own numbers, or ones: a carrier may share them bitwise.
+    Stored,
+    /// Sums over a net whose weights vary along both parameters: a rounding
+    /// off the ones they stand for, so what a carrier's part from them by is
+    /// charged.
+    Computed,
+}
+
+/// A column that a seam-class image traverses ([`traversed_column`]).
+struct Traversed<T: Real> {
+    row: NurbsCurve3<T>,
+    /// What the image's fixed channel pays for the snap to it.
+    slack: Held<T>,
+    weights: RowWeights,
+}
+
 /// The column `S(u_start, ·)` a seam-class image traverses, and the
 /// slack its fixed channel pays: a boundary column is a control-net
 /// COPY and pays the boundary snap `|u_start − side|·stretch`; an
@@ -12953,15 +12972,29 @@ fn traversed_column<T: Decide>(
     stretch_u: SupSpeedEnds,
     band: Band,
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
-) -> Result<(NurbsCurve3<T>, Held<T>), PcurveCertifyError> {
+) -> Result<Traversed<T>, PcurveCertifyError> {
     let (cu0, cu1) = payload.knot_values_u().domain();
     let still = Held::read(T::zero());
     match side_of(u_start, cu0, cu1, stretch_u, still, band, esc) {
         Ok(Some((end, slack_u))) => crate::nurbs_iso::boundary_iso_u(payload, end)
-            .map(|column| (column, slack_u))
+            .map(|row| Traversed {
+                row,
+                slack: slack_u,
+                weights: RowWeights::Stored,
+            })
             .map_err(|source| PcurveCertifyError::ChartRow { source }),
         Ok(None) | Err(_) => {
-            collapsed_column(payload, u_start, stretch_u, band, esc).map(|column| (column, still))
+            let constant = payload.weights_constant();
+            let weights = if constant.u || constant.v {
+                RowWeights::Stored
+            } else {
+                RowWeights::Computed
+            };
+            collapsed_column(payload, u_start, stretch_u, band, esc).map(|row| Traversed {
+                row,
+                slack: still,
+                weights,
+            })
         }
     }
 }
@@ -12996,22 +13029,16 @@ fn collapsed_column<T: Decide>(
             });
         }
     }
-    crate::nurbs_iso::interior_iso_u(payload, u_start).map_err(|error| match error {
-        crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
-            PcurveCertifyError::IsoUnsupported {
-                what: "an interior column of a chart whose weight net \
-                       varies in both directions — the collapsed row's \
-                       weights are computed, not structure, so no \
-                       carrier shares its rational space; the composite \
-                       route is banked",
-            }
-        }
+    crate::nurbs_iso::interior_iso_u_of_any_weights(payload, u_start).map_err(|error| match error {
         crate::nurbs_iso::IsoRowError::Structure { source } => {
             PcurveCertifyError::ChartRow { source }
         }
         crate::nurbs_iso::IsoRowError::Interior { .. }
-        | crate::nurbs_iso::IsoRowError::Escalated { .. } => {
-            unreachable!("interior_iso_u decides nothing and refuses no parameter")
+        | crate::nurbs_iso::IsoRowError::Escalated { .. }
+        | crate::nurbs_iso::IsoRowError::WeightsNotSeparable { .. } => {
+            unreachable!(
+                "interior_iso_u_of_any_weights decides nothing and refuses no parameter or weights"
+            )
         }
     })
 }
@@ -13054,7 +13081,11 @@ fn seam_envelope<T: Decide>(
     // sampling. A RATIONAL column (`constant_weight` answers `None`)
     // refuses typed: linear precision is a polynomial-basis fact.
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
-        let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
+        let Traversed {
+            row: b,
+            slack: slack_u,
+            ..
+        } = traversed_column(payload, u_start, stretch_u, band, esc)?;
         if b.constant_weight().is_none() {
             return Err(PcurveCertifyError::IsoUnsupported {
                 what: "a LINE seam on a RATIONAL chart column: the Greville hull \
@@ -13162,7 +13193,12 @@ fn seam_envelope<T: Decide>(
     // itself, so there is nothing to snap. Both rows are `S(u_start, ·)` in
     // the chart's own `v` space, which is all the hull below
     // ever used.
-    let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
+    let Traversed {
+        row: b,
+        slack: slack_u,
+        weights,
+    } = traversed_column(payload, u_start, stretch_u, band, esc)?;
+    let computed = weights == RowWeights::Computed;
     // One spline space: the knots bitwise, or — run back — the
     // carrier's knots the row's EXACT reflection (a reflection
     // rebuilt in `f64` is not that space); and the weights, read
@@ -13170,9 +13206,11 @@ fn seam_envelope<T: Decide>(
     // row's with the net's weights constant along `u`) or both
     // constant (`constant_weight`: each is its own polynomial).
     // Weights that are not numbers are not shown to be shared, since
-    // equal enclosures may hold two values: what the two rows differ by
-    // is charged below, and nothing is refused for it here.
-    let numbers = b.point_weights().zip(c.point_weights());
+    // equal enclosures may hold two values, and a collapsed row's that vary
+    // along both parameters are computed, a rounding off the ones they stand
+    // for: what the two rows differ by is charged below, and nothing is
+    // refused for it here.
+    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| !computed);
     let shared_weights = match numbers {
         Some((b, c)) if backward => b.iter().rev().eq(c),
         Some((b, c)) => b == c,
@@ -13202,8 +13240,18 @@ fn seam_envelope<T: Decide>(
     }
     if numbers.is_none() {
         let row = b.held_weights();
-        let row = (0..n).map(|i| row[if backward { n - 1 - i } else { i }]);
-        hull = hull + weight_rows_apart(&row.collect::<Vec<_>>(), c.held_weights(), c.control());
+        let mut row: Vec<T> = (0..n)
+            .map(|i| row[if backward { n - 1 - i } else { i }])
+            .collect();
+        // Weights say a curve up to one factor, and computed ones carry the
+        // net's own: they are compared at the carrier's. At `f64` the bound is
+        // a figure, short by what its own arithmetic rounds, as each term of
+        // this sum is there; an enclosure's end holds that too.
+        if computed && let (Some(&own), Some(&theirs)) = (row.first(), c.held_weights().first()) {
+            let scale = theirs / own;
+            row = row.into_iter().map(|w| w * scale).collect();
+        }
+        hull = hull + weight_rows_apart(&row, c.held_weights(), c.control());
     }
     // Parameter map v(t) = v0 + rate·t vs the identity, or
     // vs `S − t` on a column run back (the reflection's sum, the

@@ -320,7 +320,7 @@ type Outcome = [Option<&'static str>; 2];
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
 const BAND: &str = "Escalated";
-/// A section edge no longer than the tubes of its description.
+/// A section edge on a line that ends more than the zero from the section.
 const SHORT: &str = "EdgeUndescribed";
 
 /// Where the union in either order is not `want`, a body being `shape`, or
@@ -411,19 +411,8 @@ fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
 /// **An upright edge through the corner line at one point**, `(1.3, 1.3)` at
 /// `z = 0.5` and `1.5`: on the whole loft the corner is there and the edge
 /// enters the body at it, and on the cut one it is gone.
-/// Pinned red at ε 1e-9 and 1e-6 since PR 11156, its ring island unread: `work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`.
 #[test]
 fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-9, 1e-6],
-        "an_upright_edge_through_the_corner_meets_it_where_it_is_still_there",
-        &["RingIslandUnread", "Kept { x: 9.0, z: 9.0 }"],
-        an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row,
-    );
-}
-
-fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
     let all = [
@@ -533,10 +522,12 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 ///   `(y, z) = (1.3, 0.5)` lies in the wall `y = w(z)` from the cut out.
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it. On the rim
-///   the two edges are one run and the bodies join; off it by 3 zeros or
-///   more they are two edges, and the walk has no answer. Half a zero out
-///   of the wall, a section edge is about as short as its tubes, and whether
-///   it has a description turns on the operand order and on ε.
+///   the two edges are one run and the bodies join. With the brick's face
+///   half a zero inside the wall's rim (`out`, −0.5), that face meets the wall
+///   1.25 zeros below the rim, the wall leaning by 0.4 there. The edge is kept
+///   on a line at the rim's height, since the wall's image of it is stated over
+///   that line (`topo`'s `pcurves::intersection_draft`), and its certificate
+///   refuses it ([`SHORT`]).
 #[test]
 fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
@@ -547,16 +538,10 @@ fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     // The edge 30 zeros inside the wall that is kept: at the least ε it reads
     // clear of the wall, and the side its corner is on is in the band.
     let inside = if tol.eps() < 1e-10 { BAND } else { FLOOR };
-    let brick_first = (tol.eps() >= 1e-6).then_some(SHORT);
     for (zeros, ends, up, out) in [
         (0.0, [Some(FLOOR); 2], [None; 2], [None; 2]),
         (0.5, [Some(FLOOR); 2], [None; 2], [Some(BAND); 2]),
-        (
-            -0.5,
-            [Some(FLOOR); 2],
-            [None; 2],
-            [Some(SHORT), brick_first],
-        ),
+        (-0.5, [Some(FLOOR); 2], [None; 2], [Some(SHORT); 2]),
         (
             3.0,
             [Some(BAND); 2],

@@ -344,12 +344,4 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
             (Cell::Vertex(vertex), Some(key))
         })
     }
-
-    pub(crate) fn shares_a_vertex(&self, other: &Self) -> bool {
-        let vertices = |read: &Self| read.ends.map(|end| end.vertex().map(|(v, _)| v));
-        let theirs = vertices(other);
-        vertices(self)
-            .iter()
-            .any(|v| v.is_some() && theirs.contains(v))
-    }
 }

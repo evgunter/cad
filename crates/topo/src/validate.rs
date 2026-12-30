@@ -12159,6 +12159,11 @@ pub(crate) struct Sector<T: Real> {
 }
 
 impl<T: Real> Sector<T> {
+    /// Whether one of its two sides is of `edge`.
+    pub(crate) fn has_side(&self, edge: EdgeKey) -> bool {
+        self.sides.iter().any(|side| side.edge == edge)
+    }
+
     /// A corner's.
     pub(crate) fn of_corner((vertex, sides): PointCorner<T>) -> Self {
         Self {
@@ -14768,7 +14773,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 unread,
                 overlaps,
                 undecided,
-                descent: cells.descent().clone(),
+                descent: cells.descent(),
             },
         })
     }
