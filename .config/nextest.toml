@@ -41,6 +41,9 @@ fail-fast = false
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
 #    10 s  sweep::all a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it (a dev build on a busy machine)
+# A spline wall cut clear of the point that a side of its chart is (a hosted
+# probe, opt 1):
+#   6 to 151 s  sweep::all a_wall_cut_clear_of_its_collapsed_side (all its rows)
 # A leaned extrusion cut by planes beside its upright twin (this box, dev, three
 # runs beside each other):
 #   0.6 to 43 s  sweep::all a_plane_splits_a_leaned_wall (six rows)
@@ -4452,6 +4455,7 @@ failure-output = "immediate-final"
 #    0.245 s topo spline_trim::side::side_rows::loops_that_wind_a_closed_channel_read_the_band_between_them
 # The seamless spline tube's wall (a cloud box, debug, alone, 2026-12-24):
 #    0.52 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
+#    0.28 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_band_of_a_pointed_wall_is_clear_of_the_point (hosted)
 # A loft whose corners turn a quarter (local, debug, alone, on a shared box; about a quarter of it at the runner's opt 1):
 #    0.84 s  sweep::all a_quarter_turned_loft_builds::a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge
 # The keel of its own slit beside a confirmed pinch, three poses:
@@ -8458,7 +8462,7 @@ not (
   (binary_id(geom-brep) & (test(=contact::tests::a_rows_stretch_is_no_shorter_than_the_row) | test(=contact::tests::a_run_of_knots_beside_the_other_walls_changes_no_class) | test(=contact::tests::arc_rim_rows::a_joint_at_an_edges_end_but_for_rounding_reads_the_touch) | test(=contact::tests::arc_rim_rows::a_joint_beside_an_edges_end_moves_no_wall) | test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=curve_pair::two_projections_rows::either_order_gives_one_answer) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam) | test(=ssi::apart::rows::a_sides_cover_reaches_the_rows_end))) |
   (binary_id(topo) & (test(=link::cone_oracle::a_least_at_an_end_moves_as_the_end_does))) |
   (binary_id(sweep::all) & (test(=one_region_rows::torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar) | test(=self_intersection_proves_injectivity::half_cones_through_one_another_cross_at_every_opening))) |
-  (binary_id(topo::all) & test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6)) |
+  (binary_id(topo::all) & (test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6) | test(=a_seamless_spline_tube_reads_its_sense::at_interval_a_band_of_a_pointed_wall_is_clear_of_the_point))) |
   (binary_id(sweep::all) & (test(=a_sliver_is_halved_across_before_its_length::a_pinched_elbow_is_embedded_however_its_rims_are_cut) | test(=a_sliver_is_halved_across_before_its_length::a_pinched_elbow_with_a_seam_in_two_edges_is_embedded))) |
   (binary_id(sweep::all) & (test(=near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves) | test(=pi_seam_and_kiss_through_the_boolean::a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_tube_through_the_domes_base_builds_every_op_undeclared) | test(=pi_seam_and_kiss_through_the_boolean::a_lens_of_two_domes_builds))) |
   (binary_id(geom-brep) & (test(=offset_meters::tests::a_charts_arm_is_asked_often_and_its_cells_bounded_once) | test(=props::quad::trimmed::tests::a_columns_gathered_reads_are_the_bits_of_each_read_alone) | test(=props::quad::trimmed::tests::a_straight_image_certifies_whatever_its_parametrisation_or_size))) |
@@ -8525,6 +8529,7 @@ not (
   (binary_id(sweep::all) & (test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_its_walls_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_beside_an_edge_read_in_one_piece_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_crease_and_a_flat_turn_cut_by_hand_are_no_fold) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_a_wall_pinches_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_beside_its_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_well_past_its_fold_is_refused_for_the_turn_inside_it) | test(=a_fold_that_is_cut_is_refused_at_rest::a_flat_turn_inside_an_edge_with_no_class_stands) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_is_told_beside_an_undecided_turn_of_its_edge) | test(=a_fold_that_is_cut_is_refused_at_rest::a_turn_near_a_pinch_is_undecided_at_rest))) |
   (binary_id(sweep::all) & (test(=an_edge_holds_how_its_faces_meet::a_finish_and_a_cut_read_held_contacts_at_interval) | test(=an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again) | test(=an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts))) |
   (binary_id(sweep::all) & (test(=a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus))) |
+  (binary_id(sweep::all) & (test(=a_wall_cut_clear_of_its_collapsed_side::a_pinned_loft_cut_clear_of_its_pinned_corner) | test(=a_wall_cut_clear_of_its_collapsed_side::a_rectangle_to_a_circle_loses_its_corners) | test(=a_wall_cut_clear_of_its_collapsed_side::a_rectangle_to_a_circle_loses_a_slab) | test(=a_wall_cut_clear_of_its_collapsed_side::an_egg_loses_an_end) | test(=a_wall_cut_clear_of_its_collapsed_side::a_spindle_loses_a_point))) |
   (binary_id(sweep::all) & (test(=two_leaning_blocks_are_split_as_flush_ones::two_leaning_blocks_are_split_as_flush_ones))) |
   (binary_id(topo) & (test(=census::wedge_run_rows::a_lean_is_weighed_over_the_narrower_faces_run)))
 )

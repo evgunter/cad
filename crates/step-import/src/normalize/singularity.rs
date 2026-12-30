@@ -287,7 +287,7 @@ impl Read {
                 ..
             } => unmetered_edge(id),
             Unread::Carrier {
-                why: CarrierUnread::RationalUnderASide | CarrierUnread::Floor,
+                why: CarrierUnread::Floor,
                 ..
             } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),

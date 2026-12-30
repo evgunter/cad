@@ -1987,7 +1987,8 @@ pub enum ValidationError {
     /// chart singularity of the face's surface lies at a vertex of it,
     /// inside it or outside it cannot be read — its distance to the
     /// face's boundary is in band, or the face's door read its side in
-    /// band (`geom_brep::chart_singularity::Undecided`, whose ending it
+    /// band, or the face's loops do not place a spline net's collapsed
+    /// side (`geom_brep::chart_singularity::Undecided`, whose ending it
     /// carries).
     ChartSingularityUndecided {
         /// The face.
@@ -6393,7 +6394,9 @@ impl ValidationError {
                 )
             ),
             Self::ChartSingularityUndecided { point, reading, .. } => {
-                use geom_brep::chart_singularity::{CuspKind, SideUnread, Undecided};
+                use geom_brep::chart_singularity::{
+                    CuspKind, SideUnread, SplineSideUnread, Undecided,
+                };
                 let what = singularity_noun(*point);
                 let ending = at.map(|at| reading.recourse(at));
                 match reading {
@@ -6443,10 +6446,17 @@ impl ValidationError {
                          other past the vertex they share{}",
                         ended(ending)
                     ),
-                    Undecided::SplineSide => write!(
+                    Undecided::SplineSide(why) => write!(
                         f,
-                        "whether {what} lies in a face on that surface cannot be read: it is off \
-                         the face's boundary, and no side is read through a spline chart yet{}",
+                        "whether {what} lies in a face on that surface cannot be read: {}{}",
+                        match why {
+                            SplineSideUnread::NoImage =>
+                                "the face's loops have no image on the surface that is read",
+                            SplineSideUnread::EdgeNear =>
+                                "an edge of the face is not shown to stand clear of it",
+                            SplineSideUnread::NoCount =>
+                                "the face's loops do not say which side of them it is on",
+                        },
                         ended(ending)
                     ),
                     Undecided::EveryPoint => write!(
@@ -7937,7 +7947,10 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    read by `geom_brep::chart_singularity::place_on_boundary`, the
 ///    reading STEP import makes such a point a vertex by, and the side by
 ///    the face's point-in-face door at the point (`crate::one_region`):
-///    it never asks whether a loop has a meridian.
+///    it never asks whether a loop has a meridian. A spline net's
+///    collapsed side is placed by the loops on its chart
+///    (`crate::spline_trim::holds_collapsed_side`), and refuses as
+///    undecided wherever they do not place it.
 /// 7. **The orientation invariant, PER SOLID** (solids, arena order):
 ///    each solid's own faces leave infinity outside its material, read
 ///    by the reader of a shell's role — a ray aimed at one of its faces
@@ -8095,11 +8108,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   place nor an undecided reading, or the face's door no side): an edge
 ///   on a sampled carrier (not a line or a circle) whose refinement
 ///   against its speed bound settles neither on nor off within its
-///   budget, or one with no finite speed bound; a rational spline edge
-///   under a spline net's collapsed side
+///   budget, or one with no finite speed bound
 ///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`);
 ///   and a face its door does not read or reads with no path settled (the
-///   region arm's residue above).
+///   region arm's residue above). A spline net's collapsed side is never
+///   exempt.
 /// - **Shell winding where the witness cannot be read** (check 10's
 ///   silences, the false-refusal direction it must never fail in): a
 ///   point-in-solid walk that refuses — `KindUnsupported` on a spline or
@@ -10871,6 +10884,10 @@ pub(crate) fn tier3_local_checks_marked<
     // The loops are check 6's curved arm's, and "at a vertex" reads each
     // vertex's stored point.
     //
+    // A spline net's collapsed side, which no door reads, is placed by the
+    // face's loops on its chart (`crate::spline_trim::holds_collapsed_side`).
+    // It is not exempt: one not shown outside the face refuses.
+    //
     // A sheet apex is read as a pole is: at a vertex passes, inside an
     // edge or the interior refuses. It is stricter only where it is not
     // shown outside the face, which refuses `SheetApexReached` where a
@@ -10883,7 +10900,9 @@ pub(crate) fn tier3_local_checks_marked<
     // ending.
     // ------------------------------------------------------------------
     let sheet_unshown = |face: FaceKey, errors: &mut Vec<ValidationError>| {
-        use geom_brep::chart_singularity::{Singularity, singular_points};
+        use geom_brep::chart_singularity::{
+            Singularity, SplineSideUnread, Undecided, singular_points,
+        };
         let Some(surface) = body
             .faces
             .get(face)
@@ -10898,12 +10917,12 @@ pub(crate) fn tier3_local_checks_marked<
                 Singularity::SheetApexUp | Singularity::SheetApexDown => {
                     errors.push(ValidationError::SheetApexReached { face, point });
                 }
-                // A spline face's side, unplaced: no side is read through
-                // a spline chart, and its loops gave nothing to place it on.
+                // A spline face's side, unplaced: its loops gave nothing to
+                // place it on.
                 Singularity::Side(_) => errors.push(ValidationError::ChartSingularityUndecided {
                     face,
                     point,
-                    reading: geom_brep::chart_singularity::Undecided::SplineSide,
+                    reading: Undecided::SplineSide(SplineSideUnread::NoImage),
                 }),
                 Singularity::North | Singularity::South | Singularity::Apex => {}
             }
@@ -10914,7 +10933,8 @@ pub(crate) fn tier3_local_checks_marked<
     }
     for (face_key, flat) in flattened.iter() {
         use geom_brep::chart_singularity::{
-            FaceLoop, Lies, SideUnread, Undecided, place_on_boundary, singular_points,
+            FaceLoop, Lies, SideUnread, Singularity, Undecided, Unread, place_on_boundary,
+            singular_points,
         };
         let Some(surface) = body
             .faces
@@ -10954,12 +10974,31 @@ pub(crate) fn tier3_local_checks_marked<
         }
         for (point, x) in points {
             let face = face_key;
-            let sheet_apex = matches!(
-                point,
-                geom_brep::chart_singularity::Singularity::SheetApexUp
-                    | geom_brep::chart_singularity::Singularity::SheetApexDown
-            );
-            match place_on_boundary(&loops, (point, x), band) {
+            let sheet_apex = matches!(point, Singularity::SheetApexUp | Singularity::SheetApexDown);
+            let placed = place_on_boundary(&loops, x, band);
+            // No door reads a face on a spline chart, so off the boundary a
+            // net's collapsed side is placed by the loops' chart images. That
+            // reading measures every edge again, so an edge not settled here
+            // is its to clear.
+            if let Singularity::Side(side) = point
+                && matches!(placed, Ok(None) | Err(Unread::Carrier { .. }))
+            {
+                match crate::spline_trim::holds_collapsed_side(body, face, (side, x), band) {
+                    Ok(false) => {}
+                    Ok(true) => errors.push(ValidationError::ChartSingularityNotAVertex {
+                        face,
+                        point,
+                        lies: SingularityLies::Interior,
+                    }),
+                    Err(why) => errors.push(ValidationError::ChartSingularityUndecided {
+                        face,
+                        point,
+                        reading: Undecided::SplineSide(why),
+                    }),
+                }
+                continue;
+            }
+            match placed {
                 Ok(Some(Lies::InsideEdge { r#loop, edge, .. })) => {
                     let Some(he) = body.half_edges.get(flat[r#loop].1[edge]) else {
                         continue; // unreachable: the flattening resolved it
@@ -11001,7 +11040,6 @@ pub(crate) fn tier3_local_checks_marked<
                         // within the band of one: that it refuses, an `Err`
                         // here, and says `None` of its own body's reading alone.
                         Ok(None) if sheet_apex => {
-                            use geom_brep::chart_singularity::Unread;
                             match crate::one_region::sheet_apex_side(body, face, point, band) {
                                 Some(Ok(false)) => {}
                                 Some(Ok(true)) => {
@@ -11025,21 +11063,6 @@ pub(crate) fn tier3_local_checks_marked<
                                     errors.push(ValidationError::SheetApexReached { face, point });
                                 }
                             }
-                        }
-                        // A spline net's collapsed side the face's door does
-                        // not place: no reading through a spline chart states
-                        // its side yet.
-                        Ok(None)
-                            if matches!(
-                                point,
-                                geom_brep::chart_singularity::Singularity::Side(_)
-                            ) =>
-                        {
-                            errors.push(ValidationError::ChartSingularityUndecided {
-                                face,
-                                point,
-                                reading: Undecided::SplineSide,
-                            });
                         }
                         Ok(Some(false) | None) => {}
                         // The door's boundary reading in band is the same
