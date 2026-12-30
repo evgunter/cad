@@ -2,10 +2,13 @@
 id: a-slot-narrower-than-two-walls-refuses-a-shell
 kind: issue
 title: A slot narrower than two walls refuses a shell, as if its air were material
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P1
 cost: E
+pr: 12256
+branch: shell/a-slots-air-is-no-wall
 ---
 
 A block of 60 by 40 by 30 mm with a groove across its top, 20 mm deep, does not
@@ -30,3 +33,10 @@ footprints grown by `t`, as in a staircase, so the reading is by the planes
 alone, and the two walls' moved planes only part further.
 
 Found on PR 11528 at a slot through a pocket's floor. Main refuses the same.
+
+*Closed so.* Two walls clear where the whole of one face is outside the other's
+plane, which needs no drift, so a slot whose sides lean clears as well, however
+its planes' frames are stated. Where such a pair is passed, every solid of the
+body with a round wall is asked for its cavity at every scalar: the false
+refusal had stood in front of round walls that cross, as a flat round void's
+rim beside a rod's wall.

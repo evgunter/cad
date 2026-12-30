@@ -2,8 +2,9 @@
 id: a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605
 kind: issue
 title: A turned node pair refuses at the default ε since PR 11815 and at the least ε since PR 11605
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -51,3 +52,24 @@ At the least ε, whether the march's domain door should read the band, so that a
 seed settled within ε of it is inside. At the default ε, why the settle's idle rule
 leaves this pose's tube unproved where it proved one arc before. A fix takes each
 pin out.
+
+2026-12-29 (SECTARMS): the least ε's red was a seed on the domain's side that
+settles over it, and is cured with
+`a-crossing-settled-again-past-its-side-refuses-the-section`. The row is
+fourteen rows now: one a turn for the sphere, the cylinder and the torus, one for
+the plane, and one for the plane turned 0.7. The 15 other poses
+carry at 1.37e-12, in 0.7 to 266 s each.
+
+**What is left is the plane turned 0.7, at both ε.** At 1e-9 it is pinned as
+before (`a_saddles_node_carries_turned_by_0_7`). At 1.37e-12 it had not answered
+after 110 minutes, so it is not run there: the sphere's red stood in front of
+it. That is
+`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`,
+and the pose goes back in when it answers.
+
+2026-12-29 (SECTARMS), closed: the plane turned 0.7 carries at every ε. The march
+settled a step predicted onto the node, where the gradient vanishes, and went on
+along the other line; it now ends at the node's box before it settles
+(`ssi::march::Exit::enters`). The pin is out, and the turn is back in
+`a_saddles_node_carries_however_it_is_turned`. The settle's idle rule was not at
+fault: it changed where the rounding threw the step.

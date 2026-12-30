@@ -76,7 +76,7 @@ fn shells(
     rel: f64,
 ) -> topo::Shelled<f64> {
     let tol = Tol::witness();
-    let out = topo::shell_open(body, t, open, tol, geom_core::WorkAllowance::ONE)
+    let out = crate::common::shell_flat(body, t, open, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"));
     is_sound(label, &out.body, want, rel);
     out
@@ -325,7 +325,7 @@ fn origins_stand(
 }
 
 /// [`shells`], each cell of the cavity [`origins_stand`]s.
-fn shells_as_said(
+pub(crate) fn shells_as_said(
     label: &str,
     body: &AtRestBody<f64>,
     (t, lean): (f64, f64),
@@ -947,14 +947,47 @@ fn a_seam_that_grazes_the_hole_refuses_with_a_way_out() {
 }
 
 /// `drilled` shelled by `t`, against the wall's closed volume.
-fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
+fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let want = drilled.volume(0.0) - drilled.volume(t);
     let rel = 1e-9 + 6e-3 * tol.eps() / want;
     let label = format!("{drilled:?}, by {t}");
     // At a slant a corner runs along its wall by more the shallower it is.
     let lean = 5.0 / drilled.degrees.to_radians().sin();
-    shells_as_said(&label, &drilled.body(tol), (t, lean), &[], (want, rel));
+    shells_as_said(&label, &drilled.body(tol), (t, lean), &[], (want, rel)).body
+}
+
+/// `drilled`, whose corners keep their order by `t`, shelled by it, **with no
+/// cut taken off**. The offset takes a cut off where the move refuses on it, and
+/// a cut that comes off for a false refusal hides it: the body shells all the
+/// same. So every wall is moved in as the shell moves it, and each cell must
+/// keep its key.
+fn a_slanted_hole_shells_with_its_cuts_on(drilled: SlantedHole, t: f64) -> AtRestBody<f64> {
+    assert!(
+        drilled.corners_keep_their_order(t),
+        "no corner passes another"
+    );
+    let shell = a_slanted_hole_shells(drilled, t);
+    let tol = Tol::witness();
+    let mut body: Body<f64> = drilled.body(tol).into_body();
+    let mut charts: Vec<(topo::SurfaceKey, topo::ChartMove<f64>)> = Vec::new();
+    for (key, face) in body.faces() {
+        match charts.iter_mut().find(|(s, _)| *s == face.surface) {
+            Some((_, chart)) => chart.faces.push(key),
+            None => {
+                let (faces, distance) = (vec![key], face.sense.signed(-t));
+                charts.push((face.surface, topo::ChartMove { faces, distance }));
+            }
+        }
+    }
+    let moves: Vec<_> = charts.into_iter().map(|(_, chart)| chart).collect();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let one = geom_core::WorkAllowance::ONE;
+    match topo::offset_surfaces_together(&mut body, &moves, band, tol, one) {
+        Ok(out) => assert!(out.moved.is_identity(), "{drilled:?}: a cut came off"),
+        Err(e) => panic!("{drilled:?}: its walls move in, got {e:?}"),
+    }
+    shell
 }
 
 /// **A hole at a shallow slant shells**: its loop on the run is long and
@@ -962,7 +995,7 @@ fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
 /// section is first read over, which is sized at the edge's middle.
 #[test]
 fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
-    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
 }
 
 /// **A corner past the middle of the widened hole keeps its own side**: the
@@ -970,7 +1003,7 @@ fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
 /// the hole of 1.5 mm stands nearer the other crossing.
 #[test]
 fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
-    a_slanted_hole_shells(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's corner that slides past its old end's side of the loop is
@@ -978,7 +1011,7 @@ fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
 /// two sides, and its foot is on either.
 #[test]
 fn a_thin_hole_widened_at_a_slant_shells() {
-    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's arc whose tip leaves its reading is read over a wider one.**
@@ -987,12 +1020,13 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 #[test]
 fn a_loop_whose_tip_stands_past_its_corners_shells() {
     let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
 /// **A loop's arcs are told by the order of its corners**, with three seams
 /// on each wall: where the walls face along the moved loop does not tell
-/// which of its arcs an old one became.
+/// which of its arcs an old one became. Told by that alone, a cut comes
+/// off, and the body still shells.
 #[test]
 fn a_loop_of_many_corners_is_told_by_their_order() {
     let drilled = SlantedHole {
@@ -1002,7 +1036,7 @@ fn a_loop_of_many_corners_is_told_by_their_order() {
         seams: (3, 3),
         spins: (PI + 0.67, PI + 0.009),
     };
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
 /// **An arc at a loop's tip keeps its loop**: its nearest place on the
@@ -1011,15 +1045,14 @@ fn a_loop_of_many_corners_is_told_by_their_order() {
 #[test]
 fn an_arc_at_a_loops_tip_keeps_its_loop() {
     let drilled = SlantedHole::crossing(48.65, 0.002, (-1.05, -3.07));
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
-/// **An edge that leaves its ball, and whose second ball cuts its loop open,
-/// refuses for the first**, and builds no body off its ball. *Not yet*: the
-/// shell exists, and the refusal says "There is no way through yet"
-/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+/// **A loop far longer than its edges is followed whole**: a ball about an
+/// edge, even one that holds every point of it, cuts this one open. Red where
+/// the section is read near the edge.
 #[test]
-fn a_loop_that_its_second_ball_cuts_open_refuses() {
+fn a_loop_longer_than_a_ball_about_its_edge_shells() {
     let drilled = SlantedHole {
         degrees: 16.936,
         hole: 0.002_352_3,
@@ -1027,53 +1060,390 @@ fn a_loop_that_its_second_ball_cuts_open_refuses() {
         seams: (1, 2),
         spins: (4.4729, 0.3251),
     };
-    let inset = 0.000_158_8;
-    assert!(
-        drilled.corners_keep_their_order(inset),
-        "the pose has a shell"
-    );
-    let tol = Tol::witness();
-    let one = geom_core::WorkAllowance::ONE;
-    let error = match topo::shell(&drilled.body(tol), inset, tol, one).map(|_| ()) {
-        Err(topo::ShellError::Face { error, .. }) => *error,
-        got => panic!("a face of it refuses: {got:?}"),
-    };
-    assert!(
-        matches!(
-            error,
-            topo::ReplaceFaceError::MovedEdgeOffRegion {
-                cause: topo::MovedEdgeCause::OffItsReading,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.000_158_8);
 }
 
-/// **A loop that its second ball cuts open shells where a cut that ends on it
-/// can come off.** Its corners keep their order, so nothing has slid: the move
-/// refuses for the ball alone, and goes through with the cut off.
+/// **An edge round a long loop's tip keeps its loop's turn**: its corners do
+/// not pass, and on a loop cut open near the edge they would read as if they
+/// had. Red where the section is read near the edge.
 #[test]
-fn a_loop_that_its_ball_cuts_open_shells_with_a_cut_off() {
+fn an_edge_round_a_long_loops_tip_shells() {
     let drilled = SlantedHole {
-        degrees: 13.247,
-        hole: 0.002_905_4,
-        off: 0.006_585_4,
-        seams: (2, 1),
-        spins: (2.8301, 0.7654),
+        degrees: 15.002,
+        hole: 0.000_977_4,
+        off: -0.006_792_5,
+        seams: (2, 2),
+        spins: (1.9995, 5.9295),
     };
-    let inset = 0.000_196_1;
-    assert!(
-        drilled.corners_keep_their_order(inset),
-        "no corner passes another"
-    );
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.000_980_4);
+}
+
+/// **A loop a hundred times as long as its hole is wide is followed whole**:
+/// a hole at 1°, 1.2 m long through a rod of 10 mm. Each of the cavity's two
+/// loops runs once about the hole's axis and never turns back.
+#[test]
+fn a_hole_at_a_degree_shells() {
+    let drilled = SlantedHole {
+        degrees: 1.0,
+        hole: 0.0009,
+        off: 0.0051,
+        seams: (2, 2),
+        spins: (5.13, 0.02),
+    };
+    let (inset, tol) = (0.0003, Tol::witness());
+    if tol.eps() > 5e-8 {
+        return test_utils::vacuity::stood_down(
+            "a_hole_at_a_degree_shells",
+            "the cut that makes the body is not decided at a coarse ε, since its march of the \
+             same loop steps by less than the band",
+        );
+    }
+    let out = a_slanted_hole_shells_with_its_cuts_on(drilled, inset);
+    loops_wind_once(&drilled, inset, &out);
+}
+
+/// **A disc with a round pin or groove along its rim**, the two axes a little
+/// out of parallel: the disc of radius 1 cm and half the `height`, and the pin
+/// of radius `pin` leaned by `lean` about y, its axis through `at`. Each wall
+/// has `seams`, the first at `spins`.
+struct RimPin {
+    height: f64,
+    pin: f64,
+    at: (f64, f64),
+    lean: f64,
+    groove: bool,
+    seams: (usize, usize),
+    spins: (f64, f64),
+}
+
+impl RimPin {
+    /// The body with every wall moved in by `t`, for the row `asked`. `None` at
+    /// a tolerance far from the default one where its Boolean is not decided.
+    fn moved(&self, t: f64, asked: &str) -> Option<AtRestBody<f64>> {
+        let half = self.height / 2.0;
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let round = |radius, half: f64, seams, spin| {
+            let rod = rod_of_arcs(radius, (-half, half), seams, 0.0, Tol::witness());
+            placed(&rod, Vec3::unit_z(), spin, still)
+        };
+        let disc = round(BIG - t, half - t, self.seams.0, self.spins.0);
+        let grown = if self.groove { t } else { -t };
+        let pin = round(
+            self.pin + grown,
+            half + 0.008 + grown,
+            self.seams.1,
+            self.spins.1,
+        );
+        let at = Vec3::new(self.at.0, self.at.1, 0.0);
+        let pin = placed(&pin, Vec3::unit_y(), self.lean, at);
+        let made = if self.groove {
+            topo::subtract(&disc, &pin, Tol::witness())
+        } else {
+            topo::union(&disc, &pin, Tol::witness())
+        };
+        match made {
+            Ok(BooleanResult::Body(made)) => Some(made.body),
+            Err(e) if !(1e-10..=1e-8).contains(&Tol::witness().eps()) => {
+                test_utils::vacuity::stood_down(asked, &format!("its Boolean refuses: {e:?}"));
+                None
+            }
+            other => panic!("the disc and its pin: {other:?}"),
+        }
+    }
+}
+
+/// **Two walls a little out of parallel shell**, whose loop is hundreds of
+/// times as long as the disc that keeps only its side. Followed whole, the
+/// first one's loop ends undecided far out, so it is red where the section is
+/// read only whole. In the second, the part of a loop near one edge does not
+/// hold that edge's end.
+#[test]
+fn a_pin_along_a_discs_rim_shells() {
+    let groove = RimPin {
+        height: 0.005_311_851,
+        pin: 0.002_219_016_6,
+        at: (0.009_625_425_9, -0.003_264_611_2),
+        lean: 4.689_750_99e-5,
+        groove: true,
+        seams: (2, 3),
+        spins: (1.052_075_47, 2.917_798_05),
+    };
+    let pin = RimPin {
+        height: 0.019_965_106_3,
+        pin: 0.001_123_777_15,
+        at: (0.009_541_899_2, -0.001_544_495_1),
+        lean: 0.001_863_989_06,
+        groove: false,
+        seams: (1, 1),
+        spins: (3.674_308_95, 4.784_470_53),
+    };
+    for (label, body, t) in [("a groove", groove, 0.000_489), ("a pin", pin, 0.000_123)] {
+        let row = "a_pin_along_a_discs_rim_shells";
+        let (Some(whole), Some(inset)) = (body.moved(0.0, row), body.moved(t, row)) else {
+            continue;
+        };
+        let want = volume(&whole) - volume(&inset);
+        shells(label, &whole, t, &[], want, 1e-8);
+    }
+}
+
+/// **A slanted hole in a frustum shells, whose corner has no place on the part of
+/// the loop near its edges**: 2.9 mm off the axis of a wall that narrows by 3.5°,
+/// at 16° and at 21°. Red where a move that refuses on such a part is not made
+/// again with the whole loop.
+#[test]
+fn a_corner_off_the_part_of_the_loop_near_its_edges_shells() {
     let tol = Tol::witness();
-    let want = drilled.volume(0.0) - drilled.volume(inset);
-    let rel = 1e-9 + 6e-3 * tol.eps() / want;
-    // The hole's side stands 0.5 mm under the rod's top, where a wall that
-    // moves by 0.2 mm carries the loop's tip by 7 mm.
-    let body = drilled.body(tol);
-    shells_as_said("13.247°", &body, (inset, 40.0), &[], (want, rel));
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let holes = [
+        (
+            15.621_f64,
+            0.061_24,
+            0.001_028_2,
+            0.002_900_8,
+            1,
+            (5.3045, 5.2361),
+            0.000_956_5,
+        ),
+        (
+            21.413,
+            0.053_28,
+            0.002_038_8,
+            -0.002_155_7,
+            2,
+            (2.0262, 4.0009),
+            0.000_955_2,
+        ),
+    ];
+    for (degrees, slope, radius, off, seams, (own, runs), t) in holes {
+        let label = format!("a hole at {degrees}° in a frustum");
+        let slant = degrees.to_radians();
+        let half = 0.016 / slant.tan() + 0.014 / slant.sin() + 0.006;
+        let moved = |t: f64| {
+            let wall = frustum((BIG, slope, half), t);
+            let wall = placed(&wall, Vec3::unit_x(), -core::f64::consts::FRAC_PI_2, still);
+            let wall = placed(&wall, Vec3::unit_z(), runs, still);
+            let hole = rod_of_arcs(radius + t, (-0.2, 0.2), seams, 0.0, tol);
+            let hole = placed(&hole, Vec3::unit_z(), own, still);
+            let hole = placed(&hole, Vec3::unit_y(), slant, Vec3::new(0.0, off, 0.0));
+            match topo::subtract(&wall, &hole, tol) {
+                Ok(BooleanResult::Body(made)) => made.body,
+                other => panic!("{label}: {other:?}"),
+            }
+        };
+        let whole = moved(0.0);
+        let want = volume(&whole) - volume(&moved(t));
+        shells(&label, &whole, t, &[], want, 1e-8);
+    }
+}
+
+/// **A corner that passes another on a loop read in part is said to have**, and
+/// not the loop to be cut: a pin through a disc's rim, one of whose seams
+/// crosses the disc's wall between its flat faces, and no longer does on the
+/// walls moved in.
+#[test]
+fn a_seam_that_leaves_a_discs_wall_is_named() {
+    let pin = RimPin {
+        height: 0.005_248_488_2,
+        pin: 0.001_807_038_74,
+        at: (0.009_036_530_1, 0.003_060_156_2),
+        lean: 0.001_276_115_6,
+        groove: false,
+        seams: (3, 3),
+        spins: (0.506_316_78, 1.730_282_99),
+    };
+    let Some(body) = pin.moved(0.0, "a_seam_that_leaves_a_discs_wall_is_named") else {
+        return;
+    };
+    let error = face_refusal("a pin", &body, 0.000_514);
+    let passed = matches!(
+        error,
+        topo::ReplaceFaceError::MovedCornersPass {
+            cause: topo::PassCause::Seam,
+            ..
+        }
+    );
+    assert!(passed, "{error:?}");
+}
+
+/// The two loops where the walls of the cavity of `drilled`, inset by `t`,
+/// meet in the shell `body`: each runs once about the hole's axis and never
+/// turns back, so neither crosses itself.
+fn loops_wind_once(drilled: &SlantedHole, t: f64, body: &Body<f64>) {
+    let slant = drilled.degrees.to_radians();
+    let axis = Vec3::new(slant.sin(), 0.0, slant.cos());
+    let side = Vec3::unit_y();
+    let up = axis.cross(side);
+    let foot = Point3::new(0.0, drilled.off, 0.0);
+    // A loop's edges are fits, within ε of both walls.
+    let on = |got: f64, want: f64| (got - want).abs() <= 1e-9 + 10.0 * Tol::witness().eps();
+    let mut turned = [0.0_f64; 2];
+    for (key, _) in body.edges() {
+        let curve = body.edge(key).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let points: Vec<Vec3<f64>> = (0..=256)
+            .map(|i| curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 256.0) - foot)
+            .collect();
+        let of_both = points.iter().all(|&p| {
+            let run = p + (foot - Point3::origin());
+            on(p.reject_from(axis).norm(), drilled.hole + t)
+                && on(run.reject_from(Vec3::unit_z()).norm(), BIG - t)
+        });
+        if !of_both {
+            continue;
+        }
+        let about = |p: Vec3<f64>| (p.dot(side), p.dot(up));
+        let steps: Vec<f64> = points
+            .windows(2)
+            .map(|w| {
+                let ((a, b), (c, d)) = (about(w[0]), about(w[1]));
+                (a * d - b * c).atan2(a * c + b * d)
+            })
+            .collect();
+        assert!(
+            steps.iter().all(|s| *s > 0.0) || steps.iter().all(|s| *s < 0.0),
+            "{key:?} turns back"
+        );
+        let end = usize::from(points[128].dot(axis) > 0.0);
+        turned[end] += steps.iter().sum::<f64>().abs();
+    }
+    for turn in turned {
+        assert!((turn - 2.0 * PI).abs() < 1e-6, "{turned:?}");
+    }
+}
+
+/// The refusal of `body`'s shell by `t`, on a face.
+fn face_refusal(label: &str, body: &AtRestBody<f64>, t: f64) -> topo::ReplaceFaceError<f64> {
+    match topo::shell(body, t, Tol::witness(), geom_core::WorkAllowance::ONE).map(|_| ()) {
+        Err(topo::ShellError::Face { error, .. }) => *error,
+        got => panic!("{label}: a face of it refuses: {got:?}"),
+    }
+}
+
+/// **A mouth that goes as the walls move in refuses**, though the boss's other
+/// mouth stays, however far off it is: a pointed boss through a rod, whose tip
+/// draws back by `t / sin α`, from 2 mm out of the far side to inside it. Red
+/// where a tip is not read against the wall that it leaves.
+#[test]
+fn a_mouth_that_goes_alone_refuses() {
+    let (t, tol) = (0.0005, Tol::witness());
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let slope = 0.2;
+    for radius in [0.004, 0.040] {
+        let label = format!("a tip out of a rod of {radius}");
+        let back = t * f64::hypot(1.0, slope) / slope;
+        assert!(back > 0.002, "{label}: it draws back inside");
+        let (tip, foot) = (radius + 0.002, -radius - 0.010);
+        let side = [(0.0, foot), ((tip - foot) * slope, foot), (0.0, tip)];
+        let side = side.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+        let boss = finished(
+            "a pointed boss",
+            revolved_about_y(side, sweep::Revolution::Full, tol),
+            tol,
+        );
+        let run = placed(&rod_z(radius, (-0.060, 0.060)), Vec3::unit_z(), 0.4, still);
+        let error = face_refusal(&label, &united(&run, &boss), t);
+        assert!(
+            matches!(error, topo::ReplaceFaceError::ApexWindow { .. }),
+            "{label}: {error:?}"
+        );
+    }
+}
+
+/// **Two mouths that run into one as a hole breaks out of the rod's side
+/// refuse**, square and at a slant: each edge has one corner, on the hole's
+/// only seam, and the one loop that is left passes through both. Red where
+/// that loop is read near the edge, which cuts it open.
+#[test]
+fn a_hole_that_breaks_out_of_the_side_refuses() {
+    for degrees in [90.0, 40.0] {
+        let label = format!("a hole at {degrees}°");
+        let drilled = SlantedHole {
+            degrees,
+            hole: 0.003,
+            off: 0.006,
+            seams: (1, 1),
+            spins: (4.3, 3.0),
+        };
+        // 10 − t < 6 + 3 + t.
+        let error = face_refusal(&label, &drilled.body(Tol::witness()), 0.0008);
+        assert!(
+            matches!(error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+            "{label}: {error:?}"
+        );
+    }
+}
+
+/// **A blind hole whose floor runs through the cavity's far wall shells
+/// silently into a body that crosses itself**: the floor clears the rod's
+/// wall by 0.03 mm and not the inset one, and the two faces share no edge. This row
+/// holds the defect. What closes it is the cavity gate at `f64`
+/// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// and it refuses `CavityCrosses` from then on.
+#[test]
+fn a_floor_through_the_cavitys_far_wall_shells_silently() {
+    let (t, tol) = (0.004, Tol::witness());
+    let drilled = |inset: f64| {
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let run = rod_z(0.02 - inset, (-0.1 + inset, 0.1 - inset));
+        let run = placed(&run, Vec3::unit_z(), 3.2346, still);
+        let aside = Vec3::new(0.0, 0.008_771, 0.0);
+        let to = (-0.2, 0.004_271 + inset);
+        let hole = rod_x(0.003_127 + inset, to, 0.7562, aside);
+        match topo::subtract(&run, &hole, tol) {
+            Ok(BooleanResult::Body(cut)) => cut.body,
+            other => panic!("the cut builds: {other:?}"),
+        }
+    };
+    let body = drilled(0.0);
+    let out = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
+        .expect("it builds silently")
+        .body;
+    assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3 passes");
+    let want = volume(&body) - volume(&drilled(t));
+    let over = volume(&out) / want - 1.0;
+    assert!(1e-4 < over && over < 3e-4, "too large by {over}");
+}
+
+/// **A mouth that the walls swallow takes no other mouth's place.** A bar of
+/// 2 mm crosses a ring whose hole is 1.2 mm wide: deep through one side of its
+/// tube, and only 1 mm into the other's top, where its loop is a mouth of its
+/// own. Both walls are the same two at each mouth, and the mouths stand a few
+/// millimetres apart. Inset by over half a millimetre the shallow mouth is
+/// gone and the deep ones stay, and the shell refuses at a corner of the mouth
+/// that went: the bar's seam meets the moved ring nowhere near it.
+#[test]
+fn a_mouth_that_the_walls_swallow_refuses() {
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let (spine, tube, thin, bite) = (0.0056, 0.005, 0.002, 0.001);
+    let turn = [(spine - tube, 1.0), (spine + tube, 1.0)].map(|(x, b)| (Point2::new(x, 0.0), b));
+    let ring = revolved_about_y(turn.to_vec(), sweep::Revolution::Full, tol);
+    // The bar's axis passes through the far side's middle, and `high` over
+    // this side's.
+    let high = tube + thin - bite;
+    let lean = (high / (2.0 * spine)).asin();
+    let up = Vec3::new(0.0, 0.5 * high / lean.cos(), 0.0);
+    let bar = rod_x(thin, (-REACH, REACH), 0.0, still);
+    let bar = placed(&bar, Vec3::unit_z(), lean, up);
+    let body = united(&finished("the ring", ring, tol), &bar);
+    let shell = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE).map(|_| ());
+    assert!(shell(0.0001).is_ok(), "the mouth is there");
+    for t in [0.00055, 0.0009, 0.0016] {
+        let got = shell(t);
+        let at_a_corner = matches!(
+            &got,
+            Err(topo::ShellError::Face { error, .. })
+                if matches!(
+                    **error,
+                    topo::ReplaceFaceError::CornerSection {
+                        verdict: topo::CornerVerdict::NoRoot,
+                        ..
+                    }
+                )
+        );
+        assert!(at_a_corner, "{t}: {got:?}");
+    }
 }
 
 /// **Two seams that pass each other on a slanted loop shell.** The hole's
@@ -1386,9 +1756,10 @@ fn shells_and_meshes(
     (t, open): (f64, &[FaceKey]),
     (want, good): (f64, f64),
 ) {
-    let out = topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
-        .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
-        .body;
+    let out =
+        crate::common::shell_flat(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
+            .body;
     let (before, after) = holds(label, (body, &out), (want, good));
     assert_eq!(after, 2 * before, "{label}: bent records on both skins");
 }

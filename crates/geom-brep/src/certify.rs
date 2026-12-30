@@ -71,6 +71,7 @@ use geom_core::{
     Band, BandError, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
 };
 
+use crate::contact_certificate::ContactCertificate;
 use crate::description::{
     ChartCurve, CurveSelector, EdgeAuthority, EdgeDescription, EdgeDescriptionSpec, Structural,
     SurfacePair, authority_of,
@@ -1081,17 +1082,24 @@ fn row_crossing_verdict<T: Decide>(
 /// [`CertifyError::ContactTurns`] where the reading finds the contact
 /// turning along the edge; [`CertifyError::ContactContrary`] where it
 /// decides the other class over the whole edge.
+///
+/// The reading is `kept`'s where one covers the edge
+/// ([`crate::contact_certificate`]). What comes back is the certificate of
+/// it for this edge's to hold, where the class is proved.
 fn edge_contact<T: Decide>(
-    [s1, s2]: [&Surface<T>; 2],
+    kept: &[&ContactCertificate<T>],
+    surfaces: [&Surface<T>; 2],
     carrier: &geom::Curve3<T>,
     span: (T, T),
     tangency: bool,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<(), CertifyError> {
+) -> Result<Option<ContactCertificate<T>>, CertifyError> {
     use crate::edge_wedge::ContactRefusal;
-    match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
-        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(()),
+    let (class, certificate) =
+        crate::dihedral::pair_contact_held(kept, surfaces, carrier, span, tangency, reach, band);
+    match class {
+        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(certificate),
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
@@ -1339,7 +1347,8 @@ impl core::fmt::Display for CertifyError {
             } => write!(
                 f,
                 "surface {surface}, the support that the band's description names, is a {}, \
-                 and an edge along a blend is certified on a plane, a cylinder or a sphere",
+                 and an edge along a blend is certified on a plane, a cylinder, a sphere, a cone or \
+                 a ring torus",
                 kind.name()
             ),
             Self::Row {
@@ -2868,8 +2877,14 @@ pub struct Certificate<T: Real> {
     carrier_off: Option<[(SurfaceKey, crate::OffBy); 2]>,
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where C2's limbs certify the edge (an
-    /// `Intersection` with no shared row): `None` on every other.
+    /// `Intersection` with no shared row), or an edge stated as a line of a
+    /// chart is a piece of a section they certified: `None` on every other.
     locus: Option<LocusCertificate<T>>,
+    /// How the edge's two surfaces meet along it, with the support that
+    /// was read over ([`crate::contact_certificate`]), where a reading of
+    /// two analytic surfaces proved it. Not in the `Debug` form: it is a
+    /// reading kept, and no number of the edge's.
+    contact: Option<ContactCertificate<T>>,
 }
 
 impl<T: Real> core::fmt::Debug for Certificate<T> {
@@ -2881,6 +2896,7 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
             ends: _,
             carrier_off: _,
             locus: _,
+            contact: _,
         } = self;
         let mut out = f.debug_struct("Certificate");
         out.field("samples", samples)
@@ -2889,6 +2905,34 @@ impl<T: Real> core::fmt::Debug for Certificate<T> {
             out.field("limb_sup", limb_sup);
         }
         out.finish()
+    }
+}
+
+/// **The proofs a door holds for an edge it certifies**, each read where
+/// its support is the edge's.
+struct Proofs<'a, T: Real> {
+    loci: Vec<&'a LocusCertificate<T>>,
+    contacts: Vec<&'a ContactCertificate<T>>,
+}
+
+impl<'a, T: Real> Proofs<'a, T> {
+    const fn none() -> Self {
+        Self {
+            loci: Vec::new(),
+            contacts: Vec::new(),
+        }
+    }
+
+    /// Those of one edge's `certificate`.
+    fn of(certificate: &'a Certificate<T>) -> Self {
+        let mut proofs = Self::none();
+        proofs.add(certificate);
+        proofs
+    }
+
+    fn add(&mut self, certificate: &'a Certificate<T>) {
+        self.loci.extend(certificate.locus.iter());
+        self.contacts.extend(certificate.contact.iter());
     }
 }
 
@@ -3166,7 +3210,8 @@ impl<T: Decide> EdgeCurve<T> {
 
 /// **What a door holds of the curve an edge is a piece of**: a
 /// certificate check 6 reads the edge's locus from where it covers the
-/// edge ([`LocusCertificate::covers`]), in the shape the scalar holds a
+/// edge ([`LocusCertificate::covers`]), and an edge's its contact likewise
+/// ([`crate::contact_certificate`]), in the shape the scalar holds a
 /// record in ([`Real::Carries`]).
 #[derive(Clone, Debug)]
 pub enum Kept<T: Real> {
@@ -3322,14 +3367,13 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
     {
-        let kept: Vec<&LocusCertificate<T>> = self
-            .kept
-            .iter()
-            .filter_map(|kept| match kept {
-                Kept::Edge(held) => T::held(held).locus(),
-                Kept::Component(held) => Some(T::held(held)),
-            })
-            .collect();
+        let mut kept = Proofs::none();
+        for held in self.kept {
+            match held {
+                Kept::Edge(held) => kept.add(T::held::<Certificate<T>>(held)),
+                Kept::Component(held) => kept.loci.push(T::held::<LocusCertificate<T>>(held)),
+            }
+        }
         run_checks(
             self.minted,
             self.start,
@@ -3565,7 +3609,16 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Self, CertifyError> {
         let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
-        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &[])?;
+        let certificate = run_checks(
+            &minted,
+            start,
+            end,
+            reach,
+            lane,
+            stated,
+            band,
+            &Proofs::none(),
+        )?;
         Ok(minted.holding(T::carried(certificate)))
     }
 
@@ -3579,7 +3632,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// certificate ([`Certificate::locus`]) where it covers the edge as it
     /// stands at `band` ([`LocusCertificate::covers`]: one curve, pair and
     /// band, over a span that holds the edge's interval), and derives it
-    /// again otherwise; every other check runs.
+    /// again otherwise. How its two analytic surfaces meet along it is
+    /// taken the same way, off the contact that certificate holds, where
+    /// that was read over this edge's numbers at `band` and `reach`
+    /// ([`crate::contact_certificate`]). Every other check runs.
     ///
     /// # Errors
     ///
@@ -3619,17 +3675,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         stated: Option<&StatedImage<T>>,
     ) -> Result<Certificate<T>, CertifyError> {
         let minted = MintedEdge::of(self.restated_spec(), (start, end), &surfaces, band)?;
-        let kept = T::held(&self.certificate).locus();
-        run_checks(
-            &minted,
-            start,
-            end,
-            reach,
-            lane,
-            stated,
-            band,
-            kept.as_slice(),
-        )
+        let kept = Proofs::of(T::held::<Certificate<T>>(&self.certificate));
+        run_checks(&minted, start, end, reach, lane, stated, band, &kept)
     }
 }
 
@@ -5109,7 +5156,8 @@ impl<T: Real> EdgeCurve<T> {
     /// own support, the curve and surfaces it was proved on and the span
     /// first proved: check 6 reads it only where that covers the image by
     /// value ([`LocusCertificate::covers`]), and derives the image's again
-    /// wherever the map moved it.
+    /// wherever the map moved it. Its contact is kept and read alike
+    /// ([`crate::contact_certificate`]).
     /// That holds only where the arguments are this edge's data under one
     /// isometry, or under the family of isometries a boxed motion
     /// encloses: then the data encloses the edge's image under each
@@ -5478,11 +5526,11 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
 #[cfg(any(test, feature = "test-support"))]
 impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
-    /// every field named, the two `Debug` leaves out included (the
-    /// reading, and the certificate's locus): each scalar by its `Debug`
+    /// every field named, the three `Debug` leaves out included (the
+    /// reading, and the certificate's locus and contact): each scalar by its `Debug`
     /// ([`geom_core::scalar_map::stored_numbers`]), the turn and the
-    /// certificate by theirs, and the locus by its support's stored
-    /// numbers. Empty where the two store the same numbers.
+    /// certificate by theirs, and the locus and the contact by their
+    /// supports' stored numbers. Empty where the two store the same numbers.
     #[must_use]
     pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
         &self,
@@ -5531,6 +5579,17 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
             match (
                 T::held(certificate).locus(),
                 U::held(&other.certificate).locus(),
+            ) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.stored_numbers_equal(b),
+                _ => false,
+            },
+        );
+        differ(
+            "contact",
+            match (
+                &T::held(certificate).contact,
+                &U::held(&other.certificate).contact,
             ) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.stored_numbers_equal(b),
@@ -5826,7 +5885,7 @@ impl<T: Decide> IntersectionDraft<T> {
         pair: SurfacePair,
         walls: [(SurfaceKey, &Surface<T>, crate::ChartImage<T>); 2],
         band: Band,
-    ) -> Option<CurveSelector<T>> {
+    ) -> Option<DraftedIntersection<T>> {
         let span = self.own?;
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
         pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
@@ -5835,7 +5894,12 @@ impl<T: Decide> IntersectionDraft<T> {
             (ka, ia.into_pcurve()),
             (kb, ib.into_pcurve()),
         )?;
-        Some(CurveSelector::Structural(Structural::SharedRow(row)))
+        Some(DraftedIntersection::Kept(
+            EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            },
+        ))
     }
 }
 
@@ -7388,8 +7452,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
-    kept: &[&LocusCertificate<T>],
+    kept: &Proofs<'_, T>,
 ) -> Result<Certificate<T>, CertifyError> {
+    let mut contact = None;
     let stored = &minted.spec.carrier;
     let spec = minted.read();
     let (resolved, canonical) = (&minted.resolved, &minted.description);
@@ -7847,7 +7912,15 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         // The samples above refute; the touch over the whole edge is the
         // contact reader's (C7), which reaches every carrier this lane
         // takes.
-        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), true, reach, band)?;
+        contact = edge_contact(
+            &kept.contacts,
+            [surf1, surf2],
+            &spec.carrier,
+            (t0, t1),
+            true,
+            reach,
+            band,
+        )?;
         for surf in [surf1, surf2] {
             crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
                 .map_err(CertifyError::AnalyticRung3)?;
@@ -7919,7 +7992,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let spline_locus = spline_pair
         .map(|[a, b]| {
             let (stated, pair) = ((stored.curve(), spec.carrier.curve()), [a, b]);
-            LocusCertificate::of_spline_edge(kept, stated, (t0, t1), pair, extent, band, lane)
+            LocusCertificate::of_spline_edge(&kept.loci, stated, (t0, t1), pair, extent, band, lane)
                 .map_err(|e| spline_lane_refusal(e, pair, &spec.carrier, (t0, t1), band))
         })
         .transpose()?;
@@ -8170,7 +8243,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 [named1, named2]
             };
             let (locus, [off1, off2]) = LocusCertificate::of_edge(
-                kept,
+                &kept.loci,
                 (stored, &spec.carrier),
                 (t0, t1),
                 [surf1, surf2],
@@ -8181,6 +8254,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             carrier_off = Some([(*key1, off1), (*key2, off2)]);
             Some(locus)
         }
+        // A stated line of a spline chart keeps the proof of the section it
+        // is a chord of, for the edge restated as that section's
+        // `Intersection` once its two faces are its own.
+        Resolved::Chart { surface, .. } => (kept.loci.iter())
+            .find(|held| held.holds_on(surface, stored, (t0, t1)))
+            .map(|held| (*held).clone()),
         _ => spline_locus,
     };
 
@@ -8193,7 +8272,15 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     } = &resolved
         && !line_of_planes
     {
-        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
+        contact = edge_contact(
+            &kept.contacts,
+            [surf1, surf2],
+            &spec.carrier,
+            (t0, t1),
+            false,
+            reach,
+            band,
+        )?;
     }
 
     // ---- Check 5: witness residuals + mid-parameter pin
@@ -8292,6 +8379,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         ends,
         carrier_off,
         locus,
+        contact,
     })
 }
 
@@ -14221,7 +14309,15 @@ mod edge_contact_tests {
             Point3::new(0.0, 0.0, 0.0),
             geom::stated_direction(Vec3::unit_y()),
         );
-        let crossing = edge_contact([&floor, &wall], &axis, (-1.0, 1.0), true, reach, band());
+        let crossing = edge_contact(
+            &[],
+            [&floor, &wall],
+            &axis,
+            (-1.0, 1.0),
+            true,
+            reach,
+            band(),
+        );
         assert!(
             matches!(
                 crossing,
@@ -14229,7 +14325,18 @@ mod edge_contact_tests {
             ),
             "{crossing:?}"
         );
-        assert!(edge_contact([&floor, &wall], &axis, (-1.0, 1.0), false, reach, band()).is_ok());
+        assert!(
+            edge_contact(
+                &[],
+                [&floor, &wall],
+                &axis,
+                (-1.0, 1.0),
+                false,
+                reach,
+                band()
+            )
+            .is_ok()
+        );
         let ball = Surface::Sphere {
             frame: frame(Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -14245,7 +14352,7 @@ mod edge_contact_tests {
             Vec3::unit_x(),
         );
         let span = (0.0, 1.0);
-        let touch = edge_contact([&ball, &pipe], &equator, span, false, reach, band());
+        let touch = edge_contact(&[], [&ball, &pipe], &equator, span, false, reach, band());
         assert!(
             matches!(
                 touch,
@@ -14253,6 +14360,6 @@ mod edge_contact_tests {
             ),
             "{touch:?}"
         );
-        assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+        assert!(edge_contact(&[], [&ball, &pipe], &equator, span, true, reach, band()).is_ok());
     }
 }

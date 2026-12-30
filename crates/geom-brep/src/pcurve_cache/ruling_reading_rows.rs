@@ -128,8 +128,8 @@ fn reading(carrier: &Curve3<f64>, span: (f64, f64), ruling: Ruling<f64>) -> (f64
     };
     let ruling_i = match ruling {
         Ruling::Axis(axis) => Ruling::Axis(lift3(axis)),
-        Ruling::Generator { apex, g } => Ruling::Generator {
-            apex: point(apex),
+        Ruling::Generator { through, g } => Ruling::Generator {
+            through: point(through),
             g: lift3(g),
         },
     };
@@ -423,7 +423,7 @@ fn an_in_band_tilt_takes_the_general_lane_on_each_chart() {
             ),
             CONE_SPAN,
             cone(),
-            Ruling::Generator { apex, g },
+            Ruling::Generator { through: apex, g },
         ));
     }
     for (what, carrier, span, surface, ruling) in rows {

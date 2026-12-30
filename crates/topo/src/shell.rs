@@ -139,12 +139,13 @@
 //! because an inward offset reaches past every concave edge by `t`: a
 //! pair whose operand footprints are disjoint by less than `2t` across
 //! a gap under `2t` (an S-bend's risers, two voids offset diagonally)
-//! refuses too. **What the gate decides** is that no two antiparallel
-//! PLANAR faces — to within a drift of `t` across the pair, or a
-//! cosine antiparallel to the band — have offsets whose projected boxes
-//! meet across less than `2t`. A designated face is no wall and does not
-//! move, so a wall opposite one needs `t` alone: a tray's floor may be
-//! nearly as thick as the tray is deep. **A planar pair tilted further** has no
+//! refuses too. Two walls with air between them part instead, and clear
+//! however narrow the air ([`lies_outside`]). **What the gate decides** is
+//! that no two antiparallel PLANAR faces — to within a drift of `t` across
+//! the pair, or a cosine antiparallel to the band — have offsets whose
+//! projected boxes meet across less than `2t` of material. A designated face
+//! is no wall and does not move, so a wall opposite one needs `t` alone: a
+//! tray's floor may be nearly as thick as the tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
 //! they built ([`moved_walls_cross`]): two planar faces of one solid in
 //! transversal planes must not overlap along the line their moved
@@ -170,9 +171,11 @@
 //! engine cannot certify refuses [`ShellError::CavityUncertified`]. The
 //! planar gates above run first, as the closed-form refusal.
 //!
-//! The shell asks it at `Interval` and `Sym` over it. At `f64`, `Probe`
-//! and `Sym<f64>` it does not yet ([`CavityGate`]), and there **a curved
-//! crossing shells silently wrong**.
+//! The shell asks it at `Interval` and `Sym` over it. **At `f64`, `Probe` and
+//! `Sym<f64>` it does not ask yet, and there a curved crossing shells
+//! silently wrong.** The one exception is a body in which [`wall_clearance`]
+//! passed two flat walls nearer than two walls, with air between them. In such
+//! a body every curved solid is asked, at every scalar ([`CavityGate::asked`]).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -230,7 +233,7 @@
 //!
 //! # The opened arm
 //!
-//! `shell_open(body, t, open_faces)` is the sealed construction plus
+//! `shell_open(body, t, opening)` is the sealed construction plus
 //! rim surgery, and it composes rather than inventing:
 //!
 //! 1. the sealed shell as above, each designated CHART staying where it
@@ -352,13 +355,15 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, gate_measured};
+use geom_core::k_stats::{
+    Answered, AttemptEnd, OneSided, Wanting, ask, ask_found, decide, gate_measured, one_sided,
+};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
-    Sign, Tol, WorkAllowance, WorkNeed,
+    Sign, SizedPass, Tol, WorkAllowance, WorkNeed,
 };
 use slotmap::SecondaryMap;
 
@@ -376,7 +381,10 @@ use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
+mod opening;
 mod outline;
+
+pub use opening::{OpenFaces, Opening, OpeningMode};
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -391,6 +399,9 @@ geom_core::decisions! {
         SidesTurn,
         /// Some vertex of a cycle is on the chart's axis.
         MeetsAxis,
+        /// A group of faces wraps its chart's period, asked of its boundary's
+        /// cycles and the vertices inside it together.
+        GroupWraps,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -408,10 +419,12 @@ geom_core::decisions! {
         OutlinePlaced,
         /// Two walls' footprints are apart.
         FootprintSeparation,
+        /// One wall is outside the other's plane.
+        WallOutside,
         /// Two splits of a moved wall's arc are in order.
         WallArcSplit,
-        /// A piece's ball reaches the line.
-        WallBallReach,
+        /// A piece of an arc meets the line at a corner of both walls at most.
+        WallPieceClear,
         /// A piece's ball is wide.
         WallBallRadius,
         /// Two moved walls' boxes are apart.
@@ -432,10 +445,15 @@ geom_core::decisions! {
         MovedWallsBesideJoint,
         /// Two moved walls overlap along their line.
         MovedWallsOverlap,
+        /// Two moved walls cross or touch away from where they are joined,
+        /// asked of their whole reading.
+        MovedWallsCross,
         /// Which side of the line a point is on.
         MovedWallSide,
         /// Which of two crossings comes first along the line.
         MovedWallOrder,
+        /// A wall ended square to itself ends below the opened face.
+        SquareEndInside,
     }
 }
 
@@ -465,6 +483,13 @@ pub enum ThicknessVerdict {
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
 #[derive(Clone, Debug)]
 pub enum ShellError<T: Real> {
+    /// The opening asks its walls to end in a mode that is not built
+    /// ([`OpeningMode::is_built`]). Refused before the body or the
+    /// thickness is read.
+    ModeNotBuilt {
+        /// The mode asked for.
+        mode: OpeningMode,
+    },
     /// The committed tolerance admits no ambiguity band, so no
     /// margined predicate in this verb has a verdict to give. The
     /// band is derived at the door from the tolerance witness alone;
@@ -611,6 +636,21 @@ pub enum ShellError<T: Real> {
         /// The face-replacement door's typed refusal, verbatim.
         error: Box<ReplaceFaceError<T>>,
     },
+    /// **A flat wall has no one place to end beside an opened face**
+    /// (`crates/geom-brep/README.md`, O4 *Opened*, *Flat*), and that is what
+    /// the offset door refused on ([`no_flat_end`]).
+    NoFlatEnd {
+        /// The opened face.
+        face: FaceKey,
+        /// The kept face whose wall has no end.
+        wall: FaceKey,
+        /// Which of the two ways it has none.
+        why: NoFlatEnd,
+        /// Whether a square end has a place there.
+        square: bool,
+        /// The face-replacement door's refusal of the cavity.
+        error: Box<ReplaceFaceError<T>>,
+    },
     /// A designated open face does not resolve in the operand.
     OpenFaceStale {
         /// The unresolvable designation.
@@ -744,6 +784,18 @@ pub enum ShellError<T: Real> {
     },
 }
 
+/// **Why a flat wall has no one place to end beside an opened face**
+/// ([`ShellError::NoFlatEnd`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoFlatEnd {
+    /// The two faces run smoothly together, so the moved face touches the
+    /// opened one, or meets it as near on one side as on the other, or not
+    /// at all.
+    Smooth,
+    /// The moved face stops short of the opened one.
+    Short,
+}
+
 impl<T: Real> ShellError<T> {
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
@@ -752,8 +804,9 @@ impl<T: Real> ShellError<T> {
     #[must_use]
     pub fn capped(&self) -> Option<geom_core::descent::Capped> {
         match self {
-            Self::Face { error, .. } => error.capped(),
-            Self::Band { .. }
+            Self::Face { error, .. } | Self::NoFlatEnd { error, .. } => error.capped(),
+            Self::ModeNotBuilt { .. }
+            | Self::Band { .. }
             | Self::Thickness { .. }
             | Self::NoSolid
             | Self::Roles { .. }
@@ -781,6 +834,78 @@ impl<T: Real> ShellError<T> {
         }
     }
 
+    /// The faces its sentence names ([`Self::say`]), in the order it does.
+    #[must_use]
+    pub fn site(&self) -> Vec<EntityId> {
+        match self {
+            Self::NoFlatEnd { face, wall, .. } => {
+                vec![EntityId::Face(*wall), EntityId::Face(*face)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// **The refusal's sentence, each face of [`Self::site`] said by `f`**,
+    /// for a reader that has a name for a face where the kernel has a key
+    /// ([`crate::DraftError::say`]).
+    ///
+    /// # Errors
+    ///
+    /// The writer's.
+    pub fn say(
+        &self,
+        f: &mut impl crate::SayCell,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        let Self::NoFlatEnd {
+            face,
+            wall,
+            why,
+            square,
+            ..
+        } = self
+        else {
+            return write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at)));
+        };
+        let (face, wall) = (EntityId::Face(*face), EntityId::Face(*wall));
+        f.write_str("the wall of ")?;
+        f.cell(wall)?;
+        match why {
+            NoFlatEnd::Smooth => {
+                f.write_str(" has no one place to end flat in ")?;
+                f.cell(face)?;
+                f.write_str(", which is open and runs smoothly into it")?;
+            }
+            NoFlatEnd::Short => {
+                f.write_str(" does not reach ")?;
+                f.cell(face)?;
+                f.write_str(", which is open, so it has no place to end flat there")?;
+            }
+        }
+        let built = OpeningMode::Square.is_built();
+        if *square {
+            write!(
+                f,
+                ". A square end would have one{}",
+                if built { "" } else { ", and is not built yet" }
+            )?;
+        }
+        write!(
+            f,
+            ". Recourse: {}{}",
+            if *square && built {
+                "open it square, or "
+            } else {
+                ""
+            },
+            match why {
+                NoFlatEnd::Smooth =>
+                    "open a face with sharp edges round it, or leave a sharp edge round this one",
+                NoFlatEnd::Short => THINNER_WALL,
+            }
+        )
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -788,6 +913,15 @@ impl<T: Real> ShellError<T> {
     ) -> core::fmt::Result {
         use geom_brep::recourse::read_at;
         match self {
+            Self::ModeNotBuilt { mode } => {
+                let built = OpeningMode::ALL.map(|mode| mode.is_built().then_some(mode.word()));
+                let built = built.into_iter().flatten().collect::<Vec<_>>().join(" or ");
+                write!(
+                    f,
+                    "a shell whose walls end {mode} beside an open face is not built yet, only \
+                     one whose walls end {built}. Recourse: open it {built}"
+                )
+            }
             Self::Band { error } => write!(f, "{error}"),
             Self::Thickness {
                 thickness,
@@ -884,6 +1018,7 @@ impl<T: Real> ShellError<T> {
                     core::fmt::from_fn(|f| AsShelled(error, at).write(f))
                 )
             }
+            Self::NoFlatEnd { .. } => self.say(&mut crate::draft::ByKey(f), at),
             Self::OpenFaceStale { .. } => {
                 write!(
                     f,
@@ -1152,7 +1287,8 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. Recourse: {THINNER_WALL}{}",
+                face.or_turn()
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Seam,
@@ -1543,7 +1679,7 @@ pub struct ShellNaming {
     /// ([`VertexOrigin`]), vertex-arena order, read as `inner_edges` is.
     pub inner_vertices: Vec<(VertexKey, VertexOrigin)>,
     /// One row per designated CHART, in designation order (the order
-    /// `open_faces` first names each chart).
+    /// the opening first names each chart).
     pub rims: Vec<RimNaming>,
     /// Result SOLID ← the operand shell whose thin wall it is, one row
     /// per operand shell in shell-arena order: the operand's own solid
@@ -1887,12 +2023,12 @@ pub fn shell<F: crate::FinishedBody>(
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open(body, thickness, &[], tol, allowance)
+    shell_open_at(body, thickness, None, tol, allowance)
 }
 
 /// The opened hollow: [`shell`], then the designated faces re-authored
-/// as annular rims (module docs). An empty `open_faces` is exactly
-/// [`shell`].
+/// as annular rims (module docs). `opening` holds at least one face, and the
+/// mode its walls end in ([`Opening`]); only [`OpeningMode::Flat`] is built.
 ///
 /// The result is a CLOSED thin solid in every case — the designated
 /// faces do not become holes, they become rims.
@@ -1907,7 +2043,9 @@ where
 ///
 /// [`ShellError::Band`] when the committed tolerance admits no
 /// ambiguity band — this is the door that derives it, for both verbs.
-/// Then [`ShellError`] — [`shell`]'s, plus the designation gates (a face
+/// Then [`ShellError`] — [`shell`]'s, plus a mode that is not built
+/// ([`ShellError::ModeNotBuilt`], before anything else is read), the
+/// designation gates (a face
 /// must resolve, be named once, leave a nonempty and connected
 /// remainder) and the rim surgery's own refusal.
 /// The certification bound is [`shell`]'s, for [`shell`]'s reason.
@@ -1916,27 +2054,32 @@ where
 pub fn shell_open<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
-    open_faces: &[FaceKey],
+    opening: &Opening,
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<F::Scalar>, ShellError<F::Scalar>>
 where
     F::Scalar: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    shell_open_at(body, thickness, open_faces, tol, allowance)
+    shell_open_at(body, thickness, Some(opening), tol, allowance)
 }
 
-/// [`shell_open`] at its scalar: the body of the door
-/// ([`crate::ShellDoor`] holds it).
+/// [`shell`], with no `opening`, or [`shell_open`] at its scalar: the body
+/// of both doors ([`crate::ShellDoor`] holds it).
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
 // lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     thickness: T,
-    open_faces: &[FaceKey],
+    opening: Option<&Opening>,
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
+    let open_faces: &[FaceKey] = match opening {
+        None => &[],
+        Some(Opening { faces, mode }) if mode.is_built() => faces,
+        Some(Opening { mode, .. }) => return Err(ShellError::ModeNotBuilt { mode: *mode }),
+    };
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
     // `shell` reaches this door, so both verbs derive here, once.
@@ -2067,7 +2210,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    wall_clearance(body, &partition, &depth_of, thickness, band)?;
+    let narrow_air = wall_clearance(body, &partition, &depth_of, thickness, band)?;
 
     // ---- Decide: the designation. ----
     let parted = check_designation(body, &solid_charts, open_faces)?;
@@ -2158,8 +2301,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
@@ -2167,7 +2309,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            .map(|joins| {
+                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                    joins,
+                    crate::MovedCells::default(),
+                )
+            }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2177,9 +2324,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 false,
             ),
         };
-        let moved = outcome.map_err(|error| ShellError::Face {
-            face: offending_face(&cavity, &error).unwrap_or(fallback),
-            error: Box::new(error),
+        let moved = outcome.map_err(|error| {
+            no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(|error| {
+                ShellError::Face {
+                    face: offending_face(&cavity, &error).unwrap_or(fallback),
+                    error: Box::new(error),
+                }
+            })
         })?;
         need = need.and(moved.need);
         cells = cells.and(moved.moved);
@@ -2200,11 +2351,17 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         crate::finish::Fed::Read(never) => match never {},
     })?;
 
+    // The move may have parted a round wall anew ([`crate::MovedCells`]), so
+    // the cavity's faces are walked out of the cavity and not taken from the
+    // operand's partition: that names faces that are gone, and none of the
+    // new ones.
+    let mut scope = crate::offset_together::Scope::whole(&cavity);
+
     // ---- Decide: no two moved walls meeting at an angle cross. ----
-    moved_walls_cross(&cavity, &partition, thickness, band)?;
+    moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, tol, band)?;
+    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -3339,6 +3496,9 @@ pub(crate) fn chained<T: Real>(body: &Body<T>, mut open: Vec<HeKey>) -> Vec<Vec<
 /// the faces are a window with its corners on the axis (a ball's wedge, a
 /// cone's sector).
 ///
+/// One question, [`ShellRead::GroupWraps`]: how many cycles meet the axis, and
+/// whether a pole is inside, are readings on the way to it.
+///
 /// # Errors
 ///
 /// A reading in band where nothing decided wraps, or an edge's want of an
@@ -3350,11 +3510,25 @@ fn cycles_wrap<T: Decide>(
     cycles: &[Vec<HeKey>],
     band: Band,
 ) -> Result<bool, ShellError<T>> {
+    let wraps = || group_wraps(body, (surface, chart), interior, cycles, band);
+    let ending = |unread: &TurnUnread| crate::ray_walk::ending_of(Ok(unread.refusal()));
+    let read = || wraps().map(Answered::<bool, ()>::bare);
+    Ok(ask(ShellRead::GroupWraps, read, ending)?.answer)
+}
+
+/// [`cycles_wrap`]'s reading.
+fn group_wraps<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, TurnUnread> {
     let mut meets = 0_usize;
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_rim_that_winds_answers_past_a_cycle_in_band
     let wound = climb(Answering::Any, cycles, |cycle| {
         let turn = turn_of(body, (surface, chart), cycle, band);
         meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));
@@ -3370,7 +3544,6 @@ fn cycles_wrap<T: Decide>(
         },
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// Whether some vertex of the edges `interior` to a group of faces, off
@@ -4438,6 +4611,10 @@ mod rim_seam_rows {
 }
 
 #[cfg(test)]
+#[path = "shell_question_rows.rs"]
+mod question_rows;
+
+#[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
 mod edge_turn_rows;
 
@@ -4869,6 +5046,186 @@ fn offset_door<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **Where the offset door found no one place for the moved faces of a
+/// body to meet** ([`unplaced`]).
+#[derive(Clone, Copy)]
+enum Unplaced {
+    /// At a corner.
+    Corner(VertexKey),
+    /// Along an edge.
+    Edge(EdgeKey),
+    /// Across a face, in which the two flat ones on either side of it come
+    /// to meet.
+    Across { caps: [FaceKey; 2], wall: FaceKey },
+}
+
+/// **Whether `error` says that the moved faces have no one place to meet**,
+/// and where: none, a touch, or several as near as each other. A refusal
+/// of anything else is `None`: a face with no offset, a reading in the
+/// band, a cap, a place found that the door cannot carry an edge to.
+fn unplaced<T: Real>(error: &ReplaceFaceError<T>) -> Option<Unplaced> {
+    use crate::offset_derive::{CornerVerdict as C, SectionVerdict as S};
+    use ReplaceFaceError as E;
+    match error {
+        E::TogetherCorner { vertex, .. }
+        | E::TogetherAxialCorner { vertex, .. }
+        | E::CornerSection {
+            vertex,
+            verdict: C::NoRoot | C::Graze { .. },
+            ..
+        } => Some(Unplaced::Corner(*vertex)),
+        E::EdgeSection {
+            edge,
+            verdict: S::NoBranch | S::Tangent | S::BranchesTied | S::BranchesPart | S::Corner { .. },
+            ..
+        } => Some(Unplaced::Edge(*edge)),
+        E::TogetherAxialMeetingLine { caps, wall, .. } => Some(Unplaced::Across {
+            caps: *caps,
+            wall: *wall,
+        }),
+        _ => None,
+    }
+}
+
+/// **`error`, the refusal of a cavity whose `open` faces stay put, as
+/// [`ShellError::NoFlatEnd`]** where a flat wall's missing end is its
+/// cause, and `error` back where it is not.
+///
+/// It is the cause where three things hold of one edge between an opened
+/// face and a kept one: the door found no one place for the moved faces to
+/// meet there ([`unplaced`]); the kept face has a moved one, so the wall
+/// itself is not at fault; and the two run smoothly together, or the moved
+/// one does not meet the opened one. An edge that is not read is no such
+/// place. A spline wall is not moved here, so one that stops short refuses
+/// in the door's own words.
+fn no_flat_end<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (open, thickness): (&[FaceKey], T),
+    error: ReplaceFaceError<T>,
+    band: Band,
+) -> Result<ShellError<T>, ReplaceFaceError<T>> {
+    let Some(at) = unplaced(&error) else {
+        return Err(error);
+    };
+    let surface = |f| body.proven_face(f).expect_described();
+    let rims = body.edges().filter_map(|(edge, data)| {
+        let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+        let (face, wall) = match (open.contains(&a), open.contains(&b)) {
+            (true, false) => (a, b),
+            (false, true) => (b, a),
+            _ => return None,
+        };
+        let here = match at {
+            Unplaced::Corner(vertex) => {
+                let (start, end) = body.edge_vertices(edge)?;
+                [start, end].contains(&vertex)
+            }
+            Unplaced::Edge(at) => at == edge,
+            Unplaced::Across { caps, wall: across } => {
+                (caps.contains(&face) && across == wall) || (caps.contains(&wall) && across == face)
+            }
+        };
+        let moved = here.then(|| {
+            geom_brep::offset_surface(surface(wall), inward(body, wall, thickness), band).ok()
+        })??;
+        Some((edge, face, wall, moved))
+    });
+    // The kernel's own section of the moved surface and the opened one.
+    let stops_short = |edge: EdgeKey, face: FaceKey, moved: &geom::Surface<T>| {
+        let Some(curve) = body
+            .linked_edge(edge, EntityId::Edge(edge), "edge")
+            .certified()
+        else {
+            return false;
+        };
+        let (old, span) = (curve.carrier(), curve.params());
+        let Ok(region) = geom_brep::Reach::of_span(old, span) else {
+            return false;
+        };
+        let extent = geom_brep::edge_extent_inf(old, span.0, span.1);
+        matches!(
+            crate::offset_derive::section_near(
+                None::<geom_core::NoLane>,
+                (moved, surface(face)),
+                (old, span),
+                &region,
+                extent,
+                band,
+            ),
+            Ok(Err(crate::offset_derive::SectionVerdict::NoBranch))
+        )
+    };
+    // The one that is smooth speaks where two of them end at the corner.
+    let mut found = None;
+    for (edge, face, wall, moved) in rims {
+        let smooth = matches!(
+            crate::edge_wedge(body, edge, band),
+            Some(geom_brep::WedgeVerdict::Seam { .. })
+        );
+        if smooth {
+            found = Some((edge, face, wall, NoFlatEnd::Smooth));
+            break;
+        }
+        if found.is_none() && stops_short(edge, face, &moved) {
+            found = Some((edge, face, wall, NoFlatEnd::Short));
+        }
+    }
+    let Some((edge, face, wall, why)) = found else {
+        return Err(error);
+    };
+    Ok(ShellError::NoFlatEnd {
+        face,
+        wall,
+        why,
+        square: ends_square(body, edge, (face, wall), thickness, band),
+        error: Box::new(error),
+    })
+}
+
+/// **Whether `wall`, ended straight in from the `edge` it shares with the
+/// opened `face`, ends inside the body**: whether the end, `thickness` in
+/// along the wall's own normal, lies below the opened face, as it does
+/// where the two make 90° or more. Below 90° a square end is the flat one
+/// (`crates/geom-brep/README.md`, O4 *Opened*, *Square*). The ends all
+/// round an opened face that curves into the body cross where it has no
+/// surface `thickness` in. Read at the edge's middle and its two ends, and
+/// `false` where one is not read: the shell is refused already, and this
+/// words the refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal: the shell is refused, and this says whether another end has a place"
+)]
+fn ends_square<T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    (face, wall): (FaceKey, FaceKey),
+    thickness: T,
+    band: Band,
+) -> bool {
+    let (Some(curve), Some((start, end))) = (
+        body.linked_edge(edge, EntityId::Edge(edge), "edge")
+            .certified(),
+        body.edge_vertices(edge),
+    ) else {
+        return false;
+    };
+    let opened = body.proven_face(face).expect_described();
+    if geom_brep::offset_surface(opened, inward(body, face, thickness), band).is_err() {
+        return false;
+    }
+    let normal = |f, p| {
+        let view = body.proven_face(f);
+        geom_brep::implicit_outward_normal(view.expect_described(), view.sense(), p).vec()
+    };
+    let ends = [start, end].map(|v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)));
+    [curve.mid_point(), ends[0], ends[1]].into_iter().all(|p| {
+        let depth = normal(face, p).dot(normal(wall, p)) * thickness;
+        let below =
+            geom_core::k_stats::check_unlogged(ShellRead::SquareEndInside, depth, band, "F105");
+        below == Ok(Sign::Positive)
+    })
+}
+
 /// The face a simultaneous-door refusal is about, where it names one
 /// or names an entity that touches one. The door refused on its own
 /// clone and left `body` as it read it, so a vertex or edge it names is
@@ -4990,6 +5347,18 @@ fn loop_rekeyed<T: Decide>(
 /// offsets cross. `depth_of` is how far each goes in: `thickness`, or zero
 /// for a designated face, which is no wall.
 ///
+/// **Two walls with air between them part**, however narrow the air: a
+/// slot's two sides, or the two sides of a void. One is wholly outside the
+/// other's plane, on the side its outward normal points to
+/// ([`lies_outside`]). Each goes in, away from the other, so it stays
+/// outside. Coincident planes are read as material: to the band, two faces
+/// of one plane that look apart are also the two sides of a sheet thinner
+/// than it, which would pass through each other. No body is known that has
+/// one, and the boolean makes none that we know of.
+///
+/// The answer is whether any such pair of `body` stands nearer than two
+/// walls, since [`CavityGate::asked`] goes by it.
+///
 /// **Why planar only.** A plane's reach is unbounded, so the per-face
 /// collapse margins are vacuous on exactly the faces that can collide;
 /// the closed form here is what replaces them. A box-based test is
@@ -5001,7 +5370,7 @@ fn loop_rekeyed<T: Decide>(
 ///
 /// **Conservative in the #571 direction.** Footprint overlap is tested
 /// on projected bounding boxes of each face's whole boundary, arcs
-/// included ([`footprint`]), GROWN by `thickness` on every side —
+/// included ([`reach_along`]), GROWN by `thickness` on every side —
 /// the footprint an inward offset has past a concave edge
 /// ([`footprints_may_overlap`]) — and an ambiguous or escalating box
 /// comparison counts as OVERLAPPING. A pair tilted off antiparallel
@@ -5018,7 +5387,8 @@ fn wall_clearance<T: Decide>(
     depth_of: &impl Fn(FaceKey) -> T,
     thickness: T,
     band: Band,
-) -> Result<(), ShellError<T>> {
+) -> Result<bool, ShellError<T>> {
+    let mut narrow_air = false;
     let planes = planar_faces(body, partition);
     for (i, a) in planes.iter().enumerate() {
         for b in &planes[i + 1..] {
@@ -5083,27 +5453,37 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             let needed = depth_of(a.face) + depth_of(b.face);
-            match decide(
+            let mut open = Wanting::default();
+            let mut shown = |read: OneSided| {
+                open.note(&read);
+                read.prunes(SizedPass::Positive).is_some()
+            };
+            let holds_two_walls = one_sided(
                 ShellRead::WallClearance,
                 Margin::of(gap - drift - needed),
                 band,
-            )
-            .map_err(|source| ShellError::Escalated {
-                source: source.erased(),
-            })? {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => {
-                    return Err(ShellError::WallClearance {
-                        face: a.face,
-                        other: b.face,
-                        gap,
-                        needed,
-                    });
-                }
+                "a pair that does not hold two walls clears across air, and refuses with neither",
+            );
+            if shown(holds_two_walls) {
+                continue;
             }
+            // Air between them, either way round.
+            if shown(lies_outside(body, a, b, band)) || shown(lies_outside(body, b, a, band)) {
+                narrow_air = true;
+                continue;
+            }
+            return Err(match open.rests() {
+                Some(source) => ShellError::Escalated { source },
+                None => ShellError::WallClearance {
+                    face: a.face,
+                    other: b.face,
+                    gap,
+                    needed,
+                },
+            });
         }
     }
-    Ok(())
+    Ok(narrow_air)
 }
 
 /// **The cell-pair budget of ONE solid's cavity self-intersection
@@ -5120,8 +5500,9 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// and itself — before the void door grafts it. A verified crossing
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
-/// passes a cavity it did not certify. It asks where [`CavityGate::at`]
-/// says it does.
+/// passes a cavity it did not certify. [`CavityGate::asked`] says which
+/// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
+/// a pair across `narrow_air`.
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5148,14 +5529,15 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
+    narrow_air: bool,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    match CavityGate::at::<T>() {
-        CavityGate::Asks => {}
-        CavityGate::WaitsOnTheEngineRows => return Ok(()),
+    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    if asked.is_empty() {
+        return Ok(());
     }
-    passing_leaves_nothing(|| cavity_read(cavity, scope, solids, tol, band))
+    passing_leaves_nothing(|| cavity_read(cavity, scope, &asked, tol, band))
 }
 
 /// `ask`'s answer, whose record goes where it passes with nothing undecided,
@@ -5256,7 +5638,7 @@ mod passing_rows {
     }
 }
 
-/// **Whether the shell asks its cavity the verdict door at a scalar.**
+/// **Which solids' cavities the shell asks the verdict door of**, by scalar.
 ///
 /// The door answers at every scalar with certification rights, but the
 /// shell asks it only where the clearance measure answers
@@ -5265,11 +5647,12 @@ mod passing_rows {
 /// 32 valid shells the suite builds (spheres, domes and tori out of
 /// pairs, departure-floor refusals), so asking there would refuse them.
 /// The switch waits on those engine rows:
-/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+/// `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// The cavity is not asked, and a curved crossing shells silently
+    /// A solid's cavity is asked only where the body holds a narrow slot
+    /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
     /// wrong (module docs).
     WaitsOnTheEngineRows,
 }
@@ -5279,6 +5662,39 @@ impl CavityGate {
         match T::clearance_lane() {
             Some(_) => Self::Asks,
             None => Self::WaitsOnTheEngineRows,
+        }
+    }
+
+    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
+    /// walls across `narrow_air` or did not.
+    ///
+    /// Where it did, every curved solid is asked at every scalar. A gate that
+    /// took that air for material refused the whole body, and so stood in
+    /// front of any curved wall in it that crosses another: a flat round
+    /// void's two ends part, while its rim may run through the wall round it,
+    /// and so may the rim of a second solid's void. A solid with flat faces
+    /// alone is read whole by [`wall_clearance`] and [`moved_walls_cross`].
+    fn asked<T: Decide>(
+        self,
+        cavity: &Body<T>,
+        scope: &mut crate::offset_together::Scope,
+        solids: &[SolidKey],
+        narrow_air: bool,
+    ) -> Vec<SolidKey> {
+        let curved = |&solid: &SolidKey| {
+            scope.re_scope(cavity, &[solid]);
+            let flat = |f| {
+                let face = cavity.face(f);
+                face.is_some_and(|face| matches!(face.surface(), Ok(geom::Surface::Plane { .. })))
+            };
+            !scope.faces_in_scope().into_iter().all(flat)
+        };
+        match self {
+            Self::Asks => solids.to_vec(),
+            Self::WaitsOnTheEngineRows if narrow_air => {
+                solids.iter().copied().filter(curved).collect()
+            }
+            Self::WaitsOnTheEngineRows => Vec::new(),
         }
     }
 }
@@ -5304,6 +5720,15 @@ struct PlanarFace<T: Real> {
     reach: T,
 }
 
+impl<T: Real> PlanarFace<T> {
+    /// The four corners of its box, in space.
+    fn corners(&self) -> [geom_core::Point3<T>; 4] {
+        let (u, v) = (self.box_u, self.box_v);
+        [(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)]
+            .map(|(u, v)| self.origin + self.u_ref * u + self.v_ref * v)
+    }
+}
+
 /// Every planar face of `body`, with its outward normal and projected
 /// footprint. Every face is read off the arena, so its records are
 /// links and a miss panics naming one.
@@ -5327,13 +5752,8 @@ fn planar_faces<T: Decide>(
             carrier_frame.u_ref(),
         );
         let normal = plane_outward_normal(view.record(), normal).vec();
-        let frame = InPlane {
-            origin,
-            u: u_ref,
-            v: normal.cross(u_ref),
-            n: normal,
-        };
-        let Some((box_u, box_v)) = footprint(body, face, &frame) else {
+        let v_ref = normal.cross(u_ref);
+        let Some([box_u, box_v]) = reach_along(body, face, origin, [u_ref, v_ref]) else {
             continue;
         };
         let far = |(lo, hi): (T, T)| lo.abs().max(hi.abs());
@@ -5347,8 +5767,8 @@ fn planar_faces<T: Decide>(
             }),
             origin,
             normal,
-            u_ref: frame.u,
-            v_ref: frame.v,
+            u_ref,
+            v_ref,
             box_u,
             box_v,
             reach: (far(box_u).powi(2) + far(box_v).powi(2)).sqrt(),
@@ -5357,90 +5777,91 @@ fn planar_faces<T: Decide>(
     out
 }
 
-/// A plane's frame: `origin`, the in-plane `u` and `v`, and the normal
-/// `n`, all three unit and orthogonal.
-struct InPlane<T: Real> {
-    origin: geom_core::Point3<T>,
-    u: geom_core::Vec3<T>,
-    v: geom_core::Vec3<T>,
-    n: geom_core::Vec3<T>,
-}
-
-impl<T: Real> InPlane<T> {
-    fn point(&self, p: geom_core::Point3<T>) -> geom_core::Point3<T> {
-        let w = p - self.origin;
-        geom_core::Point3::new(w.dot(self.u), w.dot(self.v), w.dot(self.n))
-    }
-}
-
-/// **`face`'s footprint in `frame`**: the `(u, v)` box holding its
-/// whole boundary — every vertex, and every edge's arc on its carrier
-/// ([`edge_box_in`]). The vertices alone are not enough: an arc bowing
-/// out of the vertex hull carries region past it, and an extruded
-/// disc's cap has its two vertices on one diameter. A poisoned term
-/// poisons all four ends. `None` for a face with no boundary member to
-/// fold.
+/// **How far `face` reaches along each of `ways`**, measured from `from`: the
+/// range holding its whole boundary, every vertex and every edge's arc on its
+/// carrier ([`edge_along`]). The vertices alone are not enough: an arc bowing
+/// out of the vertex hull carries region past it, and an extruded disc's cap
+/// has its two vertices on one diameter. A poisoned term poisons every end.
+/// `None` for a face with no boundary member to fold.
 #[track_caller]
-fn footprint<T: Decide>(
+fn reach_along<T: Decide, const N: usize>(
     body: &Body<T>,
     face: FaceKey,
-    frame: &InPlane<T>,
-) -> Option<((T, T), (T, T))> {
-    let mut points = Vec::new();
+    from: geom_core::Point3<T>,
+    ways: [geom_core::Vec3<T>; N],
+) -> Option<[(T, T); N]> {
+    let mut reaches = Vec::new();
     for member in body.proven_face(face).boundary() {
-        let at = frame.point(body.member_point(&member));
-        points.push((at.x, at.y));
+        let out = body.member_point(&member) - from;
+        reaches.push(ways.map(|way| (out.dot(way), out.dot(way))));
         if let crate::live::BoundaryMember::Edge { edge, .. } = member {
-            points.extend(edge_box_in(body, edge, frame));
+            reaches.extend(edge_along(body, edge, from, ways));
         }
     }
-    let poison = points
-        .iter()
-        .flat_map(|&(u, v)| [u, v])
-        .find(|x| x.is_poison());
+    let ends = |&(lo, hi): &(T, T)| [lo, hi];
+    let poison = (reaches.iter().flatten().flat_map(ends)).find(|x| x.is_poison());
     if let Some(p) = poison {
-        return Some(((p, p), (p, p)));
+        return Some([(p, p); N]);
     }
-    let (&(u0, v0), rest) = points.split_first()?;
-    Some(
-        rest.iter()
-            .fold(((u0, u0), (v0, v0)), |((ulo, uhi), (vlo, vhi)), &(u, v)| {
-                ((ulo.min(u), uhi.max(u)), (vlo.min(v), vhi.max(v)))
-            }),
-    )
+    reaches.into_iter().reduce(|held, reach| {
+        core::array::from_fn(|i| (held[i].0.min(reach[i].0), held[i].1.max(reach[i].1)))
+    })
 }
 
-/// The `(u, v)` box of `frame` holding `edge`: its cover's box in the
-/// frame's rows (`boolean::crate::cover::edge_cover_linked`), about the frame's
-/// origin. Nothing for null scaffolding, a zero-length chord its vertex
-/// holds. Both corners are poison, and so the footprint, where the edge
-/// has no cover: its spline net carries poison, a datum or a computed
-/// point of its carrier is not finite, or an end vertex is not a finite
-/// point. A certified spline's net has a point by construction, which
+/// How far `edge` reaches along each of `ways` from `from`, by its cover
+/// ([`crate::cover::edge_cover_linked`]). `None` for null scaffolding, a
+/// zero-length chord its vertex holds. Every end is poison, and so the face's
+/// reach, where the edge has no cover: its spline net carries poison, a datum
+/// or a computed point of its carrier is not finite, or an end vertex is not a
+/// finite point. A certified spline's net has a point by construction, which
 /// the cover asserts.
-fn edge_box_in<T: Decide>(
+fn edge_along<T: Decide, const N: usize>(
     body: &Body<T>,
     edge: crate::live::EdgeView<'_, T>,
-    frame: &InPlane<T>,
-) -> Vec<(T, T)> {
+    from: geom_core::Point3<T>,
+    ways: [geom_core::Vec3<T>; N],
+) -> Option<[(T, T); N]> {
     use crate::cover::EdgeUncovered;
-    // cover-reader: refuses — each edge's cover box in the face's plane builds the wall-clearance footprint: a bigger footprint sends a clearing pair to the wall reading, which refuses
+    // cover-reader: refuses — each edge's cover range builds the wall-clearance footprint, where a bigger one sends a clearing pair to the wall reading, which refuses, and the reach `lies_outside` reads, where a bigger one leaves a pair across air to refuse as material
     match crate::cover::edge_cover_linked(body, edge) {
-        Ok(cover) => cover_box_in(&cover, frame).to_vec(),
-        Err(EdgeUncovered::Scaffold) => Vec::new(),
+        Ok(cover) => Some(ways.map(|way| cover.range_along(from, way))),
+        Err(EdgeUncovered::Scaffold) => None,
         Err(EdgeUncovered::Carrier(_) | EdgeUncovered::Ends) => {
             let poison = geom_core::poison::<T>();
-            vec![(poison, poison); 2]
+            Some([(poison, poison); N])
         }
     }
 }
 
-/// The `(u, v)` box of `frame` holding `cover`: its range along each
-/// in-plane row, from the frame's origin.
-fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) -> [(T, T); 2] {
-    let (ulo, uhi) = cover.range_along(frame.origin, frame.u);
-    let (vlo, vhi) = cover.range_along(frame.origin, frame.v);
-    [(ulo, vlo), (uhi, vhi)]
+/// **Is the face `b` shown outside `a`'s plane**, the whole of it on the side
+/// that `a`'s outward normal points to?
+///
+/// Of a pair that [`wall_clearance`] reads as facing, it says that their
+/// inward offsets do not meet: `a`'s plane goes in away from `b`, and `b`
+/// goes in away from `a`'s plane, so the moved plane still parts them. The
+/// reach is the operand's, and a moved face runs past it at a concave edge.
+/// Between parallel planes that takes nothing from the distance. A pair
+/// that is tilted is read again where it has moved ([`moved_walls_cross`]).
+///
+/// The reach is read along `a`'s normal, and not off `b`'s box in its own
+/// frame. The box of a face that leans may run on past `a`'s plane where the
+/// face does not, by how that frame happens to be turned.
+fn lies_outside<T: Decide>(
+    body: &Body<T>,
+    a: &PlanarFace<T>,
+    b: &PlanarFace<T>,
+    band: Band,
+) -> OneSided {
+    let nearest = match reach_along(body, b.face, a.origin, [a.normal]) {
+        Some([(nearest, _)]) => nearest,
+        None => unreachable!("{:?} has the footprint that it is read by", b.face),
+    };
+    one_sided(
+        ShellRead::WallOutside,
+        Margin::of(nearest),
+        band,
+        "a pair with no air shown between it refuses, on what is undecided",
+    )
 }
 
 /// Do the two footprints overlap when both are projected into `a`'s
@@ -5472,13 +5893,7 @@ fn footprints_may_overlap<T: Decide>(
     // change of basis and the box is re-hulled from the four corners.
     let mut re_u: Option<(T, T)> = None;
     let mut re_v: Option<(T, T)> = None;
-    for (u, v) in [
-        (b.box_u.0, b.box_v.0),
-        (b.box_u.0, b.box_v.1),
-        (b.box_u.1, b.box_v.0),
-        (b.box_u.1, b.box_v.1),
-    ] {
-        let p = b.origin + b.u_ref * u + b.v_ref * v;
+    for p in b.corners() {
         let w = p - a.origin;
         let (pu, pv) = (w.dot(a.u_ref), w.dot(a.v_ref));
         re_u = Some(match re_u {
@@ -5508,56 +5923,19 @@ fn footprints_may_overlap<T: Decide>(
 
 /// **The tilted read: two moved walls of one solid that meet at an
 /// angle must not cross.** [`wall_clearance`] reads a pair that faces
-/// squarely, on the operand, as a gap against `2t`. A pair at an angle
-/// has no single gap: its planes meet, and whether the walls cross is
-/// whether the two MOVED faces overlap. So this read runs on the cavity
-/// the offset doors built, where every face already is its own inward
-/// offset, bounded by the corners those doors solved — the eroded
-/// footprint a concave edge extends and a convex one trims, exactly.
+/// squarely, on the operand, as a gap against `2t`. A pair at an angle has
+/// no single gap, so this reads the cavity that the offset doors built,
+/// where every face is its own inward offset, bounded by the corners those
+/// doors solved.
 ///
-/// For every pair of planar faces of one solid whose planes are
-/// transversal (they diverge across the pair by more than the band),
-/// both faces are cut by `L`, the line the two planes share, and the
-/// two sets of `L` they cover are compared. Two planar regions in
-/// transversal planes meet only on `L`, and a face whose boundary does not
-/// cross itself covers just its cut of `L`. Every offset door has read that
-/// no two edges of a flat face it moved cross, and none of them itself
-/// ([`crate::edges_apart`]). So the pair is
-/// clear exactly when those sets meet only where the two faces are joined:
-/// along a moved common edge, which lies on `L` and which both faces hold,
-/// or at a shared vertex. So the overlap of the two sets, less every moved
-/// common edge and every shared vertex (widened to twice the escalation
-/// width), is the margin: Positive refuses [`ShellError::OffsetsCross`],
-/// and so does Zero, a touch away from where the faces are joined. A pair
-/// parallel to the band is not read: facing, it is [`wall_clearance`]'s;
-/// facing the same way, its moved planes stay parallel and cannot cross.
-///
-/// Each set is the face's region cut by `L`, by crossing parity over
-/// its boundary. Every boundary vertex is put on one side of `L` by a
-/// decide, so an edge ending on `L` is counted once; the face is read
-/// twice, Zero counted with the positive side and then with the
-/// negative, and the two cuts united, so a vertex or an edge on `L` is
-/// part of the set whichever side the face lies on, and swapping the
-/// pair reads the same. A line edge crosses at its ends' sides. A circle
-/// or ellipse edge is split where its side of `L` is extreme and each
-/// monotone piece crosses at its own root, so a conic is cut exactly.
-/// A spiric or spline edge is refined on its own carrier
-/// ([`ArcPiece`]): each piece crosses at its chord's ends' sides, and a
-/// piece whose ball reaches `L` adds the ball's cut, since the region
-/// between an arc and its chord lies in that ball. Pieces that reach
-/// `L` are halved until their ball is zero to the band or
-/// [`ARC_SPLIT_BUDGET`] is spent, so the set read holds the true one.
-/// While the budget lasts it exceeds it by a few bands; past it, by as
-/// much as the leftover pieces' balls reach, which costs refusals,
-/// never a miss. Crossings are ordered by decided comparisons, a pair
-/// the band cannot order is a tie; the overlap is then computed in `T`
-/// and decided, and an undecided vertex side or overlap escalates
-/// rather than clearing.
-///
-/// A pair that crosses by inverting its common edge refuses at the
-/// offset door's interval-forward check before this read runs (module
-/// docs, on where the loud cases refuse); what this read adds on an
-/// adjacent pair is a crossing away from that edge.
+/// Two planar faces in transversal planes meet only on `L`, the line their
+/// planes share, so the read compares the two sets of `L` that they cover
+/// ([`MovedWall::cut`]). No face's boundary crosses itself
+/// ([`crate::edges_apart`]), so the pair is clear exactly when those sets
+/// meet only where the faces are joined ([`walls_cross`]). A pair parallel to
+/// the band is not read: facing, it is [`wall_clearance`]'s; facing the same
+/// way, its planes stay parallel. A pair that crosses by inverting its common
+/// edge refuses at the offset door, before this.
 ///
 /// On [`shell_open`] a designated face stays where it is and the walls run
 /// up to it, so the walls read here are the result's.
@@ -5589,10 +5967,28 @@ fn moved_walls_cross<T: Decide>(
 }
 
 /// **One pair of [`moved_walls_cross`]**: how far the two moved walls
-/// overlap along the line their planes share, away from every moved
-/// edge they share, or `None` when they clear, are parallel to the
-/// band, or meet only where they are joined.
+/// overlap along the line their planes share, away from where they are
+/// joined, or `None` when they clear or are parallel to the band. They are
+/// joined along a common edge, which lies on that line, and at a shared
+/// vertex, which is widened to twice the escalation width. A touch anywhere
+/// else is an overlap of zero, and refuses too.
+///
+/// One question, [`ShellRead::MovedWallsCross`]. How far they overlap is on no
+/// record, and another piece may answer at a member of a box: it only sizes the
+/// refusal ([`moved_walls_cross`] refuses on any).
 pub(crate) fn walls_cross<T: Decide>(
+    a: &MovedWall<T>,
+    b: &MovedWall<T>,
+    band: Band,
+) -> Result<Option<T>, Indeterminate> {
+    let read = || walls_overlap(a, b, band);
+    ask_found(ShellRead::MovedWallsCross, read, |&source| {
+        AttemptEnd::Undecided(source)
+    })
+}
+
+/// [`walls_cross`]'s reading.
+fn walls_overlap<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
@@ -5623,8 +6019,8 @@ pub(crate) fn walls_cross<T: Decide>(
     let det = cross.norm_squared();
     let p0 = q + a.normal * ((r_a - k * r_b) / det) + b.normal * ((r_b - k * r_a) / det);
     let line = geom::Line { origin: p0, dir: d };
-    let on_a = a.cut(line, band)?;
-    let on_b = b.cut(line, band)?;
+    let on_a = a.cut(line, &b.vertices, band)?;
+    let on_b = b.cut(line, &a.vertices, band)?;
     let along = |p: geom_core::Point3<T>| line.height(p);
     // Where the two faces are joined: every moved common edge, which
     // lies on `L`, and every shared vertex, widened to twice the
@@ -5809,6 +6205,21 @@ impl<T: Decide> ArcPiece<T> {
         )
     }
 
+    /// **How far off `line` this piece is sure to be at its far end**, from a
+    /// corner at its start or at its end that is on `line` to the band, `m`
+    /// being the unit direction off `line` in the face's plane. Where it is
+    /// positive the piece meets `line` beside that corner and nowhere else:
+    /// [`geom_brep::curve_pair::least_run`] from the corner, less what the
+    /// corner itself is off.
+    fn sure_height(&self, line: geom::Line<T>, m: geom_core::Vec3<T>, at_start: bool) -> T {
+        let (t0, t1) = self.window;
+        let corner = if at_start { t0 } else { t1 };
+        let slope = self.carrier.deriv(corner).dot(m).abs();
+        let run = geom_brep::curve_face::ascending((t0, t1));
+        let off = (self.carrier.eval(corner) - line.origin).dot(m).abs();
+        geom_brep::curve_pair::least_run(&self.carrier, run, slope) - off
+    }
+
     /// The two halves of this piece and the carrier point between them, each
     /// half at the speed bound over its own window.
     fn split(&self) -> (Self, geom_core::Point3<T>, Self) {
@@ -5828,19 +6239,67 @@ impl<T: Decide> ArcPiece<T> {
     }
 }
 
+/// Where a point of a wall's boundary stands against the line that cuts it.
+#[derive(Clone, Copy)]
+struct Stand {
+    /// The side it counts with, a point on the line with the side its reading
+    /// gives Zero.
+    up: bool,
+    /// It is a corner of both walls, and on the line.
+    joint: bool,
+}
+
 impl<T: Decide> MovedWall<T> {
-    /// The intervals of the line `L` (its `dir` unit, in this face's
-    /// plane) the face covers, as `(lo, hi)` in heights along `L`
-    /// ([`geom::Line::height`], its parameter where `dir` is unit; module
-    /// docs of [`moved_walls_cross`] for the reading): the union of the
-    /// two readings that count a point on `L` with one side and with the
-    /// other. Each reading holds the boundary stretches on `L` of a face
-    /// lying on the other side, so the union holds them whichever side
-    /// the face lies on, and swapping the pair (which turns `L.dir`, and
-    /// so both sides, around) reads the same.
-    fn cut(&self, line: geom::Line<T>, band: Band) -> Result<Vec<(T, T)>, Indeterminate> {
-        let mut out = self.cut_counting(line, band, true)?;
-        out.extend(self.cut_counting(line, band, false)?);
+    /// The intervals of the line `L` (its `dir` unit, in this face's plane)
+    /// that the face covers, as `(lo, hi)` in heights along `L`
+    /// ([`geom::Line::height`]), `other` being the vertices of the wall that
+    /// it is compared with.
+    ///
+    /// **By crossing parity over the boundary, read twice.** Every vertex has
+    /// one decided side of `L`, so an edge that ends on `L` counts once. A
+    /// point on `L` counts with the positive side in one reading and with the
+    /// negative in the other, and the two are united: a vertex or an edge on
+    /// `L` is in the set whichever side the face lies on, and swapping the
+    /// pair, which turns `L` around, reads the same.
+    ///
+    /// **Where an edge crosses.** A line edge crosses at its own root, and so
+    /// does each monotone piece of a conic, split where its side of `L` is
+    /// extreme. A spiric or spline edge is refined on its carrier
+    /// ([`ArcPiece`]): each piece crosses at its chord's root, and a piece
+    /// whose ball reaches `L` adds the ball's cut, since the ball holds what
+    /// lies between the arc and its chord. Those pieces are halved until their
+    /// ball is zero to the band or [`ARC_SPLIT_BUDGET`] is spent. So the set
+    /// holds the true one, and is wider by a few bands, or, past the budget,
+    /// by the balls that are left, which costs refusals and never a miss.
+    ///
+    /// **A corner of both walls on `L` is one place, its own height**, for
+    /// every edge there (a conic's is its own point there, which the weld
+    /// holds to the vertex). Its two edges settle it together: where they
+    /// leave to opposite sides one of them crosses, and where they leave to
+    /// one side `L` touches the face, or runs on through a face whose corner
+    /// dips to it. An arc that leaves at an angle `θ` stays within `ε` of `L`
+    /// for `ε·cot θ`, past any width that a joint is given. So it is asked
+    /// whether it meets `L` again ([`ArcPiece::sure_height`]), and a piece that
+    /// does not adds no ball.
+    ///
+    /// What that may count wrong is the stretch between the corner's place and
+    /// the arc's true root. The arc is within `ε` of `L` all along it, so
+    /// moving the edge by the `ε` that its corner is known to makes the reading
+    /// exact: the walls overlap there no deeper than `ε`, beside their joint.
+    /// At a corner of one wall alone the same overlap is a touch where nothing
+    /// joins the walls, and it stays in the set.
+    ///
+    /// **An arc that leaves a joint nearly along `L` is told that the walls
+    /// cross.** Past the piece at the corner it is nearer to `L` than its
+    /// pieces are long, down to pieces that spend the budget.
+    fn cut(
+        &self,
+        line: geom::Line<T>,
+        other: &[VertexKey],
+        band: Band,
+    ) -> Result<Vec<(T, T)>, Indeterminate> {
+        let mut out = self.cut_counting(line, other, band, true)?;
+        out.extend(self.cut_counting(line, other, band, false)?);
         Ok(out)
     }
 
@@ -5849,6 +6308,7 @@ impl<T: Decide> MovedWall<T> {
     fn cut_counting(
         &self,
         line: geom::Line<T>,
+        other: &[VertexKey],
         band: Band,
         zero_up: bool,
     ) -> Result<Vec<(T, T)>, Indeterminate> {
@@ -5858,7 +6318,7 @@ impl<T: Decide> MovedWall<T> {
             Sign::Negative => false,
         };
         let m = self.normal.cross(line.dir.get());
-        let mut sides: Vec<(VertexKey, bool)> = Vec::new();
+        let mut sides: Vec<(VertexKey, Stand)> = Vec::new();
         // A vertex is decided once, so every edge meeting it reads the
         // same side, and an undecided vertex escalates. A point inside an
         // arc is a sample of the refinement's own choosing: one the band
@@ -5875,11 +6335,34 @@ impl<T: Decide> MovedWall<T> {
                 band,
             );
             let Some(v) = v else {
-                return Ok(read.map_or(zero_up, up));
+                return Ok(Stand {
+                    up: read.map_or(zero_up, up),
+                    joint: false,
+                });
             };
-            let s = up(read.map_err(geom_core::decision::Escalation::erased)?);
+            let sign = read.map_err(geom_core::decision::Escalation::erased)?;
+            let s = Stand {
+                up: up(sign),
+                joint: sign == Sign::Zero && other.contains(&v),
+            };
             sides.push((v, s));
-            Ok::<bool, Indeterminate>(s)
+            Ok::<Stand, Indeterminate>(s)
+        };
+        // Where a stretch of boundary between two points crosses `L`, if
+        // its ends are on two sides: at the joint where one end is one, so
+        // that every edge there names one place, and at `root` otherwise.
+        let crossing = |(a, p): (Stand, geom_core::Point3<T>),
+                        (b, q): (Stand, geom_core::Point3<T>),
+                        root: &dyn Fn() -> T| {
+            (a.up != b.up).then(|| match (a.joint, b.joint) {
+                (true, _) => line.height(p),
+                (_, true) => line.height(q),
+                _ => root(),
+            })
+        };
+        let chord = |p: geom_core::Point3<T>, q: geom_core::Point3<T>| {
+            let (sp, sq) = ((p - line.origin).dot(m), (q - line.origin).dot(m));
+            line.height(p + (q - p) * (sp / (sp - sq)))
         };
         let key = |(v, p): (VertexKey, geom_core::Point3<T>)| (Some(v), p);
         let mut crossings: Vec<T> = Vec::new();
@@ -5917,7 +6400,8 @@ impl<T: Decide> MovedWall<T> {
                     ),
                 );
                 let at = |theta: T| conic.point_at(theta);
-                let mut ends: Vec<(T, bool)> = vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
+                let mut ends: Vec<(T, Stand)> =
+                    vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
                 // Parameters are compared as arc lengths on the larger
                 // semi-axis, so a split at an end within the band is
                 // the end itself.
@@ -5938,22 +6422,27 @@ impl<T: Decide> MovedWall<T> {
                             band,
                         )
                         .map_err(geom_core::decision::Escalation::erased)?);
-                        ends.push((split, s));
+                        ends.push((
+                            split,
+                            Stand {
+                                up: s,
+                                joint: false,
+                            },
+                        ));
                     }
                     split = split + T::pi();
                 }
                 ends.push((to.0, side_of((Some(to.1), at(to.0)))?));
                 for pair in ends.windows(2) {
                     let ((lo, s_lo), (hi, s_hi)) = (pair[0], pair[1]);
-                    if s_lo == s_hi {
-                        continue;
-                    }
                     // A piece in the half-turn after `φ` holds the falling
                     // root, one in the half-turn before it the rising one.
-                    let half =
-                        geom_core::period::Period::angle().run_from(phi, geom::mid_param(lo, hi));
-                    let theta = (half - T::pi()).select_le_zero(falling, rising);
-                    crossings.push(line.height(at(theta)));
+                    let root = || {
+                        let half = geom_core::period::Period::angle()
+                            .run_from(phi, geom::mid_param(lo, hi));
+                        line.height(at((half - T::pi()).select_le_zero(falling, rising)))
+                    };
+                    crossings.extend(crossing((s_lo, at(lo)), (s_hi, at(hi)), &root));
                 }
                 continue;
             }
@@ -5961,10 +6450,11 @@ impl<T: Decide> MovedWall<T> {
                 // Refined breadth first, so a budget spent near one
                 // crossing leaves no other coarser than its neighbours.
                 // A piece whose ball misses `L` is on one side with its
-                // chord; one that reaches it splits until its ball is
-                // zero to the band, or the budget or the parameter runs
-                // out, and then adds the ball's cut to the set. Either
-                // way the piece's chord crosses at its ends' sides.
+                // chord, and one that leaves a joint for good meets `L`
+                // there alone. Any other splits until its ball is zero to
+                // the band, or the budget or the parameter runs out, and
+                // then adds the ball's cut to the set. Either way the
+                // piece's chord crosses at its ends' sides.
                 let mut work = std::collections::VecDeque::from([(
                     arc.clone(),
                     key(edge.start),
@@ -5972,21 +6462,29 @@ impl<T: Decide> MovedWall<T> {
                 )]);
                 let mut splits = 0;
                 while let Some((piece, a, b)) = work.pop_front() {
+                    let (s_a, s_b) = (side_of(a)?, side_of(b)?);
                     let (c, rho) = piece.ball();
                     // The offset off `L` as its own distance, not
                     // `|w|² − along²`, which cancels to noise when a small
                     // ball sits close.
                     let (along, perp) = line.height_and_distance(c);
-                    // Undecided reaches: the read only grows the set.
+                    // The ball of a piece with a joint at its end holds a
+                    // point of `L`, so there only the arc's slope can show it
+                    // clear.
+                    let clear = match (s_a.joint, s_b.joint) {
+                        (false, false) => perp - rho,
+                        (at_start, _) => piece.sure_height(line, m, at_start),
+                    };
+                    // Undecided is not clear: that only grows the set.
                     if !matches!(
-                        decide(ShellRead::WallBallReach, Margin::of(rho - perp), band),
-                        Ok(Sign::Negative)
+                        decide(ShellRead::WallPieceClear, Margin::of(clear), band),
+                        Ok(Sign::Positive)
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         // Split until the radius is decided Zero, an in-band
-                        // one still split: beside the arc's end on `L` the
-                        // pieces left reach past that end by up to twice
-                        // their radius, and what is left of that beyond the
+                        // one still split: the pieces left where the arc
+                        // meets `L` reach past that place by up to twice
+                        // their radius, and what is left of that beyond a
                         // joint's widening, twice the escalation width
                         // ([`walls_cross`]), must be decided negative.
                         let wide = !matches!(
@@ -6002,20 +6500,13 @@ impl<T: Decide> MovedWall<T> {
                         }
                         out.push((along - half, along + half));
                     }
-                    if side_of(a)? != side_of(b)? {
-                        let (sp, sq) = ((a.1 - line.origin).dot(m), (b.1 - line.origin).dot(m));
-                        let x = a.1 + (b.1 - a.1) * (sp / (sp - sq));
-                        crossings.push(line.height(x));
-                    }
+                    crossings.extend(crossing((s_a, a.1), (s_b, b.1), &|| chord(a.1, b.1)));
                 }
                 continue;
             }
             let (p, q) = (edge.start.1, edge.end.1);
-            if side_of(key(edge.start))? != side_of(key(edge.end))? {
-                let (sp, sq) = ((p - line.origin).dot(m), (q - line.origin).dot(m));
-                let x = p + (q - p) * (sp / (sp - sq));
-                crossings.push(line.height(x));
-            }
+            let (s_p, s_q) = (side_of(key(edge.start))?, side_of(key(edge.end))?);
+            crossings.extend(crossing((s_p, p), (s_q, q), &|| chord(p, q)));
         }
         // Ordered by decided comparisons, a selection rather than a
         // `sort_by`: each pass takes the least of what is left through the
@@ -6081,7 +6572,7 @@ pub(crate) fn moved_walls<T: Decide>(
                 let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
                 let (start, end) = (ends[i], ends[(i + 1) % ends.len()]);
                 let certified = edge.certified();
-                // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
+                // The edge's cover ([`crate::cover::edge_cover_linked`]):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
                 // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
@@ -6163,8 +6654,7 @@ pub(crate) fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
-                     the operand's partition walks every face of it"
+                    "{face:?} is in no solid's walk: the partition walks every face of the body"
                 )
             }),
             origin,
@@ -6607,6 +7097,7 @@ mod tests {
                             origin: Point3::new(c.x, 7.5 - delta, 0.0),
                             dir: geom::stated_direction(x),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -6677,6 +7168,7 @@ mod tests {
                     origin: Point3::new(0.0, 0.6, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6689,6 +7181,7 @@ mod tests {
                     origin: Point3::new(0.0, 1.5, 0.0),
                     dir: geom::stated_direction(x),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6718,6 +7211,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6730,6 +7224,7 @@ mod tests {
                     origin: Point3::new(0.3, 0.0, 0.0),
                     dir: geom::stated_direction(-y),
                 },
+                &[],
                 band,
             )
             .unwrap(),
@@ -6760,6 +7255,7 @@ mod tests {
                         origin: Point3::new(1.0, 0.0, 0.0),
                         dir: geom::stated_direction(y),
                     },
+                    &[],
                     band,
                 )
                 .unwrap(),
@@ -7019,6 +7515,395 @@ mod tests {
         );
     }
 
+    /// A corner of a wall in [`corner_walls`], with the edge that leaves it: its
+    /// height along `x`, its height off it, and the control point of the
+    /// parabola that the edge is, or `None` for a straight one.
+    type Corner = (u64, (f64, f64), Option<(f64, f64)>);
+
+    /// Two walls in the planes `z = 0` and `y = 0`, which share the `x` axis.
+    /// Two corners of one number are one vertex.
+    fn corner_walls(on_z: &[Corner], on_y: &[Corner]) -> (MovedWall<f64>, MovedWall<f64>) {
+        corner_walls_over(1.0, on_z, on_y)
+    }
+
+    /// [`corner_walls`] with every arc run over the parameters `[0, last]`.
+    fn corner_walls_over(
+        last: f64,
+        on_z: &[Corner],
+        on_y: &[Corner],
+    ) -> (MovedWall<f64>, MovedWall<f64>) {
+        use geom_core::{Point3, Vec3};
+        let vertex = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let edge = |n: u64| -> EdgeKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let wall = |normal: Vec3<f64>,
+                    ring: &[Corner],
+                    first: u64,
+                    lift: fn((f64, f64)) -> Point3<f64>| {
+            let at = |i: usize| {
+                let (n, p, _) = ring[i % ring.len()];
+                (vertex(n), lift(p))
+            };
+            let edges = (0..ring.len())
+                .map(|i| {
+                    let (start, end) = (at(i), at(i + 1));
+                    let curve = ring[i].2.map_or(EdgeArc::Line, |by| {
+                        let arc = geom::Curve3::Nurbs(std::sync::Arc::new(
+                            geom::NurbsCurve3::new(
+                                geom_core::spline::KnotVector::clamped(
+                                    vec![0.0, 0.0, 0.0, last, last, last],
+                                    2,
+                                )
+                                .unwrap(),
+                                vec![start.1, lift(by), end.1],
+                                vec![1.0; 3],
+                            )
+                            .unwrap(),
+                        ));
+                        EdgeArc::Arc(ArcPiece::along(
+                            &arc,
+                            geom::carrier_speed::speed_sup(&arc),
+                            None,
+                            (0.0, last),
+                            true,
+                        ))
+                    });
+                    BoundaryEdge {
+                        edge: edge(first + i as u64),
+                        start,
+                        end,
+                        curve,
+                    }
+                })
+                .collect();
+            MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: Point3::new(0.0, 0.0, 0.0),
+                normal,
+                edges,
+                vertices: ring.iter().map(|c| vertex(c.0)).collect(),
+                lo: Point3::new(-2.0, -2.0, -2.0),
+                hi: Point3::new(2.0, 2.0, 2.0),
+            }
+        };
+        (
+            wall(Vec3::new(0.0, 0.0, 1.0), on_z, 1, |(x, y)| {
+                Point3::new(x, y, 0.0)
+            }),
+            wall(Vec3::new(0.0, 1.0, 0.0), on_y, 101, |(x, z)| {
+                Point3::new(x, 0.0, z)
+            }),
+        )
+    }
+
+    /// The slope that the shallow edges below leave their corner at. An edge
+    /// stays within the band of the line for a thousand times its width.
+    const SHALLOW: f64 = 1e-3;
+
+    /// **A corner of both walls on the line counts once, by its two edges
+    /// together, and stands at one place.** The corner is half the coincidence band off the
+    /// line, on either side, and one or both of its edges are shallow, as an
+    /// arc or straight.
+    ///
+    /// - Left to opposite sides, the line goes into the face at the corner:
+    ///   the cut is `[0, 1]`, from the corner's own height. The shallow edge
+    ///   meets the line up to five hundred times the band's width from it.
+    /// - Left to one side, the line touches the face at the corner alone, or
+    ///   runs on through a face that the corner dips into.
+    ///
+    /// Red where the crossing is put at the chord's root, and where a shallow
+    /// arc adds the pieces that lie near the line.
+    #[test]
+    fn a_corner_on_the_line_counts_once_at_its_own_place() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let slack = 1e-3 * band.zero();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        let cut = |ring: &[Corner]| {
+            let (wall, other) = corner_walls(ring, ring);
+            wall.cut(line, &other.vertices, band).unwrap()
+        };
+        for off in [0.5 * band.zero(), 0.0, -0.5 * band.zero()] {
+            for arc in [true, false] {
+                let by = arc.then_some((0.5, 0.5 * SHALLOW));
+                let what = format!("corner {off:e} off, arc {arc}");
+                let rise = 2.0 * SHALLOW;
+                let through = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, -1.0), None),
+                ];
+                covers_exactly(
+                    &cut(&through),
+                    (0.0, 1.0),
+                    slack,
+                    &format!("{what}: through"),
+                );
+                let touch = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, 1.0), None),
+                ];
+                covers_exactly(&cut(&touch), (0.0, 0.0), slack, &format!("{what}: touch"));
+                let dip = [
+                    (1, (0.0, off), by),
+                    (2, (1.0, rise), None),
+                    (3, (1.0, -1.0), None),
+                    (4, (-1.0, -1.0), None),
+                    (5, (-1.0, 1.0), None),
+                ];
+                covers_exactly(&cut(&dip), (-1.0, 1.0), slack, &format!("{what}: dip"));
+            }
+        }
+    }
+
+    /// **A shallow arc at a corner of both walls is no crossing, and a face
+    /// that the line goes into there is one.** The other wall holds the line
+    /// from the corner on.
+    ///
+    /// The answer is one in metres, whatever the arc's parameter: over the
+    /// longest run below, the arc's slope is under the band in metres per
+    /// parameter.
+    #[test]
+    fn a_shallow_arc_at_a_joint_is_no_crossing() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ring = |last: f64| {
+            [
+                (1, (0.0, 0.0), Some((0.5, 0.5 * SHALLOW))),
+                (2, (1.0, 2.0 * SHALLOW), None),
+                (3, (1.0, last), None),
+            ]
+        };
+        let other = [
+            (1, (0.0, 0.0), None),
+            (12, (1.0, -1.0), None),
+            (13, (1.0, 1.0), None),
+        ];
+        for run in [(-40.0_f64).exp2(), 1.0, 40.0_f64.exp2()] {
+            for swap in [false, true] {
+                let read = |last: f64| {
+                    let (a, b) = corner_walls_over(run, &ring(last), &other);
+                    let (a, b) = if swap { (b, a) } else { (a, b) };
+                    walls_cross(&a, &b, band).unwrap()
+                };
+                assert_eq!(read(1.0), None, "over {run:e}, swapped {swap}: a touch");
+                let got = read(-1.0);
+                assert!(
+                    got.is_some_and(|o| (o - 1.0).abs() <= 3.0 * band.escalate()),
+                    "over {run:e}, swapped {swap}: into the face, got {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **An overlap no deeper than the band's zero is a touch at a corner of
+    /// both walls, and refuses at any other.** The corner is nine tenths of
+    /// that width under the line, and an edge rises from it at a slope `m`,
+    /// straight or as an arc: the face above it holds the line for `0.9·ε/m`.
+    ///
+    /// - The other wall has the corner too, and holds the line from it on:
+    ///   clear.
+    /// - The other wall has not, and holds the line from `0.1·ε/m` on: the
+    ///   walls touch along what is left, where nothing joins them. A straight
+    ///   edge states how much that is.
+    #[test]
+    fn a_band_deep_overlap_is_a_touch_only_at_a_joint() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = band.zero();
+        let under = -0.9 * zero;
+        for m in [1e-2, 1e-3, 1e-4] {
+            for arc in [false, true] {
+                // At `1e-4` an arc spends the split budget, joined or not.
+                if arc && m < SHALLOW {
+                    continue;
+                }
+                let what = format!("slope {m:e}, arc {arc}");
+                let end = if arc { 2.0 * m } else { under + m };
+                let tooth = [
+                    (1, (0.0, under), arc.then_some((0.5, under + 0.5 * m))),
+                    (2, (1.0, end), None),
+                    (3, (0.0, 1.0), None),
+                ];
+                let joined = [
+                    (1, (0.0, 0.0), None),
+                    (12, (1.0, -1.0), None),
+                    (13, (1.0, 1.0), None),
+                ];
+                let from = 0.1 * zero / m;
+                let beside = [
+                    (11, (from, -1.0), None),
+                    (12, (1.0, -1.0), None),
+                    (13, (1.0, 1.0), None),
+                    (14, (from, 1.0), None),
+                ];
+                for swap in [false, true] {
+                    let read = |other: &[Corner]| {
+                        let (a, b) = corner_walls(&tooth, other);
+                        let (a, b) = if swap { (b, a) } else { (a, b) };
+                        walls_cross(&a, &b, band)
+                    };
+                    assert_eq!(read(&joined).unwrap(), None, "{what}, swapped {swap}");
+                    let got = read(&beside);
+                    if arc {
+                        assert!(
+                            !matches!(got, Ok(None)),
+                            "{what}, swapped {swap}: got {got:?}"
+                        );
+                    } else {
+                        let held = 0.8 * zero / m;
+                        assert!(
+                            matches!(got, Ok(Some(o)) if (o - held).abs() < 1e-3 * held),
+                            "{what}, swapped {swap}: held {held:e}, got {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **What an arc is sure to be off the line by is in metres off the line**,
+    /// not off its corner and not per parameter. An arc of no bend rises from a
+    /// corner under the line: what it is sure of is the height of its far end.
+    /// From a corner over the line it is sure of less than that.
+    #[test]
+    fn a_straight_arc_is_as_far_off_the_line_as_its_end() {
+        use geom_core::{Point3, Vec3};
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        let (under, end) = (-0.9 * zero, 10.5 * zero);
+        for run in [0.125, 1.0, 8.0] {
+            for (at, exact) in [(under, true), (-under, false)] {
+                let ring = [
+                    (1, (0.0, at), Some((0.5, 0.5 * (at + end)))),
+                    (2, (1.0, end), None),
+                    (3, (0.0, 1.0), None),
+                ];
+                let (wall, _) = corner_walls_over(run, &ring, &ring);
+                let EdgeArc::Arc(arc) = &wall.edges[0].curve else {
+                    unreachable!("the first edge is an arc")
+                };
+                let sure = arc.sure_height(line, Vec3::new(0.0, 1.0, 0.0), true);
+                let short = if exact { 0.0 } else { 1.8 * zero };
+                assert!(
+                    (sure - (end - short)).abs() < 1e-3 * zero,
+                    "over {run}, corner {at:e}: sure of {sure:e}, end at {end:e}"
+                );
+            }
+        }
+    }
+
+    /// **An arc that goes under the line from a joint and comes back is a
+    /// crossing.** It leaves the corner downwards at the shallow slope, to a
+    /// hundred times the band's zero, and comes back up: the face, above it,
+    /// holds the line to a depth that is no touch.
+    #[test]
+    fn an_arc_that_dips_under_the_line_at_a_joint_is_a_crossing() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        // `y = −s·x·(1 − x/back)`, deepest at `s·back/4`.
+        let back = 400.0 * band.zero() / SHALLOW;
+        let top = 12.0 * SHALLOW * back;
+        let dips = [
+            (1, (0.0, 0.0), Some((2.0 * back, -2.0 * SHALLOW * back))),
+            (2, (4.0 * back, top), None),
+            (3, (0.0, top), None),
+        ];
+        let other = [
+            (1, (0.0, 0.0), None),
+            (12, (4.0 * back, -1.0), None),
+            (13, (4.0 * back, 1.0), None),
+        ];
+        let (a, b) = corner_walls(&dips, &other);
+        let got = walls_cross(&a, &b, band).unwrap();
+        assert!(
+            got.is_some_and(|o| o > band.escalate()),
+            "a hundred deep, back at {back:e}: {got:?}"
+        );
+    }
+
+    /// **An arc is halved until its pieces' balls are decided zero.** A piece
+    /// is kept until it is decided clear, so to the escalation width off the
+    /// line, and the cut of an arc that crosses at slope `m` starts within
+    /// that width and one ball, over `m`, of the crossing. Balls left as wide
+    /// as the band's undecided stretch start it near twice as early.
+    #[test]
+    fn an_arc_that_crosses_the_line_is_cut_beside_its_crossing() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        };
+        for by in [-0.2, -0.13, -0.07, 0.03, 0.08, 0.11, 0.17, 0.21] {
+            // `y = −0.3 + (0.6 + 2·by)·x − 2·by·x²`, by its root in `[0, 1]`.
+            let slope: f64 = 0.6 + 2.0 * by;
+            let at = 0.6 / (slope + (slope * slope - 2.4 * by).sqrt());
+            let ring = [
+                (1, (0.0, -0.3), Some((0.5, by))),
+                (2, (1.0, 0.3), None),
+                (3, (1.0, -1.0), None),
+            ];
+            let cut = corner_walls(&ring, &ring).0.cut(line, &[], band).unwrap();
+            let steep = slope - 4.0 * by * at;
+            let reach = (band.escalate() + band.zero()) / steep + band.zero();
+            covers_exactly(&cut, (at, 1.0), reach, &format!("by {by}"));
+        }
+    }
+
+    /// **An arc that leaves a joint and comes back to the line is still read
+    /// there**, and one that runs along the line at the joint is not cleared.
+    /// The first leaves at a slope of one and comes down on the line again at
+    /// `x = 1.1·22/23`, dipping past it to `−0.05` at its other end, at 1.1:
+    /// the face holds the line between the two. The tangent arc rises as `x²`,
+    /// and is within the band of the line far past the joint's width. The
+    /// other wall holds the line from the joint to `to`.
+    #[test]
+    fn an_arc_that_meets_the_line_again_is_read_there() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |ring: &[Corner], to: f64| {
+            let other = [
+                (1, (0.0, 0.0), None),
+                (12, (to, -1.0), None),
+                (13, (to, 1.0), None),
+            ];
+            let (a, b) = corner_walls(ring, &other);
+            walls_cross(&a, &b, band)
+        };
+        let back = [
+            (1, (0.0, 0.0), Some((0.55, 0.55))),
+            (2, (1.1, -0.05), None),
+            (3, (1.1, 1.0), None),
+            (4, (0.0, 1.0), None),
+        ];
+        // The refusal names the first stretch it finds, which may be the ball
+        // at the crossing.
+        let got = read(&back, 1.5);
+        assert!(
+            matches!(got, Ok(Some(_))),
+            "the arc comes back over the line: {got:?}"
+        );
+        assert_eq!(
+            read(&back, 0.6).unwrap(),
+            None,
+            "the face is above the arc, and the line under it"
+        );
+        let along = [
+            (1, (0.0, 0.0), Some((0.5, 0.0))),
+            (2, (1.0, 1.0), None),
+            (3, (0.0, 1.0), None),
+        ];
+        let got = read(&along, 1.0);
+        assert!(
+            !matches!(got, Ok(None)),
+            "an arc along the line is not cleared: {got:?}"
+        );
+    }
+
     /// The intervals `got` cover exactly `[lo, hi]` to within `slack`:
     /// nothing outside it, and no hole in it.
     fn covers_exactly(got: &[(f64, f64)], (lo, hi): (f64, f64), slack: f64, what: &str) {
@@ -7275,6 +8160,7 @@ mod tests {
                             origin: Point3::new(c, 0.0, 0.0),
                             dir: geom::stated_direction(up),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -7291,6 +8177,7 @@ mod tests {
                         origin: Point3::new(1.5, 0.0, 0.0),
                         dir: geom::stated_direction(up),
                     },
+                    &[],
                     band,
                 )
                 .unwrap();
@@ -7406,6 +8293,7 @@ mod tests {
                             origin: Point3::new(d, c, 0.0),
                             dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                         },
+                        &[],
                         band,
                     )
                     .unwrap();
@@ -7599,7 +8487,7 @@ mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let stale = FaceKey::default();
         assert!(matches!(
-            shell_open(&finished("the brick", body, tol), 0.1, &[stale], tol, geom_core::WorkAllowance::ONE),
+            shell_open(&finished("the brick", body, tol), 0.1, &Opening::of([stale], OpeningMode::Flat), tol, geom_core::WorkAllowance::ONE),
             Err(ShellError::OpenFaceStale { face }) if face == stale
         ));
     }
@@ -7720,7 +8608,7 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod gate_reads_carried_records {
-    use super::{ShellError, shell, shell_open};
+    use super::{Opening, OpeningMode, ShellError, shell, shell_open};
     use crate::validate::unconfirmed::{kiss_holding_a_false_record, the_false_record_alone};
     use geom_core::Tol;
 
@@ -7756,7 +8644,13 @@ mod gate_reads_carried_records {
             .map(|(a, _)| a)
             .next()
             .expect("the fixture's face-face record");
-        match shell_open(&operand, 0.1, &[open], tol, geom_core::WorkAllowance::ONE) {
+        match shell_open(
+            &operand,
+            0.1,
+            &Opening::of([open], OpeningMode::Flat),
+            tol,
+            geom_core::WorkAllowance::ONE,
+        ) {
             Err(ShellError::Carry { refusal }) => assert!(
                 format!("{refusal:?}").starts_with("Unread { record: 1,"),
                 "{refusal:?}"

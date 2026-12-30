@@ -350,7 +350,9 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 }
                 if held {
                     out.push(FaceMeeting::TouchOnFace(None));
-                    break;
+                    // Not the last: a span that starts at a spline's touch
+                    // may cross further on.
+                    continue;
                 }
                 out.push(FaceMeeting::End);
             }
@@ -359,15 +361,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
-                        // A touch is the pose's closed form: it has no
-                        // other candidate.
+                        // The pose's touch is a closed form, with no other
+                        // candidate; a spline's is closed on adjacent
+                        // parameters, and every point of its arc is within
+                        // the band.
                         Ok(at) => {
                             let (t, p, _) = at.into_parts();
                             out.push(FaceMeeting::TouchOnFace(Some((t, p))));
                         }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
-                    break;
+                    // Not the last: where it stands off the face, a crossing
+                    // after it is the event.
                 }
             }
             (OnSpan::Inside, MeetingKind::Cross) => {
@@ -818,7 +823,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 /// A meeting at an end of the span is not in the list: the end has it.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// (`curve_pair::Meetings::as_one`). The two are then within the zero of
 /// each other wherever they lie beside each other, so the crossing's
 /// point is on the edge, where [`trim_side`] has already answered, or past
 /// an end of the edge, whose vertex the span meets on the way.

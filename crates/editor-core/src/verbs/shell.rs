@@ -2,9 +2,11 @@
 //!
 //! `Node::Shell` has one input and one slot: a `target` whose evaluated
 //! body AND name table the lowering reads, and a `thickness`. Its
-//! payload is a frozen, ORDERED list of face names — the faces opened
-//! into rims — resolved through the target's table exactly as a blend's
-//! selection is, with the kind check demanding a FACE. The lowering
+//! payload is what it opens (`crate::ShellOpen`): nothing, or a frozen,
+//! ORDERED list of face names — the faces opened into rims — with the mode
+//! its walls end in beside them. The names are resolved through the target's
+//! table exactly as a blend's selection is, with the kind check demanding a
+//! FACE, once the mode is found built. The lowering
 //! (`crate::eval`'s `wire_shell`) builds the [`verbs::Shell`] and calls
 //! its door and the shell's emitter directly. The order of the
 //! designation crosses to the kernel untouched: the record says the
@@ -50,7 +52,10 @@ use topo::{ReplaceFaceError, ShellError};
 use verbs::ScalarParam;
 
 use super::SlotJoin;
+use super::draft::InNames;
+use crate::eval::Site;
 use crate::node::SlotId;
+use crate::spoken::{Sentence, Speaker};
 
 /// The shell's join: the thickness slot and the kernel parameter it is.
 pub(crate) const SHELL_SLOTS: SlotJoin = SlotJoin {
@@ -97,6 +102,7 @@ pub(crate) fn fold_shell_error<T: Real>(
     use BracketEnd::{Infimum, Supremum};
     use ShellError as E;
     match error {
+        E::ModeNotBuilt { mode } => E::ModeNotBuilt { mode },
         E::Band { error } => E::Band { error },
         // The wall at its thinnest is what failed to clear zero.
         E::Thickness { thickness, refusal } => E::Thickness {
@@ -148,6 +154,19 @@ pub(crate) fn fold_shell_error<T: Real>(
             face,
             error: Box::new(fold_replace_face_error(*error, end)),
         },
+        E::NoFlatEnd {
+            face,
+            wall,
+            why,
+            square,
+            error,
+        } => E::NoFlatEnd {
+            face,
+            wall,
+            why,
+            square,
+            error: Box::new(fold_replace_face_error(*error, end)),
+        },
         E::OpenFaceStale { face } => E::OpenFaceStale { face },
         E::OpenFaceRepeated { face } => E::OpenFaceRepeated { face },
         E::OpenFacesExhaustShell { shell } => E::OpenFacesExhaustShell { shell },
@@ -166,6 +185,21 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::Carry { refusal } => E::Carry { refusal },
         E::NotValid { findings: errors } => E::NotValid { findings: errors },
     }
+}
+
+/// **The refusal's sentence, each face it names said by its document
+/// name** ([`ShellError::say`]), with `site` read from
+/// [`ShellError::site`] in the operand's table.
+pub(crate) fn say_refusal(
+    f: &mut Sentence,
+    by: Speaker<'_>,
+    error: &ShellError<f64>,
+    site: &Site,
+) -> core::fmt::Result {
+    let mut said = InNames::new(by, error.site(), &site.entries);
+    // reads-at: build — a node's refusal is read at the build that ran it
+    error.say(&mut said, Some(geom_brep::recourse::Reading::Build.into()))?;
+    crate::say!(f, "the shell op refused: ", &said.out)
 }
 
 /// The face-replacement door's refusal, folded arm by arm.
@@ -189,19 +223,19 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::EmptyGroup => R::EmptyGroup,
         R::GroupChartsDiffer { face, other } => R::GroupChartsDiffer { face, other },
         R::PendingSurface { face } => R::PendingSurface { face },
-        // The window as wide as the bracket admits, and the shift as far
+        // The window as wide as the bracket admits, and the slide as far
         // as it admits: the reading under which the window reaches the
         // apex.
         R::ApexWindow {
             face,
             v_min,
             v_max,
-            shift,
+            slide,
         } => R::ApexWindow {
             face,
             v_min: end(v_min, Infimum),
             v_max: end(v_max, Supremum),
-            shift: end(shift, Supremum),
+            slide: end(slide, Supremum),
         },
         // The face's own station span, widened to the bracket that
         // makes the refusal most true: the least corner read at its
@@ -288,13 +322,17 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
             cause: match cause {
-                topo::PassCause::UsedUp(topo::UsedUp { face, kind, width }) => {
-                    topo::PassCause::UsedUp(topo::UsedUp {
-                        face,
-                        kind,
-                        width: end(width, Supremum),
-                    })
-                }
+                topo::PassCause::UsedUp(topo::UsedUp {
+                    face,
+                    kind,
+                    width,
+                    at_a_seam,
+                }) => topo::PassCause::UsedUp(topo::UsedUp {
+                    face,
+                    kind,
+                    width: end(width, Supremum),
+                    at_a_seam,
+                }),
                 topo::PassCause::Seam => topo::PassCause::Seam,
                 topo::PassCause::Unnamed => topo::PassCause::Unnamed,
             },

@@ -392,6 +392,7 @@ pub(super) fn plane_sphere<T: Decide>(pose: PlaneSpherePose<T>) -> PairSection<T
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -414,6 +415,7 @@ pub(super) fn plane_spheroid<T: Decide>(pose: PlaneSpheroidPose<T>) -> PairSecti
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -435,6 +437,7 @@ pub(super) fn sphere_sphere<T: Decide>(pose: SphereSpherePose<T>) -> PairSection
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -467,6 +470,7 @@ pub(super) fn plane_cylinder<T: Decide>(pose: PlaneCylinderPose<T>, band: Band) 
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 
@@ -495,6 +499,7 @@ pub(super) fn plane_elliptic<T: Decide>(pose: PlaneEllipticPose<T>, band: Band) 
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     }
 }
 

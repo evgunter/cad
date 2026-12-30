@@ -151,13 +151,7 @@ pub(crate) fn say_refusal(
     error: &DraftError<f64>,
     site: &Site,
 ) -> fmt::Result {
-    let mut said = InNames {
-        out: Sentence::new(),
-        by,
-        keys: error.site(),
-        entries: &site.entries,
-        spelled: false,
-    };
+    let mut said = InNames::new(by, error.site(), &site.entries);
     // reads-at: build — a node's refusal is read at the build that ran it
     let at = geom_brep::recourse::Reading::Build.into();
     error.say(&mut said, Some(at))?;
@@ -181,15 +175,29 @@ pub(crate) fn say_refusal(
 }
 
 /// A sentence that says each cell by its name in the operand's table.
-struct InNames<'a> {
-    out: Sentence,
+pub(super) struct InNames<'a> {
+    /// What is written so far.
+    pub(super) out: Sentence,
     by: Speaker<'a>,
-    /// The kernel's site, whose keys `entries` names in order: a draft
-    /// cites faces, edges and vertices alone, each of which is one entry.
+    /// The kernel's site, whose keys `entries` names in order: faces, edges
+    /// and vertices alone, each of which is one entry.
     keys: Vec<EntityId>,
     entries: &'a [SiteEntry],
     /// Whether the text spelled a cell.
     spelled: bool,
+}
+
+impl<'a> InNames<'a> {
+    /// Nothing written yet, said by `by`, with `entries` read from `keys`.
+    pub(super) fn new(by: Speaker<'a>, keys: Vec<EntityId>, entries: &'a [SiteEntry]) -> Self {
+        Self {
+            out: Sentence::new(),
+            by,
+            keys,
+            entries,
+            spelled: false,
+        }
+    }
 }
 
 impl fmt::Write for InNames<'_> {

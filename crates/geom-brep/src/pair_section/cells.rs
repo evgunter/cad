@@ -107,6 +107,17 @@ const CYCLE: u32 = 2;
 // work-bound: cap — the section refuses as `CarryRefusal::PadsMeet`
 const REFINE_PER_CELL: usize = 16;
 
+/// **How far round a joint two joined arcs may meet** ([`Joint`]), in
+/// widenings of a cell. The arcs run straight through the joint, one each
+/// way, so cells that start past it are apart along the axis the section
+/// runs most along: by a `√3`-th of this at the least, which has to pass
+/// the two widenings and leave room for the cells' own breadth.
+///
+/// It counts no work. Two cells that meet past it are refined as any two
+/// are, and refuse `CarryRefusal::PadsMeet` when that ends
+/// ([`REFINE_PER_CELL`]).
+const JOINT_REACH: f64 = 8.0;
+
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
 /// and twenty-eight does at [`REFINE_PER_CELL`].
@@ -948,6 +959,18 @@ fn widened_apart(a: Box3, b: Box3, by: f64) -> bool {
     apart(a.x, b.x) || apart(a.y, b.y) || apart(a.z, b.z)
 }
 
+/// Whether every site both `a` and `b` hold, each widened by `by`, lies in
+/// `within`. A refused enclosure holds any site.
+fn share_only_in(a: Box3, b: Box3, by: f64, within: Box3) -> bool {
+    let held = |s: Interval, t: Interval, w: Interval| match (s.ends(), t.ends(), w.ends()) {
+        (Some(s), Some(t), Some(w)) => {
+            s.lo().max(t.lo()) - by >= w.lo() && s.hi().min(t.hi()) + by <= w.hi()
+        }
+        _ => false,
+    };
+    held(a.x, b.x, within.x) && held(a.y, b.y, within.y) && held(a.z, b.z, within.z)
+}
+
 /// How far `a` and `b` stand apart along the axis they stand farthest
 /// apart on, zero where they share a point; `NaN` where either is
 /// refused.
@@ -1034,6 +1057,27 @@ impl<W: Walls> Listed<W> {
     }
 }
 
+/// **Where two arcs are one section's**, on the seam of a closed wall
+/// ([`super::SectionJoint`]): the listed components, the lesser first, and
+/// a box round the point. The two may meet inside it, and nowhere else.
+pub(super) struct Joint {
+    arcs: (usize, usize),
+    at: Box3,
+}
+
+impl Joint {
+    /// The joint of two arcs; `None` of a section point that joins no two,
+    /// where the arcs are held apart as any are.
+    pub(super) fn of(joint: &super::SectionJoint<f64>, band: Band) -> Option<Self> {
+        let [(i, _), (j, _)] = joint.joined.as_ref().ok()?.ends;
+        let reach = JOINT_REACH * band.escalate();
+        (i != j).then(|| Self {
+            arcs: (i.min(j), i.max(j)),
+            at: Box3::around(joint.point, reach),
+        })
+    }
+}
+
 /// An arc's cells ordered along `x`, so that a cell of another arc is
 /// stood only against those not already apart from it along `x`.
 struct Swept {
@@ -1097,7 +1141,7 @@ struct Scan {
 
 impl Scan {
     /// How every two arcs' `active` cells stand, each widened by `by`.
-    fn of<W: Walls>(arcs: &[Listed<W>], active: &[Vec<usize>], by: f64) -> Self {
+    fn of<W: Walls>(arcs: &[Listed<W>], joints: &[Joint], active: &[Vec<usize>], by: f64) -> Self {
         let flags = || -> Vec<Vec<bool>> {
             arcs.iter()
                 .map(|a| vec![false; a.cells().map_or(0, |e| e.cells.len())])
@@ -1120,6 +1164,11 @@ impl Scan {
                     .filter(|c| shared(c.node))
                     .map(|c| c.image)
                     .collect();
+                let at_joint = |a: Box3, b: Box3| {
+                    joints
+                        .iter()
+                        .any(|joint| joint.arcs == (i, j) && share_only_in(a, b, by, joint.at))
+                };
                 // Only a cell within the reach of the other arc's cells'
                 // hull can stand within it of one of them.
                 let hull = |e: &Enclosure<W>, live: &[usize]| {
@@ -1144,6 +1193,7 @@ impl Scan {
                         let gap = match stand(ca.image, cb.image, &node_boxes, by) {
                             Stand::Apart => continue,
                             Stand::AtNode => None,
+                            Stand::Meet(_) if at_joint(ca.image, cb.image) => None,
                             Stand::Meet(gap) => Some(gap),
                         };
                         near[i][ka] = true;
@@ -1182,6 +1232,11 @@ impl Scan {
     }
 }
 
+/// [`apart_but_at`], of a section with no joint.
+pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<CarryRefusal>> {
+    apart_but_at(arcs, &[], band)
+}
+
 /// **The section's arcs held apart, cell by cell, or carrying neither**
 /// ([`CarryRefusal::PadsMeet`], per component, `None` for one that
 /// stands apart or is no arc). A site is read on an arc where it stands
@@ -1191,7 +1246,9 @@ impl Scan {
 /// a node escalates on its distance from it (`CarriedSection::site`), so
 /// every two arcs' cells, widened so, share no point ([`stand`]), except
 /// where one of the two meets the box of a node both arcs end at: there
-/// the arcs meet, and a site escalates.
+/// the arcs meet, and a site escalates. Two arcs joined on a closed wall's
+/// seam meet at their joint alike, where every site the two cells share
+/// lies in its box ([`Joint`]).
 ///
 /// **Refined until that resolves**: the cells of two arcs that meet are
 /// halved, the cleared halves dropped, round by round, until no pair is
@@ -1217,7 +1274,11 @@ impl Scan {
 /// components refuses (`PairSection::carry` collects every component's
 /// result), so no arc is carried on an apartness that arc was left out
 /// of.
-pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<CarryRefusal>> {
+pub(super) fn apart_but_at<W: Walls>(
+    arcs: &mut [Listed<W>],
+    joints: &[Joint],
+    band: Band,
+) -> Vec<Option<CarryRefusal>> {
     let by = band.escalate();
     let count = |a: &Listed<W>| a.cells().map_or(0, |e| e.cells.len());
     let mut active: Vec<Vec<usize>> = arcs.iter().map(|a| (0..count(a)).collect()).collect();
@@ -1231,7 +1292,7 @@ pub(super) fn apart<W: Walls>(arcs: &mut [Listed<W>], band: Band) -> Vec<Option<
     )));
     let mut descent: Option<Descent<()>> = None;
     for round in 0u32.. {
-        let scan = Scan::of(arcs, &active, by);
+        let scan = Scan::of(arcs, joints, &active, by);
         if scan.worst.iter().all(Option::is_none) {
             break;
         }

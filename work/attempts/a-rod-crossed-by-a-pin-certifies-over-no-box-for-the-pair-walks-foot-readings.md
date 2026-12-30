@@ -26,5 +26,13 @@ with that draw, and the two boxes by name.
 
 The pin's radius was not boxed: the draw moves the loop rigidly.
 
+**Drawn again on 2026-12-29**, on main at 831cb8dc2bc, the same draw and seed: 136 boxes answer, and every
+member that was read answers as its box. The two boxes do not show any more, and what changed them was not
+traced. Every one of the 136 leaves something open: 28 leave these two names alone, and the others the walk's other
+readings beside them.
+
+**The argument for taking the names off, and what to draw first**, are in
+`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64` ("The pair walk's feet").
+
 **Done** when such a rod certifies over a narrow box, and a box of that draw that
 answers with nothing open has its members' answers.

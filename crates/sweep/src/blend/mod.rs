@@ -148,6 +148,7 @@ pub(crate) mod chain;
 mod closing;
 mod consume;
 mod contact;
+mod cut_parts;
 mod cycle;
 mod fitted;
 mod grown;
@@ -156,6 +157,7 @@ pub mod naming;
 mod open;
 pub(crate) mod reach;
 mod seam;
+mod strips;
 pub mod surgery;
 mod trihedron;
 
@@ -2954,6 +2956,7 @@ const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
         geom_brep::MixedStations::Sign { .. } => FILLET3_WEDGE_TURN_RECOURSE,
         geom_brep::MixedStations::Class { .. }
         | geom_brep::MixedStations::Turn { .. }
+        | geom_brep::MixedStations::Fold { .. }
         | geom_brep::MixedStations::Pairing { .. }
         | geom_brep::MixedStations::End { .. }
         | geom_brep::MixedStations::Contrary { .. } => FILLET3_WEDGE_RECOURSE,
