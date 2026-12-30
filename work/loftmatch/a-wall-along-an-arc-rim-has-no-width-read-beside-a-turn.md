@@ -5,7 +5,7 @@ title: How far a wall leaves an edge is not read along an arc rim, so a pair the
 status: open
 opened: 2026-12-30
 priority: P4
-cost: S
+cost: E
 ---
 
 
