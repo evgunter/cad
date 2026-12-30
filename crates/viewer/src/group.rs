@@ -2107,10 +2107,7 @@ fn material_of(
             continue;
         };
         let of: Vec<(VarId, u32)> = if doc.node(node).is_some_and(Node::makes_a_copy) {
-            // One placement by itself is another body, wherever it stands.
-            let pattern = crate::world::members_of(doc, node).is_some();
-            let on = Some(on).filter(|_| pattern);
-            on.and_then(|on| stands_on(doc, on)).into_iter().collect()
+            stands_on(doc, on).into_iter().collect()
         } else {
             made_into(doc, on).into_iter().collect()
         };

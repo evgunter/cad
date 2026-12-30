@@ -805,19 +805,19 @@ fn every_other_half_on_the_way_comes_once() {
 }
 
 /// **A version of the box had both halves**: where the group lists a shell of
-/// box 0 and the upper half is added, the lower half comes too. Where it lists
-/// one shell of the upper half and another is added, no half comes.
+/// each box and an upper half is added, the lower half comes too. Where it lists
+/// a shell of each upper half and another is added, no half comes. Red if the rest
+/// of a box is lost, or if a half comes that was not there.
 #[test]
 fn the_other_half_comes_for_another_version_of_the_box() {
     let (doc, _, t, s) = shells_of_upper_halves();
-    let raw_shell = Node::shell(half_read(&doc, t), common::len(0.001), None);
-    let (doc, thin) = common::inserted(&doc, raw_shell, Tol::witness());
-    let upper = held(&doc, vec![one(s, &[0])]);
-    let thin_above = 0.6 - 0.9 * 0.9 * 0.4;
+    let (doc, thin) = of_each(&doc, t, |each| Node::shell(each, common::len(0.001), None));
+    let upper = held(&doc, vec![whole(s)]);
+    let want = 2.0 * SHELL_ABOVE + 0.6 - 0.9 * 0.9 * 0.4;
     an_add(
         &upper,
-        (thin, None),
-        Some(thin_above),
+        (thin, Some(0)),
+        Some(want),
         "another shell of the half",
     );
 
@@ -831,14 +831,6 @@ fn the_other_half_comes_for_another_version_of_the_box() {
         want,
         "the box for its shell, in halves",
     );
-}
-
-/// The read of the upper half of box 0.
-fn half_read(doc: &Doc<ProfileProgram>, split: RecipeNodeId) -> BodyRead<Formula> {
-    let Spell::One(half) = half_of_0(doc, split, 0) else {
-        panic!("one body")
-    };
-    half
 }
 
 /// `of` spliced into a list, the row at `at` of it or all, less `less`.

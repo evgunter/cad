@@ -2265,6 +2265,25 @@ fn a_version_takes_the_place_of_the_other_and_of_no_more() {
     an_add(&doc, (made[1], None), None, "a cut that is there");
     an_add(&doc, (f, Some(0)), Some(3.0), "its tool by itself");
 
+    // What a box only cuts is no version of it: both come.
+    let cut = [Made::Cut(2, 0), Made::Shell(0)];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &cut, false));
+    let doc = session.committed_doc();
+    an_add(
+        doc,
+        (made[1], None),
+        Some(2.0 + SHELL),
+        "a shell of the tool",
+    );
+    // Asked for by itself, a half stays beside the shell that was made of it,
+    // where the group comes in as what its boxes have become.
+    let halves = [Made::EachSplit, Made::ShellOfLast];
+    let (session, _, made) = a_group_with(Some(whole()), (false, &halves, false));
+    let shelled = 0.6 - 0.8 * 0.8 * 0.2;
+    let want = Some(3.0 * (shelled + 0.4) + 0.6);
+    let doc = session.committed_doc();
+    an_add(doc, (made[0], Some(0)), want, "a half by its shell");
+
     // One feature over two versions brings its own, whatever takes them all.
     let both = [Made::EachShell, Made::EachPattern];
     let (session, _, made) = a_group_with(Some(whole()), (false, &both, false));
