@@ -7285,7 +7285,7 @@ fn over_wider_regions<T: Decide, S>(
             left.insert(plan.pair());
         }
     }
-    if left.is_empty() {
+    if left.len() < usize::MAX {
         return Ok(());
     }
     let pairs = read(&landed);
