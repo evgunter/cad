@@ -2,8 +2,9 @@
 id: a-sliver-at-the-floor-beside-an-end-on-a-walls-side-reaches-no-end
 kind: issue
 title: A box beside an edge's end on a spline wall's side comes to the floor a sliver, reaches no end's box, and refuses
-status: dispatched
+status: closed
 opened: 2026-12-30
+closed: 2026-12-30
 priority: P1
 cost: E
 branch: splice/floor-box-reaches-the-end
