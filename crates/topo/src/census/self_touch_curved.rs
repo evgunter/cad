@@ -2231,6 +2231,10 @@ fn a_drum_whose_ruling_runs_into_its_bore_does_not_rest_near_the_point() {
             (false, 3.0, 1.5),
             (false, 100.0, 0.5),
         ] {
+            // Where the lean outruns the bore's bend the drum is clear of it.
+            if lean * zero > h * h / (2.0 * bore) {
+                continue;
+            }
             // The bore through the origin, its material outside it.
             let mut body = moved(
                 &seamed_drum(bore, deep, tol),
