@@ -374,7 +374,7 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
     /// What the faces bring to a crossing's lever over `p`'s stretch
     /// ([`FacesArms`]), and the least of their arms from above, `None` where
     /// no face bounds one; `None` where a face's is not read.
-    fn over(self, p: &Piece<T>) -> Option<(FacesArms<T>, Option<Lever<T>>)> {
+    fn over(self, p: &Piece<T>) -> Option<(FacesArms<'a, T>, Option<Lever<T>>)> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
         let stretch = (a.min(b), a.max(b));
         let mut held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
@@ -397,10 +397,13 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
         });
         // The norms' product is under none only where each norm is.
         let squared = squared.filter(|_| p.down.iter().all(|n| n.hull().0.structure_positive()));
-        let joint = || self.cylinders_apart(stretch);
-        let bend =
-            crate::parting::bend_over(self.faces, self.carrier, stretch, most, squared, joint);
-        Some((FacesArms { least, bend }, above))
+        let bends = Bends {
+            along: self,
+            stretch,
+            most,
+            squared,
+        };
+        Some((FacesArms { least, bends }, above))
     }
 
     /// **The most that two cylinders' bends across a conic both hold stand
@@ -546,7 +549,7 @@ pub(crate) enum EdgeLevers<T: Real> {
     Parting(crate::parting::Shorter<T>),
 }
 
-impl<T: Real> EdgeLevers<T> {
+impl<T: Decide> EdgeLevers<T> {
     /// With a spline face whose curvature arm along the edge is `arm`, from
     /// below, and which so bends by `1/arm` at most.
     pub(crate) fn beside_chart(self, arm: Lever<f64>) -> Self {
@@ -560,13 +563,13 @@ impl<T: Real> EdgeLevers<T> {
     }
 
     /// The lever over a piece whose analytic faces are `faces`.
-    pub(crate) fn over(self, faces: Option<&FacesArms<T>>) -> Lever<Held<T>> {
-        let bend = faces.and_then(|f| f.bend);
+    pub(crate) fn over(self, faces: Option<&FacesArms<'_, T>>) -> Lever<Held<T>> {
         match self {
             Self::Least(arm) => faces
                 .and_then(|f| f.least)
                 .map_or(arm, |f| arm.min(f.held_read())),
-            Self::Parting(shorter) => bend
+            Self::Parting(shorter) => faces
+                .and_then(|f| f.bends.read())
                 .map_or(shorter, |bend| shorter.bent(Held::read(bend)))
                 .lever(),
         }
@@ -575,12 +578,33 @@ impl<T: Real> EdgeLevers<T> {
 
 /// What a piece's analytic faces bring to a crossing's lever.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct FacesArms<T> {
+pub(crate) struct FacesArms<'a, T: Real> {
     /// The least of their arms, from below; `None` where none is read.
     least: Option<Lever<T>>,
-    /// How they bend from each other across the edge, from above
-    /// ([`crate::parting::bend_over`]); `None` where neither bends.
-    bend: Option<T>,
+    /// How they bend from each other across the edge, read only where a crease
+    /// is asked for: along a spline carrier it walks the whole spline.
+    bends: Bends<'a, T>,
+}
+
+/// What two faces' relative bend over a piece's stretch is read from
+/// ([`crate::parting::bend_over`]).
+#[derive(Clone, Copy, Debug)]
+struct Bends<'a, T: Real> {
+    along: AlongFaces<'a, T>,
+    stretch: (T, T),
+    /// The most that each bends.
+    most: [Option<T>; 2],
+    /// The most that the square of their normals' sine is.
+    squared: Option<T>,
+}
+
+impl<T: Decide> Bends<'_, T> {
+    /// The bend, from above; `None` where neither bends.
+    fn read(&self) -> Option<T> {
+        let AlongFaces { faces, carrier, .. } = self.along;
+        let joint = || self.along.cylinders_apart(self.stretch);
+        crate::parting::bend_over(faces, carrier, self.stretch, self.most, self.squared, joint)
+    }
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
@@ -1405,10 +1429,10 @@ fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
 #[derive(Clone, Copy, Debug)]
 enum CrossingArm<'r, T: Real> {
     Unread,
-    Folded(LazyArm<'r, T>, Option<FacesArms<T>>),
+    Folded(LazyArm<'r, T>, Option<FacesArms<'r, T>>),
 }
 
-impl<T: Real> CrossingArm<'_, T> {
+impl<T: Decide> CrossingArm<'_, T> {
     fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Unread => None,
@@ -7375,7 +7399,7 @@ mod tests {
                 span,
             };
             for piece in &cover {
-                let bend = along.over(piece).unwrap().0.bend.unwrap();
+                let bend = along.over(piece).unwrap().0.bends.read().unwrap();
                 assert!(most(bend) < 1e-4, "{}: {bend:?}", T::NAME);
             }
         }

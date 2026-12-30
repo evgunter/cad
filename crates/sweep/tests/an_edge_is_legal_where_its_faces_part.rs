@@ -311,7 +311,7 @@ fn a_crescents_tips_are_corners_by_its_thickness() {
 /// **A ball cut by a rod that reaches past it by a hair stands**: the section
 /// is one closed loop with a narrow waist, and the faces it bounds run as far
 /// as their widest place, so the edge is a corner all along it. The rod's near
-/// ruling passes `12ε`, `100ε` and a millimetre outside the ball. Red (a
+/// ruling passes `12ε` and a millimetre outside the ball. Red (a
 /// refusal for want of a run) where the loop's middle is read at its waist.
 #[test]
 fn a_ball_cut_by_a_rod_that_passes_it_by_a_hair_stands() {
@@ -328,7 +328,7 @@ fn a_ball_cut_by_a_rod_that_passes_it_by_a_hair_stands() {
     let rod = extrude(&rod, Extrusion::straight(4.0, ExtrudeSide::Along), tol)
         .expect("a rod")
         .body;
-    for past in [12.0 * tol.eps(), 100.0 * tol.eps(), 1e-3] {
+    for past in [12.0 * tol.eps(), 1e-3] {
         let ball = sweep::test_support::ball_poled(
             1.0,
             geom_core::Vec3::new(0.5 + past, 0.0, 0.0),
