@@ -1453,6 +1453,37 @@ fn a_flanged_void_opens_at_its_narrow_wall() {
     }
 }
 
+/// A flat ring of a void in the flange. The wall round it and the flange's own
+/// have room between them at 1 mm, and at 2 mm the one's round wall is outside
+/// the other's, while every flat wall has room still: the hollow crosses
+/// itself, and is asked.
+#[test]
+fn a_ring_in_the_flange_too_near_its_edge_crosses_the_hollow() {
+    let ring = |r0: f64, r1: f64, y0: f64, y1: f64| [(r0, y0), (r1, y0), (r1, y1), (r0, y1)];
+    let void = ring(12., 17., 4.9, 5.1);
+    let body = less(
+        &turned(&FLANGED, Revolution::Full),
+        &turned(&void, Revolution::Full),
+    );
+    let wall = round_wall(&body, 10.);
+    let hollow = [
+        (5., 1.),
+        (19., 1.),
+        (19., 9.),
+        (10., 9.),
+        (10., 39.),
+        (5., 39.),
+    ];
+    let round = ring(11., 18., 3.9, 6.1);
+    let want = swept(&FLANGED) - swept(&hollow) + swept(&round) - swept(&void);
+    stands("a ring in the flange", &body, &[wall], 1., (want, 3));
+    let crossed = refused("a ring in the flange", &body, wall, 2.);
+    assert!(
+        matches!(crossed, ShellError::CavityCrosses { .. }),
+        "{crossed}"
+    );
+}
+
 /// A narrow wall no longer than the wall is thick: the hollow under the flange
 /// comes up level with its foot, or stops short of it.
 #[test]

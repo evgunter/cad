@@ -917,9 +917,10 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
 }
 
 /// The meridian `outline` turned all the way round and shelled at 1/16 with
-/// the wall of its first segment open: that wall, and each name of the shell's
-/// table by kind.
-fn opened_round_wall(outline: &[(f64, f64)]) -> (StableName, Vec<StableName>) {
+/// the wall of its first segment open: each name of the shell's table, and how
+/// it reads with the document's own ids told by what they are of (a segment by
+/// its place, a node by what it makes), as two documents' names compare.
+fn opened_round_wall(outline: &[(f64, f64)]) -> Vec<(StableName, String)> {
     use editor_core::{LoopProgram, ProfileProgram};
     let mut r = corpus::Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
@@ -949,18 +950,29 @@ fn opened_round_wall(outline: &[(f64, f64)]) -> (StableName, Vec<StableName>) {
     assert!(bad.is_empty(), "{outline:?}:\n{}", bad.join("\n"));
     let body = body_of(&ev, shell);
     assert_eq!(topo::validate_geometric(&body, Tol::witness()), Ok(()));
+    let segments = (0..outline.len()).map(|i| {
+        let piece = fixture::piece(&r.doc, part, 0, i);
+        (format!("{piece:?}"), format!("segment {i}"))
+    });
+    let nodes = [(part, "the part"), (shell, "the shell")];
+    let nodes = nodes.map(|(node, what)| (format!("{node:?}"), what.to_string()));
+    let ids: Vec<_> = segments.chain(nodes).collect();
     let table = ev.table_at(shell).expect("evaluated");
     let names: Vec<_> = table
         .iter()
         .map(|(name, entry)| {
             let one = matches!(entry, editor_core::names::Entry::Unique(_));
             assert!(one, "{name:?} is one entity's");
-            name.clone()
+            let read = ids.iter().fold(format!("{name:?}"), |read, (id, what)| {
+                read.replace(id.as_str(), what)
+            });
+            assert!(!read.contains("digest"), "an id is left in {read}");
+            (name.clone(), read)
         })
         .collect();
     let cells = body.faces().count() + body.edges().count() + body.vertices().count();
     assert_eq!(names.len(), cells + 1, "each cell, and the body");
-    (wall, names)
+    names
 }
 
 /// **A tube's plain end is named as if its other end had no flange, and the
@@ -991,53 +1003,51 @@ fn a_flange_leaves_the_names_at_a_tubes_other_end() {
         (1.0, 0.0),
         (1.0, 0.5),
     ];
-    let (wall, of_plain) = opened_round_wall(&plain);
-    let (same, of_flanged) = opened_round_wall(&flanged);
-    assert_eq!(wall, same, "the two walls have one name");
-    let (_, of_bobbin) = opened_round_wall(&bobbin);
     // A cone's tip on a wider disc: one wall's end, on an uncut seam.
     let tip = [(0.5, 0.5), (0.0, 1.0), (0.0, 0.0), (1.0, 0.0), (1.0, 0.5)];
-    let (_, of_tip) = opened_round_wall(&tip);
 
-    let rims = |names: &[StableName]| -> Vec<RoleSeg> {
-        let last = names.iter().filter_map(|name| name.path.last().cloned());
-        last.filter(|seg| matches!(seg, RoleSeg::Rim(_) | RoleSeg::HoleRim { .. }))
-            .collect()
+    /// How each name that `is` one reads.
+    fn those(names: &[(StableName, String)], is: impl Fn(&StableName) -> bool) -> Vec<&str> {
+        let found = names.iter().filter(|(name, _)| is(name));
+        found.map(|(_, read)| read.as_str()).collect()
+    }
+    let is_rim = |name: &StableName| {
+        let last = name.path.last();
+        matches!(last, Some(RoleSeg::Rim(_) | RoleSeg::HoleRim { .. }))
     };
-    let ends = |names: &[StableName]| {
-        let last = names.iter().filter_map(|name| name.path.last());
-        last.filter(|seg| matches!(seg, RoleSeg::WallEnd(_)))
-            .count()
+    let is_end = |name: &StableName| matches!(name.path.last(), Some(RoleSeg::WallEnd(_)));
+    let is_piece = |name: &StableName, twin: bool| {
+        let cut = matches!(
+            name.path.last(),
+            Some(RoleSeg::Fragment(Qualifier::Ends(_)))
+        );
+        cut && matches!(name.path[0], RoleSeg::Inner(_)) == twin
     };
-    let pieces = |names: &[StableName], twin: bool| -> Vec<StableName> {
-        names
-            .iter()
-            .filter(|name| {
-                let cut = matches!(
-                    name.path.last(),
-                    Some(RoleSeg::Fragment(Qualifier::Ends(_)))
-                );
-                cut && matches!(name.path[0], RoleSeg::Inner(_)) == twin
-            })
-            .cloned()
-            .collect()
-    };
-    assert_eq!((rims(&of_plain).len(), ends(&of_plain)), (2, 0));
-    assert_eq!((rims(&of_flanged).len(), ends(&of_flanged)), (1, 1));
-    assert_eq!((rims(&of_bobbin).len(), ends(&of_bobbin)), (0, 2));
-    assert_eq!((rims(&of_tip).len(), ends(&of_tip)), (0, 1));
-    assert!(rims(&of_plain).contains(&rims(&of_flanged)[0]));
+    let [of_plain, of_flanged, of_bobbin, of_tip] =
+        [&plain[..], &flanged, &bobbin, &tip].map(opened_round_wall);
+    for (what, names, faces, pieces) in [
+        ("plain", &of_plain, (2, 0), (2, 0)),
+        ("flanged", &of_flanged, (1, 1), (1, 1)),
+        ("a bobbin", &of_bobbin, (0, 2), (0, 2)),
+        ("a tip", &of_tip, (0, 1), (0, 0)),
+    ] {
+        let got = (those(names, is_rim).len(), those(names, is_end).len());
+        assert_eq!(got, faces, "{what}: rims and walls' ends");
+        let own = those(names, |name| is_piece(name, false)).len();
+        let twins = those(names, |name| is_piece(name, true)).len();
+        assert_eq!((own, twins), pieces, "{what}: pieces of seams");
+    }
 
-    let counts = |names: &[StableName]| (pieces(names, false).len(), pieces(names, true).len());
-    assert_eq!(counts(&of_plain), (2, 0));
-    assert_eq!(counts(&of_flanged), (1, 1));
-    assert_eq!(counts(&of_bobbin), (0, 2));
-    assert_eq!(counts(&of_tip), (0, 0));
+    let rim = those(&of_flanged, is_rim)[0];
     assert!(
-        pieces(&of_plain, false).contains(&pieces(&of_flanged, false)[0]),
-        "the piece at the plain end: {:?}, of {:?}",
-        pieces(&of_flanged, false),
-        pieces(&of_plain, false),
+        those(&of_plain, is_rim).contains(&rim),
+        "the plain end's rim: {rim}"
+    );
+    let own = |name: &StableName| is_piece(name, false);
+    let (piece, pieces) = (those(&of_flanged, own)[0], those(&of_plain, own));
+    assert!(
+        pieces.contains(&piece),
+        "the piece at the plain end: {piece}, of {pieces:#?}"
     );
 }
 
