@@ -17,6 +17,30 @@ spends the walk's cap of 16,384 cells
 `a-loft-cut-in-three-takes-forty-five-seconds-to-unite` casts such a ray: there
 each ran along a straight row, and a cell on one is now halved across it.
 
+**A ray along a straight row of a strongly twisted wall spends it too.** Beside
+the row, how far a cell moves along the line and across it shrink together. So
+the cell shortens until the twist over its length is under the share at which
+the other side is halved (`FLAT_SHARE`, `crates/geom-core/src/bisect.rs`), and
+from there on the cells grow with twist × width / section height. One wall of
+degree 2, the ray along its end row, ε 1e-9, cells read at three shares:
+
+| half width / section height | turn over a section (rad) | none | 1/250, as it is | 1/16 |
+|---|---|---|---|---|
+| 1 / 1 | 0.2 | spent | 4,967 | 381 |
+| 1 / 1 | 0.5 | spent | 15,317 | 1,233 |
+| 1 / 1 | 0.7 | spent | spent | 1,539 |
+| 1 / 0.25 | 0.1 | spent | 9,909 | 751 |
+| 1 / 0.25 | 0.2 | spent | spent | 1,535 |
+| 10 / 1 | 0.05 | spent | 12,103 | 863 |
+| 10 / 1 | 0.1 | spent | spent | 1,845 |
+
+So low, wide, twisted lofts meet it. A square loft with a turn of 0.7 over
+sections 1 high, or 0.2 over sections 0.25 high, cut in three and united ends
+first, casts ten such rays, and is built at the right volume all the same. A share of 1/16 for this walk
+alone would cure all seven. The share is one number for every walk that asks,
+and the regularity sweep of a spline wall against an implicit surface loses a
+proof at 1/16.
+
 A cell that is not decided may cost 25 times another. Measured before that
 change, release, ε 1e-9, on two barrels of one shape:
 
@@ -32,4 +56,4 @@ barrel's cells don't reach it is not traced.
 ## Done when
 
 A walk that spends its cap takes under 0.1 s in release, or why it can't is
-written here.
+written here; and no ray along a straight row in the table spends it.

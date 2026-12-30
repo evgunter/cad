@@ -44,23 +44,27 @@ use std::collections::VecDeque;
 ///
 /// It decides no answer: whichever side is halved, both halves are read. What
 /// it trades is how soon a walk is done. Where the share is large, a proof that
-/// needs the shorter side halved comes later, or not before the walk gives up:
-/// the regularity sweep of a spline wall against an implicit surface lost its
-/// proof of several poses at one and at a quarter, and of one pose at a
-/// sixteenth, and at one some poses took five times the cells. Where it is
-/// small, pieces stay square for longer beside a line that the reading hardly
-/// varies along: at zero that is the whole way down, thousands of pieces for
-/// tens. So it is as small as still cures those. Measured on 2026-12-29 over
-/// `geom-brep`'s rows of a spline against an implicit surface, with six seeds
-/// of its fuzz rows.
+/// needs the shorter side halved comes later, or not before the walk gives up.
+/// Where it is small, pieces stay square for longer beside a line that the
+/// reading hardly varies along: at zero that is the whole way down, thousands
+/// of pieces for tens. So it is as small as still cures those.
+///
+/// The figure is a measurement taken once, on 2026-12-29, that nothing
+/// re-takes. It was taken with this rule tried in `geom-brep`'s regularity
+/// sweep of a spline wall against an implicit surface, over that sweep's rows
+/// and six seeds of its fuzz rows. At one and at a quarter the sweep lost its
+/// proof of several poses, at a sixteenth of one, and at this share of none.
+/// A line read against a spline wall would do with a sixteenth, and with fewer
+/// cells beside a twisted wall's straight row.
 const FLAT_SHARE: f64 = 1.0 / 250.0;
 
 /// **The side of a chart's rectangle that a walk halves**: whether it is the
 /// one along `u`. `varies` is how much what the walk reads may vary over the
 /// rectangle along `u` and along `v`, and `longer` whether `u` is the longer
 /// side. The longer side is halved, unless the reading varies along it by less
-/// than [`FLAT_SHARE`] of what it varies by along the other. A reading with no
-/// bound leaves the longer side.
+/// than [`FLAT_SHARE`] of what it varies by along the other. A `NaN` leaves
+/// the longer side, and so does no bound along it; no bound along the shorter
+/// alone halves that one.
 ///
 /// Halving the longer side keeps the pieces square. Where the reading varies
 /// along one side alone, as beside a line that runs along a surface, square
@@ -281,7 +285,7 @@ mod rows {
     };
 
     /// The longer side is halved, unless the reading hardly varies along it;
-    /// a reading with no bound leaves the longer. Either side may be `u`, and
+    /// a `NaN` leaves the longer. Either side may be `u`, and
     /// the reading's scale changes nothing.
     #[test]
     fn a_rectangle_is_halved_across_the_side_a_reading_is_flat_along() {

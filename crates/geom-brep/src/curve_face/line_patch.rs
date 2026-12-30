@@ -221,7 +221,8 @@ const NARROW_DEPTH: usize = 64;
 const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
-/// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+/// at tilts of 1e-3 rad with every cell halved across its longer side
+/// (2026-12-21), a reading that answers visits up to ~12 000.
 // work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
