@@ -187,7 +187,7 @@ From `splice/rim-sector-clearance` (PR 6157), via its review's sweep. `ssi/four.
 Shape 2 above, in its simplest pose. `one_arc_pair` asks each box for two boundary roots; a locus entering through a corner of a chart has its root on two faces' shared edge, which no single face's Krawczyk test isolates. It refuses typed (`OneArcRefusal::EndOnSides { sides }`) and is conservative.
 
 - **One chart's corner.** The bilinears `(0, u, v)` and `(u − ½, 2v − ½, 2v − ½)` cross on `u₁ = v₁` from corner to corner of the first, with ends `[0, 0, ½, ¼]` and `[1, 1, ½, ¾]`.
-- **A corner of both.** The sheet `z = 0.2xy` against `z = x − y/2`, `y ∈ [0, 1.5]`, sharing the corner `(0, 0)`: `section_cert_spline_pair_rows::a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses`. The corner reading (`ssi/pair.rs` `PairCorner`) already holds that cell's section to one monotone arc, which may serve as the end's box.
+- **A corner of both.** The sheet `z = 0.2xy` against `z = x − y/2`, `y ∈ [0, 1.5]`, sharing the corner `(0, 0)`: `section_cert_spline_pair_rows::a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_starts_a_branch`. The corner reading (`ssi/pair.rs` `PairCorner`) already holds that cell's section to one monotone arc, which may serve as the end's box.
 
 On the shared edge two coordinates are held, which leaves three equations in two unknowns, so a root there wants a test of its own.
 

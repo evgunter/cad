@@ -378,15 +378,13 @@ fn flat() -> Surface<f64> {
 /// way it runs, one `Corner` region, cleared by W1′; not handed in, the
 /// pass meets the section at a corner of both rectangles and refuses it.
 /// The plane `z = x − y/2` over `y ∈ [0, 1.5]` shares the same corner and
-/// runs into both rectangles from it: the corner is a crossing, the
-/// branch's end, which limb 3 does not yet certify on four domain faces
-/// at once
-/// (`work/splice/a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary.md`),
-/// so the pair refuses rather than clearing. Red against a `Corner`
-/// region read as a loop (R-undec), and against the corner's signs read
-/// as leaving where a branch starts (a region that clears).
+/// runs into both rectangles from it: the corner is no region but a branch's
+/// end, on four domain sides at once (`ssi::four`'s `end_on_sides`), and the
+/// branch, which runs out through a side of each wall, clears. Red against a
+/// `Corner` region read as a loop (R-undec), and against the corner's signs
+/// read as leaving where a branch starts (a region, with no witness).
 #[test]
-fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
+fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_starts_a_branch() {
     let low = ChartCorner {
         u: ChartEnd::Low,
         v: ChartEnd::Low,
@@ -425,9 +423,10 @@ fn a_shared_corner_the_section_leaves_is_a_region_and_one_it_enters_refuses() {
     let s = read(&flat(), &enters, corner(low));
     assert_eq!(
         certify_section_pair(&s, false, band(), |_| Sheet::Not, at(None, None)),
-        Err(Refusal::Reach),
+        Ok(vec![Cleared::Reaches(Side::F)]),
         "a branch from the corner: {s:?}"
     );
+    assert!(lone(&s).witness.is_some(), "a branch, not a region: {s:?}");
 }
 
 /// **Shared corners are listed by where they lie and not in the order they
