@@ -1249,7 +1249,7 @@ fn a_projected_images_second_channel_is_reached_off_the_sphere() {
             ProjectedChart::Cone {
                 sin,
                 cos,
-                apex_v: 0.0,
+                radius: 0.0,
                 nappe: Nappe::Opening,
             },
             Vec3::new(sin, 0.0, cos),
@@ -1261,7 +1261,7 @@ fn a_projected_images_second_channel_is_reached_off_the_sphere() {
             ProjectedChart::Cone {
                 sin,
                 cos,
-                apex_v: 0.0,
+                radius: 0.0,
                 nappe: Nappe::Mirror,
             },
             Vec3::new(sin, 0.0, -cos),

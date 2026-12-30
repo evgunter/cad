@@ -181,7 +181,7 @@ fn stands_down() -> bool {
 /// edges**, and the import reports how far each was moved. Red if a curve is
 /// asked only to stand within the band of the one the kernel marches: these
 /// stand from 2 to 10 of it off.
-/// Pinned red since SECT's PR 11224: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn rods_of_nearly_one_radius_read_back() {
     test_utils::pinned_red::row(
