@@ -249,7 +249,7 @@ fn every_order(
 /// cuts its face in instead
 /// (`work/lathe/a-cone-and-a-one-band-ball-meet-in-a-loop-inside-both-faces-and-refuse-its-cut-in.md`).
 #[test]
-fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+pub(crate) fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
     let tol = Tol::witness();
     let (k, ball) = (cone(Affine3::identity(), tol), ball(tol));
     every_order(
@@ -306,7 +306,7 @@ fn a_cone_and_a_ball_off_its_axis_build_in_every_order() {
 }
 
 #[test]
-fn two_cones_in_general_pose_build_in_every_order() {
+pub(crate) fn two_cones_in_general_pose_build_in_every_order() {
     let tol = Tol::witness();
     every_order(
         "the crossing cone",
@@ -530,7 +530,7 @@ fn moved() -> Affine3<f64> {
 /// ([`through_the_apex_builds`]). Not every pose through the apex gets
 /// here (the rows below).
 #[test]
-fn a_ball_through_the_cones_apex_builds_in_every_order() {
+pub(crate) fn a_ball_through_the_cones_apex_builds_in_every_order() {
     let tol = Tol::witness();
     through_the_apex_builds(
         &balls_on_the_apex("in place", Affine3::identity(), tol),
@@ -542,7 +542,7 @@ fn a_ball_through_the_cones_apex_builds_in_every_order() {
 /// ([`moved`]), as
 /// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them.
 #[test]
-fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+pub(crate) fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
     let tol = Tol::witness();
     through_the_apex_builds(&balls_on_the_apex("moved", moved(), tol), tol);
 }
@@ -555,7 +555,7 @@ fn a_ball_through_the_moved_cones_apex_builds_in_every_order() {
 /// apex ([`a_cone_whose_side_holds_the_apex`]), its volumes closed. As
 /// [`a_ball_through_the_cones_apex_builds_in_every_order`] reads them.
 #[test]
-fn a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+pub(crate) fn a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
     let tol = Tol::witness();
     let (phi, rho) = (0.2_f64, 0.4);
     let rod_at = (rho * phi.cos(), 2.0 + rho * phi.sin());

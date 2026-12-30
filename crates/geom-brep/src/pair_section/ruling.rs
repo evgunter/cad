@@ -3163,8 +3163,10 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             .filter(|&(_, &b)| !inside(b))
             .map(|(k, _)| k)
             .collect();
-        let [bound] = open[..] else {
-            return Ok(None);
+        let bound = match open[..] {
+            [bound] => bound,
+            [first, ..] if crate::review_probe::is(21) => first,
+            _ => return Ok(None),
         };
         let dx = self.ruled.velocity(cell, sheet);
         let (along, scale) = match (bound, self.ruled.window()) {
@@ -3173,6 +3175,10 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
                 (w.dot(dx), w.norm().hi * dx.norm().hi)
             }
             // The station's rate, `dir·x′`, over `|x′|`.
+            (_, Some(_)) if crate::review_probe::is(20) => {
+                let w = x.less(self.ball.center());
+                (w.dot(dx), w.norm().hi * dx.norm().hi)
+            }
             (_, Some(w)) => (dx.toward(w.dir), dx.norm().hi),
         };
         // `(x − c)·x′` over `|x − c|·|x′|`, the cosine between the sheet's

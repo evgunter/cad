@@ -231,7 +231,7 @@ const RODS: [(&str, (f64, f64)); 2] = [("touch", (0.53, 1.4)), ("node", (1.0, 1.
 /// (module docs), its tangent plane there a touch's or a node's, on the
 /// axes and turned, in both member orders.
 #[test]
-fn a_rod_through_a_frustums_virtual_apex_builds_every_op() {
+pub(crate) fn a_rod_through_a_frustums_virtual_apex_builds_every_op() {
     for (stance, (x0, y0)) in RODS {
         let rho = x0.hypot(y0 - APEX_Y);
         let tip = (x0 / (APEX_Y - y0)).atan().to_degrees();
@@ -278,7 +278,7 @@ fn a_rod_through_a_frustums_virtual_apex_builds_every_op() {
 /// op** (module docs): the ball about `(0.6, 1.5, 0.2)` of radius its
 /// distance from the apex, on the axes and turned, in both member orders.
 #[test]
-fn a_ball_through_a_frustums_virtual_apex_builds_every_op() {
+pub(crate) fn a_ball_through_a_frustums_virtual_apex_builds_every_op() {
     let tol = Tol::witness();
     let centre = Vec3::new(0.6, 1.5, 0.2);
     let radius = (Point3::origin() + centre - Point3::new(0.0, APEX_Y, 0.0)).norm();

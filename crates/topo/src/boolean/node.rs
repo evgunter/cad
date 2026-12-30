@@ -225,6 +225,7 @@ impl NodePair {
                 | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
                     // An apex the region stands clear of lists no node:
                     // its nodes are the crossing tangencies alone.
+                    ConeStance::Clear if geom_brep::review_probe::is(13) => Ok(false),
                     ConeStance::Sheets | ConeStance::Clear => Ok(true),
                     ConeStance::Node { .. } => Ok(false),
                     ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {

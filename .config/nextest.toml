@@ -8717,3 +8717,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)
 ))'''
 priority = 100
+
+# Review probe 12227b-r1 only (never merged): a hung mutant ends its row.
+[[profile.default.overrides]]
+filter = 'test(/review_12227b_r1/)'
+slow-timeout = { period = "120s", terminate-after = 6 }

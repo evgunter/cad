@@ -255,7 +255,8 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (matches!(reach, Reach::Region(_)) && !crate::review_probe::is(17))
+                .then(|| reach.clone()),
         }
     }
 
@@ -264,7 +265,9 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && !crate::review_probe::is(17))
+                .cloned(),
         }
     }
 
@@ -272,6 +275,9 @@ impl<T: Decide> Over<T> {
     /// ball's farthest reach from it, or the cover's where that is less.
     fn lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.lever_from(pivot);
+        if crate::review_probe::is(2) {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.lever_from(pivot)))
@@ -280,6 +286,9 @@ impl<T: Decide> Over<T> {
     /// [`Self::lever_from`], doubled ([`ExtentBall::twice_lever_from`]).
     fn twice_lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.twice_lever_from(pivot);
+        if crate::review_probe::is(2) {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.twice_lever_from(pivot)))
@@ -308,6 +317,9 @@ impl<T: Decide> Over<T> {
         let Some(Reach::Region(cover)) = &self.cover else {
             return true;
         };
+        if crate::review_probe::is(4) {
+            return true;
+        }
         let near = cover.nearest_from(&geom::cover::Site::Point(p));
         super::SectionChoice::Listing.by_length(near, band) != geom_core::k_stats::Pick::Positive
     }
@@ -343,14 +355,26 @@ impl<T: Decide> Over<T> {
         let half = T::from_f64(0.5);
         let reach = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
         let choice = super::SectionChoice::Listing;
-        let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
+        let at_apex = |e: T| {
+            !crate::review_probe::is(11)
+                && (crate::review_probe::is(19)
+                    || choice.by_length(e.abs() - reach, band) != Pick::Positive)
+        };
         let lo = if choice.by_length(lo, band) == Pick::Positive {
-            Some(lo * half)
+            Some(if crate::review_probe::is(1) {
+                lo
+            } else {
+                lo * half
+            })
         } else {
             at_apex(lo).then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            Some(hi * half)
+            Some(if crate::review_probe::is(1) {
+                hi
+            } else {
+                hi * half
+            })
         } else {
             at_apex(hi).then_some(hi)
         };
@@ -565,7 +589,11 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: if crate::review_probe::is(18) {
+            None
+        } else {
+            region.window(cone.apex, cone.axis, band)
+        },
     }
 }
 
@@ -766,6 +794,11 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
+        let region = if crate::review_probe::is(5) {
+            None
+        } else {
+            region
+        };
         Some(Self::decide_read(a, b, Over::cut(ball, region), band))
     }
 
@@ -833,7 +866,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && !crate::review_probe::is(6) {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -875,7 +908,12 @@ impl<T: Decide> ConeRuledPose<T> {
         if matches!(wall, Surface::EllipticCylinder { .. }) {
             return Ok(None);
         }
-        match crate::intersect::cone_cylinder_section_over(cone, wall, &region.reach(), band) {
+        let reach = if crate::review_probe::is(3) {
+            Reach::Ball(region.ball)
+        } else {
+            region.reach()
+        };
+        match crate::intersect::cone_cylinder_section_over(cone, wall, &reach, band) {
             Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(
                 circles
                     .into_iter()
@@ -1463,10 +1501,11 @@ pub(crate) fn cone_ruled<T: Decide>(
     let held = |p: Point3<T::Value>| {
         super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
-            && window.is_none_or(|w| {
-                super::SectionChoice::Listing.by_length(w.past_point(p), band)
-                    != geom_core::k_stats::Pick::Positive
-            })
+            && (crate::review_probe::is(9)
+                || window.is_none_or(|w| {
+                    super::SectionChoice::Listing.by_length(w.past_point(p), band)
+                        != geom_core::k_stats::Pick::Positive
+                }))
     };
     let point = |at: Point3<T::Value>, why: NoCarrier| {
         SectionComponent::witnessed(
@@ -1574,7 +1613,9 @@ pub(crate) fn cone_ruled<T: Decide>(
             // An apex the region stands clear of is no point of the
             // section's there (`ConeStance::Clear`), and its sheet passes
             // no node: the count above holds it to none.
-            if matches!(pose.stance, ConeStance::Touch { .. }) && held(apex) {
+            if (matches!(pose.stance, ConeStance::Touch { .. }) && held(apex))
+                || (crate::review_probe::is(14) && matches!(pose.stance, ConeStance::Clear))
+            {
                 listed.push(point(apex, NoCarrier::ApexTouch));
             }
             let found = match pose.stance {
@@ -2333,6 +2374,246 @@ mod cover_rows {
     /// arcs cut by the window's end toward the apex, halfway from the
     /// cover's start to the apex (`Over::window`). Red where the apex's
     /// form is read whatever the cover.
+    #[test]
+    fn review_12227b_r1_m0_g1() {
+        crate::review_probe::set(0);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m0_g2() {
+        crate::review_probe::set(0);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m1_g1() {
+        crate::review_probe::set(1);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m1_g2() {
+        crate::review_probe::set(1);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m2_g1() {
+        crate::review_probe::set(2);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m2_g2() {
+        crate::review_probe::set(2);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m3_g1() {
+        crate::review_probe::set(3);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m3_g2() {
+        crate::review_probe::set(3);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m4_g1() {
+        crate::review_probe::set(4);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m4_g2() {
+        crate::review_probe::set(4);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m5_g1() {
+        crate::review_probe::set(5);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m5_g2() {
+        crate::review_probe::set(5);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m6_g1() {
+        crate::review_probe::set(6);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m6_g2() {
+        crate::review_probe::set(6);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m7_g1() {
+        crate::review_probe::set(7);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m7_g2() {
+        crate::review_probe::set(7);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m8_g1() {
+        crate::review_probe::set(8);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m8_g2() {
+        crate::review_probe::set(8);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m9_g1() {
+        crate::review_probe::set(9);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m9_g2() {
+        crate::review_probe::set(9);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m11_g1() {
+        crate::review_probe::set(11);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m11_g2() {
+        crate::review_probe::set(11);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m12_g1() {
+        crate::review_probe::set(12);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m12_g2() {
+        crate::review_probe::set(12);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m13_g1() {
+        crate::review_probe::set(13);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m13_g2() {
+        crate::review_probe::set(13);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m14_g1() {
+        crate::review_probe::set(14);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m14_g2() {
+        crate::review_probe::set(14);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m16_g1() {
+        crate::review_probe::set(16);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m16_g2() {
+        crate::review_probe::set(16);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m17_g1() {
+        crate::review_probe::set(17);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m17_g2() {
+        crate::review_probe::set(17);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m18_g1() {
+        crate::review_probe::set(18);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m18_g2() {
+        crate::review_probe::set(18);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m19_g1() {
+        crate::review_probe::set(19);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m19_g2() {
+        crate::review_probe::set(19);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m20_g1() {
+        crate::review_probe::set(20);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m20_g2() {
+        crate::review_probe::set(20);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
+    #[test]
+    fn review_12227b_r1_m21_g1() {
+        crate::review_probe::set(21);
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+
+    #[test]
+    fn review_12227b_r1_m21_g2() {
+        crate::review_probe::set(21);
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+
     #[test]
     fn an_apex_the_cover_stands_clear_of_is_not_read() {
         let cover = face(1.0, 2.0, 2.5);

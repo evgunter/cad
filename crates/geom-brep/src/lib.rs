@@ -54,6 +54,22 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
+/// Review probe only (never merged): a process-wide mutant switch.
+#[doc(hidden)]
+pub mod review_probe {
+    use core::sync::atomic::{AtomicU32, Ordering};
+    static MUTANT: AtomicU32 = AtomicU32::new(0);
+    /// Selects mutant `m` (0: none).
+    pub fn set(m: u32) {
+        MUTANT.store(m, Ordering::SeqCst);
+    }
+    /// Whether mutant `m` is selected.
+    #[must_use]
+    pub fn is(m: u32) -> bool {
+        MUTANT.load(Ordering::SeqCst) == m
+    }
+}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;
