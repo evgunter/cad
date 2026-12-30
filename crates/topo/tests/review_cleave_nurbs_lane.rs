@@ -245,7 +245,8 @@ fn subtracting_an_enclosed_m7_8_cube_refuses_before_the_void_door() {
 /// A disjoint union with the M7-8 cube reaches the assembly graft and
 /// builds: the sweep's planar crossing arm reads the cube's NURBS-carried
 /// edges against the far brick's faces through the ring-composite arm
-/// (`geom_brep::curve_face::composite`) and finds none crossing. The four
+/// (`geom_brep::curve_face::composite`) and finds none crossing. Before that arm the row refused
+/// `EdgeCarrierUnsupported { site: PlanarCrossing }` there. The four
 /// carriers survive the graft AS the class, and check 2 re-derives them
 /// at rest.
 #[test]

@@ -4396,8 +4396,11 @@ pub enum PairRefusalSite {
 /// spline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EdgeCarrierSite {
+    /// The sweep's crossing lane against a plane face of the other
+    /// operand.
+    PlanarCrossing,
     /// The sweep's crossing lane against a curved face of the other
-    /// operand. Against a plane face it reads every carrier.
+    /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
     /// one solid alone. An edge of both has its two ends, on any carrier.
@@ -4413,6 +4416,9 @@ impl EdgeCarrierSite {
     #[must_use]
     pub const fn clause(self) -> &'static str {
         match self {
+            Self::PlanarCrossing => {
+                "find whether or where such an edge crosses a plane face of the other operand"
+            }
             Self::CurvedCrossing => {
                 "find whether or where such an edge crosses a curved face of the other operand"
             }
@@ -5291,7 +5297,7 @@ pub enum BooleanError {
         cause: geom_brep::ChartArmRefusal,
     },
     /// A lane met an edge whose carrier is a spiric or a spline, and has
-    /// no row for it; `site` names the lane. At the crossing lane
+    /// no row for either kind; `site` names the lane. At a crossing lane
     /// the edge's endpoints' sides neither find its crossings (it can
     /// cross a face and come back between same-side ends) nor place them
     /// (a parameter interpolated between them is not a point on the
@@ -5308,16 +5314,15 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The face the lane read it against, as the lane holds it.
         face: FaceKey,
-        /// The operand whose face it is: the other at the crossing lane,
+        /// The operand whose face it is: the other at a crossing lane,
         /// `operand` itself at the join.
         face_of: Operand,
         /// The lane.
         site: EdgeCarrierSite,
     },
-    /// An edge of `operand` meets a face of `face_of` where a spline's or a
-    /// spiric's arm of the curve × face table cannot count its crossings
-    /// (`why`): the ring composite for a spline edge against an analytic
-    /// face and the section reduction for a spiric against a plane
+    /// An edge of `operand` meets a face of `face_of` where a spline arm
+    /// of the curve × face table cannot count its crossings (`why`): the
+    /// ring composite for a spline edge against an analytic face
     /// ([`geom_brep::curve_face::cross()`]), or the
     /// spline-face arm for any edge against a spline face
     /// ([`geom_brep::NurbsLane::chart_meetings`]). The edge comes
@@ -5347,7 +5352,7 @@ pub enum BooleanError {
     /// carrier, in closed form ([`geom::Curve3::param_near`]) or from the
     /// reading that placed the point there, and got a spline, which has no
     /// closed form, with no reading's. It is the split lane's own precondition, narrower than
-    /// the crossing lane's ([`Self::EdgeCarrierUnsupported`]), which is why
+    /// a crossing lane's ([`Self::EdgeCarrierUnsupported`]), which is why
     /// it is its own variant: one doc and one message covering both
     /// could name neither.
     ///
@@ -7853,7 +7858,8 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { operand, why, .. } => write!(
                 f,
                 "an edge of the {} operand meets a face of the other, one of the two a \
-                 spiric or spline (NURBS), where the Boolean cannot count its crossings: {}. \
+                 spline (NURBS) or the edge a torus's plane section, where the Boolean \
+                 cannot count its crossings: {}. \
                  Recourse: move the \
                  parts so that edge crosses the face cleanly or stays clear of it",
                 operand_word(*operand),
@@ -14514,7 +14520,7 @@ mod tests {
                 edge,
                 face,
                 face_of: Operand::B,
-                site: EdgeCarrierSite::CurvedCrossing,
+                site: EdgeCarrierSite::PlanarCrossing,
             },
             BooleanError::SplineCrossingUnsettled {
                 operand: Operand::A,

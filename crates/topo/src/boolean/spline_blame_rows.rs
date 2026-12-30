@@ -1,4 +1,4 @@
-//! **What a spline span's unread crossing blames** ([`super::spline_verdict`]):
+//! **What a spline span's unread crossing blames** ([`super::free_span_verdict`]):
 //! a reading the kernel does not have is the typed frontier, and a face whose
 //! own datum does not read is the operand's invalid input.
 
@@ -24,7 +24,7 @@ fn straight(a: Point3<f64>, b: Point3<f64>, degree: u32) -> geom::NurbsCurve3<f6
     geom::NurbsCurve3::new(knots, net, vec![1.0; order]).unwrap()
 }
 
-/// What `spline_verdict` says of an edge of `A` on `net` against `face` of
+/// What `free_span_verdict` says of an edge of `A` on `net` against `face` of
 /// `B`, read on `surface`: its error, or the refusal it hands the lane.
 fn refusal(
     net: geom::NurbsCurve3<f64>,
@@ -61,7 +61,7 @@ fn refusal_of(
             open_end: false,
         }),
     };
-    match super::spline_verdict(
+    match super::free_span_verdict(
         edge,
         (y, face, surface),
         (&carrier, net.domain(), super::EdgeEnds::unnamed()),

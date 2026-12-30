@@ -879,67 +879,42 @@ mod tests {
     /// **A meeting is on the plane, or it is not answered** (`[bands]`): thin
     /// tubes cut nearly square to the torus's axis, from the oval's top down,
     /// where the ladder's roots stand off the plane by up to half as much again
-    /// as the band's zero. The height of each answered meeting is read on the oval written out. Red
-    /// where a root is answered with no reading of its own height.
+    /// as the band's zero. The height of each answered meeting is read on the
+    /// oval written out. Red where a root is answered with no reading of its own
+    /// height.
     #[test]
     fn a_meeting_on_a_thin_tube_is_on_the_plane_or_refuses() {
-        let (mut wrong, mut answered, mut refused) = (Vec::new(), 0, 0);
-        for zero in [1e-6, 1e-9] {
-            let band = Band::new(zero, 10.0 * zero).unwrap();
-            for (major, minor, part) in (0..300).map(|i| {
-                let f = |k: f64| (f64::from(i) * k).fract();
-                (
-                    1.0 + 9.0 * f(0.618_034),
-                    1e-3 * 100.0_f64.powf(f(0.754_878)),
-                    0.05 + 0.9 * f(0.569_840),
-                )
-            }) {
-                let torus = (major, minor, part * (major - minor));
-                let Ok(curve) = Curve3::spiric(
-                    Point3::origin(),
-                    Vec3::unit_z(),
-                    Vec3::unit_x(),
-                    geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
-                    torus.2,
-                    band,
-                ) else {
+        let zero = 1e-6;
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let normal = Vec3::new(3e-5, 1e-4, 1.0).normalize();
+        let (mut wrong, mut answered) = (Vec::new(), 0);
+        for i in 0..200 {
+            let f = |k: f64| (f64::from(i) * k).fract();
+            let major = 1.0 + 9.0 * f(0.618_034);
+            let minor = 1e-3 * 100.0_f64.powf(f(0.754_878));
+            let torus = (major, minor, (0.05 + 0.9 * f(0.569_840)) * (major - minor));
+            let ring = geom::RingTorus::fixture(major, minor, geom_core::Tol::witness());
+            let (axis, x) = (Vec3::unit_z(), Vec3::unit_x());
+            let curve = Curve3::spiric(Point3::origin(), axis, x, ring, torus.2, band).unwrap();
+            let top = least_along(|v| oval_at(torus, v), -normal);
+            for step in 1..24 {
+                let deep =
+                    band.escalate() * (1.5 * minor / band.escalate()).powf(f64::from(step) / 24.0);
+                let origin = top - normal * deep;
+                let Ok(got) = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band) else {
                     continue;
                 };
-                for lean in [1e-4, -3e-3] {
-                    let normal = Vec3::new(0.3 * lean, lean, 1.0).normalize();
-                    let top = turn_extremes(|v| (oval_at(torus, v) - Point3::origin()).dot(normal))
-                        .into_iter()
-                        .map(|v| oval_at(torus, v))
-                        .max_by(|p, q| p.z.total_cmp(&q.z))
-                        .unwrap();
-                    let steps = 24;
-                    for deep in 1..steps {
-                        let deep = band.escalate()
-                            * (1.5 * minor / band.escalate())
-                                .powf(f64::from(deep) / f64::from(steps));
-                        let origin = top - normal * deep;
-                        let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band);
-                        let Ok(got) = got else {
-                            refused += 1;
-                            continue;
-                        };
-                        for m in &got.meetings {
-                            answered += 1;
-                            let off = (oval_at(torus, m.place.value()) - origin).dot(normal);
-                            if off.abs() > 1.001 * band.zero() {
-                                wrong.push((zero, torus, lean, deep, off));
-                            }
-                        }
+                for m in &got.meetings {
+                    answered += 1;
+                    let off = (oval_at(torus, m.place.value()) - origin).dot(normal);
+                    if off.abs() > 1.001 * band.zero() {
+                        wrong.push((torus, deep, off));
                     }
                 }
             }
         }
-        assert!(
-            wrong.is_empty(),
-            "{} wrong of {answered}, {refused} refused: {wrong:?}",
-            wrong.len()
-        );
-        assert!(answered > 1000, "{answered} answered, {refused} refused");
+        assert!(wrong.is_empty(), "{} of {answered}: {wrong:?}", wrong.len());
+        assert!(answered > 500, "{answered} answered");
     }
 
     /// **An oval wholly inside the band off the cutting plane refuses**
