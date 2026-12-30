@@ -48,8 +48,6 @@
 //! on the order of the records, which is the order the operand's own
 //! records were listed in.
 
-use std::collections::BTreeSet;
-
 use geom_brep::curve_pair::{Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
@@ -243,7 +241,7 @@ fn first_meeting<T: Decide + crate::props::AtRestPolicy>(
             band,
             tol,
             &|v| closed.contains(&v),
-            &BTreeSet::new(),
+            &crate::edge_join::Freed::default(),
         )?;
         return Ok(Some((
             contact,
@@ -422,7 +420,9 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
         };
     }
     let joint = super::zip::Joint::between(body, at[0], at[1]).ok_or_else(gone)?;
-    super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)
+    // The joint runs across two cycles, so it divides no face.
+    let fusion = super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)?;
+    Ok(fusion.consuming())
 }
 
 /// The records after `made`, the record two cycles were joined at, became

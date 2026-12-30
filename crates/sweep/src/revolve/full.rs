@@ -529,7 +529,10 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     // Each fusion merges a copied vertex into its original, on whose
     // stored point the copy sits: it decides nothing and moves nothing.
     let keep = start_of(&body, target);
-    body.fuse(topo::Joint::Loops { target, ring }, keep, tol)?;
+    // A joint across two loops divides no face.
+    let _ = body
+        .fuse(topo::Joint::Loops { target, ring }, keep, tol)?
+        .consuming();
     zip_seam(&mut body, &hes, &tops, tol)?;
 
     // ---- Phase 4: each surviving chain edge now has both halves in
@@ -635,7 +638,11 @@ fn zip_seam<T: Decide + topo::AtRestPolicy>(
     for j in 1..n {
         let (he1, he2) = (chain_minus(body, hes[j - 1]), copied_plus(body, tops[j]));
         let keep = start_of(body, he1);
-        body.fuse(topo::Joint::Chord { he1, he2 }, keep, tol)?;
+        // The strip that each chord divides off is killed by the `kef` after
+        // it, and no loop but the chain's lies in either piece.
+        let _ = body
+            .fuse(topo::Joint::Chord { he1, he2 }, keep, tol)?
+            .consuming();
         let victim = copied_plus(body, tops[j - 1]);
         body.kef(victim)?;
     }
@@ -694,14 +701,17 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         .unwrap_or_else(|| unreachable!("the near rim {near:?} was just minted"))
         .he_minus;
     let keep = start_of(&body, target);
-    body.fuse(
-        topo::Joint::Loops {
-            target,
-            ring: turn.far_kept,
-        },
-        keep,
-        tol,
-    )?;
+    // A joint across two loops divides no face.
+    let _ = body
+        .fuse(
+            topo::Joint::Loops {
+                target,
+                ring: turn.far_kept,
+            },
+            keep,
+            tol,
+        )?
+        .consuming();
     body.kef(turn.far_kept)?;
     let wall = face_surface_key(&body, turn.wall);
     upgrade_meridian_wrap(&mut body, near, wall, tol)?;

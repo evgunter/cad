@@ -438,7 +438,7 @@ fn opened_ring(t: f64) -> f64 {
 
 /// **A ring whose two round walls lean in opens until they cross.** Past
 /// that `f64` does not ask about curved walls
-/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
 /// and builds a ring that crosses itself; the interval lane asks.
 #[test]
 fn a_ring_whose_round_walls_lean_in_opens() {
