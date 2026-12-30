@@ -687,12 +687,13 @@ fn an_edges_error_reads_no_sheet_inside_a_wedge_it_touches() {
                 ..read
             };
             let sheet = y.cross(other_way).normalize();
-            let Some(band) = turned_band(band, |l| w.axis.error_over(l), w.length) else {
+            let read = strictly_inside(&w, w.bare(sheet), band);
+            if matches!(read, Err(WedgeRefusal::Unread(..))) {
                 continue;
-            };
+            }
             decided += 1;
             assert!(
-                !matches!(strictly_inside(&w, sheet, band), Ok(true)),
+                !matches!(read, Ok(true)),
                 "{error:e}: the sheet of {other_way:?} read inside the wedge about {own_way:?}"
             );
         }

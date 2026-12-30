@@ -13,7 +13,7 @@
 //! so that a downstream name EMBEDS this table's row rather than a
 //! copy of it. An emitter reading an operand wants the `_ref` twin.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use topo::{EdgeKey, FaceKey, VertexKey};
 
@@ -225,7 +225,8 @@ impl core::fmt::Debug for NameTable {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Left {
     /// The edges that hold a stretch of it, each with whether it holds
-    /// more, as a joined edge or a seam does.
+    /// more, as a joined edge or a seam does, or shares the line with an edge
+    /// that is not listed here ([`Stretch::Shared`]).
     stretches: BTreeMap<EntityRef, bool>,
     /// Whether it has a stretch that no record follows, so that the
     /// stretches are not all of them.
@@ -278,18 +279,22 @@ pub(crate) enum Stretch {
     Part(EdgeKey),
     /// A longer edge that covers a stretch of it.
     Merged(EdgeKey),
+    /// A stretch of it, where another edge has a part of what its name cites
+    /// (names README, N2): the name is not that edge's alone.
+    Shared(EdgeKey),
 }
 
 impl Stretch {
     fn edge(self) -> EdgeKey {
         match self {
-            Self::Whole(e) | Self::Part(e) | Self::Merged(e) => e,
+            Self::Whole(e) | Self::Part(e) | Self::Merged(e) | Self::Shared(e) => e,
         }
     }
 
-    /// Whether that edge holds more than a stretch of the parent.
-    fn holds_more(self) -> bool {
-        matches!(self, Self::Merged(_))
+    /// Whether that edge is more or less than all that the parent's name cites,
+    /// so that the name does not denote it.
+    fn not_all(self) -> bool {
+        matches!(self, Self::Merged(_) | Self::Shared(_))
     }
 }
 
@@ -306,6 +311,19 @@ impl EdgeDescent {
         self.0.entry(parent).or_default().push(to);
     }
 
+    /// This descent, each stretch that is one of `shared` said to be so.
+    pub(crate) fn with_shared(&self, shared: &BTreeSet<EdgeKey>) -> Self {
+        let mut out = self.clone();
+        for to in out.0.values_mut().flatten() {
+            if let Stretch::Whole(e) | Stretch::Part(e) = *to
+                && shared.contains(&e)
+            {
+                *to = Stretch::Shared(e);
+            }
+        }
+        out
+    }
+
     /// The descent through this operation and then through `next`.
     pub(crate) fn then(&self, next: &Self) -> Self {
         let mut out = Self::default();
@@ -313,7 +331,8 @@ impl EdgeDescent {
             for &at in on {
                 for &to in next.0.get(&at.edge()).into_iter().flatten() {
                     let to = match (at, to) {
-                        (Stretch::Merged(_), to) | (_, to @ Stretch::Merged(_)) => {
+                        (Stretch::Merged(_) | Stretch::Shared(_), to)
+                        | (_, to @ (Stretch::Merged(_) | Stretch::Shared(_))) => {
                             Stretch::Merged(to.edge())
                         }
                         (Stretch::Whole(_), to) => to,
@@ -976,7 +995,7 @@ impl NameTable {
             {
                 let left = self.left.entry(name.clone()).or_default();
                 for to in on {
-                    left.add(Fate::Here(at(to.edge())), to.holds_more());
+                    left.add(Fate::Here(at(to.edge())), to.not_all());
                 }
             }
         }
@@ -990,7 +1009,7 @@ impl NameTable {
                 match e.key.edge().and_then(|e| descent.0.get(&e)) {
                     Some(on) => {
                         for to in on {
-                            left.add(Fate::Here(at(to.edge())), *more || to.holds_more());
+                            left.add(Fate::Here(at(to.edge())), *more || to.not_all());
                         }
                     }
                     // An edge that the descent does not list is whole under

@@ -128,7 +128,7 @@ pub struct Blended<T: topo::AtRestPolicy> {
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {
-    /// **What the blend made of each source cell** (D1):
+    /// **What the blend made of each source cell** (`[topology.records]`):
     /// [`super::naming::BlendNaming::lineage`].
     #[must_use]
     pub fn lineage(&self) -> topo::Lineage {

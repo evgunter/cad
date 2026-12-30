@@ -71,3 +71,37 @@ The 12-29 nightly (run 52457101177, main at ea04d42367) fails 182 tests, 56 of t
 | `topo::all a_face_across_its_walls_seam_is_embedded::a_solid_whose_wall_closes_is_embedded` | 1E-06 default  |
 | `topo::all a_face_across_its_walls_seam_is_embedded::the_two_faces_of_one_wall_are_embedded_at_their_generators` | 1E-06 default  |
 | `topo::all a_station_is_placed_on_its_own_sheet::a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded` | 1E-06 default least  |
+
+## Lane A: the teapot and the 21 non-sweep rows (2026-12-30)
+
+Bisected locally over main's merges from the 12-28 nightly `2d867c8eb8d`, each test
+at an ε it failed at; the teapot with the extension built either side.
+
+- **The teapot** (`test_north_star.py`): the volume is right and the test's oracle is
+  loose. Since LATHE's PR 11816 the canal's pad is 5.4e-18 m³ and the straightened
+  frustum stands 1.16e-10 m³ off; the reader before that PR, refined to 1e-9 m,
+  brackets the same volume within 1.5e-10 and centres 6.7e-12 from today's. Pinned on
+  `work/lathe/the-teapots-canal-volume-lies-off-the-straightened-frustum-by-more-than-its-pad.md` (P2).
+- **Settled on main after the nightly:** editor-core's elbow and the seat7 and seat8
+  digests (RESTFRONT's PR 12239, re-taken after PR 10868), its two stale pins
+  (`a_ring_through_a_wall…` and `coincidence_door…`, BORDERS's PR 12161), topo's
+  three seam rows (EMBEDGATE's PR 12123, after PR 10438 turned them), and topo's
+  divided ring (SECTARMS's PR 12173, which re-states the row on the arrivals that
+  read the side and checks both halves' volumes; PR 12090 had turned it).
+- **Settled by a merge in the range:** mesh's ball against a donut, whose pin read
+  "and it passed": the cut-in builds since SECT's PR 11224. Pin off, LATHE's row
+  closed.
+- **Pinned on their owners:** five geom-brep ssi fit rows and two step-import
+  read-backs at SECT's PR 11224 (its own merge), on
+  `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`;
+  the grazing cut end at 1e-6 at LATHE's PR 10976, on
+  `work/lathe/a-grazing-crossings-bite-reads-other-outcomes-at-1e-6-since-pr-10976.md`;
+  the elbow cut by a drill at 1e-6 at SECTCONE's PR 12050, on
+  `work/sectcone/an-elbow-cut-by-a-drill-refuses-its-slab-exit-at-1e-6-since-pr-12050.md`.
+- **Fuzz seeds, held on CURVE:** geom's degree-eleven elevation on
+  `work/curve/elevation-past-degree-ten-agrees-to-1e-11-with-no-bound.md` (raised to
+  P2) and `f3_solve_normal_matches_householder_qr` on
+  `work/curve/solve-normal-misses-householder-qr-by-8e-6-on-an-ill-conditioned-draw.md`.
+  Both replay red at their seeds on main.
+
+None traces to nearpoint. The 35 sweep rows are lane C's.

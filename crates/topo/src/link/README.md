@@ -330,8 +330,8 @@ edge is that between their faces. Say `t` is off by `δ₁` and `δ₂` in the t
 edges, both under `e ≤ 1`. Each of the triple products that the reading is made
 of moves by sums of products of two of the four parts of `δ₁`, `δ₂` along the
 sheet and along its normal, and by the unit lengths of the two sheets, which are
-off by `e²` at most. That is under `8e²` in all, `8e²·l` over the edge, and the
-band is drawn in by it from both ends. A sign and a zero read in what is left
+off by `e²` at most. That is under `8e²` in all, `8e²·l` over the run `l` that the
+angle is weighed over, and the band is drawn in by it from both ends. A sign and a zero read in what is left
 hold in the band of the true directions.
 *Not yet* what the two faces' planes turn by between the point read and the
 edge, `κρ·l`, which is of the first order
