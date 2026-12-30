@@ -1458,12 +1458,13 @@ escalates. A yes or no would lose the difference.
   band is a rest, since neither touching nor clear is an overlap, and a lean
   into the other that is in band is undecided. On a flat side each direction
   is held to the half of the side that it runs beside, since the two halves may
-  run very different lengths.
-  *Not yet*: a face is weighed at its farthest point from the edge's line,
-  also where that is beside another part of the line than the two share, so
-  an L-shaped face can be read as crossing where it is in band
-  (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`);
-  and a curved face, and both faces of a curved edge, are weighed at the
+  run very different lengths. How far two flat faces both run is taken at one
+  height along the edge, the greatest over all heights
+  (`wedge_reach::shared_run`): the arms of two L's at the two ends of a seam
+  are not over each other however long they are. Where one face has ended at a
+  height, what its solid does there is behind another face, which has readings
+  of its own.
+  *Not yet*: a curved face, and both faces of a curved edge, are weighed at the
   edge's length
   (`work/honeone/a-line-wedge-weighs-a-curved-sheet-at-the-edges-length.md`).
 - **At a point inside two faces**, on which side of each the other lies

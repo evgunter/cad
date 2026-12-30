@@ -157,10 +157,9 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
 /// The face lies in the hull of its boundary, so its farthest point along
 /// `sheet` is one of its boundary's: exact where every edge is a line, a
 /// vertex's; else between the edges' own points and their covers. The whole
-/// face is read, and not the part of it beside one run of the line: where
-/// the face runs farther beside another part, the length is longer than the
-/// run there, and a turn in band can read as definite. `None` where an edge
-/// has no certified curve or no cover.
+/// face is read, and not the part of it beside one run of the line, so it is
+/// never shorter than what the face shares with another: [`shared_run`] reads
+/// that. `None` where an edge has no certified curve or no cover.
 ///
 /// **For a direction out of the face's plane** it answers how far the face
 /// runs along that direction's foot in the plane, times the cosine between
