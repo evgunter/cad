@@ -6665,6 +6665,8 @@ failure-output = "immediate-final"
 #    3.0 s  sweep::all a_boolean_where_a_face_touches_itself::a_turned_pair_builds_as_it_does_square (a four-core box, alone)
 #    0.5 s  sweep::all a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses (hosted probe, beside others)
 #    0.5 s  sweep::all a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike (the same)
+#    0.29 s  sweep::all a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it (hosted gate, alone)
+#    0.28 s  sweep::all a_face_is_one_region::a_bridged_rod_parts_the_bridges_underside (hosted gate, alone)
 #    0.25 s  topo census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided (hosted gate, alone)
 #    0.81 s  sweep::all an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order (hosted gate, alone)
 #    0.27 s  topo boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first (hosted gate, alone)
@@ -6831,6 +6833,8 @@ not (
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_turned_pair_builds_as_it_does_square)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike)) |
+  (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it)) |
+  (binary_id(sweep::all) & test(=a_face_is_one_region::a_bridged_rod_parts_the_bridges_underside)) |
   (binary_id(topo) & test(=census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided)) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order)) |
   (binary_id(topo) & test(=boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first)) |
