@@ -157,10 +157,12 @@ fn a_post_of_another_height_or_reach_parts_the_top_alike() {
 /// not asked about the body in between: it would call it damaged.
 #[test]
 fn a_post_nearly_on_the_wall_refuses_by_what_was_not_read() {
+    // Up to half the tolerance the touch is read and the top is divided.
+    let near = 0.75 * tol().eps();
     let members = [
         prism(&rect((0.0, 4.0), (0.0, 4.0)), (0.0, 3.0)),
         prism(
-            &[(1.0, 5.0), (2.0, 4.0 + 5e-10), (3.0, 5.0), (2.0, 6.0)],
+            &[(1.0, 5.0), (2.0, 4.0 + near), (3.0, 5.0), (2.0, 6.0)],
             (0.0, 3.0),
         ),
     ];
