@@ -797,8 +797,9 @@ fn signs_past<T: Decide>(
     }
 }
 
-/// Whether a piece is halved: it is undecided, with directions to read, and
-/// longer than an end's last piece ([`END_DEPTH`]). Where a coefficient is
+/// Whether a piece is halved: it is undecided, with directions to read,
+/// longer than an end's last piece ([`END_DEPTH`]), and has a coefficient that
+/// may pass the band, without which it hides nothing. Where a coefficient is
 /// undecided against the band or may have either sign, a half says little
 /// more, only nearer where: such a piece is halved while longer than `least`,
 /// and not where every coefficient may have either sign. At a wall's point a
@@ -809,6 +810,7 @@ fn halving_may_tell<T: Decide>(asked: &Asked<T>, least: f64) -> bool {
     matches!(got, PieceRead::Undecided(_))
         && piece.open.is_none()
         && piece.depth < END_DEPTH
+        && signs.leans.iter().any(Option::is_some)
         && (signs.narrows
             || (!signs.vague || share_of(piece) > least)
                 && (signs.leans.iter()).any(|&lean| lean != Some(Lean::Either)))
@@ -1182,7 +1184,9 @@ mod tests {
         [x, [-m, 1.0, 0.0, 0.0], e]
     }
 
-    /// Two changes, `apart` from each other about `m`.
+    /// Two changes, `apart` from each other about `m`. Between them the walls
+    /// lean by up to `apart / 4` each and are `apart` wide, so they part by
+    /// `apart² / 2`: a band's worth is told.
     fn two(m: f64, apart: f64) -> [[f64; 4]; 3] {
         about(m, apart, [m * m - 0.25 * apart * apart, -2.0 * m, 1.0, 0.0])
     }
@@ -1206,7 +1210,11 @@ mod tests {
                     assert!(off.abs() < 1e-3 * apart, "{apart}: off by {off:e}");
                 }
             };
-            for apart in [1.0 / 500.0, 1.0 / 2000.0, 1.0 / 20_000.0] {
+            let parts = |&apart: &f64| 0.5 * apart * apart > band.zero();
+            for apart in [1.0 / 500.0, 1.0 / 2000.0, 1.0 / 20_000.0]
+                .into_iter()
+                .filter(parts)
+            {
                 check(two(m, apart), apart, &[-0.5, 0.5]);
             }
             for apart in [1.0 / 500.0, 1.0 / 1000.0] {
@@ -1226,8 +1234,8 @@ mod tests {
         let mut rng = test_utils::fuzz::start("two_changes_close_together");
         let band = Band::linear(Tol::witness()).unwrap();
         for _ in 0..test_utils::fuzz::scaled(300) {
-            // A lean of `apart / 4` that the band tells.
-            let apart = rng.log_uniform((100.0 * band.zero()).max(1e-4), 1e-1);
+            // Walls that part between them by a hundred bands or more.
+            let apart = rng.log_uniform((200.0 * band.zero()).sqrt().max(1e-4), 1e-1);
             let (m, half) = (rng.range(-0.4, 0.4), 0.5 * apart);
             let got = along_a_unit_edge::<f64>(two(m, apart), band);
             let near = |at: f64, want: f64| (at - 0.5 - want).abs() < 1e-2 * half;
