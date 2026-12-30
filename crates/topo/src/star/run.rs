@@ -1225,9 +1225,11 @@ mod tests {
     /// is then 0.42 exactly.
     #[test]
     fn a_face_goes_on_past_an_edge_that_ends_on_the_ray() {
+        // A hair off the ray, so that the edge after it is wholly to one side.
+        let off = -0.5 * band().zero();
         let past = [
             (0.0, 0.0),
-            (0.42, 0.0),
+            (0.42, off),
             (0.42, -1.0),
             (1.0, -1.0),
             (1.0, 1.0),
