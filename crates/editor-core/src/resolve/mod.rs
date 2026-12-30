@@ -3876,10 +3876,9 @@ mod walk_tests {
             node: RecipeNodeId::new(0, 9),
             path,
         };
-        let of = NameRef::new(StableName {
-            kind: EntityKind::Edge,
-            ..leaf(1)
-        });
+        let mut of = leaf(1);
+        of.kind = EntityKind::Edge;
+        let of = NameRef::new(of);
         let read = crate::VarId::new(0, 5);
         let way = vec![crate::names::PieceStep::Of(read)];
         let stretch = name(vec![
