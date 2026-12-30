@@ -37690,16 +37690,16 @@ mod edges_meet_rows {
         }
     }
 
-    /// **An edge on a wall whose whole length is in the band's gap is not decided
-    /// to be a run**, over a box of heights as at a member: the reading refuses.
-    /// Red where such a length is taken for a stretch.
+    /// **A stretch whose length is in the band's gap is not decided to be a run**:
+    /// an edge that starts on the wall 5 zero bands under its rim, and leaves the
+    /// wall slowly past it, refuses. From 30 under the rim it is held as far as the
+    /// rim. Red where such a length is taken for a stretch.
     #[test]
-    fn an_edge_on_a_wall_with_no_decided_length_is_not_a_run() {
+    fn a_stretch_with_no_decided_length_is_not_a_run() {
         let zero = band().zero();
-        let read = runs_on_a_wall([0.5, 0.5 + 5.0 * zero], [0.0, 0.0]);
-        assert_eq!(read, (None, vec![true]));
-        let long = runs_on_a_wall([0.5, 0.5 + 20.0 * zero], [0.0, 0.0]);
-        assert_eq!(long, (Some(1), vec![]));
+        let under = |zeros: f64| runs_on_a_wall([1.0 - zeros * zero, 1.4], [0.0, 4e-3]);
+        assert_eq!(under(5.0).0, None);
+        assert_eq!(under(30.0), (Some(1), vec![]));
     }
 
     /// **A side that is unread is no cut where the stretch it is unread over
