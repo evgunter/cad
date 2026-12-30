@@ -101,3 +101,5 @@ The candidate witness reaches it, and since PR 7920's end rule it is reached on 
 `review-curved-refuses-the-germ-plane-invariant-since-7920` answers it for the sector passes. A bound with a curve behind it (an edge, a divider's section of its face, a germ's section of its two faces) reads its side by where it goes past the vertex (`departure`), and in a coplanar sector by its departure from the face across the bound. The readers it moved: `pair_codes`, recl's flank keys and line-cone membership, vtxfac's pierce entries, `first_order_overlap`, `rays_within` and `runs_into`.
 
 Still left at the arm here: `crescent` (only `sector_overlap`'s first-order step moved), recl's ray-event grouping, `beside_order` / `walks_after`, and vtxfac's strut anchors.
+
+**2026-12-30 (HONEONE, `honeone/leaning-faces`):** vtxfac's ring order has a witness, two blocks whose sides lean 0.9 ε, and moved: each germ in a flat face carries the shorter of its sector's arm and how far its face runs along it (`topo::wedge_reach::run_above`). A germ in a curved face keeps the sector's arm, as do a node's germs (`mint_node`'s runs).

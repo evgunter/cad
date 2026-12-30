@@ -2,9 +2,10 @@
 id: two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly
 kind: issue
 title: Two blocks whose touching sides lie within ε as far as they run are recorded as touching when half a metre tall and not when twenty
-status: dispatched
+status: closed
 branch: honeone/leaning-faces
 opened: 2026-12-25
+closed: 2026-12-30
 priority: P1
 cost: M
 refs: [two-readings-of-one-carrier-stand-side-by-side-at-the-glue-and-the-class, lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces]
@@ -31,6 +32,10 @@ the blocks are whole or split across; ε 1e-9.
 | 0.5 | build | − builds, ∩ refuses |
 | 2, 4 | `ResultInvalid`, `CoincidentWedgesOverlap` | `Coincidence(Sectors, Moot)` in band |
 | 6, 8, 20 | `CoincidentWedges { fault: Overlap … }` | the same |
+
+Since PR 11081 the split itself refuses at 20 tall and a lean of 0.9 ε:
+`Split(Finish(ResultNotAtRest { side: Below, findings: NotFinished { findings:
+[CoincidentWedgesOverlap { edges: [8v1, 18v1], witness: "(1.5, 1.0, 10.0)" }] } }))`.
 
 It is the same in both orders of the assembly. (∪ at 285° refuses over flush
 blocks too, and ∩ at 255° builds at every height.) The pose is `a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one`'s
@@ -69,3 +74,31 @@ builds today, and cures none of the table: the census then reads the leaning
 walls' material wedges, at the edge's length and not at the faces' run, and calls
 0.9 ε an overlap. So `line-wedges-lever-their-signs-by-the-edges-length` lands
 first, on `honeone/wedge-lever`, and this unit is stacked on it.
+
+## Closed
+
+Three readings took the blocks' height for the faces' run, and each now takes
+the faces' own.
+
+- **Whether the sides are one carrier** is asked over the two faces, and what
+  they do not settle as one is answered over the ball round both, as before
+  (`geom_brep::carrier_eq::pair_door_reading_over`). The assembly records the
+  touch at every height from 0.5 to 20.
+- **Whether their walls overlap along the seam**:
+  `line-wedges-lever-their-signs-by-the-edges-length`.
+- **How the germs lie round the point where the seam pierces the tool's foot**
+  (`topo::boolean::vtxfac::read_vertex_on_face`). The two sides' germs run 0.4 to
+  0.5 in their faces, and were ordered at half the height of the seam's edge:
+  1.8 ε at 2 tall, in band, and from 20 tall a definite order that could be the
+  wrong one (`ClassificationInvariant`, "a pierce's runs read as crossing chords"). A
+  germ in a flat face is now weighed no longer than its face runs along it
+  (`topo::wedge_reach::run_above`).
+
+Every − and ∩ of the table builds, whole and split, with the flush blocks' faces
+and volume, at 0.5 to 20 tall and both leans. ∪ at 255° builds too. ∪ at 285°
+refuses, as over flush blocks: they say `TouchesItself`, and the leaning ones at
+2 to 8 tall `SeamWedge` in band. Pinned by
+`crates/topo/tests/a_tool_over_the_seam_of_two_leaning_blocks_cuts_them_as_flush_ones.rs`.
+
+In a document, one of these cuts still refuses, in its names and not in its body:
+∩ at 285° over split blocks 0.5 tall (`Naming`, `NameRead::OnMemberEdge`, 1.44 ε).

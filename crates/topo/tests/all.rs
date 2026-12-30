@@ -140,6 +140,8 @@ mod a_station_is_placed_on_its_own_sheet;
 mod a_strip_cut_narrow_beside_a_wall_builds;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
+#[path = "a_tool_over_the_seam_of_two_leaning_blocks_cuts_them_as_flush_ones.rs"]
+mod a_tool_over_the_seam_of_two_leaning_blocks_cuts_them_as_flush_ones;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
@@ -442,6 +444,8 @@ mod stated_general_image_mint;
 mod surgery_carries_records;
 #[path = "the_given_channel_is_the_nary_doors_own.rs"]
 mod the_given_channel_is_the_nary_doors_own;
+#[path = "two_faces_within_the_band_over_themselves_are_one_carrier.rs"]
+mod two_faces_within_the_band_over_themselves_are_one_carrier;
 #[path = "two_long_tops_beside_a_wall.rs"]
 mod two_long_tops_beside_a_wall;
 #[path = "two_solids_whose_material_overlaps.rs"]

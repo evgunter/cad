@@ -209,6 +209,55 @@ pub(crate) fn sheet_run<T: Decide>(
     Some(run)
 }
 
+/// **How far planar `face` runs from `at` along `dir`, from above**: no point
+/// of the face lies farther along `dir`, a unit direction in its plane, so a
+/// line in the face that leaves `at` along it is no longer. Read on the value
+/// channel, each edge a line's own ends or its carrier's cover over its span.
+/// `None` for a curved face, and where an edge has no certified curve or no
+/// cover.
+///
+/// [`sheet_run`] is the same length known from both sides, for a sign that
+/// has to stand at each.
+pub(crate) fn run_above<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T::Value>,
+    dir: geom_core::Vec3<T::Value>,
+) -> Option<geom_core::Lever<T::Value>> {
+    use geom_core::Real;
+    let face = body.proven_face(face);
+    if face.expect_described().kind() != geom::SurfaceKind::Plane {
+        return None;
+    }
+    let ends = |points: &[Point3<T::Value>]| {
+        geom_brep::extent::points_run_from(points.iter().copied(), at, dir)
+    };
+    let mut run = ends(&[]);
+    for (_, members, _) in face.boundary_by_loop() {
+        for member in members {
+            run = run.max(match member {
+                BoundaryMember::Isolated { point, .. } => ends(&[point.map(Real::without_tangent)]),
+                BoundaryMember::Edge { edge, .. } => {
+                    let curve = edge.certified()?;
+                    if curve.carrier().as_line().is_some() {
+                        let (t0, t1) = curve.params();
+                        ends(&[t0, t1].map(|t| curve.carrier().eval(t).map(Real::without_tangent)))
+                    } else {
+                        // cover-reader: from above — a planar face's bounding curve reaches no farther along a direction than its cover: a looser cover lengthens the run, up to the arm that the caller holds
+                        let cover = crate::cover::edge_cover_as::<crate::read_as::AsValue, T>(
+                            body,
+                            edge.key(),
+                        )
+                        .ok()?;
+                        geom_brep::extent::cover_run_from(&cover, at, dir)
+                    }
+                }
+            });
+        }
+    }
+    Some(run)
+}
+
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
 /// carrier; `None` where the edge carries no certified curve (null
 /// scaffolding, mid-op).

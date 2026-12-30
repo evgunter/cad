@@ -1,18 +1,17 @@
-//! **A face within the band of another over the whole of it is read apart
-//! from it, because a definite sign over a face is levered past its
-//! displacement arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! **A face within the band of another over the whole of it is one with it,
+//! and a definite sign over a face is not levered past its displacement
+//! arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
-//! Both whole-face mints lever a tilt at a far distance from a point: the
-//! split's at the face's reach from a vertex, the boolean's over a ball
-//! enclosing both faces. For a turn about an axis through that point the
+//! A tilt levered at a far distance from a point, as the split's whole-face
+//! mint levers it at the face's reach from a vertex, says less than it seems
+//! to. For a turn about an axis through that point the
 //! face is displaced by the tilt times its distance from the AXIS, which
 //! on a face long along the axis is far less. The far distance bounds the
 //! displacement from above, so a Zero levered at it is sound; it does not
 //! bound it from below, so the definite sign levered at it is not.
 //!
-//! The boolean's row pins what its door returns today on a strip 100 along
-//! its hinge and 1 deep, so the repair turns it red and flips it: every pose
-//! there has an answer the door does not give. The split answers the strip
+//! On a strip 100 along its hinge and 1 deep the boolean's door reads the two
+//! faces over themselves, and gives the pose's answer. The split answers the strip
 //! before it reads the tilt, since the strip is nowhere past its plane; its
 //! mint's rows are in `splitting/parallel_face_rows.rs`.
 
@@ -21,8 +20,8 @@
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::boolean::{PairVerdict, carrier_pair_decided};
 use topo::splitting::{SplitError, SplitPart, SplitReduceError, SplitResult, split};
-use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
-use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
+use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane, volume_at};
+use topo::{AtRestBody, BooleanResult};
 
 /// How far the slab's side is bent in at its middle vertex. The same
 /// bent slab stands in three files, each a row on a different door:
@@ -105,12 +104,11 @@ fn a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole() {
 
 /// **The boolean.** A tool 80 × 0.6 rests on the strip's top, its bottom
 /// turned `k·ε` per unit about the strip's side, so the two faces stand
-/// within `0.5ε` of each other over both. Level, the face-pair door reads
-/// one carrier, opposed, and the ops answer. Turned `0.5ε` per unit the
-/// door reads the pair APART, the tilt levered over the ball of both
-/// faces (`25ε`), and every op refuses at the corner.
+/// within `0.5ε` of each other over both: one carrier, opposed, and the ops
+/// build as they do level. Red where the door levers the tilt over a ball of
+/// both faces (`25ε`).
 #[test]
-fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
+fn a_tool_within_the_band_of_a_strip_over_both_faces_is_one_carrier_with_it() {
     let tol = Tol::witness();
     let band = Band::linear(tol).expect("the witness band");
     let strip = slab(100.0, 1.0, tol);
@@ -134,36 +132,34 @@ fn a_tool_within_the_band_of_a_strip_over_both_faces_reads_apart_at_the_door() {
             face_facing(&tool, -1.0),
             band,
         );
-        let ops = [
-            ("strip ∪ tool", topo::union(&strip, &tool, tol)),
-            ("tool ∪ strip", topo::union(&tool, &strip, tol)),
-            ("strip ∖ tool", topo::subtract(&strip, &tool, tol)),
-        ];
-        if k == 0.0 {
-            assert!(
-                matches!(&door, Ok(Ok(PairVerdict::One(verdict))) if !verdict.aligned()),
-                "level: one carrier, opposed: {door:?}"
-            );
-            for (op, out) in ops {
-                assert!(out.is_ok(), "level, {op}: answers: {:?}", out.err());
-            }
-            continue;
-        }
         assert!(
-            matches!(door, Ok(Ok(PairVerdict::Apart(_)))),
-            "{k}·ε per unit, within 0.5ε over both faces: the door reads apart: {door:?}"
+            matches!(&door, Ok(Ok(PairVerdict::One(verdict))) if !verdict.aligned()),
+            "{k}·ε per unit, one carrier, opposed: {door:?}"
         );
-        for (op, out) in ops {
+        for (op, out, volume, faces) in [
+            ("strip ∪ tool", topo::union(&strip, &tool, tol), 147.5, 12),
+            ("tool ∪ strip", topo::union(&tool, &strip, tol), 147.5, 12),
+            ("strip ∖ tool", topo::subtract(&strip, &tool, tol), 99.5, 7),
+            ("tool ∖ strip", topo::subtract(&tool, &strip, tol), 48.0, 6),
+        ] {
+            let Ok(BooleanResult::Body(out)) = out else {
+                panic!("{k}·ε per unit, {op}: builds: {out:?}");
+            };
+            assert_eq!(out.body.faces().count(), faces, "{k}·ε per unit, {op}");
+            // The tilt adds up to 48 × 0.5ε over the tool's foot.
+            let got = volume_at(op, &out.body, tol, 1e-6).volume;
             assert!(
-                matches!(
-                    out.as_ref().err().and_then(BooleanError::escalated),
-                    Some((
-                        BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
-                        _
-                    ))
-                ),
-                "{k}·ε per unit, {op}: refuses at the corner: {:?}",
-                out.err()
+                (got - volume).abs() < 100.0 * band.zero() + 1e-9,
+                "{k}·ε per unit, {op}: {got} for {volume}"
+            );
+        }
+        for (op, out) in [
+            ("strip ∩ tool", topo::intersect(&strip, &tool, tol)),
+            ("tool ∩ strip", topo::intersect(&tool, &strip, tol)),
+        ] {
+            assert!(
+                matches!(out, Ok(BooleanResult::Empty)),
+                "{k}·ε per unit, {op}: empty: {out:?}"
             );
         }
     }
