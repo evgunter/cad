@@ -92,7 +92,7 @@ result alone.
 ## Built: check 4
 
 An edge's certificate is asked in one order, its surfaces' keys', and check 4
-turns what it is handed to the edge's own (`Contact::turned`, in
+swaps what it is handed to the edge's own order (`Contact::swapped`, in
 `WedgeWalk::read_contact`, `crates/geom-brep/src/edge_wedge.rs`). Its reach is
 check 2's to the bit, on every edge that holds a contact: counted on cuts of
 plates of 3 and of 99 holes, on twelve dimples cut one after another, on a cut
