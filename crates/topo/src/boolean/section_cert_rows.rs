@@ -156,7 +156,7 @@ pub(super) fn off_carrier(s: &Surface<f64>, p: Point3<f64>) -> f64 {
 /// cone, that of the half that `p` is on.
 pub(super) fn normal_on_carrier(s: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
     match s {
-        Surface::Cone(cone) if cone.along_ruling(p) < 0.0 => {
+        Surface::Cone(cone) if (p - cone.apex()).dot(cone.axis()) < 0.0 => {
             geom_brep::implicit_gradient(&Surface::Cone(cone.opposite()), p)
         }
         _ => geom_brep::implicit_gradient(s, p),
