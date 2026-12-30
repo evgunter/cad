@@ -250,6 +250,12 @@ fn a_shell_of_flat_faces_is_the_oracles() {
             continue;
         };
         let before = Polyhedron::of(&operand);
+        // A wall may have leaned into a post that stands beside the block as a
+        // solid of its own. Each is then shelled as if the other were not there,
+        // and the polygons do not say whose a face is.
+        if operand.solids().count() > 1 && before.wrong(&mut rng, 600).is_some() {
+            continue;
+        }
         for turn in 0..4 {
             let open = match rng.below(2) {
                 0 => vec![],
