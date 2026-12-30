@@ -360,7 +360,8 @@ fn a_corner_beside_an_edge_on_its_posts_ruling_is_read() {
         let at = geo.vmap[&corner];
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
         let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces");
-        let link = Link::tangent_of(&body, &geo, &holds, at, (None, band())).expect("a link");
+        let link =
+            Link::tangent_of(&body, &geo, &holds, at, ConeRead::whole(band())).expect("a link");
         let mut held = 0;
         for s in link.cone().sectors.iter().filter(|s| !s.closed) {
             let ends = s.wedges.first().zip(s.wedges.last());
@@ -712,7 +713,7 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
     let p = Point3::origin();
     let both = [Held::Edge(line), Held::Edge(arc)];
     for f in faces {
-        let pieces = tangent_sectors(&body, &geo, f, p, &both, (None, band())).unwrap();
+        let pieces = tangent_sectors(&body, &geo, f, p, &both, ConeRead::whole(band())).unwrap();
         let mut ways = Vec::new();
         for piece in &pieces {
             let TangentPiece::Horn(horn) = piece else {
@@ -758,7 +759,8 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
         }
         ways.sort_by(f64::total_cmp);
         assert_eq!(ways, [-1.0, 1.0], "{f:?}: one horn each way");
-        let alone = tangent_sectors(&body, &geo, f, p, &both[..1], (None, band())).unwrap();
+        let alone =
+            tangent_sectors(&body, &geo, f, p, &both[..1], ConeRead::whole(band())).unwrap();
         assert!(
             matches!(&alone[..], [TangentPiece::Sector(_)]),
             "{f:?}: held inside the line alone, a half plane"
@@ -1374,10 +1376,10 @@ fn a_pinched_face_read_off_its_tangent_point_does_not_close() {
     let read = |x: f64| {
         let p = c + Vec3::new(x, 0.0, 0.0);
         for (&f, held) in &holds {
-            let pieces = tangent_sectors(&body, &geo, f, p, held, (None, band()));
+            let pieces = tangent_sectors(&body, &geo, f, p, held, ConeRead::whole(band()));
             assert_eq!(pieces.map(|p| p.len()), Ok(2), "{f:?} at {x}: two passes");
         }
-        Link::tangent_of(&body, &geo, &holds, p, (None, band()))
+        Link::tangent_of(&body, &geo, &holds, p, ConeRead::whole(band()))
             .map_or_else(TouchVerdict::from, |link| {
                 rest::one_material_tangent(&link, band())
             })
@@ -1438,7 +1440,14 @@ fn a_face_held_by_more_than_two_passes_refuses() {
     let geo = snapshot(&body);
     let read = |held: &[EdgeKey]| {
         let holds: Vec<Held> = held.iter().map(|&e| Held::Edge(e)).collect();
-        tangent_sectors(&body, &geo, f, Point3::origin(), &holds, (None, band()))
+        tangent_sectors(
+            &body,
+            &geo,
+            f,
+            Point3::origin(),
+            &holds,
+            ConeRead::whole(band()),
+        )
     };
     let through = [sides[0], sides[2], sides[4]];
     assert_eq!(read(&through[..2]).unwrap().len(), 2, "two passes");
@@ -1820,7 +1829,15 @@ fn a_touch_inside_a_face_with_no_edge_reads_its_tangent_plane() {
     let geo = snapshot(&body);
     let p = Point3::new(1.0, 0.0, 0.0);
     assert!(
-        tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).is_ok(),
+        tangent_sectors(
+            &body,
+            &geo,
+            face,
+            p,
+            &[Held::Inside],
+            ConeRead::whole(band())
+        )
+        .is_ok(),
         "a whole sphere face with no edge reads its tangent plane at {p:?}"
     );
 }
@@ -1837,7 +1854,15 @@ fn a_whole_balls_tangent_plane_is_read_at_both_bounds_of_its_reach() {
     let (body, face) = whole_ball(Point3::new(0.0, 0.0, 1.0));
     let geo = snapshot(&body);
     let p = Point3::new(1.0, 0.0, 0.0);
-    let pieces = tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).unwrap();
+    let pieces = tangent_sectors(
+        &body,
+        &geo,
+        face,
+        p,
+        &[Held::Inside],
+        ConeRead::whole(band()),
+    )
+    .unwrap();
     let mut read = 0;
     for piece in &pieces {
         let crate::link::TangentPiece::Sector(s) = piece else {
@@ -1893,8 +1918,15 @@ fn a_whole_torus_tangent_plane_is_read_at_its_far_side_across_the_axis() {
             18.25_f64.sqrt() + 0.5,
         ),
     ] {
-        let pieces =
-            tangent_sectors(&body, &geo, face, p, &[Held::Inside], (None, band())).unwrap();
+        let pieces = tangent_sectors(
+            &body,
+            &geo,
+            face,
+            p,
+            &[Held::Inside],
+            ConeRead::whole(band()),
+        )
+        .unwrap();
         let mut read = 0;
         for piece in &pieces {
             let crate::link::TangentPiece::Sector(s) = piece else {
@@ -2088,8 +2120,9 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
 /// **A wall that leans into another solid by what is past the band where its
 /// straight edge ends never rests**, near the point as far out: a box edge 3 m
 /// up a post's ruling, its far vertex in the post by a few zeros of the band,
-/// and past it. Red where the second reading draws a straight edge in
-/// ([`drawn_in`]).
+/// and past it. The second reading keeps such an edge whole
+/// ([`a_cone_near_its_point_draws_in_its_curved_edges_alone`] is red where it
+/// does not), and takes no rest that its slope leaves in doubt.
 #[test]
 fn a_straight_edge_leaning_into_a_wall_never_rests_on_it() {
     let read_at = |zeros: f64| {
@@ -2111,34 +2144,168 @@ fn a_straight_edge_leaning_into_a_wall_never_rests_on_it() {
 }
 
 /// **A cone read near its point has its curved edges' rays drawn in and its
-/// straight edges' whole**: the faces of a half-disc post at its corner, over
-/// an arm shorter than either.
+/// straight edges' whole**, a ray drawn in no longer a line or a circle's arc,
+/// and a half plane and a whole one as far as the arm: a box on a half-disc
+/// post's corner, on its arc and on its wall, over an arm shorter than any edge.
 #[test]
 fn a_cone_near_its_point_draws_in_its_curved_edges_alone() {
     let edges = [[1.0, 0.0, 0.5], [1.0, 0.3, 0.0], [1.0, -0.3, 0.0]];
-    let (body, corner, ties) = seat(Point3::origin(), Seat::Corner, edges);
-    let geo = snapshot(&body);
-    let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
-    let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-    let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
     let arm = geom_core::test_support::fixture_lever(1e-3);
-    let rays = |within| {
-        let link = Link::tangent_of(&body, &geo, &holds, geo.vmap[&corner], (within, band()));
-        let link = link.expect("a link");
-        let sectors = link.cone().sectors.iter();
-        let ends = sectors.filter_map(|s| Some([s.wedges.first()?.0, s.wedges.last()?.1]));
-        ends.flatten()
-            .map(|r| (r.far().is_some(), r.arm().above().length()))
-            .collect::<Vec<_>>()
-    };
-    let (whole, near) = (rays(None), rays(Some(arm)));
-    assert_eq!(whole.len(), near.len());
-    let mut curved = 0;
-    for (&(line, reach), &(_, drawn)) in whole.iter().zip(&near) {
-        curved += usize::from(!line);
-        assert_eq!(drawn, if line { reach } else { 1e-3 }, "{line}: {reach}");
+    let (mut arcs, mut half, mut whole) = (0, 0, 0);
+    for at in [Seat::Corner, Seat::Arc, Seat::Wall] {
+        let (body, corner, ties) = seat(Point3::origin(), at, edges);
+        let geo = snapshot(&body);
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let link = |within| {
+            let over = ConeRead {
+                within,
+                band: band(),
+            };
+            Link::tangent_of(&body, &geo, &holds, geo.vmap[&corner], over).expect("a link")
+        };
+        let (far, near) = (link(None), link(Some(arm)));
+        let reach = |r: &crate::link::Dir<f64>| r.arm().above().length();
+        let sectors = far.cone().sectors.iter().zip(&near.cone().sectors);
+        let tags = far.edges_along().zip(near.edges_along());
+        for ((f, n), (tf, tn)) in sectors.zip(tags) {
+            let ends = |s: &crate::link::Sector<_, _>| [s.wedges[0].0, s.wedges.last().unwrap().1];
+            match tf.zip(tn) {
+                None => {
+                    whole += 1;
+                    for (r, w) in &n.wedges {
+                        assert_eq!([reach(r), reach(w)], [1e-3; 2], "a whole plane");
+                    }
+                }
+                Some((tf, tn)) => {
+                    let ends = ends(f).into_iter().zip(ends(n));
+                    for ((r, d), (tr, td)) in ends.zip(tf.into_iter().zip(tn)) {
+                        assert_eq!(tr.edge, td.edge);
+                        if tr.line {
+                            assert_eq!((reach(&d), td.line), (reach(&r), true));
+                            continue;
+                        }
+                        assert!(tr.circle, "the post's one curved edge is its arc");
+                        assert_eq!(reach(&d), 1e-3, "{:?}", tr.edge);
+                        assert!(!td.line && !td.circle, "{:?} may tie", tr.edge);
+                        arcs += 1;
+                        half += usize::from(tf[0].edge == tf[1].edge);
+                    }
+                }
+            }
+        }
     }
-    assert!(curved > 0 && curved < whole.len(), "{whole:?}");
+    assert!(
+        arcs > half && half > 0 && whole > 0,
+        "{arcs} {half} {whole}"
+    );
+}
+
+/// **A drum whose ruling runs into the bore about it never rests there by the
+/// second reading**: its rim at a point of the bore's wall or of its seam, its
+/// ruling along the bore's circle and tipped off the wall by a few zeros of the
+/// band at its end, where the bore has bent back over it by thousands, and its
+/// rim tipped by what the reading over its edges leaves in band. The arm is half
+/// the lesser radius.
+///
+/// Red where the second reading's rest is taken with no word on the bend
+/// ([`rest::stands_near`]).
+#[test]
+fn a_drum_whose_ruling_runs_into_its_bore_does_not_rest_near_the_point() {
+    use crate::test_support_fixtures::{seamed_drum, seamless_drum};
+    use geom_core::{RigidMotion, UnitVec3};
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let moved = |b: &Body<f64>, m: Result<RigidMotion<f64>, _>| {
+        crate::transform::map_isometry(b, &crate::Isometry::Proper(m.unwrap())).unwrap()
+    };
+    let turned = |b: &Body<f64>, about, by| moved(b, RigidMotion::rotation(about, by));
+    let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(UnitVec3::along);
+    for ((bore, deep), (r, h)) in [
+        ((0.05903, 0.2), (0.0462, 7.564e-4)),
+        ((1.0, 2.0), (0.5, 0.01)),
+    ] {
+        for (seam, lean, rim) in [
+            (true, 0.5, 0.5),
+            (true, 15.0, 1.5),
+            (false, 3.0, 1.5),
+            (false, 100.0, 0.5),
+        ] {
+            // The bore through the origin, its material outside it.
+            let mut body = moved(
+                &seamed_drum(bore, deep, tol),
+                RigidMotion::translation(Vec3::new(-bore, 0.0, -0.5 * deep)),
+            )
+            .reverted();
+            let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+            let held = (
+                body.edges
+                    .keys()
+                    .find(|&e| is_on_line(&body, e))
+                    .expect("the seam"),
+                body.faces()
+                    .find(|(_, f)| {
+                        matches!(
+                            body.get_surface(f.surface),
+                            Ok(geom::Surface::Cylinder { .. })
+                        )
+                    })
+                    .map(|(f, _)| f)
+                    .expect("the wall"),
+            );
+            let drum = if seam {
+                seamed_drum(r, h, tol)
+            } else {
+                seamless_drum(r, h, tol)
+            };
+            let drum = moved(&drum, RigidMotion::translation(Vec3::new(-r, 0.0, 0.0)));
+            let drum = turned(&drum, x, core::f64::consts::FRAC_PI_2);
+            let drum = turned(&turned(&drum, y, rim * zero / r), z, -lean * zero / h);
+            graft_in(&mut body, &drum);
+            let off =
+                |v: VertexKey| (body.points[body.vertices[v].point] - Point3::origin()).norm();
+            let corner = body
+                .vertices
+                .keys()
+                .filter(|v| !before.contains(v))
+                .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+                .expect("the drum's vertex at the point");
+            let mut ties = Ties::default();
+            if seam {
+                ties.ve.push((corner, held.0));
+            } else {
+                ties.vf.push((corner, held.1));
+            }
+            let geo = snapshot(&body);
+            let keys = touch_keys(&geo, &ties, &[corner]).expect("the point's keys");
+            let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+            let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the point");
+            let at = geo.vmap[&corner];
+            let arm = near_arm(&body, &holds, at).expect("an arm").length();
+            assert!((arm - 0.5 * r).abs() < 1e-12, "{arm}, half of {r}");
+            let over = |within| {
+                let over = ConeRead {
+                    within,
+                    band: band(),
+                };
+                let link = Link::tangent_of(&body, &geo, &holds, at, over).expect("a link");
+                rest::one_material_tangent(&link, band())
+            };
+            let what = format!("bore {bore}, drum {r}, {seam} {lean} {rim}");
+            assert_eq!(
+                over(None),
+                TouchVerdict::Unread(TouchUnread::InBand),
+                "{what}"
+            );
+            let near = over(Some(geom_core::Lever::curvature_radius(arm)));
+            assert!(
+                matches!(near, TouchVerdict::Rest(_)),
+                "{what}: {near:?}, nothing to hold back"
+            );
+            let verdict = self_link_verdict(&body, &geo, &holds, at, band());
+            assert_eq!(verdict, TouchVerdict::Unread(TouchUnread::InBand), "{what}");
+        }
+    }
 }
 
 /// **A parallelepiped's corner at a thorn's tip, its edges some 3e5

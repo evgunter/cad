@@ -3679,6 +3679,12 @@ impl<T: Decide> FaceSector<T> {
 }
 
 impl<T: Decide> Link<T, Dir<T>> {
+    /// The edges along each sector's two ends, as its tangent keeps them.
+    #[cfg(test)]
+    pub(crate) fn edges_along(&self) -> impl Iterator<Item = Option<[Bound<T>; 2]>> + '_ {
+        self.faces.iter().map(|f| f.tangent.and_then(|t| t.bounds))
+    }
+
     /// **A link of faces' tangent cones, horns and cone apices**
     /// ([`FaceSector::tangent_on`], [`ApexLobe`]): [`Link::of`] over the
     /// sectors, and where every face is a horn or an apex, a cone of no
@@ -6567,6 +6573,88 @@ pub(crate) mod rest {
             TouchVerdict::Rest(_) if overlap => TouchVerdict::Crossing,
             verdict => verdict,
         }
+    }
+
+    /// **Whether a rest that a cone reads within `arm` of its point is the
+    /// faces'**, `arm` half the least radius they bend at: every angle that the
+    /// reading may have taken is one that no bend of theirs reverses unseen.
+    ///
+    /// The angles are of two faces' planes, of an edge and a face's plane, and
+    /// of two edges, wherever one of the two is curved. Each is one of these:
+    ///
+    /// - nothing, over the arm (an edge's own reach, for its slope off a plane):
+    ///   the reading took no side there, and what stands on it stood at second
+    ///   order or by structure;
+    /// - `δ` with the two a band apart before they can bend back together. Within
+    ///   half of `arm` each face bends by at most `1/arm`, and an edge by `κ`, so
+    ///   they stand `δ·l − l²·(1/arm + κ)` apart at the least,
+    ///   `δ²/(4·(1/arm + κ))` where that is widest.
+    ///
+    /// An angle between the two is a side that a bend can undo within less than
+    /// the band, and the answer is no. So it is where the link holds a lobe,
+    /// whose faces have no least radius, or a horn, whose two edges leave along
+    /// one ray.
+    pub(crate) fn stands_near<T: Decide>(
+        link: &Link<T, Dir<T>>,
+        arm: geom_core::Lever<T>,
+        band: Band,
+    ) -> bool {
+        use geom_core::Lever;
+        if !link.lobes.is_empty() || !link.horns.is_empty() {
+            return false;
+        }
+        let name = crate::link::LinkRead::Plane;
+        // `read` at a length, `sine` its angle's and `bend` its edges' `κ`,
+        // taken as nothing over `own`.
+        let clear = |read: &dyn Fn(Lever<T>) -> Distance<T>, (sine, bend): (T, T), own| {
+            let least = T::from_f64(4.0) * (T::one() + bend * arm.length());
+            let widest = Lever::of_consumed_extent(sine.abs() * arm.length() / least);
+            metric::sign_as(name, read(own), band) == Some(Sign::Zero)
+                || matches!(
+                    metric::sign_as(name, read(widest), band),
+                    Some(Sign::Positive | Sign::Negative)
+                )
+        };
+        // Two unit directions as two lines: along one another either way.
+        let lines = |u: UnitVec3<T>, w: UnitVec3<T>, bend: T| {
+            let sine = u.get().cross(w.get()).norm();
+            let back = UnitVec3::along(-w.get());
+            let along = |w| clear(&|l| Distance::apart_at(u, w, l), (sine, bend), arm);
+            let nothing =
+                |w| metric::sign_as(name, Distance::apart_at(u, w, arm), band) == Some(Sign::Zero);
+            nothing(w) || nothing(back) || (along(w) && along(back))
+        };
+        let sectors = &link.cone.sectors;
+        let flat = |k: usize| link.faces[k].tangent.is_none_or(|t| t.plane_exact);
+        let edges = |k: usize| {
+            let tags = link.faces[k].tangent.and_then(|t| t.bounds);
+            tags.zip(sectors[k].bounds())
+                .into_iter()
+                .flat_map(|(tags, rays)| tags.into_iter().zip(rays))
+        };
+        (0..sectors.len())
+            .flat_map(|k| (0..sectors.len()).map(move |j| (k, j)))
+            .filter(|(k, j)| k != j)
+            .all(|(k, j)| {
+                let [m, n] = [k, j].map(|x| UnitVec3::along(sectors[x].outward));
+                let planes = (flat(k) && flat(j)) || lines(m, n, T::zero());
+                planes
+                    && edges(k).all(|(e, r)| {
+                        let u = r.unit();
+                        let slope = |l| Distance::departure(Departure::Rise(u.get()), n.get(), l);
+                        let off = (e.line && flat(j))
+                            || clear(
+                                &slope,
+                                (u.get().dot(n.get()), e.bend.norm()),
+                                r.arm().above(),
+                            );
+                        off && edges(j).all(|(f, q)| {
+                            e.edge == f.edge
+                                || (e.line && f.line)
+                                || lines(u, q.unit(), e.bend.norm() + f.bend.norm())
+                        })
+                    })
+            })
     }
 
     /// **[`one_material`] over the link's sectors**, its horns read
