@@ -185,25 +185,6 @@ fn assert_split_matches_oracle(label: &str, f: Frustum, other: &AtRestBody<f64>)
     }
 }
 
-/// The sweep refuses `want` in both orders.
-fn assert_sweep_refuses(
-    label: &str,
-    f: Frustum,
-    other: &AtRestBody<f64>,
-    want: fn(&BooleanError) -> bool,
-) {
-    let cone = f.body();
-    for (order, a, b) in [
-        ("frustum first", &*cone, &**other),
-        ("frustum second", &**other, &*cone),
-    ] {
-        match topo::sweep_split(a, b, Tol::witness()) {
-            Err(e) if want(&e) => {}
-            other => panic!("{label}, {order}: got {:?}", other.map(|_| "a split")),
-        }
-    }
-}
-
 /// Widening upward: apex at `y = −1`, the face on the `v > 0` nappe.
 const WIDENING: Frustum = Frustum {
     y0: 0.0,
@@ -614,15 +595,28 @@ fn an_edge_ending_at_the_apex_meets_it_at_that_end_alone() {
     }
 }
 
-/// **A graze keeps the frontier**: a brick whose bottom edge runs
+/// **A graze is one split, at the touch**: a brick whose bottom edge runs
 /// tangent to the full cone's wall at `y = 0.8`, where its radius is
 /// `0.2`.
 #[test]
-fn an_edge_grazing_the_wall_keeps_the_frontier() {
+fn an_edge_grazing_the_wall_is_split_at_its_touch() {
     let other = brick((-0.2, 0.2), (0.8, 1.2), (0.2, 0.6));
-    assert_sweep_refuses("a brick grazing the wall", FULL, &other, |e| {
-        matches!(e, BooleanError::CurvedPierceUnsupported { .. })
-    });
+    let cone = FULL.body();
+    for (order, swapped) in [("frustum first", false), ("frustum second", true)] {
+        let (a, b) = if swapped {
+            (&*other, &*cone)
+        } else {
+            (&*cone, &*other)
+        };
+        let (sa, sb, _, _) = topo::sweep_split(a, b, Tol::witness())
+            .unwrap_or_else(|e| panic!("a brick grazing the wall, {order}: {e:?}"));
+        let split = if swapped { sa } else { sb };
+        let got = new_vertices(&other, &split);
+        assert!(
+            matches!(got[..], [p] if (p - Point3::new(0.0, 0.8, 0.2)).norm() < 1e-9),
+            "a brick grazing the wall, {order}: new vertices {got:?}"
+        );
+    }
 }
 
 /// How many of `got`'s body's cone faces carry a ring.

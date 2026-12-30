@@ -561,44 +561,35 @@ fn turned_loft_and_block(from: f64) -> (Solid, Solid, f64) {
 }
 
 /// **A block that holds a turned loft's corner edge in its side**, both walls
-/// at the edge clear of that side, is united with the loft where the block is
-/// given first, and the block less the loft and their common part build too.
-/// With the loft first the join refuses, a ring on a wall unread
-/// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
+/// at the edge clear of that side, is united with the loft in either order,
+/// and each less the other and their common part build too.
 #[test]
-fn a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first() {
+fn a_block_on_a_turned_lofts_corner_edge_builds() {
     let (loft, block, shared) = turned_loft_and_block(35.0);
     let (vl, vb) = (volume(&loft).0, volume(&block).0);
-    let told = "a turned loft";
-    for (op, answer, want) in [
-        (
-            "the common part",
-            topo::boolean::intersect(&block, &loft, tol()),
-            shared,
-        ),
-        (
-            "the union",
-            topo::boolean::union(&block, &loft, tol()),
-            vl + vb - shared,
-        ),
-        (
-            "the block less it",
-            topo::boolean::subtract(&block, &loft, tol()),
-            vb - shared,
-        ),
+    for (told, x, y, vx) in [
+        ("a turned loft, the block first", &block, &loft, vb),
+        ("a turned loft first", &loft, &block, vl),
     ] {
-        holds(told, op, (&loft, &block), built(told, answer), want);
-    }
-    for answer in [
-        topo::boolean::intersect(&loft, &block, tol()),
-        topo::boolean::union(&loft, &block, tol()),
-        topo::boolean::subtract(&loft, &block, tol()),
-    ] {
-        let refused = answer.err();
-        assert!(
-            matches!(refused, Some(BooleanError::Join(_))),
-            "{refused:?}"
-        );
+        for (op, answer, want) in [
+            (
+                "the common part",
+                topo::boolean::intersect(x, y, tol()),
+                shared,
+            ),
+            (
+                "the union",
+                topo::boolean::union(x, y, tol()),
+                vl + vb - shared,
+            ),
+            (
+                "the first less it",
+                topo::boolean::subtract(x, y, tol()),
+                vx - shared,
+            ),
+        ] {
+            holds(told, op, (&loft, &block), built(told, answer), want);
+        }
     }
 }
 

@@ -201,23 +201,31 @@ fn r1_the_planar_cap_pierce_and_the_curved_wall_pierce_both_join() {
 #[test]
 fn r1_the_grazing_red_refuses_on_a_line_carrier() {
     let tol = Tol::witness();
-    // The bar's long edge at `y = 1`, `z = 0.3` grazes the wall at one
-    // point, the bar turned about it so that neither face beside it is
-    // tangent to the wall: no glue decides the touch.
-    let about = geom_core::Affine3::translation(Vec3::new(0.0, 1.0, 0.3))
-        * geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.2)
-        * geom_core::Affine3::translation(Vec3::new(0.0, -1.0, -0.3));
+    // The bar's long edge along `y` touches a donut at its outer equator, the
+    // bar turned about it so that neither face beside it is tangent to the
+    // donut. A torus is the wall whose touch is not certified
+    // (`work/sectarms/an-edges-touch-of-a-torus-or-of-a-wall-met-four-times-is-not-certified.md`).
+    let about = geom_core::Affine3::translation(Vec3::new(2.5, 0.0, 0.0))
+        * geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 0.2);
     let bar = finished(
         "the bar",
         topo::transform_rigid(
-            &brick::<f64>((-3.0, 3.0), (-1.0, 1.0), (-0.3, 0.3), tol),
+            &brick::<f64>((0.0, 1.0), (-3.0, 3.0), (0.0, 1.0), tol),
             &geom_core::test_support::rigid(&about, tol),
         )
         .unwrap(),
         tol,
     );
-    let pipe = cyl(0.0, 0.0, 1.0, -2.0, 2.0);
-    let err = topo::union(&pipe, &bar, tol).expect_err("a tangency keeps the pierce door");
+    let donut = finished(
+        "the donut",
+        sweep::test_support::revolved_about_y(
+            vec![(Point2::new(1.5, 0.0), 1.0), (Point2::new(2.5, 0.0), 1.0)],
+            sweep::Revolution::Full,
+            tol,
+        ),
+        tol,
+    );
+    let err = topo::union(&donut, &bar, tol).expect_err("a tangency keeps the pierce door");
     let text = err.render(geom_brep::recourse::Reading::Build);
     let BooleanError::CurvedPierceUnsupported { operand, edge, .. } = err else {
         panic!("not the pierce door: {err:?}");
@@ -235,7 +243,7 @@ fn r1_the_grazing_red_refuses_on_a_line_carrier() {
         "{text}"
     );
     let owner = match operand {
-        topo::Operand::A => &pipe,
+        topo::Operand::A => &donut,
         topo::Operand::B => &bar,
     };
     let Some(topo::CurveGeom::Certified(c)) = owner

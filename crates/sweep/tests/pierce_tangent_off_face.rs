@@ -9,8 +9,8 @@
 //! through it leave the carrier at 45°: only the edge touches.
 //!
 //! The near-miss rows slide the touch across the lens's rim. Outside by
-//! a few balls the touch is no event; inside it, it is a tangency of the
-//! two boundaries, and refuses typed. Within the ball of the rim the
+//! a few balls the touch is no event; inside it, the edge is cut at it,
+//! and the bodies touch at that point alone. Within the ball of the rim the
 //! touch is not certified clear of the face's edge: a tangent edge that
 //! crosses the rim's latitude reaches the face and refuses typed, while
 //! one running along the rim never reaches it, since the face's box (its
@@ -199,24 +199,6 @@ fn assert_every_op_apart(label: &str, a: &Body<f64>, b: &Body<f64>, (va, vb): (f
 
 const OPS: [BooleanOp; 3] = [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract];
 
-/// Every op in both operand orders refuses, and `expect` holds of each
-/// refusal.
-fn assert_every_op_refuses(
-    label: &str,
-    a: &Body<f64>,
-    b: &Body<f64>,
-    expect: fn(&BooleanError) -> bool,
-) {
-    for op in OPS {
-        for (order, x, y) in [("A·B", a, b), ("B·A", b, a)] {
-            match boolean(op, x, y) {
-                Err(e) => assert!(expect(&e), "{label} {op:?} {order}: got {e:?}"),
-                Ok(_) => panic!("{label} {op:?} {order}: built across a touch it cannot clear"),
-            }
-        }
-    }
-}
-
 fn pierce_refusal(e: &BooleanError) -> bool {
     matches!(e, BooleanError::CurvedPierceUnsupported { .. })
 }
@@ -291,13 +273,19 @@ fn a_touch_just_outside_the_lens_face_builds() {
     assert_every_op_apart("lens, brick outside", &lens(), &brick, (lens_volume(), 0.5));
 }
 
-/// **Just inside the face**: the brick's edge touches the lens's own
-/// boundary, which the crossing layer cannot represent, and it refuses
-/// at the pierce.
+/// **Just inside the face, clear of its rim by three balls**: the brick's
+/// edge touches the lens itself, at that point alone, so every op is the
+/// disjoint bodies' and the union says that its two solids touch.
 #[test]
-fn a_touch_just_inside_the_lens_face_refuses() {
+fn a_touch_just_inside_the_lens_face_builds_two_solids_in_contact() {
     let brick = brick_touching_unit_sphere(0.25, rim_angle() - 3.0 * reach(R1));
-    assert_every_op_refuses("lens, brick inside", &lens(), &brick, pierce_refusal);
+    assert_every_op_apart("lens, brick inside", &lens(), &brick, (lens_volume(), 0.5));
+    for (a, b) in [(&lens(), &brick), (&brick, &lens())] {
+        let union = boolean(BooleanOp::Union, a, b).unwrap();
+        let union = union.body().unwrap();
+        assert_eq!(union.body.solids().count(), 2);
+        assert_eq!(union.contacts().kinds().count(), 1);
+    }
 }
 
 /// **Outside the face, 0.3 balls from its rim, the edge along the

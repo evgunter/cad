@@ -46,10 +46,6 @@ fn pipe_at((cx, cy): (f64, f64)) -> AtRestBody<f64> {
     finished("the pipe", pipe, tol)
 }
 
-fn union_err(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> BooleanError {
-    topo::union(a, b, Tol::witness()).expect_err("this pair has no join arm yet")
-}
-
 /// `∫ √(1 − y²) dy`.
 fn half_chord_integral(y: f64) -> f64 {
     0.5 * (y * (1.0 - y * y).sqrt() + y.asin())
@@ -538,44 +534,84 @@ fn bar_on_the_wall(turn: f64) -> AtRestBody<f64> {
     )
 }
 
-/// **A planted red for the lane's fence.** The bar widened until its
-/// long edge at `y = 1`, `z = 0.3` is TANGENT to the wall, then turned
-/// about that edge so neither face beside it is: the edge stands at
-/// distance exactly `r` from the axis at one point, so the certified
-/// discriminant is zero and there is no crossing to find, and no glued
-/// tangency decides the touch. A tangency ties every first-order datum
-/// the pierce machinery reads, so the lane must refuse it rather than
-/// pick a side — the pierce door, unchanged. (Unturned, the bar's face
-/// is tangent to the wall along a ruling, and the glue decides the
-/// touch: [`a_bar_tangent_to_the_wall_answers_at_its_closed_forms`].)
+/// The volume the pipe shares with [`bar_on_the_wall`] turned by `turn`: over
+/// each point of the bar's section in `(y, z)` the pipe holds the chord
+/// `2·√(1 − y²)`. Summed over `y = sin φ`, with the section's own height at
+/// each `y`.
+fn shared_with_the_bar(turn: f64) -> f64 {
+    let (s, c) = turn.sin_cos();
+    let corners = [(-1.0, -0.3), (1.0, -0.3), (1.0, 0.3), (-1.0, 0.3)].map(|(y, z)| {
+        let (y, z) = (y - 1.0, z - 0.3);
+        (1.0 + c * y - s * z, 0.3 + s * y + c * z)
+    });
+    let height = |y: f64| {
+        let mut z = (f64::INFINITY, f64::NEG_INFINITY);
+        for k in 0..4 {
+            let ((y0, z0), (y1, z1)) = (corners[k], corners[(k + 1) % 4]);
+            if (y0 - y) * (y1 - y) < 0.0 {
+                let at = z0 + (z1 - z0) * (y - y0) / (y1 - y0);
+                z = (z.0.min(at), z.1.max(at));
+            }
+        }
+        (z.1 - z.0).max(0.0)
+    };
+    const N: u32 = 400_000;
+    let step = PI / f64::from(N);
+    let cells = (0..N).map(|k| {
+        let (y, w) = ((f64::from(k) + 0.5) * step - 0.5 * PI).sin_cos();
+        2.0 * w * w * height(y)
+    });
+    cells.sum::<f64>() * step
+}
+
+/// **A bar whose long edge grazes the wall at one point builds.** The bar
+/// widened until its long edge at `y = 1`, `z = 0.3` is TANGENT to the wall,
+/// then turned about that edge so neither face beside it is: the edge stands
+/// at distance exactly `r` from the axis at one point, and no glued tangency
+/// covers the touch. The edge is cut there, and the sectors at the cut read
+/// the material. (Unturned, the bar's face is tangent to the wall along a
+/// ruling, and the glue decides the touch:
+/// [`a_bar_tangent_to_the_wall_answers_at_its_closed_forms`].)
 #[test]
-fn a_bar_grazing_the_wall_keeps_the_pierce_door() {
+fn a_bar_grazing_the_wall_builds() {
+    let tol = Tol::witness();
     let (pipe, bar) = (pipe(), bar_on_the_wall(0.2));
-    let err = union_err(&pipe, &bar);
-    let BooleanError::CurvedPierceUnsupported { operand, edge, .. } = err else {
-        panic!("a tangency is not a crossing: {err:?}");
-    };
-    // **The variant alone would not pin this row.** Any other frontier
-    // of the same kind would satisfy it, so the refusing edge's CARRIER
-    // is asserted too: the tangency this row plants is the bar's long
-    // straight edge at `y = ±1`, and a Circle or a sphere face reaching
-    // the same variant would be a different finding wearing this row's
-    // name.
-    let owner = match operand {
-        topo::Operand::A => &pipe,
-        topo::Operand::B => &bar,
-    };
-    let Some(topo::CurveGeom::Certified(c)) = owner
-        .get_edge(edge)
-        .and_then(|e| owner.get_curve_geom(e.curve))
-    else {
-        panic!("the named edge has no certified curve");
-    };
-    assert!(
-        matches!(c.carrier(), topo::Curve3::Line(_)),
-        "the grazing red must refuse on the tangent LINE: {:?}",
-        c.carrier()
-    );
+    let (common, vpipe, vbar) = (shared_with_the_bar(0.2), 4.0 * PI, 6.0 * 2.0 * 0.6);
+    for (what, got, want) in [
+        (
+            "pipe ∪ bar",
+            topo::union(&pipe, &bar, tol),
+            vpipe + vbar - common,
+        ),
+        (
+            "bar ∪ pipe",
+            topo::union(&bar, &pipe, tol),
+            vpipe + vbar - common,
+        ),
+        ("pipe ∩ bar", topo::intersect(&pipe, &bar, tol), common),
+        ("bar ∩ pipe", topo::intersect(&bar, &pipe, tol), common),
+        (
+            "pipe ∖ bar",
+            topo::subtract(&pipe, &bar, tol),
+            vpipe - common,
+        ),
+        (
+            "bar ∖ pipe",
+            topo::subtract(&bar, &pipe, tol),
+            vbar - common,
+        ),
+    ] {
+        let Ok(topo::BooleanResult::Body(out)) = got else {
+            panic!("{what}: a body, got {got:?}");
+        };
+        assert_eq!(
+            topo::validate_geometric(&out.body, tol),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let v = topo::test_support::pinned_volume("the measured body", &out.body, tol).volume;
+        assert!((v - want).abs() < 1e-7, "{what}: volume {v} vs {want}");
+    }
 }
 
 /// **A bar tangent to the wall along a ruling answers at its closed
