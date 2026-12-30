@@ -125,7 +125,7 @@ fn coaxial(label: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
         let profile = common::session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![common::circle_at([x, 0.0], r)],
+                loops: vec![common::circle_at([x, 0.0], r).into()],
             },
         );
         common::session_insert(
@@ -288,7 +288,7 @@ fn every_entity_drawn_is_known_by_its_carrier() {
         let circle = common::session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![common::circle_at([0.01, 0.01], 0.004)],
+                loops: vec![common::circle_at([0.01, 0.01], 0.004).into()],
             },
         );
         let pin = common::session_insert(
@@ -420,7 +420,11 @@ fn every_entity_drawn_is_known_by_its_carrier() {
 #[test]
 fn the_unknown_entitys_sentence_is_spaced_as_one() {
     let said = viewer::placement::PlacementError::EntityUnknown {
-        row: 0,
+        row: viewer::placement::RowAt {
+            row: 0,
+            mate: 1,
+            pair: None,
+        },
         side: MateSide::To,
         kind: VarKind::Direction,
         failed: None,
@@ -509,5 +513,8 @@ fn a_new_rows_key_is_never_given_again() {
     assert!(tool.door().is_none(), "premise: the draft is gone");
     tool.placed(doc, bench.post_b);
     add(&mut tool);
-    assert_eq!(keys, [Err(1), Err(2), Err(3)]);
+    assert!(
+        keys[0] != keys[1] && keys[1] != keys[2] && keys[0] != keys[2],
+        "{keys:?}"
+    );
 }

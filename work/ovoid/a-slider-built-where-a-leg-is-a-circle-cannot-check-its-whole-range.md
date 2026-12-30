@@ -14,7 +14,9 @@ exactly where the ellipse is round, that form is a circle, and it does not
 cover the rest of the range, so the check refuses. Built at any other value,
 the range is checked as an ellipse.
 
-Worked out by the ellipse segment's lane, and not run: no such leg is stored
-yet (`a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in`).
+`a_replay_keeps_the_recorded_form` (`crates/profile/tests/round_leg.rs`)
+shows both at the profile: a recorded circle refuses at the segment's shape
+over a range that holds an ellipse, and a recorded ellipse holds over a range
+that holds a circle. Not run through the editor's own range check.
 The same holds for a wall whose kind is a choice of form, a sphere or a
 round cylinder (DESIGN `[surfaces]`, PR 10337).

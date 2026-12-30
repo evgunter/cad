@@ -152,6 +152,7 @@ dependencies = [
 name = "geom-brep"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-core",
  "libm",
@@ -307,6 +308,8 @@ dependencies = [
 name = "profile"
 version = "0.0.0"
 dependencies = [
+ "geom",
+ "geom-brep",
  "geom-core",
 ]
 

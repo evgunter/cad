@@ -2,10 +2,12 @@
 id: a-spheroid-is-a-surface-kind-that-nothing-mints-yet
 kind: unit
 title: Surface::Spheroid lands with its chart, residual, normal and poles, every other arm refusing typed, and nothing minting it
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: H
+closed: 2026-12-26
+pr: 10328
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/spheroid-kind
 ---
@@ -96,6 +98,15 @@ Where these differ from the text above, these hold:
 - **The counts under "Size" are from 2026-11-22.** Take them again in
   phase 0.
 
+## The radii may be equal (2026-12-24)
+
+Ev's answer on PR 10337 changed `[surfaces]`: a kind and its special
+case differ in form, and no stretch refuses for being slight. So the
+witness decides **two** margins, `a > 0` and `c > 0`, and not `a − c`.
+The quotation at the top and "What is true when it is done", which ask
+for radii that differ past the band and for three margins, no longer
+hold there.
+
 ## Phase 0: the census, reported before code
 
 1. Every exhaustive `match` on `Surface` or `SurfaceKind`, grouped by
@@ -161,3 +172,30 @@ orchestrator's call.
   the substance. Difficulty **H**.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+
+## Closed (2026-12-26)
+
+PR 10328, which says where it departs from this row. The kind's facts
+are in the code's own docs: its chart and inverse in
+`crates/geom/src/chart_point.rs`, its radii in
+`crates/geom/src/surfaces/spheroid.rs`, and its residual, with what it
+says of the distance, in `crates/geom-brep/src/implicit.rs`. What it
+leaves, each on its own row:
+
+- the lanes that a spheroid face needs at rest (its curvature, edge
+  certificate, pcurves and point-in-face door), which refuse by the
+  kind today (`geom_brep::unbuilt_kind`):
+  `the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis`;
+- tessellation, measures, STEP and plane sections:
+  `a-spheroid-face-tessellates-within-its-own-sizing-theorem`,
+  `a-spheroid-face-measures-its-closed-form-volume-and-area`,
+  `a-spheroid-writes-exact-step-as-a-surface-of-revolution`,
+  `a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`;
+- offsets, blends and sections with a curved face:
+  `a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face`;
+- the residual's form at `Sym`:
+  `a-spheroids-residual-at-sym-is-a-max-no-form-sees-through`.
+
+Two readings of the kind are not what a sphere's are, for whoever builds
+on it. The chart's inverse of a point off the surface names no foot, and
+the residual's size inside the surface is no clearance.

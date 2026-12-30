@@ -349,7 +349,7 @@ fn twice_split_seams(src: &Body<f64>, out: &Filleted<f64>) -> usize {
     let mut seams: Vec<EdgeKey> = rec
         .meridian_splits
         .iter()
-        .map(|(_, e, _)| *e)
+        .map(|(_, e, _, _)| *e)
         .chain(rec.meridian_remnants.iter().map(|(_, e)| *e))
         .collect();
     seams.sort_unstable();
@@ -363,8 +363,8 @@ fn twice_split_seams(src: &Body<f64>, out: &Filleted<f64>) -> usize {
         let bands: Vec<&Vec<EdgeKey>> = rec
             .meridian_splits
             .iter()
-            .filter(|(_, e, _)| *e == seam)
-            .map(|(_, _, b)| b)
+            .filter(|(_, e, _, _)| *e == seam)
+            .map(|(_, _, b, _)| b)
             .collect();
         let remnants: Vec<EdgeKey> = rec
             .meridian_remnants
@@ -618,7 +618,7 @@ fn foot_touches_its_seams_remnant(out: &Filleted<f64>) {
         [s, t]
     };
     assert!(!rec.meridian_splits.is_empty());
-    for (foot, seam, _) in &rec.meridian_splits {
+    for (foot, seam, _, _) in &rec.meridian_splits {
         assert!(
             rec.meridian_remnants
                 .iter()

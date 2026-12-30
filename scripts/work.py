@@ -1066,6 +1066,7 @@ def territory(root: str, base: str | None, branch: str | None, files: list[str] 
     if files is None:
         if base is None:
             raise Bail("territory needs --base or --files")
+        _refuse_stale_base(root, base)
         r = subprocess.run(["git", "-C", root, "diff", "--name-only", f"{base}...HEAD"], capture_output=True, check=False)
         if r.returncode != 0:
             raise Bail(f"git diff against {base} failed: {r.stderr.decode(errors='replace').strip()}")
@@ -1085,11 +1086,29 @@ def territory(root: str, base: str | None, branch: str | None, files: list[str] 
             # know". Silence here is what let FIX and SHELL both hold
             # crates/topo/src/transform.rs for a day.
             lines.append(f"{path}: also claimed by {', '.join(others)}; "
-                         f"{mine} claims it too — a double claim, not a crossing")
+                         f"{mine} claims it too — a shared claim, not a crossing")
         else:
             lines.append(f"{path}: owned by {', '.join(others)}"
                          + (f"; this branch is {mine}'s" if mine else "; this branch has no program prefix"))
     return lines, mine
+
+
+def _refuse_stale_base(root: str, base: str) -> None:
+    """Refuses a `base` that is a local branch behind the same branch on
+    origin. A fresh worktree's `main` can be a thousand commits old, and the
+    answer against it is a list of real paths with real owners, so nothing in
+    it looks wrong. A base that is no local branch, or that has no counterpart
+    on origin, has nothing to be compared with and passes."""
+    local, remote = f"refs/heads/{base}", f"refs/remotes/origin/{base}"
+    if not (_branch_exists(root, local) and _branch_exists(root, remote)):
+        return
+    r = subprocess.run(["git", "-C", root, "rev-list", "--count", f"{local}..{remote}"], capture_output=True, check=False)
+    if r.returncode != 0:
+        raise Bail(f"git rev-list {local}..{remote} failed: {r.stderr.decode(errors='replace').strip()}")
+    behind = int(r.stdout.decode().strip())
+    if behind:
+        raise Bail(f"the local branch {base} is {behind} commit(s) behind origin/{base}, "
+                   f"so its answer would be wrong; pass --base origin/{base}")
 
 
 def _current_branch(root: str) -> str:
@@ -1581,7 +1600,7 @@ def selftest() -> int:
         _write(root, "work/verbs2/plan.md", "plan\n")
         _write(root, "work/verbs2/log.md", "log\n")
         lines, mine = territory(root, "master" if _branch_exists(root, "master") else "main", "mesh/y")
-        if mine != "mesh" or not any("also claimed by verbs2" in ln and "a double claim" in ln for ln in lines):
+        if mine != "mesh" or not any("also claimed by verbs2" in ln and "a shared claim" in ln for ln in lines):
             failures.append(f"territory (a path the branch's own program ALSO claims): {mine} {lines}")
         for name in ("program.md", "plan.md", "log.md"):
             os.remove(os.path.join(root, "work/verbs2", name))
@@ -1589,6 +1608,22 @@ def selftest() -> int:
         lines, mine = territory(root, "master" if _branch_exists(root, "master") else "main", "mesh/y")
         if any("crates/mesh" in ln for ln in lines) or len(lines) != 1:
             failures.append(f"territory (own program, sole claimant): {lines}")
+        # A local base behind its counterpart on origin is refused; one level
+        # with it, and the counterpart itself, answer.
+        base = "master" if _branch_exists(root, "master") else "main"
+        remote = f"refs/remotes/origin/{base}"
+        subprocess.run(["git", "-C", root, "update-ref", remote, base], check=True)
+        if territory(root, base, "mesh/y")[0] != lines:
+            failures.append("territory (a base level with origin's answers as before)")
+        subprocess.run(["git", "-C", root, "update-ref", remote, "HEAD"], check=True)
+        try:
+            territory(root, base, "mesh/y")
+            failures.append("territory (a base behind origin's was answered)")
+        except Bail as e:
+            if f"1 commit(s) behind origin/{base}" not in str(e) or f"--base origin/{base}" not in str(e):
+                failures.append(f"territory (the stale base's refusal names the distance and the spelling): {e}")
+        territory(root, f"origin/{base}", "mesh/y")
+        subprocess.run(["git", "-C", root, "update-ref", "-d", remote], check=True)
         _write(root, "work/mesh/program.md", mp2)
 
         # incoming: a note another program leaves in mesh's log reaches the

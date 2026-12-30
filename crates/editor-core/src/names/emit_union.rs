@@ -61,9 +61,10 @@
 //!   none but along several that cover it (a flush rim the output stage
 //!   joined) is named for that set ([`Flush`], [`group_member_edges`])
 //!   — which member was operand A is fold history;
-//! - a vertex is named for the member vertex it sits at, `Merged` of
-//!   the several where more than one member has a vertex there
-//!   ([`Flush::member_vertices`]), each copy of a member corner the
+//! - a vertex is named for the member vertex at its point, `Merged` of
+//!   the several where more than one member has a vertex there, and at a
+//!   member's own pinch, where it has two, for the one that the fold's
+//!   name descends from ([`Flush::member_vertices`]), each copy of a member corner the
 //!   finished body holds as several a `Fragment(Borders)` of it
 //!   ([`name_corner_copies`]), or for the lines through it — the
 //!   member edge it lies on (or the set of those flush on one line) and
@@ -119,7 +120,7 @@ use crate::names::defer::{Lineage, TieRows, mint_candidates};
 use crate::names::discriminate::{NameRead, band};
 use crate::names::emit::{
     DisagreeShape, Incidence, NamingError, SeamSidesShape, SeamVertexShape, UnionNameShape,
-    edge_ends, ent, face_half_edges, read_held, vertex_point,
+    edge_ends, ent, face_half_edges, lost_held, read_held, vertex_point,
 };
 use crate::names::emit_topo::{
     CornerCopies, Cover, EdgeCarrier, EdgePieces, EdgeReading, HeldFace, Lone, ParentEntities,
@@ -158,9 +159,7 @@ pub(crate) fn member_view(
     // cache through the wrapper.
     table.seal_order();
     let wrap = |name: &NameRef| keyed(union, member, name.clone(), name.kind);
-    // The mark of a placed part stands on what an operation continues, and
-    // a gather continues none of its members.
-    let mut view = NameTable::made_from(table, None, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, |n| NameRef::new(wrap(n)), |e| Fate::Here(*e));
     for (name, entry) in table.iter_refs() {
         put_entry(&mut view, wrap(name), entry)?;
     }
@@ -180,8 +179,7 @@ pub(crate) fn cut_piece_view(
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
     let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
-    // The cut put a placed part's mark on already.
-    let mut view = NameTable::made_from(table, None, name_of, |e| Fate::Here(*e));
+    let mut view = NameTable::made_from(table, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
     }
@@ -284,8 +282,7 @@ pub(crate) fn name_lone_member(
         Some(member) => NameRef::new(keyed(union, member, name.clone(), name.kind)),
         None => name.clone(),
     };
-    // As in [`member_view`], or marked before it came here.
-    let mut out = NameTable::made_from(table, None, wrap, |e| Fate::Here(*e));
+    let mut out = NameTable::made_from(table, wrap, |e| Fate::Here(*e));
     out.insert(
         StableName {
             kind: EntityKind::Body,
@@ -331,31 +328,25 @@ pub(crate) fn pass_on_kept<T: geom_core::Decide>(
     (table, groups): (&NameTable, Rederived),
     (kept, edges): (&Arc<NameTable>, &EdgeDescent),
 ) -> Result<(Arc<NameTable>, Rederived), NamingError> {
-    let bare = kept.bare().cloned();
-    let passed = |name: &StableName| passed_on(node, bare.as_ref(), name);
+    let passed = |name: &StableName| passed_on(node, name);
     let mut out = NameTable::new();
     for (name, entry) in table.iter() {
         put_entry(&mut out, passed(name), entry)?;
     }
-    out.keep_left(&*super::placed::continued_table(kept)?, edges);
+    out.keep_left(kept, edges);
     let out = super::emit::finish(out, body, 0)?;
     let groups = Rederived {
         groups: groups.groups.rebased(passed),
         by_fold: groups.by_fold.iter().map(passed).collect(),
-        kept: bare.clone(),
     };
     Ok((Arc::new(out), groups))
 }
 
 /// One name of a cut's fold with every name carried in from the body it
 /// continues passed on ([`pass_on_kept`]). A name that holds none is
-/// itself. `kept` is whose names that body holds bare.
-pub(crate) fn passed_on(
-    node: RecipeNodeId,
-    kept: Option<&super::placed::Bare>,
-    name: &StableName,
-) -> StableName {
-    let mut rewrite = PassOn { node, kept };
+/// itself.
+pub(crate) fn passed_on(node: RecipeNodeId, name: &StableName) -> StableName {
+    let mut rewrite = PassOn { node };
     match name.clone().rewrite_path(&mut rewrite) {
         Ok(walked) => rewrite.unseated(walked),
         Err(never) => match never {},
@@ -363,22 +354,18 @@ pub(crate) fn passed_on(
 }
 
 /// [`passed_on`]'s walk: into every name the cut minted, and no deeper.
-struct PassOn<'a> {
+struct PassOn {
     node: RecipeNodeId,
-    kept: Option<&'a super::placed::Bare>,
 }
 
-impl PassOn<'_> {
+impl PassOn {
     /// `name`, its own names already passed on, off the kept seat.
     fn unseated(&self, name: StableName) -> StableName {
         match name.path.split_first() {
             Some((RoleSeg::From { read, of }, tail))
                 if name.node == self.node && *read == FOLD_KEPT =>
             {
-                let mut passed = match self.kept {
-                    Some(bare) => bare.passed(of).name().clone(),
-                    None => of.name().clone(),
-                };
+                let mut passed = of.name().clone();
                 passed.path.extend(tail.iter().cloned());
                 canonical::form(passed)
             }
@@ -387,7 +374,7 @@ impl PassOn<'_> {
     }
 }
 
-impl SegRewrite for PassOn<'_> {
+impl SegRewrite for PassOn {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -455,7 +442,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let t = collapse_table(node, folded)?;
     let parents = Parents::of(node, body, members, fold.holdings())?;
     let flush = Flush::of(node, body, members, &parents, bnd)?;
-    let by_parents = name_by_parents(node, &t, body, &parents, fold, &flush)?;
+    let by_parents = name_by_parents(node, &t, &parents, &flush)?;
     let (member_edges, member_lines) = group_member_edges(by_parents.held, &flush)?;
     let t = by_parents.table;
     let lines = EdgeLines {
@@ -469,7 +456,6 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
-        kept: None,
     };
     let mut t = cite_member_edges(
         t,
@@ -494,6 +480,16 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
         );
     }
     pieces.mint(&mut t, &mut tie)?;
+    tie.flush(&mut t)?;
+    // The faces come last, as the pair boolean's do.
+    name_held_faces(
+        &mut t,
+        &mut tie,
+        body,
+        &by_parents.faces,
+        &fold.obstacles,
+        bnd,
+    )?;
     tie.flush(&mut t)?;
     // No record follows a member's edge through the fold.
     for m in members {
@@ -1807,19 +1803,19 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         Ok(through)
     }
 
-    /// **The name of the member vertices finished vertex `v` sits at**,
-    /// if any: each vertex `w` of a member `n` at `v`'s point that lies on
-    /// a face of `n` a face around `v` holds, and is no conventional
-    /// vertex of `n` (`names/README.md`), the one such vertex
-    /// or `Merged` of the several; whether a member's table ties one of
-    /// them, a tie its citing name descends from (N2); and the vertices,
-    /// each by its member's index.
+    /// **The member vertices at finished vertex `v`'s point**, by their
+    /// member's index, each with its name in the member's table: each vertex
+    /// `w` of a member `n` there that lies on a face of `n` a face around `v`
+    /// holds, and is no conventional vertex of `n` (`names/README.md`).
     ///
     /// # Errors
     ///
     /// [`NamingError::Escalated`] where a member vertex's point is
     /// undecided against `v`'s.
-    fn member_vertices(&self, v: topo::VertexKey) -> Result<Option<MemberVertices>, NamingError> {
+    fn vertices_at(
+        &self,
+        v: topo::VertexKey,
+    ) -> Result<BTreeMap<usize, Vec<(topo::VertexKey, NameRef)>>, NamingError> {
         let mut cited = BTreeSet::new();
         for k in self.inc.vertex_edges.get(&v).into_iter().flatten() {
             for f in self.inc.edge_faces.get(k).into_iter().flatten() {
@@ -1828,9 +1824,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         }
         let p = vertex_point(self.body, v);
         let mut seen = BTreeSet::new();
-        let mut at_v: BTreeSet<MemberEntity> = BTreeSet::new();
-        let mut corners = BTreeSet::new();
-        let mut tied = false;
+        let mut at_v: BTreeMap<usize, Vec<(topo::VertexKey, NameRef)>> = BTreeMap::new();
         for (i, f) in cited {
             let m = self.member_by_index(i);
             for he in face_half_edges(m.body, f) {
@@ -1847,8 +1841,8 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                     .start;
                 // A member's conventional vertex has no identity of its
                 // own: its point is its closed edge's interior.
-                let own = m.table.name_of(&ent(0, EntityKey::Vertex(w)));
-                if !seen.insert((i, w)) || super::emit::is_named_conventional(m.body, w, own) {
+                let named = m.table.name_of(&ent(0, EntityKey::Vertex(w)));
+                if !seen.insert((i, w)) || super::emit::is_named_conventional(m.body, w, named) {
                     continue;
                 }
                 let gap = Margin::of((vertex_point(m.body, w) - p).norm());
@@ -1869,12 +1863,46 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                             m.read
                         )
                     });
+                at_v.entry(i).or_default().push((w, name.clone()));
+            }
+        }
+        Ok(at_v)
+    }
+
+    /// **The name of the member vertices finished vertex `v` is**, if any:
+    /// of those at its point ([`Flush::vertices_at`]), the one or `Merged` of
+    /// several members'; whether a member's table ties one of them, a tie its
+    /// citing name descends from (N2); and the vertices, each by its member's
+    /// index.
+    ///
+    /// A member pinched to nothing at the point has several vertices there,
+    /// one per cone, and position tells none of them from another. Where
+    /// their names differ, `v` is the one that the fold's name for it, `own`,
+    /// descends from.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Flush::vertices_at`], and [`NamingError::Emission`] where
+    /// `own` descends from none of a member's several ([`PINCH_UNSAID`]).
+    fn member_vertices(
+        &self,
+        v: topo::VertexKey,
+        own: &StableName,
+    ) -> Result<Option<MemberVertices>, NamingError> {
+        let mut said = BTreeSet::new();
+        member_vertices_cited(own, &mut said);
+        let mut held: BTreeSet<MemberEntity> = BTreeSet::new();
+        let mut corners = BTreeSet::new();
+        let mut tied = false;
+        for (i, at) in self.vertices_at(v)? {
+            let m = self.member_by_index(i);
+            for (w, name) in descended(m.read, at, &said)? {
                 tied |= m.table.is_tied(name.name());
-                at_v.insert((m.read, name.clone()));
+                held.insert((m.read, name));
                 corners.insert((i, w));
             }
         }
-        let name = match at_v.iter().collect::<Vec<_>>().as_slice() {
+        let name = match held.iter().collect::<Vec<_>>().as_slice() {
             [] => return Ok(None),
             [w] => entity_name(self.union, w),
             several => crate::names::merged::entity_set(
@@ -1889,6 +1917,41 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             corners,
         }))
     }
+}
+
+/// A member's several vertices at one point, of several names, none of which
+/// the fold's name for the finished vertex there descends from.
+const PINCH_UNSAID: &str = "a member of a union is pinched at a point, and the fold's name for a \
+                            finished vertex there descends from none of the member's own";
+
+/// Of member `read`'s vertices `at` one point, each with its name, those that
+/// a finished vertex there is: all of them where they share a name, and else
+/// those among `said`, the member vertices its fold name descends from. One that
+/// is a set of corners in its own table is said by them, since a set cites what a
+/// set holds and never the set (N3). Beside it another vertex that is one of those
+/// corners alone is said too, and adds nothing to the name.
+///
+/// # Errors
+///
+/// [`NamingError::Emission`] where the names differ and `said` holds none
+/// ([`PINCH_UNSAID`]).
+fn descended<K>(
+    read: VarId,
+    mut at: Vec<(K, NameRef)>,
+    said: &BTreeSet<MemberEntity>,
+) -> Result<Vec<(K, NameRef)>, NamingError> {
+    if at.windows(2).any(|two| two[0].1 != two[1].1) {
+        let is_said = |name: &StableName| said.contains(&(read, NameRef::new(name.clone())));
+        at.retain(|(_, name)| {
+            is_said(name)
+                || crate::names::merged::constituents_through_wrappers(name)
+                    .is_some_and(|set| set.iter().all(is_said))
+        });
+        if at.is_empty() {
+            return Err(NamingError::Emission { what: PINCH_UNSAID });
+        }
+    }
+    Ok(at)
 }
 
 /// What [`Flush::member_vertices`] reads at a finished vertex.
@@ -1911,6 +1974,22 @@ fn member_faces(name: &StableName, out: &mut BTreeSet<MemberEntity>) {
             Some(RoleSeg::Merged(set)) => names.extend(set),
             _ => {}
         }
+    }
+}
+
+/// The member vertices a vertex name of the fold descends from: its own
+/// member vertex, or every constituent's of a `Merged` set.
+fn member_vertices_cited(name: &StableName, out: &mut BTreeSet<MemberEntity>) {
+    match name.path.first() {
+        Some(RoleSeg::From { read, of }) if of.kind == EntityKind::Vertex => {
+            out.insert((*read, of.clone()));
+        }
+        Some(RoleSeg::Merged(set)) => {
+            for constituent in set {
+                member_vertices_cited(constituent, out);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -2000,6 +2079,17 @@ fn cite_member_edges<T: geom_core::Decide>(
         .iter()
         .map(|(name, entry)| (name.clone(), entry.clone()))
         .chain(vertex_rows);
+    // Vertices that a step tied, since the same seams run through each, are
+    // read one at a time, as they are where no step held two at once.
+    let rows = rows.flat_map(|(name, entry)| {
+        let held = match entry {
+            Entry::Tied(held) if is_junction(&name) => {
+                held.iter().copied().map(Entry::Unique).collect()
+            }
+            whole => vec![whole],
+        };
+        held.into_iter().map(move |entry| (name.clone(), entry))
+    });
     for (name, entry) in rows {
         // The vertex a row names, when it names one vertex, and its
         // row's entity.
@@ -2012,7 +2102,7 @@ fn cite_member_edges<T: geom_core::Decide>(
         };
         let at = one.map(|(v, _)| v);
         let member_vertex = match one {
-            Some((v, e)) => flush.member_vertices(v)?.map(|m| (m, v, e)),
+            Some((v, e)) => flush.member_vertices(v, &name)?.map(|m| (m, v, e)),
             None => None,
         };
         // A conventional vertex is no meeting: its closed edge names it.
@@ -2063,7 +2153,7 @@ fn cite_member_edges<T: geom_core::Decide>(
         // in every member order only where every order's fold ties the
         // corner; the suite holds no order that does not, and the
         // corner rule taking these rows retires the exception
-        // (`work/borders/a-unions-tied-fold-rows-at-a-member-corner-bypass-the-corner-rule.md`).
+        // (`work/partorder/a-unions-tied-fold-rows-at-a-member-corner-bypass-the-corner-rule.md`).
         if let (Entry::Tied(es), [_, .., RoleSeg::Fragment(_)]) = (&entry, cited.path.as_slice())
             && at_member_corners(flush, es)?
         {
@@ -2099,7 +2189,7 @@ fn cite_member_edges<T: geom_core::Decide>(
 }
 
 /// Whether every one of `es` is a finished vertex at a member corner
-/// ([`Flush::member_vertices`]).
+/// ([`Flush::vertices_at`]).
 fn at_member_corners<T: geom_core::Decide>(
     flush: &Flush<'_, T>,
     es: &[EntityRef],
@@ -2108,7 +2198,7 @@ fn at_member_corners<T: geom_core::Decide>(
         let EntityKey::Vertex(v) = e.key else {
             return Ok(false);
         };
-        if flush.member_vertices(v)?.is_none() {
+        if flush.vertices_at(v)?.is_empty() {
             return Ok(false);
         }
     }
@@ -2429,13 +2519,7 @@ impl<'l, T: geom_core::Decide> Fold<'l, T> {
         (holdings, parts): (&'l topo::Holdings, &[topo::LostParts<T>]),
     ) -> Result<(), NamingError> {
         self.obstacles.record(naming, lost, result, |row| {
-            let Some(fs) = read_held(holdings.lost(row), None)? else {
-                unreachable!(
-                    "a union fold step's discard row {row} has no holdings: the n-ary door \
-                         reads one for every row of every step (`topo::NaryStep::holdings`)"
-                )
-            };
-            Ok((fs.clone(), parts[row].clone()))
+            Ok((lost_held(holdings, row)?.clone(), parts[row].clone()))
         })?;
         self.holdings = Some(holdings);
         Ok(())
@@ -2635,8 +2719,11 @@ impl Parents {
 
 /// What [`name_by_parents`] hands on.
 struct ByParents {
-    /// Every face, and every row but an edge or a vertex.
+    /// Every row but a face, an edge or a vertex.
     table: NameTable,
+    /// Every face by its parent, to be named once the edges are
+    /// ([`name_held_faces`]).
+    faces: BTreeMap<topo::FaceKey, HeldFace<MemberFace>>,
     /// The edges that are pieces of member edges, for
     /// [`group_member_edges`].
     held: Vec<HeldEdge>,
@@ -2662,9 +2749,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 /// finished body** (N2, N3).
 ///
 /// - **Faces.** Each is named for exactly the member faces whose area it
-///   holds, its parent ([`Parents`]), with one `Fragment(Borders)` over
+///   holds, its parent ([`Parents`]), and returned apart for
+///   [`name_held_faces`], which adds one `Fragment(Borders)` over
 ///   its divider walls where another face holds area of one of them
-///   ([`name_held_faces`], over every fold step's discards). Faces one
+///   (over every fold step's discards). Faces one
 ///   name does not tell apart are N2's tie.
 /// - **Edges.** A finished edge is a piece of member edges where it lies
 ///   within or along them ([`Flush`]), returned apart for
@@ -2684,13 +2772,10 @@ fn parent_name(union: RecipeNodeId, from: &BTreeSet<MemberEntity>) -> StableName
 fn name_by_parents<T: geom_brep::ScalarLanes>(
     union: RecipeNodeId,
     t: &NameTable,
-    body: &topo::Body<T>,
     parents: &Parents,
-    fold: &Fold<'_, T>,
     flush: &Flush<'_, T>,
 ) -> Result<ByParents, NamingError> {
     let mut out = NameTable::new();
-    let mut tie = TieRows::default();
     let mut rec = GroupRecord::new();
     let mut held: Vec<HeldEdge> = Vec::new();
 
@@ -2798,7 +2883,7 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         });
     }
 
-    // ---- Faces: each named for exactly the member faces it holds. ----
+    // ---- Faces: each by exactly the member faces it holds. ----
     let mut held_faces = BTreeMap::new();
     for parent in &parents.all {
         rec.record(
@@ -2821,15 +2906,6 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             );
         }
     }
-    name_held_faces(
-        &mut out,
-        &mut tie,
-        body,
-        &held_faces,
-        &fold.obstacles,
-        flush.bnd,
-    )?;
-
     // ---- Every other row: a vertex, named over the finished body
     // ([`cite_member_edges`]), or the body. ----
     let seam_heads = respelled
@@ -2844,9 +2920,9 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             _ => put_entry(&mut out, name.clone(), entry)?,
         }
     }
-    tie.flush(&mut out)?;
     Ok(ByParents {
         table: out,
+        faces: held_faces,
         held,
         vertices,
         seam_heads,
@@ -4771,6 +4847,41 @@ mod tests {
         );
     }
 
+    /// **A pinched member's two vertices at one point are told apart by the
+    /// fold's name**: its own, or the `Merged` that it is with another
+    /// member's, whichever the order. Where they share a name nothing is
+    /// chosen, and where the fold's name is another member's alone it refuses.
+    #[test]
+    fn a_pinched_members_vertex_is_the_one_the_folds_name_descends_from() {
+        let (union, pinched, other) = (RecipeNodeId::new(0, 9), VarId::new(1, 7), VarId::new(1, 8));
+        let own = |m| NameRef::new(member_vertex(RecipeNodeId::new(0, 4), m));
+        let (one, two) = (own(1), own(2));
+        let from = |read, of: &NameRef| entity_name(union, &(read, of.clone()));
+        let is = |name: &StableName, at: [&NameRef; 2]| {
+            let mut said = BTreeSet::new();
+            member_vertices_cited(name, &mut said);
+            let at = at.into_iter().cloned().enumerate().collect();
+            descended(pinched, at, &said)
+                .map(|held| held.into_iter().map(|(w, _)| w).collect::<Vec<_>>())
+        };
+        let merged = |of: &NameRef| {
+            let both = [from(other, &one), from(pinched, of)];
+            crate::names::merged::entity_set(EntityKind::Vertex, union, both)
+        };
+        let mut copy = from(pinched, &two);
+        copy.path
+            .push(RoleSeg::Fragment(Qualifier::Borders(Vec::new())));
+        assert_eq!(is(&from(pinched, &one), [&one, &two]).unwrap(), [0]);
+        assert_eq!(is(&copy, [&one, &two]).unwrap(), [1], "a copy of a corner");
+        assert_eq!(is(&merged(&two), [&one, &two]).unwrap(), [1]);
+        assert_eq!(is(&from(other, &one), [&two, &two]).unwrap(), [0, 1]);
+        // The other member's vertex has the name of one of the two.
+        assert!(matches!(
+            is(&from(other, &one), [&one, &two]),
+            Err(NamingError::Emission { what: PINCH_UNSAID })
+        ));
+    }
+
     /// **A member vertex its member ties is cited, and the tie goes
     /// downstream**: the finished vertex at either candidate sits at the
     /// member vertex, spelled by the tied name, and the two finished
@@ -4784,7 +4895,12 @@ mod tests {
         let tied = m.tie(EntityKey::Vertex(v0), EntityKey::Vertex(v1));
         let members = m.members();
         let flush = m.flush(&members);
-        let cited = |v| flush.member_vertices(v).unwrap().map(|m| (m.name, m.tied));
+        let cited = |v| {
+            flush
+                .member_vertices(v, &tied)
+                .unwrap()
+                .map(|m| (m.name, m.tied))
+        };
         let tied_ref = m
             .table
             .name_ref_of(&ent(0, EntityKey::Vertex(v0)))
@@ -4899,7 +5015,10 @@ mod tests {
             )
         };
         assert_eq!(
-            flush.member_vertices(v0).unwrap().map(|m| (m.name, m.tied)),
+            flush
+                .member_vertices(v0, &tie)
+                .unwrap()
+                .map(|m| (m.name, m.tied)),
             Some((held(v0), true)),
             "candidate 0: both members' vertices, one of them tied"
         );

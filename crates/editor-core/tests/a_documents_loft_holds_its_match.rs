@@ -14,8 +14,8 @@ use crate::fixture::{
 use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFacing,
-    LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance,
-    Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
+    LoftFault, LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopEntry, LoopProgram,
+    Maintenance, Node, NodeErrorKind, PartEnd, PersistError, PieceRole, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, SectionId, SlotId, SnapshotError, StableName, StationMove, StepId,
     StrutFault, StrutId, StrutIdBreak, StrutIdFault, ValuePayload,
 };
@@ -82,7 +82,7 @@ fn empty(label: &str) -> ProfileDoc {
 }
 
 /// A profile of `loops`.
-fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+fn profile(doc: ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -95,7 +95,7 @@ fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, Re
 
 /// A profile of one loop, labelled.
 fn drawn(doc: ProfileDoc, label: &str, loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, id) = profile(doc, vec![loop_]);
+    let (doc, id) = profile(doc, vec![loop_.into()]);
     let label = Some(Label::new(label).unwrap());
     (step(doc, DocEdit::SetLabel { node: id, label }).0, id)
 }
@@ -233,7 +233,7 @@ fn redrawn(
     doc.apply(
         &DocEdit::SetProgram {
             node: profile,
-            loops: vec![loop_],
+            loops: vec![loop_.into()],
             ids: vec![keep],
             fresh: Vec::new(),
         },
@@ -305,7 +305,7 @@ fn a_rectangle_lofts_to_a_circle_and_follows_it() {
         doc,
         DocEdit::SetProgram {
             node: b,
-            loops: vec![circle(4.0)],
+            loops: vec![circle(4.0).into()],
             ids: vec![vec![Some(c)]],
             fresh: Vec::new(),
         },
@@ -388,7 +388,7 @@ fn struts_that_share_a_point_build_the_convex_hull() {
         doc,
         DocEdit::SetProgram {
             node: b,
-            loops: vec![circle(3.0)],
+            loops: vec![circle(3.0).into()],
             ids: vec![vec![Some(c)]],
             fresh: Vec::new(),
         },
@@ -824,7 +824,7 @@ fn a_split_carries_the_match() {
 fn drawn_loops(
     doc: ProfileDoc,
     label: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
 ) -> (ProfileDoc, RecipeNodeId, Vec<Vec<StepId>>) {
     let (doc, id) = insert(
         doc,
@@ -872,9 +872,9 @@ fn corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file() {
             ],
         ]
     };
-    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopProgram<Formula>> {
+    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopEntry<Formula>> {
         of.iter()
-            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap())
+            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap().into())
             .collect()
     };
     // Every strut by its vertices: two sides of the hexagon to a corner.
@@ -1148,12 +1148,12 @@ fn a_circle_split_in_two_is_said_as_written() {
 }
 
 /// A square plate with one hole or more.
-fn plate(holes: Vec<LoopProgram<Formula>>) -> Vec<LoopProgram<Formula>> {
-    core::iter::once(square(8.0)).chain(holes).collect()
+fn plate(holes: Vec<LoopEntry<Formula>>) -> Vec<LoopEntry<Formula>> {
+    core::iter::once(square(8.0).into()).chain(holes).collect()
 }
 
 /// The refusal of the lofts through `profiles` joined in order.
-fn said_in_order(profiles: Vec<Vec<LoopProgram<Formula>>>) -> String {
+fn said_in_order(profiles: Vec<Vec<LoopEntry<Formula>>>) -> String {
     let mut doc = empty("loft-match-in-order");
     let mut ids = Vec::new();
     for (k, loops) in (0u8..).zip(profiles) {
@@ -1180,9 +1180,9 @@ fn said_in_order(profiles: Vec<Vec<LoopProgram<Formula>>>) -> String {
 #[test]
 fn in_order_names_the_loops_as_their_profiles_write_them() {
     let hole = || LoopProgram::circle(0.0, 0.0, 1.0).unwrap();
-    let mut hole_first = plate(vec![hole()]);
+    let mut hole_first = plate(vec![hole().into()]);
     hole_first.reverse();
-    let text = said_in_order(vec![hole_first, plate(vec![square(1.0)])]);
+    let text = said_in_order(vec![hole_first, plate(vec![square(1.0).into()])]);
     assert!(
         text.contains("but loop 0 of \"A\"") && text.contains(" and loop 1 of \"B\""),
         "{text}"
@@ -1191,15 +1191,19 @@ fn in_order_names_the_loops_as_their_profiles_write_them() {
     let at = |x: f64| LoopProgram::circle(x, 0.0, 0.5).unwrap();
     let cut = LoopProgram::rectangle(2.0, 0.0, 1.0, 1.0).unwrap();
     let text = said_in_order(vec![
-        plate(vec![at(-2.0), at(2.0)]),
-        plate(vec![at(-2.0), cut]),
+        plate(vec![at(-2.0).into(), at(2.0).into()]),
+        plate(vec![at(-2.0).into(), cut.into()]),
     ]);
     assert!(
         text.contains("but loop 2 of \"A\"") && text.contains(" and loop 2 of \"B\""),
         "{text}"
     );
 
-    let text = said_in_order(vec![vec![square(2.0)], vec![square(3.0)], vec![hole()]]);
+    let text = said_in_order(vec![
+        vec![square(2.0).into()],
+        vec![square(3.0).into()],
+        vec![hole().into()],
+    ]);
     assert!(
         text.contains("but \"A\"") && text.contains(" and \"C\"") && !text.contains("\"B\""),
         "{text}"
@@ -1217,7 +1221,7 @@ fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
         [square(2.0), oval()],
         [oval(), oval()],
     ] {
-        let text = said_in_order(vec![vec![first], vec![second]]);
+        let text = said_in_order(vec![vec![first.into()], vec![second.into()]]);
         assert!(
             text.contains("is an ellipse arc, whose wall the kernel does not build yet")
                 && text.ends_with("Recourse: draw that side with lines and circular arcs"),
@@ -1232,9 +1236,9 @@ fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
 fn unlabelled_and_twin_profiles_are_told_apart() {
     for label in [None, Some("P")] {
         let doc = empty("loft-match-twins");
-        let (mut doc, a) = profile(doc, vec![square(2.0)]);
+        let (mut doc, a) = profile(doc, vec![square(2.0).into()]);
         let b;
-        (doc, b) = profile(doc, vec![split_circle(3, 0.0)]);
+        (doc, b) = profile(doc, vec![split_circle(3, 0.0).into()]);
         if let Some(label) = label {
             for node in [a, b] {
                 let label = Some(Label::new(label).unwrap());
@@ -1280,12 +1284,12 @@ fn struts_on_a_repeated_holes_sides_build_and_cross_a_split() {
     // A step the cut leaves behind, so that the part mints another index.
     let (doc, _) = drawn(empty("loft-match-repeated"), "Aside", square(3.0));
     let (doc, k) = index(doc, "k", 2);
-    let holes = || LoopProgram::Each {
+    let holes = || LoopEntry::Each {
         index: Formula::var(k, editor_core::Dimension::Count),
-        body: Box::new(LoopProgram::Circle {
+        body: LoopProgram::Circle {
             centre: [Formula::mul(scalar_of(k), len(2.5)).unwrap(), len(0.0)],
             radius: len(1.0),
-        }),
+        },
     };
     let (doc, a) = profile(doc, plate(vec![holes()]));
     let (doc, b) = profile(doc, plate(vec![holes()]));
@@ -1348,7 +1352,7 @@ fn a_match_written_again_is_read_afresh_over_a_prior() {
 /// not taken for a strut of the first's loop.
 #[test]
 fn a_strut_across_loops_refuses() {
-    let holed = || plate(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()]);
+    let holed = || plate(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap().into()]);
     let (doc, a) = profile(empty("loft-match-loops-apart"), holed());
     let (doc, b) = profile(doc, holed());
     let (p, q) = (loop_steps(&doc, a), loop_steps(&doc, b));
@@ -1516,7 +1520,7 @@ fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
     let at = |x: f64, y: f64| T::Point([len(x), len(y)]);
     let (x, y) = (w / 2.0, h / 2.0);
     LoopProgram::Chain(vec![
-        S::At([len(r - x), len(-y)]),
+        S::Start([len(r - x), len(-y)]),
         S::LineTo(at(x - r, -y)),
         S::Tangent,
         S::ArcTo(A::End {
@@ -1753,9 +1757,12 @@ fn a_wrap_that_cannot_be_built_refuses_in_the_authors_words() {
     let square_at = |x: f64| LoopProgram::rectangle(x, 0.0, 1.5, 1.5).unwrap();
     let (doc, a) = profile(
         empty("loft-wrap-holes"),
-        plate(vec![square_at(-2.0), square_at(2.0)]),
+        plate(vec![square_at(-2.0).into(), square_at(2.0).into()]),
     );
-    let (doc, b) = profile(doc, plate(vec![square_at(2.0), square_at(-2.0)]));
+    let (doc, b) = profile(
+        doc,
+        plate(vec![square_at(2.0).into(), square_at(-2.0).into()]),
+    );
     let (doc, loft) = insert(doc, lofted(a, b, 6.0, LoftMatch::Wrap));
     let (_, words) = said(&doc, loft);
     assert!(words.contains("meet or cross"), "{words}");
@@ -1911,7 +1918,7 @@ fn vertices_along_a_straight_side_name_their_own_struts() {
     let to = |x: f64, y: f64| S::LineTo(T::Point([len(x), len(y)]));
     // The bottom side is cut at x = -2 and x = 1.
     let cut = LoopProgram::Chain(vec![
-        S::At([len(-4.0), len(-4.0)]),
+        S::Start([len(-4.0), len(-4.0)]),
         to(-2.0, -4.0),
         S::Tangent,
         S::Line(len(3.0)),
@@ -2001,4 +2008,313 @@ fn two_circles_under_a_square_are_named() {
     let (doc, c) = drawn(doc, "Head", leant(9.0, 6.0, 0.0));
     let (doc, loft) = insert(doc, three([a, b, c], [5.0, 10.0], LoftMatch::Wrap));
     every_part_has_a_name(&doc, loft);
+}
+
+/// A 40 × 30 rectangle under a split circle of four arcs and radius 8,
+/// ten apart and matched in order, the circle started `phase` degrees
+/// round: the loft, and the circle's profile.
+fn rectangle_to_split_circle(phase: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, a) = drawn(
+        empty("a-seam-that-turns"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 40.0, 30.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", neck(phase));
+    let (doc, loft) = insert(doc, lofted(a, b, 10.0, Match::InOrder));
+    (doc, loft, b)
+}
+
+fn neck(phase: f64) -> LoopProgram<Formula> {
+    LoopProgram::circle_split(0.0, 0.0, 8.0, 4, phase.to_radians()).unwrap()
+}
+
+/// `doc` with the circle started `phase` degrees round.
+fn rephased(doc: &ProfileDoc, circle: RecipeNodeId, phase: f64) -> ProfileDoc {
+    let id = steps(doc, circle)[0];
+    let edit = DocEdit::SetProgram {
+        node: circle,
+        loops: vec![neck(phase).into()],
+        ids: vec![vec![Some(id)]],
+        fresh: Vec::new(),
+    };
+    step(doc.clone(), edit).0
+}
+
+/// **A seam that turns is two edges with names of their own**, and what
+/// had named the seam is offered both. Its pieces are named by their ends
+/// and the vertex between them by the way the seam turns, so a turn that
+/// slides along the seam as the circle is turned renames nothing, and the
+/// piece at the base stays the piece at the base.
+#[test]
+fn a_turned_seams_pieces_have_names_that_hold() {
+    use editor_core::EdgeTurnTo;
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let whole: Vec<StableName> = names(&still, loft)
+        .into_iter()
+        .filter(|n| matches!(n.path.as_slice(), [RoleSeg::LoftSeam(_)]))
+        .collect();
+    assert_eq!(whole.len(), 4, "one name a seam");
+
+    // Each seam's pieces, the one that starts at the base first.
+    let pieces = |phase: f64| -> Vec<[StableName; 2]> {
+        let doc = rephased(&still, circle, phase);
+        let ev = run(&doc, &EvalOptions::default());
+        let body = body(&ev, loft);
+        let rows = names_in(&ev, loft);
+        let turned = |to| {
+            let turns = |n: &&StableName| n.path.last() == Some(&RoleSeg::Turn(to));
+            rows.iter().filter(turns).count()
+        };
+        assert_eq!(
+            [turned(EdgeTurnTo::Concave), turned(EdgeTurnTo::Convex)],
+            [4, 0]
+        );
+        whole
+            .iter()
+            .map(|seam| {
+                assert!(!rows.contains(seam), "{phase}: the seam is no one edge");
+                let refused = crate::fixture::resolve_at_mint(
+                    RunCtx {
+                        doc: &doc,
+                        eval: &ev,
+                    },
+                    seam,
+                );
+                let Resolution::Failed(failure) = refused else {
+                    panic!("{phase}: {refused:?}")
+                };
+                let of: Vec<&StableName> = rows
+                    .iter()
+                    .filter(|n| n.kind == editor_core::EntityKind::Edge)
+                    .filter(|n| n.path[..1] == seam.path[..] && n.path.len() == 2)
+                    .collect();
+                assert_eq!(of.len(), 2, "{phase}: {of:?}");
+                for piece in &of {
+                    assert!(
+                        failure.offers.contains(piece),
+                        "{phase}: {piece:?} is offered"
+                    );
+                }
+                let table = ev.table_at(loft).expect("a table");
+                let lowest = |name: &StableName| {
+                    let Some(Entry::Unique(EntityRef {
+                        key: EntityKey::Edge(e),
+                        ..
+                    })) = table.lookup(name)
+                    else {
+                        panic!("{name:?} names one edge")
+                    };
+                    let (params, curve) = {
+                        let c = body.edge(*e).unwrap().certified().unwrap();
+                        (c.params(), c.carrier().clone())
+                    };
+                    curve.eval(params.0).z.min(curve.eval(params.1).z)
+                };
+                let mut of = [of[0].clone(), of[1].clone()];
+                of.sort_by(|a, b| lowest(a).total_cmp(&lowest(b)));
+                of
+            })
+            .collect()
+    };
+    let at_30 = pieces(-30.0);
+    for phase in [-25.0, -15.0] {
+        assert_eq!(
+            pieces(phase),
+            at_30,
+            "{phase}: no piece takes another's name"
+        );
+    }
+}
+
+/// **A match whose walls fold refuses in the author's words**: the two
+/// profiles, the two pieces that run apart, and a match that builds.
+#[test]
+fn a_folding_match_names_what_its_author_drew() {
+    for phase in [0.0, 45.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let (_, text) = said(&doc, loft);
+        for part in [
+            "Base",
+            "Neck",
+            "runs opposite to",
+            "Recourse: match them with `struts`",
+        ] {
+            assert!(text.contains(part), "{phase}: {part:?} in {text}");
+        }
+        for not in ["sample", "kernel", "section 1"] {
+            assert!(!text.contains(not), "{phase}: {not:?} in {text}");
+        }
+    }
+}
+
+/// `held` with each piece of an edge under the whole edge's name, and the
+/// vertices that part them left out; and how many of those there are, each
+/// named after an edge of `held`.
+fn unparted(held: &BTreeSet<StableName>) -> (BTreeSet<StableName>, usize) {
+    use editor_core::names::Qualifier;
+    let mut whole = BTreeSet::new();
+    let mut turns = BTreeSet::new();
+    for name in held {
+        let mut name = name.clone();
+        match name.path.last() {
+            Some(RoleSeg::Turn(_)) => {
+                name.path.pop();
+                name.kind = editor_core::EntityKind::Edge;
+                turns.insert(name);
+                continue;
+            }
+            Some(RoleSeg::Fragment(Qualifier::Ends(_))) => drop(name.path.pop()),
+            _ => {}
+        }
+        whole.insert(name);
+    }
+    assert!(turns.is_subset(&whole), "{turns:#?}");
+    (whole, turns.len())
+}
+
+/// **A strut that ends part way along a side and turns has the name it has
+/// whole, and the turn after it.** An oblong under a square, with a strut
+/// from the middle of the oblong's first side to the square's second
+/// corner, and one from the oblong's second corner to the middle of the
+/// side that leaves it: with the square turned ten degrees neither turns,
+/// and at eighty both do.
+#[test]
+fn a_struts_seam_that_turns_keeps_its_name_before_the_turn() {
+    let square = |degrees: f64| {
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        leant(r, r, degrees.to_radians())
+    };
+    let (doc, a) = drawn(empty("a-strut-that-turns"), "Base", leant(1.5, 1.0, 0.0));
+    let (doc, b) = drawn(doc, "Neck", square(10.0));
+    let (p, q) = (steps(&doc, a), steps(&doc, b));
+    // Step 0 puts the pen down, and side `k` is drawn by the one after it.
+    let corner = |steps: &[StepId], k: usize| LoftStrutEnd::Vertex {
+        piece: leg(steps[k + 1]),
+    };
+    let half = |steps: &[StepId], k: usize| LoftStrutEnd::Along {
+        piece: leg(steps[k + 1]),
+        fraction: scl(0.5),
+    };
+    let list = struts(vec![
+        [corner(&p, 0), corner(&q, 0)],
+        [half(&p, 0), corner(&q, 1)],
+        [corner(&p, 1), half(&q, 1)],
+        [corner(&p, 2), corner(&q, 2)],
+        [corner(&p, 3), corner(&q, 3)],
+    ]);
+    let (doc, loft) = insert(doc, lofted(a, b, 2.0, list));
+    let keep = q.into_iter().map(Some).collect();
+    let after = redrawn(&doc, b, square(80.0), keep).doc;
+    let (still, turned) = (
+        every_part_has_a_name(&doc, loft),
+        every_part_has_a_name(&after, loft),
+    );
+    assert_eq!(unparted(&still), (still.clone(), 0));
+    assert_eq!(unparted(&turned), (still, 2));
+    let slanted = (turned.iter())
+        .filter(|name| {
+            matches!(
+                name.path.as_slice(),
+                [RoleSeg::LoftWall(_), RoleSeg::AtStrut(_), RoleSeg::Turn(_)]
+            )
+        })
+        .count();
+    assert_eq!(slanted, 2, "each after the strut it is on");
+}
+
+/// **A wrapped loft's turn is named after the side it is on**: three
+/// circles, the middle one and the last aside from the first. The names of
+/// the seams and the sides are those of the three circles in line, where
+/// nothing turns.
+#[test]
+fn a_wrapped_lofts_turn_comes_after_the_name_its_side_has() {
+    let doc = empty("a-wrap-that-turns");
+    let circle = || LoopProgram::circle_split(0.0, 0.0, 1.0, 4, 0.0).unwrap();
+    let (doc, a) = drawn(doc, "Foot", circle());
+    let (doc, b) = drawn(doc, "Waist", circle());
+    let (doc, c) = drawn(doc, "Head", circle());
+    let (doc, loft) = insert(doc, three([a, b, c], [1.0, 2.0], LoftMatch::Wrap));
+    let ids = section_ids(&doc, loft);
+    let then = [(b, 1.0), (c, 2.0)].into_iter().zip(&ids[1..]);
+    let then = then.map(|((profile, z), &id)| {
+        let mut section = up(profile, z);
+        section.id = Some(id);
+        for along in [Axis3::X, Axis3::Y] {
+            let by = len(0.25);
+            section.station.push(StationMove::Slide { along, by });
+        }
+        section
+    });
+    let edit = DocEdit::SetLoftSections {
+        node: loft,
+        first: a.into(),
+        first_id: Some(ids[0]),
+        then: then.collect(),
+        matching: LoftMatch::Wrap,
+        fresh: Vec::new(),
+    };
+    let after = step(doc.clone(), edit).0;
+    let (still, turned) = (
+        every_part_has_a_name(&doc, loft),
+        every_part_has_a_name(&after, loft),
+    );
+    assert_eq!(unparted(&still), (still.clone(), 0));
+    assert_eq!(unparted(&turned), (still, 2));
+}
+
+/// **A piece's name fails once its seam turns no more, and the whole
+/// seam's once it does**, neither standing for the other.
+#[test]
+fn a_piece_of_a_turned_seam_does_not_become_the_seam() {
+    use editor_core::resolve::{Resolution, RunCtx};
+    let (still, loft, circle) = rectangle_to_split_circle(-135.0);
+    let turned = rephased(&still, circle, -30.0);
+    let (a, b) = (names(&still, loft), names(&turned, loft));
+    let ev = run(&still, &EvalOptions::default());
+    let ctx = RunCtx {
+        doc: &still,
+        eval: &ev,
+    };
+    let gone: Vec<_> = b.difference(&a).collect();
+    assert_eq!(gone.len(), 12, "four turns and eight pieces");
+    for name in gone {
+        let read = crate::fixture::resolve_at_mint(ctx, name);
+        let Resolution::Failed(failure) = read else {
+            panic!("{name:?} resolves to {read:?}")
+        };
+        if name.kind == editor_core::EntityKind::Edge {
+            assert!(!failure.offers.is_empty(), "{name:?} offers the seam");
+        }
+    }
+}
+
+/// **A loft whose seams turn stands at a dual with the plain
+/// evaluation's names**, as one whose seams do not turn does: a sensitivity
+/// reads its document there.
+#[test]
+fn a_turned_loft_has_its_plain_names_at_a_dual() {
+    use editor_core::NameTable;
+    let of = |table: Option<&NameTable>| -> Option<BTreeSet<StableName>> {
+        table.map(|table| table.iter().map(|(name, _)| name.clone()).collect())
+    };
+    let opts = EvalOptions::default();
+    let mut off = Vec::new();
+    for phase in [-135.0, -30.0] {
+        let (doc, loft, _) = rectangle_to_split_circle(phase);
+        let plain = of(run(&doc, &opts).table_at(loft));
+        assert!(plain.is_some(), "{phase}: the plain evaluation builds");
+        let dual: editor_core::Evaluation<geom_core::Dual64> =
+            editor_core::test_support::evaluate_bound(
+                &doc,
+                None,
+                &editor_core::CancelToken::new(),
+                &opts,
+                geom_core::Tol::witness(),
+            );
+        if of(dual.table_at(loft)) != plain {
+            off.push((phase, dual.node_error(loft).map(|e| e.kind.clone())));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
 }

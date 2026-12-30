@@ -16,8 +16,10 @@ Found 2026-12-26 (CENSUSREAD, `spline-face-direction`), and built as
 A spline edge's direction beside a spline face needs a bound on how the face's
 normal turns about the point, read off the chart's cells
 (`ground::Sheet::on_chart` in `crates/topo/src/census/ground.rs`). Where the
-point is on a crease of the chart, or in a cell along one, no arm is read, so the edge has no
-direction and a touch at that corner is undecided. The edge's fitted slope
+point is on a crease of the chart, or in a cell along one, no arm is read, so the
+edge has no direction and a touch at that corner is undecided. An edge that is a
+row of both its faces' nets needs no arm and is read there, unless the row turns
+a corner at the point. The edge's fitted slope
 stood there before, which nothing vouches for: the sound body of that row was
 read as a rest by it.
 

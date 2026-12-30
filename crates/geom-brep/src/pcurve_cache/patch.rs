@@ -105,7 +105,7 @@ impl PatchClass {
     fn along<T: Real>(surface: &Surface<T>, on_ruling: impl FnOnce() -> bool) -> Option<Self> {
         match surface {
             Surface::Plane { .. } => Some(Self::Plane),
-            Surface::Cylinder { .. } | Surface::Cone { .. } => Some(if on_ruling() {
+            Surface::Cylinder { .. } | Surface::Cone(_) => Some(if on_ruling() {
                 Self::Ruling
             } else {
                 Self::Enclosed
@@ -113,7 +113,11 @@ impl PatchClass {
             Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
                 Some(Self::Enclosed)
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => None,
+            // A spheroid's enclosing patch is not built.
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
@@ -121,7 +125,7 @@ impl PatchClass {
 /// A spline chart operand of limb 2's composite, owned: its two knot
 /// vectors, weights and certified control coordinates
 /// (`ssi::certify::ChartOperand`).
-pub(crate) type Patch = (KnotVector, KnotVector, Vec<f64>, Vec<Vec<Interval>>);
+pub(crate) type Patch = (KnotVector, KnotVector, Vec<Interval>, Vec<Vec<Interval>>);
 
 /// Why no patch was formed over a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +177,7 @@ pub(crate) fn patch(
             }
         }
     }
-    Ok((ku, kv, vec![1.0; 4], coords))
+    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); 4], coords))
 }
 
 /// The degree an enclosing patch reads each angle at.
@@ -424,26 +428,19 @@ fn enclosed(
                 .collect();
             (ka, kv, controls)
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            slope,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let (axis, u_ref) = (cone.axis(), cone.u_ref());
             let (kv, vs) = linear(v)?;
-            let (sa, ca) = slope.sin_cos();
+            let (sa, ca) = cone.slope().sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
-            let (ka, a) = Angle::over(u, reach * mag(sa), target)?;
+            let (ka, a) = Angle::over(u, mag(cone.radius()) + reach * mag(sa), target)?;
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
                 .flat_map(|&r| {
                     vs.map(|w| {
                         let w = Interval::from_bounds(w, w);
-                        apex + (axis * ca + r * sa) * w
+                        cone.ruling_base(r) + (axis * ca + r * sa) * w
                     })
                 })
                 .collect();
@@ -512,7 +509,11 @@ fn enclosed(
                 .collect();
             (ka, kb, controls)
         }
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("an enclosing patch is a curved analytic chart's (`PatchClass::along`)")
         }
     };
@@ -522,5 +523,5 @@ fn enclosed(
         controls.iter().map(|p| p.y).collect(),
         controls.iter().map(|p| p.z).collect(),
     ];
-    Ok((ku, kv, vec![1.0; count], coords))
+    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); count], coords))
 }

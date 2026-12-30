@@ -252,7 +252,7 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 ### HONE — the Boolean, split and join (row `split-and-join-kernel-defect-endings-are-bug-only-typed-refusals`)
 
 - `boolean/refusal_routes.rs` `BooleanDecision` ending, `Neighbours(PlaneRung::Norm)` (~1548) — the Boolean doors and `merge_coplanar_faces` — **2**, unsure: a poisoned norm of a stored unit normal; no check was found that `set_face_surface` refuses a plane whose normal is not finite and non-zero before a caller's body reaches these doors.
-- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCircle` (~1570) — the Boolean doors — **2**, unsure: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (3).
+- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCurve` (~1570) — the Boolean doors — **2**, unsure: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (3).
 - `refusal_routes.rs`, `ArcSpan` (~1600) — the Boolean doors — **2**, likely: the edge's certification decided the same margin at the same band.
 - `refusal_routes.rs`, `VolumeBackstop` (~1601) — the Boolean, and the public `AtRestPolicy::gate_volume_backstop` over a caller's result — **1**, likely: the escalated sibling of the first pass's `ResultVolumeImplausible` (CLEAVE, class 1 at the public door). Only the Boolean's own call is the class-2 postcondition.
 - `refusal_routes.rs`, `SelfCheck(_)` (~1701) — the Boolean doors — **2**, likely: a broken invariant, as the check's definite refusal says.
@@ -271,8 +271,8 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 ### LOFTMATCH — `crates/sweep/src/loft.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
 
-- `LoftError` `Display`, `SeamStructure` (~295) — the loft verbs — **2**, likely: a wall that validated re-wraps.
-- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts first and the loft's match refuses sections it does not join (`SkinError::Match`), and a loopless section never leaves profile validation (`stacking_fold`'s doc).
+- `LoftError` `Display`, `SeamStructure` (~295) — the loft verbs — **2**, likely: a wall that validated re-wraps. **Gone with PR 11335**: an `unreachable!`.
+- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts first and the loft's match refuses sections it does not join (`SkinError::Match`), and a loopless section never leaves profile validation (`stacking_fold`'s doc). **Gone with PR 11335**: an `unreachable!`.
 
 ### BAND — `crates/sweep/src/blend/mod.rs` (row `blend-surgery-invariant-ends-in-a-tag`)
 
@@ -312,6 +312,6 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. Its `ResultVolumeImplausible`, `VolumeCorrupt` and `refusal_routes.rs` `VolumeBackstop` sites are gone; the rest stand.
 
-- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Its `coherence.rs` constructor sites are gone.
+- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslane/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. Its `coherence.rs` constructor sites are gone.
 
 **2026-12-24 (tracker clean-up):** SCALAR's `kernel-defect-ending-sites-convert-to-panics-or-their-true-ending` is the conversion. This row is its census, and the children filed here are its split by owner.

@@ -2,10 +2,11 @@
 id: a-boolean-of-a-thin-rod-30-eps-off-a-cone-panics-in-a-debug-build
 kind: issue
 title: A boolean of a thin rod 30 ε off tangency with a cone panics in a debug build: the march's coverage check stops short and calls it a missed meeting
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-27
 ---
 
 `ssi::march_cone_ruled`'s debug assertion on `ruling::coverage`
@@ -56,9 +57,23 @@ This is the shape of
 which raised the budget to 1024 cells a box. A larger budget does not
 reach the depth stop.
 
-## Done when
+## What closed it
 
-- A walk that stops short says so, and does not assert that a meeting was
-  missed. What a debug build does then is part of the work: a check that
-  can't be finished is not a pass either.
-- The pose above builds in a debug build, as a row.
+- **The walk's cells.** The check reads the discriminant `B² − AC` of a cell's
+  rulings. Beside the tangency its two terms are all but equal, and their hulls
+  part by the cell's width: 94 % of 1.28 million cells lay in one of the first
+  64, each cut to 1e-8 rad. Met with the discriminant's mean-value form over the
+  cell (`ruling::coverage`, `crates/geom-brep/src/pair_section/ruling.rs`), the
+  pose's coverage closes in 20 550 cells, on the rod's rulings.
+- **What a walk that stops short says.** `Uncovered::Short`, and the assertion
+  fires on `Uncovered::Missed` alone, a meeting proved to lie in no tube. A pair
+  with two ruled walls is read on the narrower first and on the other where that
+  stops short (`coverage_of_either`). A walk that stops short on both says
+  nothing, and **what it is silent about may be a loss**: it goes depth first and
+  stops at the first cell that runs out, so the cells after that are never read. No
+  pose is known that stops short on both.
+- **Rows.** The section, its coverage closed:
+  `a_thin_rod_beside_a_cones_tangency_carries`
+  (`crates/geom-brep/src/pair_section.rs`). The three Booleans, past tier 3 and
+  of the chord oracle's volume: `a_thin_rod_beside_the_tangency_builds`
+  (`crates/sweep/tests/a_rod_crossing_a_cones_side_at_a_tangency.rs`).

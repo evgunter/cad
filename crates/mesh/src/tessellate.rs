@@ -695,13 +695,12 @@ fn renaming(
 /// that reads over δ is raised together, so a body is read at most
 /// twice; a face over δ on the second reading refuses. A refusal of any
 /// other kind, or a bound that is not a number, refuses at once.
-fn tessellate_impl(
-    finished: &AtRestBody<f64>,
+pub(crate) fn tessellate_impl(
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     mut memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
-    let body: &Body<f64> = finished;
     let mut over = HashSet::new();
     match read_once(
         body,
@@ -728,13 +727,14 @@ fn tessellate_impl(
 /// whose lane refused with a certificate over δ and a bound that is a
 /// number ([`tessellate_impl`]).
 fn read_once(
-    body: &Body<f64>,
+    finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
     raised: &HashSet<FaceKey>,
     over: &mut HashSet<FaceKey>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
     #[cfg(test)]
     patch_tests::READINGS.with(|n| n.set(n.get() + 1));
     if !(chordal.is_finite() && chordal > 0.0) {
@@ -790,7 +790,7 @@ fn read_once(
     // consumers).
     // Each edge's schedule and floor, read once: both chord passes lay
     // the division on them.
-    let scheduled = crate::chords::chains(
+    let mut scheduled = crate::chords::chains(
         body,
         chordal,
         raised,
@@ -799,6 +799,9 @@ fn read_once(
         &positions,
         &mut bounds,
     )?;
+    // A corner that a record rests on a straight edge is a point of its
+    // chords, before anything reads them (`crate::rests`).
+    crate::rests::lay(finished, &mut scheduled.0)?;
     let none = crate::division::Declined::new();
     let (mut chords, division) = compute_chords(
         body,

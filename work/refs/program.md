@@ -2,7 +2,7 @@
 id: refs
 kind: program
 title: REFS — references and reads: a name scoped by its read, indexed reads, and the façade's slot words
-status: ready
+status: active
 opened: 2026-10-11
 group: api/names
 prefix: reads/
@@ -25,10 +25,7 @@ tool picking a read, and the GUI's typed-value minting (in review).
 WIRETAIL — WIRE's P3 and P4 tail: the selection vocabulary's missing atoms, label and kind-mirror hygiene, and at-rest gating repeated per consumer
 
 WIRE's P3 and P4 rows, cut out when WIRE measured 48 live budget
-points against 30. Two of them are one design weighing
-(`selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams`
-and `adjacent-kinds-cannot-tell-a-crease-from-a-co-surface-seam`, both
-GS-Q2's missing atoms); the rest are execution.
+points against 30.
 
 Slate, order and posture: `work/refs/plan.md`; narrative in
 `docs/doc-ledger/wiretail-and-namecheck-merge-into-refs.md`.

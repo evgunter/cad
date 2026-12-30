@@ -103,7 +103,7 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
 
     let neg_c = Formula::neg(plen("chord_half")).expect("a shallow negation");
     let seg_loop = LoopProgram::Chain(vec![
-        ProgramStep::At([neg_c, len(0.0)]),
+        ProgramStep::Start([neg_c, len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([plen("chord_half"), len(0.0)])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -111,7 +111,7 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
         }),
     ]);
     let seg_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![seg_loop],
+        loops: vec![seg_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -123,10 +123,13 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
     });
     let bore_centre_y = Formula::mul(plen("chord_half"), scl(0.2)).expect("Length * Scalar");
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), bore_centre_y],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), bore_centre_y],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -137,7 +140,7 @@ pub(crate) fn segment_boss(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, R
     });
 
     // The bore joins the seg's space where it is drawn.
-    let bore = r.against(seg, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(seg, bore, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

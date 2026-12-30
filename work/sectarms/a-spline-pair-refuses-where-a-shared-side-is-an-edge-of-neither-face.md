@@ -1,31 +1,35 @@
 ---
 id: a-spline-pair-refuses-where-a-shared-side-is-an-edge-of-neither-face
 kind: issue
-title: A spline pair refuses where part of a shared side is an edge of neither face
+title: A spline pair refuses where its walls share part of a side that is an edge of neither face, or meet again past a cut
 status: open
 opened: 2026-12-24
 priority: P1
 ---
 
-Two spline walls that share a side of their charts read clear where the
-edges of the two faces cover that side between them
-(`crates/topo/src/boolean/spline_known.rs`, `shared`). Where they cover
-only part of it, the pair refuses `PairTangency::Boundary`: the pair's reading
-is over the two whole charts, and the rest of the side is part of the
-section there, though neither face reaches it.
+A side of two spline walls that both hold over its whole length is handed
+to the pair's reading whole, whatever part of it the two faces' edges cover
+(`crates/topo/src/boolean/spline_known.rs`, `whole_side`). Where the walls
+share only part of a side, only the edges and their stretches are handed
+over, and a pair refuses `PairTangency::Boundary` where those leave some of
+the shared part out: the pair's reading is over the two whole charts, and
+that part is in the section there, though neither face reaches it.
 
-## Seen
+## Where it is met
 
-A straight barrel loft (`crates/sweep/tests/walls_that_share_a_side.rs`,
-`barrel(0.0)`) cut at `z = 0.3` and `z = 0.6`: the lower two of the three
-pieces, walls of one against the neighbouring walls of the other, with the
-cut walls taken as one carrier. The seam above `z = 0.6` is an edge of
-neither, and all 8 neighbouring pairs refuse `Tangent(PairTangency::Boundary)`,
-at ε 1e-9. The guard stops the union of any two pieces of a loft that was
-cut into three.
+- **Walls that share part of a side**, each face cut back from it: two
+  lofts stacked turned on one another, one of them then cut along its
+  height so that neither piece has the whole shared stretch as its edges.
+  No body has been built that does this yet.
+- **Walls that meet again past a cut.** Two walls share a whole side and
+  their carriers cross elsewhere, where a cut has taken one of the pieces
+  away. The pieces do not meet there, and the pair refuses, since the
+  reading is over the whole charts
+  (`walls_that_share_a_side_and_meet_again_are_not_cleared`, its pose past
+  both faces). The refusal is right by what the reading is asked; the
+  guard's rule asks less.
 
-It is P1 and not P0 because no union reaches it yet: the pieces' cut walls
-have first to be decided one carrier.
+It is P1 and not P0 because no body that reaches it is known.
 
 A square loft slid along its side on another refuses for another reason, and
 has a row of its own

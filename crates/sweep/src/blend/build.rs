@@ -104,9 +104,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// chamfer's planar patches, one per original vertex, in
     /// original-vertex order.
     pub corner_faces: Vec<FaceKey>,
-    /// The closed-rim band faces — one per CLOSED chain (the fillet's
-    /// torus, the chamfer's cone frustum), in first-link-edge order.
-    /// Empty when no requested chain closes.
+    /// The closed-rim band faces: one per CLOSED chain (the fillet's
+    /// torus, the chamfer's cone frustum), in first-link-edge order, and
+    /// then one per closed run that no arm covers, a spline fitted to its
+    /// description (`geom::Surface::Approx`). Empty when nothing requested
+    /// closes.
     pub band_faces: Vec<FaceKey>,
     /// **Per-entity birth records**: what the blend minted and which
     /// source entity each mint was made for. The surgery writes the rows
@@ -118,6 +120,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's
     /// keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// **What the blend did to the other solids of the body**: the touches
+    /// its made cells have with them, whose rows follow
+    /// [`Self::coincidences`], what the material it added overlaps, and what
+    /// did not read. None of it refuses.
+    pub made: topo::MadeRead,
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {
@@ -729,9 +736,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     match decided.sign {
         Sign::Positive => Ok(size),
         Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
         Sign::Negative => unreachable!(
             "the size gate decided a minted size negative: the mint admits only a size above \
@@ -961,9 +966,10 @@ pub type Chamfered<T> = Blended<T>;
 /// and [`BlendError::Escalated`] when the band cannot sign it
 /// ([`BlendDecision::Size`]); [`BlendError::Repeated`] when the request names one
 /// edge twice; [`BlendError::ChamferArmUnsupported`] when a requested
-/// edge's supports are neither both planes nor a cylinder meeting a
-/// plane in a circle about its axis, or the latter's arc lies in a
-/// chain with links over other supports; any predicate refusal the
+/// edge's supports are neither both planes nor two surfaces of
+/// revolution about the axis of the circle they meet in, and
+/// [`BlendError::Ungrown`] when such an edge grows into no flat of that
+/// setback; any predicate refusal the
 /// battery raises, or [`BlendError::Escalated`] carrying the margin;
 /// [`BlendError::UnsupportedChain`],
 /// [`BlendError::UnbuiltEnd`],
@@ -1206,9 +1212,14 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none(), &[])
-                    .expect("a cube's links are plane–plane")
-                    .first()
+                OpenBand::admit(
+                    body,
+                    c,
+                    &crate::blend::band_end::CutOffs::none(),
+                    (&[], &[]),
+                )
+                .expect("a cube's links are plane–plane")
+                .first()
             })
             .collect();
         let here = *admitted.first().expect("a cube has requested links");

@@ -1224,7 +1224,7 @@ fn a_flush_partner_crossing_the_slit_intersects_it_in_either_order() {
 /// across the line, a half-turn, and the trench's walls crease the
 /// narrow vee above it, one edge, but the ring's two edges stay there,
 /// floor | wall each, their wedges overlapping: `x − y` refuses
-/// `LineWedges` `Overlap` at the result gate, a construction gap
+/// `CoincidentWedges` `Overlap` at the result gate, a construction gap
 /// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
 #[test]
 fn a_face_closed_across_part_of_the_slit_refuses_typed() {
@@ -1252,7 +1252,7 @@ fn a_face_closed_across_part_of_the_slit_refuses_typed() {
         match subtract(&x.body, &y, tol) {
             Err(e) => assert_eq!(
                 e.kind(),
-                topo::BooleanErrorKind::LineWedges,
+                topo::BooleanErrorKind::CoincidentWedges,
                 "{what}: x − y: {e:?}"
             ),
             Ok(_) => panic!("{what}: x − y builds, where it refuses typed"),
