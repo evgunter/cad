@@ -824,7 +824,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     fn asked(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, hits: [Hit<T>; 2]) -> Squeezed {
         if !a.one_place(b, hits) {
             let places = [a.span.at(hits[0]), b.span.at(hits[1])];
-            let normal = self.normal_at(a, places[0]).map_err(Some);
+            let normal = self.normal_at(a, a.span.params().0).map_err(Some);
             return match normal.and_then(|normal| self.sides(normal, (a, b), hits, places)) {
                 Ok(Some(between)) => between,
                 Ok(None) => Squeezed::NEITHER,
