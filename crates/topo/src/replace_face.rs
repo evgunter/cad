@@ -3214,7 +3214,15 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     over_wider_regions(
         &mut plans,
         landed,
-        |landed| pair_sections(body, &boundary, (charts, &slots), landed, band),
+        |landed| {
+            pair_sections(
+                body,
+                &landed.keys().copied().collect::<Vec<_>>(),
+                (charts, &slots),
+                landed,
+                band,
+            )
+        },
         planned,
         |i, plan| ended(plan, loops[i].as_ref()),
         band,
@@ -7268,7 +7276,11 @@ fn over_wider_regions<T: Decide>(
     for pair in left {
         let mut again = Vec::new();
         let mut whole = true;
-        for (i, plan) in plans.iter().enumerate().filter(|(_, p)| p.pair() == pair) {
+        for (i, plan) in plans
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.pair() == pair && landed.contains_key(&p.edge))
+        {
             let mut wider = planned(plan.edge, &pairs)?;
             if let Some(refused) = wider.refused.take() {
                 return Err(refused);
