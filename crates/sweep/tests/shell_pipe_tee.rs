@@ -1117,8 +1117,9 @@ struct RimPin {
 }
 
 impl RimPin {
-    /// The body with every wall moved in by `t`.
-    fn moved(&self, t: f64) -> AtRestBody<f64> {
+    /// The body with every wall moved in by `t`, for the row `asked`. `None` at
+    /// a tolerance far from the default one where its Boolean is not decided.
+    fn moved(&self, t: f64, asked: &str) -> Option<AtRestBody<f64>> {
         let half = self.height / 2.0;
         let still = Vec3::new(0.0, 0.0, 0.0);
         let round = |radius, half: f64, seams, spin| {
@@ -1141,7 +1142,11 @@ impl RimPin {
             topo::union(&disc, &pin, Tol::witness())
         };
         match made {
-            Ok(BooleanResult::Body(made)) => made.body,
+            Ok(BooleanResult::Body(made)) => Some(made.body),
+            Err(e) if !(1e-10..=1e-8).contains(&Tol::witness().eps()) => {
+                test_utils::vacuity::stood_down(asked, &format!("its Boolean refuses: {e:?}"));
+                None
+            }
             other => panic!("the disc and its pin: {other:?}"),
         }
     }
@@ -1173,15 +1178,12 @@ fn a_pin_along_a_discs_rim_shells() {
         seams: (1, 1),
         spins: (3.674_308_95, 4.784_470_53),
     };
-    if Tol::witness().eps() > 1e-7 {
-        return test_utils::vacuity::stood_down(
-            "a_pin_along_a_discs_rim_shells",
-            "the Booleans that make the bodies are undecided",
-        );
-    }
     for (label, body, t) in [("a groove", groove, 0.000_489), ("a pin", pin, 0.000_123)] {
-        let whole = body.moved(0.0);
-        let want = volume(&whole) - volume(&body.moved(t));
+        let row = "a_pin_along_a_discs_rim_shells";
+        let (Some(whole), Some(inset)) = (body.moved(0.0, row), body.moved(t, row)) else {
+            continue;
+        };
+        let want = volume(&whole) - volume(&inset);
         shells(label, &whole, t, &[], want, 1e-8);
     }
 }
@@ -1201,13 +1203,10 @@ fn a_seam_that_leaves_a_discs_wall_is_named() {
         seams: (3, 3),
         spins: (0.506_316_78, 1.730_282_99),
     };
-    if Tol::witness().eps() > 1e-7 {
-        return test_utils::vacuity::stood_down(
-            "a_seam_that_leaves_a_discs_wall_is_named",
-            "the union that makes the body is undecided",
-        );
-    }
-    let error = face_refusal("a pin", &pin.moved(0.0), 0.000_514);
+    let Some(body) = pin.moved(0.0, "a_seam_that_leaves_a_discs_wall_is_named") else {
+        return;
+    };
+    let error = face_refusal("a pin", &body, 0.000_514);
     let passed = matches!(
         error,
         topo::ReplaceFaceError::MovedCornersPass {
