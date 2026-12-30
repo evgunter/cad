@@ -30,7 +30,7 @@ the blocks are whole or split across; ε 1e-9.
 |---|---|---|
 | 0.5 | build | − builds, ∩ refuses |
 | 2, 4 | `ResultInvalid`, `CoincidentWedgesOverlap` | `Coincidence(Sectors, Moot)` in band |
-| 6, 8, 20 | `LineWedges { fault: Overlap … }` | the same |
+| 6, 8, 20 | `CoincidentWedges { fault: Overlap … }` | the same |
 
 It is the same in both orders of the assembly. (∪ at 285° refuses over flush
 blocks too, and ∩ at 255° builds at every height.) The pose is `a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one`'s
@@ -60,3 +60,12 @@ says has to be fixed, and the lever of HONE's
 `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces`: one ball round
 both whole faces. New here is a body that the census then names no touch of.
 Nothing of it was begun.
+
+## 2026-12-29: two units, the wedges' lever first
+
+The door's reading over the faces' own region gives the assembly its face record
+at heights 6, 8 and 20. Alone it makes the split refuse in five poses where it
+builds today, and cures none of the table: the census then reads the leaning
+walls' material wedges, at the edge's length and not at the faces' run, and calls
+0.9 ε an overlap. So `line-wedges-lever-their-signs-by-the-edges-length` lands
+first, on `honeone/wedge-lever`, and this unit is stacked on it.

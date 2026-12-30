@@ -2,10 +2,12 @@
 id: an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided
 kind: issue
 title: A slim cone's reflex wedge refuses to shell, told that its walls cross or left undecided, because an arc comes slantwise to a shared corner
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: M
+closed: 2026-12-29
+pr: 12187
 ---
 
 
@@ -46,12 +48,20 @@ near the edge: at a wall of 0.03 it builds at 1e-9 and 1e-6 and is undecided
 at 1.37e-12, and at 0.05 it is undecided at 1e-9, tip down.
 P1: the refusal tells the user something untrue about their part.
 
-Pinned by
-`sf2b_r2_probes::a_reflex_wedge_of_the_whole_cone_is_undecided_at_its_apex_corner`.
-
 ## What is owed
 
 A joint at a shared vertex as wide as the arcs there make it: the pieces of
 the cut that run on from the vertex without a gap are the joint, however far
 they reach, or the widening is taken by the arc's angle to the line. A touch
 away from the vertex must still refuse.
+
+## Closed
+
+PR 12187: neither of the two. No width of the joint holds an arc that comes
+near enough to along the line, so the gate asks another question: whether the
+arc meets the line again after its corner (`ArcPiece::sure_height`). An arc
+that does not is a crossing at its corner and nothing more. Every body above
+shells, to a volume in closed form
+(`sf2b_r2_probes::a_slim_cones_reflex_wedge_hollows`,
+`a_bitten_slim_cone_hollows_at_every_wall`,
+`a_wide_reflex_wedge_of_the_whole_cone_hollows`).
