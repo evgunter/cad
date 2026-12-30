@@ -764,7 +764,8 @@ pub fn nary_placed<'m, T: Decide + Bounds + AtRestPolicy>(
 /// solids of one member of an intersect or a subtract overlap where another
 /// member reaches them ([`super::solid_pairs::refuse_overlaps`]). A step of
 /// a subtract cuts its tool out as it stands, and unites no solids of it, so a
-/// tool is read as the kept body is.
+/// tool is read as the kept body is. A union's step asks once it has run
+/// (`ops::fuses_no_overlap`).
 ///
 /// # Errors
 ///

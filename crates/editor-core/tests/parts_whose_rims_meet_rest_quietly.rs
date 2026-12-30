@@ -291,7 +291,9 @@ fn a_post_beside_a_riser_is_quiet_only_clear_of_it() {
 /// for each way that two rims touch and the sweep that asks for it: a round
 /// rim from outside a straight edge (two edges), a corner against a round rim
 /// (a vertex on an edge), and a corner against a corner (two vertices). Each
-/// part comes back to the other away from where it rests.
+/// part comes back to the other away from where it rests. The two corners are
+/// read as a touch, so that one is on record beside the seat; the other two
+/// are findings.
 ///
 /// *Breaks if* a seat between two walls answers for a touch that is not in the
 /// closure of what its two faces share.
@@ -322,7 +324,7 @@ fn a_touch_beside_the_seat_is_said() {
         (4.2, 1.0, 0.0),
         (5.5, 1.0, 0.0),
     ]);
-    // Its tip a corner at the plate's corner `(4, 0)`, one side of it round.
+    // Its tip a corner at the plate's corner `(4, 0)`, a round side beyond it.
     const CORNER: Loop = Sides(&[
         (4.0, 0.0, 0.0),
         (4.5, -0.5, 0.3),
@@ -336,19 +338,22 @@ fn a_touch_beside_the_seat_is_said() {
     // Its rim's own two vertices away from the tip.
     let disc = Part(&[Halves((4.0, 0.0), 1.0, 0.5)], 0.0);
     let scenes = [
-        (square, Part(&[BUMP], 0.0), "two edges crossing at"),
-        (disc, Part(&[TIP], 0.0), "a vertex lying on an edge at"),
+        (square, Part(&[BUMP], 0.0), Some("two edges crossing at")),
         (
-            square,
-            Part(&[CORNER], 0.0),
-            "two vertices at one position at",
+            disc,
+            Part(&[TIP], 0.0),
+            Some("a vertex lying on an edge at"),
         ),
+        (square, Part(&[CORNER], 0.0), None),
     ];
     for (under, over, touch) in scenes {
         for turned in [false, true] {
-            let (_, findings) = stood(under, over, [0.0, 0.0, 1.0], turned);
-            let said = findings.iter().any(|f| f.contains(touch));
-            assert!(said, "{touch}, turned {turned}: {findings:?}");
+            let (rows, findings) = stood(under, over, [0.0, 0.0, 1.0], turned);
+            let said = match touch {
+                Some(touch) => findings.iter().any(|f| f.contains(touch)),
+                None => rows.contains(&Relation::OnCarrier) && findings.is_empty(),
+            };
+            assert!(said, "{touch:?}, turned {turned}: {rows:?} {findings:?}");
         }
     }
 }

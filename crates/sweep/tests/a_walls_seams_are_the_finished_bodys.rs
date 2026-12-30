@@ -236,3 +236,76 @@ fn a_cut_waits_for_the_last_step_at_a_dual_number() {
     assert_eq!(a_half_stacked_and_closed::<f64>(), 5);
     assert_eq!(a_half_stacked_and_closed::<geom_core::DualInterval>(), 5);
 }
+
+/// **A wall that one run joins still carries the operand's record on it**
+/// (`crates/topo/README.md`, `[topo.by-solid]`): half a rod, with a block that
+/// overlaps it and a post whose edge stands on its wall, united with a quarter
+/// that goes on along the wall. The half and the quarter are one run, and
+/// their wall is one face there; the block and the post stand. *Breaks if* the
+/// record of the post is read against the wall as the run found it, or if the
+/// run's walls keep the rim where the two met.
+#[test]
+fn a_wall_joined_by_one_run_keeps_the_record_of_a_post_on_it() {
+    use topo::{Backing, BooleanOp, Cell, FinishedBody};
+    let rod = [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)];
+    // The half is `z < 0`, and the quarter `x < 0 < z`.
+    let (half, quarter) = (sector(&rod, 0.0, 180.0), sector(&rod, 180.0, 270.0));
+    let through = block([(0.3, 0.5), (1.5, 3.0), (-0.5, -0.3)]);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), 135_f64.to_radians());
+    let onto = Affine3::translation(Vec3::new(0.0, 0.0, -1.0));
+    let post = [turn, onto].iter().fold(
+        topo::FinishedBody::into_body(block([(0.0, 0.5), (0.5, 1.5), (0.0, 0.5)])),
+        |body, by| {
+            topo::transform_rigid(&body, &geom_core::test_support::rigid(by, tol())).unwrap()
+        },
+    );
+    let post = finished("a post", post, tol());
+    let mut all = topo::Assembled::<f64>::new();
+    for piece in [&half, &through, &post] {
+        all.graft_finished(piece, None, tol())
+            .expect("a piece grafts");
+    }
+    let all = topo::finish_assembled(all, tol())
+        .expect("the assembly finishes")
+        .body;
+
+    let on_the_wall = |body: &AtRestBody<f64>| {
+        let round = |c| {
+            matches!(c, Cell::Face(f)
+                if matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        };
+        let rows = body.records().rows().iter();
+        rows.filter(|row| row.record.cells().into_iter().any(round))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let stood = on_the_wall(&all);
+    assert!(
+        !stood.is_empty(),
+        "the post's edge is on record on the wall"
+    );
+
+    let sweep = SweepStrategy::Realized;
+    let runs = topo::boolean_by_solid(BooleanOp::Union, &all, &quarter, sweep, tol())
+        .unwrap_or_else(|e| panic!("refused: {e:?}"));
+    assert_eq!(
+        runs.runs.len(),
+        3,
+        "the half with the quarter, the block, the post"
+    );
+    let whole = runs.assembled.expect("a body");
+    let walls = whole
+        .faces()
+        .filter(|&(f, _)| matches!(whole.face_surface(f), Ok(geom::Surface::Cylinder { .. })));
+    assert_eq!(walls.count(), 1, "the run's wall is one face");
+    let carried = on_the_wall(&whole);
+    assert_eq!(carried.len(), stood.len(), "{carried:?}");
+    let own = all.records().rows();
+    for row in &carried {
+        let of_the_operand = |b: &Backing| {
+            matches!(b, Backing::Carried { input: 0, record }
+                if stood.iter().any(|r| r.record == own[*record as usize].record))
+        };
+        assert!(row.cites.iter().any(|b| of_the_operand(&b)), "{row:?}");
+    }
+}
