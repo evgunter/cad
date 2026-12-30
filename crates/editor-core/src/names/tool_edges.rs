@@ -438,6 +438,23 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         }))
     }
 
+    /// The tool's corners that `key`, a vertex of operand B's clone, is
+    /// ([`Self::at_vertex`]); none where no fold ended with it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::corners`].
+    pub(super) fn corners_at(
+        &self,
+        key: VertexKey,
+        table: &NameTable,
+    ) -> Result<Vec<VertexKey>, NamingError> {
+        match self.vertices.get(&key) {
+            Some(at) => self.corners(key, at, table),
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// The tool's vertices at the point of `at`, the material's vertex of key
     /// `key`, on a face that a face there holds, in key order; none of them a
     /// conventional vertex, which has no identity of its own.

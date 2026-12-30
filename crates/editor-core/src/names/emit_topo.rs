@@ -2623,7 +2623,18 @@ fn name_boolean_edges<T: Decide>(
             [one] => {
                 let (r0, r1) = edge_ends(op.body, root_key);
                 let (e0, e1) = edge_ends(body, *one);
-                let at = |v| operand_vertex_keys(naming, inv_vertices, &fused, v);
+                let at = |v| {
+                    let mut keys = operand_vertex_keys(naming, inv_vertices, &fused, v)?;
+                    // A corner that parts of a cut's tool share has the key
+                    // of one of them, and is each.
+                    let shared = keys.iter().filter(|(of, _)| *of == topo::Operand::B);
+                    let shared: Vec<VertexKey> = shared.map(|&(_, k)| k).collect();
+                    for k in shared {
+                        let corners = tool_edges.corners_at(k, b.table)?;
+                        keys.extend(corners.into_iter().map(|w| (topo::Operand::B, w)));
+                    }
+                    Ok::<_, NamingError>(keys)
+                };
                 let (k0, k1) = (at(e0)?, at(e1)?);
                 let side = root.operand();
                 (k0.contains(&(side, r0)) && k1.contains(&(side, r1)))

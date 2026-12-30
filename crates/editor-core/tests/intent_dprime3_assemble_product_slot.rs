@@ -1225,13 +1225,14 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
             [[1.0, 1.1], [0.1, 0.3], [0.1, 0.3]],
             1,
         ),
+        // The rest of the block runs on past the point along one rim.
         (
             "on its bottom",
             &bolt,
             [[0.9, 1.1], [0.1, 0.3], [0.2, 0.3]],
-            1,
+            0,
         ),
-        ("on its top", &bolt, [[0.9, 1.1], [0.1, 0.3], [0.1, 0.2]], 1),
+        ("on its top", &bolt, [[0.9, 1.1], [0.1, 0.3], [0.1, 0.2]], 0),
         (
             "on its edge",
             &bolt,
