@@ -2175,6 +2175,8 @@ mod a_ray_beside_a_ruling_crosses_no_face_far_off_it;
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
 mod an_elbow_unites_with_what_is_cut_from_it;
+#[path = "an_offset_edge_pair_poses.rs"]
+mod an_offset_edge_pair_poses;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
 #[path = "what_a_band_adds_is_read_whole.rs"]
