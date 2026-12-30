@@ -64,13 +64,13 @@ fn quarter<T: Decide>([x, y]: [T; 2]) -> (Sector<T, Dir<T>>, Dir<T>) {
 #[test]
 fn a_ray_that_the_answer_needs_not_leaves_nothing() {
     /// Whether `out`, what is left open, and whether the record holds one
-    /// verdict, that the point is out of the wedge.
-    fn said(read: impl FnOnce() -> bool) -> (bool, usize, bool) {
+    /// verdict, `name`'s that the point is out.
+    fn said(name: LinkRead, read: impl FnOnce() -> bool) -> (bool, usize, bool) {
         let bracket = Bracket::open();
         let out = read();
         let log = bracket.finish();
         let says: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
-        let once = says == [(LinkRead::Wedge.erased(), Sign::Negative)];
+        let once = says == [(name.erased(), Sign::Negative)];
         (out, log.escalations.len(), once)
     }
     fn read<T: Decide>(t: T, along: f64, swapped: bool) -> [(bool, usize, bool); 2] {
@@ -81,8 +81,10 @@ fn a_ray_that_the_answer_needs_not_leaves_nothing() {
         let (quarter, x) = quarter(at);
         let (o, rd) = (Point3::origin(), ConeReading::ByApexes(band()));
         [
-            said(|| matches!(quarter.place(o, x, rd), Ok(Place::Outside))),
-            said(|| quarter.misses(o, (x, x), rd)),
+            said(LinkRead::InSector, || {
+                matches!(quarter.place(o, x, rd), Ok(Place::Outside))
+            }),
+            said(LinkRead::Wedge, || quarter.misses(o, (x, x), rd)),
         ]
     }
     for swapped in [false, true] {
@@ -426,4 +428,74 @@ fn a_reference_that_some_members_have_off_a_face_stays_open() {
     let (off, on) = (at(-0.5 * half), at(0.5 * half));
     assert_eq!((off, on), (Some(Material::Out), Some(Material::In)));
     assert!(open > 0, "{got:?} clean over {off:?} and {on:?}");
+}
+
+/// **A length that only some members of a box have settles nothing for the
+/// rest.** The first corner's first reference runs along an edge of the second,
+/// 0.05 long, about 5 ε off its face there, and the box turns that edge in its
+/// face: the members that have the reference on the face read the arc to it out
+/// at the edge's length, and the others at the reference's own, 2.7. At the
+/// lesser the arc does not miss a sector, by a ray in band throughout, and at the
+/// members between it does. All answer alike, and by two records.
+///
+/// Red where that stretch is taken for every member's: the box is then clean,
+/// beside a witness of another record, so the leaf is refused and never split.
+///
+/// At its own band, since the pose is one that a draw found at it.
+#[test]
+fn a_length_that_some_members_have_settles_nothing_for_the_rest() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let corners = [
+        [
+            [2.683281579953253, 0.4030124355755034, -1.2796800144782579],
+            [2.6832815660462415, -0.4030125281692288, 1.2796800144782579],
+            [1.5158811893820177, -1.3045054140955872, 0.01923133570660821],
+        ],
+        [
+            [0.03763276028694168, 0.05814704127787047, 0.0],
+            [0.05, 0.0, 0.0],
+            [
+                -0.7766139880925088,
+                0.6138013506776484,
+                -0.14184010506673814,
+            ],
+        ],
+    ];
+    let half = 1.3050393848286466e-9;
+    let q = Vec3::new(
+        0.9444435942655363,
+        -0.30360534748069234,
+        0.12589714147637868,
+    );
+    fn read<T: Decide>(corners: &[[P; 3]], t: T, q: Vec3<f64>, band: Band) -> Option<Material> {
+        let cone = cone(corners, (1, 1, [0.0, 1.0, 0.0]), t);
+        let q = Dir::row(q.map(fixture::<T>));
+        let rd = ConeReading::ByApexes(band);
+        cone.reads_with(q, &[], (&[], &[]), rd, Cone::end_on_sheets)
+            .ok()
+    }
+    let member = |k: f64| {
+        let bracket = Bracket::open();
+        let got = read(&corners, k * half, q, band);
+        let log = bracket.finish();
+        let says: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+        (got, says)
+    };
+    let members = [-1.0, -0.5, 0.0, 0.5, 1.0].map(member);
+    assert!(
+        members
+            .iter()
+            .all(|one| one.0 == members[0].0 && one.0.is_some())
+    );
+    assert!(
+        members.iter().any(|one| one.1 != members[0].1),
+        "the pose parts"
+    );
+    let bracket = Bracket::open();
+    let got = over(half, |t| read(&corners, t, q, band));
+    let log = bracket.finish();
+    assert!(
+        log.left_open().any(),
+        "{got:?} clean over members of two records"
+    );
 }

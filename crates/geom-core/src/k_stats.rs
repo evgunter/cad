@@ -6522,6 +6522,74 @@ mod tests {
             .collect()
     }
 
+    /// **A reading at both ends of a length is final only where every length
+    /// between is refused by it.** Each end lies in band throughout, on a side of
+    /// zero, or is decided, or is decided and taken back by a slack, which leaves
+    /// no escalation of its own.
+    ///
+    /// Red where the lower end's refusal is handed on without asking the upper's,
+    /// and where an end that a slack took back beside a decided one leaves nothing.
+    #[test]
+    fn a_length_read_at_both_ends_is_final_only_where_both_are_in_band_on_one_side() {
+        #[derive(Clone, Copy, Debug)]
+        enum Why {
+            InBand(crate::decision::Escalation<StatsAsked>),
+            Slack,
+        }
+        impl crate::decision::Reopened for Why {
+            fn reopened(self) -> Self {
+                match self {
+                    Self::InBand(why) => Self::InBand(why.reopened()),
+                    Self::Slack => Self::Slack,
+                }
+            }
+        }
+        #[derive(Clone, Copy, Debug)]
+        enum End {
+            At(f64),
+            TakenBack(f64),
+        }
+        use End::{At, TakenBack};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let zero = band.zero();
+        let read = |end: End| {
+            let (End::At(at) | End::TakenBack(at)) = end;
+            let over = crate::Interval::from_bounds((at - 0.1) * zero, (at + 0.1) * zero);
+            let got = decide_reported(StatsAsked::LaneGate, Margin::of(over), band);
+            match end {
+                At(_) => got.map_err(Why::InBand),
+                TakenBack(_) => got.map_err(Why::InBand).and(Err(Why::Slack)),
+            }
+        };
+        // Whether the refusal is final where it is an escalation, and what is
+        // left on the record.
+        let open = Some(false);
+        for (below, above, refusal, left) in [
+            (At(5.0), At(6.0), Some(Some(true)), vec![true]),
+            (At(-5.0), At(5.0), Some(open), vec![false]),
+            (At(5.0), At(20.0), Some(open), vec![false]),
+            (At(20.0), At(5.0), Some(open), vec![false]),
+            (TakenBack(20.0), At(5.0), Some(open), vec![false]),
+            (TakenBack(20.0), At(30.0), Some(open), vec![false]),
+            (At(20.0), TakenBack(30.0), Some(open), vec![false]),
+            (TakenBack(20.0), TakenBack(30.0), Some(None), vec![]),
+            (At(20.0), At(30.0), None, vec![]),
+        ] {
+            let ends = (|| read(below), || read(above));
+            let bracket = Bracket::open();
+            let got = at_both_ends(StatsAsked::LaneStraddle, ends, Why::InBand, band);
+            let log = bracket.finish();
+            let said = got.err().map(|why| match why {
+                Why::InBand(why) => Some(why.erased().terminal_sliver),
+                Why::Slack => None,
+            });
+            let finals: Vec<_> = (log.escalations.iter())
+                .map(|left| left.source.terminal_sliver)
+                .collect();
+            assert_eq!((said, finals), (refusal, left), "{below:?}, {above:?}");
+        }
+    }
+
     /// **A decision that panics leaves no name behind** on its thread, which
     /// may be one that a pool keeps. Red if the name is put back only where
     /// the decision answers.

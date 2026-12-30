@@ -73,8 +73,8 @@ The document certifies in one leaf at 1e-9 and at 1e-6
 
 A reference that a member may still read stays open, and splits the leaf. To drop
 that one too would need every reference to read one class, which fails where
-corners share material: of 87,757 answered boxes of such cones, 117 clean ones
-then hold a member of another class, against 52 today. The 52 are
+corners share material: a clean box can then hold a member of another class. What
+is known of such boxes is in
 `work/honeone/a-box-of-a-cone-whose-corners-share-material-is-read-past-a-lost-reference.md`,
 and the same rule for other ladders is
 `a-first-shaped-ladder-keeps-open-a-rung-that-no-member-could-answer-by`.
