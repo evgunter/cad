@@ -2,7 +2,7 @@
 id: spiric-operand-edges-reopen-with-their-first-producer
 kind: unit
 title: spiric operand edges re-open with their first producer, through the section reduction to the conic x torus lanes
-status: deferred
+status: open
 opened: 2026-10-03
 priority: P3
 cost: M
@@ -81,3 +81,10 @@ from `reduce`'s planar lane. Read at 1e-6, 1e-9 and 1.37e-12:
 
 The section reduction above answers it: the oval's own plane meets the face's in
 a line, and the line meets the torus.
+
+**The planar lane reads it now**
+(`work/sectarms/a-half-torus-cut-again-across-its-oval-refuses.md`). What is
+left here is **the curved lane**: a spiric edge against a cylinder, cone,
+sphere, torus or spline face refuses
+(`EdgeCarrierUnsupported { site: CurvedCrossing }`), as the table has no door
+for those pairs.

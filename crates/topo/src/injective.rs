@@ -14958,8 +14958,9 @@ impl Trig {
                 let (w0, w1, w2) = radial(apex, axis.get());
                 let h = |w: Vec3<Interval>| w.dot(axis.get());
                 let (h0, h1, h2) = (h(self.c - apex), h(self.a), h(self.b));
-                let height = Harmonics::of(square(h0, h1, h2));
-                let q = cone((cos.powi(2), sin.powi(2)), &square3(w0, w1, w2), &height);
+                let height2 = Harmonics::of(square(h0, h1, h2));
+                let axial2 = height2.scaled(sin.powi(2));
+                let q = cone(cos.powi(2), &square3(w0, w1, w2), &axial2);
                 // Q = ρ²cos² − h²sin² = ψ·(ρ cos α + ν h sin α), and the
                 // second factor is at least ν h sin α where that is
                 // positive.

@@ -1189,8 +1189,9 @@ impl<T: Real> LeverBounds<T> {
 /// bounded from both sides, with that point: a line's chord and a circle
 /// arc's reach exact, an ellipse's, a spiric's or a spline's between its
 /// samples' reach and its region's far distance ([`edge_reach_bounds`]),
-/// the exactness decided once, at the mint, by the carrier's kind. Its
-/// one mint is [`Self::of_edge`]. A ray out of that point: read for a ray
+/// the exactness decided once, at the mint, by the carrier's kind. An
+/// edge's one mint is [`Self::of_edge`]; a wedge's sheet, which is no
+/// edge, states its face's run ([`Self::of_sheet`]). A ray out of that point: read for a ray
 /// placed at another point it becomes a [`PlacedReach`], which gives no
 /// bounds out. A corner's arm is built from these
 /// ([`crate::sector_shape::CornerArm::of`]), a wedge's side from these
@@ -1249,6 +1250,19 @@ impl<T: Real> EdgeReach<T> {
             mint: self.from,
             at,
             underflowed: self.underflowed,
+        }
+    }
+
+    /// **How far a wedge's sheet reaches from `from`, a point of the line
+    /// it leaves**: `bounds` on how far its face runs off that line, along
+    /// the sheet. A turn of the sheet about the line moves the face by the
+    /// turn times this length, however long the line's edge is.
+    #[must_use]
+    pub fn of_sheet(from: Point3<T>, bounds: LeverBounds<T>) -> Self {
+        Self {
+            bounds,
+            from,
+            underflowed: false,
         }
     }
 
@@ -1482,7 +1496,7 @@ pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
 }
 
 impl<T: SpanLocate> EdgeReach<T> {
-    /// **The one mint**: how far the edge on `carrier` over `span`
+    /// **An edge's one mint**: how far the edge on `carrier` over `span`
     /// reaches from `vertex`, **any point**: a vertex of the edge, a
     /// point's foot on it, or a point off it (a census contact point, a
     /// face's vertex a whole-face reading folds over every edge of the
@@ -1586,6 +1600,35 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
         |straddle| straddle,
         band,
     )
+}
+
+/// **[`decide_at_lever`] of a claim that a length keeps to a bound**
+/// ([`geom_core::k_stats::decide_bound`]): `within` is how far the length
+/// stands on the allowed side at a lever. Decided once under `names.0` where
+/// the lever is exact, else at both its bounds, an answer only where the two
+/// agree and their straddle under `names.1` where they do not.
+///
+/// # Errors
+///
+/// Either reading's escalation, or the straddle.
+pub fn decide_bound_at_lever<N: geom_core::Names, T: geom_core::Decide>(
+    names: (N, N),
+    lever: LeverBounds<T>,
+    within: impl Fn(Lever<T>) -> geom_core::Margin<T>,
+    band: geom_core::Band,
+) -> Result<geom_core::k_stats::Kept, N::Escalation> {
+    use geom_core::k_stats::{decide_bound, decide_reported, straddle};
+    let at = |side| decide_bound(names.0, within(lever.at(side)), band);
+    let above = at(LeverSide::Above)?;
+    if lever.is_exact() || at(LeverSide::Below)? == above {
+        return Ok(above);
+    }
+    // One bound fails the claim and the other keeps it within the zero band:
+    // the two are decided apart, the failing one below.
+    let decided = |side| decide_reported(names.0, within(lever.at(side)), band);
+    let (a, b) = (decided(LeverSide::Above)?, decided(LeverSide::Below)?);
+    let (lower, upper) = if a.sign < b.sign { (a, b) } else { (b, a) };
+    Err(straddle(names.1, lower, upper, band))
 }
 
 /// **One reading at both bounds of the length it is levered at**: `settle`
@@ -2119,6 +2162,45 @@ impl<T: SpanLocate> Reach<T> {
 #[must_use]
 pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
     Lever::of_consumed_extent(cover.range_along(pivot, dir).1)
+}
+
+/// **How far `points` run from `pivot` along `dir`**, `dir` unit: the
+/// farthest of them there, never below zero. Of a region's own points it is
+/// the bound from below beside [`cover_run_from`]'s from above.
+#[must_use]
+pub fn points_run_from<T: Real>(
+    points: impl IntoIterator<Item = Point3<T>>,
+    pivot: Point3<T>,
+    dir: Vec3<T>,
+) -> Lever<T> {
+    let along = points.into_iter().map(|q| (q - pivot).dot(dir));
+    Lever::of_consumed_extent(along.fold(T::zero(), T::max))
+}
+
+/// **How much of a wall's run stands over or under a flat face**, the wall
+/// leaving a line of the face at `slope`, the sine of its angle off the
+/// face's plane: `face` is how far the face runs along the wall's own
+/// direction, and the rest of the wall's run there is its rise off the plane.
+/// So it is the face's run for a wall that lies near the face, the wall's own
+/// where that is less, and the whole wall's for one square to it.
+#[must_use]
+pub fn wall_run_over_face<T: Real>(
+    wall: LeverBounds<T>,
+    face: LeverBounds<T>,
+    slope: T,
+) -> LeverBounds<T> {
+    let at = |side| {
+        let (wall, face) = (wall.at(side).length(), face.at(side).length());
+        Lever::of_consumed_extent(wall.min(face + wall * slope.abs()))
+    };
+    if wall.is_exact() && face.is_exact() {
+        LeverBounds::Exact(at(LeverSide::Below))
+    } else {
+        LeverBounds::Between {
+            below: at(LeverSide::Below),
+            above: at(LeverSide::Above),
+        }
+    }
 }
 
 /// **A face's window along `dir`, read from the point it was measured
