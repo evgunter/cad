@@ -2710,6 +2710,33 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
+/// **Each cone of `body` held at the circle `up` along its axis from its
+/// apex**, in its place: the same cones, their `v` measured from there, and
+/// every face's images minted again. Topology, carriers and what each edge
+/// says of its surfaces are kept.
+///
+/// # Panics
+///
+/// Where `up` gives no radius, or a held cone's face takes no image (a
+/// kernel bug).
+#[cfg(feature = "test-support")]
+// pcurve-posture: Maintains — a test-support door that restates the cones in place, then runs the
+// pass over the body
+// tier1: survives — a datum write that moves no cell: a test-support door that overwrites stored
+// cones in place; no vertex, edge, loop, face or shell is touched, so tier 1 holds as it found it
+pub fn hold_cones_at(body: &mut Body<f64>, up: f64, tol: Tol) {
+    for (_, slot) in &mut body.surfaces {
+        if let Some(Surface::Cone(cone)) = slot.plain_mut_for_tests() {
+            let slope = cone.slope();
+            let frame = cone.apex_frame();
+            let frame = frame.with_origin(frame.origin() + frame.axis() * up);
+            let radius = geom::Radius::fixture(up * slope.get(), tol);
+            *cone = geom::Cone::at_circle(frame, radius, slope);
+        }
+    }
+    crate::pcurves::mint_pcurves(body, tol).unwrap();
+}
+
 /// **`body` stretched by `ratio` along the unit axis `k` about `o`**, its
 /// spheres centred there restated as the spheroids they become, with its
 /// topology and its pcurves kept: a sphere's images are its spheroid's, the
