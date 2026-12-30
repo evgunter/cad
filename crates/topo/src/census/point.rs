@@ -638,16 +638,18 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// [`edge_face`]'s reading, with the point where the two meet, or what it
-/// answers where they do not ([`Read::Met`] never among them).
+/// [`edge_face`]'s reading, with every point where the two touch, or what it
+/// answers where they do not ([`Read::Met`] never among them). Empty where
+/// they meet and the scalar keeps no point of it: at a dual a touch has no slope
+/// to carry a tangent by.
 pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
     errors: &mut PairFindings,
-) -> Result<Point3<T>, Read> {
-    use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, PoseRefusal, cross};
+) -> Result<Vec<Point3<T>>, Read> {
+    use geom_brep::curve_face::{CrossWhy, MeetingKind, OnSpan, Pose, PoseRefusal, cross};
     use geom_brep::curve_pair::MeetKind;
     let cell = EntityId::Edge(edge);
     let span = match curved::span_of(body, edge, band) {
@@ -666,6 +668,17 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
             ),
         );
         return Err(Read::Pushed);
+    };
+    let both = |p: Point3<T>, errors: &mut PairFindings| {
+        super::in_both(
+            |errors| {
+                curved::on_curved_interior(body, edge, p, band)
+                    .map_err(|why| why.report(errors))
+                    .ok()
+            },
+            |errors| in_face(body, face, p, band, errors),
+            errors,
+        )
     };
     let touch = match cross(&span.span(), &surface, band) {
         Ok(found) => match found.pose {
@@ -686,7 +699,51 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
                 // the face's boundary, that boundary's.
                 Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
-            Pose::Apart | Pose::Isolated(_) => Touch::Apart,
+            // A spline's touches are among its isolated meetings, each a
+            // candidate where it stands inside the span: the record holds
+            // where one of them is inside both cells.
+            Pose::Isolated(_) => {
+                let mut all = Read::Stale;
+                let mut points = Vec::new();
+                // Shared, as a place's reading is a `Copy` closure.
+                let pushed = core::cell::RefCell::new(errors);
+                for m in &found.meetings {
+                    if !matches!(m.kind, MeetingKind::Touch { .. }) {
+                        continue;
+                    }
+                    let one = m.place.decide(|_, point| {
+                        // An end's is the vertex's, as above.
+                        if !matches!(m.on_span, OnSpan::Inside) {
+                            return Some(false);
+                        }
+                        both(point, &mut pushed.borrow_mut())
+                    });
+                    match one {
+                        Some(true) => {
+                            points.push(m.place.stored(&span.span(), &surface, band));
+                        }
+                        Some(false) => {}
+                        None => all = Read::Pushed,
+                    }
+                }
+                // One touch inside both holds the record. Each that no point is
+                // kept of leaves the list empty, which its reader refuses. The
+                // walk closed on the turn to within the band's zero, so the
+                // reach of the other candidates is dropped.
+                if points.is_empty() {
+                    return Err(all);
+                }
+                let points: Result<Vec<_>, _> = points.into_iter().collect();
+                return Ok(points.map_or_else(
+                    |_| Vec::new(),
+                    |all| {
+                        all.into_iter()
+                            .map(|stored| stored.into_parts().1)
+                            .collect()
+                    },
+                ));
+            }
+            Pose::Apart => Touch::Apart,
             Pose::Lies(_) => return Err(Read::Lies),
             Pose::Through(_) => {
                 errors.unread(
@@ -725,25 +782,13 @@ pub(super) fn edge_touch<T: geom_brep::ScalarLanes>(
         }
     };
     let at = match touch {
-        Touch::At(p) => Some(p),
-        Touch::Apart => None,
+        Touch::At(p) => vec![p],
+        Touch::Apart => Vec::new(),
     };
-    let read = read(
-        Some(touch),
-        |p, errors| {
-            super::in_both(
-                |errors| {
-                    curved::on_curved_interior(body, edge, p, band)
-                        .map_err(|why| why.report(errors))
-                        .ok()
-                },
-                |errors| in_face(body, face, p, band, errors),
-                errors,
-            )
-        },
-        errors,
-    );
-    at.filter(|_| read == Read::Met).ok_or(read)
+    match read(Some(touch), both, errors) {
+        Read::Met => Ok(at),
+        read => Err(read),
+    }
 }
 
 /// **The end vertex that owns the touch of `edge` and `face`'s carrier**
@@ -969,20 +1014,48 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// A wall's near part over one plane, read once for the faces beside its
+/// touch.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) enum NearPart {
+    /// Not asked yet.
+    #[default]
+    Unasked,
+    /// The ball that holds it, or none where the wall does not read.
+    Read(Option<geom_brep::wall_touch::NearBall>),
+}
+
+impl NearPart {
+    /// The ball, by `read` where it is not asked yet.
+    fn or_read(
+        &mut self,
+        read: impl FnOnce() -> Option<geom_brep::wall_touch::NearBall>,
+    ) -> Option<geom_brep::wall_touch::NearBall> {
+        if let Self::Read(ball) = *self {
+            return ball;
+        }
+        let ball = read();
+        *self = Self::Read(ball);
+        ball
+    }
+}
+
 /// **Whether `face` is clear of a spline wall beside the wall's touch**:
-/// `wall` stands on the planar face `on` at one point, and `face` lies on
-/// that plane or behind it and off the near part.
+/// `wall` touches the planar face `on`, inside itself or at an edge of its
+/// own, and `face` lies on that plane or behind it and off the near part.
 ///
-/// The certificate ([`WallOnPlane`]) holds the whole wall more than `m`
-/// over the plane outside a ball about the point. So a point of the wall
-/// is past the ball, and over a face on the plane or behind it by `m`, or
-/// in the ball, which a face off it is clear of. No direction need part
-/// such a pair, where the face runs up to the plane.
+/// The certificate ([`geom_brep::wall_touch::wall_near`]) holds the whole
+/// wall more than `m` over the plane outside a ball about the near part. So
+/// a point of the wall is past the ball, and over a face on the plane or
+/// behind it by `m`, or in the ball, which a face off it is clear of. No
+/// direction need part such a pair, where the face runs up to the plane.
 ///
 /// Each gap is less [`crate::boxes::sweep_pad`] on each face, the pad the
 /// backstop takes of a face whose own error is not derived. That is more
 /// than the certificate's `m` at the census's band, so the certificate is
 /// read at a band twice as wide, whose `m` is past it.
+///
+/// `near_part` keeps the ball between the faces read beside one touch.
 ///
 /// # Errors
 ///
@@ -990,19 +1063,20 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
 pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (wall, on): (FaceKey, FaceKey),
+    near_part: &mut NearPart,
     face: FaceKey,
     band: Band,
 ) -> Result<bool, geom_core::Escalation<PointTouchRead>> {
     let Ok(wide) = Band::new(2.0 * band.zero(), 2.0 * band.escalate()) else {
         return Ok(false);
     };
-    let Some(touch) = wall_on_plane(body, wall, on, wide) else {
-        return Ok(false);
-    };
     let Some(outward) = crate::separating::planar_axis(body, on, band) else {
         return Ok(false);
     };
     let Ok(&geom::Surface::Plane { frame }) = body.proven_face(on).surface() else {
+        return Ok(false);
+    };
+    let Ok(geom::Surface::Nurbs(net)) = body.proven_face(wall).surface() else {
         return Ok(false);
     };
     // cover-reader: refuses — a face is read for lying behind a plane and off a ball: a looser cover reaches further over the one and nearer the other, and leaves the pair undecided
@@ -1017,9 +1091,31 @@ pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
     if decide(PointTouchRead::Behind, Margin::of(under), band)? != Sign::Positive {
         return Ok(false);
     }
-    let near = cover.nearest_from(&geom::cover::Site::Point(touch.at()));
+    // The wall's own, and the same for every face read beside this touch.
+    let ball = near_part.or_read(|| {
+        let (values, up) = (net.value_view(), outward.get().map(T::without_tangent));
+        let from = frame.origin();
+        let from = Point3::new(
+            from.x.without_tangent(),
+            from.y.without_tangent(),
+            from.z.without_tangent(),
+        );
+        T::wall_near(&values, from, up, wide)
+    });
+    let Some(ball) = ball else {
+        return Ok(false);
+    };
+    let center = geom_brep::wall_touch::wall_point(net, ball.at);
+    // No point of the face is nearer than the face is along any one direction.
+    // Its cover's nearest reads a flat face that leans as a looser region, so
+    // its own normal is asked too.
+    let mut near = cover.nearest_from(&geom::cover::Site::Point(center));
+    if let Some(normal) = crate::separating::planar_axis(body, face, band) {
+        let (low, high) = cover.range_along(center, normal.get());
+        near = near.max(low).max(-high);
+    }
     // Definitely past the near part's length, and not only past nought.
-    let Some(off) = clearance(touch.arc(), band) else {
+    let Some(off) = clearance(ball.radius, band) else {
         return Ok(false);
     };
     Ok(decide(PointTouchRead::Beside, Margin::of(near - pads), off)? == Sign::Positive)

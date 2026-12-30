@@ -1940,6 +1940,7 @@ pub mod crossed_run;
 /// nothing. A check of a built body, here because the `mesh` suites
 /// read it too.
 pub mod cut_trace;
+pub mod keyed_shaft;
 
 /// Rims named by the record their builder returns: [`RevolvedBody`],
 /// [`ExtrudedBody`], [`RealizedBody`].
@@ -1956,6 +1957,12 @@ pub use rims::{
 /// rows check their volumes against, from the `sweep` and `mesh` suites.
 pub mod lens;
 
+/// A block with boxes cut from it and its hollow's volume, for the shell's
+/// rows here and on a body read back from STEP.
+pub mod cut_block;
+/// A polygon drawn in by a wall, and the walls that a shell leaves of a prism
+/// over it, for the shell's rows here and on a body read back from STEP.
+pub mod drawn_in;
 /// A joint of two rods cut flat, the moves of its flat and its volume, for
 /// the offset's rows here and on a body read back from STEP.
 pub mod rod_joint;

@@ -38,6 +38,50 @@ use crate::k_stats::Wanting;
 use crate::{Margin, Real, SupSpeed};
 use std::collections::VecDeque;
 
+/// How little of what it varies by along a rectangle's shorter side a reading
+/// may vary by along the longer one, for the shorter to be halved instead
+/// ([`halve_along_u`]).
+///
+/// It decides no answer: whichever side is halved, both halves are read. What
+/// it trades is how soon a walk is done. Where the share is large, a proof that
+/// needs the shorter side halved comes later, or not before the walk gives up.
+/// Where it is small, pieces stay square for longer beside a line that the
+/// reading hardly varies along: at zero that is the whole way down, thousands
+/// of pieces for tens. So it is as small as still cures those.
+///
+/// The figure is a measurement taken once, on 2026-12-29, that nothing
+/// re-takes. It was taken with this rule tried in `geom-brep`'s regularity
+/// sweep of a spline wall against an implicit surface, over that sweep's rows
+/// and six seeds of its fuzz rows. At one and at a quarter the sweep lost its
+/// proof of several poses, at a sixteenth of one, and at this share of none.
+/// A line read against a spline wall would do with a sixteenth, and with fewer
+/// cells beside a twisted wall's straight row.
+const FLAT_SHARE: f64 = 1.0 / 250.0;
+
+/// **The side of a chart's rectangle that a walk halves**: whether it is the
+/// one along `u`. `varies` is how much what the walk reads may vary over the
+/// rectangle along `u` and along `v`, and `longer` whether `u` is the longer
+/// side. The longer side is halved, unless the reading varies along it by less
+/// than [`FLAT_SHARE`] of what it varies by along the other. A `NaN` leaves
+/// the longer side, and so does no bound along it; no bound along the shorter
+/// alone halves that one.
+///
+/// Halving the longer side keeps the pieces square. Where the reading varies
+/// along one side alone, as beside a line that runs along a surface, square
+/// pieces on that line double in number at every halving, and long ones do
+/// not.
+///
+/// **The choice is free.** Both halves are read, and what a walk proves it
+/// proves of any pieces that cover its rectangle. The choice moves how many are
+/// read, and so whether a walk ends or runs out, and never what a proof is of.
+#[must_use]
+pub fn halve_along_u(varies: [f64; 2], longer: bool) -> bool {
+    let [u, v] = varies;
+    let (long, short) = if longer { (u, v) } else { (v, u) };
+    let flat = long < FLAT_SHARE * short;
+    longer != flat
+}
+
 /// The most pieces one walk reads, past those it starts from
 /// ([`Budget::past`]), before it gives up. Sized from a
 /// measurement taken once, on 2026-10-13, that nothing re-takes: a count
@@ -236,8 +280,31 @@ pub fn tangency_floor<T: Real>(rho: T, escalate: crate::BandWidth) -> T {
 #[allow(clippy::panic)]
 mod rows {
     use super::{
-        Budget, Exhausted, PIECE_BUDGET, Step, bisect, bisect_breadth_within, bisect_within,
+        Budget, Exhausted, FLAT_SHARE, PIECE_BUDGET, Step, bisect, bisect_breadth_within,
+        bisect_within, halve_along_u,
     };
+
+    /// The longer side is halved, unless the reading hardly varies along it;
+    /// a `NaN` leaves the longer. Either side may be `u`, and
+    /// the reading's scale changes nothing.
+    #[test]
+    fn a_rectangle_is_halved_across_the_side_a_reading_is_flat_along() {
+        for scale in [1e-9, 1.0, 1e9] {
+            for (long, short, flat) in [
+                (1.0, 1.0, false),
+                (2.0 * FLAT_SHARE, 1.0, false),
+                (0.5 * FLAT_SHARE, 1.0, true),
+                (0.0, 1.0, true),
+                (0.0, 0.0, false),
+                (f64::NAN, 1.0, false),
+                (0.0, f64::NAN, false),
+            ] {
+                let (long, short) = (long * scale, short * scale);
+                assert_eq!(halve_along_u([long, short], true), !flat, "{long} {short}");
+                assert_eq!(halve_along_u([short, long], false), flat, "{long} {short}");
+            }
+        }
+    }
 
     /// **The two walks read the same pieces in their own order**: one
     /// root's halves named by their path, to depth two.

@@ -2096,6 +2096,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|r| r.a.iter().filter(|(_, u)| !u).count())
         .sum();
     if leftovers != 0 {
+        // A bound held `On` for an abstaining touch can mark a crossing on
+        // either of the touch's faces, whose end elsewhere on that face then
+        // has no partner, at whichever record it lies. An end on neither face
+        // of such a touch is left loose by something else, which keeps its
+        // own name.
+        let touches: Vec<_> = red.crossed.abstaining(band).collect();
+        let named: Option<Vec<_>> = open
+            .iter()
+            .flat_map(|r| r.a.iter().filter(|(_, used)| !used))
+            .map(|(germ, _)| {
+                touches
+                    .iter()
+                    .find(|[a, b]| germ.a_face == *a || germ.b_face == *b)
+            })
+            .collect();
+        if let Some(&&faces) = named.as_ref().and_then(|named| named.first()) {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::from(JoinError::UnpairedLooseEnds {
             count: leftovers,
         }));
@@ -2173,7 +2191,7 @@ struct Along<T: geom_core::Real> {
 /// ([`Self::of`]). A window's floor is never read below that one, so every
 /// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
-struct FootSpeed<T: geom_core::Real> {
+pub(super) struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
@@ -2204,7 +2222,11 @@ impl<T: Decide> FootSpeed<T> {
     ///
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
-    fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
+    pub(super) fn of(
+        carrier: &geom::Curve3<T>,
+        (lo, hi): (T, T),
+        band: Band,
+    ) -> Result<Self, BooleanError> {
         let kept = match *carrier {
             geom::Curve3::Line(l) => FootCarrier::Line(l),
             geom::Curve3::Circle(c) => FootCarrier::Circle(c),
@@ -2227,7 +2249,7 @@ impl<T: Decide> FootSpeed<T> {
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the one held.
-    fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
+    pub(super) fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
@@ -3897,7 +3919,7 @@ enum Faced<T: geom_core::Real> {
 ///
 /// A site's escalation or desync; a germ with no heading along its
 /// component, a desync.
-fn carried_foot<T: crate::props::AtRestPolicy>(
+pub(super) fn carried_foot<T: crate::props::AtRestPolicy>(
     (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
     section: &geom_brep::CarriedSection<T>,
     (germ, p): (&HalfGerm<T>, Point3<T>),
@@ -4569,7 +4591,7 @@ fn ring_order<T: Decide>(
 /// ([`BooleanError::EdgeCarrierUnsupported`], naming `operand`'s edge
 /// and `face`) on a wall's or a quadric's closing, whose windings do not
 /// read one; a carried chord's path reads one where it is certified on
-/// the face ([`crate::ring_path::SplineArc`]).
+/// the face ([`crate::ring_path::CertifiedArc`]).
 ///
 /// A wall face ([`IslandClosing::Wall`]) asks the same reader on the wall
 /// unrolled, [`crate::chord_join::chart_island_region`], with the run
@@ -5915,9 +5937,9 @@ pub(super) enum Line<'a, T: Real> {
 /// **The premise: the sheets' wedges of material are disjoint.** Two of a
 /// solid's own along one line are. A void's edge that lies in the outer face
 /// from within breaks it, since the face's inside holds the void's wedge. No
-/// answer rests on such a body today: a boolean builds none (it parts the face
-/// at the edge, or refuses [`BooleanError::LineWedges`]), and one that is
-/// handed in was seen to refuse before this is asked
+/// answer rests on such a body today: no boolean is known to build one (it
+/// parts the face at the edge, or refuses [`BooleanError::CoincidentWedges`]),
+/// and one that is handed in was seen to refuse before this is asked
 /// ([`BooleanError::PartnerAlongFace`], [`BooleanError::VertexReadTwice`]).
 ///
 /// **The midpoint speaks for the line.** The sweep split each edge of either

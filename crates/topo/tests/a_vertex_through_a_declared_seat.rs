@@ -1049,7 +1049,7 @@ const PLATE: [(f64, f64); 3] = [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)];
 /// and a block over half the stack build the cut by each piece in turn,
 /// where main refused `ToolSeatCrossed` or kept the seat's crack. A block
 /// over the edge the plate and the beside block share refuses
-/// `LineWedges`, as on main. Red where a lower-cell record between solids
+/// `CoincidentWedges`, as on main. Red where a lower-cell record between solids
 /// the fuse keeps apart refuses or is dropped.
 #[test]
 fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
@@ -1096,8 +1096,11 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
         match cut_by_boxes(&seat, &edge, [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)], |_| {
             ContactRecords::default()
         }) {
-            Err(BooleanError::LineWedges { .. }) => {}
-            other => panic!("{what}: refuses LineWedges, got {:?}", other.map(|_| ())),
+            Err(BooleanError::CoincidentWedges { .. }) => {}
+            other => panic!(
+                "{what}: refuses CoincidentWedges, got {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }

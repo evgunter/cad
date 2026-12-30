@@ -7776,7 +7776,7 @@ fn cover_by_area<T: AtRestPolicy>(
 fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
     use crate::{entity::EntityId, live::proven};
-    use geom_brep::curve_pair::Sense;
+    use geom_brep::curve_pair::{AsOne, Sense};
     let read = |&he: &HalfEdgeKey| {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
@@ -7792,7 +7792,12 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
             let (a, b) = own.joined_with(theirs, band);
             match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
                 Ok(met) if !met.shares_a_run() => {}
-                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                // What they meet at beside the run is no part of how they lie
+                // along each other, which is all that is asked.
+                Ok(met)
+                    if matches!(met.as_one(), AsOne::One { sense, .. }
+                        if (forward == runs) == (sense == Sense::Opposite)) =>
+                {
                     back[i].push(*other);
                     back[k].push(*edge);
                 }

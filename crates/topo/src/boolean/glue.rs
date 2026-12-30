@@ -619,8 +619,12 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// ([`super::section_table::SectionTable`]), read over every cross pair
 /// of faces whose boxes overlap and whose kinds the section value builds
 /// ([`geom_brep::pair_section::builds`]): by classification, or a
-/// spline wall and a partner with an implicit residual, held unread
-/// ([`geom_brep::SplineImplicitPose::of`]), at the operation's band,
+/// spline wall and a partner with an implicit residual
+/// ([`geom_brep::SplineImplicitPose::of`]) or two spline walls, held
+/// unread, the two with what their faces share handed in, `settled` the
+/// face pairs decided one carrier
+/// ([`super::section_table::SectionReader::hold_splines`]); at the
+/// operation's band,
 /// every pair that `geom_brep::reads_its_own_region` (which names the
 /// traced kinds left out) over the region its own faces can share (C3,
 /// [`pair_domains`]), and every other pair over the region
@@ -647,7 +651,7 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 pub(in crate::boolean) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
-    decls: &Glue<T>,
+    (decls, settled): (&Glue<T>, &[(FaceKey, FaceKey)]),
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> (SectionTable<T>, Vec<crate::Coincidence>) {
@@ -694,6 +698,10 @@ pub(in crate::boolean) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             table.hold((ka, &sa), (kb, &sb));
             continue;
         }
+        if sa.spline_chart().is_some() && sb.spline_chart().is_some() {
+            hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
+            continue;
+        }
         // A pair the door built no region for (it does not read its own,
         // or no hull holds one of its face pairs) is read over the
         // operation's region if traced, and over none otherwise.
@@ -735,10 +743,52 @@ pub(in crate::boolean) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     (table.finish(), rows)
 }
 
+/// **Holds the section of two faces' spline walls**
+/// ([`super::section_table::SectionReader::hold_splines`]), as the pair
+/// `place` of the door's search. What the faces share is decided here and
+/// read off the table by whoever asks for the section, so its decisions stay
+/// on record.
+fn hold_spline_faces<T: crate::props::AtRestPolicy>(
+    table: &mut super::section_table::SectionReader<T>,
+    place: [usize; 2],
+    (a, fa): (&Body<T>, FaceKey),
+    (b, fb): (&Body<T>, FaceKey),
+    settled: &[(FaceKey, FaceKey)],
+) {
+    let (ra, rb) = (a.proven_face(fa), b.proven_face(fb));
+    let (ka, kb) = (ra.record().surface, rb.record().surface);
+    let (sa, sb) = (ra.expect_described(), rb.expect_described());
+    read_candidate(SECTION_PAIRS, place, || {
+        let read = table.hold_splines((a, fa, ka, sa), (b, fb, kb, sb), settled);
+        (read, ())
+    });
+}
+
+/// **[`section_door`] for the pairs of spline walls alone**, which no guard
+/// reads off a table that does not hold them: for a report that reads every
+/// other pair by its surfaces (`ops::no_event_section_report`).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the box sweep of [`section_door`],
+// for the pairs of spline walls
+#[cfg(any(test, feature = "test-support"))]
+pub(super) fn spline_section_door<T: crate::props::AtRestPolicy + Bounds>(
+    a: &Indexed<'_, T>,
+    b: &Indexed<'_, T>,
+    settled: &[(FaceKey, FaceKey)],
+    band: Band,
+) -> SectionTable<T> {
+    let mut table = SectionTable::reader(T::ssi_lane(), None, band);
+    let spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
+    for (place, (fa, fb)) in overlapping_pairs(SECTION_PAIRS, a, b, spline) {
+        hold_spline_faces(&mut table, place, (a, fa), (b, fb), settled);
+    }
+    table.finish()
+}
+
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
-/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull over those face pairs of where their covers
-/// meet ([`crate::cover::covers_meet`]), met with where the two operands'
+/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull
+/// over those face pairs of where their covers meet
+/// ([`crate::cover::covers_meet`]), met with where the two operands'
 /// covers meet, each the hull of its faces' (which holds every face
 /// pair's meet, so the meet narrows no region and only the readings of
 /// it), and widened by `tolerance`, the band a section point of two faces
@@ -944,8 +994,7 @@ mod face_read_rows {
     /// against planes alone a torus forms the plane × torus pair, and
     /// against a cone the cone × torus pair; a cone against planes forms
     /// the plane × cone pair. A spline wall against a body of spline walls
-    /// alone is not read: that pair's reader takes the rows and corners
-    /// the two share, which this door does not hold
+    /// alone is read too, held with the rows and corners the two share
     /// ([`geom_brep::pair_section::builds`]). Red where only classified
     /// pairs are built.
     #[test]
@@ -967,7 +1016,7 @@ mod face_read_rows {
         assert!(face_read(Cone, &[Plane]));
         assert!(face_read(Torus, &[Cone, Plane]));
         assert!(face_read(Cone, &[Torus]));
-        assert!(!face_read(Nurbs, &[Nurbs, Approx]));
+        assert!(face_read(Nurbs, &[Nurbs, Approx]));
     }
 }
 
@@ -1003,7 +1052,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(&a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
@@ -1103,7 +1152,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
@@ -1160,28 +1209,29 @@ mod region_rows {
         }
     }
 
-    /// **Two cylinders are read over the region their own faces can
-    /// share, and a plane and a cylinder over the operation's** (C3,
-    /// `pair_domains`, `geom_brep::reads_its_own_region`): a drum of radius
-    /// 1 and height 2 about `z`, against a drum of radius 0.4 and length 2.4
-    /// about `x` at height 1.8, both turned 0.3 about `(1, 2, 3)` and moved
-    /// off the axes (so no face, axis or box is aligned with the world's),
-    /// in both member orders. The two walls, which cross, are held over a
-    /// cover, the hull of the pair's face meets widened by the band,
-    /// narrower than the operation's ball; their pose cuts its components
+    /// **Two cylinders, and a plane and a cylinder, are read over the
+    /// region their own faces can share** (C3, `pair_domains`,
+    /// `geom_brep::reads_its_own_region`): a drum of radius 1 and height 2
+    /// about `z`, against a drum of radius 0.4 and length 2.4 about `x` at
+    /// height 1.8, both turned 0.3 about `(1, 2, 3)` and moved off the axes
+    /// (so no face, axis or box is aligned with the world's), in both member
+    /// orders. The two walls, which cross, and the upright drum's top cap
+    /// against the lying wall, which it cuts, are each held over a cover, the
+    /// hull of the pair's face meets widened by the band, whose ball has a
+    /// smaller radius than the operation's; each pose cuts its components
     /// by that cover's ball, and a reader outside the table reads the held
-    /// pair across the same ball (`SectionTable::pair_ball`: the guard's
-    /// own classifier, the sphere cut-in). A ball's equality cannot tell
-    /// whether the pose was levered by the cover's window or by its ball:
-    /// sweep's `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`
-    /// pins the window. The upright drum's top cap against
-    /// the lying wall, which it cuts, is held over the operation's ball,
-    /// and read outside the table across it. Red where the cylinder pair is
-    /// handed the operation's region again, a reader outside the table
-    /// reads the operation's for it, or plane × cylinder is handed its own.
+    /// pair across the same ball (`SectionTable::pair_ball`: the guard's own
+    /// classifier, the sphere cut-in). A ball's equality cannot tell whether
+    /// the pose was levered by the cover's window or by its ball: sweep's
+    /// `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`
+    /// pins the window for two cylinders, and `section_end_poses`'s
+    /// `WALL_FIRST` margins for a plane and a round cylinder. This row's
+    /// drums are round; sweep's `a_wall_tilted_in_band_off_a_rods_axis`
+    /// pins a plane against a cylinder of either kind. Red where either kind
+    /// here is handed the operation's region again, or a reader outside the
+    /// table reads the operation's for it.
     #[test]
-    fn two_cylinders_are_read_over_their_own_region_and_a_plane_and_a_cylinder_over_the_operations()
-    {
+    fn two_cylinders_and_a_plane_and_a_cylinder_are_read_over_their_own_region() {
         use crate::boolean::section_table::HeldOver;
         use geom::SurfaceKind as K;
         let tol = Tol::witness();
@@ -1218,7 +1268,7 @@ mod region_rows {
             let (table, _) = super::section_door(
                 &Indexed::fresh(a, band),
                 &Indexed::fresh(b, band),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band,
             );
@@ -1236,18 +1286,6 @@ mod region_rows {
                     let Some(over) = table.held_over((a, fa), (b, fb)) else {
                         continue;
                     };
-                    if ka != kb {
-                        assert!(
-                            matches!(over, HeldOver::Ball),
-                            "{what}: read over the operation's ball, got {over:?}"
-                        );
-                        assert!(
-                            same(table.pair_ball((a, fa), (b, fb)), whole),
-                            "{what}: read outside the table across the operation's ball"
-                        );
-                        read.insert("a plane and a cylinder");
-                        continue;
-                    }
                     let HeldOver::Own(cover) = over else {
                         panic!("{what}: read over a ball")
                     };
@@ -1268,15 +1306,18 @@ mod region_rows {
                     let Some(Ok(section)) = table.held((a, fa), (b, fb)) else {
                         continue;
                     };
-                    let posed = match section.pose() {
-                        geom_brep::PairPose::CylinderCylinder(p) => p.region(),
+                    let (posed, kind) = match section.pose() {
+                        geom_brep::PairPose::CylinderCylinder(p) => (p.region(), "two cylinders"),
+                        geom_brep::PairPose::PlaneCylinder(p) => {
+                            (p.region(), "a plane and a cylinder")
+                        }
                         _ => continue,
                     };
                     assert!(
                         same(Some(posed), own),
                         "{what}: posed across {posed:?}, its own region's ball {own:?}"
                     );
-                    read.insert("two cylinders");
+                    read.insert(kind);
                 }
             }
             for w in ["two cylinders", "a plane and a cylinder"] {

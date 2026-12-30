@@ -8068,7 +8068,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     face,
                     v_min: 0.5,
                     v_max: 2.0,
-                    shift: -0.75,
+                    slide: -0.75,
                 },
             ),
             (
@@ -8170,6 +8170,19 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         face,
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
+                        at_a_seam: false,
+                    }),
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind: geom::SurfaceKind::Plane,
+                        width: 0.0005,
+                        at_a_seam: true,
                     }),
                 },
             ),
@@ -8253,6 +8266,17 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     kind: geom::SurfaceKind::Plane,
                     other_kind: geom::SurfaceKind::Nurbs,
                     verdict: topo::SectionVerdict::NoBranch,
+                },
+            ),
+            (
+                "EdgeSection(apex)",
+                R::EdgeSection {
+                    edge,
+                    kind: geom::SurfaceKind::Plane,
+                    other_kind: geom::SurfaceKind::Cone,
+                    verdict: topo::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag(),
+                    )),
                 },
             ),
             (

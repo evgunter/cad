@@ -123,6 +123,24 @@
 //! same analytic mint the general door uses. One derivation, not a
 //! second copy that could drift from it.
 //!
+//! # A seam that the move carries past what it met
+//!
+//! A seam keeps its azimuth and the walls beside it do not: a keyway's side
+//! stands at a greater azimuth on a smaller shaft, so an inset can bring the
+//! keyway over a seam that stood clear of it. The moved corners and edges
+//! refuse there, and [`crate::cuts::move_past_cuts`] takes that line of cuts
+//! off, has this door move the rest, and lays the line again on the moved
+//! wall. Nothing below knows of it: it moves the body it is given, or
+//! refuses. *Not yet*, both of a tapered or chamfered shaft:
+//!
+//! - a cone's seam that crosses the keyway's side there leaves that side's
+//!   hyperbola in two arcs that do not join, and the door refuses
+//!   [`crate::cuts::CutTrouble::ArcsUnjoined`]
+//!   (`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`);
+//! - a seam that would part one of the moved wall's faces in two is not laid,
+//!   and the door returns what the move first refused on
+//!   (`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`).
+//!
 //! # Every edge, and where its carrier comes from
 //!
 //! An edge whose two charts do not move keeps its carrier, and only
@@ -659,6 +677,11 @@ impl<T: Decide> Profile<T> {
 /// the moved body is joined on the clone before it is adopted, and the
 /// joins are returned ([`crate::replace_face::OffsetOutcome`]).
 ///
+/// **A cell keeps its key but where a straight cut of a round wall was laid
+/// again** ([`crate::cuts`]): the outcome's
+/// [`moved`](crate::replace_face::OffsetOutcome::moved) says what each cell
+/// was, and a caller that holds keys over the call reads them through it.
+///
 /// # Errors
 ///
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
@@ -674,11 +697,8 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(
-        source,
-        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
-    ))
+    let moved = offset_charts_together_staged(body, moves, band, tol, true)?;
+    Ok(crate::replace_face::OffsetOutcome::of(source, moved))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
@@ -690,11 +710,78 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     band: Band,
     tol: Tol,
     join: bool,
-) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<crate::replace_face::StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = crate::offset_together::well_formed(body, moves)?;
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
     crate::offset_together::covers_its_solids(body, &scope, &seen)?;
+    // The body moves as it stands, and where the move refuses on a straight
+    // cut of a round wall, with that line of cuts off ([`crate::cuts`]).
+    let (joins, moved) = crate::cuts::move_past_cuts(
+        body,
+        ("offset_charts_together", &seen),
+        |body, key, line, at| carried(body, moves, key, line, at, band),
+        |body, taken, join| {
+            let Some(taken) = taken else {
+                return move_together(body, moves, (band, tol), join);
+            };
+            let left: Vec<ChartMove<T>> = moves
+                .iter()
+                .map(|m| ChartMove {
+                    faces: taken.standing(&m.faces),
+                    distance: m.distance,
+                })
+                .collect();
+            move_together(body, &left, (band, tol), join)
+        },
+        (band, tol),
+        join,
+    )?;
+    Ok(crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins, moved))
+}
+
+/// The translation that `moves` give `line`, a straight cut on the chart `key`
+/// of `body` through the point `at`: `None` where they move no straight line
+/// of that chart by one.
+fn carried<T: Decide>(
+    body: &Body<T>,
+    moves: &[ChartMove<T>],
+    key: SurfaceKey,
+    line: &geom::Line<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<Option<Vec3<T>>, ReplaceFaceError<T>> {
+    let on = |m: &&ChartMove<T>| {
+        let first = m.faces.first().and_then(|&f| body.get_face(f));
+        first.is_some_and(|f| f.surface == key)
+    };
+    let Some(m) = moves.iter().find(on) else {
+        return Ok(Some(Vec3::zero()));
+    };
+    let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
+    let Ok(old) = body.get_surface(key) else {
+        return Ok(None);
+    };
+    Ok(crate::replace_face::line_carried(
+        old,
+        (nappe.unwrap_or(geom_brep::Nappe::Opening), d),
+        line,
+        at,
+        band,
+    ))
+}
+
+/// **The move of the axial solids that `moves` name, on `body` as it
+/// stands**: every chart of them at once, on a clone that is adopted where the
+/// move goes through. The joins it ended with come back, where `join` asks for
+/// them.
+fn move_together<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    moves: &[ChartMove<T>],
+    (band, tol): (Band, Tol),
+    join: bool,
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
+    let scope = crate::offset_together::scope_of_moves(body, moves)?;
 
     // ---- Decide: the axis, and every chart against it. ----
     //
@@ -705,33 +792,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let frame = axial_frame(body, &scope, band)?;
     let mut charts: Vec<(FaceKey, MovedChart<T>)> = Vec::new();
     for m in moves {
-        // **The cone's mirror nappe is a CONSUMER obligation, and this
-        // is where this door discharges it.**
-        // [`geom_brep::ConeOffset`]'s action is the pushforward along
-        // the continuous extension of the OPENING nappe's normal field
-        // — `n₊` does not flip across the apex — so a mirror-nappe
-        // face's surface moves `−d` along its OWN chart normal. A
-        // `ChartMove`'s distance is along that chart normal, so below
-        // the apex it and `n₊` are opposite and the caller's number is
-        // turned over before it reaches the mint.
-        // Measured on the cone frustum: unturned, the cavity comes back
-        // LARGER than its operand (0.001058 against 0.000895) — a
-        // shrink that grew.
-        //
-        // The nappe is a fact only the face has, decided at its one
-        // home; the MOVE names a chart, so every face of it is decided
-        // and the answers are agreed before one number is turned for
-        // all of them. Only a cone is asked: every other chart has one
-        // sheet whose own normal IS the mint's stored field, so the
-        // turn is the identity and a corner walk would answer a
-        // question the surface already settles.
-        let first = *m.faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
-        let first_data = body.proven_face(first);
-        let nappe = match first_data.surface() {
-            Ok(Surface::Cone(_)) => Some(crate::offset_nappe::group_nappe(body, &m.faces, band)?),
-            _ => None,
-        };
-        let d = nappe.map_or(m.distance, |nappe| nappe.turn(m.distance));
+        let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
         for &face in &m.faces {
             let data = body
                 .face(face)
@@ -766,14 +827,17 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let chart_of = |face: FaceKey| chart_row.get(face).map(|&i| &charts[i].1);
     meeting_lines_hold(body, &scope, &charts, &frame, band)?;
 
-    // ---- Decide: every moved cone/cap edge's section reads. ----
-    let mut cone_sections: std::collections::BTreeMap<EdgeKey, ConeCapSection<T>> =
-        std::collections::BTreeMap::new();
+    // ---- Decide: every moved cone/cap pair's section reads. ----
     //
     // A cone wall's section with a plane parallel to the axis is a
     // generator pair where the plane holds the moved apex, and a
-    // hyperbola where it stands off it. Read here, before any corner is
-    // solved, so a section the pose leaves undecided refuses first.
+    // hyperbola where it stands off it. Which of the two stands for it is
+    // chosen once for the pair, over every edge between the two charts
+    // (`docs/DESIGN.md` `[one-way.region]`), so that all of them hold
+    // parts of one curve. Read here, before any corner is solved, so a
+    // section the pose leaves undecided refuses first.
+    let mut cone_pairs: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapEdges<'_, T>> =
+        std::collections::BTreeMap::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
@@ -798,11 +862,24 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         }
-        // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
-        let region =
-            crate::replace_face::region_reach(edge, crate::cover::edge_cover_linked(body, view))?;
-        let section = cone_cap_section(edge, cone, cap, &region, band)?;
-        cone_sections.insert(edge, section);
+        // cover-reader: two-sided — the hull of the pair's old edges' covers is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edges read in band; an edge with no cover refuses typed
+        let cover =
+            crate::replace_face::region_cover(edge, crate::cover::edge_cover_linked(body, view))?;
+        cone_pairs
+            .entry(cone_cap_key(ca, cb))
+            .or_insert_with(|| ConeCapEdges {
+                first: edge,
+                cone,
+                cap,
+                covers: Vec::new(),
+            })
+            .covers
+            .push(cover);
+    }
+    let mut cone_sections: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapSection<T>> =
+        std::collections::BTreeMap::new();
+    for (key, pair) in cone_pairs {
+        cone_sections.insert(key, cone_cap_section(pair, band)?);
     }
 
     // ---- Decide: every corner, before anything is written. ----
@@ -949,7 +1026,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 (t0_old, t1_old),
                 (p_start, p_end),
                 (ca, cb),
-                cone_sections.get(&edge),
+                cone_sections.get(&cone_cap_key(ca, cb)),
                 &frame,
                 band,
             )?)
@@ -976,7 +1053,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         };
         if arc_ends.is_some()
-            && let Some(ConeCapSection::Conic(section)) = cone_sections.get(&edge)
+            && let Some(ConeCapSection::Conic(section)) = cone_sections.get(&cone_cap_key(ca, cb))
         {
             conic_arcs.push((edge, section.conic()));
         }
@@ -3199,7 +3276,7 @@ fn mint_carrier<T: Decide>(
     // middle stands nearer, run the old way; beside the apex it is a
     // hyperbola, and the edge is its arc between the moved corners on
     // the branch the old edge's middle stands beside, minted exactly. ----
-    // The gate read this section for every moved cone/cap edge, and
+    // The gate read this section for every moved cone/cap pair, and
     // hands it here; its presence is the arm's condition.
     if let Some(section) = cone_section.cloned() {
         let (l1, l2) = match section {
@@ -3534,8 +3611,24 @@ fn cone_and_cap<'c, T: Real>(
     }
 }
 
-/// **The moved cone wall's section with its moved cap**, read over the
-/// old edge's region.
+/// The key a pair of charts' one section is held by, whichever chart an
+/// edge names first.
+fn cone_cap_key<T: Real>(ca: &MovedChart<T>, cb: &MovedChart<T>) -> [SurfaceKey; 2] {
+    geom_brep::SurfacePair::new(ca.old_key, cb.old_key).keys()
+}
+
+/// A moved cone wall and a moved cap, with every edge between them.
+struct ConeCapEdges<'c, T: Real> {
+    /// The first of the edges in the body's order. It stands for the pair in
+    /// a refusal, and read alone it may be decided.
+    first: EdgeKey,
+    cone: &'c MovedChart<T>,
+    cap: &'c MovedChart<T>,
+    /// The old edges' covers, one or more.
+    covers: Vec<geom::cover::Cover<T>>,
+}
+
+/// **The moved cone wall's section with its moved cap**, one for the pair.
 #[derive(Clone)]
 enum ConeCapSection<T: Real> {
     /// The generator pair the moved cap cuts where it holds the moved
@@ -3547,21 +3640,29 @@ enum ConeCapSection<T: Real> {
     Neither,
 }
 
-/// The moved cone wall's section with its moved cap, read over the old
-/// edge's region.
+/// The moved cone wall's section with its moved cap, read over the
+/// hull of all their old edges' covers.
+///
+/// The hull can read in band where each edge alone is decided: the reading
+/// sums a miss that is greatest at the edge nearest the apex and a rounding
+/// that is greatest at the farthest one. The pair is then undecided and
+/// refuses, since no one curve is shown to stand for all of its edges.
 ///
 /// # Errors
 ///
-/// [`ReplaceFaceError::Escalated`] where the section's pose is in band,
-/// and [`ReplaceFaceError::TogetherAxialEdge`] where the section refuses
-/// the moved cone as an operand.
+/// [`ReplaceFaceError::Escalated`] where the section's pose is in band;
+/// [`ReplaceFaceError::EdgeSection`] where how far it starts from the apex
+/// is, with that reading; and [`ReplaceFaceError::TogetherAxialEdge`] where
+/// the section refuses the moved cone as an operand.
 fn cone_cap_section<T: Decide>(
-    edge: EdgeKey,
-    cone: &MovedChart<T>,
-    cap: &MovedChart<T>,
-    reach: &geom_brep::Reach<T>,
+    pair: ConeCapEdges<'_, T>,
     band: Band,
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
+    let (edge, cone, cap) = (pair.first, pair.cone, pair.cap);
+    let Some(region) = pair.covers.into_iter().reduce(geom::cover::Cover::hull) else {
+        unreachable!("{edge:?}: a pair is gathered from its edges, each with its cover")
+    };
+    let reach = &geom_brep::Reach::Region(region);
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
             geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
@@ -3571,8 +3672,13 @@ fn cone_cap_section<T: Decide>(
                 "{edge:?}: a plane's section with a cone is a closed form, which spends no \
                  counted work, and {cap}"
             ),
-            geom_brep::SectionError::ApexStandOff(_)
-            | geom_brep::SectionError::WrongLane { .. }
+            undecided @ geom_brep::SectionError::ApexStandOff(_) => ReplaceFaceError::EdgeSection {
+                edge,
+                kind: cap.new.kind(),
+                other_kind: cone.new.kind(),
+                verdict: crate::offset_derive::SectionVerdict::Closed(undecided),
+            },
+            geom_brep::SectionError::WrongLane { .. }
             | geom_brep::SectionError::DegenerateOperand { .. }
             | geom_brep::SectionError::ConeAtTheBand { .. }
             | geom_brep::SectionError::RoutesToGeneralRung { .. }

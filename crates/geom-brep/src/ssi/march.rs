@@ -101,7 +101,10 @@
 //!   band neither is shown, and the trace refuses rather than go round.
 //!   Where the approximant is not on the locus at that place, the strand it
 //!   leads to is not known either, and the step is taken shorter and asked
-//!   again. Armed only after the trace has left a three-step neighborhood
+//!   again. A place more than a step from the seed on the chart is another
+//!   strand and is not measured: a wall whose sides meet, or stop a few ε
+//!   short of it, comes back to the seed's point of space at another of its
+//!   chart. Armed only after the trace has left a three-step neighborhood
 //!   of its seed (a structural latch, not a decision).
 //!
 //!   The distance is not measured through the chart's scales
@@ -816,6 +819,27 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
     fn passes(&self, _a: &[f64; N], _b: &[f64; N]) -> bool {
         false
     }
+    /// The end of a march whose step from `inside` is predicted to enter a
+    /// node's box on its way to `predicted`, or `None` where it meets none.
+    /// It is asked before the step is settled: the locus's gradient vanishes
+    /// at a node, so a settle beside one is moved any way by its rounding,
+    /// and may land on another branch through the node with a chord that
+    /// misses the box. May push the branch's last states, as
+    /// [`Self::after_step`] does.
+    ///
+    /// # Errors
+    ///
+    /// The lane's refusal to settle that end.
+    fn enters(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
+        _inside: [f64; N],
+        _predicted: [f64; N],
+        _ctx: &MarchContext<N>,
+    ) -> Result<Option<Self::End>, SsiError> {
+        Ok(None)
+    }
     /// The end of a march whose predicted step to `predicted` would not
     /// settle back onto the locus, or `None` when that is the march
     /// losing its branch. May push the branch's last states, as
@@ -1034,6 +1058,21 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
         self.node_on(a, b).is_some() && self.node_at(b).is_none()
     }
 
+    fn enters(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
+        inside: [f64; N],
+        predicted: [f64; N],
+        _ctx: &MarchContext<N>,
+    ) -> Result<Option<RectEnd<N>>, SsiError> {
+        Ok(self.node_on(&inside, &predicted).map(|node| RectEnd::Node {
+            node,
+            inside,
+            outside: predicted,
+        }))
+    }
+
     fn unsettled(
         &self,
         _sys: &S,
@@ -1042,13 +1081,6 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
         predicted: [f64; N],
         ctx: &MarchContext<N>,
     ) -> Result<Option<RectEnd<N>>, SsiError> {
-        if let Some(node) = self.node_on(&inside, &predicted) {
-            return Ok(Some(RectEnd::Node {
-                node,
-                inside,
-                outside: predicted,
-            }));
-        }
         Ok((!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
             inside,
             outside: predicted,
@@ -1502,11 +1534,11 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
     }
 
-    /// A predicted step that will not settle, whose chord meets a
-    /// node's cube, enters the cube as [`Self::after_step`]'s does: near
-    /// the apex, where the cone's gradient vanishes, Newton may fail
-    /// where the march ends anyway.
-    fn unsettled(
+    /// A predicted step whose chord meets a node's cube enters the cube as
+    /// [`Self::after_step`]'s does: near the apex, where the cone's gradient
+    /// vanishes, Newton may fail or leave the cube where the march ends
+    /// anyway.
+    fn enters(
         &self,
         sys: &S,
         states: &mut Vec<[f64; 3]>,
@@ -1518,6 +1550,17 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
             self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
             return Ok(Some(SlabEnd::Node(k)));
         }
+        self.inner.enters(sys, states, inside, predicted, ctx)
+    }
+
+    fn unsettled(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        predicted: [f64; 3],
+        ctx: &MarchContext<3>,
+    ) -> Result<Option<SlabEnd>, SsiError> {
         self.inner.unsettled(sys, states, inside, predicted, ctx)
     }
 }
@@ -1943,6 +1986,18 @@ where
             return Err(unusable(StepFault::DoesNotMove));
         }
 
+        // ---- the node a step enters, before it is settled ----
+        if let Some(end) = exit.enters(sys, &mut states, x, next, &ctx)? {
+            held.count(bound);
+            return Ok(Trace {
+                states,
+                end,
+                steps: steps + 1 + halved,
+                longest_step,
+                held,
+            });
+        }
+
         // ---- 7. Newton refinement to the surface pair ----
         let settled = newton_refine(sys, next, ctx.tol);
 
@@ -2310,6 +2365,18 @@ where
     if on.abs() > band.zero() {
         return Ok(Meeting::Unread);
     }
+    // One point of space may be two of a chart, where the wall comes back to
+    // itself or nearly does. A place more than a step from the seed on the
+    // chart is no return to it, however near the two stand in space. No turn
+    // of the chart is taken off first, and a wall that does close loses no
+    // loop by it: a march on a chart ends at the chart's sides and is never
+    // carried over one, so a loop across a seam is not closed here. It ends
+    // on the seam's two sides, and the section joins the ends there
+    // (`pair_section::SectionJoint`). A trace with no chart, a point of
+    // space for its state, reads one distance both times.
+    if distance_meters(sys, &at, seed) > distance_meters(sys, &ahead.from, &ahead.to) {
+        return Ok(Meeting::Past);
+    }
     let sin_theta = crossing_sine(sys, &at);
     // Two states within these residuals of both surfaces, on one plane
     // across them, stand no farther apart.
@@ -2319,15 +2386,7 @@ where
     let past = if off <= apart { 0.0 } else { off - apart };
     match decide(MarchRead::ClosureReturn, Margin::of(past), band) {
         Ok(Sign::Positive) => Ok(Meeting::Past),
-        // One point of space may be two of a chart, where the wall comes
-        // back to itself.
-        Ok(Sign::Zero | Sign::Negative) => {
-            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &ahead.to) {
-                Ok(Meeting::Seed)
-            } else {
-                Ok(Meeting::Past)
-            }
-        }
+        Ok(Sign::Zero | Sign::Negative) => Ok(Meeting::Seed),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }
@@ -2780,6 +2839,8 @@ where
 
 #[cfg(test)]
 mod closure_rows;
+#[cfg(test)]
+mod node_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4258,13 +4319,12 @@ pub(crate) mod tests {
         assert!(from(samples.last().unwrap()) <= floor);
     }
 
-    /// **A predicted step that will not settle, whose chord meets a
-    /// node's cube, ends at the node** as a settled one does, rather
-    /// than losing the branch: near a cone's apex the cone's gradient
-    /// vanishes, and Newton may fail where the march ends anyway. A
-    /// step whose chord meets no cube is the inner exit's to end.
+    /// **A predicted step whose chord meets a node's cube ends at the
+    /// node**, before it is settled: near a cone's apex the cone's gradient
+    /// vanishes, and Newton may fail, or leave the cube, where the march
+    /// ends anyway. A step whose chord meets no cube is marched on.
     #[test]
-    fn an_unsettled_step_into_a_nodes_cube_ends_at_the_node() {
+    fn a_step_predicted_into_a_nodes_cube_ends_at_the_node() {
         use super::{Exit, NodeExit, SlabEnd, SlabExit};
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let ctx = unit_ctx(band);
@@ -4276,11 +4336,11 @@ pub(crate) mod tests {
         };
         let inside = [0.4, 0.0, 0.0];
         let mut states = vec![inside];
-        let end = exit.unsettled(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
+        let end = exit.enters(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
         assert_eq!(end.unwrap(), Some(SlabEnd::Node(0)));
         assert_eq!(states.last(), Some(&node().point.to_array()));
         let mut states = vec![inside];
-        let end = exit.unsettled(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
+        let end = exit.enters(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
         assert_eq!(end.unwrap(), None);
         assert_eq!(states, vec![inside]);
     }

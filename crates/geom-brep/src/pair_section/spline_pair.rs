@@ -88,8 +88,12 @@ pub struct KnownRow<T: Real> {
 pub struct KnownPair<T: Real> {
     /// The shared rows.
     pub rows: Vec<KnownRow<T>>,
-    /// The shared corners.
+    /// The shared corners, a vertex of each face at each.
     pub corners: Vec<PairCorner>,
+    /// The corners at one point of both walls where the faces have no
+    /// vertex, which a cut took: one the reading cannot read is as one not
+    /// handed in.
+    pub cut_corners: Vec<PairCorner>,
     /// The corners of one wall that stand on a side of the other.
     pub stands: Vec<PairStand<T>>,
 }
@@ -99,6 +103,7 @@ impl<T: Real> Default for KnownPair<T> {
         Self {
             rows: Vec::new(),
             corners: Vec::new(),
+            cut_corners: Vec::new(),
             stands: Vec::new(),
         }
     }
@@ -244,7 +249,7 @@ fn section_read(
     let [na, nb] = &pose.nets;
     // A row the caller hands in that is not a row on a side of each
     // chart is the caller's defect, refused naming it.
-    let rows = pose
+    let mut rows = pose
         .known
         .rows
         .iter()
@@ -255,10 +260,19 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // In the order they lie, not the order the caller found them in.
+    rows.sort_by(PairRow::order);
+    let mut corners = pose.known.corners.clone();
+    corners.sort();
+    let mut cut_corners = pose.known.cut_corners.clone();
+    cut_corners.sort();
+    let mut stands = pose.known.stands.clone();
+    stands.sort_by(PairStand::order);
     let known = AdmittedPair {
         rows,
-        corners: pose.known.corners.clone(),
-        stands: pose.known.stands.clone(),
+        corners,
+        cut_corners,
+        stands,
     };
     let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
         .map_err(super::whole_reading_refused)?
