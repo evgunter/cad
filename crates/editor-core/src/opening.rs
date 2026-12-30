@@ -124,11 +124,8 @@ impl<'de> serde::Deserialize<'de> for Mode {
 
 /// [`ShellOpen`] as a file holds it.
 #[derive(serde::Serialize, serde::Deserialize)]
-#[serde(
-    rename = "ShellOpen",
-    deny_unknown_fields,
-    bound(serialize = "", deserialize = "")
-)]
+#[serde(deny_unknown_fields)]
+#[serde(rename = "ShellOpen", bound(serialize = "", deserialize = ""))]
 enum Wire<S: Slot> {
     Closed {
         target: BodyRead<S>,
