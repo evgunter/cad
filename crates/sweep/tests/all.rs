@@ -339,6 +339,8 @@ mod a_plane_through_a_lofts_edges_halves_it;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_pocket_in_a_closed_spline_wall.rs"]
 mod a_pocket_in_a_closed_spline_wall;
+#[path = "a_pocket_in_a_cone_is_filled_again.rs"]
+mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -601,6 +603,8 @@ mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
 mod an_inside_out_thin_tube_operand;
 #[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]
 mod an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed;
+#[path = "an_island_of_a_closed_sheet_merges_back.rs"]
+mod an_island_of_a_closed_sheet_merges_back;
 #[path = "an_operations_searches_start_at_the_boxes.rs"]
 mod an_operations_searches_start_at_the_boxes;
 #[path = "at_rest_pcurve_faces.rs"]
@@ -897,6 +901,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_crossing_lofts_build.rs"]
+mod two_crossing_lofts_build;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]
@@ -2085,6 +2091,8 @@ mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_rest_with_an_arc_is_one_record.rs"]
 mod a_rest_with_an_arc_is_one_record;
+#[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
+mod a_ring_is_homed_beside_a_lofts_own_rim;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
@@ -2163,6 +2171,8 @@ mod review_pair_walk_names;
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_plane_a_loft_only_touches.rs"]
 mod a_plane_a_loft_only_touches;
+#[path = "a_ray_beside_a_ruling_crosses_no_face_far_off_it.rs"]
+mod a_ray_beside_a_ruling_crosses_no_face_far_off_it;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]

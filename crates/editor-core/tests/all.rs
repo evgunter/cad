@@ -125,6 +125,8 @@ mod a_flared_rod_certifies_over_a_box_on_its_radius;
 mod a_flush_pair_unions_over_a_box_interval;
 #[path = "a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval.rs"]
 mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
+#[path = "a_gap_held_at_nought_between_cells_that_touch_certifies_interval.rs"]
+mod a_gap_held_at_nought_between_cells_that_touch_certifies_interval;
 #[path = "a_gap_of_two_edges_covers_every_member_of_its_box.rs"]
 mod a_gap_of_two_edges_covers_every_member_of_its_box;
 #[path = "a_gather_carries_its_finished_members.rs"]
