@@ -173,7 +173,12 @@ pub fn double_cone_elevation<T: Real>(
 /// and whoever holds a face of the cone reads which.
 pub(crate) fn search_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     match *s {
-        Surface::Cone(cone) => double_cone_elevation(apex_axis(&cone), cone.slope(), p),
+        // The double cone's elevation from the point the cone is held at,
+        // whose apex, however far, costs it no digits.
+        Surface::Cone(cone) => {
+            let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+            (w.norm() - cone.radius_at(h).abs()) * cone.slope().cos()
+        }
         _ => implicit_residual(s, p),
     }
 }
@@ -184,10 +189,9 @@ pub(crate) fn search_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> 
     match *s {
         Surface::Cone(cone) => {
             let (sin, cos) = cone.slope().sin_cos();
-            let axis = apex_axis(&cone);
-            let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
-            // copysign-mint: asked — the nearer half's gradient, the sign of the height above the apex
-            w.normalize() * cos - axis.dir.get() * sin.copysign(h)
+            let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+            // copysign-mint: asked — the nearer half's gradient, the sign of the cone's signed radius at the point's height
+            w.normalize() * cos - cone.axis() * sin.copysign(cone.radius_at(h))
         }
         _ => implicit_gradient(s, p),
     }
@@ -198,10 +202,9 @@ pub(crate) fn search_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> 
 pub(crate) fn search_hessian<T: Real>(s: &Surface<T>, p: Point3<T>) -> Mat3<T> {
     match *s {
         Surface::Cone(cone) => {
-            let axis = apex_axis(&cone);
-            let (_, w) = axial_radial(p, axis.origin, axis.dir.get());
+            let (_, w) = axial_radial(p, cone.held_point(), cone.axis());
             let (out, rho) = w.direction_and_length();
-            let round = axis.dir.get().cross(out);
+            let round = cone.axis().cross(out);
             let bend = cone.slope().cos() / rho;
             Mat3::from_cols(
                 round * (round.x * bend),
@@ -210,14 +213,6 @@ pub(crate) fn search_hessian<T: Real>(s: &Surface<T>, p: Point3<T>) -> Mat3<T> {
             )
         }
         _ => implicit_hessian(s, p),
-    }
-}
-
-/// The cone's axis, from its apex.
-fn apex_axis<T: Real>(cone: &geom::Cone<T>) -> geom::Line<T> {
-    geom::Line {
-        origin: cone.apex(),
-        dir: cone.axis_unit(),
     }
 }
 
