@@ -262,10 +262,11 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_the_cut_on_a_seam() {
 ///   sliver band of the wall, and the vertex placement escalates;
 /// - **leaned** `±3·z` and `±40·z` about the wall's normal through its lower
 ///   end, so the upper end slides that far along the wall: the edge is a chord
-///   whose sagitta is some `z²` of the wall's radius. Every op holds the
-///   ruling's closed form or refuses typed. By `40·z` the prism's faces are
-///   decided off the axis, and inside one wall face every op builds but `t ∖ b`,
-///   a ring of no area, as the ruling's does.
+///   whose sagitta is some `z²` of the wall's radius. By `40·z` the prism's faces
+///   are decided off the axis, and every op builds, `t ∖ b` with a ring of no area
+///   in the wall as the ruling's has. At `3·z` they are not, and every op refuses
+///   by the pair's section: within one wall face as one that no crossing was seen
+///   of, and over the rim by the pair of the wall and the prism's face.
 ///
 /// Red where the edge's lean, and not where it is, says whether it lies on the
 /// wall.
@@ -314,14 +315,22 @@ fn a_leaned_edge_lies_on_the_wall_where_the_band_holds_it() {
                     }
                     Ok(BooleanResult::Empty) => 0.0,
                     Err(e) => {
-                        let decided = k.abs() > 10.0 && z0 == 0.5;
-                        assert!(!decided, "{label}: {e:?}");
+                        let undecided = match e {
+                            BooleanError::FallbackExtentUnsupported { .. } => z0 == 0.5,
+                            BooleanError::CurvedPairUnsupported {
+                                site: topo::PairRefusalSite::InteriorLoopGuard,
+                                ..
+                            } => z0 == 1.0,
+                            _ => false,
+                        };
+                        assert!(undecided && k.abs() < 10.0, "{label}: {e:?}");
                         continue;
                     }
                 };
-                // The prism's volume is the ruling's to within what the lean moves.
+                assert!(k.abs() > 10.0, "{label}: builds");
+                // The prism's volume is the ruling's but for the lean's second order.
                 assert!(
-                    (volume - want).abs() <= 1e-12 + 100.0 * z,
+                    (volume - want).abs() <= 1e-12 + (k * z).powi(2),
                     "{label}: the closed form: {volume} vs {want}"
                 );
             }

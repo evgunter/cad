@@ -13,7 +13,8 @@
 //!   bore's face whose material parts it, and part it into two edges of
 //!   the bore's outer loop. So does the trench whose closing wall is an
 //!   arc, a cylinder crossing the bore along the keel. A wall at or near
-//!   tangency builds that body or refuses typed.
+//!   tangency refuses where the band does not tell its side of the bore, and
+//!   builds that body where it does.
 //! - **A cut through the slit caps around the trench.** The slit form,
 //!   built as the union of the block's two sides of the trench, split at
 //!   `z = 3`: each side holds its closed form, and no cap face on the
@@ -29,7 +30,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::{SketchPlane, test_support::bulge_loop};
 use sweep::test_support::{extruded, finished};
 use topo::construction::Construct;
@@ -356,16 +357,22 @@ fn bored_less(
     Ok(())
 }
 
-/// Whether a trench refused as a wall tangent to the bore along the keel, or as
-/// one not told from it.
-fn refuses_tangent(got: &Result<(), BooleanError>) -> bool {
-    match got {
-        Err(BooleanError::EdgeInFace { gap, .. }) => *gap == topo::EdgeInFaceGap::Tangent,
-        Err(BooleanError::Escalated(asked)) => {
-            matches!(asked.decision(), topo::BooleanDecision::Coincidence(..))
-        }
-        _ => false,
-    }
+/// What a trench answers whose wall leaves the bore along the keel by `zeros`
+/// zero bands across the wall's own reach.
+fn near_tangent(what: &str, got: &Result<(), BooleanError>, zeros: f64) {
+    let asked = |decision| matches!(got, Err(BooleanError::Escalated(asked)) if asked.decision() == decision);
+    let moot = topo::DeclarationRead::Moot;
+    let sectors = topo::BooleanDecision::Coincidence(topo::Coincide::Sectors, moot);
+    let expected = if zeros < 1.0 {
+        // Tangent.
+        matches!(got, Err(BooleanError::EdgeInFace { gap, .. }) if *gap == topo::EdgeInFaceGap::Tangent)
+    } else if zeros < 10.0 {
+        // Its side of the bore is in band.
+        asked(sectors)
+    } else {
+        got.is_ok()
+    };
+    assert!(expected, "{what}, {zeros:.3} zeros off: {got:?}");
 }
 
 /// **A keel with a curved wall builds too**: the closing wall, from
@@ -380,62 +387,64 @@ fn a_keel_with_a_curved_wall_on_the_bores_ruling_builds_its_slit_form() {
     }
 }
 
-/// **A wall tangent to the bore along the keel builds the slit form or
-/// refuses typed**: the closing wall an arc meeting the bore's ruling at `δ`
-/// off tangent, from tangent out, and the first wall tangent instead.
-/// Decidedly off tangent it builds.
+/// **A wall tangent to the bore along the keel refuses, and one decided off
+/// tangent builds the slit form**: the closing wall an arc meeting the bore's
+/// ruling at `δ` off tangent, from tangent out, and the first wall tangent
+/// instead ([`near_tangent`]).
 #[test]
-fn a_keel_with_a_wall_tangent_to_the_bore_builds_or_refuses_typed() {
+fn a_keel_with_a_wall_tangent_to_the_bore_builds_past_the_band() {
+    // How far the wall reaches from the keel along its tangent there.
+    const REACH: f64 = 1.204;
+    let zeros = |d: f64| REACH * d / Band::linear(tol()).unwrap().zero();
     for d in [0.0, 1e-12, 1e-9, 1e-6, 1e-3, 1e-1] {
         let pts = [
             (1.0, 0.0, 0.0),
             (1.6, -0.3, 0.0),
             (1.6, 0.3, closing_bulge(d)),
         ];
-        let got = bored_less(
-            &format!("closing wall δ {d:e}"),
-            &pts,
-            slits_the_bore_near_tangency,
-        );
-        assert!(
-            got.is_ok() || d < 1e-1 && refuses_tangent(&got),
-            "δ {d:e}: {got:?}"
-        );
+        let what = format!("closing wall δ {d:e}");
+        let got = bored_less(&what, &pts, slits_the_bore_near_tangency);
+        near_tangent(&what, &got, zeros(d));
     }
     for d in [0.0, 1e-9] {
         let first = ((core::f64::consts::FRAC_PI_2 + (-0.3f64).atan2(0.6) - d) / 2.0).tan();
         let pts = [(1.0, 0.0, first), (1.6, -0.3, 0.0), (1.6, 0.3, 0.0)];
         let what = format!("first wall δ {d:e}");
         let got = bored_less(&what, &pts, slits_the_bore_near_tangency);
-        assert!(got.is_ok() || refuses_tangent(&got), "{what}: {got:?}");
+        near_tangent(&what, &got, zeros(d));
     }
 }
 
-/// **Near tangency, in band, builds the slit form or refuses typed**: a
-/// narrow trench (its wall's reach about half the keel's length) whose
-/// closing wall meets the bore at `δ` from `0.3 ε` up a ladder of ratio
-/// 1.25, past the band, where some build.
+/// **Near tangency the wall's side is read in band, and then its contact with
+/// the bore**: a narrow trench whose closing wall meets the bore at `δ`, from
+/// `0.3 ε` up a ladder of ratio 1.25. The slit form builds past the side's band
+/// ([`near_tangent`]). Farther out, `δ` from 28 to 277 bands, the wall and the
+/// bore part by a depth that is in band in its turn, which refuses as whether
+/// they touch; and past that it builds again.
 #[test]
-fn a_keel_with_a_wall_near_tangent_to_the_bore_builds_or_refuses_typed() {
+fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_in_band_alone() {
     let s = 0.1;
-    let eps = tol().eps();
-    let mut built = 0;
+    let zero = Band::linear(tol()).unwrap().zero();
+    let moot = topo::DeclarationRead::Moot;
+    let contact = topo::BooleanDecision::Coincidence(topo::Coincide::Contact, moot);
     for k in 0..40 {
-        let d = eps * 0.3 * 1.25f64.powi(k);
+        let d = zero * 0.3 * 1.25f64.powi(k);
         let pts = [
             (1.0, 0.0, 0.0),
             (1.0 + 0.6 * s, -0.3 * s, 0.0),
             (1.0 + 0.6 * s, 0.3 * s, closing_bulge(d)),
         ];
-        let got = bored_less(
-            &format!("δ/ε {:.3}", d / eps),
-            &pts,
-            slits_the_bore_near_tangency,
-        );
-        assert!(got.is_ok() || refuses_tangent(&got), "δ {d:e}: {got:?}");
-        built += usize::from(got.is_ok());
+        let what = format!("δ {:.3} zeros", d / zero);
+        let got = bored_less(&what, &pts, slits_the_bore_near_tangency);
+        if (28.0..277.0).contains(&(d / zero)) {
+            assert!(
+                matches!(&got, Err(BooleanError::Escalated(asked)) if asked.decision() == contact),
+                "{what}: {got:?}"
+            );
+        } else {
+            near_tangent(&what, &got, d / zero);
+        }
     }
-    assert!(built > 0, "no δ of the ladder builds");
 }
 
 /// **The slit form holds**: two keel edges from the top to the tip, each

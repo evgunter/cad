@@ -262,10 +262,12 @@ fn a_rim_on_a_sphere_divides_its_face() {
 }
 
 /// **An open arc from a torus's wrap edge is parted into a slit** (module
-/// docs): a quarter turn of the keel under the top parallel builds at its
-/// closed form, or refuses at the finish, whose cover does not read a face with
-/// a tip minted on its wrap edge
+/// docs): a quarter turn of the keel under the top parallel. *Not yet* built: the
+/// finish refuses it, whose cover does not read a face with a tip minted on its
+/// wrap edge, and refuses it for that alone
 /// (`work/green/main-red-the-torus-less-a-full-turns-keel-is-refused-by-the-cover-census.md`).
+/// Once it is read, the body holds `6π² − ½π·3·0.08`: the torus, less the keel's
+/// area over a quarter of a turn about the axis at 3 from it.
 ///
 /// Red where the parting refuses a slit of a curved face.
 #[test]
@@ -275,20 +277,17 @@ fn an_open_arc_from_a_wrap_edge_slits_its_face() {
     let torus = finished("the torus", torus, tol());
     let keel = [(3.0, 1.0), (2.8, 0.6), (3.2, 0.6)];
     let quarter = revolved("the quarter turn", &keel, Revolution::Partial(FRAC_PI_2));
-    let what = "the torus less the quarter turn";
     let r = subtract(&torus, &quarter, tol());
-    if let Err(BooleanError::ResultInvalid { findings }) = &r {
-        let cover = |f: &topo::ValidationError| {
-            matches!(f, topo::ValidationError::SeamRegionCoverUnresolved { .. })
-        };
-        assert!(
-            findings.as_slice().iter().all(cover),
-            "{what}: {findings:?}"
-        );
-        return;
-    }
-    // The keel's area, a quarter of a turn about the axis at 3 from it.
-    holds(what, r, 6.0 * PI * PI - 0.5 * PI * 3.0 * 0.08, 1);
+    let Err(BooleanError::ResultInvalid { findings }) = &r else {
+        panic!("the torus less the quarter turn: {r:?}");
+    };
+    assert!(
+        matches!(
+            findings.as_slice(),
+            [topo::ValidationError::SeamRegionCoverUnresolved { .. }]
+        ),
+        "{findings:?}"
+    );
 }
 
 /// **A closed rim on a sphere divides a face that has a hole**: the ball bored
