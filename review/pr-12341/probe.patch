@@ -1,0 +1,133 @@
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index 5857d25c09..78402028fa 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -5277,7 +5277,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
+                 // search's slab is a box along the world's axes, so its tube
+                 // is read along them alone; its edge keeps that proof.
+                 let seated = match (&read, slab) {
+-                    (Err(_), None) => SeatedPair::of(net, (s1, s2)),
++                    (Err(_), None) if std::env::var_os("RV_NOSEAT").is_none() => SeatedPair::of(net, (s1, s2)),
+                     _ => None,
+                 };
+                 let again = seated.and_then(|SeatedPair { net, pair: [a, b] }| {
+@@ -11106,3 +11106,75 @@ mod node_cube_rows {
+         assert_eq!(cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 0.01), 0.01);
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic)]
++mod rv_12341 {
++    use super::*;
++    use geom_core::Point3;
++    struct Rng(u64);
++    impl Rng {
++        fn f(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 12) as f64 / (1u64 << 52) as f64 }
++        fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.f() }
++        fn v(&mut self, a: f64) -> Vec3<f64> { Vec3::new(self.r(-a, a), self.r(-a, a), self.r(-a, a)) }
++    }
++    /// The pair and the carrier in the frame are the pair and the carrier: at places
++    /// all about, each surface's equation, its gradient's length and the angle
++    /// of the two gradients read alike in both.
++    #[test]
++    fn rv_the_frame_holds_the_pair() {
++        use geom::{Frame, RingTorus, Surface as S};
++        let tol = geom_core::Tol::witness();
++        let (mut seated, mut read, mut widest) = (0, 0, 0.0f64);
++        for seed in 0..3000u64 {
++            let mut g = Rng((seed + 9).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
++            for _ in 0..6 { g.f(); }
++            let far = [1.0, 1.0, 50.0, 2000.0][(seed % 4) as usize];
++            let off = g.v(far);
++            let mut one = |k: usize| {
++                let n = g.v(1.0).normalize();
++                let f = Frame::new(Point3::origin() + off + g.v(1.0), n, n.orthonormal_basis().0);
++                match k {
++                    0 => S::Plane { frame: f },
++                    1 => S::Cylinder { frame: f, radius: geom::Radius::fixture(g.r(0.1, 2.0), tol) },
++                    2 => S::Sphere { frame: f, radius: geom::Radius::fixture(g.r(0.1, 2.0), tol) },
++                    3 => S::Torus { frame: f, ring: RingTorus::fixture(g.r(1.0, 2.0), g.r(0.05, 0.9), tol) },
++                    _ => S::Cone(geom::Cone::at_apex(f, geom::ConeSlope::fixture_half_angle(g.r(0.1, 1.3)))),
++                }
++            };
++            let pair = [one((seed / 4 % 5) as usize), one((seed / 20 % 5) as usize)];
++            let ps: Vec<_> = (0..6).map(|_| Point3::origin() + off + g.v(1.5)).collect();
++            let net = NurbsCurve3::interpolate_with_params(&ps, 3, &[0.0, 0.2, 0.4, 0.6, 0.8, 1.0]).unwrap();
++            let Some(SeatedPair { net: there, pair: put }) = SeatedPair::of(&net, (&pair[0], &pair[1])) else { continue };
++            seated += 1;
++            for k in 0..=12 {
++                let t = f64::from(k) / 12.0;
++                let p = net.eval(t);
++                let q = there.eval(Interval::from_bounds(t, t));
++                let (p, q) = (Box3::point_of(Point3::new(Interval::from_bounds(p.x, p.x), Interval::from_bounds(p.y, p.y), Interval::from_bounds(p.z, p.z))), Box3::point_of(q));
++                let (mut gs, mut hs) = (vec![], vec![]);
++                for (s, z) in pair.iter().zip(&put) {
++                    let a = super::super::enclose::implicit_enclosure(s, p);
++                    let b = super::super::enclose::implicit_enclosure(z, q);
++                    let (Some(a), Some(b)) = (a.ends(), b.ends()) else { continue };
++                    read += 1;
++                    // The world's point is one rounding of the curve's.
++                    let loose = 1e-11 * (1.0 + far) * (1.0 + a.hi().abs());
++                    assert!(a.lo() <= b.hi() + loose && b.lo() <= a.hi() + loose, "{seed} {s:?}: {a:?} against {b:?}");
++                    widest = widest.max((b.hi() - b.lo()) / (1.0 + far));
++                    gs.push(super::super::enclose::implicit_gradient_enclosure(s, p));
++                    hs.push(super::super::enclose::implicit_gradient_enclosure(z, q));
++                }
++                if gs.len() == 2 {
++                    let dot = |a: &[Interval; 3], b: &[Interval; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
++                    for (i, j) in [(0, 0), (0, 1), (1, 1)] {
++                        let (Some(a), Some(b)) = (dot(&gs[i], &gs[j]).ends(), dot(&hs[i], &hs[j]).ends()) else { continue };
++                        let loose = 1e-10 * (1.0 + far) * (1.0 + a.hi().abs());
++                        assert!(a.lo() <= b.hi() + loose && b.lo() <= a.hi() + loose, "{seed} gradients: {a:?} against {b:?}");
++                    }
++                }
++            }
++        }
++        println!("FRAME seated {seated} readings {read} widest {widest:e}");
++    }
++}
+diff --git a/crates/geom-brep/tests/a_seam_of_two_bands_ends_at_its_node.rs b/crates/geom-brep/tests/a_seam_of_two_bands_ends_at_its_node.rs
+index 254e569e2d..4b0ea56eed 100644
+--- a/crates/geom-brep/tests/a_seam_of_two_bands_ends_at_its_node.rs
++++ b/crates/geom-brep/tests/a_seam_of_two_bands_ends_at_its_node.rs
+@@ -403,3 +403,39 @@ fn a_seam_with_two_like_ends_certifies_at_several_turns() {
+         certifies_where_it_can_be_told(&format!("{alpha}, {along} and {tip}"), &seam, &c);
+     }
+ }
++
++/// What must not certify, at any turn: a carrier through the node, one that starts
++/// further from it than ε, and what must: the seam itself.
++#[test]
++fn rv_no_turn_certifies_what_is_no_seam() {
++    use std::collections::BTreeMap;
++    let eps = band().zero();
++    let mut said: BTreeMap<String, [usize; 2]> = BTreeMap::new();
++    let mut x = 88172645463325252u64;
++    let mut f = |a: f64, b: f64| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; a + (b - a) * ((x >> 12) as f64 / (1u64 << 52) as f64) };
++    let n = std::env::var("RV_N").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
++    for alpha in [0.3, 0.1, 0.03, 0.01, 0.005, 0.003] {
++        for k in 0..n {
++            let big = f(0.8, 3.0);
++            let pair = [big, big * f(0.2, 0.8), 0.07 * f(0.5, 1.5)];
++            let mut seam = crossing_at(alpha, pair, (f(0.0, 1.57), f(-1.5, 1.5)));
++            if k % 3 == 0 { seam.place.c = Point3::new(f(-40.0, 40.0), f(-40.0, 40.0), 3.0); }
++            let near = seam.point(1e-4).distance(seam.point(0.0)) / 1e-4;
++            let mut tell = |what: &str, c: NurbsCurve3<f64>| {
++                let onto = (0..=128_u32).map(|i| c.eval(f64::from(i) / 128.0)).all(|p| seam.bands().iter().all(|s| distance(s, p) < 0.5 * eps));
++                let e = said.entry(format!("{what}, {alpha}, on both {onto}")).or_default();
++                e[usize::from(seam.certify(&c).is_ok())] += 1;
++            };
++            tell("the seam", seam.carrier(0.0, FRAC_PI_2));
++            tell("wrong: through the node, short", fitted(|t| seam.point(0.05 * (2.0 * t - 1.0)), &[]));
++            tell("wrong: through the node, long", seam.carrier(-0.3, FRAC_PI_2));
++            tell("wrong: through the node, crowded there", fitted(|t| { let u = 2.0 * t - 1.0; seam.point(0.3 * u * u * u) }, &[]));
++            for off in [-30.0, -3.0, 3.0, 30.0] {
++                tell(&format!("wrong: {off} eps from the node"), seam.carrier(off * eps / near, FRAC_PI_2));
++            }
++            // Away from the node altogether: an arc like any other.
++            tell("an arc clear of the node", fitted(|t| seam.point(0.3 + t), &[]));
++        }
++    }
++    for (k, v) in said { println!("SEAM {k}: refused {} certified {}", v[0], v[1]); }
++}
