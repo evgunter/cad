@@ -25,7 +25,19 @@ rim to rim, the union refuses as the cut does.
 
 At 0° the unions build, and so does the ball less the tool.
 
-Not traced. The plug's lower edge runs along the ball's rim, so that is the first place to look for the overlap.
+## Two faults, by the review of PR 12263
+
+`review/pr-12263/report.md` at `937897aa3d` on `doors/one-member-of-a-listed-family-review`. No cut-in is made in any
+of these scenes, so this is not the fault that PR 12263 cures.
+
+- **At 30 and 45°** the interior-loop guard refuses the pair, and its refusal is raised only after the finish check, so
+  a body with an uncut loop is reported first. That is traced in
+  `work/germ/a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume.md` (P0). That the union's words come
+  from there is by inspection. The review met `NegativeVolume` for the tool less the drilled ball; the run of the table
+  above got the guard's words there.
+- **At 0°, with the post from -0.3 to 0.3**, the union gives the same `EdgeEdgeOverlap`, while the ball less that tool
+  builds. There the guard passes, so this is a fault of its own, and what is left of this row once the P0 is cured. Not
+  traced. The plug's lower edge runs along the ball's rim, so that is the first place to look for the overlap.
 
 ## Done when
 

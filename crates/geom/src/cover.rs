@@ -2833,8 +2833,16 @@ impl<T: Real> Piece<T> {
         match self {
             Piece::Points(points) | Piece::Net(points) => points_farthest(points, site),
             Piece::Segment([a, b]) => segment_farthest(*a, *b, site),
-            Piece::Arc(arc) => arc.farthest_from(site),
-            Piece::HeldArc(arc) => arc.farthest_from(site),
+            // An arc's four pieces are loose by their bulge, which on a long
+            // ellipse is a good share of its length; its box is tight.
+            Piece::Arc(arc) => match site {
+                Site::Point(q) => arc.farthest_from(site).min(in_box(q)),
+                Site::Line(_) => arc.farthest_from(site),
+            },
+            Piece::HeldArc(arc) => match site {
+                Site::Point(q) => arc.farthest_from(site).min(in_box(q)),
+                Site::Line(_) => arc.farthest_from(site),
+            },
             Piece::Slab(slab) => slab.farthest_from(site),
             Piece::Frustum(f) => match site {
                 Site::Point(q) => f.slab().farthest_from(site).min(in_box(q)),
