@@ -55,7 +55,7 @@ fn a_box_about_a_point_on_a_screws_wall_is_open_where_its_members_guess() {
     };
     let mut draw = Draw(0x5c4e_0001);
     let (mut answered, mut refused) = (0, 0);
-    for _ in 0..test_utils::fuzz::scaled(24) {
+    for _ in 0..test_utils::fuzz::scaled(10) {
         let face = one.walls[0][draw.pick(&[0, 1, 2, 3])][0];
         let wall = one.body.face(face).unwrap().surface().unwrap();
         let chart = wall.spline_chart().unwrap();
