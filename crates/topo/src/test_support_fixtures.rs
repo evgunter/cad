@@ -4047,6 +4047,37 @@ pub fn steep_rim_beside_a_walls_end<T: geom_core::Decide + crate::props::AtRestP
     }
 }
 
+/// Puts the vertex `gone` on the point key of `keep`, and drops its own.
+///
+/// # Panics
+///
+/// Where `body` has not both.
+pub fn share_a_point_key<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
+    let key = |body: &Body<T>, v| body.vertices.get(v).expect("a vertex of the body").point;
+    let (point, orphan) = (key(body, keep), key(body, gone));
+    body.vertices
+        .get_mut(gone)
+        .expect("a vertex of the body")
+        .point = point;
+    body.points.remove(orphan);
+}
+
+/// Puts every half-edge that leaves the vertex `gone` at `keep`, which then
+/// stands for both, and drops `gone` with its point key.
+///
+/// # Panics
+///
+/// As [`share_a_point_key`].
+pub fn share_a_vertex<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
+    share_a_point_key(body, [keep, gone]);
+    for (_, half) in body.half_edges.iter_mut() {
+        if half.start == gone {
+            half.start = keep;
+        }
+    }
+    body.vertices.remove(gone);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4254,35 +4285,4 @@ mod tests {
             "the raw prism's placeholder geometry has no mass properties"
         );
     }
-}
-
-/// Puts the vertex `gone` on the point key of `keep`, and drops its own.
-///
-/// # Panics
-///
-/// Where `body` has not both.
-pub fn share_a_point_key<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
-    let key = |body: &Body<T>, v| body.vertices.get(v).expect("a vertex of the body").point;
-    let (point, orphan) = (key(body, keep), key(body, gone));
-    body.vertices
-        .get_mut(gone)
-        .expect("a vertex of the body")
-        .point = point;
-    body.points.remove(orphan);
-}
-
-/// Puts every half-edge that leaves the vertex `gone` at `keep`, which then
-/// stands for both, and drops `gone` with its point key.
-///
-/// # Panics
-///
-/// As [`share_a_point_key`].
-pub fn share_a_vertex<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
-    share_a_point_key(body, [keep, gone]);
-    for (_, half) in body.half_edges.iter_mut() {
-        if half.start == gone {
-            half.start = keep;
-        }
-    }
-    body.vertices.remove(gone);
 }
