@@ -222,9 +222,12 @@
 mod beside;
 mod grown;
 
+pub use grown::GrownBand;
+pub(crate) use grown::grown_neighbours;
+#[cfg(any(test, feature = "test-support"))]
+pub use grown::grown_reach;
 #[cfg(any(test, feature = "test-support"))]
 pub use grown::region_reach;
-pub use grown::{GrownBand, grown_reach};
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -5223,6 +5226,58 @@ fn off_replaced_in_sheet<T: Bounds>(
         })
         .map(|h| -h)
         .reduce(|m, g| m.max(g))
+}
+
+/// **What touched the strip of a support that the concave band of `crease`
+/// covers is in the material the band adds**: `touch` is such a touch, and the
+/// other solid of it overlaps the band's for certain, noted in `neighbours`.
+/// A touch of one solid with itself says nothing here.
+pub(crate) fn covered<T: Real>(
+    body: &Body<T>,
+    crease: EdgeKey,
+    touch: topo::Contact,
+    neighbours: &mut Vec<Neighbour>,
+) {
+    let solid_of = |cell| topo::census_cell_solid(body, cell);
+    let own = solid_of(topo::Cell::Edge(crease));
+    let other = |cell: &topo::Cell| solid_of(*cell).filter(|s| Some(*s) != own);
+    let cells = touch.cells();
+    let Some((cell, solid)) = cells.iter().find_map(|c| Some((*c, other(c)?))) else {
+        return;
+    };
+    let face = match cell {
+        topo::Cell::Face(face) => Some(face),
+        topo::Cell::Edge(edge) => Some(topo::edge_faces(body, edge)[0]),
+        topo::Cell::Vertex(vertex) => body
+            .faces_of_vertex(vertex)
+            .and_then(|faces| faces.first().copied()),
+    };
+    let Some(face) = face else { return };
+    let sure = Neighbour {
+        band: Meet::Edge(crease),
+        solid,
+        face,
+        overlaps: true,
+    };
+    keep(body, sure, neighbours);
+}
+
+/// `more` kept among `neighbours`, one for each pair of solids: an overlap in
+/// place of a reading that was not decided.
+pub(crate) fn keep<T: Real>(body: &Body<T>, more: Neighbour, neighbours: &mut Vec<Neighbour>) {
+    let own = |n: &Neighbour| match n.band {
+        Meet::Edge(e) => topo::census_cell_solid(body, topo::Cell::Edge(e)),
+        Meet::Contact(_) => None,
+    };
+    let of = own(&more);
+    let held = neighbours
+        .iter_mut()
+        .find(|n| n.solid == more.solid && of.is_some() && own(n) == of);
+    match held {
+        Some(held) if held.overlaps || !more.overlaps => {}
+        Some(held) => *held = more,
+        None => neighbours.push(more),
+    }
 }
 
 /// **What a face of another piece does to a reach that adds material**:
