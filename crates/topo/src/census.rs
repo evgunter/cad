@@ -13831,6 +13831,8 @@ pub(crate) mod point;
 #[cfg(test)]
 mod readers_in_turn_review_rows;
 #[cfg(test)]
+mod rim_attack;
+#[cfg(test)]
 mod same_side_review_rows;
 #[cfg(test)]
 mod same_side_undecided;
@@ -13840,9 +13842,9 @@ mod segment_fuzz;
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
-#[cfg(test)]
-mod rim_attack;
-fn rim_mut(k: &str) -> bool { std::env::var("RIM_MUT").is_ok_and(|m| m == k) }
+fn rim_mut(k: &str) -> bool {
+    std::env::var("RIM_MUT").is_ok_and(|m| m == k)
+}
 #[cfg(test)]
 mod solids_apart_rows;
 #[cfg(test)]
@@ -15579,10 +15581,24 @@ fn near_arm<T: Decide>(
     for &f in holds.keys() {
         let surface = body.face(f)?.surface().ok()?;
         let arm = geom_brep::tangent_arm(surface, p)?;
-        least = Some(least.map_or(arm, |l| if rim_mut("most") { l.max(arm) } else { l.min(arm) }));
+        least = Some(least.map_or(arm, |l| {
+            if rim_mut("most") {
+                l.max(arm)
+            } else {
+                l.min(arm)
+            }
+        }));
     }
-    if rim_mut("any") { return Some(geom_core::Lever::curvature_radius(least?.length() * T::from_f64(1e-3))); }
-    if rim_mut("whole") { return Some(geom_core::Lever::curvature_radius(least?.length() * T::from_f64(2.0))); }
+    if rim_mut("any") {
+        return Some(geom_core::Lever::curvature_radius(
+            least?.length() * T::from_f64(1e-3),
+        ));
+    }
+    if rim_mut("whole") {
+        return Some(geom_core::Lever::curvature_radius(
+            least?.length() * T::from_f64(2.0),
+        ));
+    }
     least
 }
 
@@ -16115,7 +16131,9 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — a face's reach from the touch point from above, the greater bound of its tangent half or whole plane's arm: a looser cover is a longer arm from above, so a reading in band at the bound from below and decided at the one from above straddles, and refuses
         let above = crate::cover::face_reach_from(body, f, p, band).map_err(|_| unread)?;
         let reach = geom_brep::LeverBounds::Between { below, above };
-        Ok(within.filter(|_| !rim_mut("reach")).map_or(reach, |arm| reach.min(geom_brep::LeverBounds::Exact(arm))))
+        Ok(within
+            .filter(|_| !rim_mut("reach"))
+            .map_or(reach, |arm| reach.min(geom_brep::LeverBounds::Exact(arm))))
     };
     // Half-edge `he` at the point, and its two ways out of it.
     let through = |he| -> Result<_, TouchUnread> {
@@ -16393,14 +16411,20 @@ fn drawn_in<T: Decide>(
     within: Option<geom_core::Lever<T>>,
 ) -> (crate::link::Dir<T>, crate::link::Bound<T>) {
     match within {
-        Some(arm) if !bound.line || rim_mut("straight") || (is_seam(body, bound.edge) && !rim_mut("noseam")) => (
-            dir.drawn_in(arm),
-            crate::link::Bound {
-                line: bound.line && rim_mut("tie"),
-                circle: bound.circle && (rim_mut("tie") || rim_mut("tiecircle")),
-                ..bound
-            },
-        ),
+        Some(arm)
+            if !bound.line
+                || rim_mut("straight")
+                || (is_seam(body, bound.edge) && !rim_mut("noseam")) =>
+        {
+            (
+                dir.drawn_in(arm),
+                crate::link::Bound {
+                    line: bound.line && rim_mut("tie"),
+                    circle: bound.circle && (rim_mut("tie") || rim_mut("tiecircle")),
+                    ..bound
+                },
+            )
+        }
         _ => (dir, bound),
     }
 }

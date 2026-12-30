@@ -1,6 +1,13 @@
 //! Review probe: main's reading and the head's of random touches, against a
 //! sampled truth.
-#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    dead_code
+)]
 use super::self_touch_curved::graft_in;
 use super::*;
 use crate::test_support_fixtures::{mapped_cube, seamed_drum, seamless_drum};
@@ -81,7 +88,11 @@ impl Part {
                 mapped_cube::<f64>(move |u, v, w| me.at(e[0] * u + e[1] * v + e[2] * w), tol)
             }
             Kind::Drum { r, h } => {
-                let mut b: Body<f64> = if seamed { seamed_drum(*r, *h, tol) } else { seamless_drum(*r, *h, tol) };
+                let mut b: Body<f64> = if seamed {
+                    seamed_drum(*r, *h, tol)
+                } else {
+                    seamless_drum(*r, *h, tol)
+                };
                 let mv = |b: &Body<f64>, m: RigidMotion<f64>| {
                     crate::transform::map_isometry(b, &crate::Isometry::Proper(m)).unwrap()
                 };
@@ -113,11 +124,17 @@ impl Part {
         }
     }
     fn deep(&self, q: P) -> f64 {
-        if self.void { -self.inside(q) } else { self.inside(q) }
+        if self.void {
+            -self.inside(q)
+        } else {
+            self.inside(q)
+        }
     }
     /// Points of its boundary about the world point `p`, log spaced.
     fn samples(&self, p: P, out: &mut Vec<P>) {
-        let far: Vec<f64> = (0..60).map(|k| 10f64.powf(-8.5 + 0.19 * k as f64)).collect();
+        let far: Vec<f64> = (0..60)
+            .map(|k| 10f64.powf(-8.5 + 0.19 * k as f64))
+            .collect();
         match &self.kind {
             Kind::Drum { r, h } => {
                 let v = self.back(p);
@@ -163,7 +180,9 @@ impl Part {
                             let f = k as f64 / 24.0;
                             for lift in [0.0, 1.0] {
                                 let other = e[3 - i - j] * lift;
-                                let q = e[i] * (d / long * (1.0 - f).min(0.5) * 2.0) + e[j] * (d / long * f.min(0.5) * 2.0) + other;
+                                let q = e[i] * (d / long * (1.0 - f).min(0.5) * 2.0)
+                                    + e[j] * (d / long * f.min(0.5) * 2.0)
+                                    + other;
                                 out.push(self.at(q));
                             }
                         }
@@ -187,7 +206,13 @@ fn overlap(a: &Part, b: &Part, p: P, ball: f64) -> (f64, f64) {
         }
         let d = a.deep(q).min(b.deep(q));
         // A sample is on one boundary: its depth in the other is the measure.
-        let d = if a.deep(q).abs() < 1e-12 * (1.0 + s) { b.deep(q) } else if b.deep(q).abs() < 1e-12 * (1.0 + s) { a.deep(q) } else { d };
+        let d = if a.deep(q).abs() < 1e-12 * (1.0 + s) {
+            b.deep(q)
+        } else if b.deep(q).abs() < 1e-12 * (1.0 + s) {
+            a.deep(q)
+        } else {
+            d
+        };
         if d > best.0 {
             best = (d, s);
         }
@@ -203,22 +228,43 @@ enum Hold {
     Wall,
 }
 
-fn tie(body: &Body<f64>, before: &BTreeSet<EdgeKey>, faces: &BTreeSet<FaceKey>, hold: Hold) -> (Option<EdgeKey>, Option<FaceKey>) {
+fn tie(
+    body: &Body<f64>,
+    before: &BTreeSet<EdgeKey>,
+    faces: &BTreeSet<FaceKey>,
+    hold: Hold,
+) -> (Option<EdgeKey>, Option<FaceKey>) {
     let line = |e: EdgeKey| {
-        body.edge(e).and_then(crate::live::EdgeView::certified).is_some_and(|c| c.carrier().as_line().is_some())
+        body.edge(e)
+            .and_then(crate::live::EdgeView::certified)
+            .is_some_and(|c| c.carrier().as_line().is_some())
     };
     match hold {
         Hold::Vertex => (None, None),
-        Hold::Seam => (body.edges.keys().find(|e| !before.contains(e) && line(*e)), None),
+        Hold::Seam => (
+            body.edges.keys().find(|e| !before.contains(e) && line(*e)),
+            None,
+        ),
         Hold::Wall => (
             None,
-            body.faces().find(|(f, d)| !faces.contains(f) && matches!(body.get_surface(d.surface), Ok(geom::Surface::Cylinder { .. }))).map(|(k, _)| k),
+            body.faces()
+                .find(|(f, d)| {
+                    !faces.contains(f)
+                        && matches!(
+                            body.get_surface(d.surface),
+                            Ok(geom::Surface::Cylinder { .. })
+                        )
+                })
+                .map(|(k, _)| k),
         ),
     }
 }
 
 /// One solid of the parts, touching near `p`; the first reading, the head's.
-fn verdicts(parts: &[(Part, Hold, bool)], seed_part: usize) -> Option<(TouchVerdict, TouchVerdict, Option<f64>)> {
+fn verdicts(
+    parts: &[(Part, Hold, bool)],
+    seed_part: usize,
+) -> Option<(TouchVerdict, TouchVerdict, Option<f64>)> {
     let tol = Tol::witness();
     let p = Point3::origin();
     let mut body: Option<Body<f64>> = None;
@@ -228,16 +274,27 @@ fn verdicts(parts: &[(Part, Hold, bool)], seed_part: usize) -> Option<(TouchVerd
     let mut fs: Vec<Option<FaceKey>> = Vec::new();
     for (part, hold, seamed) in parts {
         let b = part.body(*seamed, tol);
-        let (v0, e0, f0): (BTreeSet<_>, BTreeSet<_>, BTreeSet<_>) = body.as_ref().map_or_else(Default::default, |b| (b.vertices.keys().collect(), b.edges.keys().collect(), b.faces().map(|(f, _)| f).collect()));
+        let (v0, e0, f0): (BTreeSet<_>, BTreeSet<_>, BTreeSet<_>) =
+            body.as_ref().map_or_else(Default::default, |b| {
+                (
+                    b.vertices.keys().collect(),
+                    b.edges.keys().collect(),
+                    b.faces().map(|(f, _)| f).collect(),
+                )
+            });
         match &mut body {
             None => body = Some(b),
             Some(all) => graft_in(all, &b),
         }
         let all = body.as_ref().unwrap();
-        let near = all.vertices.keys().filter(|v| !v0.contains(v)).min_by(|&v, &w| {
-            let d = |v: VertexKey| (all.points[all.vertices[v].point] - p).norm();
-            d(v).total_cmp(&d(w))
-        });
+        let near = all
+            .vertices
+            .keys()
+            .filter(|v| !v0.contains(v))
+            .min_by(|&v, &w| {
+                let d = |v: VertexKey| (all.points[all.vertices[v].point] - p).norm();
+                d(v).total_cmp(&d(w))
+            });
         verts.push((*hold == Hold::Vertex).then_some(near.unwrap()));
         let (e, f) = tie(all, &e0, &f0, *hold);
         es.push(e);
@@ -265,7 +322,10 @@ fn verdicts(parts: &[(Part, Hold, bool)], seed_part: usize) -> Option<(TouchVerd
     let s = census_entity_solid(&body, EntityId::Vertex(seed))?;
     let holds = gather(&body, &geo, &ties, s, &keys).ok()?;
     let at = geo.vmap[&seed];
-    let main = Link::tangent_of(&body, &geo, &holds, at, (None, band())).map_or_else(TouchVerdict::from, |l| rest::one_material_tangent(&l, band()));
+    let main = Link::tangent_of(&body, &geo, &holds, at, (None, band()))
+        .map_or_else(TouchVerdict::from, |l| {
+            rest::one_material_tangent(&l, band())
+        });
     let arm = near_arm(&body, &holds, at).map(|a| a.length());
     let head = self_link_verdict(&body, &geo, &holds, at, band());
     Some((main, head, arm))
@@ -294,7 +354,13 @@ fn drum(r: f64, h: f64, hold: Hold, up: f64, void: bool) -> Part {
         Hold::Vertex => 0.0,
         _ => up * h,
     };
-    Part { kind: Kind::Drum { r, h }, void, rot: vec![], shift: Vec3::zero(), base: Vec3::new(-r, 0.0, -z) }
+    Part {
+        kind: Kind::Drum { r, h },
+        void,
+        rot: vec![],
+        shift: Vec3::zero(),
+        base: Vec3::new(-r, 0.0, -z),
+    }
 }
 
 fn pose(rng: &mut Rng, z: f64, kz: f64) -> (Vec<(Part, Hold, bool)>, String) {
@@ -311,8 +377,16 @@ fn pose(rng: &mut Rng, z: f64, kz: f64) -> (Vec<(Part, Hold, bool)>, String) {
     };
     let mut what = String::new();
     let b = if rng.u() < 0.6 {
-        let r2 = if void { r1 * rng.log(1e-3, 0.98) } else { rng.log(1e-3, 3e2) };
-        let h2 = if void { (r1 * rng.log(1e-2, 1.0)).min(300.0) } else { rng.log(1e-2, 3e2) };
+        let r2 = if void {
+            r1 * rng.log(1e-3, 0.98)
+        } else {
+            rng.log(1e-3, 3e2)
+        };
+        let h2 = if void {
+            (r1 * rng.log(1e-2, 1.0)).min(300.0)
+        } else {
+            rng.log(1e-2, 3e2)
+        };
         let mut b = drum(r2, h2, Hold::Vertex, 0.0, false);
         // Material on the other side of the tangent plane.
         if !void {
@@ -337,7 +411,9 @@ fn pose(rng: &mut Rng, z: f64, kz: f64) -> (Vec<(Part, Hold, bool)>, String) {
         let (d1, d2) = (lean(rng, l1), lean(rng, l2));
         b.rot.push((Vec3::unit_y(), d1));
         b.rot.push((Vec3::unit_z(), d2));
-        what += &format!("drum r2 {r2:.3e} h2 {h2:.3e} beta {beta:.4e} psi {psi:.4e} lean {d1:.2e} {d2:.2e}");
+        what += &format!(
+            "drum r2 {r2:.3e} h2 {h2:.3e} beta {beta:.4e} psi {psi:.4e} lean {d1:.2e} {d2:.2e}"
+        );
         b
     } else {
         let s = if void { -1.0 } else { 1.0 };
@@ -347,7 +423,11 @@ fn pose(rng: &mut Rng, z: f64, kz: f64) -> (Vec<(Part, Hold, bool)>, String) {
             let t = rng.u() * 6.28;
             let len = rng.log(1e-3 * long.min(1.0), long);
             let el = if k == 0 || rng.u() < 0.3 {
-                let base = match rng.pick(3) { 0 => 0.0, 1 => core::f64::consts::FRAC_PI_2, _ => t };
+                let base = match rng.pick(3) {
+                    0 => 0.0,
+                    1 => core::f64::consts::FRAC_PI_2,
+                    _ => t,
+                };
                 *e = Vec3::new(lean(rng, len), base.cos(), base.sin()) * len;
                 continue;
             } else {
@@ -356,11 +436,20 @@ fn pose(rng: &mut Rng, z: f64, kz: f64) -> (Vec<(Part, Hold, bool)>, String) {
             *e = Vec3::new(s * el.sin(), el.cos() * t.cos(), el.cos() * t.sin()) * len;
         }
         what += &format!("cube {e:?}");
-        Part { kind: Kind::Cube(e), void: false, rot: vec![], shift: Vec3::zero(), base: Vec3::zero() }
+        Part {
+            kind: Kind::Cube(e),
+            void: false,
+            rot: vec![],
+            shift: Vec3::zero(),
+            base: Vec3::zero(),
+        }
     };
     let mut b = b;
     b.shift = offset(rng, z);
-    what = format!("r1 {r1:.3e} h1 {h1:.3e} {hold1:?} void {void} shifts {:?} {:?} | {what}", a.shift, b.shift);
+    what = format!(
+        "r1 {r1:.3e} h1 {h1:.3e} {hold1:?} void {void} shifts {:?} {:?} | {what}",
+        a.shift, b.shift
+    );
     let seam1 = hold1 == Hold::Seam || rng.u() < 0.5;
     let mut parts = vec![(a, hold1, seam1), (b, Hold::Vertex, rng.u() < 0.6)];
     if rng.u() < 0.25 && !void {
@@ -387,7 +476,10 @@ fn rim_attack_fuzz() {
     let mut shown = 0;
     let mut skipped = 0;
     for i in 0..n {
-        let mut rng = Rng(seed.wrapping_mul(1_000_003).wrapping_add(i).wrapping_mul(0x2545_F491_4F6C_DD1D));
+        let mut rng = Rng(seed
+            .wrapping_mul(1_000_003)
+            .wrapping_add(i)
+            .wrapping_mul(0x2545_F491_4F6C_DD1D));
         let (parts, what) = pose(&mut rng, z, kz);
         let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let last = parts.len() - 1;
@@ -410,14 +502,35 @@ fn rim_attack_fuzz() {
                     }
                 }
             }
-            truth = if worst.0 > kz { "OVER".into() } else if worst.0 > 3.0 * z { "band".into() } else { "clear".into() };
-            let wrong = (matches!(head, TouchVerdict::Rest(_)) && truth == "OVER") || (head == TouchVerdict::Crossing && truth == "clear");
+            truth = if worst.0 > kz {
+                "OVER".into()
+            } else if worst.0 > 3.0 * z {
+                "band".into()
+            } else {
+                "clear".into()
+            };
+            let wrong = (matches!(head, TouchVerdict::Rest(_)) && truth == "OVER")
+                || (head == TouchVerdict::Crossing && truth == "clear");
             if changed && wrong && shown < 40 {
                 shown += 1;
-                println!("#{i}: {} -> {} depth {:.3e} at {:.3e}, arm {arm:?}: {what}", name(&main), name(&head), worst.0, worst.1);
+                println!(
+                    "#{i}: {} -> {} depth {:.3e} at {:.3e}, arm {arm:?}: {what}",
+                    name(&main),
+                    name(&head),
+                    worst.0,
+                    worst.1
+                );
             }
         }
-        *tally.entry(format!("{} parts {}: {} -> {} truth {truth}", if parts[0].0.void { "void " } else { "solid" }, parts.len(), name(&main), name(&head))).or_default() += 1;
+        *tally
+            .entry(format!(
+                "{} parts {}: {} -> {} truth {truth}",
+                if parts[0].0.void { "void " } else { "solid" },
+                parts.len(),
+                name(&main),
+                name(&head)
+            ))
+            .or_default() += 1;
     }
     println!("eps {:e}, {n} poses, {skipped} skipped", z);
     for (k, v) in tally {
@@ -427,7 +540,9 @@ fn rim_attack_fuzz() {
 
 fn run(args: &[&str], envs: &[(&str, &str)]) -> String {
     let mut c = std::process::Command::new(std::env::current_exe().unwrap());
-    for k in ["NEXTEST", "NEXTEST_EXECUTION_MODE"] { c.env_remove(k); }
+    for k in ["NEXTEST", "NEXTEST_EXECUTION_MODE"] {
+        c.env_remove(k);
+    }
     c.args(args).envs(envs.iter().copied());
     let o = c.output().unwrap();
     String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr)
@@ -436,16 +551,59 @@ fn run(args: &[&str], envs: &[(&str, &str)]) -> String {
 fn rim_driver_fuzz() {
     for eps in ["1e-9", "1e-6", "1.37e-12"] {
         for seed in ["1", "2", "3"] {
-            println!("=== {eps} {seed}\n{}", run(&["census::rim_attack::rim_attack_fuzz", "--exact", "--ignored", "--nocapture"], &[("CAD_TOLERANCE_EPS", eps), ("RIM_SEED", seed), ("RIM_N", "60000")]).lines().filter(|l| !l.contains("panicked")).collect::<Vec<_>>().join("\n"));
+            println!(
+                "=== {eps} {seed}\n{}",
+                run(
+                    &[
+                        "census::rim_attack::rim_attack_fuzz",
+                        "--exact",
+                        "--ignored",
+                        "--nocapture"
+                    ],
+                    &[
+                        ("CAD_TOLERANCE_EPS", eps),
+                        ("RIM_SEED", seed),
+                        ("RIM_N", "60000")
+                    ]
+                )
+                .lines()
+                .filter(|l| !l.contains("panicked"))
+                .collect::<Vec<_>>()
+                .join("\n")
+            );
         }
     }
     panic!("shown");
 }
 #[test]
 fn rim_driver_mutants() {
-    for m in ["", "main", "straight", "noseam", "tie", "tiecircle", "reach", "most", "whole", "any"] {
-        let out = run(&["census::self_touch", "link::", "--skip", "cone_oracle", "--skip", "the_link_decides_only"], &[("RIM_MUT", m)]);
-        let red: Vec<_> = out.lines().filter(|l| l.contains("FAILED") || l.starts_with("test result")).collect();
+    for m in [
+        "",
+        "main",
+        "straight",
+        "noseam",
+        "tie",
+        "tiecircle",
+        "reach",
+        "most",
+        "whole",
+        "any",
+    ] {
+        let out = run(
+            &[
+                "census::self_touch",
+                "link::",
+                "--skip",
+                "cone_oracle",
+                "--skip",
+                "the_link_decides_only",
+            ],
+            &[("RIM_MUT", m)],
+        );
+        let red: Vec<_> = out
+            .lines()
+            .filter(|l| l.contains("FAILED") || l.starts_with("test result"))
+            .collect();
         println!("=== mutant {m:?}: {red:#?}");
     }
     panic!("shown");
