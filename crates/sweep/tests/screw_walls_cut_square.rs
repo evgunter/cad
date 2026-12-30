@@ -306,20 +306,6 @@ fn every_body(
 /// off the wall.
 #[test]
 fn a_tap_a_die_a_bar_and_a_join_keep_their_screw() {
-    // Pinned red since LATHE's PR 11775: the cut screw wall's result
-    // refuses its volume on a stepped spline trim
-    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a tap a die a bar and a join keep their screw",
-        &["the kernel cannot yet measure a face of this kind"],
-        a_tap_a_die_a_bar_and_a_join_keep_their_screw_row,
-    );
-}
-
-/// The row [`a_tap_a_die_a_bar_and_a_join_keep_their_screw`] runs, under its pin.
-fn a_tap_a_die_a_bar_and_a_join_keep_their_screw_row() {
     every_body("right", &Pose::upright(), (0.1 * P, 1.0), 1.0, stands);
     every_body("left", &Pose::leaning(), (0.7 * P, -1.0), 2.0, stands);
 }
@@ -375,20 +361,6 @@ fn thinnest() -> f64 {
 /// turn fits between them. The tool may stop inside the plate.
 #[test]
 fn a_plane_cuts_a_wall_at_any_height() {
-    // Pinned red since LATHE's PR 11775: the cut screw wall's result
-    // refuses its volume on a stepped spline trim
-    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a plane cuts a wall at any height",
-        &["the kernel cannot yet measure a face of this kind"],
-        a_plane_cuts_a_wall_at_any_height_row,
-    );
-}
-
-/// The row [`a_plane_cuts_a_wall_at_any_height`] runs, under its pin.
-fn a_plane_cuts_a_wall_at_any_height_row() {
     // Past the band's far edge, in climbs.
     let hair = 20.0 * tol().eps() / P;
     let rows = [

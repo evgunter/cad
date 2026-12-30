@@ -194,20 +194,6 @@ fn joined(what: &str, pose: &Pose, start: (f64, f64), turns: f64, radius: f64, c
 /// strut of the section is kept on the wrong side of the radius.
 #[test]
 fn a_thread_is_turned_bored_and_joined_between_root_and_crest() {
-    // Pinned red since LATHE's PR 11775: the cut screw wall's result
-    // refuses its volume on a stepped spline trim
-    // (`work/lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a thread is turned bored and joined between root and crest",
-        &["the kernel cannot yet measure a face of this kind"],
-        a_thread_is_turned_bored_and_joined_between_root_and_crest_row,
-    );
-}
-
-/// The row [`a_thread_is_turned_bored_and_joined_between_root_and_crest`] runs, under its pin.
-fn a_thread_is_turned_bored_and_joined_between_root_and_crest_row() {
     let stands = stands_walls;
     every_body(
         "right",

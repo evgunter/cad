@@ -42,3 +42,7 @@ The six are pinned at main's reading on this row. No wrong body: each refuses.
 ## What would close it
 
 The cut screw walls' results measure again (the stepped trim read, or the images completed so that the trim is not stepped), and the twenty turns run in their old time at 1e-6. Then the pins come off.
+
+## Three settled since (GREEN lane B, round 15)
+
+PERF's PR 12337 (`7edd71fb755`, "a foot on a cut line is read once") names three of the six as passing at the least ε with it: `a_plane_cuts_a_wall_at_any_height`, `a_tap_a_die_a_bar_and_a_join_keep_their_screw` and `a_thread_is_turned_bored_and_joined_between_root_and_crest`. A cell beside a foot is now proved empty where it was left unsettled. Their pins are off. The PR also says the four twenty-turn quarters run in about half their time on its box, still two to three times their 12-28 time. The other three rows stay pinned: `a_cylinder_and_a_thread_agree_either_way_round` and `threads_of_fine_iso_sizes_are_cut` at every ε, and `threads_of_coarse_iso_sizes_are_cut` at the default and least ε.
