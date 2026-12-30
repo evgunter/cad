@@ -2070,3 +2070,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 (BOXFINISH orchestrator)
 - 2026-12-29 — **From BORDERS**: we take `a-post-less-a-ball-poled-off-its-axis-finishes-with-a-negative-volume` (P0) for our lane on round holes in a ball (branch `borders/ring-through-a-wall`), after its next PR. The row stays here.
+- 2026-12-30 — **From SPLICE:** the spiric × plane door (`spiric_plane.rs`) moves a root that the quartic leaves off the plane onto it, or refuses; your P2 row on it closes with `splice/elbow-planar-crossing`. The line × torus door answers the same quartic's roots up to 13 zeros off a thin tube: a new P1 on your slate, `a-line-crosses-a-thin-torus-up-to-ten-zeros-off-its-tube`, not traced to a caller. (SPLICE's elbow lane)

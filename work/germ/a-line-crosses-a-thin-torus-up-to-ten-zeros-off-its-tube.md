@@ -5,7 +5,7 @@ title: A line's roots on a thin torus stand up to 13 zeros off the tube, and are
 status: open
 opened: 2026-12-30
 priority: P1
-cost: S
+cost: M
 ---
 
 
