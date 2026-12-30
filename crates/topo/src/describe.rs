@@ -154,8 +154,9 @@ fn home_of<T: Decide>(
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
 /// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
-/// with the chord-midpoint witness; definitely smooth ⇒ the must-carry
-/// rule over the edge ([`must_carry_reading`]) — the intrinsic
+/// with the chord-midpoint witness; definitely smooth ⇒ the row that two
+/// spline walls share, where it is a side of both their charts, and
+/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else the
 /// conventional description (D2's split), which an edge inside one spline
 /// record takes unread ([`inside_one_record`]); an undecided reading is
@@ -260,7 +261,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         // An edge whose class is undecided is stated as the row that its
         // two faces' charts share, where they do and the faces run on: it
         // is certified by incidence alone, and nothing rests on its class.
-        let row = || {
+        let undecided_analytic_row = || {
             existing.as_ref()?;
             (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
             let pair = geom_brep::SurfacePair::new(s1, s2);
@@ -268,6 +269,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
             Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
         };
+        let kind = carrier.kind();
+        let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);
         let state_row = |pass: &mut crate::wedge_reach::Describing<'_, T>, row| {
             pass.restate_edge(
                 crate::policy_lane::KernelSite::SeamIntersection,
@@ -275,12 +278,16 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 row,
                 tol,
             )
-            .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier.kind(), e))
+            .map_err(refused)
         };
+        let walls = [
+            (sides.plus.half_edge, s1, surf1),
+            (sides.minus.half_edge, s2, surf2),
+        ];
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                let Some(row) = row() else {
+                let Some(row) = undecided_analytic_row() else {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
                 };
                 state_row(&mut pass, row)?;
@@ -298,25 +305,30 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         };
         match class {
             geom_brep::DihedralClass::Transverse => {
-                let carrier = draft.span().0.kind();
-                let drafted = crate::pcurves::seam_intersection(
-                    body,
-                    draft,
-                    [
-                        (sides.plus.half_edge, s1, surf1),
-                        (sides.minus.half_edge, s2, surf2),
-                    ],
-                    band,
-                );
+                let drafted = crate::pcurves::seam_intersection(body, draft, walls, band);
                 pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
                     tol,
                 )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
+                .map_err(refused)?;
             }
             geom_brep::DihedralClass::Smooth => {
+                // A row of both spline walls comes before the second order,
+                // which it does not need (`crates/topo/README.md`).
+                if s1 != s2
+                    && let Some(row) = crate::pcurves::spline_seam_row(body, &draft, walls, band)
+                {
+                    pass.describe_intersection(
+                        crate::policy_lane::KernelSite::SeamIntersection,
+                        edge,
+                        row,
+                        tol,
+                    )
+                    .map_err(refused)?;
+                    continue;
+                }
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing
                 // intrinsic or chart description no longer cites
@@ -359,7 +371,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 // read (`inside_one_record`).
                 let curve = existing.as_ref().ok_or_else(corrupt)?;
                 let inside =
-                    inside_one_record(body, sides, surf1, curve, band).map_err(|bend| {
+                    inside_one_record(body, sides, surf1, curve, reach, band).map_err(|bend| {
                         // The wall bends too tightly, for the tolerance, for the
                         // angle there to be measured.
                         let rung = geom_brep::MustCarryRung::Arm;
@@ -374,7 +386,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
                         Ok(reading) => reading,
                         Err(SeamRefusal::Undecided(escalation)) => {
-                            let Some(row) = row() else {
+                            let Some(row) = undecided_analytic_row() else {
                                 return Err(DescribeRefusal::undecided(edge, escalation));
                             };
                             state_row(&mut pass, row)?;
@@ -440,12 +452,11 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
 /// their contact determines no curve, and no second order is read. One key
 /// is the ground: two records that agree within the band are two surfaces.
 ///
-/// It does where the surface bends, everywhere along the line and beside it, at
-/// a radius decided past the band ([`geom_brep::one_smooth_line`]), and the two
-/// faces have one sense. No station is read for it. An edge that this does not
-/// show it of is read as any other smooth seam ([`must_carry_reading`]), which
-/// refuses a spline. A surface with an implicit form is not asked here: that
-/// reading has its second order, and takes one surface on both sides for a touch.
+/// [`geom_brep::one_smooth_line`] says where it does, and no station is read for
+/// it. An edge that it does not show this of is read as any other smooth seam
+/// ([`must_carry_reading`]), which refuses a spline. A surface with an implicit
+/// form is not asked here: that reading has its second order, and takes one
+/// surface on both sides for a touch.
 ///
 /// # Errors
 ///
@@ -455,25 +466,25 @@ fn inside_one_record<T: Decide + crate::props::AtRestPolicy>(
     sides: crate::readback::EdgeSides,
     surface: &geom::Surface<T>,
     curve: &geom_brep::EdgeCurve<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<bool, geom_core::Indeterminate> {
     let (plus, minus) = (sides.plus, sides.minus);
     if plus.surface != minus.surface {
         return Ok(false);
     }
-    let Some(chart) = surface.spline_chart() else {
-        return Ok(false);
-    };
-    let sense = |face| body.proven_face(face).sense();
-    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
-    if sense(plus.face) != sense(minus.face) {
+    if surface.spline_chart().is_none() {
         return Ok(false);
     }
+    let image = |half_edge| crate::pcurves::pcurve_of(body, half_edge, band).ok();
     let Some((a, b)) = image(plus.half_edge).zip(image(minus.half_edge)) else {
         return Ok(false);
     };
     let bend = T::nurbs_lane().map(geom_brep::NurbsLaneOf::bend_reader);
-    geom_brep::one_smooth_line(chart, [&a, &b], curve.params(), bend, band)
+    let sense = |face| body.proven_face(face).sense();
+    let images = [(sense(plus.face), &a), (sense(minus.face), &b)];
+    let along = (curve.carrier(), curve.params());
+    geom_brep::one_smooth_line(surface, images, along, reach, bend, band)
 }
 
 /// Why a seam smooth at its witness has no description: a station

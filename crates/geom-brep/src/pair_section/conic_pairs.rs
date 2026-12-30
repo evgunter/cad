@@ -10,7 +10,7 @@
 //! bounds its pair, so those pairs are read over that side's own ball and never the
 //! region. A plane has no bounded side, so plane × cylinder is read over
 //! the region its reader hands it alone (C3; inside the Boolean the
-//! operation's region for now, `crate::reads_its_own_region`): its tilt
+//! region its own faces can share, `crate::reads_its_own_region`): its tilt
 //! row is levered across the region from its foot on the wall's axis
 //! ([`Reach`]), a loop clear of the region's ball is not listed,
 //! and its rulings are cut by the region as two parallel walls' are
@@ -246,8 +246,9 @@ impl<T: Decide> SphereSpherePose<T> {
 
 /// **A plane and a cylinder, their pose decided across the region its
 /// reader hands** ([`crate::plane_cylinder_section`] at that [`Reach`]).
-/// Inside the Boolean that is the operation's ball: the table hands the
-/// pair no cover of its own yet ([`crate::reads_its_own_region`]).
+/// Inside the Boolean that is the cover of the region its own faces can
+/// share ([`crate::reads_its_own_region`]), read by its window along the
+/// wall's axis.
 #[derive(Clone, Debug)]
 pub struct PlaneCylinderPose<T: Real> {
     plane: Surface<T>,
@@ -312,8 +313,8 @@ impl<T: Decide> PlaneCylinderPose<T> {
 
 /// **A plane and an elliptic cylinder, their pose decided across the
 /// region its reader hands** ([`crate::plane_elliptic_section`] at that
-/// [`Reach`]). Inside the Boolean that is the operation's ball, as for
-/// [`PlaneCylinderPose`].
+/// [`Reach`]). Inside the Boolean that is the cover of the region its own
+/// faces can share, as for [`PlaneCylinderPose`].
 #[derive(Clone, Debug)]
 pub struct PlaneEllipticPose<T: Real> {
     plane: Surface<T>,

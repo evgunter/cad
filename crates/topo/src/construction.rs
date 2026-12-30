@@ -236,7 +236,7 @@ pub trait Construct<T: geom_core::Real> {
     /// [`Body::mev_null`](crate::construction::Construct::mev_null) made) move nothing and decide nothing. The
     /// joint has no carrier ([`crate::null`]), so nothing is certified
     /// for it, and its kill moves nothing. A joint across one loop
-    /// divides the face first (`mef`, [`crate::Fused::divided`]); across
+    /// divides the face first (`mef`, [`crate::Fused`]); across
     /// two it joins them (`mekr`).
     ///
     /// # Errors

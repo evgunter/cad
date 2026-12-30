@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 
 use geom_core::{Angle, Point3, UnitVec3, WorkAllowance};
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
+use topo::draft_faces;
 use topo::{Body, Draft, FaceKey, NeutralPlane, ReplaceFaceError, ShellError, Shelled};
-use topo::{draft_faces, shell_open};
 
 use crate::flat_parts::{
     Done, Flat, Outline, Polyhedron, at_rest, part, rect, slab, star, tol, winding,
@@ -95,7 +95,7 @@ fn posted(block: (f64, f64), post: &[(f64, f64)], z: (f64, f64)) -> Option<(Done
 }
 
 fn shelled(body: &Done, t: f64, open: &[FaceKey]) -> Result<Shelled<f64>, ShellError<f64>> {
-    shell_open(body, t, open, tol(), WorkAllowance::ONE)
+    crate::common::shell_flat(body, t, open, tol(), WorkAllowance::ONE)
 }
 
 /// **A wall that leans past a corner edge of a post, over a part of its

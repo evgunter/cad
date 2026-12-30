@@ -22,6 +22,9 @@ both are in [`GUI-DESIGN.md`](GUI-DESIGN.md).
 | Shift + middle drag | pan |
 | Scroll | zoom |
 | Pinch | zoom |
+| One finger dragged | pan |
+| Two fingers moved up or down | tilt |
+| Two fingers twisted | turn |
 | Left click | select what is under the pointer |
 | Hover | highlight what is under the pointer |
 
@@ -37,6 +40,23 @@ reads, and a test holds this copy to it.
 - **A pinch follows the fingers** where the system reports it as a
   gesture (macOS, iOS, a browser, a touch screen). A system that turns
   it into ctrl and the wheel zooms at the scroll's rate.
+- **In a browser's page fingers move the view as they do a map**, and a
+  tap is a left click. The point under one finger stays under it. Two
+  fingers moved down raise the eye, and the model turns the way they
+  twist. A pinch and a twist keep what is between the fingers there, and
+  follow them. A stylus on a tablet's page moves the view as a finger does.
+- **Outside a page the rows for fingers do nothing**, and the
+  **Controls** window leaves them out. A finger's or a pen's drag is
+  there a left drag, which moves nothing without Alt. *Not yet*: a drag
+  by touch there
+  (`work/ux/a-plain-drag-by-touch-moves-nothing-outside-a-page.md`).
+- **Two fingers do nothing until they have clearly begun a motion**,
+  which then goes on until one lifts. So a pinch does not tilt or turn
+  by the fingers' jitter. A pinch and a twist can go on together, and a
+  tilt goes on alone. The distances are `TouchThresholds::DEFAULT`
+  (`src/input.rs`).
+- **Lifting one of two fingers moves nothing and selects nothing.** The
+  finger that stays pans once it is dragged.
 - **Nothing is moved by dragging it.** The x, y and z fields in the
   Properties pane, under *Display*, move the space that the selected
   body is in, with everything in it. That changes only how it is drawn.
@@ -472,9 +492,6 @@ so a change that breaks its link shows there first.
 
 - **A folder.** So it has no parts of other documents, no undo history
   after a reload, and no saved view positions.
-- **Orbit and pan by touch.** Every drag in the table names a mouse
-  button. A pinch zooms. *Not yet*: touch drags
-  (`work/ux/orbit-and-pan-have-no-touch-gesture.md`).
 - **A layout for a phone.** Four panes do not fit 390 pixels
   (`work/chrome/the-viewer-has-no-layout-for-a-phone.md`).
 - **The GPU's check of a pick.** It waits on the device, which a browser
@@ -2079,6 +2096,27 @@ the member goes into the list and the whole group comes in. The button names
 what comes. A list that shows one member and nothing else is that member, and
 no group. An add of a member that the group in the product shows already is
 held, and leaves each member of the family as the list has it.
+
+**An add of one body of several changes nothing in the product but this**: the
+body that is asked for comes, and each body that it was made of goes, from
+whichever group of the product lists it. A pattern's copy that stands on one
+of those is that body. Every other body stays as its list shows it, whatever
+features have made of it since. A union takes the place of each of its bodies
+that is listed, and of no other member of a family that it takes some of. Of
+groups that stand apart, one gives a body up, and the button says that. Where
+a listed body gives way and a split on the way from it left another half that
+nothing else in the product holds, that half comes with the asked body, and
+the button says so; what a cut removed never comes. A cut's tool stays, and so
+does the body that an image or a pattern's copy is of. Only an add of a whole
+feature, one with a single body too, or of a group that the product does not
+have, brings what the listed bodies have become. The product's own list stays
+as it was written. *Not yet*:
+
+- An add of a whole feature is read through one group, so where a second one
+  shows a member of it, that is there twice
+  ([row](../../work/doors/an-add-of-a-whole-feature-over-two-groups-lists-a-body-twice.md)).
+- An add of a feature that has one body moves the group's other bodies too
+  ([row](../../work/doors/an-add-of-a-feature-with-one-body-sweeps-the-others-of-its-group.md)).
 
 **A family that a person takes out a member at a time is out.** Its entry
 goes with the last of them, whatever else the list shows, so a larger count

@@ -1187,20 +1187,24 @@ pub(crate) fn boundary_support_below<T: Decide>(
     from: Point3<T>,
     e: Vec3<T>,
 ) -> Option<T> {
-    body.face(face)?
+    let curves = body
+        .face(face)?
         .boundary()
         .filter_map(|member| match member {
             BoundaryMember::Edge { edge, .. } => edge.certified(),
             BoundaryMember::Isolated { .. } => None,
-        })
-        .flat_map(|curve| {
-            let (t0, t1) = curve.params();
-            [0_u32, 1, 2, 3, 4].map(|k| {
-                let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
-                (at - from).dot(e)
-            })
-        })
+        });
+    curves
+        .flat_map(quarters)
+        .map(|at| (at - from).dot(e))
         .reduce(T::max)
+}
+
+/// The points of an edge at the quarters of its span, its two ends first and
+/// last: what a run of the edge is read from below over.
+pub(crate) fn quarters<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> [Point3<T>; 5] {
+    let (t0, t1) = curve.params();
+    [0_u32, 1, 2, 3, 4].map(|k| curve.carrier().eval(T::station(t0, t1, k, 4_u32)))
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
@@ -2278,6 +2282,15 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 /// shared run reads too (its windows' allowance), so the two cannot drift.
 pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
     geom_brep::chord_slack(allowance, radius)
+}
+
+/// A face's loops ([`face_window_steps`]), where every one closes in the
+/// chart and none is a lone vertex.
+pub(crate) fn closed_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
+    let loops = face_window_steps(body, face);
+    (loops.iter())
+        .all(|lp| lp.closes() && !lp.steps.is_empty())
+        .then_some(loops)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time

@@ -957,7 +957,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SplitReduceError`'s arms, for the `Split/Reduce/` rows.
         pub(super) const SPLIT_REDUCE_ERROR: SplitReduceError = [
-            Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
+            Band, CurvedBooleanUnsupported, WallSection, SideSpent, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
@@ -1004,9 +1004,9 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ShellError`'s arms, for the `Shell/` rows.
         pub(super) const SHELL_ERROR: ShellError = [
-            Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
+            ModeNotBuilt, Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
             CavityCrosses, CavityUncertified,
-            ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
+            ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
             Insert, OpenFaceRimNotExpressible, OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
@@ -1268,12 +1268,16 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         NodeErrorKind::PathSweep(e) => one("PathSweepRefusal", e),
         NodeErrorKind::ScrewSweep(e) => one("ScrewSweepError", &e.source),
         NodeErrorKind::Band(e) => one("BandError", e),
-        NodeErrorKind::Shell(e) => {
+        NodeErrorKind::Shell { error: e, .. } => {
             use topo::ShellError as S;
             let mut levels = vec![level("ShellError", e)];
             match &**e {
                 S::Face { error, .. } => levels.push(level("ReplaceFaceError", error)),
-                S::Band { .. }
+                // It says where the wall has no end in its own words, and
+                // the cavity's refusal is evidence it does not repeat.
+                S::NoFlatEnd { .. }
+                | S::ModeNotBuilt { .. }
+                | S::Band { .. }
                 | S::Thickness { .. }
                 | S::NoSolid
                 | S::Roles { .. }
@@ -2931,6 +2935,20 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
+            "SideSpent",
+            R::SideSpent {
+                at: topo::EntityId::Face(face),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "one_side_cells",
+                        unit: "cells of a spline",
+                    },
+                    4096,
+                ))
+                .ran_out(4096),
+            },
+        ),
+        (
             "SliverVertex",
             R::SliverVertex {
                 vertex,
@@ -4217,13 +4235,13 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
         ) {
             rows.push(row(
                 &format!("Shell/Face/Fit/{arm}"),
-                NodeErrorKind::Shell(Box::new(ShellError::Face {
+                shell_refused(ShellError::Face {
                     face,
                     error: Box::new(ReplaceFaceError::<f64>::Fit {
                         face,
                         error: source.clone(),
                     }),
-                })),
+                }),
             ));
         }
     }
@@ -7615,6 +7633,38 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             ("ChartSenseMixed", S::ChartSenseMixed { face, other }),
+            (
+                "ModeNotBuilt(square)",
+                S::ModeNotBuilt {
+                    mode: topo::OpeningMode::Square,
+                },
+            ),
+            (
+                "ModeNotBuilt(mitred)",
+                S::ModeNotBuilt {
+                    mode: topo::OpeningMode::Mitred,
+                },
+            ),
+            (
+                "NoFlatEnd(smooth)",
+                S::NoFlatEnd {
+                    face,
+                    wall: other,
+                    why: topo::NoFlatEnd::Smooth,
+                    square: true,
+                    error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
+                },
+            ),
+            (
+                "NoFlatEnd(short)",
+                S::NoFlatEnd {
+                    face,
+                    wall: other,
+                    why: topo::NoFlatEnd::Short,
+                    square: false,
+                    error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
+                },
+            ),
             ("OpenFaceStale", S::OpenFaceStale { face }),
             ("OpenFaceRepeated", S::OpenFaceRepeated { face }),
             ("OpenFacesExhaustShell", S::OpenFacesExhaustShell { shell }),
@@ -7695,7 +7745,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
         .map(|(n, e)| (n.to_owned(), e)),
     );
     rows.into_iter()
-        .map(|(n, e)| row(&format!("Shell/{n}"), NodeErrorKind::Shell(Box::new(e))))
+        .map(|(n, e)| row(&format!("Shell/{n}"), shell_refused(e)))
         .collect()
 }
 
@@ -8018,7 +8068,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     face,
                     v_min: 0.5,
                     v_max: 2.0,
-                    shift: -0.75,
+                    slide: -0.75,
                 },
             ),
             (
@@ -8120,6 +8170,19 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         face,
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
+                        at_a_seam: false,
+                    }),
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind: geom::SurfaceKind::Plane,
+                        width: 0.0005,
+                        at_a_seam: true,
                     }),
                 },
             ),
@@ -8203,6 +8266,17 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     kind: geom::SurfaceKind::Plane,
                     other_kind: geom::SurfaceKind::Nurbs,
                     verdict: topo::SectionVerdict::NoBranch,
+                },
+            ),
+            (
+                "EdgeSection(apex)",
+                R::EdgeSection {
+                    edge,
+                    kind: geom::SurfaceKind::Plane,
+                    other_kind: geom::SurfaceKind::Cone,
+                    verdict: topo::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag(),
+                    )),
                 },
             ),
             (
@@ -8620,10 +8694,18 @@ fn no_check_finding_advises_a_lower_tolerance() {
     }
 }
 
+/// A shell's refusal, with no name for a face it says.
+fn shell_refused(error: topo::ShellError<f64>) -> NodeErrorKind {
+    NodeErrorKind::Shell {
+        error: Box::new(error),
+        site: Box::default(),
+    }
+}
+
 /// A shell whose wall's fit reached a cap.
 fn capped_shell() -> NodeErrorKind {
     let face = topo::FaceKey::default();
-    NodeErrorKind::Shell(Box::new(topo::ShellError::Face {
+    shell_refused(topo::ShellError::Face {
         face,
         error: Box::new(topo::ReplaceFaceError::Fit {
             face,
@@ -8636,7 +8718,7 @@ fn capped_shell() -> NodeErrorKind {
                 grid: (49, 49),
             },
         }),
-    }))
+    })
 }
 
 fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {

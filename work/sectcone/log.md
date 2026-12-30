@@ -552,6 +552,12 @@ No P1 is left on the slate.
 The two kinds PR 12050 left on the operation's region:
 - `the-cone-pairs-decide-their-apex-where-no-face-holds-it` (P2, H) dispatched (branch `sectcone/cone-pairs-own-region`). Tier dual, letter H (concurrent pair): it moves the apex stance and every lever of the cone pairs, logic that is especially tricky.
 - `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` (P2, M) dispatched (branch `sectcone/plane-cylinder-own-region`). Tier single FULL. Both touch `reads_its_own_region`; whichever merges second merges the other's arm in.
+
+## 2026-12-29 — plane × cylinder on its own region, PR 12113 (implementer)
+- `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` to `review`, PR 12113. `reads_its_own_region` answers plane × cylinder of either kind; only the cone pairs are left on the operation's region.
+- The anchor stays at the region's foot. The bosses row's refusal was the face reading's: a whole turn's seam touch was read on one side alone, the side its parameter's copy landed on, and the side before the seam never read off the face, because the stretch reading gave a whole turn's unnamed end no piece. Both are fixed in `topo` (`stretch_reading::at_both_ends`, the face reading's copies of the turn), with `Span::is_whole_turn` made public in `geom-brep`.
+- New row `bosses_tangent_at_a_vertex_build_wherever_their_rims_start`; `WALL_FIRST` re-pinned at `1.118·t`; the door row asserts plane × cylinder's own cover. Seam notes on HONE's and CPAIR's logs.
+(SECTCONE implementer, plane-cylinder-own-region)
 - 2026-12-29 (HONEONE orchestrator): from a re-cut of our row on pair sections (PR 12131). Your `the-guard-reads-plane-cone-on-its-own-classifier` and `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier` read as one finding: one could close into the other. Nothing is asked of you beyond that.
 
 ## 2026-12-29 — PR 12227: the cone pairs read their own region's cover (implementer)
@@ -560,3 +566,9 @@ The two kinds PR 12050 left on the operation's region:
 - Slow-set compare, head `22eccb213ab` against main `526973b5ecf` over geom, geom-brep, topo and sweep in seven slices: no row red on head and green on main. Nine mutants, each red. ε: the default's and 1e-6's reds are all main's (main's 1e-6 run 52480563466 over them); main's least-ε run over the twenty least-ε reds (52503386812) reads nineteen with head's messages, and the twentieth, a fuzz seed, replays red on main. CI 52534022855 green on the code; the PR's gate met two main reds in files this diff does not touch, one since cured on main and merged, one filed (`work/green/main-red-an-open-walls-gap-escalates-on-its-closure-return.md`).
 - Filed: `a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone` (P2, M) and `work/green/main-red-the-grazing-cut-end-poses-read-otherwise-at-1e-6.md` (P3, E). Seam notes on SSI's, SECTARMS's, LEVER's, HONEJOIN's and SECTTORUS's logs.
 (SECTCONE implementer, cone-pairs-own-region)
+## 2026-12-30 — PR 12113 fix pass (implementer)
+- The review (single FULL, APPROVE-WITH-FIXES) found one MAJOR: the body's "no pose that builds on main fails on the head" was false. A rod against a wall face tilted `±ε` off its axis builds on main and escalates on the head, typed (`PlaneCylinderParallel`): the pair's own lever is `1.04403·t` (round) and `1.11110·t` (elliptic) in every frame, where main's was about `0.64·t` unturned. The claim is restated (no existing row went red; the escalating tilt band moved and became frame-independent), and the pose is pinned in both frames by `sweep` `a_wall_tilted_in_band_off_a_rods_axis`, which plane × elliptic cylinder alone on the operation's region turns red too.
+- `topo` `face_reading_rows::a_whole_turns_seam_touch_is_read_on_both_sides`: the row the one-copy mutant needed; `a-whole-turns-seam-touch-read-on-both-sides-has-no-row-that-parts-the-sides` to `review`.
+- Filed `a-touch-arc-past-a-whole-turns-seam-is-read-on-one-side-outside-the-face-reading` (P2, M): `reduce::touch_inside` and the other readers of a touch's arc or of the boundary pass read a whole turn's seam on one side.
+- The steep ellipse's 1e-6 pin keeps its volume to twelve digits again (`…533`); the bosses row's doc and its start assert say what they pin.
+(SECTCONE implementer, plane-cylinder-own-region)

@@ -969,6 +969,89 @@ fn refusals_on(
         .count()
 }
 
+/// The two cells of a contact.
+fn touching_cells(contact: &topo::CensusContact) -> [topo::Cell; 2] {
+    use topo::Cell::{Edge, Face, Vertex};
+    use topo::CensusContact as C;
+    match *contact {
+        C::VertexVertex { a, b } => [Vertex(a), Vertex(b)],
+        C::VertexOnFace { vertex, face } => [Vertex(vertex), Face(face)],
+        C::VertexOnEdge { vertex, edge } => [Vertex(vertex), Edge(edge)],
+        C::EdgeFacePierce { edge, face } | C::EdgeFaceOverlap { edge, face } => {
+            [Edge(edge), Face(face)]
+        }
+        C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => [Edge(a), Edge(b)],
+        C::FaceFaceTangent { ref finding } | C::ConformalPatch { ref finding } => {
+            [Face(finding.pair.a), Face(finding.pair.b)]
+        }
+    }
+}
+
+/// The faces that a cell a finding names bounds, or the face it is.
+fn faces_of(body: &AtRestBody<f64>, cell: topo::Cell) -> Vec<topo::FaceKey> {
+    match cell {
+        topo::Cell::Face(f) => vec![f],
+        topo::Cell::Edge(e) => topo::edge_faces(body, e).to_vec(),
+        topo::Cell::Vertex(v) => body.faces_of_vertex(v).unwrap_or_default(),
+    }
+}
+
+/// **Every pair of a planar face of the plate and one of the block that `errs`
+/// finds meeting or leaves unread, by cells of theirs, is not read apart when
+/// the reading of one pair is asked alone** ([`topo::test_support::faces_read_apart`]),
+/// and one of them has the normals that `on_plate` and `on_block` hold of. The
+/// census passes a pair of flat faces by where its sweeps read all that the two
+/// share, so it may say nothing of the pair itself; a Boolean asks the reading
+/// with no sweep behind it.
+fn meets_and_is_not_parted(
+    body: &AtRestBody<f64>,
+    errs: &[ValidationError],
+    on_plate: fn(Vec3<f64>) -> bool,
+    on_block: fn(Vec3<f64>) -> bool,
+) -> bool {
+    let normal = |f| match body.face_surface(f) {
+        Ok(geom::Surface::Plane { frame, .. }) => Some(frame.axis()),
+        _ => None,
+    };
+    let plate = (body.faces())
+        .find(|(f, _)| matches!(body.face_surface(*f), Ok(geom::Surface::Cylinder { .. })))
+        .and_then(|(f, _)| body.solid_of_face(f));
+    let of = |e: &EntityId| match *e {
+        EntityId::Face(f) => vec![f],
+        EntityId::Edge(e) => faces_of(body, topo::Cell::Edge(e)),
+        EntityId::Vertex(v) => faces_of(body, topo::Cell::Vertex(v)),
+        _ => Vec::new(),
+    };
+    let mut named = false;
+    for e in errs {
+        let [x, y] = match e {
+            ValidationError::UnrecordedContact { contact, .. } => {
+                touching_cells(contact).map(|cell| faces_of(body, cell))
+            }
+            ValidationError::CensusUndecidable { a, b, .. }
+            | ValidationError::CensusEscalated { a, b, .. } => [of(a), of(b)],
+            _ => continue,
+        };
+        let pairs = x.iter().flat_map(|&p| y.iter().map(move |&q| (p, q)));
+        for (p, q) in pairs {
+            let (p, q) = if body.solid_of_face(p) == plate {
+                (p, q)
+            } else {
+                (q, p)
+            };
+            let (Some(np), Some(nq)) = (normal(p), normal(q)) else {
+                continue;
+            };
+            assert!(
+                !topo::test_support::faces_read_apart(body, p, q, tol()),
+                "{np:?} and {nq:?} read apart, and {e:?}"
+            );
+            named |= on_plate(np) && on_block(nq);
+        }
+    }
+    named
+}
+
 /// A normal along `z`: the plate's top, the block's base or top.
 fn level(n: Vec3<f64>) -> bool {
     n.x.abs() < 1e-12 && n.y.abs() < 1e-12
@@ -1008,11 +1091,11 @@ fn a_block_in_a_plates_notch_passes_until_it_touches() {
         let pair = ell_and_block(x, y, (1.0, 2.0));
         let errs = census(&pair).expect_err(what);
         assert!(
-            refuses_on(&pair, &errs, level, level),
+            meets_and_is_not_parted(&pair, &errs, level, level),
             "{what}, the base: {errs:?}"
         );
         assert!(
-            refuses_on(&pair, &errs, level, upright),
+            meets_and_is_not_parted(&pair, &errs, level, upright),
             "{what}, a wall: {errs:?}"
         );
     }
@@ -1280,12 +1363,16 @@ fn a_cap_on_another_plane_across_a_plates_top_refuses() {
             topo::graft_disjoint(&mut out, &block).expect("grafts");
             let pair = finished("the pentagon and the chevron", out, t);
             let errs = census(&pair).expect_err("the caps cross the top");
-            assert_eq!(
-                refusals_on(&pair, &errs, up, |n| n.x.abs() < 1e-9
-                    && (n.y + n.z).abs() < 1e-9),
-                2,
-                "starts {ra}, {rb}: both caps against the top: {errs:?}"
-            );
+            let caps: [fn(Vec3<f64>) -> bool; 2] = [
+                |n| n.y > 0.5 && (n.y + n.z).abs() < 1e-9,
+                |n| n.y < -0.5 && (n.y + n.z).abs() < 1e-9,
+            ];
+            for cap in caps {
+                assert!(
+                    meets_and_is_not_parted(&pair, &errs, up, cap),
+                    "starts {ra}, {rb}: a cap against the top: {errs:?}"
+                );
+            }
         }
     }
 }
@@ -1335,7 +1422,7 @@ fn a_cube_on_its_corner_inside_a_plates_top_refuses() {
         let pair = finished("the plate and the cube", out, t);
         let errs = census(&pair).expect_err(what);
         assert!(
-            refuses_on(&pair, &errs, up, |n| n.z < 0.0),
+            meets_and_is_not_parted(&pair, &errs, up, |n| n.z < 0.0),
             "{what}: a lowest face against the top: {errs:?}"
         );
     }

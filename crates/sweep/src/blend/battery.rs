@@ -4390,6 +4390,8 @@ fn consumption_sweep<T: Decide + Bounds>(
         // question-mark: not-a-search — consumption_sweep strips every face.
         let decided =
             strip_decided(body, chains, face, &rings, band).map_err(|e| screen.stopped(e))?;
+        let edges: Vec<EdgeKey> = boundary.iter().map(|b| b.0).collect();
+        let wide = |e: EdgeKey| chain_ix(e).map(|_| look(e, face));
         for i in 0..boundary.len() {
             for j in (i + 1)..boundary.len() {
                 let (ei, pi) = (&boundary[i].0, &boundary[i].2);
@@ -4407,6 +4409,26 @@ fn consumption_sweep<T: Decide + Bounds>(
                 if apart.contains(&(*ei, *ej)) || apart.contains(&(*ej, *ei)) {
                     continue;
                 }
+                let link = |e: EdgeKey| {
+                    let of = chain_ix(e)?;
+                    Some((of, chains[of].links().find(|l| l.edge() == e)?))
+                };
+                let linked = link(*ei).zip(link(*ej));
+                // Two links of one chain past that: a slot's two sides, joined
+                // by a half turn. They are no question where their strips run
+                // away from each other ([`super::strips`]).
+                let one_chain = linked.and_then(|((a, i), (b, j))| (a == b).then_some((a, [i, j])));
+                if let Some((a, pair)) = one_chain
+                    && super::strips::run_apart(body, face, &chains[a], pair, (&edges, &wide))
+                        .map_err(|e| screen.stopped(e))?
+                {
+                    continue;
+                }
+                let facing = match linked {
+                    Some(((_, i), (_, j))) => super::strips::round_ends_gap(body, face, [i, j])
+                        .map_err(|e| screen.stopped(e))?,
+                    None => None,
+                };
                 // The closest approach of the two sampled boundaries,
                 // seeded from a real pair (`CHAIN_SAMPLES` ≥ 1, asserted
                 // at compile time), never from an infinite sentinel: at
@@ -4417,6 +4439,9 @@ fn consumption_sweep<T: Decide + Bounds>(
                     .iter()
                     .flat_map(|a| pj.iter().map(move |b| (*b - *a).norm()))
                     .fold((pj[0] - pi[0]).norm(), T::min);
+                // Two round ends that face each other come closer between the
+                // samples, by a closed form.
+                let gap = facing.map_or(gap, |facing| gap.min(facing));
                 let cross_chain = match (chain_ix(*ei), chain_ix(*ej)) {
                     (Some(a), Some(b)) => a != b,
                     _ => false,

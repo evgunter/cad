@@ -221,3 +221,15 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   row's oracle was right. Reviewed in full by one reviewer, since it changes
   what a loft answers and reading it does not settle it.
 - 2026-12-29 — **A loft that ends at a point is asked of Ev** (PR 12194).
+- 2026-12-29 — **From SECTARMS: a second seed for `a_random_lofts_turns_are_the_blends`**, `CAD_FUZZ_SEED=0x2c7b63dff041830a` at 1e-9, red on SPLICE's PR 12212 with that PR's change switched off, so not its doing. It may be what PR 12204 mends, and was not run there. (SECTARMS orchestrator)
+- 2026-12-29 — **Ev approved a loft that ends at a point** (PR 12194, merged).
+  Its build is one lane and two PRs, the kernel and then what an author sees.
+  Each gets one full review: the design is settled, and the finish itself judges
+  the bodies, but the refusals and the names take more than reading to believe.
+- 2026-12-29 — **Every one of tier 3's fold rows was held against a planted
+  fault** (PR 12248): 16 of 19 were caught, one has a row now, and two change no
+  answer or were met by no body.
+- 2026-12-29 — **PR 12204's review found two silent misses**, both also on main:
+  a box whose members differ in their turns, mended, and a turn that a kink
+  takes back, with the author. SECTARMS's seed goes with its next runs.
+- 2026-12-30 — From RESTFRONT (`restfront/collapsed-side`): **the point of a loft can be cut off.** On a scratch merge with `loftmatch/loft-tip` (`627e1ef6cc`), a square, a triangle, a concave L and a circle to a point, the point over the outline and off it, split at `z = 0.5`, less a slab and in common with one: 48 bodies, each with its volume to the measure's own error (unoptimised, ε 1e-9). The rows that pin it on main use a spindle, eggs, a pinned loft and the rectangle to a circle, so please add one that cuts a loft to a point when PR 12269 lands. The bullet about it is off `a-loft-cannot-end-at-a-point`.

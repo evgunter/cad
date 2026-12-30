@@ -34,7 +34,7 @@ type Spans = ((f64, f64), (f64, f64), f64, f64);
 const T: Spans = ((-1.5, 1.5), (-1.5, 1.5), 0.5, 2.0);
 
 /// `body` stood in the world, where the product reads it.
-fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let read = fixture::body_read(&doc, body.into());
     insert(doc, fixture::stood(BodyRead::plain(read)))
 }
@@ -87,7 +87,12 @@ fn split(
 }
 
 /// The verb `op` (`−`, `∪` or `∩`) of `a` and `t`.
-fn boolean(doc: ProfileDoc, op: char, a: Operand, t: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn boolean(
+    doc: ProfileDoc,
+    op: char,
+    a: Operand,
+    t: RecipeNodeId,
+) -> (ProfileDoc, RecipeNodeId) {
     let node = match op {
         '−' => Node::Subtract {
             from: BodyRead::plain(a),
@@ -154,7 +159,7 @@ fn solid_volumes(body: &topo::Body<f64>) -> Vec<f64> {
     volumes
 }
 
-fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
+pub(crate) fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
     port: u8,
@@ -165,7 +170,7 @@ fn framed<T: geom_core::Decide + topo::AtRestPolicy>(
 }
 
 /// The refusal `id` evaluated to, spelled, if it refused.
-fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
+pub(crate) fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> Option<String> {
@@ -406,13 +411,7 @@ fn fillet(
 
 /// `of` hollowed to walls 0.1 thick, sealed.
 fn shell(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
-    insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(of, Vec::new()),
-        },
-    )
+    insert(doc, Node::shell(of, len(0.1), None))
 }
 
 /// **The crossed bars' `⊔` keeps both bars, with one interference
@@ -622,10 +621,7 @@ fn a_shell_of_a_split_side_carries_the_touch_the_split_made() {
     );
     let (doc, s) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.05),
-            open: Operand::select(Operand::Output { node: cut, port: 0 }, Vec::new()),
-        },
+        Node::shell(Operand::Output { node: cut, port: 0 }, len(0.05), None),
     );
     let built = at_f64(&doc, s, 0).unwrap_or_else(|why| panic!("the shell: refused: {why}"));
     assert_eq!(built.solids, 2, "the shell of each stub");
@@ -997,12 +993,12 @@ fn a_cut_leaving_a_rim_between_two_bars_names_it() {
 }
 
 /// **A union of the `⊔` with a tool through both bars refuses on a join
-/// desync, and one that reaches one bar builds.** The rule refuses a
-/// `∪` whose added material fuses both overlapping pieces, on the
-/// per-solid embedding certificate (pin 4, piece (E)); today each bar's
-/// union with `t` builds alone and the distributed union refuses
-/// `JoinDesync`. A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the
-/// `⊔`'s one finding, per the rule.
+/// desync, and one that reaches one bar builds.** Each bar's union with `t`
+/// builds alone. The `∪` that would make one solid of two overlapping pieces is
+/// the rule's refusal (`crates/topo/README.md`, `[topo.one-run]`), which is
+/// asked once the run has built; where `t` holds the bars' crossing the run
+/// refuses first. A tool reaching only `x` builds `(x ∪ t) ⊔ y` with the `⊔`'s
+/// one finding, per the rule.
 #[test]
 fn a_union_of_the_crossed_bars_refuses_where_it_fuses_both_and_builds_where_it_reaches_one() {
     let (doc, x, _, asm) = crossed("crossed-bars-union");
@@ -1364,7 +1360,7 @@ fn ell_and_two(
 }
 
 /// A prism over `rings`, the first the outer one, in `on`'s space.
-fn piece_on(
+pub(crate) fn piece_on(
     doc: ProfileDoc,
     on: RecipeNodeId,
     rings: Vec<Vec<(f64, f64)>>,
@@ -1383,7 +1379,7 @@ fn piece_on(
 }
 
 /// The fillet of `edges` of `asm` at `r`, or its chamfer.
-fn blended(
+pub(crate) fn blended(
     doc: ProfileDoc,
     asm: RecipeNodeId,
     edges: Vec<StableName>,
@@ -1483,6 +1479,35 @@ fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
     }
 }
 
+/// A rod about the vertical through `at`, of radius `r` between the heights
+/// `z`, in `on`'s space.
+pub(crate) fn rod_on(
+    doc: ProfileDoc,
+    on: RecipeNodeId,
+    at: (f64, f64),
+    r: f64,
+    z: (f64, f64),
+) -> (ProfileDoc, RecipeNodeId) {
+    let circle = editor_core::LoopProgram::circle_split(at.0, at.1, r, 2, 0.0);
+    let (doc, circle) = insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![circle.expect("a circle").into()],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, rod) = insert(
+        doc,
+        Node::Extrude {
+            profile: circle.into(),
+            distance: len(z.1 - z.0),
+            slide: editor_core::straight(),
+        },
+    );
+    fixture::slid(doc, on, rod, [0.0, 0.0, z.0])
+}
+
 /// **A block whose corner is past both walls of an outside corner is in the
 /// fill there**: a square boss on a plate, its foot's two edges from the corner
 /// at the origin filled at 0.1, and a block over the plate whose near corner
@@ -1527,24 +1552,7 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
         let doc = ProfileDoc::empty_derived("fillet-round-a-foot", Tol::witness());
         let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
         let (doc, plate) = stand(doc, plate);
-        let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
-        let (doc, circle) = insert(
-            doc,
-            Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.expect("a circle").into()],
-                ids: Vec::new(),
-                on: None,
-            }),
-        );
-        let (doc, post) = insert(
-            doc,
-            Node::Extrude {
-                profile: circle.into(),
-                distance: len(2.0),
-                slide: editor_core::straight(),
-            },
-        );
-        let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
+        let (doc, post) = rod_on(doc, plate, (0.0, 0.0), 0.5, (0.5, 2.5));
         let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
         let (doc, post) = insert(doc, Node::Union { members });
         // Beside the foot, standing off the plate by 0.02.
@@ -1854,9 +1862,9 @@ fn a_blend_taking_material_through_an_overlap_builds_with_the_one_finding() {
 /// builds piece by piece, as it does against a split side of `x` alone, or
 /// of a `⊔` whose bars are apart. Red where a section of `x`'s face is
 /// placed by a point asked of both pieces at once (`SectionLoopMixed`). The
-/// rule builds the cut and the meet piece by piece (the `∪` is pin 4's).
-/// Moves under
-/// `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
+/// rule builds the cut and the meet piece by piece, and so does the kernel's
+/// `boolean_by_solid`, which no document takes yet:
+/// `work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`.
 #[test]
 fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
     let below = |doc, of| {
@@ -2039,4 +2047,36 @@ fn a_block_cut_by_a_bolt_on_its_plate_builds() {
     assert_eq!(built.solids, 1);
     assert!((built.volume - 0.1704).abs() < 1e-9, "{}", built.volume);
     assert_eq!(at_interval(&doc, less, 0), Ok(1));
+}
+
+/// The rectangle over `x` and `y`.
+fn over(x: (f64, f64), y: (f64, f64)) -> Vec<(f64, f64)> {
+    vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// **A piece inside the filled one is in no fill**, though it touches the wall
+/// that the fill covers, from behind: a block with a wall in it, and one with
+/// an edge on it. The two overlapped before, and the fill adds nothing to
+/// that. Red where a touch on the wall says an overlap whichever side of the
+/// wall the piece is on.
+#[test]
+fn a_piece_touching_the_filled_wall_from_behind_is_in_no_fill() {
+    for (what, ring) in [
+        ("a wall", over((0.7, 1.0), (1.1, 1.3))),
+        (
+            "an edge",
+            vec![(1.0, 1.2), (0.9, 1.3), (0.8, 1.2), (0.9, 1.1)],
+        ),
+    ] {
+        let doc = ProfileDoc::empty_derived("behind-the-wall", Tol::witness());
+        let (doc, l) = ell(doc);
+        let (doc, q) = piece_on(doc, l, vec![ring], (0.25, 0.75));
+        let members = Bodies::spelled(vec![l.into(), q.into()]);
+        let (doc, asm) = insert(doc, Node::Assemble { members });
+        let filled = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+        for round in [true, false] {
+            let (doc, f) = blended(doc.clone(), asm, vec![filled.clone()], 0.5, round);
+            assert_eq!(told_at_both(&doc, f), [(0, 0); 2], "{what}, round {round}");
+        }
+    }
 }

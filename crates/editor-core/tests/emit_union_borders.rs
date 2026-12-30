@@ -1499,6 +1499,51 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
     check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
 }
 
+/// **A tool whose fusing cuts a face apart at a point is named as the union of
+/// its parts is.** A wedge lies on a plate from one end, and its tip meets the
+/// side of a bar that lies there from the other, so the plate's top is two
+/// regions. Where the plate is fused last, the boolean divides its top after
+/// its join, and the edge along the bar with it (`topo`'s
+/// `boolean/cut_apart.rs`). The bar has a tongue in the plate, past the block:
+/// parts that rest on each other and touch elsewhere too are fused where an
+/// overlap joins them alone
+/// (`work/seal/a-cut-by-a-tool-whose-pieces-also-meet-at-a-line-refuses.md`).
+///
+/// *Breaks if* what a step of the fusing lost is not read on the pieces of an
+/// edge that the step divided: the pieces then do not cite the bar's side.
+#[test]
+fn a_tools_face_that_the_fusing_cuts_apart_at_a_point_is_two_in_every_order() {
+    let wedge = vec![(0.0, 1.0), (2.0, 2.0), (0.0, 3.0)];
+    let bar = [
+        (2.0, 1.0),
+        (3.6, 1.0),
+        (3.6, 0.5),
+        (3.9, 0.5),
+        (3.9, 1.0),
+        (4.0, 1.0),
+        (4.0, 3.0),
+        (2.0, 3.0),
+    ];
+    let parts = [
+        ("plate", b((0.0, 4.0), (0.0, 4.0), (0.0, 1.0))),
+        ("wedge", Mem::Prism(vec![wedge], 1.0, 2.0)),
+        ("bar", Mem::Side(bar.to_vec(), 2.5, 1.0)),
+    ];
+    let (tip, side) = ("wedge:slant", "bar:x=2.00");
+    let (west, east) = ("block:x=0.50", "block:x=3.50");
+    let want: [&[&str]; 2] = [
+        &[tip, side, "bar:y=1.50", west, east],
+        &[tip, side, "bar:y=2.50", west, east],
+    ];
+    let block = [(0.5, 3.5), (-1.0, 5.0), (-1.0, 4.0)];
+    check_cut_faces(
+        "a wedge to a bar",
+        &parts,
+        block,
+        &[("plate:z=1.00", &want)],
+    );
+}
+
 /// **A tool in two places is fused in each**, and a cut reads each fusing in
 /// its own keys: a plate with a bar on it, and further along another plate,
 /// bare or with a bar of its own. The first plate's top is divided the same
@@ -4797,15 +4842,14 @@ fn one_table_in_every_order<R: PartialEq + std::fmt::Debug>(
     first.expect("a union has a member order").1
 }
 
-/// **A member flush with the plate's top over a slab it engulfs**
-/// names in every member order. `big`, a side profile extruded along
-/// `y`, has low tops flush with the plate's top at `z = 1` and a rise
-/// over `x` in `[1.3, 1.7]` that covers the slab `[1.4, 1.6] × [-1, 3]
-/// × [0.5, 2]`. The plate's top merges with `big`'s low tops, and the
-/// rise divides the merged face, each piece citing the rise wall it
-/// borders.
-#[test]
-fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
+/// The plate, a slab, and `big`, which is flush with the plate's top and
+/// engulfs the slab: `big`, a side profile extruded along `y`, has low tops
+/// flush with the plate's top at `z = 1` and a rise over `x` in `[1.3, 1.7]`
+/// that covers the slab `[1.4, 1.6] × [-1, 3] × [0.5, 1.5]`. The plate's top
+/// merges with `big`'s low tops, and the rise divides the merged face, each
+/// piece citing the rise wall it borders: the splits that every member order
+/// reads.
+fn a_flush_member_over_a_slab() -> (Members, Splits) {
     let doc = ProfileDoc::empty_derived("flush_engulf", Tol::witness());
     let (doc, pl) = add(doc, None, &plate());
     let (doc, slab) = add(doc, Some(pl), &b((1.4, 1.6), (-1.0, 3.0), (0.5, 1.5)));
@@ -4825,17 +4869,40 @@ fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
     );
     let (doc, big) = add(doc, Some(pl), &big);
     let labels = BTreeMap::from([(pl, "plate"), (slab, "slab"), (big, "big")]);
-    let got = one_table_in_every_order("flush engulf", &doc, &[pl, slab, big], |ev, d, n| {
-        splits(ev, d, n, &labels)
-    });
     let want: Splits = BTreeMap::from([(
         "plate:z=1.00+big:z=1.00".to_owned(),
         vec![w(&["big:x=1.30"]), w(&["big:x=1.70"])],
     )]);
+    ((doc, vec![pl, slab, big], labels), want)
+}
+
+/// **A member flush with the plate's top over a slab it engulfs**
+/// ([`a_flush_member_over_a_slab`]) names in every member order.
+#[test]
+fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
+    let ((doc, ids, labels), want) = a_flush_member_over_a_slab();
+    let got = one_table_in_every_order("flush engulf", &doc, &ids, |ev, d, n| {
+        splits(ev, d, n, &labels)
+    });
     assert_eq!(
         got, want,
         "the merged top's pieces, each by the rise wall it borders"
     );
+}
+
+/// **A seam that a later step joined still divides**: the plate and the
+/// flush member first, then the slab ([`a_flush_member_over_a_slab`]). A
+/// step's output stage joins seams end to end, and the naming reads each
+/// piece of the merged top's border through those joins, from the seam that
+/// is gone to the edge that holds it. Red when a seam that a join ended is
+/// dropped from [`topo::BooleanNaming::seam_edges`].
+#[test]
+fn a_seam_that_a_later_step_joined_still_divides() {
+    let ((doc, ids, labels), want) = a_flush_member_over_a_slab();
+    let (doc, n) = union_of(doc, &ids, &[0, 2, 1]);
+    let ev = run(&doc);
+    assert!(failure(&ev, n).is_none(), "{:?}", failure(&ev, n));
+    assert_eq!(splits(&ev, &doc, n, &labels), want);
 }
 
 /// **Three boxes, one covering the contact of the other two**, name in

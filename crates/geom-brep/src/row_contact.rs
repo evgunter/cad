@@ -34,6 +34,12 @@ pub enum RowContact {
     Crossing,
     /// The surfaces touch along the whole row: their normals agree, up
     /// to orientation, within the band over all of it.
+    ///
+    /// Which way the two leave the row is not read: a surface folded back
+    /// over the other touches it as one that goes on across it does, and so
+    /// does one that turns over along the row
+    /// (`crate::contact::sides_along` reads it). The row's certificate takes
+    /// either class and asks no side of it.
     Touching,
 }
 
@@ -139,9 +145,10 @@ pub fn analytic_row_images<T: Decide>(
 
 /// **A row of `wall` keeps clear of its chart's singular points over
 /// `(t0, t1)`**, where its normal is smooth. A cone's row
-/// must not reach its apex (`v = 0`): a parallel's `v` is decided nonzero,
-/// and a generator's `v` at both ends is decided nonzero and of one sign
-/// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
+/// must not reach its apex: a parallel's slant from it
+/// ([`geom::Cone::slant_from_apex`]) is decided nonzero, and a
+/// generator's at both ends is decided nonzero and of one sign (it is
+/// linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
 /// point, as planes, cylinders, round or elliptic, spheres and spheroids have
 /// none on their normals.
@@ -188,9 +195,10 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     };
     let side = |name, x: T| crate::dihedral::decide_reported(name, Margin::of(x), band);
     match *wall {
-        Surface::Cone(_) => {
+        Surface::Cone(cone) => {
             let v = |t: T| -> Result<Sign, CertifyError> {
-                Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
+                let slant = cone.slant_from_apex(image.eval(t).y);
+                Ok(side(crate::certify::SharedRowRead::Apex, slant)
                     .map_err(|e| escalated(e.erased()))?
                     .sign)
             };
@@ -320,6 +328,59 @@ mod tests {
             row_clear_of_singularities(SurfaceKey::default(), &torus, &image, (0.2, 1.1), band());
         assert!(row.is_ok(), "{row:?}");
         assert_eq!(watch.finish(), [], "the ring half decided again");
+    }
+
+    /// **A cone's row is clear of its apex wherever the cone is held**: a
+    /// ruling through the circle at its middle and that circle itself, on a
+    /// stout wall and a slender one, from the apex and from the circle. A
+    /// ruling that runs to the apex is refused from each.
+    #[test]
+    fn a_cones_row_is_clear_of_its_apex_wherever_the_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let frame = |h: f64| {
+                geom::Frame::new(
+                    geom_core::Point3::new(0.0, 0.0, h),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                )
+            };
+            let unit = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+            let up = 1.0 / slope.sin();
+            for (cone, foot) in [
+                (geom::Cone::at_apex(frame(-1.0 / k), slope), up),
+                (geom::Cone::at_circle(frame(0.0), unit, slope), 0.0),
+            ] {
+                let cone = Surface::Cone(cone);
+                let angle = |phase, winding| Channel::Angle { phase, winding };
+                let along = |l: f64| Channel::Free {
+                    c: foot,
+                    a: 0.0,
+                    b: 0.0,
+                    l,
+                };
+                let read = |u, v, span| {
+                    let image = Pcurve::Harmonic { u, v };
+                    row_clear_of_singularities(SurfaceKey::default(), &cone, &image, span, band())
+                };
+                let (ruling, rim) = ((angle(0.3, 0), along(1.0)), (angle(0.0, 1), along(0.0)));
+                let clear = read(ruling.0, ruling.1, (-0.5, 0.5));
+                assert!(clear.is_ok(), "k = {k:e}, a ruling: {clear:?}");
+                let clear = read(rim.0, rim.1, (0.0, 1.0));
+                assert!(clear.is_ok(), "k = {k:e}, a rim: {clear:?}");
+                let through = read(ruling.0, ruling.1, (-1.5 * up, 0.5));
+                assert!(
+                    matches!(
+                        through,
+                        Err(CertifyError::Row {
+                            refusal: RowRefusal::Singular,
+                            ..
+                        })
+                    ),
+                    "k = {k:e}, through the apex: {through:?}"
+                );
+            }
+        }
     }
 
     /// The radii of a flat spheroid and of a long one: neither is a

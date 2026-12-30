@@ -2551,3 +2551,67 @@ fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
         }
     }
 }
+
+/// **A whole turn's seam touch is read on both sides of the seam**
+/// ([`face_crossings`], a touch at an end of the span): a circle of radius
+/// 3 in the plane `z = ½`, dipping half the band's zero into the unit wall
+/// at azimuth `±(½ + k·√escalate)`, `k` `0.1`, `0.5` or `3`, just past an
+/// edge of [`wall_face`], read as a whole turn, `(0, 2π)` or `(−2π, 0)`,
+/// whose seam is the touch. Its in-band arc reaches the face on one side of
+/// the seam alone (on the side past the seam at `+½`, before it at `−½`),
+/// and the face may hold it where `k` is `0.1` or `0.5`, as the same touch
+/// read inside a span `(−½, ½)` says. Read on the seam, each pose reads as
+/// that inside one: a touch the face holds (`TouchOnFace`) where it holds
+/// one, otherwise the end's. Red where the arc is read on the copy the pose
+/// named alone, which reads the side the face does not reach at `+½`.
+#[test]
+fn a_whole_turns_seam_touch_is_read_on_both_sides() {
+    let (y, face) = wall_face();
+    let tau = core::f64::consts::TAU;
+    let read = |circle: &Curve3<f64>, params: (f64, f64)| {
+        let span = Span::new(circle, params);
+        let answer = geom_brep::curve_face::cross(&span, &unit_wall(), band());
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &unit_wall(),
+            &span,
+            answer,
+            &solved,
+            band(),
+        );
+        let Ok(FaceCrossings::Met { meetings, .. }) = got else {
+            panic!("{params:?}: met the carrier, read: {}", got.is_ok());
+        };
+        meetings
+            .iter()
+            .map(|m| matches!(m, FaceMeeting::TouchOnFace(_)))
+            .collect::<Vec<_>>()
+    };
+    for sign in [1.0, -1.0] {
+        for (k, holds) in [(0.1, true), (0.5, true), (3.0, false)] {
+            let u = sign * (0.5 + k * band().escalate().sqrt());
+            let normal = Vec3::new(u.cos(), u.sin(), 0.0);
+            let circle = Curve3::circle(
+                Point3::origin() + normal * (4.0 - band().zero() / 2.0) + Vec3::new(0.0, 0.0, 0.5),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(3.0),
+                -normal,
+            );
+            let inside = read(&circle, (-0.5, 0.5));
+            assert_eq!(
+                inside,
+                if holds { vec![true] } else { vec![] },
+                "at {u}, inside"
+            );
+            for params in [(0.0, tau), (-tau, 0.0)] {
+                // One meeting, the seam's: a touch the face holds, or the end's.
+                assert_eq!(
+                    read(&circle, params),
+                    vec![holds],
+                    "at {u}, over {params:?}"
+                );
+            }
+        }
+    }
+}

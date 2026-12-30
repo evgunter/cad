@@ -37,9 +37,10 @@ use geom_core::{Bounds, Decide, Point3, Real, RigidMotion, Size, Tol, UnitVec3};
 use topo::construction::{Construct, FaceSurface, MefCreated, MefSite, MekrSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{Convexity, EdgeCurveSpec};
 
 use super::BlendError;
+use super::cut_parts::CutParts;
 use super::junction::{self, strut_foot};
 use super::naming::{BlendNaming, RimSide};
 use super::surgery::{
@@ -92,6 +93,8 @@ pub(super) struct Cycle<T: Real> {
     pub(super) crossings: Vec<Crossing<T>>,
     /// Which crossing keeps the slit.
     pub(super) closure: usize,
+    /// Which way the run's edges turn: whether its band adds material.
+    pub(super) convexity: Convexity,
     /// The support faces.
     pub(super) supports: Vec<FaceKey>,
     /// The size of the blend, for a scaffold's.
@@ -161,7 +164,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     cycle: &Cycle<T>,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, kept): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
 ) -> Result<CarvedCycle, BlendError> {
     let run: Vec<EdgeKey> = cycle.arcs.iter().map(|a| a.edge).collect();
@@ -214,6 +217,12 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
             [host, mate]
         })
         .collect();
+    for (arc, made) in cycle.arcs.iter().zip(&trims) {
+        for trim in made {
+            rec.cut_part(body, trim, (arc.edge, cycle.convexity));
+        }
+    }
+    kept.hold(body, rec);
 
     // ---- (3) The run's edges, each killed from the host strip's side, so
     // the mate strips are the band's sectors. ----
