@@ -782,6 +782,8 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
 /// branch draws back from them, and the narrow face's two pieces, one at each end
 /// of the branch, are one. A cut of the lower length meets the circle under the
 /// middle of that face, so two arcs lie beside it, and both keep the way they run.
+/// That is read off which of an arc's two faces comes first by key, and here a face
+/// below the circle comes between the two that are one.
 #[test]
 fn an_arc_between_two_lengths_is_itself_beside_a_joined_face() {
     let (t, tol) = (0.001, Tol::witness());
@@ -798,7 +800,7 @@ fn an_arc_between_two_lengths_is_itself_beside_a_joined_face() {
     let upper = length_with_corners(&[-30.0, 30.0], (0.0, REACH));
     let lower = finished(
         "the lower length",
-        rod_of_arcs(BIG, (-REACH, 0.0), 2, 0.0, tol),
+        rod_of_arcs(BIG, (-REACH, 0.0), 4, 90.0, tol),
         tol,
     );
     let body = match run.crossed(united(&upper, &lower), 0.0, tol) {
@@ -836,7 +838,7 @@ fn an_arc_between_two_lengths_is_itself_beside_a_joined_face() {
         assert!(on_the_joint(&body, was), "{label}: {moved:?} is {was:?}");
         arcs += 1;
     }
-    assert_eq!(arcs, 4, "{label}");
+    assert_eq!(arcs, 6, "{label}");
 }
 
 /// **A hole at a joint of two lengths narrows off their seams**: moved alone
