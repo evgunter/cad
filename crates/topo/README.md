@@ -305,10 +305,11 @@ of touch it is follows from the two cells.
     beside it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
-  straight lines in the chart, as on a plane, or on a cylinder cut
-  square. Any other outline refuses, typed. No overlap means that the
-  record is stale. The area is never sampled, because a sample can miss
-  a hole.
+  straight lines in the chart, as on a cylinder cut square, or arcs of
+  circles and ellipses on a plane. Any other outline refuses, typed. No
+  overlap means that the record is stale, two faces that only touch along
+  their boundaries included. The area is never sampled, because a sample
+  can miss a hole.
 - **A vertex record** cites the decision that two vertices are one.
   Where a chain of such decisions implies it, it cites every one on each
   shortest chain.
@@ -1538,6 +1539,16 @@ face on the plane or behind it, and clear of the near part, is clear of
 the wall (`point::clear_beside_touch`). The record only names which plane
 to read. A face that comes into the near part, or stands out of the
 plane, is left as it was.
+
+**An arc in a flat face's outline is read as a segment is.** Two flat
+faces whose outlines hold arcs of circles or ellipses share an area, or
+none, by the same reading as two polygons. A pair of flat faces that no
+direction parts is refused only where an arc of one could meet the inside
+of the other, since the sweeps read everything else that the two could
+share (`census/in_plane.rs`). Two flat walls with a seat between them may
+be cleared by either reading, and the seat's is asked first. *Not yet*: a
+touch that runs over the end of such an arc is left undecided
+(`work/atrest/a-touch-that-runs-to-where-an-arc-starts-is-undecided.md`).
 
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.

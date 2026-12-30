@@ -483,7 +483,7 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
     // plane.
     type Reading<'a> = &'a dyn Fn(f64, f64) -> (f64, f64);
     let (flat, long) = ((1.5f64, 0.4f64), (0.5f64, 1.6f64));
-    let kinds: [(&str, Meters<f64>, Reading); 6] = [
+    let kinds: [(&str, Meters<f64>, Reading); 7] = [
         ("cylinder", Meters::Cylinder { radius: r_cyl }, &|rho, _| {
             (rho * rho - r_cyl * r_cyl, (rho - r_cyl).abs())
         }),
@@ -510,12 +510,27 @@ fn the_divisor_is_a_pointwise_factor_of_the_form() {
         (
             "cone",
             Meters::Cone {
+                radius: 0.0,
                 sin,
                 cos,
                 locus: crate::pcurve_cache::projected::Locus::Carrier,
             },
             &|rho, z| {
                 let (one, other) = (rho * cos - z * sin, rho * cos + z * sin);
+                (one * other, one.abs().min(other.abs()))
+            },
+        ),
+        (
+            "cone held at a circle",
+            Meters::Cone {
+                radius: 0.7,
+                sin,
+                cos,
+                locus: crate::pcurve_cache::projected::Locus::Carrier,
+            },
+            &|rho, z| {
+                let w = z * sin + 0.7 * cos;
+                let (one, other) = (rho * cos - w, rho * cos + w);
                 (one * other, one.abs().min(other.abs()))
             },
         ),
