@@ -6,7 +6,7 @@
 
 use core::f64::consts::PI;
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Real, Tol, Vec3};
 use topo::{AtRestBody, BooleanResult};
 
 use super::crossed_run::{BIG, REACH, placed, rod_of_arcs};
@@ -57,10 +57,10 @@ impl Keyway {
         let f = self.floor;
         match self.half {
             Some(w) => {
-                let under_arc = w * (r.powi(2) - w.powi(2)).sqrt() + r.powi(2) * (w / r).asin();
+                let under_arc = w * (r.powi(2) - w.powi(2)).sqrt() + r.powi(2) * Real::asin(w / r);
                 under_arc - 2.0 * w * f
             }
-            None => r.powi(2) * (f / r).acos() - f * (r.powi(2) - f.powi(2)).sqrt(),
+            None => r.powi(2) * Real::acos(f / r) - f * (r.powi(2) - f.powi(2)).sqrt(),
         }
     }
 }
@@ -143,7 +143,7 @@ impl Turned<'_> {
         let mut sides = vec![((0.0, -1.0), -at[0].1 - t)];
         sides.extend(at.windows(2).map(|w| {
             let (dr, dz) = (w[1].0 - w[0].0, w[1].1 - w[0].1);
-            let long = dr.hypot(dz);
+            let long = (dr.powi(2) + dz.powi(2)).sqrt();
             let (a, b) = (dz / long, -dr / long);
             ((a, b), a * w[0].0 + b * w[0].1 - t)
         }));
