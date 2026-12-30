@@ -402,6 +402,23 @@ residue, asked again now that the thin torus's row is closed, and the slow-set m
 Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
 at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
 
+## A drilled rod reaches it (SHELL `shell/one-reach`, 2026-12-29)
+
+A blind hole's flat floor clears the rod's far wall, and runs through the inset
+one. The two faces share no edge, so no offset door sees it: at `f64` `shell`
+answers `Ok`, tier 3 passes, and the volume is wrong. The smallest body found: a
+rod of radius 2 mm; a hole of radius 0.3127 square to it, its axis 0.8771 off the
+rod's and its floor 0.4271 past it; `t` 0.4. The shell is 2e-4 too large.
+`shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently` pins the
+wrong answer, and turns into `CavityCrosses` with the switch.
+
+Of 100 random blind holes placed to come within twice the inset of the rod's side,
+11 shell so, by 2e-6 to 1e-3 of the volume. Five did at 973ba545260, before that
+branch and before a cut could come off for a refused move. The other six were
+refused, most as if the mouth's corners had passed each other, which they had not.
+`work/shell/a-loop-that-no-edge-is-on-crosses-a-cavity-silently.md` is a narrower
+check that would catch the 11.
+
 ## Taken over by SHELL (2026-12-29)
 
 Ev gave the row to SHELL while EMBEDGATE is paused. First the measurement that has been missing since
@@ -432,7 +449,7 @@ face", 44 of the 64 refusals of a valid body in the measurement of 2026-12-29. T
 cavity's own faces (`a_slots_air_is_no_wall::a_drilled_rod_whose_seam_moves_into_its_hole_shells_beside_a_slot`).
 
 With that fixed, the shell suites refuse two shapes of valid body, 20 asks of 4,005 at `f64` and ε 1e-9: the drafted cup of
-`work/embedgate/a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex.md` (12), and a rim's round that
+`work/shell/a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex.md` (12), and a rim's round that
 the wall all but uses up, against the flat it runs into
 (`work/embedgate/a-micron-fillet-along-a-bosss-foot-spends-the-pair-budget-against-the-flat-face.md`, 8).
 
