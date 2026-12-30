@@ -2074,10 +2074,11 @@ fn twins<T: crate::props::AtRestPolicy>(
         .collect()
 }
 
-/// Whether edge `x` runs between the two points edge `e` does, each of its
-/// ends decided at one of `e`'s. Those are two ends of `e`'s and not one
+/// Whether each end of edge `x` is decided at one of edge `e`'s. For a straight
+/// `x`, which is all that [`twins`] keeps, those are `e`'s two ends and not one
 /// twice, since no edge is certified that is not longer than the band
-/// ([`geom_brep::CertifyError::IntervalNotForward`]).
+/// ([`geom_brep::CertifyError::IntervalNotForward`]). A closed `x` has one
+/// vertex for both its ends, and may stand at one of `e`'s.
 fn ends_at_the_ends_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     x: EdgeKey,

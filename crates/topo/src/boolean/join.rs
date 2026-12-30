@@ -5521,8 +5521,13 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// its two walls, which the other solid's material does not fill (tier
 /// 3: the material about the line is the two wedges, face | wall a and
 /// wall b | face). So the loop, which holds no area across that gap, lies
-/// outside the other solid ([`lies_in_a_gap`], read of the material), and the
-/// flush region on the opposite side.
+/// outside the other solid, and the flush region on the opposite side.
+///
+/// Two readings tell it, and neither covers the other. A sliver is read by the
+/// slit that it lies along, however the walls lean ([`sliver_along_a_slit`]).
+/// A loop with no region beside it has no slit to name, and is read by the
+/// material about its chords, where the direction out of `side`'s own material
+/// lies in the gap ([`lies_in_a_gap`]).
 ///
 /// Where the op keeps the sliver, the output stage pairs the slit's two
 /// walls across it into one edge ([`super::slit::merge_slivers`]); where
@@ -5582,6 +5587,13 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         Against::Undecided(t) => !t.kept.met_a_limit_or_cap(),
     };
     if undecided(&o) && undecided(&r) {
+        if sliver_along_a_slit(red, side, face, ring)? {
+            r = Against::Off(Strict::Out);
+        } else if sliver_along_a_slit(red, side, face, outer)? {
+            o = Against::Off(Strict::Out);
+        }
+    }
+    if undecided(&o) && undecided(&r) {
         let both = ((own_pristine, side), (other_pristine, side.other()));
         if lies_in_a_gap(body, face, ring, both, band)? {
             r = Against::Off(Strict::Out);
@@ -5608,6 +5620,39 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     loop_roles(face, (outer, o), (ring, r))
+}
+
+/// Whether every region face flanking section loop `l` of null face
+/// `face`, on `side`, is a sliver ([`super::slit::sliver_halves`]) along
+/// one slit or ring of the other operand's: both its ends are tips of
+/// that operand's slits in one face ([`slit_tip_on`]), so its one
+/// segment is the slit's line. A slit of `side`'s own at the same places
+/// says nothing against it, and is not asked for.
+fn sliver_along_a_slit<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    side: Operand,
+    face: FaceKey,
+    l: LoopKey,
+) -> Result<bool, BooleanError> {
+    let body = clone_of(red, side);
+    let places = Places::of(red);
+    let mut slit = None;
+    for f in region_faces(body, face, l)? {
+        let Some(halves) = super::slit::sliver_halves(body, f) else {
+            return Ok(false);
+        };
+        let tips = halves.map(|h| {
+            body.get_half_edge(h)
+                .and_then(|d| slit_tip_on(&places, side.other(), side, &[d.start]))
+        });
+        match tips {
+            [Some(a), Some(b)] if a == b && slit.is_none_or(|s| s == a) => {
+                slit = Some(a);
+            }
+            _ => return Ok(false),
+        }
+    }
+    Ok(slit.is_some())
 }
 
 /// **Whether section loop `l` of null face `face`, a loop that holds no
@@ -5641,6 +5686,7 @@ fn lies_in_a_gap<T: crate::props::AtRestPolicy>(
         let Some(curve) = edge.certified() else {
             continue;
         };
+        // question-mark: not-a-search — every chord is asked, and one read in band is a no.
         if !in_a_gap(curve, both, band)? {
             return Ok(false);
         }
@@ -5664,25 +5710,20 @@ fn two_sheets_at<T: crate::props::AtRestPolicy>(
 }
 
 /// **Whether a chord lies in a gap between two wedges of the other operand's
-/// material**, by the material about the chord's middle ([`sheets_at`]): two
-/// edges of the other hold that point, and the direction that leaves this
-/// operand's own material there, and its opposite, each leave the material at
-/// both. This operand's direction is the outward normal of the one face that
-/// holds the point, or the sum of the two faces' of the one edge that does,
-/// which halves what its wedge leaves free.
+/// material**, read at the chord's middle ([`sheets_at`]): two edges of the
+/// other hold that point, and the direction that leaves this operand's own
+/// material there, and its opposite, each leave both wedges. The direction is
+/// the outward normal of the one face that holds the point, or the sum of the
+/// two faces' of the one edge that does.
 ///
-/// The material about a line that two edges run along is their two wedges
-/// (tier 3), with a gap between them on either side. This operand's material
-/// at the chord fills the one gap or stands flush with it, and the chord's
-/// loop, which holds no area, is the other gap's: outside the other operand.
-/// Where the two wedges stand across the direction instead, material before
-/// and behind, one of the two readings goes in, and no gap is claimed.
+/// Two wedges leave a gap on either side of them (tier 3). This operand's
+/// material fills the one or stands flush with it, and the chord's loop, which
+/// holds no area, is in the other. A gap that the direction does not lie in is
+/// not read here: a cavity that leans, one the operand's material fills past a
+/// wall, or one with a third wedge on the line.
 ///
-/// **One point speaks for the chord.** A chord ends at every vertex of either
-/// operand and at every crossing, so the same edges and faces hold it from end
-/// to end. Its wedges may turn along it, but the gap between them does not
-/// close, since two sheets that met inside the chord would be a crossing, or a
-/// contact with a record and a vertex there.
+/// One point speaks for the chord: its loop crosses no boundary, so it is on
+/// one side of the other operand from end to end.
 ///
 /// A reading that refuses, or is in band, claims nothing: the loop then
 /// refuses [`JoinError::SectionLoopUndecided`].
@@ -6369,7 +6410,10 @@ fn spline_held_normal<T: Decide>(
 /// it**: a spline face's where the edge's image on its chart puts `q`
 /// ([`crate::edge_wedge::spline_image`]), any other's at the point
 /// ([`held_normal`]). A spline face with no image of the edge has no normal
-/// here ([`HoldingUnread::Spline`]).
+/// here ([`HoldingUnread::Spline`]). The census reads the same normal for a
+/// wedge's sheets (`census.rs`, the `normal` of `wedge`), off the image the
+/// face stores alone and at the edge's stored parameter; this one takes a
+/// derived image too, since a slit's edge may store none.
 ///
 /// # Errors
 ///

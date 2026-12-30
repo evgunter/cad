@@ -6,8 +6,8 @@
 //! face carries the edge as a slit.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::{Band, Point2, Tol};
-use sweep::test_support::{brick, finished, prism_on, stacked_at};
+use geom_core::{Affine3, Band, Point2, Tol, Vec3};
+use sweep::test_support::{brick, finished, prism_on, rigid_places, stacked_at, turn_about};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 type Solid = AtRestBody<f64>;
@@ -214,6 +214,97 @@ fn a_gap_between_two_prisms_is_filled() {
     let side = block((2.0, 6.0), (0.0, 4.0), (1.0, 3.0));
     let both = built("a block beside it", topo::union(&pair, &side, tol));
     holds("a block beside it", &both, (1, 15, 35, 16.0 + 32.0 - 4.0));
+}
+
+/// **A flat face laid over a leaning cavity's slit**: one whose wall is square
+/// to the face, and one that leans clear of the face's normal, each met with a
+/// block on the face from outside, as wide as it and narrower, with one from
+/// within, and with the whole cube. The slit is read by its ends there, since
+/// the way into the cube runs along a wall of the cavity or into its material.
+#[test]
+fn a_flat_face_over_a_leaning_slit_is_read() {
+    let tol = Tol::witness();
+    let tilt = turn_about([0.0; 3], [0.3, -0.5, 0.8], 0.73);
+    for turn in [None, Some(tilt)] {
+        let turned = |plan: &[Span], (low, high): Span| {
+            let Some(turn) = turn else {
+                return prism(plan, (low, high));
+            };
+            let up = Affine3::translation(Vec3::new(0.0, 0.0, low));
+            let foot = rigid_places(&[turn * up], tol).remove(0);
+            let plan = plan.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+            finished(
+                "a turned prism",
+                prism_on(foot, plan.collect(), high - low, tol),
+                tol,
+            )
+        };
+        let boxed = |x: Span, y: Span, z: Span| {
+            turned(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], z)
+        };
+        let far = (0.0, 4.0);
+        let cube = boxed(far, far, far);
+        for (what, plan) in [
+            ("a square wall", [(3.134, 1.5), (4.0, 2.0), (3.0, 2.0)]),
+            ("a leaning gap", [(3.0, 2.2), (4.0, 2.0), (3.0, 3.0)]),
+        ] {
+            let what = format!("{what}, turned: {}", turn.is_some());
+            let tool = turned(&plan, (1.0, 3.0));
+            let ((ax, ay), (bx, by), (cx, cy)) = (plan[0], plan[1], plan[2]);
+            // Half the triangle's cross product, by its height of 2.
+            let v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            let hollow = less(&what, &cube, &tool);
+            for (y, z) in [(far, far), ((1.0, 3.0), (0.5, 3.5))] {
+                let slab = boxed((4.0, 6.0), y, z);
+                let more = 2.0 * (y.1 - y.0) * (z.1 - z.0);
+                let is = if y == far {
+                    (1, 11, 21, 64.0 - v + more)
+                } else {
+                    (1, 16, 33, 64.0 - v + more)
+                };
+                united(&format!("{what}, a slab"), &hollow, &slab, is);
+            }
+            let within = boxed((2.0, 4.0), (0.5, 3.5), (0.5, 3.5));
+            for (by, from) in [("a block within", &within), ("the cube", &cube)] {
+                let what = format!("{what}, {by}");
+                let filled = built(&what, topo::union(&hollow, from, tol));
+                holds(&what, &filled, WHOLE);
+                holds(&what, &less(&what, from, &hollow), (1, 5, 9, v));
+                let shared = built(&what, topo::intersect(from, &hollow, tol));
+                let own = if by == "the cube" { 64.0 } else { 18.0 };
+                holds(&what, &shared, (1, 11, 22, own - v));
+            }
+        }
+    }
+}
+
+/// **A third solid's ridge on the slit**: a prism outside the cube whose ridge
+/// touches it, as long as the cavity, longer, tilted off the face's normal,
+/// and ending at its middle; and one inside the cavity. The cube still reads
+/// what it has over the two, what it shares with them, and what all are.
+#[test]
+fn a_prism_that_touches_the_slit_leaves_it_readable() {
+    let tol = Tol::witness();
+    let hollow = less("the cavity", &cube(), &prism(&TIP, (1.0, 3.0)));
+    let over = [(4.0, 2.0), (5.0, 1.0), (5.0, 3.0)];
+    let tilted = [(4.0, 2.0), (5.0, 1.0), (5.0, 1.5)];
+    for (what, plan, area, z) in [
+        ("as long", over, 1.0, (1.0, 3.0)),
+        ("longer", over, 1.0, (0.0, 4.0)),
+        ("tilted", tilted, 0.25, (1.0, 3.0)),
+        ("from the middle on", over, 1.0, (2.0, 5.0)),
+    ] {
+        let both = built(what, topo::union(&hollow, &prism(&plan, z), tol));
+        holds(what, &less(what, &cube(), &both), (1, 5, 9, 2.0));
+        let shared = built(what, topo::intersect(&cube(), &both, tol));
+        holds(what, &shared, (1, 11, 22, 62.0));
+        let all = built(what, topo::union(&both, &cube(), tol));
+        holds(what, &all, (2, 11, 21, 64.0 + area * (z.1 - z.0)));
+    }
+    let within = prism(&[(3.5, 1.8), (4.0, 2.0), (3.5, 2.2)], (1.0, 3.0));
+    let both = built("one within", topo::union(&hollow, &within, tol));
+    let shared = built("one within", topo::intersect(&cube(), &both, tol));
+    holds("one within", &shared, (1, 14, 31, 62.2));
 }
 
 /// *Not yet*: **a ridge that is an arc or a whole ring in a plane face refuses
