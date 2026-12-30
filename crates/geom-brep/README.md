@@ -567,8 +567,11 @@ arcs meet.
     the topology: each side of either that the other holds over the whole
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
-    side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other. These are facts of
+    side of both, or the stretch of it that does; and each corner, of both,
+    whether or not a cut left a face a vertex there, or of one where it
+    stands on a side of the other. A corner with no vertex is handed in
+    only where it is proved one point of both walls, and one that the
+    reading cannot read is as one not handed in. These are facts of
     the walls, so they are gathered over every pair of faces on the two,
     and the guard and the join read the one section. What is handed in is
     still listed in it.
