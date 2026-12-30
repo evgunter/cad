@@ -45,9 +45,10 @@ use crate::square_end::{EndEdge, NoSquareEnd, SquareEnd, square_end};
 /// ([`ShellError::NoSquareEnd`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SquareEndBar {
-    /// The mouth narrows at the wall along an edge that is neither straight
-    /// nor a circle that the wall's surface turns with, so the end is a
-    /// surface of no kind the kernel has.
+    /// The mouth narrows at the wall along an edge that the two faces do not
+    /// both keep one angle along, so the end is a surface of no kind the
+    /// kernel has: the edge is neither straight nor a circle that both turn
+    /// with, or one of the faces twists along it.
     Edge,
     /// Three walls or more meet at a corner of the opening, and their ends
     /// stand at different heights there.
@@ -55,18 +56,86 @@ pub enum SquareEndBar {
     /// Two walls lean differently at a corner of the opening, and what stands
     /// between their ends is bounded by a curve that the kernel does not cut.
     Curved,
-    /// The wall's end is as wide as the opening, or its edge is shorter than
-    /// what its neighbours' walls take of it.
+    /// The ends of the walls on either side of it meet, and leave nothing of
+    /// its own.
     Short,
     /// The wall is on a round no larger than the wall is thick, so its end
     /// closes on the round's axis.
     Round,
     /// Another opened face shares an edge with this one.
     BesideOpen,
+    /// Another opened face has a corner in common with this one, and no edge.
+    AtOpenCorner,
+    /// The opened face goes all the way round, and is not one face with one
+    /// edge at each of its ends.
+    Wraps,
     /// The hollow's face at the opened one has a corner that the opened face
     /// has not, or an edge for two of its: a round wall's seam slid past a
     /// corner of it as the wall moved in.
     Slid,
+    /// The wall is not beside the opening, and the end of the wall next to it
+    /// cuts into it: at its own face it would be thinner than the walls are to
+    /// be.
+    Thinned,
+    /// The hollow is offset with the whole opened face as far in as the walls'
+    /// ends go, and it cannot be, while with the face where it stands a wall
+    /// does not come to it.
+    Deep,
+    /// Whether the wall's end runs into another could not be read.
+    Unread,
+}
+
+impl SquareEndBar {
+    /// The reason, as a refusal says it.
+    pub(super) fn said(self) -> &'static str {
+        match self {
+            Self::Edge => {
+                "the opening narrows there along an edge that is neither straight nor round, or \
+                 along which one of the two faces twists"
+            }
+            Self::Corner => {
+                "three walls or more meet at a corner of the opening, and their ends stand at \
+                 different heights there"
+            }
+            Self::Curved => {
+                "it leans one way and the wall next to it another, and the step between their \
+                 ends has a curved edge"
+            }
+            Self::Short => "the ends of the walls on either side of it take its whole length",
+            Self::Round => "it goes round something no wider than the wall is thick",
+            Self::BesideOpen => "the open face shares an edge with another open face",
+            Self::AtOpenCorner => "the open face touches another open face at a corner",
+            Self::Wraps => {
+                "the open face goes all the way round, and is more than one face, or meets more \
+                 than one wall at one of its ends"
+            }
+            Self::Slid => {
+                "it is round, and its seam slides past a corner of the opening as the wall moves \
+                 in"
+            }
+            Self::Thinned => "the square end of the wall next to it cuts into it",
+            Self::Deep => {
+                "the whole open face is moved in as deep as the walls' ends go to make them, and \
+                 something in the body is in its way"
+            }
+            Self::Unread => "whether it runs into another wall of the thin solid could not be read",
+        }
+    }
+
+    /// What the author can change to have the end, where that is known.
+    pub(super) fn lever(self) -> Option<&'static str> {
+        match self {
+            Self::Short | Self::Round | Self::Thinned | Self::Deep => Some(THINNER_WALL),
+            Self::Edge
+            | Self::Corner
+            | Self::Curved
+            | Self::BesideOpen
+            | Self::AtOpenCorner
+            | Self::Wraps
+            | Self::Slid
+            | Self::Unread => None,
+        }
+    }
 }
 
 /// How a wall ends beside an opened face.
@@ -120,6 +189,29 @@ impl<T: Real> Ends<T> {
         !self.depth.is_empty()
     }
 
+    /// The strip that the wall `wall` ends on, and the opened face that it is
+    /// beside: the first of several.
+    fn strip_of(&self, operand: &Body<T>, wall: FaceKey) -> Option<(FaceKey, &Strip<T>)> {
+        self.by_edge.iter().find_map(|(&edge, end)| {
+            let End::Strip(strip) = end else {
+                return None;
+            };
+            let data = proven(&operand.edges, edge, EntityId::Edge);
+            let sides = [data.he_plus, data.he_minus].map(|he| operand.face_of_linked(he));
+            let face = match sides {
+                [a, b] if a == wall => b,
+                [a, b] if b == wall => a,
+                _ => return None,
+            };
+            Some((face, strip))
+        })
+    }
+
+    /// Whether the mouth of the opened `face` is cut ([`cut`]).
+    pub(super) fn is_cut(&self, face: FaceKey) -> bool {
+        self.depth.contains_key(&face)
+    }
+
     pub(super) fn depth(&self, face: FaceKey) -> T {
         self.depth.get(&face).copied().unwrap_or_else(T::zero)
     }
@@ -148,7 +240,12 @@ impl<T: Decide> Site<'_, T> {
 }
 
 fn barred<T: Real>(face: FaceKey, wall: FaceKey, why: SquareEndBar) -> ShellError<T> {
-    ShellError::NoSquareEnd { face, wall, why }
+    ShellError::NoSquareEnd {
+        face,
+        wall,
+        why,
+        instead: None,
+    }
 }
 
 fn rim<T: Real>(face: FaceKey) -> impl Fn(EulerOpError) -> ShellError<T> {
@@ -196,34 +293,33 @@ fn surface_key<T: Real>(body: &Body<T>, face: FaceKey) -> crate::geometry::Surfa
     proven(&body.faces, face, EntityId::Face).surface
 }
 
-/// `cleared`, a reading of the walls' clearance with the faces of `opened` as
-/// deep as their strips go, naming the opening where one of them has too
-/// little under it.
-pub(super) fn clear<T: Real>(
-    cleared: Result<(), ShellError<T>>,
-    opened: &[FaceKey],
-) -> Result<(), ShellError<T>> {
-    cleared.map_err(|error| match error {
-        ShellError::WallClearance {
+/// An undecided reading of whether the end of the wall `wall` runs into
+/// another, as that.
+fn unread_end<T: Real>(face: FaceKey, wall: FaceKey) -> impl Fn(ShellError<T>) -> ShellError<T> {
+    undecided(face, wall, UndecidedEnd::Clear)
+}
+
+/// The bar that a corner's or an edge's reading leaves where it is undecided:
+/// which wall's end it is about, and that it is about where that ends.
+fn at_corner<T: Real>(face: FaceKey, wall: FaceKey) -> impl Fn(ShellError<T>) -> ShellError<T> {
+    undecided(face, wall, UndecidedEnd::Corner)
+}
+
+fn undecided<T: Real>(
+    face: FaceKey,
+    wall: FaceKey,
+    of: UndecidedEnd,
+) -> impl Fn(ShellError<T>) -> ShellError<T> {
+    move |error| match error {
+        ShellError::Escalated { source } => ShellError::SquareEndUndecided {
             face,
-            other,
-            gap,
-            needed,
-        } if opened.contains(&face) || opened.contains(&other) => {
-            let (face, across) = if opened.contains(&face) {
-                (face, other)
-            } else {
-                (other, face)
-            };
-            ShellError::OpeningShallow {
-                face,
-                across,
-                gap,
-                needed,
-            }
-        }
+            wall,
+            of,
+            source,
+            instead: None,
+        },
         error => error,
-    })
+    }
 }
 
 // ---- Which end each wall has. ----
@@ -355,7 +451,9 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
             .map_err(|source| ShellError::SquareEndUndecided {
                 face,
                 wall,
+                of: UndecidedEnd::Lean,
                 source: source.erased(),
+                instead: None,
             })
     };
     if turns_with(surface(face), carrier, site)? && turns_with(surface(wall), carrier, site)? {
@@ -543,6 +641,9 @@ pub(super) struct Mouths<T: Real> {
     /// The mouth of each opened face, where it is not the hollow's own face
     /// there.
     pub(super) faces: BTreeMap<FaceKey, FaceKey>,
+    /// The opened faces whose mouths go all the way round, and keep the seam
+    /// between their two outlines.
+    pub(super) bands: Vec<FaceKey>,
     pub(super) ends: Vec<EndFace>,
     /// Each stretch of a mouth's outline along the opened face's own.
     pub(super) shared: Vec<Stretch<T>>,
@@ -564,6 +665,7 @@ impl<T: Real> Mouths<T> {
     fn none() -> Self {
         Self {
             faces: BTreeMap::new(),
+            bands: Vec::new(),
             ends: Vec::new(),
             shared: Vec::new(),
             past: Vec::new(),
@@ -572,6 +674,16 @@ impl<T: Real> Mouths<T> {
             edges: BTreeSet::new(),
             vertices: BTreeSet::new(),
         }
+    }
+
+    /// The operand's wall that `face` of the hollow is of, a strip being its
+    /// wall's. `None` for a mouth.
+    fn wall(&self, face: FaceKey, cells: &MovedCells) -> Option<FaceKey> {
+        if self.faces.values().any(|&mouth| mouth == face) {
+            return None;
+        }
+        let end = self.ends.iter().find(|end| end.face == face);
+        Some(end.map_or_else(|| cells.face(face), |end| end.wall))
     }
 
     /// The mouth of the opened face `face`, on the hollow that `cells` is of.
@@ -638,10 +750,15 @@ struct Ring<T: Real> {
     sides: Vec<Side<T>>,
     /// The corner each side starts at.
     corners: Vec<Corner<T>>,
+    /// The half-edge of the mouth's seam that leaves its one corner, where the
+    /// mouth goes all the way round and this is one of its two outlines.
+    seam: Option<HeKey>,
 }
 
 /// An edge of the hollow between two walls, cut or run on to a new end.
 struct Reach<T: Real> {
+    /// The opened face, and the wall whose end is there.
+    at: (FaceKey, FaceKey),
     edge: EdgeKey,
     /// Whether the end is where the edge's curve starts.
     at_start: bool,
@@ -695,24 +812,28 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     }
     let had_edges: BTreeSet<EdgeKey> = hollow.edges().map(|row| row.0).collect();
     let had_vertices: BTreeSet<VertexKey> = hollow.vertices().map(|row| row.0).collect();
-    let faces = whole_mouths(hollow, &groups, site)?;
-    for &face in &faces {
-        for r#loop in loops_of(hollow, face) {
-            let sides = cycle_of(hollow, r#loop)
+    let whole = whole_mouths(hollow, &groups, site)?;
+    let faces: Vec<FaceKey> = whole.iter().map(|&(face, _)| face).collect();
+    for &(face, seam) in &whole {
+        for (walk, leaves) in outlines_of(hollow, face, seam)? {
+            let sides = walk
                 .into_iter()
                 .map(|he| side((hollow, cells), face, he, ends, site))
                 .collect::<Result<Vec<_>, _>>()?;
             let n = sides.len();
             let corners = (0..n)
                 .map(|i| {
-                    let before = &sides[(i + n - 1) % n];
-                    corner(hollow, face, (before, &sides[i]), site, &mut reaches)
+                    let (before, after) = (&sides[(i + n - 1) % n], &sides[i]);
+                    let of = if after.strip.is_some() { after } else { before }.of;
+                    corner((hollow, cells), face, (before, after), site, &mut reaches)
+                        .map_err(at_corner(face, of))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             rings.push(Ring {
                 face,
                 sides,
                 corners,
+                seam: leaves,
             });
         }
     }
@@ -730,8 +851,25 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(&rim)?;
         }
     }
-    for &face in &faces {
+    let mut moves: Vec<(VertexKey, Point3<T>)> = Vec::new();
+    for &(face, seam) in &whole {
         let rim = rim(face);
+        if let Some(seam) = seam {
+            unseat(hollow, face, seam, site)?;
+            // The pole is the opened face's own, however deep the hollow's
+            // was moved.
+            let data = proven(&hollow.edges, seam, EntityId::Edge);
+            let turned = [data.he_plus, data.he_minus].into_iter();
+            for tip in turned
+                .filter(|&he| at_tip(hollow, he))
+                .map(|he| start(hollow, he))
+            {
+                let VertexOrigin::Vertex(of) = cells.vertex(tip) else {
+                    return Err(barred(face, beside(site, face), SquareEndBar::Slid));
+                };
+                moves.push((tip, point(site.operand, of)));
+            }
+        }
         let pending = pending(hollow, face);
         hollow.set_face_surface(face, pending).map_err(&rim)?;
         // One face to a loop while the strips are cut from it.
@@ -741,7 +879,6 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     // ---- The hollow's edges moved to where the walls end. ----
-    let mut moves: Vec<(VertexKey, Point3<T>)> = Vec::new();
     let mut at_step: Vec<Vec<Option<Riser>>> = Vec::new();
     for ring in &rings {
         let n = ring.sides.len();
@@ -781,7 +918,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             unreachable!("{vertex:?} was read on the hollow's mouth, or made there")
         }
     }
-    lay_reaches(hollow, &faces, &reaches, site)?;
+    lay_reaches(hollow, &faces, (&reaches, cells), site)?;
     for ring in &rings {
         lay_sides(hollow, ring, site)?;
     }
@@ -801,8 +938,18 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             None => {
                 mouth_of.insert(ring.face, mouth);
             }
+            // Both outlines of a mouth that goes all the way round are on it.
+            Some(&outer) if outer == mouth => {}
             Some(&outer) => {
                 hollow.kfmrh(outer, mouth).map_err(rim(ring.face))?;
+            }
+        }
+    }
+    for &(face, seam) in &whole {
+        if let Some(seam) = seam {
+            laid.push(lay_seam(hollow, face, seam, site)?);
+            if rings.iter().filter(|ring| ring.face == face).count() == 2 {
+                made.bands.push(face);
             }
         }
     }
@@ -817,6 +964,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     }
     made.faces = mouth_of;
     finish(hollow, &faces, &made, (worn, laid), site)?;
+    apart((hollow, cells), &made, (ends, &reaches), site)?;
     let edges = hollow.edges().map(|row| row.0);
     made.edges = edges.filter(|edge| !had_edges.contains(edge)).collect();
     let vertices = hollow.vertices().map(|row| row.0);
@@ -826,17 +974,37 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
 
 /// The hollow's faces at the opened ones, one face where opened faces of one
 /// surface share an edge: no wall stands there, and the mouth runs across it.
-/// Each is kept under the first of its opened faces.
-fn whole_mouths<T: Decide>(
+/// Each is kept under the first of its opened faces, with the seam that joins
+/// its two outlines where it goes all the way round, or its one to the pole it
+/// goes round: a pole is a corner of the face, or the hollow is no body that
+/// the cavity's gate can read.
+fn whole_mouths<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
     groups: &[Vec<FaceKey>],
     site: &Site<'_, T>,
-) -> Result<Vec<FaceKey>, ShellError<T>> {
+) -> Result<Vec<(FaceKey, Option<EdgeKey>)>, ShellError<T>> {
     let mut faces = Vec::new();
     for group in groups {
-        if interior_edges(hollow, group).is_empty() {
-            faces.extend(group);
+        let interior = interior_edges(hollow, group);
+        if interior.is_empty() {
+            faces.extend(group.iter().map(|&face| (face, None)));
             continue;
+        }
+        let wraps = wraps_its_period(site.operand, group, site.band)?;
+        if let (true, &[face], &[seam]) = (wraps, &group[..], &interior[..]) {
+            let data = proven(&hollow.edges, seam, EntityId::Edge);
+            let sides = [data.he_plus, data.he_minus];
+            let tips = crate::surface_boundary::tips(hollow, &sides).map(|tips| tips.len());
+            // Round a pole the seam is a spur, and the outline is what is left
+            // of the one walk.
+            let round_a_pole = || {
+                let walks = loops_of(hollow, face);
+                walks.len() == 1 && cycle_of(hollow, walks[0]).len() == 3
+            };
+            if tips == Some(0) || (tips == Some(1) && round_a_pole()) {
+                faces.push((face, Some(seam)));
+                continue;
+            }
         }
         let whole = canonicalize_chart(
             hollow,
@@ -845,14 +1013,513 @@ fn whole_mouths<T: Decide>(
             site.band,
             &mut ShellRetired::default(),
         );
-        faces.push(whole.map_err(|error| match error {
+        let whole = whole.map_err(|error| match error {
             ShellError::OpenFaceRimNotExpressible { .. } => {
-                barred(group[0], group[0], SquareEndBar::BesideOpen)
+                barred(group[0], beside(site, group[0]), SquareEndBar::Wraps)
             }
             error => error,
-        })?);
+        })?;
+        faces.push((whole, None));
     }
     Ok(faces)
+}
+
+/// A wall beside the opened `face`, for a refusal that is about no one of
+/// them.
+fn beside<T: Real>(site: &Site<'_, T>, face: FaceKey) -> FaceKey {
+    let bounds = site.operand.proven_face(face).half_edges().into_iter();
+    let mut walls = bounds.map(|he| site.operand.face_of_linked(mate_of(site.operand, he)));
+    walls
+        .find(|wall| !site.opened.contains(wall))
+        .unwrap_or(face)
+}
+
+/// Whether the walk came to `he` from its own mate, round the tip of a spur.
+fn at_tip<T: Real>(body: &Body<T>, he: HeKey) -> bool {
+    next_of(body, mate_of(body, he)) == he
+}
+
+/// Each outline of the hollow's `face` as the walk round it, with the
+/// half-edge of `seam` that leaves its corner, where the face has one.
+#[allow(clippy::type_complexity)]
+fn outlines_of<T: Decide>(
+    hollow: &Body<T>,
+    face: FaceKey,
+    seam: Option<EdgeKey>,
+) -> Result<Vec<(Vec<HeKey>, Option<HeKey>)>, ShellError<T>> {
+    let walks = loops_of(hollow, face).into_iter();
+    let mut walks = walks.map(|r#loop| cycle_of(hollow, r#loop));
+    let Some(seam) = seam else {
+        return Ok(walks.map(|walk| (walk, None)).collect());
+    };
+    let of_seam = |he: &HeKey| edge_of(hollow, *he) == seam;
+    let (Some(walk), None) = (walks.next(), walks.next()) else {
+        return Err(barred(face, face, SquareEndBar::Wraps));
+    };
+    // From just past the seam's one side to its other, and on from there.
+    let at = walk.iter().position(of_seam);
+    let at = at.unwrap_or_else(|| unreachable!("{seam:?} is an edge that {face:?} walks twice"));
+    let turned: Vec<HeKey> = walk[at + 1..].iter().chain(&walk[..=at]).copied().collect();
+    let mut outlines = Vec::new();
+    let mut run = Vec::new();
+    for he in turned {
+        if of_seam(&he) {
+            // At a pole the walk turns back along the seam at once.
+            if !run.is_empty() || !at_tip(hollow, he) {
+                outlines.push((core::mem::take(&mut run), Some(he)));
+            }
+        } else {
+            run.push(he);
+        }
+    }
+    match outlines.iter().find(|(run, _)| run.len() != 1) {
+        None => Ok(outlines),
+        Some((run, _)) => {
+            let wall = run
+                .first()
+                .map(|&he| hollow.face_of_linked(mate_of(hollow, he)));
+            Err(barred(face, wall.unwrap_or(face), SquareEndBar::Wraps))
+        }
+    }
+}
+
+/// `seam` as a chord between where its ends are: it names no surface until
+/// [`lay_seam`] has it.
+fn unseat<T: Decide + crate::props::AtRestPolicy>(
+    hollow: &mut Body<T>,
+    face: FaceKey,
+    seam: EdgeKey,
+    site: &Site<'_, T>,
+) -> Result<(), ShellError<T>> {
+    let (from, to) = ends_of(hollow, seam);
+    hollow
+        .set_edge_curve(seam, EdgeCurveSpec::line_between(from, to), site.tol)
+        .map(drop)
+        .map_err(rim(face))
+}
+
+/// The seam of a mouth that goes all the way round, on the opened face's own
+/// between the corners of the mouth's two outlines.
+fn lay_seam<T: Decide + crate::props::AtRestPolicy>(
+    hollow: &Body<T>,
+    face: FaceKey,
+    seam: EdgeKey,
+    site: &Site<'_, T>,
+) -> Result<Laid<T>, ShellError<T>> {
+    let own = site.operand.stored_curve(seam).map_err(rim(face))?;
+    let (carrier, span) = (own.stored_carrier(), own.params());
+    let curve = carrier.curve();
+    let (from, to) = ends_of(hollow, seam);
+    let bar = |why| barred(face, beside(site, face), why);
+    let on = |p, near| -> Result<T, ShellError<T>> {
+        let t = curve
+            .param_near(p, near)
+            .ok_or_else(|| bar(SquareEndBar::Slid))?;
+        if site.apart(curve.eval(t), p)? {
+            return Err(bar(SquareEndBar::Slid));
+        }
+        Ok(t)
+    };
+    let span = (on(from, span.0)?, on(to, span.1)?);
+    let run = (span.1 - span.0) * curve.deriv(span.0).norm();
+    if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
+        return Err(bar(SquareEndBar::Short));
+    }
+    Ok(Laid {
+        edge: seam,
+        carrier: carrier.clone(),
+        span,
+    })
+}
+
+// ---- What the walls' ends run into. ----
+
+/// The faces round `vertex`, in the order that they are walked.
+fn faces_round<T: Real>(body: &Body<T>, vertex: VertexKey) -> Vec<FaceKey> {
+    let orbit = body.vertex_orbit_linked(vertex);
+    let mut faces: Vec<FaceKey> = Vec::new();
+    for he in orbit {
+        let face = body.face_of_linked(he);
+        if !faces.contains(&face) {
+            faces.push(face);
+        }
+    }
+    faces
+}
+
+/// That the wall `wall`, which ends square beside the opened `face`, comes to
+/// the wall of `other`: how far below the opened face that is, where the two
+/// look away from each other, and that they cross where they do not.
+fn comes_to<T: Decide>(
+    (face, wall): (FaceKey, FaceKey),
+    other: FaceKey,
+    site: &Site<'_, T>,
+) -> ShellError<T> {
+    let plane = |f: FaceKey| {
+        let view = site.operand.proven_face(f);
+        let Surface::Plane { frame } = view.expect_described() else {
+            return None;
+        };
+        let out = match view.record().sense {
+            FaceSense::ALONG => frame.axis(),
+            _ => -frame.axis(),
+        };
+        Some((frame.origin(), out))
+    };
+    let crosses = ShellError::EndCrosses {
+        face,
+        wall,
+        other,
+        instead: None,
+    };
+    let (Some((top, up)), Some((bottom, down))) = (plane(face), plane(other)) else {
+        return crosses;
+    };
+    let foot = |edge: &EdgeKey| {
+        let curve = site.operand.stored_curve(*edge).ok()?;
+        let (t0, t1) = curve.params();
+        let at = curve.carrier().eval(mid_param(t0, t1));
+        let view = site.operand.proven_face(wall);
+        let out = implicit_outward_normal(view.expect_described(), view.record().sense, at);
+        Some(out.vec().dot(up) * site.thickness)
+    };
+    let shared = site.operand.proven_face(face).half_edges().into_iter();
+    let shared = shared
+        .filter(|&he| site.operand.face_of_linked(mate_of(site.operand, he)) == wall)
+        .map(|he| edge_of(site.operand, he));
+    let deepest = shared.filter_map(|edge| foot(&edge)).reduce(T::max);
+    let tilt = Margin::of((up + down).norm() * site.thickness);
+    let away = matches!(
+        decide(ShellRead::WallsAntiparallel, tilt, site.band),
+        Ok(Sign::Zero)
+    );
+    match deepest {
+        Some(deepest) if away => ShellError::OpeningShallow {
+            face,
+            across: other,
+            gap: (top - bottom).dot(up),
+            needed: site.thickness + deepest,
+            instead: None,
+        },
+        _ => crosses,
+    }
+}
+
+/// `error`, that the hollow cannot be offset with the opened faces moved in as
+/// deep as the walls' ends go, as what the ends run into there, or as that
+/// depth. `near` is the pair of flat walls that stand too near for it, if any.
+///
+/// A face that the walls use up says so itself, whatever depth it is read at,
+/// and a cavity that is not to be had with the opened faces where they stand
+/// for another reason than an end is not this one's: the caller asks only where
+/// a wall does not come to the opened face there.
+pub(super) fn too_deep<T: Decide + crate::props::AtRestPolicy>(
+    error: ShellError<T>,
+    near: impl FnOnce() -> Option<ShellError<T>>,
+    ends: &Ends<T>,
+    site: &Site<'_, T>,
+) -> ShellError<T> {
+    use crate::replace_face::PassCause;
+    let ShellError::Face { face, error: cause } = &error else {
+        return error;
+    };
+    if matches!(
+        **cause,
+        ReplaceFaceError::MovedCornersPass {
+            cause: PassCause::UsedUp(_),
+            ..
+        }
+    ) {
+        return error;
+    }
+    let operand = site.operand;
+    if let Some(ShellError::WallClearance { face, other, .. }) = near() {
+        for (opened, across) in [(face, other), (other, face)] {
+            if !site.opened.contains(&opened) {
+                continue;
+            }
+            if let Some(wall) = stands_over(ends, (opened, across), site) {
+                return comes_to((opened, wall), across, site);
+            }
+        }
+    }
+    let mut here = face_neighbours(operand, *face);
+    here.insert(0, *face);
+    let opened = here.into_iter().find(|&f| ends.is_cut(f));
+    match opened {
+        Some(opened) => barred(opened, beside(site, opened), SquareEndBar::Deep),
+        None => error,
+    }
+}
+
+/// A wall whose strip beside the opened face `opened` has its foot over the
+/// flat face `across`.
+fn stands_over<T: Decide + crate::props::AtRestPolicy>(
+    ends: &Ends<T>,
+    (opened, across): (FaceKey, FaceKey),
+    site: &Site<'_, T>,
+) -> Option<FaceKey> {
+    use crate::contain::{CurvedPlacement, FaceContainment, placement_unheld};
+    let operand = site.operand;
+    let Surface::Plane { frame } = operand.proven_face(across).expect_described() else {
+        return None;
+    };
+    let over = |at: Point3<T>| {
+        let below = at - frame.axis() * (at - frame.origin()).dot(frame.axis());
+        let placed = placement_unheld(operand, across, below, site.band);
+        matches!(
+            placed,
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), ..))
+        )
+    };
+    let edges = operand.proven_face(opened).half_edges().into_iter();
+    let mut beside = edges.filter_map(|he| {
+        let edge = edge_of(operand, he);
+        let Some(End::Strip(strip)) = ends.by_edge.get(&edge) else {
+            return None;
+        };
+        let (from, to) = operand.stored_curve(edge).ok()?.params();
+        let at = [from, mid_param(from, to), to].map(|t| strip.foot.eval(t));
+        (at.into_iter().any(over)).then(|| operand.face_of_linked(mate_of(operand, he)))
+    });
+    beside.next()
+}
+
+/// **No edge that the cut made or moved runs into another edge of a face it
+/// bounds**, which the offset doors left unread
+/// ([`crate::replace_face::AfterMove::Recuts`]). A hole that a wall's end has
+/// come down to is found so, and two ends that pass each other on the opened
+/// face.
+fn apart<T: Decide + crate::props::AtRestPolicy>(
+    (hollow, cells): (&Body<T>, &MovedCells),
+    made: &Mouths<T>,
+    (ends, reaches): (&Ends<T>, &[Reach<T>]),
+    site: &Site<'_, T>,
+) -> Result<(), ShellError<T>> {
+    let mouths = made.faces.values().copied();
+    let cut: BTreeSet<FaceKey> = mouths.chain(made.ends.iter().map(|end| end.face)).collect();
+    let bounds = cut.iter().flat_map(|&f| hollow.proven_face(f).half_edges());
+    let written: BTreeSet<EdgeKey> = bounds
+        .map(|he| edge_of(hollow, he))
+        .chain(reaches.iter().map(|reach| reach.edge))
+        .collect();
+    let read = crate::replace_face::moved_boundary_holds(hollow, written, &[], site.band);
+    read.map_err(|error| {
+        let first = *made.faces.keys().next().unwrap_or(&site.opened[0]);
+        let bar = barred(first, beside(site, first), SquareEndBar::Unread);
+        // The walls beside an edge, a strip being its wall's.
+        let walls = |edge: EdgeKey| -> Vec<FaceKey> {
+            let data = proven(&hollow.edges, edge, EntityId::Edge);
+            let sides = [data.he_plus, data.he_minus].map(|he| hollow.face_of_linked(he));
+            sides
+                .into_iter()
+                .filter_map(|f| made.wall(f, cells))
+                .collect()
+        };
+        match error {
+            ReplaceFaceError::MovedEdgesMeet { edge, other, .. } => {
+                let (one, two) = (walls(edge), walls(other));
+                for (ours, theirs) in [(&one, &two), (&two, &one)] {
+                    for &wall in ours {
+                        let across = theirs.iter().find(|f| !ours.contains(f));
+                        if let (Some((face, _)), Some(&across)) =
+                            (ends.strip_of(site.operand, wall), across)
+                        {
+                            return comes_to((face, wall), across, site);
+                        }
+                    }
+                }
+                bar
+            }
+            ReplaceFaceError::Escalated { source } => {
+                unread_end(first, beside(site, first))(ShellError::Escalated { source })
+            }
+            _ => bar,
+        }
+    })
+}
+
+/// `error`, that two walls of the cut hollow cross, as what one of the walls'
+/// ends does, where one of the two ends square, and with the operand's own
+/// faces where neither does.
+pub(super) fn crossed<T: Decide>(
+    error: ShellError<T>,
+    (ends, made, cells): (&Ends<T>, &Mouths<T>, &MovedCells),
+    site: &Site<'_, T>,
+) -> ShellError<T> {
+    if !ends.any() {
+        return error;
+    }
+    if let ShellError::Escalated { source } = error {
+        let opened = *made.faces.keys().next().unwrap_or(&site.opened[0]);
+        return unread_end(opened, beside(site, opened))(ShellError::Escalated { source });
+    }
+    let mut error = error;
+    let (ShellError::OffsetsCross { face, other, .. }
+    | ShellError::CavityCrosses { face, other, .. }) = &mut error
+    else {
+        return error;
+    };
+    let of = |f: FaceKey| made.wall(f, cells);
+    let (a, b) = (of(*face), of(*other));
+    let is_end = |f: FaceKey| made.ends.iter().any(|end| end.face == f);
+    // The one of the two that is an end itself first.
+    let mut pairs = [(*face, a, b), (*other, b, a)];
+    pairs.sort_by_key(|&(f, ..)| !is_end(f));
+    for (_, wall, across) in pairs {
+        if let (Some(wall), Some(across)) = (wall, across)
+            && wall != across
+            && let Some((opened, _)) = ends.strip_of(site.operand, wall)
+        {
+            return comes_to((opened, wall), across, site);
+        }
+    }
+    (*face, *other) = (a.unwrap_or(*face), b.unwrap_or(*other));
+    error
+}
+
+/// **No wall is left thinner than asked by the end of the wall next to it**
+/// (`crates/geom-brep/README.md`, O4 *Not yet*). A wall that is beside no
+/// opening is as thick as asked where what lies straight in from its own face,
+/// for the thickness, is all of the wall. The strip of a neighbour can come
+/// into that: it then crosses one of its sides, which stand on the face's
+/// edges.
+pub(super) fn unthinned<T: Decide + crate::props::AtRestPolicy>(
+    hollow: &Body<T>,
+    (made, partition): (&Mouths<T>, &crate::offset_together::Scope),
+    site: &Site<'_, T>,
+) -> Result<(), ShellError<T>> {
+    if made.ends.is_empty() {
+        return Ok(());
+    }
+    let operand = site.operand;
+    let flat = moved_walls(hollow, partition);
+    for end in &made.ends {
+        let data = proven(&operand.edges, end.edge, EntityId::Edge);
+        let sides = [data.he_plus, data.he_minus].map(|he| operand.face_of_linked(he));
+        let opened = if sides[0] == end.wall {
+            sides[1]
+        } else {
+            sides[0]
+        };
+        let corners = operand.proven_face(end.wall).half_edges().into_iter();
+        // A wall that is beside this opening has an end of its own there.
+        let beside_it = face_neighbours(operand, opened);
+        let mut near: Vec<FaceKey> = Vec::new();
+        for he in corners {
+            for face in faces_round(operand, start(operand, he)) {
+                let has_end = site.opened.contains(&face) || beside_it.contains(&face);
+                if !has_end && !near.contains(&face) {
+                    near.push(face);
+                }
+            }
+        }
+        let strip = flat.iter().find(|wall| wall.face == end.face);
+        for wall in near {
+            for he in operand.proven_face(wall).half_edges() {
+                let thin = cuts_side(
+                    hollow,
+                    (strip, end.face),
+                    (wall, edge_of(operand, he)),
+                    site,
+                )
+                .map_err(unread_end(opened, end.wall))?;
+                if thin {
+                    return Err(barred(opened, wall, SquareEndBar::Thinned));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether the strip `strip`, `flat` where it is, crosses what is straight in
+/// from the edge `edge` of the face `wall`, for the thickness.
+fn cuts_side<T: Decide + crate::props::AtRestPolicy>(
+    hollow: &Body<T>,
+    (flat, strip): (Option<&MovedWall<T>>, FaceKey),
+    (wall, edge): (FaceKey, EdgeKey),
+    site: &Site<'_, T>,
+) -> Result<bool, ShellError<T>> {
+    let view = site.operand.proven_face(wall);
+    let (surface, sense) = (view.expect_described(), view.record().sense);
+    let curve = site.operand.stored_curve(edge).map_err(rim(wall))?;
+    let (carrier, span) = (curve.carrier(), curve.params());
+    let long = |run: T| {
+        site.sign(ShellRead::WallLeft, run)
+            .map(|sign| sign == Sign::Positive)
+    };
+    if let (Some(flat), Surface::Plane { .. }, true) = (flat, surface, carrier.as_line().is_some())
+    {
+        // Two flat pieces, which cross along the line of their planes.
+        let (from, to) = (carrier.eval(span.0), carrier.eval(span.1));
+        let inward = -implicit_outward_normal(surface, sense, from).vec();
+        let (run, length) = ((to - from).normalize(), (to - from).norm());
+        let side = run.cross(inward);
+        let cross = side.cross(flat.normal);
+        if !long(cross.norm() * site.thickness)? {
+            return Ok(false);
+        }
+        let dir = geom_core::UnitVec3::along(cross);
+        // The point of both planes that is nearest `from`.
+        let across = dir.get().cross(side);
+        let off = (flat.origin - from).dot(flat.normal);
+        let origin = from + across * (off / across.dot(flat.normal));
+        let line = geom::Line { origin, dir };
+        let (mut lo, mut hi) = (None::<T>, None::<T>);
+        for (along, most) in [(run, length), (inward, site.thickness)] {
+            let (at, slope) = ((origin - from).dot(along), dir.get().dot(along));
+            // Along the line this is one value, in or out for all of it.
+            if !long(slope.abs() * length.max(site.thickness))? {
+                if !(long(at)? && long(most - at)?) {
+                    return Ok(false);
+                }
+                continue;
+            }
+            let (a, b) = (-at / slope, (most - at) / slope);
+            lo = Some(lo.map_or(a.min(b), |lo| lo.max(a.min(b))));
+            hi = Some(hi.map_or(a.max(b), |hi| hi.min(a.max(b))));
+        }
+        let (Some(lo), Some(hi)) = (lo, hi) else {
+            return Ok(false);
+        };
+        let held = flat
+            .cut(line, &[], site.band)
+            .map_err(|source| ShellError::Escalated { source })?;
+        for (a, b) in held {
+            if long(hi.min(b) - lo.max(a))? {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    // Any other pair is read at stations of the edge.
+    let of_strip = hollow.proven_face(strip).expect_described();
+    for k in 0..=STATIONS {
+        let at = carrier.eval(T::station(span.0, span.1, k, STATIONS));
+        let inward = -implicit_outward_normal(surface, sense, at).vec();
+        let ray = EdgeCurveSpec::line_between(at, at + inward * site.thickness);
+        let (line, reach) = (ray.carrier.curve(), (ray.param_start, ray.param_end));
+        let middle = mid_param(reach.0, reach.1);
+        let Some(t) = root(of_strip, (line, middle), (line, reach), site)? else {
+            continue;
+        };
+        let speed = line.deriv(t).norm();
+        if !long((t - reach.0) * speed)? || !long((reach.1 - t) * speed)? {
+            continue;
+        }
+        let placed = crate::contain::placement_unheld(hollow, strip, line.eval(t), site.band);
+        if matches!(
+            placed,
+            Ok((
+                crate::contain::CurvedPlacement::Trim(Some(crate::contain::FaceContainment::In)),
+                ..
+            ))
+        ) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A slot for a surface that the finish states, on `face`'s side.
@@ -945,7 +1612,7 @@ fn flat_line<T: Decide + crate::props::AtRestPolicy>(
 /// the curve that the other two are known to share: an end's own foot or edge,
 /// or the opened face's line with a wall.
 fn corner<T: Decide + crate::props::AtRestPolicy>(
-    hollow: &Body<T>,
+    (hollow, cells): (&Body<T>, &MovedCells),
     face: FaceKey,
     (before, after): (&Side<T>, &Side<T>),
     site: &Site<'_, T>,
@@ -961,6 +1628,18 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         kept.push(spoke);
         spoke = next_of(hollow, mate_of(hollow, spoke));
     }
+    // The wall whose strip is there, where one is.
+    let stands = if after.strip.is_none() && before.strip.is_some() {
+        before.of
+    } else {
+        after.of
+    };
+    let past = |he: &HeKey| cells.face(hollow.face_of_linked(*he));
+    if (before.strip.is_some() || after.strip.is_some())
+        && kept.iter().any(|he| site.opened.contains(&past(he)))
+    {
+        return Err(barred(face, stands, SquareEndBar::AtOpenCorner));
+    }
     let inner = |side: &Side<T>| hollow.proven_face(side.wall).expect_described();
     // Where a side's own line comes to the inner side of the wall across the
     // corner.
@@ -975,7 +1654,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     let strips = before.strip.is_some() && after.strip.is_some();
     let level = |foot: Point3<T>, reaches: &mut Vec<Reach<T>>| {
         for &he in &kept {
-            reaches.push(hold(hollow, (face, after.of), he, foot, site)?);
+            reaches.push(hold(hollow, (face, stands), he, foot, site)?);
         }
         Ok(Corner {
             foot,
@@ -1056,7 +1735,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         unreachable!("the lower of two ends is a strip")
     };
     let foot = across(low, high, low_before)?.ok_or_else(|| short(low.of))?;
-    reaches.push(hold(hollow, (face, after.of), spoke, foot, site)?);
+    reaches.push(hold(hollow, (face, low.of), spoke, foot, site)?);
     // The higher end's inner edge runs on to the lower strip, and ends there.
     let (top, along) = if high.strip.is_some() {
         let Some(line) = &high.line else {
@@ -1119,7 +1798,12 @@ fn hold<T: Decide + crate::props::AtRestPolicy>(
     {
         return Err(barred(face, wall, SquareEndBar::Corner));
     }
-    Ok(Reach { edge, at_start, t })
+    Ok(Reach {
+        at: (face, wall),
+        edge,
+        at_start,
+        t,
+    })
 }
 
 /// Where `carrier` crosses `surface` near `near`, read on the edge `on`.
@@ -1178,7 +1862,7 @@ fn ends_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> (Point3<T>, Point3<T>) {
 fn lay_reaches<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
     faces: &[FaceKey],
-    reaches: &[Reach<T>],
+    (reaches, cells): (&[Reach<T>], &MovedCells),
     site: &Site<'_, T>,
 ) -> Result<(), ShellError<T>> {
     let mut by_edge: BTreeMap<EdgeKey, Vec<&Reach<T>>> = BTreeMap::new();
@@ -1214,8 +1898,25 @@ fn lay_reaches<T: Decide + crate::props::AtRestPolicy>(
             (spec.param_start, spec.param_end) = span;
             (ends.1 - ends.0).dot(ran.normalize())
         };
-        if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
-            return Err(barred(face, sides[0], SquareEndBar::Short));
+        let at = reaches[0].at;
+        let left = site.sign(ShellRead::EndRunsOn, run);
+        if left.map_err(at_corner(at.0, at.1))? != Sign::Positive {
+            // The edge ran from the mouth to a wall across from it, and the
+            // end has come past that.
+            let across = match reaches[..] {
+                [reach] => {
+                    let ends = [data.he_plus, data.he_minus].map(|he| start(hollow, he));
+                    let far = ends[usize::from(reach.at_start)];
+                    faces_round(hollow, far)
+                        .into_iter()
+                        .find(|f| !sides.contains(f))
+                }
+                _ => None,
+            };
+            return Err(match across {
+                Some(across) => comes_to(at, cells.face(across), site),
+                None => barred(at.0, at.1, SquareEndBar::Short),
+            });
         }
         // Its description says where its middle is, and reads its ends.
         if !matches!(spec.description, EdgeDescriptionSpec::Chart { .. }) {
@@ -1259,7 +1960,8 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
             let ran = outer.eval(side.span.1) - outer.eval(side.span.0);
             (carrier, span, (ends.1 - ends.0).dot(ran.normalize()))
         };
-        if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
+        let left = site.sign(ShellRead::EndRunsOn, run);
+        if left.map_err(at_corner(ring.face, side.of))? != Sign::Positive {
             return Err(short());
         }
         let spec = EdgeCurveSpec {
@@ -1346,17 +2048,36 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
         let (first, stop) = if corner.strips {
             let from = point(hollow, start(hollow, first));
             let to = point(site.operand, corner.source);
-            let up = hollow
-                .mev(
-                    MevSite::Fan {
-                        he1: first,
-                        he2: next,
-                    },
-                    to,
-                    EdgeCurveSpec::line_between(from, to),
-                    site.tol,
-                )
-                .map_err(&rim)?;
+            let up = match ring.seam {
+                None => hollow
+                    .mev(
+                        MevSite::Fan {
+                            he1: first,
+                            he2: next,
+                        },
+                        to,
+                        EdgeCurveSpec::line_between(from, to),
+                        site.tol,
+                    )
+                    .map_err(&rim)?,
+                // The seam of a mouth that goes all the way round ends at the
+                // mouth's corner, and not at the strip's foot.
+                Some(seam) => {
+                    let (he1, he2) = (seam, next);
+                    let up = hollow
+                        .mev_null(MevSite::Fan { he1, he2 }, NewVertexSide::Above)
+                        .map_err(&rim)?;
+                    if hollow.move_vertices(&[up.vertex], to).is_none() {
+                        unreachable!("{:?} was just made", up.vertex)
+                    }
+                    let spec = EdgeCurveSpec::line_between(from, to);
+                    hollow
+                        .set_edge_curve(up.edge, spec, site.tol)
+                        .map_err(&rim)?;
+                    unseat(hollow, ring.face, edge_of(hollow, seam), site)?;
+                    up
+                }
+            };
             let (Some(a), Some(b)) = (end_of((i + n - 1) % n), end_of(i)) else {
                 unreachable!("a corner between two strips has both")
             };
@@ -1373,7 +2094,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
                 )?);
             }
             made.struts.push((up.edge, corner.source));
-            (up.he_minus, up.he_minus)
+            (up.he_minus, ring.seam.unwrap_or(up.he_minus))
         } else {
             (first, first)
         };
@@ -1399,7 +2120,8 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
         let ((ta, past_a), (tb, past_b)) = (place(i, false), place(next, true));
         let run = if side.ahead { tb - ta } else { ta - tb };
         let run = run * side.outer.curve().deriv(ta).norm();
-        if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
+        let left = site.sign(ShellRead::EndRunsOn, run);
+        if left.map_err(at_corner(ring.face, side.of))? != Sign::Positive {
             return Err(barred(ring.face, side.of, SquareEndBar::Short));
         }
         let along = |carrier: &StatedCurve<T>, (from, to): (T, T), ahead: bool| {
@@ -1440,7 +2162,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
             wall: side.of,
             edge: side.edge,
         });
-        if round && matches!(strip.end.surface, Surface::Plane { .. }) {
+        if (round || ring.seam.is_some()) && matches!(strip.end.surface, Surface::Plane { .. }) {
             ring_of(hollow, ring.face, side, strip, (made, laid), site)?;
         }
         // A strip that runs on past its own edge leaves the opened face's

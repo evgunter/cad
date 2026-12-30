@@ -205,14 +205,20 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
+    let joins = offset_planes_together_staged(
+        body,
+        moves,
+        band,
+        tol,
+        crate::replace_face::AfterMove::Joins,
+    )?;
     Ok(crate::replace_face::OffsetOutcome::of(
         source,
         crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
     ))
 }
 
-/// [`offset_planes_together`], ending with the join where `join` is set. Unset, the
+/// [`offset_planes_together`], ending as `after` says. Not joined, the
 /// result is construction state a later step must join: the shell's
 /// cavity and lift offsets, which key their naming rows by the moved
 /// body's cells.
@@ -221,7 +227,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
-    join: bool,
+    after: crate::replace_face::AfterMove<'_>,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = well_formed(body, moves)?;
@@ -572,9 +578,14 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
+    crate::replace_face::moved_boundary_holds(
+        &staged,
+        specs.iter().map(|&(e, _)| e),
+        after.recut(),
+        band,
+    )?;
     let joins =
-        crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
+        crate::replace_face::staged_join(&mut staged, after, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
     Ok(joins)
 }

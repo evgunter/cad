@@ -21540,7 +21540,7 @@ mod tests {
         let moved = moved.iter().map(|&i| side(&body, i)).collect();
         let band = Band::linear(tol).unwrap();
         let face = body.get_loop(r#loop).unwrap().face;
-        crate::edges_apart::edges_stand_apart(&body, [face], &moved, band)
+        crate::edges_apart::edges_stand_apart(&body, [face], (&moved, &[].into()), band)
             .err()
             .map(|found| found.how)
     }

@@ -2248,6 +2248,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::OpenFaceRimNotExpressible { .. } => "open_face_rim_not_expressible",
         ShellError::NoSquareEnd { .. } => "no_square_end",
         ShellError::SquareEndUndecided { .. } => "square_end_undecided",
+        ShellError::EndCrosses { .. } => "end_crosses",
         ShellError::OpeningShallow { .. } => "opening_shallow",
         ShellError::OpeningTouched { .. } => "opening_touched",
         ShellError::OpeningFilled { .. } => "opening_filled",

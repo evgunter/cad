@@ -1020,12 +1020,26 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
     }
     for &ring in spent.iter().filter(|&&key| key != held) {
         let face = promoted(body, ring, host_of, host_of)?;
-        close(body, face, regions, dead, band, tol)?;
+        close(
+            body,
+            face,
+            (&regions.shared, regions.designated),
+            dead,
+            band,
+            tol,
+        )?;
     }
     match bounds {
         Held::Stays => {}
         Held::Spent => {
-            close(body, host, regions, dead, band, tol)?;
+            close(
+                body,
+                host,
+                (&regions.shared, regions.designated),
+                dead,
+                band,
+                tol,
+            )?;
             dead.faces.push(host);
         }
         Held::Hole(at) => {
@@ -1085,18 +1099,21 @@ pub(super) fn of_pair<T: Decide + crate::props::AtRestPolicy>(
 /// **A shared stretch closed**: `face`, which lies between the opened face's
 /// edge and the hollow's along one, dies with the hollow's edge, and the
 /// wall's strip has the opened face's own.
-fn close<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn close<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
-    regions: &Regions,
+    (shared, designated): (&[(EdgeKey, EdgeKey)], FaceKey),
     dead: &mut ShellRetired,
     band: Band,
     tol: Tol,
 ) -> Result<(), ShellError<T>> {
-    let rim = |error| regions.rim(error);
+    let rim = |error: EulerOpError| ShellError::Rim {
+        face: designated,
+        error: error.from_driver(),
+    };
     let hes = body.proven_face(face).half_edges();
     let edge_of = |he| proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-    let ours = |he: &HeKey| regions.shared.iter().any(|&(_, edge)| edge == edge_of(*he));
+    let ours = |he: &HeKey| shared.iter().any(|&(_, edge)| edge == edge_of(*he));
     let (Some(&going), Some(&stays)) = (
         hes.iter().find(|he| ours(he)),
         hes.iter().find(|he| !ours(he)),

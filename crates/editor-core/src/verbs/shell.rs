@@ -158,13 +158,13 @@ pub(crate) fn fold_shell_error<T: Real>(
             face,
             wall,
             why,
-            square,
+            instead,
             error,
         } => E::NoFlatEnd {
             face,
             wall,
             why,
-            square,
+            instead,
             error: Box::new(fold_replace_face_error(*error, end)),
         },
         E::OpenFaceStale { face } => E::OpenFaceStale { face },
@@ -176,21 +176,54 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::OpenFaceChartPartial { face, other } => E::OpenFaceChartPartial { face, other },
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
-        E::NoSquareEnd { face, wall, why } => E::NoSquareEnd { face, wall, why },
-        E::SquareEndUndecided { face, wall, source } => {
-            E::SquareEndUndecided { face, wall, source }
-        }
+        E::NoSquareEnd {
+            face,
+            wall,
+            why,
+            instead,
+        } => E::NoSquareEnd {
+            face,
+            wall,
+            why,
+            instead,
+        },
+        E::SquareEndUndecided {
+            face,
+            wall,
+            of,
+            source,
+            instead,
+        } => E::SquareEndUndecided {
+            face,
+            wall,
+            of,
+            source,
+            instead,
+        },
+        E::EndCrosses {
+            face,
+            wall,
+            other,
+            instead,
+        } => E::EndCrosses {
+            face,
+            wall,
+            other,
+            instead,
+        },
         // As [`E::WallClearance`] is read.
         E::OpeningShallow {
             face,
             across,
             gap,
             needed,
+            instead,
         } => E::OpeningShallow {
             face,
             across,
             gap: end(gap, Infimum),
             needed: end(needed, Supremum),
+            instead,
         },
         E::OpeningTouched { face, thicker } => E::OpeningTouched { face, thicker },
         E::OpeningFilled { face } => E::OpeningFilled { face },

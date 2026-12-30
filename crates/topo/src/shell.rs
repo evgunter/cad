@@ -467,10 +467,11 @@ geom_core::decisions! {
         DeeperEnd,
         /// What is left of an edge that ends at a mouth's corner has a length.
         EndRunsOn,
+        /// A square end runs through what is straight in from the face next to
+        /// it, for a length.
+        WallLeft,
         /// The middle of a chord is on the surface of an end.
         ChordOnEnd,
-        /// A wall ended square to itself ends below the opened face.
-        SquareEndInside,
     }
 }
 
@@ -663,8 +664,8 @@ pub enum ShellError<T: Real> {
         wall: FaceKey,
         /// Which of the two ways it has none.
         why: NoFlatEnd,
-        /// Whether a square end has a place there.
-        square: bool,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
         /// The face-replacement door's refusal of the cavity.
         error: Box<ReplaceFaceError<T>>,
     },
@@ -742,21 +743,39 @@ pub enum ShellError<T: Real> {
         wall: FaceKey,
         /// Which of the walls' ends it is that is not built.
         why: SquareEndBar,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
     },
-    /// **Whether a wall's square end is the flat one is not decided**
-    /// ([`OpeningMode::Square`]): it stands below the opened face by a length
-    /// in the band.
+    /// **How a wall ends square is not decided** ([`OpeningMode::Square`]).
     SquareEndUndecided {
         /// The designated face.
         face: FaceKey,
         /// The wall.
         wall: FaceKey,
+        /// What of its end is not.
+        of: UndecidedEnd,
         /// The length read.
         source: Indeterminate,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
+    },
+    /// **A wall that ends square runs into another wall**
+    /// ([`OpeningMode::Square`]): its end, or the wall just behind it, comes to
+    /// the inner side of a wall across from it, or to that wall's own end.
+    EndCrosses {
+        /// The designated face.
+        face: FaceKey,
+        /// The wall that ends square beside it.
+        wall: FaceKey,
+        /// The face whose wall it comes to.
+        other: FaceKey,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
     },
     /// **The body is too shallow at an opening for its walls to end square**
     /// ([`OpeningMode::Square`]): a wall's end reaches in from the opened face
-    /// as far as the inner side of the wall across from it, or farther.
+    /// as far as the inner side of the wall across from it, or farther. It is
+    /// [`Self::EndCrosses`] where the two faces look away from each other.
     OpeningShallow {
         /// The designated face.
         face: FaceKey,
@@ -766,6 +785,8 @@ pub enum ShellError<T: Real> {
         gap: T,
         /// What the wall and the end need between them.
         needed: T,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
     },
     /// **Two outlines touch where the walls end**: an outline of the opened
     /// face and one of the hollow's in its surface meet and do not cross,
@@ -847,7 +868,34 @@ pub enum NoFlatEnd {
     Short,
 }
 
+/// **What is not decided of a wall's square end**
+/// ([`ShellError::SquareEndUndecided`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndecidedEnd {
+    /// Whether it is the flat one: it stands below the opened face by a length
+    /// in the band.
+    Lean,
+    /// Where it meets the end of the wall next to it.
+    Corner,
+    /// Whether it, or the end of another wall beside the opened face, runs into
+    /// a wall that it is not to meet.
+    Clear,
+}
+
 impl<T: Real> ShellError<T> {
+    /// Where a refusal that is about how the walls end says which other mode
+    /// opens the same faces.
+    fn instead(&mut self) -> Option<&mut Option<OpeningMode>> {
+        match self {
+            Self::NoFlatEnd { instead, .. }
+            | Self::NoSquareEnd { instead, .. }
+            | Self::SquareEndUndecided { instead, .. }
+            | Self::EndCrosses { instead, .. }
+            | Self::OpeningShallow { instead, .. } => Some(instead),
+            _ => None,
+        }
+    }
+
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
     /// ([`ReplaceFaceError::capped`]), and the one question under this
@@ -876,6 +924,7 @@ impl<T: Real> ShellError<T> {
             | Self::OpenFaceRimNotExpressible { .. }
             | Self::NoSquareEnd { .. }
             | Self::SquareEndUndecided { .. }
+            | Self::EndCrosses { .. }
             | Self::OpeningShallow { .. }
             | Self::OpeningFilled { .. }
             | Self::OpeningTouched { .. }
@@ -892,8 +941,16 @@ impl<T: Real> ShellError<T> {
     #[must_use]
     pub fn site(&self) -> Vec<EntityId> {
         match self {
-            Self::NoFlatEnd { face, wall, .. } | Self::SquareEndUndecided { face, wall, .. } => {
+            Self::NoFlatEnd { face, wall, .. }
+            | Self::NoSquareEnd { face, wall, .. }
+            | Self::SquareEndUndecided { face, wall, .. } => {
                 vec![EntityId::Face(*wall), EntityId::Face(*face)]
+            }
+            Self::EndCrosses {
+                face, wall, other, ..
+            } => [wall, face, other].map(|&f| EntityId::Face(f)).to_vec(),
+            Self::OpeningShallow { face, across, .. } => {
+                vec![EntityId::Face(*face), EntityId::Face(*across)]
             }
             _ => Vec::new(),
         }
@@ -911,64 +968,142 @@ impl<T: Real> ShellError<T> {
         f: &mut impl crate::SayCell,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
-        if let Self::SquareEndUndecided { face, wall, source } = self {
-            f.write_str("whether the wall of ")?;
-            f.cell(EntityId::Face(*wall))?;
-            f.write_str(" ends flat in ")?;
-            f.cell(EntityId::Face(*face))?;
-            let ending = source.ending(
-                "open it with the walls ending flat, or lean the wall more, or stand it upright",
-            );
-            let subject = ", which is open, or square to itself just below it,";
-            return write!(f, "{}", source.undecided(subject, ending));
-        }
-        let Self::NoFlatEnd {
-            face,
-            wall,
-            why,
-            square,
-            ..
-        } = self
-        else {
-            return write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at)));
-        };
-        let (face, wall) = (EntityId::Face(*face), EntityId::Face(*wall));
-        f.write_str("the wall of ")?;
-        f.cell(wall)?;
-        match why {
-            NoFlatEnd::Smooth => {
-                f.write_str(" has no one place to end flat in ")?;
-                f.cell(face)?;
-                f.write_str(", which is open and runs smoothly into it")?;
+        let key = |face: &FaceKey| EntityId::Face(*face);
+        match self {
+            Self::NoFlatEnd {
+                face,
+                wall,
+                why,
+                instead,
+                ..
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                match why {
+                    NoFlatEnd::Smooth => {
+                        f.write_str(" has no one place to end flat in ")?;
+                        f.cell(key(face))?;
+                        f.write_str(", which is open and runs smoothly into it")?;
+                    }
+                    NoFlatEnd::Short => {
+                        f.write_str(" does not reach ")?;
+                        f.cell(key(face))?;
+                        f.write_str(", which is open, so it has no place to end flat there")?;
+                    }
+                }
+                if *instead == Some(OpeningMode::Square) {
+                    f.write_str(". A square end has one")?;
+                }
+                let lever = match why {
+                    NoFlatEnd::Smooth => {
+                        "open a face with sharp edges round it, or leave a sharp edge round this one"
+                    }
+                    NoFlatEnd::Short => THINNER_WALL,
+                };
+                write!(f, ". {}", or_open_it(*instead, Some(lever)))
             }
-            NoFlatEnd::Short => {
-                f.write_str(" does not reach ")?;
-                f.cell(face)?;
-                f.write_str(", which is open, so it has no place to end flat there")?;
+            Self::NoSquareEnd {
+                face,
+                wall,
+                why,
+                instead,
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                if *why == SquareEndBar::Thinned {
+                    f.write_str(" would be left thinner than asked behind ")?;
+                } else {
+                    f.write_str(" has no square end that can be built beside ")?;
+                }
+                f.cell(key(face))?;
+                write!(f, ", which is open: {}. ", why.said())?;
+                write!(f, "{}", or_open_it(*instead, why.lever()))
             }
-        }
-        let built = OpeningMode::Square.is_built();
-        if *square {
-            write!(
-                f,
-                ". A square end would have one{}",
-                if built { "" } else { ", and is not built yet" }
-            )?;
-        }
-        write!(
-            f,
-            ". Recourse: {}{}",
-            if *square && built {
-                "open it square, or "
-            } else {
-                ""
-            },
-            match why {
-                NoFlatEnd::Smooth =>
-                    "open a face with sharp edges round it, or leave a sharp edge round this one",
-                NoFlatEnd::Short => THINNER_WALL,
+            Self::SquareEndUndecided {
+                face,
+                wall,
+                of,
+                source,
+                instead,
+            } => {
+                let (subject, lever) = match of {
+                    UndecidedEnd::Lean => {
+                        f.write_str("whether the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(" ends flat in ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, or square to itself just below it,",
+                            "lean the wall more, or stand it upright",
+                        )
+                    }
+                    UndecidedEnd::Clear => {
+                        f.write_str("whether the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(", or another with a square end beside ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, stays clear of the walls near it",
+                            WALL_OR_GEOMETRY,
+                        )
+                    }
+                    UndecidedEnd::Corner => {
+                        f.write_str("where the square end of the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(" beside ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, meets the end of the wall next to it",
+                            WALL_OR_GEOMETRY,
+                        )
+                    }
+                };
+                let lever = match instead {
+                    Some(mode) => format!("open it {mode}, or {lever}"),
+                    None => lever.to_owned(),
+                };
+                let ending = source.ending(&lever);
+                write!(f, "{}", source.undecided(subject, ending))
             }
-        )
+            Self::EndCrosses {
+                face,
+                wall,
+                other,
+                instead,
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                f.write_str(", which ends square beside ")?;
+                f.cell(key(face))?;
+                f.write_str(", which is open, runs into the wall of ")?;
+                f.cell(key(other))?;
+                f.write_str(" there, since too little of the body is left between the two. ")?;
+                write!(f, "{}", or_open_it(*instead, Some(THINNER_WALL)))
+            }
+            Self::OpeningShallow {
+                face,
+                across,
+                gap,
+                needed,
+                instead,
+            } => {
+                f.write_str("the body is too shallow under ")?;
+                f.cell(key(face))?;
+                f.write_str(", which is open, for its walls to end square: ")?;
+                f.cell(key(across))?;
+                write!(
+                    f,
+                    " is {gap} below it, and the walls need more than {needed}. {}",
+                    or_open_it(
+                        *instead,
+                        Some("use a thinner wall, or make the body deeper there")
+                    ),
+                    gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                    needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
+                )
+            }
+            _ => write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at))),
+        }
     }
 
     fn write(
@@ -1064,38 +1199,6 @@ impl<T: Real> ShellError<T> {
                 "the rim of an open face is not a shape the shell op can build: {what}. \
                  {NOT_YET_ENDING}"
             ),
-            Self::NoSquareEnd { why, .. } => write!(
-                f,
-                "a wall beside an open face has no square end that can be built: {}. \
-                 {NOT_YET_ENDING}",
-                match why {
-                    SquareEndBar::Edge =>
-                        "the opening narrows there along an edge that is neither straight nor round",
-                    SquareEndBar::Corner =>
-                        "three walls or more meet at a corner of the opening, and their ends stand \
-                         at different heights there",
-                    SquareEndBar::Curved =>
-                        "it leans one way and the wall next to it another, and the step between \
-                         their ends has a curved edge",
-                    SquareEndBar::Short =>
-                        "the ends of the walls on either side of it take its whole length",
-                    SquareEndBar::Round =>
-                        "it goes round something no wider than the wall is thick",
-                    SquareEndBar::BesideOpen =>
-                        "the open face shares an edge with another open face",
-                    SquareEndBar::Slid =>
-                        "it is round, and its seam slides past a corner of the opening as the \
-                         wall moves in",
-                }
-            ),
-            Self::OpeningShallow { gap, needed, .. } => write!(
-                f,
-                "the body is too shallow under an open face for its walls to end square: it is \
-                 {gap} deep there, and the walls need more than {needed}. Recourse: use a \
-                 thinner wall, or make the body deeper",
-                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
-                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
-            ),
             Self::OpeningTouched { thicker, .. } => write!(
                 f,
                 "beside an open face, the outside of one wall just touches the inside of \
@@ -1116,9 +1219,11 @@ impl<T: Real> ShellError<T> {
                     core::fmt::from_fn(|f| AsShelled(error, at).write(f))
                 )
             }
-            Self::NoFlatEnd { .. } | Self::SquareEndUndecided { .. } => {
-                self.say(&mut crate::draft::ByKey(f), at)
-            }
+            Self::NoFlatEnd { .. }
+            | Self::NoSquareEnd { .. }
+            | Self::SquareEndUndecided { .. }
+            | Self::EndCrosses { .. }
+            | Self::OpeningShallow { .. } => self.say(&mut crate::draft::ByKey(f), at),
             Self::OpenFaceStale { .. } => {
                 write!(
                     f,
@@ -1199,6 +1304,20 @@ struct AsShelled<'a, T: Real>(&'a ReplaceFaceError<T>, Option<geom_brep::recours
 
 /// The lever of every refusal a thinner wall answers.
 const THINNER_WALL: &str = "use a thinner wall";
+
+/// The way out of a refusal about how the walls end: the mode that opens the
+/// same faces, where one does, and `lever`, where something else helps.
+fn or_open_it(
+    instead: Option<OpeningMode>,
+    lever: Option<&'static str>,
+) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| match (instead, lever) {
+        (Some(mode), Some(lever)) => write!(f, "Recourse: open it {mode}, or {lever}"),
+        (Some(mode), None) => write!(f, "Recourse: open it {mode}"),
+        (None, Some(lever)) => write!(f, "Recourse: {lever}"),
+        (None, None) => f.write_str(NOT_YET_ENDING),
+    })
+}
 
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
@@ -2254,6 +2373,10 @@ fn first_to_stand<B, R, E>(
 
 /// [`shell`], with no `opening`, or [`shell_open`] at its scalar: the body
 /// of both doors ([`crate::ShellDoor`] holds it).
+///
+/// A refusal that is about how the walls end names the other mode where that
+/// opens the same faces, and what says so is that mode's own answer: it is
+/// asked here, once, and offers nothing itself.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
 // lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2263,11 +2386,37 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    let (open_faces, mode): (&[FaceKey], OpeningMode) = match opening {
-        None => (&[], OpeningMode::Flat),
-        Some(Opening { faces, mode }) if mode.is_built() => (faces, *mode),
-        Some(Opening { mode, .. }) => return Err(ShellError::ModeNotBuilt { mode: *mode }),
+    let Some(Opening { faces, mode }) = opening else {
+        return shell_ended(operand, thickness, (&[], OpeningMode::Flat), tol, allowance);
     };
+    if !mode.is_built() {
+        return Err(ShellError::ModeNotBuilt { mode: *mode });
+    }
+    let made = shell_ended(operand, thickness, (faces, *mode), tol, allowance);
+    made.map_err(|mut refused| {
+        if let Some(instead) = refused.instead() {
+            let mut others = OpeningMode::ALL
+                .into_iter()
+                .filter(|other| other != mode && other.is_built());
+            *instead = others.find(|&other| {
+                geom_core::k_stats::unlogged("F105", || {
+                    shell_ended(operand, thickness, (faces, other), tol, allowance).is_ok()
+                })
+            });
+        }
+        refused
+    })
+}
+
+/// [`shell_open_at`] with its walls ended in one mode, which is built.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: shell_open_at's body, at its bound
+fn shell_ended<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    operand: &T::Finished,
+    thickness: T,
+    (open_faces, mode): (&[FaceKey], OpeningMode),
+    tol: Tol,
+    allowance: WorkAllowance,
+) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
     // `shell` reaches this door, so both verbs derive here, once.
@@ -2436,6 +2585,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // `insert_voids` plus this door's closing tier-3 validation. The
     // guard owns the borrow, so a refusal on the way closes the scope
     // by dropping it.
+    // The opened faces that have a strip are cut anew ([`square::cut`]), and
+    // what their edges run into is read then.
+    let recut: Vec<FaceKey> = open_faces
+        .iter()
+        .copied()
+        .filter(|&f| ends.is_cut(f))
+        .collect();
+    let after = crate::replace_face::AfterMove::Recuts(&recut);
+    // Whether a wall is seen not to come to an opened face where that stands.
+    let comes_to_none = core::cell::Cell::new(!ends.stays());
     let mut move_in = |depth_of: &dyn Fn(FaceKey) -> T| -> Result<_, ShellError<T>> {
         let mut cavity_body = body.clone();
         let mut cavity = cavity_body.begin_surgery();
@@ -2500,7 +2659,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     &moves,
                     band,
                     tol,
-                    false,
+                    after,
                 )
                 .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
                 OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
@@ -2508,7 +2667,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     &moves,
                     band,
                     tol,
-                    false,
+                    after,
                 )
                 .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
                 OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
@@ -2517,15 +2676,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     band,
                     tol,
                     allowance,
-                    false,
+                    after,
                 ),
             };
             let moved = outcome.map_err(|error| {
-                // What a square end wants of a wall is asked before this.
-                let read = if mode == OpeningMode::Square {
-                    Err(error)
-                } else {
-                    no_flat_end(body, (open_faces, thickness), error, band)
+                let read = match mode {
+                    // The end is a strip there, and what else may bar it is
+                    // asked before this.
+                    OpeningMode::Square => {
+                        let ended = no_flat_end(body, (open_faces, thickness), error.clone(), band);
+                        comes_to_none.set(comes_to_none.get() || ended.is_ok());
+                        Err(error)
+                    }
+                    _ => no_flat_end(body, (open_faces, thickness), error, band),
                 };
                 read.unwrap_or_else(|error| ShellError::Face {
                     face: offending_face(&cavity, &error).unwrap_or(fallback),
@@ -2556,7 +2719,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     thickness
                 }
             };
-            move_in(&deep)
+            move_in(&deep).map_err(|error| {
+                let near = || wall_clearance(body, &partition, &deep, thickness, band).err();
+                if comes_to_none.get() {
+                    square::too_deep(error, near, &ends, &site)
+                } else {
+                    error
+                }
+            })
         },
     )?;
     let mut cavity = cavity_body.begin_surgery();
@@ -2583,7 +2753,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     })?;
 
     // ---- Decide: no two moved walls meeting at an angle cross. ----
-    moved_walls_cross(&cavity, &partition, thickness, band)?;
+    let as_ends = |error| square::crossed(error, (&ends, &mouths, &cells), &site);
+    moved_walls_cross(&cavity, &partition, thickness, band).map_err(as_ends)?;
 
     // ---- Decide: the cavity is embedded. ----
     cavity_embedded(
@@ -2593,7 +2764,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         narrow_air || !mouths.ends.is_empty(),
         tol,
         band,
-    )?;
+    )
+    .map_err(as_ends)?;
+
+    // ---- Decide: no wall's end thins the wall next to it. ----
+    square::unthinned(&cavity, (&mouths, &partition), &site)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -2828,7 +3003,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // Beside a strip the outlines run along each other, and a face that
         // goes all the way round is left whole there or not at all.
         let ends_square = group.iter().any(|&f| mouths.faces.contains_key(&f));
-        let wraps = !ends_square && wraps_its_period(&out, survivor_chart, band)?;
+        let keeps_seam = group.iter().all(|f| mouths.bands.contains(f));
+        let wraps = (keeps_seam || !ends_square) && wraps_its_period(&out, survivor_chart, band)?;
         let beside_open = group
             .iter()
             .flat_map(|&face| face_neighbours(body, face))
@@ -2873,8 +3049,27 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let Some(guest) = guest else {
             unreachable!("the side that dies in the glue is always reduced to one face")
         };
+        // The stretches that the mouth shares with the opened face, each end
+        // of one on one point.
+        let on_group = |stretch: &&square::Stretch<T>| {
+            let data = proven(&body.edges, stretch.edge, EntityId::Edge);
+            let mut sides = [data.he_plus, data.he_minus].into_iter();
+            sides.any(|he| group.contains(&body.face_of_linked(he)))
+        };
+        let stretches: Vec<square::Stretch<T>> = (mouths.shared.iter())
+            .filter(on_group)
+            .map(|stretch| square::Stretch {
+                mouth: edge_twin(stretch.mouth),
+                edge: stretch.edge,
+                ends: stretch.ends.map(|stop| square::StretchStop {
+                    vertex: vertex_twin(stop.vertex),
+                    ..stop
+                }),
+            })
+            .collect();
         if wraps {
             let seams = interior_edges(&out, &host_faces);
+            let (shared, ties, _) = outline::tie(&mut out, &stretches, designated, tol)?;
             let site = BandSite {
                 host_faces: &host_faces,
                 guest,
@@ -2882,16 +3077,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 twins: &twins,
                 side,
                 designated,
+                shared: &shared,
+                ties: &ties,
             };
             // A guest that kept its seam through the reduction is a band
             // itself, so the chart wraps between two boundaries rather
             // than through a pole.
-            let (second, seam_pieces) = if duplicate_in_loop(&out, guest, &[]).is_some() {
+            let (first, second, seam_pieces) = if duplicate_in_loop(&out, guest, &[]).is_some() {
                 let made = band_between_boundaries(&mut out, &site, band, tol, &mut naming.dead)?;
-                (Some(made.face), made.seam_pieces)
+                let first = made.first.then_some(&host_faces[..]);
+                (first, made.second, made.seam_pieces)
             } else {
                 seamed_band(&mut out, &site, band, tol, &mut naming.dead)?;
-                (None, Vec::new())
+                (Some(&host_faces[..]), None, Vec::new())
             };
             let of = match side {
                 RimShell::Outer => RimOutline::Opened,
@@ -2904,7 +3102,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 divided: &outline::Divided::default(),
                 crossings: &[],
             };
-            let mut parts = vec![rows.part(&out, &host_faces, of, RimPlace::Round)];
+            let first = first.map(|faces| rows.part(&out, faces, of, RimPlace::Round));
+            let mut parts: Vec<RimPart> = first.into_iter().collect();
             parts.extend(second.map(|face| rows.part(&out, &[face], of, RimPlace::Hole)));
             naming.rims.push(RimNaming {
                 sources: group,
@@ -2930,24 +3129,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             RimShell::Outer => (host, guest),
             RimShell::Void => (guest, host),
         };
-        // The stretches that the mouth shares with the opened face, each end
-        // of one on one point.
-        let on_group = |stretch: &&square::Stretch<T>| {
-            let data = proven(&body.edges, stretch.edge, EntityId::Edge);
-            let mut sides = [data.he_plus, data.he_minus].into_iter();
-            sides.any(|he| group.contains(&body.face_of_linked(he)))
-        };
-        let stretches: Vec<square::Stretch<T>> = (mouths.shared.iter())
-            .filter(on_group)
-            .map(|stretch| square::Stretch {
-                mouth: edge_twin(stretch.mouth),
-                edge: stretch.edge,
-                ends: stretch.ends.map(|stop| square::StretchStop {
-                    vertex: vertex_twin(stop.vertex),
-                    ..stop
-                }),
-            })
-            .collect();
         let (shared, ties, pieces) = outline::tie(&mut out, &stretches, designated, tol)?;
         let regions = outline::Regions {
             opened,
@@ -3333,6 +3514,11 @@ impl<T: Real> PartRows<'_, T> {
         }
         part
     }
+}
+
+/// The half-edge after `he` round its loop.
+fn next_in_loop<T: Real>(body: &Body<T>, he: HeKey) -> HeKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).next
 }
 
 /// The panic for a cavity entity the void door's graft map does not
@@ -3947,12 +4133,22 @@ struct BandSite<'a> {
     /// The operand's shell that the opened chart is on.
     side: RimShell,
     designated: FaceKey,
+    /// The boundaries where the wall ends square ([`outline::tie`]): the opened
+    /// face's edge and its counterpart's, which run along each other.
+    shared: &'a [(EdgeKey, EdgeKey)],
+    /// Their vertices, on one point.
+    ties: &'a [outline::Tied],
 }
 
-/// What the surgery between two boundaries built: the second band's face,
-/// and the seam's pieces, each with the source seam it is a piece of.
-struct SecondBand {
-    face: FaceKey,
+/// What the surgery between two boundaries built.
+struct Bands {
+    /// Whether the host is one of them. It is not where the wall ends square at
+    /// both boundaries, and no part of the opened face is left.
+    first: bool,
+    /// The face of a second band.
+    second: Option<FaceKey>,
+    /// The seam's pieces where it is in two, each with the source seam it is a
+    /// piece of.
     seam_pieces: Vec<(EdgeKey, EdgeKey)>,
 }
 
@@ -3999,6 +4195,7 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         twins,
         side: _,
         designated,
+        ..
     } = site;
     let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
         face: designated,
@@ -4222,7 +4419,13 @@ enum Pole {
 /// middle of it, its own seam left in place by the reduction (on a band
 /// there is no hole for the slit to split off).
 ///
-/// The surgery is the pole's ([`seamed_band`]) applied at each end of
+/// **At a boundary where the wall ends square there is no band.** The two
+/// boundaries run along each other, on one point at their corners. The seam
+/// is parted from it, and the opened face's own edge is left between the wall
+/// and its strip. The other end of the seam is cut short as a pole's is,
+/// under its key; where both ends are square no part of the chart is left.
+///
+/// Elsewhere the surgery is the pole's ([`seamed_band`]) applied at each end of
 /// the seam. The glue (`kfmrh`) makes the guest's boundary a ring of the
 /// host and `kemr` kills the guest's seam, leaving one ring per cavity
 /// boundary. The host's seam is cut twice between the ring corners
@@ -4247,7 +4450,7 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     dead: &mut ShellRetired,
-) -> Result<SecondBand, ShellError<T>> {
+) -> Result<Bands, ShellError<T>> {
     let &BandSite {
         host_faces,
         guest,
@@ -4255,6 +4458,8 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         twins,
         side,
         designated,
+        shared,
+        ties,
     } = site;
     let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
         face: designated,
@@ -4293,9 +4498,20 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
                 )
             })?,
     };
+    // A corner of the counterpart that a square end made is no twin, and is on
+    // the point of the one it stands for.
+    let tied = |at: VertexKey| {
+        let pairs = ties.iter().map(|tie| match side {
+            RimShell::Outer => (tie.opened, tie.hollow),
+            RimShell::Void => (tie.hollow, tie.opened),
+        });
+        let mut pairs = pairs.filter(|pair| pair.0 == at);
+        pairs.next().map(|pair| pair.1)
+    };
+    let [at_start, at_end] = [b_start, b_end].map(tied);
     let (Some(g_start), Some(g_end), Some((_, g1, g2))) = (
-        guest_corner(body, guest, twins, b_start),
-        guest_corner(body, guest, twins, b_end),
+        at_start.or_else(|| guest_corner(body, guest, twins, b_start)),
+        at_end.or_else(|| guest_corner(body, guest, twins, b_end)),
         duplicate_in_loop(body, guest, &[]),
     ) else {
         return Err(not_expressible(
@@ -4321,9 +4537,14 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let (s_start, s_end) = {
         let (q_start, q_end) = (point(body, b_start), point(body, b_end));
         let reach = along(body, seam, q_start, q_end, host_surface, band, designated)?;
+        // Where a wall ends square the corner is on the boundary itself.
+        let inside = |tied: Option<VertexKey>, p, end| match tied {
+            Some(_) => Ok(Some(end)),
+            None => strictly_inside(&reach, p, band),
+        };
         let (Some(s_start), Some(s_end)) = (
-            strictly_inside(&reach, p_start, band)?,
-            strictly_inside(&reach, p_end, band)?,
+            inside(at_start, p_start, reach.param_start)?,
+            inside(at_end, p_end, reach.param_end)?,
         ) else {
             return Err(not_expressible(
                 "the cavity counterpart's corners do not project onto the designated chart's \
@@ -4365,6 +4586,130 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let parted = body.kemr(first, second).map_err(rim_error)?;
     dead.edges.push(parted.killed_edge);
     let (start_ring, end_ring) = (fused.ring, parted.ring);
+    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
+        cycle_of(body, ring)
+            .into_iter()
+            .find(|&he| at(body, he) == v)
+            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
+    };
+
+    // A boundary where the wall ends square has no band: it is parted from the
+    // seam, and what is between it and the counterpart's is closed.
+    let seam_ends = [
+        (at_start.is_some(), b_start, start_ring, g_start, p_start),
+        (at_end.is_some(), b_end, end_ring, g_end, p_end),
+    ];
+    let close = |body: &mut Body<T>, face, dead: &mut ShellRetired| {
+        outline::close(body, face, (shared, designated), dead, band, tol)
+    };
+    let onto_one =
+        |body: &mut Body<T>, on_host: HeKey, on_guest: HeKey, dead: &mut ShellRetired| {
+            let site = crate::euler_ring::MekrSite::Cycles {
+                target: on_host,
+                ring: on_guest,
+            };
+            let joint = body
+                .mekr(site, crate::euler::NewCurve::Joint, tol)
+                .map_err(rim_error)?;
+            dead.loops.push(joint.killed_ring);
+            // The opened face's vertex stays.
+            let kept = match side {
+                RimShell::Outer => at(body, on_host),
+                RimShell::Void => at(body, on_guest),
+            };
+            let he = [joint.he_plus, joint.he_minus];
+            let he = if at(body, he[0]) == kept {
+                he[0]
+            } else {
+                he[1]
+            };
+            body.kev_describing(he, &[], tol).map_err(rim_error)?;
+            Ok::<_, ShellError<T>>(())
+        };
+    match seam_ends.map(|end| end.0) {
+        [false, false] => {}
+        [true, true] => {
+            let data = proven(&body.edges, seam, EntityId::Edge);
+            let (plus, minus) = (data.he_plus, data.he_minus);
+            let on_start = next_in_loop(body, minus);
+            let on_end = next_in_loop(body, plus);
+            let parted = body.kemr(plus, minus).map_err(rim_error)?;
+            dead.edges.push(seam);
+            let (r_start, r_end) = (
+                leaving(body, start_ring, g_start),
+                leaving(body, end_ring, g_end),
+            );
+            onto_one(body, on_start, r_start, dead)?;
+            onto_one(body, on_end, r_end, dead)?;
+            let end = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
+            close(body, end.face, dead)?;
+            close(body, host, dead)?;
+            dead.faces.push(host);
+            return Ok(Bands {
+                first: false,
+                second: None,
+                seam_pieces: Vec::new(),
+            });
+        }
+        [at_start, _] => {
+            let [near, far] = if at_start { [0, 1] } else { [1, 0] };
+            let (_, corner, ring, g, _) = seam_ends[near];
+            let (_, _, other_ring, other, p_other) = seam_ends[far];
+            let data = proven(&body.edges, seam, EntityId::Edge);
+            let out = if at_start {
+                data.he_plus
+            } else {
+                data.he_minus
+            };
+            debug_assert_eq!(at(body, out), corner, "the seam leaves its own end");
+            let back = if at_start {
+                data.he_minus
+            } else {
+                data.he_plus
+            };
+            let on_boundary = next_in_loop(body, back);
+            let up = body
+                .mev_null(
+                    crate::euler::MevSite::Fan {
+                        he1: out,
+                        he2: on_boundary,
+                    },
+                    crate::null::NewVertexSide::Above,
+                )
+                .map_err(rim_error)?;
+            let (from_seam, to_seam) = if at(body, up.he_plus) == up.vertex {
+                (up.he_plus, up.he_minus)
+            } else {
+                (up.he_minus, up.he_plus)
+            };
+            let parted = body.kemr(from_seam, to_seam).map_err(rim_error)?;
+            let on_guest = leaving(body, ring, g);
+            onto_one(body, on_boundary, on_guest, dead)?;
+            let spent = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
+            close(body, spent.face, dead)?;
+            // The seam's end goes to the other boundary's counterpart.
+            let from = point(body, up.vertex);
+            let strut = body
+                .mekr(
+                    crate::euler_ring::MekrSite::Cycles {
+                        target: out,
+                        ring: leaving(body, other_ring, other),
+                    },
+                    along(body, seam, from, p_other, host_surface, band, designated)?,
+                    tol,
+                )
+                .map_err(rim_error)?;
+            dead.loops.push(strut.killed_ring);
+            let moved = re_anchored(body, seam, up.vertex, p_other, designated, band)?;
+            body.kev_describing(strut.he_minus, &[(seam, moved)], tol)
+                .map_err(rim_error)?;
+            return Ok(Bands {
+                first: true,
+                second: None,
+                seam_pieces: Vec::new(),
+            });
+        }
+    }
 
     // The cut: the seam keeps its start piece, then the middle, then the
     // end piece, at the thirds between the two corners.
@@ -4378,12 +4723,6 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         .map_err(rim_error)?;
     let (top, m_a, m_b) = (upper.new_edge, lower.vertex, upper.vertex);
     let plus = |body: &Body<T>, e: EdgeKey| proven(&body.edges, e, EntityId::Edge).he_plus;
-    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
-        cycle_of(body, ring)
-            .into_iter()
-            .find(|&he| at(body, he) == v)
-            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
-    };
     // Both struts stand at the corners the seam's forward pass leaves its
     // cut points from, so the middle's forward half parts the end's band
     // off.
@@ -4441,8 +4780,9 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let moved = re_anchored(body, top, m_b, p_end, designated, band)?;
     body.kev_describing(strut_b.he_minus, &[(top, moved)], tol)
         .map_err(rim_error)?;
-    Ok(SecondBand {
-        face: made.face,
+    Ok(Bands {
+        first: true,
+        second: Some(made.face),
         seam_pieces: vec![(seam, source_seam), (top, source_seam)],
     })
 }
@@ -5509,66 +5849,22 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
             Some(geom_brep::WedgeVerdict::Seam { .. })
         );
         if smooth {
-            found = Some((edge, face, wall, NoFlatEnd::Smooth));
+            found = Some((face, wall, NoFlatEnd::Smooth));
             break;
         }
         if found.is_none() && stops_short(edge, face, &moved) {
-            found = Some((edge, face, wall, NoFlatEnd::Short));
+            found = Some((face, wall, NoFlatEnd::Short));
         }
     }
-    let Some((edge, face, wall, why)) = found else {
+    let Some((face, wall, why)) = found else {
         return Err(error);
     };
     Ok(ShellError::NoFlatEnd {
         face,
         wall,
         why,
-        square: ends_square(body, edge, (face, wall), thickness, band),
+        instead: None,
         error: Box::new(error),
-    })
-}
-
-/// **Whether `wall`, ended straight in from the `edge` it shares with the
-/// opened `face`, ends inside the body**: whether the end, `thickness` in
-/// along the wall's own normal, lies below the opened face, as it does
-/// where the two make 90° or more. Below 90° a square end is the flat one
-/// (`crates/geom-brep/README.md`, O4 *Opened*, *Square*). The ends all
-/// round an opened face that curves into the body cross where it has no
-/// surface `thickness` in. Read at the edge's middle and its two ends, and
-/// `false` where one is not read: the shell is refused already, and this
-/// words the refusal.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, refusal: the shell is refused, and this says whether another end has a place"
-)]
-fn ends_square<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    (face, wall): (FaceKey, FaceKey),
-    thickness: T,
-    band: Band,
-) -> bool {
-    let (Some(curve), Some((start, end))) = (
-        body.linked_edge(edge, EntityId::Edge(edge), "edge")
-            .certified(),
-        body.edge_vertices(edge),
-    ) else {
-        return false;
-    };
-    let opened = body.proven_face(face).expect_described();
-    if geom_brep::offset_surface(opened, inward(body, face, thickness), band).is_err() {
-        return false;
-    }
-    let normal = |f, p| {
-        let view = body.proven_face(f);
-        geom_brep::implicit_outward_normal(view.expect_described(), view.sense(), p).vec()
-    };
-    let ends = [start, end].map(|v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)));
-    [curve.mid_point(), ends[0], ends[1]].into_iter().all(|p| {
-        let depth = normal(face, p).dot(normal(wall, p)) * thickness;
-        let below =
-            geom_core::k_stats::check_unlogged(ShellRead::SquareEndInside, depth, band, "F105");
-        below == Ok(Sign::Positive)
     })
 }
 

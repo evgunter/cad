@@ -13,115 +13,13 @@
 use core::f64::consts::PI;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::SketchPlane;
-use sweep::blend::fillet_edges;
 use sweep::test_support::{block, finished, prism, prism_on, revolved_about_y};
 use topo::test_support::meeting::{Pose, posed_box};
-use topo::{
-    AtRestBody, Body, EdgeKey, FaceKey, Opening, OpeningMode, ShellError, Shelled, SquareEndBar,
+use topo::{AtRestBody, Body, FaceKey, OpeningMode, ShellError, Shelled, SquareEndBar};
+
+use crate::common::opened::{
+    all_round, facing, integral, open, opens, refuses, rounded, swept, turned, volume,
 };
-
-fn open(
-    body: &AtRestBody<f64>,
-    faces: &[FaceKey],
-    t: f64,
-    mode: OpeningMode,
-) -> Result<Shelled<f64>, ShellError<f64>> {
-    let opening = Opening::of_list(faces.to_vec(), mode).expect("an opened face");
-    topo::shell_open(
-        body,
-        t,
-        &opening,
-        Tol::witness(),
-        geom_core::WorkAllowance::ONE,
-    )
-}
-
-fn volume(body: &AtRestBody<f64>, what: &str) -> (f64, f64) {
-    let tol = Tol::witness();
-    let got = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
-        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
-        .enclosure;
-    (got.volume, got.volume_pad)
-}
-
-/// `body` opens at `faces` with its walls ending square: one valid shell, of
-/// its own volume less `hollow`, which meshes.
-fn opens(
-    what: &str,
-    body: &AtRestBody<f64>,
-    faces: &[FaceKey],
-    t: f64,
-    hollow: f64,
-) -> Shelled<f64> {
-    let tol = Tol::witness();
-    let cup =
-        open(body, faces, t, OpeningMode::Square).unwrap_or_else(|e| panic!("{what}: {e} {e:?}"));
-    assert_eq!(
-        topo::validate_geometric(&cup.body, tol),
-        Ok(()),
-        "{what}: tier 3"
-    );
-    assert_eq!(cup.body.shells().count(), 1, "{what}: one shell");
-    let (got, pad) = volume(&cup.body, what);
-    let (whole, _) = volume(body, what);
-    let want = whole - hollow;
-    assert!(
-        (got - want).abs() <= 1e-9 * want + pad,
-        "{what}: got {got} (pad {pad}), want {want}",
-    );
-    let mesh = mesh::tessellate(&cup.body, 1e-3, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    assert_eq!(
-        mesh::validate::check_mesh(&mesh),
-        Ok(()),
-        "{what}: the mesh"
-    );
-    cup
-}
-
-/// The flat face of `body` whose outward normal is `n`, farthest along it.
-fn facing(body: &AtRestBody<f64>, n: Vec3<f64>) -> FaceKey {
-    let far = |face: FaceKey| match body.face_surface(face) {
-        Ok(geom::Surface::Plane { frame }) => {
-            let out = body.get_face(face).unwrap().sense.signed(frame.axis());
-            (out.dot(n) > 1.0 - 1e-9).then(|| (frame.origin() - Point3::origin()).dot(n))
-        }
-        _ => None,
-    };
-    body.faces()
-        .filter_map(|(face, _)| Some((face, far(face)?)))
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .expect("a flat face that way")
-        .0
-}
-
-/// `body` with the edges that `takes` picks by their ends rounded at `r`.
-fn rounded(
-    body: &AtRestBody<f64>,
-    r: f64,
-    takes: impl Fn(Point3<f64>, Point3<f64>) -> bool,
-) -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    let at = |v| body.vertex_points().find(|(k, _)| *k == v).unwrap().1;
-    let edges: Vec<EdgeKey> = body
-        .edges()
-        .map(|(k, _)| k)
-        .filter(|&e| {
-            let (a, b) = body.edge_vertices(e).unwrap();
-            takes(at(a), at(b))
-        })
-        .collect();
-    let round = fillet_edges(body, &edges, r, tol).expect("the edges round");
-    finished("the rounded body", Body::clone(&round.body), tol)
-}
-
-/// The volume of the block `[w, d, h]` with every edge rounded at `r`.
-fn all_round([w, d, h]: [f64; 3], r: f64) -> f64 {
-    let [a, b, c] = [w, d, h].map(|x| x - 2.0 * r);
-    a * b * c
-        + 2.0 * r * (a * b + b * c + c * a)
-        + PI * r * r * (a + b + c)
-        + 4.0 / 3.0 * PI * r.powi(3)
-}
 
 /// **A block with every edge rounded, opened at its flat top**: the top runs
 /// smoothly into the rounds all the way round, so no wall comes to it, and
@@ -307,16 +205,6 @@ fn unevenly_drafted_tubs_open_both_ways_up() {
     }
 }
 
-/// The volume that an outline of `(r, z)` sweeps round the axis, through
-/// `angle`.
-fn swept(outline: &[(f64, f64)], angle: f64) -> f64 {
-    let next = outline.iter().cycle().skip(1);
-    let ring = |(a, b): (&(f64, f64), &(f64, f64))| {
-        (a.0 * a.0 + a.0 * b.0 + b.0 * b.0) * (b.1 - a.1) / 6.0
-    };
-    angle * outline.iter().zip(next).map(ring).sum::<f64>()
-}
-
 /// **A tapered cup opens at both ends**: at its narrow one the wall ends on a
 /// cone that stands square to it.
 #[test]
@@ -438,14 +326,6 @@ fn a_box_opens_at_its_round() {
     }
 }
 
-/// `outline` of `(r, y)` and bulges, turned once round `y`.
-fn turned(outline: &[(f64, f64, f64)]) -> AtRestBody<f64> {
-    let tol = Tol::witness();
-    let outline = outline.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
-    let body = revolved_about_y(outline.collect(), sweep::Revolution::Full, tol);
-    finished("the turned body", body, tol)
-}
-
 /// **A ring opens at its top, whichever way its bore leans, and with the
 /// bore's rim rounded.** The end beside a bore stands out from the axis.
 #[test]
@@ -498,19 +378,6 @@ fn a_ring_opens_round_its_bore() {
         t,
         swept(&hollow, 2.0 * PI) + round,
     );
-}
-
-/// The integral of `f` over `[a, b]`, by Simpson's rule.
-fn integral(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
-    const N: u32 = 2_000;
-    let h = (b - a) / f64::from(N);
-    let weight = |i| match i {
-        0 | N => 1.0,
-        i if i % 2 == 1 => 4.0,
-        _ => 2.0,
-    };
-    let sum: f64 = (0..=N).map(|i| weight(i) * f(a + h * f64::from(i))).sum();
-    sum * h / 3.0
 }
 
 /// **A wedge of a cone opens at its small end and at its round.** Its two flat
@@ -641,14 +508,6 @@ fn an_l_shaped_tray_with_drafted_walls_opens() {
     }
 }
 
-/// `body` refuses to open square at `faces`, for `why`.
-fn refuses(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, why: SquareEndBar) {
-    match open(body, faces, t, OpeningMode::Square) {
-        Err(ShellError::NoSquareEnd { why: said, .. }) => assert_eq!(said, why, "{what}"),
-        other => panic!("{what}: {other:?}"),
-    }
-}
-
 /// **A tube cut on a slant** has a mouth along an ellipse. Where its wall
 /// narrows the mouth, the end is a surface of no kind the kernel has, and the
 /// square mode says so. The flat mode opens it.
@@ -752,7 +611,7 @@ fn a_shallow_tray_with_a_round_edge_refuses() {
                 matches!(said, ShellError::OpeningShallow { .. }),
                 "{said:?}"
             );
-            assert!(said.to_string().contains("0.35 m deep"), "{said}");
+            assert!(said.to_string().contains("is 0.35 m below it"), "{said}");
         }
     }
 }
@@ -786,10 +645,7 @@ fn a_lean_that_the_band_cannot_read_refuses() {
             };
             assert_eq!(face, top);
             let said = said.to_string();
-            assert!(
-                said.contains("Recourse: open it with the walls ending flat"),
-                "{said}"
-            );
+            assert!(said.contains("Recourse: open it flat, or "), "{said}");
             continue;
         }
         let cup = made.unwrap_or_else(|e| panic!("{units}: {e} {e:?}"));

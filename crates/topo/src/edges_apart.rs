@@ -175,9 +175,9 @@ impl Answer for EdgesStand {
     }
 }
 
-/// **Whether an edge of `moved` meets another edge of one of `faces` it
-/// bounds, or itself on a flat one,** anywhere but at a corner the two share
-/// (module docs). Edges decided to meet refuse ahead of any left undecided,
+/// **Whether an edge of the first set of `moved` meets another edge of one of
+/// `faces` it bounds, or itself on a flat one,** anywhere but at a corner the
+/// two share (module docs). The edges of the second set are read against none. Edges decided to meet refuse ahead of any left undecided,
 /// and of those left undecided one that a margin did refuses ahead of the
 /// rest, whatever order they are read in. The flat faces are read ahead of
 /// the others.
@@ -192,7 +192,7 @@ impl Answer for EdgesStand {
 pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
-    moved: &BTreeSet<EdgeKey>,
+    moved: (&BTreeSet<EdgeKey>, &BTreeSet<EdgeKey>),
     band: Band,
 ) -> Result<(), EdgesMeet> {
     let answer = ask_of_several(
@@ -231,7 +231,7 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 fn whether_two_meet<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
-    moved: &BTreeSet<EdgeKey>,
+    moved: (&BTreeSet<EdgeKey>, &BTreeSet<EdgeKey>),
     band: Band,
 ) -> Result<(), EdgesMeet> {
     let (found, left) = Wanting::reading(
@@ -252,7 +252,7 @@ fn whether_two_meet<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
     faces: impl IntoIterator<Item = FaceKey>,
-    moved: &BTreeSet<EdgeKey>,
+    (moved, unread): (&BTreeSet<EdgeKey>, &BTreeSet<EdgeKey>),
     band: Band,
 ) -> Result<(), EdgesMeet> {
     let mut undecided: Option<EdgesMeet> = None;
@@ -280,7 +280,7 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             .half_edges()
             .into_iter()
             .map(|he| (he, proven(&body.half_edges, he, EntityId::HalfEdge).edge))
-            .filter(|&(_, edge)| seen.insert(edge))
+            .filter(|&(_, edge)| !unread.contains(&edge) && seen.insert(edge))
             .collect();
         for &(he, edge) in &bounds {
             let Some(normal) = normal else { break };

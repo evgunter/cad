@@ -1781,7 +1781,13 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
 ) -> Result<(), DraftError<T>> {
     use crate::edges_apart::{HowEdgesMeet, Met, edges_stand_apart};
     let moved = plan.specs.iter().map(|&(e, _)| e).collect();
-    edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
+    edges_stand_apart(
+        staged,
+        plan.changed_walls_first(),
+        (&moved, &[].into()),
+        band,
+    )
+    .map_err(|found| {
         let face = found.face;
         match found.how {
             HowEdgesMeet::Meet(Met::Two(edges)) => {

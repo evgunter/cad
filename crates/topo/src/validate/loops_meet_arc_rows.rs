@@ -217,20 +217,22 @@ fn own<T: geom_brep::ScalarLanes + geom::StoresFoot>(b: &Built<T>) -> (RingOuter
     let (body, outer, _) = b;
     let face = body.get_loop(*outer).unwrap().face;
     let edges = body.edges().map(|(edge, _)| edge).collect();
-    bracketed(|| match edges_stand_apart(body, [face], &edges, band()) {
-        Ok(()) => RingOuterVerdict::Disjoint,
-        Err(found) => match found.how {
-            HowEdgesMeet::Meet(Met::Two([ring_edge, outer_edge])) => {
-                RingOuterVerdict::Contact(RingContact::EdgesMeet {
-                    ring_edge,
-                    outer_edge,
-                })
-            }
-            HowEdgesMeet::Undecided(source) => RingOuterVerdict::Escalated(source),
-            HowEdgesMeet::Unread(_, why) => RingOuterVerdict::Unread(why),
-            itself => panic!("an outline of arcs and lines meets itself: {itself:?}"),
+    bracketed(
+        || match edges_stand_apart(body, [face], (&edges, &[].into()), band()) {
+            Ok(()) => RingOuterVerdict::Disjoint,
+            Err(found) => match found.how {
+                HowEdgesMeet::Meet(Met::Two([ring_edge, outer_edge])) => {
+                    RingOuterVerdict::Contact(RingContact::EdgesMeet {
+                        ring_edge,
+                        outer_edge,
+                    })
+                }
+                HowEdgesMeet::Undecided(source) => RingOuterVerdict::Escalated(source),
+                HowEdgesMeet::Unread(_, why) => RingOuterVerdict::Unread(why),
+                itself => panic!("an outline of arcs and lines meets itself: {itself:?}"),
+            },
         },
-    })
+    )
 }
 
 fn boxed<R>(half: f64, work: impl FnOnce(Lane) -> R) -> R {

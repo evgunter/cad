@@ -34,7 +34,7 @@ fn flat_face(body: &Body<f64>, along: usize, at: f64) -> FaceKey {
 }
 
 /// A square end's half of a refusal's words.
-const SQUARE: &str = ". A square end would have one. Recourse: open it square, or ";
+const SQUARE: &str = ". A square end has one. Recourse: open it square, or ";
 
 /// How `body` opened flat at `open` with walls of `t` refuses.
 fn refusal(body: &AtRestBody<f64>, t: f64, open: FaceKey) -> ShellError<f64> {
@@ -53,13 +53,14 @@ fn no_end(body: &AtRestBody<f64>, t: f64, opened: FaceKey, want: NoFlatEnd, squa
         face,
         wall,
         why,
-        square: offered,
+        instead: offered,
         ..
     } = refused
     else {
         panic!("wanted {want:?}, got {refused:?}")
     };
-    assert_eq!((face, why, offered), (opened, want, square), "{said}");
+    let offers = square.then_some(OpeningMode::Square);
+    assert_eq!((face, why, offered), (opened, want, offers), "{said}");
     assert!(
         body.edges().any(|(e, _)| {
             let (a, b) = topo::readback::edge_sides(body, e)

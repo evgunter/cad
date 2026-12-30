@@ -2392,7 +2392,7 @@ pub use shell::ShellRead;
 pub use shell::{
     EndEdge, NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline,
     RimPart, RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, SquareEndBar,
-    ThicknessRefusal, ThicknessVerdict, WallEnd, WallEnds, shell, shell_open,
+    ThicknessRefusal, ThicknessVerdict, UndecidedEnd, WallEnd, WallEnds, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

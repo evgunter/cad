@@ -2159,6 +2159,7 @@ mod shell_rounded_box;
 mod shell_smooth_joints;
 #[path = "shell_square_ends.rs"]
 mod shell_square_ends;
+mod shell_square_ends_near_a_wall;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]
 mod the_walk_cuts_where_its_cells_read;
 #[path = "two_curved_rims_tangent_at_a_vertex_alone.rs"]

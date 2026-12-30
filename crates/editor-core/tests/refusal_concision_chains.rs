@@ -1008,7 +1008,8 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, NoSquareEnd, SquareEndUndecided, OpeningShallow,
+            Insert, OpenFaceRimNotExpressible, NoSquareEnd, SquareEndUndecided, EndCrosses,
+            OpeningShallow,
             OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
@@ -1297,6 +1298,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::NoSquareEnd { .. }
                 | S::SquareEndUndecided { .. }
+                | S::EndCrosses { .. }
                 | S::OpeningShallow { .. }
                 | S::OpeningTouched { .. }
                 | S::OpeningFilled { .. }
@@ -7649,7 +7651,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Smooth,
-                    square: true,
+                    instead: Some(topo::OpeningMode::Square),
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7659,7 +7661,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Short,
-                    square: false,
+                    instead: None,
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7696,6 +7698,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::SquareEndBar::Round,
+                    instead: None,
                 },
             ),
             (
@@ -7704,14 +7707,55 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::SquareEndBar::Edge,
+                    instead: Some(topo::OpeningMode::Flat),
                 },
             ),
             (
-                "SquareEndUndecided",
+                "NoSquareEnd(thinned)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Thinned,
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "SquareEndUndecided(lean)",
                 S::SquareEndUndecided {
                     face,
                     wall: other,
+                    of: topo::UndecidedEnd::Lean,
                     source: diag(),
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "SquareEndUndecided(corner)",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    of: topo::UndecidedEnd::Corner,
+                    source: diag(),
+                    instead: None,
+                },
+            ),
+            (
+                "SquareEndUndecided(clear)",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    of: topo::UndecidedEnd::Clear,
+                    source: diag(),
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "EndCrosses",
+                S::EndCrosses {
+                    face,
+                    wall: other,
+                    other: face,
+                    instead: Some(topo::OpeningMode::Flat),
                 },
             ),
             (
@@ -7721,6 +7765,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     across: other,
                     gap: 0.0015,
                     needed: 0.002,
+                    instead: Some(topo::OpeningMode::Flat),
                 },
             ),
             (
