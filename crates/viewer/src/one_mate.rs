@@ -365,8 +365,8 @@ pub enum Why {
     /// The second reads the same entity of this side as the first, which
     /// already holds it against another.
     HeldAlready(MateSide, EntityKind),
-    /// An axis and a plane this many radians off square, at one angle on
-    /// both parts.
+    /// An axis and a plane off square on both parts, by this many radians on
+    /// the copy.
     OffSquare(f64),
     /// They stand at one angle, and at another distance.
     Elsewhere,
