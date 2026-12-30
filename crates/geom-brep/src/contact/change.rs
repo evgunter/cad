@@ -715,6 +715,10 @@ struct Signs {
     leans: Vec<Option<Lean>>,
     /// Whether one is undecided against the band, or may have either sign.
     vague: bool,
+    /// Whether every one may have either sign, and the narrower wall has a
+    /// width decided to be within the band at an end of the piece: it comes to
+    /// a point there, so the rounding of a lean is as large as any lean.
+    narrows: bool,
 }
 
 /// **Which of a piece's coefficients may pass the band, and to which side.**
@@ -728,7 +732,7 @@ struct Signs {
 /// leans any way, and parts from the other by nothing.
 ///
 /// A piece with no direction to read a sine between may have any sign more
-/// than once. A piece that the edge may not hold ([`Piece::open`]) is asked as
+/// than once, and parts the faces by the narrower one's width at most. A piece that the edge may not hold ([`Piece::open`]) is asked as
 /// the others are: whichever of a cut's readings the edge holds, its signs are
 /// among those met.
 #[expect(
@@ -742,15 +746,25 @@ fn signs_past<T: Decide>(
     band: Band,
 ) -> Signs {
     use geom_core::k_stats::sealed;
+    let narrower = |from: u64, to: u64| (edge.narrower)((piece.param(from), piece.param(to)));
+    let parted = |by: T| {
+        let read = sealed(|| decide_magnitude(ContactRead::ChangePast, Margin::of(by), band));
+        read.dropped_under("F86").map_err(Escalation::erased)
+    };
+    let within = |by: Option<T>| matches!(by.map(parted), Some(Ok(Magnitude::Zero)));
+    let (start, end) = (piece.num, piece.num + 1);
+    let comes_to_a_point = || within(narrower(start, start)) || within(narrower(end, end));
     let Ok(norms) = norm_bounds(piece) else {
+        if within(narrower(start, end)) {
+            return Signs::default();
+        }
         return Signs {
             leans: vec![Some(Lean::Either); 2],
             vague: true,
+            narrows: comes_to_a_point(),
         };
     };
-    let width = core::cell::LazyCell::new(|| {
-        (edge.narrower)((piece.param(piece.num), piece.param(piece.num + 1)))
-    });
+    let width = core::cell::LazyCell::new(|| narrower(start, end));
     let mut vague = false;
     // Whether a coefficient may pass the band on the side where it is `c`.
     let mut passes = |c: T| {
@@ -759,13 +773,9 @@ fn signs_past<T: Decide>(
         if matches!(lean, Ok(Magnitude::Zero)) {
             return false;
         }
-        let parts = width.map(|width| {
-            let parts = Margin::of(most.min(T::one()) * width);
-            sealed(|| decide_magnitude(ContactRead::ChangePast, parts, band))
-                .dropped_under("F86")
-                .map_err(Escalation::erased)
-        });
-        if matches!(parts, Some(Ok(Magnitude::Zero))) {
+        let parts = width.map(|width| parted(most.min(T::one()) * width));
+        // A lean's size is no more than one, though its norms may not say so.
+        if matches!(parts, Some(Ok(Magnitude::Zero))) || within(*width) {
             return false;
         }
         vague |= lean.is_err() || parts.is_some_and(|parts| parts.is_err());
@@ -779,21 +789,29 @@ fn signs_past<T: Decide>(
     });
     let leans: Vec<_> = leans.collect();
     let vague = vague || leans.contains(&Some(Lean::Either));
-    Signs { leans, vague }
+    let narrows = leans.iter().all(|&lean| lean == Some(Lean::Either)) && comes_to_a_point();
+    Signs {
+        leans,
+        vague,
+        narrows,
+    }
 }
 
 /// Whether a piece is halved: it is undecided, with directions to read, and
 /// longer than an end's last piece ([`END_DEPTH`]). Where a coefficient is
 /// undecided against the band or may have either sign, a half says little
 /// more, only nearer where: such a piece is halved while longer than `least`,
-/// and not where every coefficient may have either sign.
+/// and not where every coefficient may have either sign. At a wall's point a
+/// half says more: the one at the point is half as wide, down to the band, and
+/// the other is off it.
 fn halving_may_tell<T: Decide>(asked: &Asked<T>, least: f64) -> bool {
     let Asked { piece, got, signs } = asked;
     matches!(got, PieceRead::Undecided(_))
         && piece.open.is_none()
         && piece.depth < END_DEPTH
-        && (!signs.vague || share_of(piece) > least)
-        && (signs.leans.iter()).any(|&lean| lean != Some(Lean::Either))
+        && (signs.narrows
+            || (!signs.vague || share_of(piece) > least)
+                && (signs.leans.iter()).any(|&lean| lean != Some(Lean::Either)))
 }
 
 /// How much of its cut a piece is.
@@ -1623,5 +1641,46 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **A smooth joint that runs to a wall's point has no change**, at any
+    /// degree along it: two walls that leave the edge opposite ways, a metre
+    /// wide at its start and nothing at its end, and level but for a rounding.
+    /// Red if a piece at the point is not halved, or is asked for a lean where
+    /// it has no width.
+    #[test]
+    fn a_smooth_joint_runs_on_to_a_walls_point() {
+        fn case<T: Decide>(rounding: T) {
+            let band = Band::linear(Tol::witness()).unwrap();
+            for (degree, row) in [
+                (1, &[0.0, 1.0][..]),
+                (2, &[0.0, 0.5, 1.0]),
+                (3, &[0.0, 0.25, 0.75, 1.0]),
+            ] {
+                let last = row.len() - 1;
+                let at: Vec<[f64; 3]> = row.iter().map(|&x| [x, 0.0, 0.0]).collect();
+                let wall = |way: f64| -> Vec<[T; 3]> {
+                    let step = |k: usize| {
+                        let wide = if k == last { 0.0 } else { way };
+                        [rounding, T::from_f64(wide) + rounding, rounding]
+                    };
+                    (0..=last).map(step).collect()
+                };
+                let knots = (degree, &[(0.0, degree + 1), (1.0, degree + 1)][..]);
+                let read = between(
+                    knots,
+                    &at,
+                    [&wall(1.0), &wall(-1.0)],
+                    |faces, on, span, arms| {
+                        changes_over(faces, on, span, arms, band).expect("one row of both walls")
+                    },
+                );
+                let read = read.unwrap_or_else(|e| panic!("{degree}: {e:?}"));
+                assert!(read.is_empty(), "{degree}: {read:?}");
+            }
+        }
+        case::<f64>(0.0);
+        case::<f64>(1e-16);
+        case::<Interval>(Interval::from_bounds(-1e-16, 1e-16));
     }
 }
