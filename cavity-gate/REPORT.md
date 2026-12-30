@@ -9,9 +9,8 @@ said otherwise. "With the fix" is with PR 12383's scope. Nothing in `clearance.r
 - **With the fix the switch refuses two shapes of valid body**: 20 asks of 4,005 in `sweep`'s shell rows, none of 74 in
   `step-import`'s. Without it, 64 asks over all suites. The tour, the viewer and the Python suite: none of 1,487.
 - **It catches all 17 bodies that shell silently wrong on main**, 15 of them in words that say what to do.
-- **I would build the switch so that a crossing that is found refuses, and an answer that is not reached builds as today**, with
-  16,384 pairs at `f64` in place of 65,536. That refuses none of the valid bodies seen, catches 15 of the 17, and needs no other PR
-  than 12383. Whether a shell may pass unproven at `f64` is a choice of policy, though it is what main does now for every body.
+- **One setting loses none of them and still catches 15**: refuse where a crossing is found, and pass where the question is not
+  answered. **It is against a ratified clause, so it is Ev's to allow** (section 5). I first recommended it without having read that.
 
 ## 1. Valid bodies refused
 
@@ -92,20 +91,52 @@ reached costs a quarter. The margin over 15,371 is thin.
 ## 4. What I would build
 
 1. **PR 12383 first.** It is needed whatever is decided.
-2. **The switch, where only a crossing refuses** (above). `CavityUncertified` at `f64` passes, as every shell does now; `Interval` and `Sym`
-   refuse it as before. The words of a crossing are right already. What it gives up: the two off-axis coins stay wrong and
-   silent. To be loud, the shell can carry "the cavity was not proven clear" in its evidence.
-3. **Otherwise wait on the cup's row.** No PR exists to name, so this has no date. The rim alone I would accept as a refusal, but not at
-   20 s and in words that name a budget.
-4. **Leaving carriers out by name** does not fit: the cup is balls and planes, which also holds the ball void under a mouth.
+2. **Ask Ev** whether, until the cup's row closes, `f64` may pass a cavity whose question was not answered. My advice is yes, as a
+   *Not yet* beside the clause that names the row: main passes every such body today without asking, so nothing gets worse and 15 bodies of 17
+   stop being wrong. The two off-axis coins stay wrong and silent.
+3. **Otherwise the plain switch waits on the cup's row**, which no open PR addresses.
+4. **Leaving carriers out by name** does not fit: the cup's ball and flats are also what the ball void under a mouth is made of.
 
-**A cheap decided first answer**, not built or tried: walk each edge of the cavity against each face it shares nothing with, and refuse on a
-sign change inside that face. By my reading it convicts both off-axis coins at once. It proves nothing about a body it passes.
+**A question small enough to be answered** may do without the exception: does an edge of the cavity pass through a face that it shares nothing
+with? It is asked whole, so its undecided can refuse. By my reading it convicts both off-axis coins. It says nothing of faces that cross and
+have no edge through either, and I have not built it or counted its refusals.
+
+## 5. The third setting: a found crossing refuses, an unanswered question passes
+
+**What speaks against it.**
+
+- `docs/DESIGN.md` `[failure]`: "a spent cap ends the operation, as a stop does, and nothing goes on another way because of it", and "raising
+  a cap can turn a refusal into an answer or narrow an enclosure, and can do nothing else". Here a larger cap could turn a built shell into a
+  refusal. `[loud-failure]`: a question still open when its work ran out "gets a typed refusal". A cap that a check passes in silence is
+  a P0 already (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
+- Ev ruled in PRs 6301 and 6308 that `f64` certifies the embedding of a finished body (`work/clear/where-the-embedding-certificate-is-paid.md`), and
+  the unit for that gate lists a refusal read as `Ok` among its mutants. That is the at-rest gate and not the shell's, but the unit says that the
+  shell's gate reads the same door.
+- `cavity_embedded`'s doc: "the gate never passes a cavity it did not certify". That sentence would have to change.
+
+For it: at `f64` no curved cavity is asked today but beside a narrow slot, and the page says so as a gap. Those bodies are the exception: they
+refuse an unanswered question now, and should go on doing so.
+
+**What it does not find.** The walk ends at its first unanswered pair (`AtRefusal::End`, `crates/topo/src/clearance.rs`), so a crossing further on in the same solid is
+passed as well. A cup with a rounded floor and a crossing elsewhere may shell wrong, and which it is hangs on the order of the pairs.
+Reading on would need a change under `clearance.rs`.
+
+**The record.** A pass leaves nothing on it (`passing_leaves_nothing`), and the walk's own cell readings are on none either way. So an unanswered
+question that passes would leave no trace unless one is added. `Interval` refuses the same body, so its document would shell at `f64` and
+not certify at its own nominal, as all shelled ones did before the switch.
+
+**The known-wrong**: the 15 of section 2 marked `CavityCrosses` are caught; the two off-axis coins are only unanswered, and would be served.
+
+**The time**, `sweep`'s shell rows with the fix, 3,903 shells asked: 371 s without the question, 1,339 with it, 221 of that in shells it refuses. Of
+the shells that pass, one takes 5.5 times as long in the median and nine in ten under 9.2. Over all suites the median is 2.5. The worst that takes a second or more
+is 520 times, 0.02 to 11 s: the rim that the wall all but uses up, just before it refuses. The next shape is 71 times, 1.5 s.
+
+(The smaller limit on the wrong bodies and the two refused shapes: running.)
 
 ## Not run
 
 - The asks at any ε but 1e-9. The whole suite with the fix: `editor-core`, the tour, the viewer and Python ran before it.
-- The proposed switch itself: item 2 is read off the recorded answers, and no build at 16,384 pairs was made.
+- The third setting itself: what it would do is read off the recorded answers.
 - Receipts on 12061 and 10475 (the refusals were counted), and the six PRs named above as not tried.
 - Whole suites at opt 0, and shells of `demos/wild`, which makes none.
 - Seven tests fail in these runs, off and log not compared for each: three spiric pads (red on main), two `shell_tolerance_chain` rows (the instrument's

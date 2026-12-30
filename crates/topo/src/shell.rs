@@ -5564,7 +5564,10 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     })?;
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
+        max_cell_pairs: std::env::var("CAVITY_PAIRS").map_or(CAVITY_MAX_CELL_PAIRS, |n| {
+            n.parse()
+                .unwrap_or_else(|e| panic!("CAVITY_PAIRS is a count: {e}"))
+        }),
     };
     for &solid in solids {
         // The doors may have merged or parted faces since `scope` was walked.
