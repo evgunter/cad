@@ -11,8 +11,9 @@ is cut (PR 12133) and the reader that finds two turns of an edge however
 close they are (PR 12204). What is left at P1:
 
 `a-loft-cannot-end-at-a-point` (H): Ev approved the design (PR 12194).
-One lane builds it as two PRs, the kernel (PR 12269, in review) and then the
-document, Python and the Loft tool on `loftmatch/loft-tip-document`.
+One lane builds it as two PRs, the kernel (PR 12269, in review) and the
+document, Python and the Loft tool (PR 12292). A second lane mends the
+mesher's panic at a wall's point (`loftmatch/one-pole-fan`).
 EMBEDGATE mends the embedding question for such lofts.
 
 Then the track is handed back, and what is left of the tail is moved to the

@@ -238,3 +238,11 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   no lofts are refused more often, all of them within ten ε. SECTARMS's seed
   is green on it and red without it. The tour and the wild files were run by
   hand, with only main's bearing plate red.
+- 2026-12-29 — **PR 12269's review blocks it on two faults.** What it builds is
+  right over several thousand lofts. About 4% of plain pyramids and cones with
+  the point at the loft's end refuse `TurnUndecided`, since rounding at the point
+  reads as a turn: with the author, as are two rows that went red when PR 12204
+  came in. And some round lofts to a point at v-degree 2 panic the mesher, which
+  TESSLANE's row on a spline wall with a pole at each end had seen from another
+  side. LOFTMATCH takes that row (branch `loftmatch/one-pole-fan`), and PR 12292
+  waits for it.
