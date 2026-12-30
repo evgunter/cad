@@ -157,7 +157,7 @@ use crate::describe::{boundary_edges, describe_edges};
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopBoundary, ShellKey, VertexKey};
 use crate::geometry::{PointKey, SurfaceKey};
 use crate::live::{BoundaryMember, proven};
-use crate::merge_faces::DescribeRefusal;
+use crate::merge_faces::{DescribeRefusal, WallCuts};
 use crate::props::AtRestPolicy;
 use crate::solid_contain::SolidContainment;
 use crate::validate::decide;
@@ -247,10 +247,11 @@ pub enum BooleanResultKind {
 /// [`AtRestBody`](crate::AtRestBody) whose gate confirmed each, at a dual
 /// the base's over the result copied out ([`crate::OverBase`]).
 #[derive(Debug)]
-pub struct BooleanBody<T: AtRestPolicy> {
+pub struct BooleanBody<T: AtRestPolicy, B = <T as AtRestPolicy>::Finished> {
     /// The result body: one solid per piece of material
-    /// ([`crate::pieces`]), finished by the door that built it.
-    pub body: T::Finished,
+    /// ([`crate::pieces`]), finished by the door that built it; a fold
+    /// step's is [`Accumulated`](super::Accumulated).
+    pub body: B,
     /// How it was produced.
     pub kind: BooleanResultKind,
     /// Naming emission (M4 PR 3, NAMING-DESIGN N4): the mint-time
@@ -336,14 +337,27 @@ struct UnpartedFaces {
     carried: Vec<u32>,
 }
 
-impl<T: AtRestPolicy> BooleanBody<T> {
-    /// **The result's contact records**, as its finished body holds
+/// **A body a Boolean hands back with its contact records**: a finished
+/// one, or a fold step's [`Accumulated`](super::Accumulated).
+pub trait HoldsContacts {
+    /// Its contact records, in its own keys.
+    fn contacts(&self) -> &ContactRecords;
+}
+
+impl<F: crate::FinishedBody> HoldsContacts for F {
+    fn contacts(&self) -> &ContactRecords {
+        self.records()
+    }
+}
+
+impl<T: AtRestPolicy, B: HoldsContacts> BooleanBody<T, B> {
+    /// **The result's contact records**, as its body holds
     /// them ([`crate::FinishedBody::records`]): each touch, declared or
     /// glued on a decided Zero, that survives into the result, in result
     /// keys (module docs).
     #[must_use]
     pub fn contacts(&self) -> &ContactRecords {
-        crate::FinishedBody::records(&self.body)
+        self.body.contacts()
     }
 }
 
@@ -1274,7 +1288,7 @@ pub(super) fn pair_run<T: Decide + Bounds + crate::props::AtRestPolicy>(
     {
         return Ok(cut);
     }
-    boolean_op_given(op, a, b, inputs, None, strategy, tol)
+    boolean_op_given(op, a, b, inputs, None, WallCuts::Settled, strategy, tol)
 }
 
 /// **Whether one run may read `a` and `b` whole for `op`**: whether no two
@@ -1316,18 +1330,21 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// the operation's only coincidences, and it decides none of its own.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
+#[allow(clippy::too_many_arguments)] // the pair door's inputs, and the two a fold's step adds
 pub(in crate::boolean) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
     b: &T::Finished,
     inputs: &BooleanInputs,
     given: Option<&[super::GluedPair<T>]>,
+    wall_cuts: WallCuts,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]
     let door_from = std::time::Instant::now();
-    let glue = Glue::of(inputs, [a, b], given);
+    let mut glue = Glue::of(inputs, [a, b], given);
+    glue.wall_cuts = wall_cuts;
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (the merge after the parting, a sphere cut-in's
@@ -2010,7 +2027,16 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
+    // The operands' face divisions: the cut-ins', then the join's.
+    let [mut face_fragments_a, face_fragments_b] =
+        pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
+    let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?
+        .holding(
+            &body,
+            &substituted,
+            [&face_fragments_a, &face_fragments_b],
+            &fin.graft,
+        );
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
     for (operand, face) in fin
@@ -2040,7 +2066,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &glued_pairs,
+        (&glued_pairs, decls.wall_cuts),
         (&mut seam_edges, &struts, &cut_roots),
         &recorded,
         band,
@@ -2090,6 +2116,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         contacts,
         &seam_edges,
         &mut killed_lineage,
+        decls.wall_cuts,
         band,
         tol,
     )?;
@@ -2122,9 +2149,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let joined = held.pieces(&body, band);
     interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
-    // The naming's face divisions: the cut-ins', then the join's.
-    let [mut face_fragments_a, face_fragments_b] =
-        pass.face_divisions([&connected.a_fragments, &connected.b_fragments])?;
     let mut discards = fin.discards;
     vertex_merges.extend(&one_cycle.fused)?;
     name_parted(
@@ -2403,6 +2427,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     contacts: ContactRecords,
     seam_edges: &SeamEdges,
     killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    wall_cuts: WallCuts,
     band: Band,
     tol: Tol,
 ) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
@@ -2412,7 +2437,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     }
     let split_from = crate::lineage::split_records(body);
     let mut merged = if remerged {
-        body.merge_coplanar_faces_unjoined(tol)?
+        body.merge_coplanar_faces_unjoined(wall_cuts, tol)?
     } else {
         crate::merge_faces::MergeCoplanarOutcome::default()
     };
@@ -4810,7 +4835,7 @@ pub(super) struct OutputStage<T: Real> {
 pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     desc: &mut Descendants,
-    glued: &GluedClasses,
+    (glued, wall_cuts): (&GluedClasses, WallCuts),
     (seam_edges, struts, cuts): (&mut SeamEdges, &[EdgeKey], &super::slit::CutRoots),
     recorded: &BTreeSet<VertexKey>,
     band: Band,
@@ -4884,7 +4909,8 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     }
     // The closing sweeps the arena, so a glued surface no face held (a
     // dropped copy's) is gone now and offers nothing.
-    let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), tol)?;
+    let merged =
+        body.merge_coplanar_faces_glued_unjoined(glued.classes(), &glued.holds, wall_cuts, tol)?;
     crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
@@ -8413,6 +8439,8 @@ pub(super) fn used_on_every_moved_face<T: geom_brep::ScalarLanes>(
 #[derive(Clone, Debug, Default)]
 pub(super) struct GluedClasses {
     classes: Vec<Vec<crate::one_record::Wearer>>,
+    /// What each result face holds of the operands ([`Self::holding`]).
+    holds: crate::merge_faces::HeldInputs,
 }
 
 /// **One glued pair, lowered**: its two records in the result's keys,
@@ -8428,6 +8456,36 @@ impl GluedClasses {
     /// No class.
     pub(in crate::boolean) fn none() -> Self {
         Self::default()
+    }
+
+    /// These classes with what each face of `result` holds of the operands:
+    /// the operand face that it is a piece of, and the face of each
+    /// `substituted` fragment that it was kept for, read through each
+    /// operand's face `divisions` and the graft.
+    fn holding<T: Real>(
+        mut self,
+        result: &Body<T>,
+        substituted: &[super::SubstitutedFace],
+        divisions: [&crate::lineage::FaceDivisions; 2],
+        graft: &GraftMap,
+    ) -> Self {
+        let from_b: BTreeMap<FaceKey, FaceKey> = graft.faces.iter().map(|(s, &d)| (d, s)).collect();
+        let input = |operand: Operand, f| (operand, divisions[operand.index()].root(f));
+        for (f, _) in result.faces() {
+            let (operand, piece) = match from_b.get(&f) {
+                Some(&s) => (Operand::B, s),
+                None => (Operand::A, f),
+            };
+            let kept_for = substituted
+                .iter()
+                .filter(|s| s.by == piece && s.operand != operand)
+                .map(|s| input(s.operand, s.face));
+            let held = core::iter::once(input(operand, piece))
+                .chain(kept_for)
+                .collect();
+            self.holds.insert(f, held);
+        }
+        self
     }
 
     /// The classes, each its records in the operands' order.
@@ -8618,7 +8676,10 @@ impl GluedClasses {
                 classes.push(class);
             }
         }
-        Ok(Self { classes })
+        Ok(Self {
+            classes,
+            holds: Default::default(),
+        })
     }
 }
 
@@ -8779,6 +8840,8 @@ pub(super) struct Held<'a, T: Real> {
     /// cite ([`crate::Backing::Decided`]).
     rows: usize,
     records: [&'a OperandRecords; 2],
+    /// Whether the op settled its walls' cuts.
+    wall_cuts: WallCuts,
     joined: CameFrom,
     /// The operands whose faces `joined` names, where the pass has them to
     /// ask.
@@ -8793,6 +8856,7 @@ impl<T: Real> Held<'static, T> {
             contacts: Box::leak(Box::default()),
             rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
+            wall_cuts: WallCuts::Settled,
             joined: CameFrom::default(),
             operands: None,
         }
@@ -8813,6 +8877,7 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
             contacts,
             rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
+            wall_cuts: decls.wall_cuts,
             joined,
             operands,
         }
@@ -9135,7 +9200,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
+    let built = crate::Built::of(body)
+        .recording(held.contacts.clone())
+        .with_wall_cuts(held.wall_cuts);
+    let finished = T::finish(built, tol);
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -11081,7 +11149,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             } = finish_output(
                 &mut body,
                 &mut desc,
-                &glued_pairs,
+                (&glued_pairs, decls.wall_cuts),
                 (
                     &mut SeamEdges::default(),
                     &[],
@@ -11123,6 +11191,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 contacts,
                 &seam_edges,
                 &mut killed_lineage,
+                decls.wall_cuts,
                 band,
                 tol,
             )?;
@@ -11512,7 +11581,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     } = finish_output(
         &mut body,
         &mut desc,
-        &GluedClasses::none(),
+        (&GluedClasses::none(), decls.wall_cuts),
         (
             &mut SeamEdges::default(),
             &[],

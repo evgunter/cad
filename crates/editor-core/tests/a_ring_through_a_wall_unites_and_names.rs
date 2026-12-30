@@ -9,9 +9,8 @@
 //!
 //! A hole across the seam leaves two stretches of it between the same two
 //! pieces, and they glue too: the piece is one face with a hole in it.
-//! Where the merge still leaves a seam between two pieces, on a cone, it is
-//! named as a piece of the member's own edge (`names/README.md`, "Flush
-//! edges").
+//! What stands in a wall is settled by the finished body, so the order of the
+//! members does not show in it (`crates/topo/README.md`, `[topo.seams]`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -482,34 +481,43 @@ fn joins_in_doubt(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<String> {
 /// revolve with its seam at the angle given. Their wall runs through the
 /// radii given at its foot, its joint and its top.
 fn placed_collars(
-    mut doc: ProfileDoc,
+    doc: ProfileDoc,
     seams: [f64; 2],
     [foot, joint, top]: [f64; 3],
 ) -> (ProfileDoc, [Operand; 2]) {
-    let placed = [(seams[0], 0.0, foot, joint), (seams[1], 2.0, joint, top)].map(
-        |(seam, base, below, above)| {
-            let outline = [(0.0, 0.0), (below, 0.0), (above, 2.0), (0.0, 2.0)];
-            let (d, section) = insert(
-                doc.clone(),
-                Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
-                    ids: Vec::new(),
-                    on: None,
-                }),
-            );
-            let turn = Formula::turn_over(1).unwrap();
-            let up = crate::fixture::along_y();
-            let (d, collar) = insert(
-                d,
-                crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
-            );
-            let (s, c) = f64::to_radians(seam).sin_cos();
-            let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
-            let (d, placed) = in_world(d, Operand::output(collar, 0), &at, Tol::witness());
-            doc = d;
-            Operand::Node(placed)
-        },
-    );
+    let lower = ((seams[0], 0.0), 2.0, [foot, joint]);
+    let upper = ((seams[1], 2.0), 2.0, [joint, top]);
+    frusta(doc, [lower, upper])
+}
+
+/// A collar's seam's angle and its foot's height, its own height, and its radii
+/// at its foot and at its top.
+type Frustum = ((f64, f64), f64, [f64; 2]);
+
+/// Two collars about `z`, each a full revolve.
+fn frusta(mut doc: ProfileDoc, collars: [Frustum; 2]) -> (ProfileDoc, [Operand; 2]) {
+    let placed = collars.map(|((seam, base), height, [below, above])| {
+        let outline = [(0.0, 0.0), (below, 0.0), (above, height), (0.0, height)];
+        let (d, section) = insert(
+            doc.clone(),
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::polygon(outline).unwrap().into()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let turn = Formula::turn_over(1).unwrap();
+        let up = crate::fixture::along_y();
+        let (d, collar) = insert(
+            d,
+            crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
+        );
+        let (s, c) = f64::to_radians(seam).sin_cos();
+        let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
+        let (d, placed) = in_world(d, Operand::output(collar, 0), &at, Tol::witness());
+        doc = d;
+        Operand::Node(placed)
+    });
     (doc, placed)
 }
 
@@ -723,38 +731,106 @@ fn two_collars_and_a_block_unite_in_every_order() {
     }
 }
 
-/// **On a cone the seam a cut opens stays, and is the collar's own edge**:
-/// two stacked collars of one cone, the upper cut open by a block standing
-/// in a quarter of it. The merge glues no part of a run on a cone.
+/// **Two collars of one cone and a post through the upper one, in every
+/// member order**: the post opens the upper collar's wall, whose seam goes,
+/// as on a cylinder. *Breaks if* a cone's opened seam stays, or a step before
+/// the last settles the wall.
 #[test]
-fn a_cones_opened_seam_is_named_as_the_collars_own() {
-    let doc = ProfileDoc::empty_derived("cones", Tol::witness());
-    let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
-    let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
+fn two_cone_collars_and_a_post_name_alike_in_every_order() {
+    let mut held: Option<(BTreeMap<String, EntityKind>, f64)> = None;
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let doc = ProfileDoc::empty_derived("cones", Tol::witness());
+        let (doc, [lower, upper]) = placed_collars(doc, [0.0, 0.0], [1.2, 1.0, 0.8]);
+        let (doc, post) = block(doc, [-2.0, 0.0, 1.5], [0.0, 2.0, 5.0]);
+        let parts = [lower, upper, post];
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i| parts[i].clone().into()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let read = (names(&ev, union), volume(&ev, union));
+        assert_eq!(count(&read.0, EntityKind::Face), 10, "{order:?}");
+        match &held {
+            Some((names, volume)) => {
+                assert_eq!(&read.0, names, "{order:?}");
+                close(read.1, *volume, "the orders");
+            }
+            None => held = Some(read),
+        }
+    }
+}
+
+/// **A cone whose wall a pocket opens at its seam unites with one that fills
+/// the pocket**, and the one wall closes on itself. Its seam is a piece of the
+/// first cone's below the pocket and the second's from there, so it is named for
+/// both. *Breaks if* an edge with one face on both its sides is read as having
+/// one side: the union then refuses.
+#[test]
+fn a_wall_closed_over_a_pocket_at_its_seam_is_named_for_both_seams() {
+    let doc = ProfileDoc::empty_derived("a_filled_pocket", Tol::witness());
+    let below = ((0.0, 0.0), 1.0, [1.0, 1.25]);
+    let above = ((0.0, 0.6), 1.2, [1.15, 1.45]);
+    let (doc, [below, above]) = frusta(doc, [below, above]);
+    let (doc, pocketed) = less(doc, below, [0.8, -0.1, 0.6], [1.6, 0.1, 1.1]);
     let (doc, union) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![lower.into(), upper.into(), post.into()]),
+            members: Bodies::spelled(vec![above.into(), Operand::Node(pocketed).into()]),
         },
     );
     let ev = run(&doc, union);
-    names(&ev, union);
-    let body = crate::corpus::body_of(&ev, union);
-    let opened = table(&ev, union)
-        .iter()
-        .filter(|(name, _)| on_the_rings_seam(name))
-        .filter(|(_, entry)| {
-            let Entry::Unique(e) = entry else {
-                return false;
-            };
-            let editor_core::names::EntityKey::Edge(k) = e.key else {
-                return false;
-            };
-            let edge = body.get_edge(k).unwrap();
-            body.face_of_half_edge(edge.he_plus) != body.face_of_half_edge(edge.he_minus)
-        })
-        .count();
-    assert_eq!(opened, 1, "the upper collar's seam lies between two faces");
+    let held = names(&ev, union);
+    assert_eq!(count(&held, EntityKind::Face), 3, "two caps and one wall");
+    assert_eq!(count(&held, EntityKind::Edge), 3, "two rims and one seam");
+    let slope = std::f64::consts::PI * 1.8 / 3.0;
+    let whole = slope * (1.0 + 1.45 + 1.45 * 1.45);
+    close(volume(&ev, union), whole, "the whole cone");
+}
+
+/// **Three stacked cylinders and a post through the upper two, in every
+/// member order**: the lowest wall closes the run, so the whole of it keeps
+/// the cuts its authors wrote, though the upper two alone are open. *Breaks
+/// if* a step before the last glues what a later member closes.
+#[test]
+fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
+    let mut held: Option<BTreeMap<String, EntityKind>> = None;
+    for order in [[0, 1, 2, 3], [1, 2, 3, 0], [3, 2, 1, 0], [2, 0, 3, 1]] {
+        let doc = ProfileDoc::empty_derived("a_stack_and_a_post", Tol::witness());
+        let (doc, disc) = prism(doc, disc(1.0), 2.0);
+        let mut parts = Vec::new();
+        let mut doc = doc;
+        for height in [0.0, 2.0, 4.0] {
+            let up = axes_at([0.0, 0.0, height], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+            let (d, part) = in_world(doc, disc, &up, Tol::witness());
+            doc = d;
+            parts.push(Operand::Node(part));
+        }
+        let (doc, post) = block(doc, [-2.0, -0.2, 1.5], [-0.4, 0.3, 7.0]);
+        parts.push(post);
+        let (doc, union) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(order.map(|i: usize| parts[i].clone().into()).to_vec()),
+            },
+        );
+        let ev = run(&doc, union);
+        let names = names(&ev, union);
+        // Two caps, three bands in two halves each, and the post's six.
+        assert_eq!(count(&names, EntityKind::Face), 14, "{order:?}");
+        match &held {
+            Some(held) => assert_eq!(&names, held, "{order:?}"),
+            None => held = Some(names),
+        }
+    }
 }
 
 /// **Three members' edges on one line, two of them end to end along the

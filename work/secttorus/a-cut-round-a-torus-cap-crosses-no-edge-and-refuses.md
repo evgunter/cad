@@ -35,6 +35,20 @@ So the result depends on where the seam stands, against `docs/DESIGN.md`
 `[topology.conventions]` (one maximal complex). `crates/topo/README.md`
 says so beside its rule on mergeable faces.
 
+## It is no matter of the cap's outline (2026-12-26, PR 11252)
+
+A plane near the tangent plane at a point of a torus's outer half cuts a small
+oval, so nearly any face there can hold a section that crosses no edge. A cap
+with a notch in its tip refuses in the same way once it is one face. The cap
+x > 0.8 of a ring whose bands meet at the tube's top and bottom, cut again at
+x = 1.2, builds on main where the ring's seam stands at 0 or 10 degrees, since
+the section crosses the seam, and refuses at 30, 90 and 180.
+
+Where a wall on a torus keeps a seam turns on the order of the members until
+this is built: every rule that does not has to take away an edge that some
+second cut starts from, or keep edges that main glues
+(`work/borders/a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order.md`).
+
 ## Poses
 
 `review-probes/ring-through-a-wall/` on the branch

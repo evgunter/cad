@@ -1319,7 +1319,7 @@ pub mod test_support {
         body: &mut Body<T>,
         tol: geom_core::Tol,
     ) -> Result<crate::MergeCoplanarOutcome, crate::MergeCoplanarError> {
-        body.merge_coplanar_faces_unjoined(tol)
+        body.merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
     }
 
     /// **A fixture that is, or becomes, a finished body**: a door's
@@ -2134,24 +2134,24 @@ pub mod voids;
 
 pub use body::Body;
 pub use boolean::{
-    AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
-    BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
-    BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, Coincide,
-    CompletedPolygonPair, CutApartGap, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand,
-    EdgeInFaceGap, EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource,
-    FusedTool, Fusions, GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings,
-    JoinedPieces, JudgedRow, JunctionEndGap, KilledSplits, LeverArm, LineUnread, LostParts,
-    LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
-    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PartedPair, PartedRegions, PierceRingRecord, Placed,
-    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
-    RegionMeets, RestUnread, RimChord, RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
-    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SolidFrom, SolidRun,
-    SolidRuns, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
-    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, WedgeFault, WedgeRun, boolean_by_solid, boolean_op_with, boolean_placed,
+    Accumulated, AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody,
+    BooleanDecision, BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming,
+    BooleanOp, BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion,
+    Coincide, CompletedPolygonPair, CutApartGap, DeclarationRead, DiscardRow, EdgeCarrierSite,
+    EdgeInBand, EdgeInFaceGap, EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent,
+    FaceSource, FusedTool, Fusions, GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch,
+    Holdings, HoldsContacts, JoinedPieces, JudgedRow, JunctionEndGap, KilledSplits, LeverArm,
+    LineUnread, LostParts, LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd,
+    NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide,
+    NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords,
+    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PartedPair, PartedRegions,
+    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
+    RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, RunLeft, ScrewMeets,
+    SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim,
+    SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap,
+    SolidFrom, SolidRun, SolidRuns, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces,
+    ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact,
+    VvContact, WallRung, WedgeFault, WedgeRun, boolean_by_solid, boolean_op_with, boolean_placed,
     boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
     nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
 };

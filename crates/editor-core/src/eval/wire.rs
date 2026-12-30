@@ -5611,6 +5611,91 @@ enum FoldRow {
     Structure,
 }
 
+/// **A parting's row names each face of the accumulation that the face it read
+/// is glued of.** A parting reads its edge in a face of the step's result, and
+/// the kernel's row says one accumulation face of it, whose key the glue kept.
+/// The last step glues what the steps before it left waiting
+/// ([`topo::Accumulated`]), so that face can be glued of several, and the edge
+/// need not lie in the one said. In their place `named` says `Merged` of all
+/// that the result's faces hold beside it, as a face glued one step earlier is
+/// named, and [`in_member_space`] keeps those that hold the contact.
+///
+/// `node` is the fold's node and its own read, `row` the kernel's row that
+/// `named` names, `holdings` the step's, and `acc` the accumulation's table.
+///
+/// # Errors
+///
+/// [`names::NamingError::HoldingsUnread`] where what a face of the result holds
+/// is unread: which faces the one read is glued of is then not known.
+fn name_all_held(
+    named: &mut crate::coincide::NamedCoincidence,
+    (node, own_read): (RecipeNodeId, crate::VarId),
+    row: &topo::Coincidence,
+    holdings: &topo::Holdings,
+    acc: &names::NameTable,
+) -> Result<(), names::NamingError> {
+    use std::collections::BTreeSet;
+    use topo::DecisionSite::{ArcOnFace, LineOnFace};
+    // Every other site decides on the operands' own faces, before the glue, or
+    // on edges alone: the face it says is the one it read.
+    if !matches!(row.site, ArcOnFace | LineOnFace) {
+        return Ok(());
+    }
+    let face = row.every_cell().find_map(|cell| match cell {
+        topo::RowCell::Input {
+            input: topo::Operand::A,
+            cell: topo::Cell::Face(f),
+        } => Some(f),
+        _ => None,
+    });
+    // An edge of the accumulation in a face of the joining member, which is a
+    // finished body: no two faces of it are glued here.
+    let Some(face) = face else { return Ok(()) };
+    let said = |f: topo::FaceKey| {
+        let name = crate::coincide::cell_name(acc, topo::Cell::Face(f)).cloned();
+        name.unwrap_or_else(|| {
+            unreachable!(
+                "accumulation face {f:?} is unnamed: a fold step's table is total over the body \
+                 that it names"
+            )
+        })
+    };
+    let mut beside: BTreeSet<topo::FaceKey> = BTreeSet::new();
+    for (f, held) in holdings.faces() {
+        let held = names::read_held(Some(held), Some(f))?;
+        let ours: BTreeSet<_> = held
+            .into_iter()
+            .flatten()
+            .filter(|&&(m, _)| m == 0)
+            .map(|&(_, g)| g)
+            .collect();
+        if ours.contains(&face) {
+            beside.extend(ours);
+        }
+    }
+    let all: BTreeSet<names::StableName> = beside.into_iter().map(said).collect();
+    // Glued of that face alone, or of pieces with one name: the row says it.
+    if all.len() < 2 {
+        return Ok(());
+    }
+    let one = crate::coincide::NamedCell::Entity {
+        input: own_read,
+        name: said(face),
+    };
+    let glued = names::StableName {
+        kind: names::EntityKind::Face,
+        node,
+        path: vec![names::RoleSeg::Merged(all.into_iter().collect())],
+    };
+    for cell in named.cells.iter_mut().filter(|cell| **cell == one) {
+        *cell = crate::coincide::NamedCell::Entity {
+            input: own_read,
+            name: glued.clone(),
+        };
+    }
+    Ok(())
+}
+
 /// Whether the fold row `row` joined two edges of one line: every member
 /// cell that one lies along, the other lies along too. An earlier step cut
 /// a member's edge, or the line that several members' edges share, and the
@@ -6424,7 +6509,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // into the next step as the accumulation's own (checked at each
     // step), so a step's `Carried { input: 0, record }` indexes them.
     let mut acc_records = Arc::new(topo::FinishedBody::records(&*first.body).carried_from(0));
-    let mut acc_body: &T::Finished = &first.body;
+    let mut acc_body: &topo::Body<T> = &first.body;
     let mut acc_table = Arc::clone(&views[0]);
     // Every step's rows, in fold order: a record's `Decided(k)` cites
     // the `k`-th until the records are recited onto the published rows.
@@ -6498,8 +6583,10 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 }
                 let named = crate::coincide::name_rows(std::slice::from_ref(row), &inputs_named)
                     .map_err(NodeErrorKind::Naming)?;
-                let [named] = <[_; 1]>::try_from(named)
+                let [mut named] = <[_; 1]>::try_from(named)
                     .unwrap_or_else(|_| unreachable!("one row names one row"));
+                name_all_held(&mut named, (id, own_read), row, &out.holdings, &acc_view)
+                    .map_err(NodeErrorKind::Naming)?;
                 if joins_one_line(&named) {
                     fold_rows.push(FoldRow::Structure);
                     continue;
@@ -6665,7 +6752,12 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         BooleanOp::Union | BooleanOp::Intersect => Ok((table, groups)),
     })
     .map_err(NodeErrorKind::Naming)?;
-    let body = acc_body.clone();
+    let Some(body) = steps.last().and_then(|s| s.body.body.finished()).cloned() else {
+        unreachable!(
+            "{op:?} {id:?}'s fold built, and its last step is no finished body, though a fold \
+             settles every cut at its last step"
+        )
+    };
     // The LAST step's records are the result's: every earlier step's
     // were carried into the step after it.
     let Some((kind, contacts)) = last else {

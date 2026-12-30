@@ -75,7 +75,7 @@ fn counts(body: &Body<f64>) -> [usize; 3] {
 fn assert_kept(mut body: Body<f64>, tol: Tol) {
     let was = counts(&body);
     let outcome = body
-        .merge_coplanar_faces_unjoined(tol)
+        .merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
         .expect("a curved run skips");
     assert!(
         outcome.groups.is_empty()
@@ -179,7 +179,12 @@ fn an_island_on_its_own_record_merges_back_whichever_record_is_kept() {
         on_two_records(&mut body, faces, (how, named), tol);
         let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
         let mut outcome = body
-            .merge_coplanar_faces_glued_unjoined(&[class], tol)
+            .merge_coplanar_faces_glued_unjoined(
+                &[class],
+                &std::collections::BTreeMap::new(),
+                crate::merge_faces::WallCuts::Settled,
+                tol,
+            )
             .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         let joined = body.merge_coplanar_faces(tol).expect("nothing to merge");
         assert!(joined.groups.is_empty(), "{pose}: {joined:?}");
@@ -706,7 +711,7 @@ fn cut_wall(net: &NurbsSurface<f64>, closed: Closed, tol: Tol) -> Body<f64> {
 fn assert_merged(mut body: Body<f64>, tol: Tol) {
     let [faces, edges, vertices] = counts(&body);
     let outcome = body
-        .merge_coplanar_faces_unjoined(tol)
+        .merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
         .expect("the run merges");
     assert!(
         outcome.skipped.is_empty() && outcome.groups.len() == 1,
@@ -1059,6 +1064,8 @@ fn an_edge_that_outlives_the_merge_rests_or_refuses_by_name() {
                 &body,
                 [faces[listed], faces[1 - listed]],
             )],
+            &std::collections::BTreeMap::new(),
+            crate::merge_faces::WallCuts::Settled,
             tol,
         );
         if how == Copied::Alike || named == listed {
@@ -1295,7 +1302,12 @@ fn a_class_whose_edges_outlive_its_run_stops_no_other_run() {
             let class = [walls[at][listed], walls[at][1 - listed]];
             let cut = between(&body, class);
             let outcome = body
-                .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &[faces_as_one_class(&body, class)],
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
@@ -1380,7 +1392,12 @@ fn a_run_that_refuses_is_skipped_without_its_classs_others() {
             let mut class = [walls[0][0], walls[0][1], walls[1][0], walls[1][1]];
             class.swap(0, first);
             let outcome = body
-                .merge_coplanar_faces_glued_unjoined(&[faces_as_one_class(&body, class)], tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &[faces_as_one_class(&body, class)],
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
@@ -1431,8 +1448,13 @@ fn a_refusing_gate_sets_aside_its_class_and_no_other() {
             let mut body = found.clone();
             let outcome = {
                 let _armed = ArmedTear::at(TearPoint::SharedGateMeetsAnEdgeWithNoCurve);
-                body.merge_coplanar_faces_glued_unjoined(std::slice::from_ref(&class), tol)
-                    .unwrap_or_else(|e| panic!("{pose}: {e:?}"))
+                body.merge_coplanar_faces_glued_unjoined(
+                    std::slice::from_ref(&class),
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
+                .unwrap_or_else(|e| panic!("{pose}: {e:?}"))
             };
             let ([group], [one, two]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
@@ -1456,7 +1478,12 @@ fn a_refusing_gate_sets_aside_its_class_and_no_other() {
 
             let mut body = found.clone();
             let outcome = body
-                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &[class],
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             assert_eq!(
                 (outcome.groups.len(), outcome.skipped.len()),
@@ -1506,7 +1533,12 @@ fn a_classs_runs_merge_together_whichever_is_first() {
             let mut body = found.clone();
             let class = faces_as_one_class(&body, order);
             let outcome = body
-                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &[class],
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             assert!(outcome.skipped.is_empty(), "{pose}: {outcome:?}");
             let [one, two] = &outcome.groups[..] else {
@@ -1586,7 +1618,12 @@ fn two_classes_that_withhold_edges_are_each_staged_alone() {
                 classes.reverse();
             }
             let outcome = body
-                .merge_coplanar_faces_glued_unjoined(&classes, tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &classes,
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
             let ([group], [skip]) = (&outcome.groups[..], &outcome.skipped[..]) else {
                 panic!("{pose}: {outcome:?}")
@@ -1685,7 +1722,9 @@ fn a_round_island_merges_whichever_face_is_listed_first() {
     let (found, faces) = round_islanded(tol);
     let [faces_found, edges_found, vertices_found] = counts(&found);
     let mut alone = found.clone();
-    let outcome = alone.merge_coplanar_faces_unjoined(tol).unwrap();
+    let outcome = alone
+        .merge_coplanar_faces_unjoined(crate::merge_faces::WallCuts::Settled, tol)
+        .unwrap();
     let mut merged = vec![("one record".to_owned(), alone, outcome)];
     for (how, named, listed) in poses().filter(|(how, ..)| *how == Copied::Alike) {
         let pose = format!("named {named}, listed {listed}");
@@ -1705,7 +1744,12 @@ fn a_round_island_merges_whichever_face_is_listed_first() {
             assert!(!crate::null::is_placeholder(&acted, rim), "{pose}");
         }
         let outcome = body
-            .merge_coplanar_faces_glued_unjoined(&[class], tol)
+            .merge_coplanar_faces_glued_unjoined(
+                &[class],
+                &std::collections::BTreeMap::new(),
+                crate::merge_faces::WallCuts::Settled,
+                tol,
+            )
             .unwrap_or_else(|e| panic!("{pose}: {e:?}"));
         merged.push((pose, body, outcome));
     }
@@ -1770,7 +1814,12 @@ fn a_net_respelled_is_refused_by_the_class_before_the_act() {
         for listed in [0, 1] {
             let class = faces_as_one_class(&body, [faces[listed], faces[1 - listed]]);
             let refused = body
-                .merge_coplanar_faces_glued_unjoined(&[class], tol)
+                .merge_coplanar_faces_glued_unjoined(
+                    &[class],
+                    &std::collections::BTreeMap::new(),
+                    crate::merge_faces::WallCuts::Settled,
+                    tol,
+                )
                 .expect_err(what);
             assert!(
                 matches!(

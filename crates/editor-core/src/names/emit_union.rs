@@ -447,7 +447,8 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let bnd = band(tol)?;
     let t = collapse_table(node, folded)?;
     let parents = Parents::of(node, body, members, fold.holdings())?;
-    let flush = Flush::of(node, body, members, &parents, bnd)?;
+    let mut flush = Flush::of(node, body, members, &parents, bnd)?;
+    flush.cover_wraps(&t)?;
     let by_parents = name_by_parents(node, &t, &parents, &flush)?;
     let holds = |f| &parents.face(f).entities;
     let (member_edges, member_lines, shared) =
@@ -948,6 +949,52 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             covered: false,
         };
         let [f0, f1] = fs else { return Ok(none) };
+        self.cover_between(k, [f0, f1])
+    }
+
+    /// **The cover of each wrap edge that the fold names by no member edge**:
+    /// one with a single face on both its sides, that face read as both. The
+    /// output's joins can make such an edge of pieces of several members'
+    /// wrap edges, where the wall of one closes over an opening in another's,
+    /// and it is named for those that it lies along, as any joined edge is. One
+    /// that the fold does name by a member edge keeps that name
+    /// ([`Self::uncovered`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::edge_cover`].
+    fn cover_wraps(&mut self, t: &NameTable) -> Result<(), NamingError> {
+        for (name, entry) in t.iter() {
+            if name.kind != EntityKind::Edge || member_edge_piece(name).is_some() {
+                continue;
+            }
+            for e in entry.entities() {
+                let EntityKey::Edge(k) = e.key else { continue };
+                let Some([wall]) = self.inc.edge_faces.get(&k).map(Vec::as_slice) else {
+                    continue;
+                };
+                let cover = self.cover_between(k, [wall, wall])?;
+                if !cover.within.is_empty() {
+                    self.edges.insert(k, cover.within.into_iter().collect());
+                } else if cover.covered {
+                    self.spans.insert(k, cover.along.into_iter().collect());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// [`Self::edge_cover`] of edge `k` with these faces on its two sides.
+    fn cover_between(
+        &self,
+        k: topo::EdgeKey,
+        [f0, f1]: [&topo::FaceKey; 2],
+    ) -> Result<Cover<MemberEntity>, NamingError> {
+        let none = Cover {
+            within: Vec::new(),
+            along: Vec::new(),
+            covered: false,
+        };
         let (Some(from0), Some(from1)) = (self.face_ents.get(f0), self.face_ents.get(f1)) else {
             return Ok(none);
         };

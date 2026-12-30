@@ -166,7 +166,7 @@ fn a_union_handed_an_overlapping_pair_as_apart() {
     let big = fin(BIG.0, BIG.1, BIG.2);
     let crossing = fin(CROSSING.0, CROSSING.1, CROSSING.2);
     let far = fin((20.0, 21.0), (0.0, 1.0), (0.0, 1.0));
-    let members = [&big, &crossing, &far].map(|body| topo::NaryMember { body, rank: 0 });
+    let members = [&big, &crossing, &far].map(|body| topo::NaryMember::<f64> { body, rank: 0 });
     let run = topo::nary_boolean_apart(
         topo::NaryOp::Union,
         &members,
@@ -174,8 +174,8 @@ fn a_union_handed_an_overlapping_pair_as_apart() {
         topo::SweepStrategy::Realized,
         tol(),
     );
-    let out = run.result().map(|b: &topo::BooleanBody<f64>| {
-        let finished: &AtRestBody<f64> = &b.body;
+    let out = run.result().map(|b| {
+        let finished: &AtRestBody<f64> = b.body.finished().expect("the last step's");
         let body: &Body<f64> = finished;
         (
             body.solids().count(),

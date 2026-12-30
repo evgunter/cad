@@ -420,7 +420,7 @@ fn a_block_beside_the_points_leaves_them_the_same_names_in_every_order() {
         ((0.0, 45.0), one_side, &[1], 0),
         ((45.0, 0.0), one_side, &[1], 0),
         ((180.0, 30.0), one_side, &[1], 0),
-        ((45.0, 45.0), one_side, &[1], 2),
+        ((45.0, 45.0), one_side, &[1], 0),
         ((0.0, 0.0), both, &[1, 1], 0),
         ((45.0, 0.0), both, &[1, 1], 0),
         ((0.0, 45.0), both, &[2], 2),

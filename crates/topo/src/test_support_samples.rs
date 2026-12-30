@@ -2653,9 +2653,11 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::CutsWait { edge },
         crate::merge_faces::MergeCoplanarError::ChartVertex { edge },
         crate::merge_faces::MergeCoplanarError::WholeOutline { edge },
         crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
+        crate::merge_faces::MergeCoplanarError::HoleOfNoWidth { edge },
         crate::merge_faces::MergeCoplanarError::WithheldRunNotWhole { face },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
             faces: [face, face],
@@ -3382,9 +3384,11 @@ pub(crate) mod doors {
             M::PairExtentUnread { face },
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
+            M::CutsWait { edge },
             M::ChartVertex { edge },
             M::WholeOutline { edge },
             M::CapWithNoVertex { edge },
+            M::HoleOfNoWidth { edge },
             M::WithheldRunNotWhole { face },
             M::KeptBoundaryMixed {
                 face,

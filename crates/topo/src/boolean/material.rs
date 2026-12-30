@@ -61,8 +61,10 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         let (material, through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
         debug_assert!(riding.is_empty(), "a record rides between two solids");
+        // The fold built, so its last step settled every cut.
+        let body = fused.body.finished().ok_or_else(unread)?.clone();
         return Ok(Assembled {
-            body: fused.body.clone(),
+            body,
             records: fused.contacts().carried(),
             through,
             folds: vec![fold_of(material, Some)?],
@@ -186,7 +188,7 @@ fn fold_of<T: AtRestPolicy>(
         .collect::<Option<_>>()
         .ok_or(BooleanError::JoinDesync { what: UNREAD })?;
     let step = |step: super::NaryStep<T>| ToolStep {
-        body: crate::FinishedBody::into_body(step.body.body),
+        body: step.body.body.into_body(),
         naming: step.body.naming,
         lost: step.body.lost.reversed(),
         holdings: step.holdings,

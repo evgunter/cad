@@ -205,12 +205,8 @@ fn op_fates(op: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> OpFates {
 
 /// `x` and `y` in every op say alike in either order (`x ∖ y` against
 /// itself across the orders), and no row is held by a discard, whichever
-/// path each order takes. With `seam`, the operands' coincident curved
-/// walls meet where operand A's ends, so the union's discards border
-/// that circle in one order and the other's in the other
-/// ([`coaxial_rods_border_the_seam_circle_only_where_the_result_holds_it`]),
-/// and the union's discards are not compared.
-fn assert_alike(label: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>, seam: bool) {
+/// path each order takes.
+fn assert_alike(label: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
     for (op, p, q) in [
         ("∪", op_fates("∪", x, y), op_fates("∪", y, x)),
         ("∩", op_fates("∩", x, y), op_fates("∩", y, x)),
@@ -228,12 +224,10 @@ fn assert_alike(label: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>, seam: boo
             (0, 0),
             "{label} {op}: rows held by a discard"
         );
-        if !(seam && op == "∪") {
-            assert_eq!(
-                p.lost, q.lost,
-                "{label} {op}: the discards and their borders"
-            );
-        }
+        assert_eq!(
+            p.lost, q.lost,
+            "{label} {op}: the discards and their borders"
+        );
     }
 }
 
@@ -266,7 +260,7 @@ fn a_hemisphere_base_and_a_brick_bottom_are_cut_alike_in_either_order() {
         ("over the disc", (-2.0, 2.0), (-2.0, 2.0)),
     ] {
         let brick = fin(label, brick(x, (0.0, 0.5), z, tol));
-        assert_alike(label, &hemi, &brick, false);
+        assert_alike(label, &hemi, &brick);
     }
     let slab = fin("slab", brick((-2.0, 2.0), (0.0, 0.5), (-2.0, 2.0), tol));
     assert_eq!(op_fates("∩", &hemi, &slab).volume, 1_439_897, "hemi ∩ slab");
@@ -292,14 +286,14 @@ fn a_brick_inside_on_a_hemispheres_base_is_cut_alike_by_the_fallback() {
             "{op}: operand A whole, by the fallback"
         );
     }
-    assert_alike("inside, on the disc", &hemi, &brick, false);
+    assert_alike("inside, on the disc", &hemi, &brick);
 }
 
 /// **A slanted rod and a coaxial rod are cut alike in either order.**
 /// The slanted rod is the rod r 1 over z 0..3 less the half-space above a
 /// plane tilted 0.4 rad about x through z 2; the other is coaxial and
-/// overlaps it from z 1. Their walls coincide over the overlap, and meet
-/// where operand A's ends, as the coaxial rods' do. Red
+/// overlaps it from z 1. Their walls coincide over the overlap, and are one
+/// wall in the union, as the coaxial rods' are. Red
 /// before the kept piece was read along the dropped sector: with the
 /// coaxial rod as A, the ∩ wrote three rows against two, one of them held
 /// by the slanted rod's wall below z 1, which the ∩ discards.
@@ -319,7 +313,7 @@ fn a_slanted_rod_and_a_coaxial_rod_are_cut_alike_in_either_order() {
     };
     for (label, z0, z1) in [("from z 1", 1.0, 3.0), ("past the slant", 1.0, 4.0)] {
         let coaxial = fin(label, rod(Point2::new(0.0, 0.0), 1.0, z0, z1));
-        assert_alike(label, &slanted.body, &coaxial, true);
+        assert_alike(label, &slanted.body, &coaxial);
     }
 }
 
@@ -337,7 +331,7 @@ fn a_rod_at_a_box_edge_borders_alike_in_either_order() {
     let tol = Tol::witness();
     let boxed = fin("box", brick((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol));
     let at_edge = fin("at the edge", rod(Point2::new(2.0, 0.0), 0.5, 0.0, 1.0));
-    assert_alike("at the edge", &boxed, &at_edge, false);
+    assert_alike("at the edge", &boxed, &at_edge);
     let union = op_fates("∪", &boxed, &at_edge);
     let wall = rounded(&format!(
         "{:?}",
@@ -362,33 +356,31 @@ fn a_rod_at_a_box_edge_borders_alike_in_either_order() {
         union.lost
     );
     let half_out = fin("half out", rod(Point2::new(2.0, 0.0), 0.5, 0.0, 2.0));
-    assert_alike("half out", &boxed, &half_out, false);
+    assert_alike("half out", &boxed, &half_out);
 }
 
-/// **Coaxial rods border the seam circle only where the result holds
-/// it.** `low` = r 1 over z 0..2, `high` over z 1..3: their walls coincide
-/// over z 1..2 and the union keeps operand A's. Its wall ends at A's
-/// circle, which the result keeps as an edge where the curved walls meet
-/// (the merge does not join curved faces), so A's cap there borders it;
-/// B's cap's circle lies inside A's wall, where the result holds no
-/// vertex, so B's cap borders nothing. The cap that borders is the one
-/// whose operand is A: the difference is the result's own geometry
-/// between the orders, not the record's.
+/// **The caps that two overlapping rods bury border nothing.** `low` = r 1
+/// over z 0..2, `high` over z 1..3: their walls overlap over z 1..2, so they
+/// are one wall in the union, which goes on past both buried caps'
+/// circles (`crates/topo/README.md`, `[topo.seams]`). The result holds no
+/// edge at either, in either order, so the record says that neither cap
+/// borders one.
 #[test]
-fn coaxial_rods_border_the_seam_circle_only_where_the_result_holds_it() {
+fn the_caps_that_two_overlapping_rods_bury_border_nothing() {
     let low = fin("low", rod(Point2::new(0.0, 0.0), 1.0, 0.0, 2.0));
     let high = fin("high", rod(Point2::new(0.0, 0.0), 1.0, 1.0, 3.0));
-    for (x, y, at) in [(&low, &high, "2"), (&high, &low, "1")] {
+    for (order, x, y) in [("low first", &low, &high), ("high first", &high, &low)] {
         let union = op_fates("∪", x, y);
-        let circle = format!("(-1,0,{at}) (1,0,{at})");
-        let bordering: Vec<_> = union.lost.iter().filter(|(_, e)| !e.is_empty()).collect();
+        assert_eq!(union.lost.len(), 2, "{order}: the two caps");
         assert!(
-            matches!(bordering.as_slice(), [(_, e)] if e.iter().all(|s| *s == circle) && e.len() == 2),
-            "z {at}: one cap borders the seam circle, the other nothing: {:?}",
+            union.lost.iter().all(|(_, e)| e.is_empty()),
+            "{order}: neither cap borders an edge: {:?}",
             union.lost
         );
-        assert_eq!(union.lost.len(), 2, "z {at}: the two caps");
-        assert_eq!(union.held_by_a_discard, 0, "z {at}: rows held by a discard");
+        assert_eq!(
+            union.held_by_a_discard, 0,
+            "{order}: rows held by a discard"
+        );
     }
 }
 

@@ -125,7 +125,12 @@ fn joined(round: Round) {
         panic!("{:?}", run.end)
     };
     let one = &run.steps.last().unwrap().body.body;
-    holds("the three at once", one, 1, v_cap + v_cup + v_bar);
+    holds(
+        "the three at once",
+        one.finished().unwrap(),
+        1,
+        v_cap + v_cup + v_bar,
+    );
 
     let two = built(topo::union(&cap, &cup, tol()));
     holds("the two apart", &two, 2, v_cap + v_cup);

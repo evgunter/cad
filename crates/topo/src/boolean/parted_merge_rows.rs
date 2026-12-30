@@ -337,7 +337,8 @@ fn a_line_is_not_held_by_a_face_that_it_meets_at_an_end() {
     let groove = bar(&[(1.0, -1.0), (3.0, -1.0), (2.0, 1.0)], (-1.0, 2.0));
     let members = [&part, &over_all(), &groove];
     let last = folded("a fold", members);
-    let lines = lines_hold("a fold", &last.body, last.holdings.lost_rows(), &members);
+    let out = last.body.into_finished().expect("the last step's");
+    let lines = lines_hold("a fold", &out, last.holdings.lost_rows(), &members);
     assert_eq!(lines, 1, "the apex");
 }
 

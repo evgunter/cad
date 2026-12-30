@@ -56,6 +56,7 @@ use super::{
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::merge_faces::WallCuts;
 use crate::props::AtRestPolicy;
 
 /// The operators that take a list of members.
@@ -287,6 +288,80 @@ pub struct JudgedRow {
     pub row: usize,
 }
 
+/// **The accumulation after a fold step**, a body to read and no
+/// finished one: until the fold's last step the cuts that authors wrote
+/// on its curved walls wait ([`WallCuts::Wait`]), so it can hold two
+/// faces that the finished body holds as one. Only the last step's is
+/// finished ([`Self::finished`]).
+///
+/// ```compile_fail,E0308
+/// fn operand(step: &topo::NaryStep<f64>) -> &topo::AtRestBody<f64> {
+///     &step.body.body
+/// }
+/// ```
+#[derive(Clone, Debug)]
+pub struct Accumulated<T: AtRestPolicy>(T::Finished);
+
+impl<T: AtRestPolicy> Accumulated<T> {
+    /// The finished body, where every cut is settled: `None` for a step
+    /// that another follows.
+    #[must_use]
+    pub fn finished(&self) -> Option<&T::Finished> {
+        match self.0.wall_cuts {
+            WallCuts::Settled => Some(&self.0),
+            WallCuts::Wait => None,
+        }
+    }
+
+    /// The body alone, to read.
+    pub(super) fn into_body(self) -> Body<T> {
+        crate::FinishedBody::into_body(self.0)
+    }
+}
+
+impl<T: AtRestPolicy> core::ops::Deref for Accumulated<T> {
+    type Target = Body<T>;
+
+    fn deref(&self) -> &Body<T> {
+        &self.0
+    }
+}
+
+impl<T: AtRestPolicy> super::HoldsContacts for Accumulated<T> {
+    fn contacts(&self) -> &crate::ContactRecords {
+        crate::FinishedBody::records(&self.0)
+    }
+}
+
+impl<T: AtRestPolicy, B> BooleanBody<T, B> {
+    /// This result with its body as `body` makes it.
+    fn with_body<C>(self, body: impl FnOnce(B) -> C) -> BooleanBody<T, C> {
+        BooleanBody {
+            body: body(self.body),
+            kind: self.kind,
+            naming: self.naming,
+            coincidences: self.coincidences,
+            verdicts: self.verdicts,
+            parted: self.parted,
+            holdings: self.holdings,
+            lost: self.lost,
+            dissolved: self.dissolved,
+            joined: self.joined,
+        }
+    }
+}
+
+impl<T: AtRestPolicy> BooleanBody<T, Accumulated<T>> {
+    /// This step's result over its finished body, as a pair boolean hands
+    /// one back: `None` for a step that another follows
+    /// ([`Accumulated::finished`]).
+    #[must_use]
+    pub fn into_finished(self) -> Option<BooleanBody<T>> {
+        self.body.finished()?;
+        Some(self.with_body(|body| body.0))
+    }
+}
+
 /// **One fold step**: member `member` joined to the accumulation of
 /// every member before it (operand A) as operand B.
 #[derive(Debug)]
@@ -294,7 +369,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// The member the step joins.
     pub member: usize,
     /// The pair boolean's result: the accumulation after the step.
-    pub body: BooleanBody<T>,
+    pub body: BooleanBody<T, Accumulated<T>>,
     /// Each row of the step's coincidences that restates a given pair's
     /// decision, with the rows of the judgements whose verdicts it
     /// stands for, in judgement order: by the row's place, ascending.
@@ -359,8 +434,9 @@ pub enum NaryEnd {
 }
 
 impl<T: crate::props::AtRestPolicy> NaryRun<T> {
-    /// The result, where the operation built: the last step's body.
-    pub fn result(&self) -> Option<&BooleanBody<T>> {
+    /// The result, where the operation built: the last step's body, which
+    /// [`Accumulated::finished`] gives as finished.
+    pub fn result(&self) -> Option<&BooleanBody<T, Accumulated<T>>> {
         match self.end {
             NaryEnd::Built => self.steps.last().map(|s| &s.body),
             NaryEnd::Empty | NaryEnd::Refused(_) => None,
@@ -818,6 +894,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                     members[b].body,
                     &BooleanInputs::of(members[a].body, members[b].body),
                     None,
+                    WallCuts::Settled,
                     sweep,
                     tol,
                 )?;
@@ -879,7 +956,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     // to share.
     let mut held_in: BTreeMap<usize, Arc<Body<T>>> = BTreeMap::new();
     for member in 1..members.len() {
-        let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
+        let acc = steps.last().map_or(members[0].body, |s| &s.body.body.0);
         let handed = match verdicts {
             Some(verdicts) => {
                 Some(given_pairs(op, verdicts, member, &lineage, acc).map_err(refused)?)
@@ -896,6 +973,11 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             members[member].body,
             &inputs,
             given.as_deref(),
+            if member + 1 < members.len() {
+                WallCuts::Wait
+            } else {
+                WallCuts::Settled
+            },
             sweep,
             tol,
         )
@@ -931,7 +1013,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         let parts = lost_parts(&body.lost, rows, &holdings, as_held, band);
         steps.push(NaryStep {
             member,
-            body,
+            body: body.with_body(Accumulated),
             restated,
             holdings: holdings.clone(),
             parts,
@@ -1394,8 +1476,8 @@ fn verdict_row<T: Real>(
 
 /// The pairs `body`, the judgement of members `a` and `b`, holds on one
 /// carrier and shown apart ([`super::PartedPair`]): a fact with no row.
-fn parted_verdicts<T: AtRestPolicy>(
-    body: &BooleanBody<T>,
+fn parted_verdicts<T: AtRestPolicy, B>(
+    body: &BooleanBody<T, B>,
     (a, b): (usize, usize),
 ) -> impl Iterator<Item = GivenPair<T>> + '_ {
     body.parted.iter().map(move |pair| GivenPair {
@@ -1563,7 +1645,7 @@ pub(super) struct ToolMaterial<T: AtRestPolicy> {
 
 impl<T: AtRestPolicy> ToolMaterial<T> {
     /// The material: the last step's body.
-    pub(super) fn body(&self) -> &BooleanBody<T> {
+    pub(super) fn body(&self) -> &BooleanBody<T, Accumulated<T>> {
         &self
             .steps
             .last()
@@ -2055,6 +2137,7 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
             records_b: material.records.clone(),
         },
         None,
+        WallCuts::Settled,
         sweep,
         tol,
     )

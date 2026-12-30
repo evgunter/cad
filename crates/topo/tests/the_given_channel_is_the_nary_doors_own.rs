@@ -137,13 +137,30 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
         "a given step decides no pair of its own, only the corners on the top: {:?}",
         step.body.coincidences
     );
-    let volume = |out: &topo::BooleanBody<f64>| {
-        topo::test_support::pinned_volume("the measured body", &out.body, tol()).volume
+    let volume = |body: &topo::AtRestBody<f64>| {
+        topo::test_support::pinned_volume("the measured body", body, tol()).volume
     };
+    // Another step follows, so this one's body is no finished one to
+    // measure; the last step's is the judged body beside the far block.
+    assert!(
+        step.body.body.finished().is_none(),
+        "a step before the last"
+    );
     assert_eq!(
-        (volume(&step.body), step.body.body.faces().count()),
-        (volume(&judged.body), judged.body.body.faces().count()),
+        step.body.body.faces().count(),
+        judged.body.body.faces().count(),
         "the given glue builds the judged body"
+    );
+    let whole = built.steps[1]
+        .body
+        .body
+        .finished()
+        .expect("the last step's");
+    let apart = volume(&judged.body.body) + volume(&far);
+    assert!(
+        (volume(whole) - apart).abs() <= 1e-9,
+        "the union holds the judged body and the far block: {} and {apart}",
+        volume(whole)
     );
 }
 

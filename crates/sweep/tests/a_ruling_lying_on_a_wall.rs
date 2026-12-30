@@ -459,9 +459,12 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
         topo::transform_rigid(&rod_z(1.0, H), &geom_core::test_support::rigid(&spin, tol)).unwrap(),
         tol,
     );
-    // The union's two wall pairs meet on a four-arc circle; every other
-    // result is a two-faced wall between two caps.
-    let (whole, part): (Census, Census) = ((6, 12, 8, 1), (4, 6, 4, 1));
+    // The union is two caps and one wall, and the wall is two faces. The
+    // two members' walls overlap on `z ∈ [1, 2]` all the way round, so
+    // neither's rim there is a seam: six faces kept the rod's lower rim
+    // as one, though both walls run on past it. Two faces and not one,
+    // since the merge does not close a wall on itself.
+    let (whole, part): (Census, Census) = ((4, 10, 8, 1), (4, 6, 4, 1));
     for (op, res, volume, census) in [
         ("t ∪ r", topo::union(&t, &r, tol), 2.5 * PI, whole),
         ("r ∪ t", topo::union(&r, &t, tol), 2.5 * PI, whole),
@@ -506,11 +509,15 @@ fn a_continuation_on_a_wall_bounded_by_an_ellipse_builds_every_op() {
 /// circle's plane meets the ellipse's. The overlap is the tube less the
 /// part under `z = 0.5`, `1.5π − 2/15`; `t ∖ r` is that part, `2/15`,
 /// `r ∖ t` the rod above `z = 2` and the part under the slant,
-/// `0.5π + 2/15`, and the union `2π + 2/15`. Whichever member's wall a
-/// union keeps, the piece of the other's rim lying across it (the
-/// ellipse's arc over `x > 0` in `t ∪ r`, the circle's over `x < 0` in
-/// `r ∪ t`) rests in the one wall record's chart, derived
-/// ([`across_a_wall`]).
+/// `0.5π + 2/15`, and the union `2π + 2/15`. The two walls overlap all
+/// the way round, so a union's is one wall in two faces, in both orders.
+/// Which stretch of a member's outline parts them is the order's
+/// (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`):
+/// a piece of the ellipse's arc over `x > 0` in `t ∪ r`, and of the
+/// circle's over `x < 0` in `r ∪ t`, each resting in the one wall
+/// record's chart, derived ([`across_a_wall`]). Rulings alone part them
+/// where the rod's seam lines up with the tube's (both orders), and in
+/// `r ∪ t` also where it stands at the two crossings.
 #[test]
 fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
     let tol = Tol::witness();
@@ -526,18 +533,20 @@ fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
         );
         let label = |op: &str| format!("turn {turn}: {op}");
         let union = 2.0 * PI + 2.0 / 15.0;
+        let (sin, cos) = turn.sin_cos();
+        let (lined_up, at_the_crossings) = (sin.abs() < 1e-9, cos.abs() < 1e-9);
         for (op, res, volume, across) in [
             (
                 "t ∪ r",
                 topo::union(&t, &r, tol),
                 union,
-                Some(CurveKind::Ellipse),
+                (!lined_up).then_some(CurveKind::Ellipse),
             ),
             (
                 "r ∪ t",
                 topo::union(&r, &t, tol),
                 union,
-                Some(CurveKind::Circle),
+                (!lined_up && !at_the_crossings).then_some(CurveKind::Circle),
             ),
             ("t ∖ r", topo::subtract(&t, &r, tol), 2.0 / 15.0, None),
             (
@@ -566,7 +575,18 @@ fn a_rim_across_a_walls_ellipse_builds_every_op_in_both_orders() {
                 m.enclosure.volume,
                 m.enclosure.volume_pad
             );
+            if op.contains('∪') {
+                assert_eq!(
+                    bb.body.faces().count(),
+                    5,
+                    "{}: one wall in two faces",
+                    label(op)
+                );
+            }
             let kinds = across_a_wall(&bb.body, &label(op), &[0.0, turn]);
+            if op.contains('∪') && across.is_none() {
+                assert!(kinds.is_empty(), "{}: rulings alone: {kinds:?}", label(op));
+            }
             if let Some(kind) = across {
                 assert!(
                     holds(&kinds, kind),
@@ -773,8 +793,13 @@ fn a_half_rod_and_a_rod_on_its_wall_are_embedded() {
 /// flat face.** The half rod `y ≥ 0` on `z ∈ [0, 2]` and a coaxial rod
 /// of the same radius on `z ∈ [1, 3]`, turned `1.3` rad so its seam
 /// rulings miss the flat face's corners, their walls one carrier. Its
-/// volume is `2.5π` in both orders, and what lies across the kept wall
-/// rests in the one wall record's chart ([`across_a_wall`]):
+/// volume is `2.5π` in both orders, and it has six faces in both. The two walls
+/// overlap and close on each other, so they are one wall in two faces, and which
+/// stretch of a member's outline still parts them is the order's: it passes one
+/// corner more in one order, which then has an edge and a vertex more
+/// (`work/borders/a-closed-wall-whose-members-overlap-all-the-way-round-keeps-a-rim-that-turns-on-the-order.md`).
+/// What lies across the kept wall rests in the one wall record's chart
+/// ([`across_a_wall`]):
 ///
 /// - **Rod first** keeps the rod's wall whole: the rod's lower rim lies
 ///   across it over `y > 0`. The flat face `y = 0` under the rod, moved
@@ -783,9 +808,10 @@ fn a_half_rod_and_a_rod_on_its_wall_are_embedded() {
 ///   `2.5π + d·√(1 − d²) + asin d`. The move carries the rim's ends, so
 ///   a declaration stamped on the rim, which nothing stated, would have
 ///   to follow a move that is no rigid shift of it, and refuse.
-/// - **Half rod first** keeps the half rod's wall whole: its top rim and
-///   its flat face's two rulings over `z ∈ [1, 2]` lie across it, the
-///   rulings restated as derived lines. Its flat face does not move: a
+/// - **Half rod first** keeps the half rod's wall whole: a stretch of its
+///   top rim and one of its flat face's two rulings over `z ∈ [1, 2]` lie
+///   across it, the ruling restated as a derived line. The other ruling is
+///   glued across. Its flat face does not move: a
 ///   ruling of the face continues across the wall above it, so the
 ///   corner between them has no one place to go, and the door refuses
 ///   that.
@@ -795,7 +821,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
     let (half, rod) = half_rod_and_rod();
     for (op, res, rulings, moves) in [
         ("rod ∪ half", topo::union(&rod, &half, tol), 0, true),
-        ("half ∪ rod", topo::union(&half, &rod, tol), 2, false),
+        ("half ∪ rod", topo::union(&half, &rod, tol), 1, false),
     ] {
         let Ok(BooleanResult::Body(bb)) = res else {
             panic!("{op}: builds: {res:?}");
@@ -809,6 +835,7 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
             m.enclosure.volume,
             m.enclosure.volume_pad
         );
+        assert_eq!(bb.body.faces().count(), 6, "{op}: the wall is two faces");
         let kinds = across_a_wall(&bb.body, op, &[0.0, 1.3]);
         assert!(
             holds(&kinds, CurveKind::Circle),

@@ -7204,9 +7204,11 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::CutsWait { .. }
                 | Merge::ChartVertex { .. }
                 | Merge::WholeOutline { .. }
                 | Merge::CapWithNoVertex { .. }
+                | Merge::HoleOfNoWidth { .. }
                 | Merge::WithheldRunNotWhole { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
                 Merge::OneRecordUncertified { error } if error.past_the_class_reading() => {
@@ -14816,7 +14818,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
-        let crate::finish::Built { body, records } = built;
+        let (body, records) = built.into_parts();
         let finishing = crate::face_boxes::Finishing::of(&body);
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             validate_composed((&finishing).into(), tol)
@@ -14830,12 +14832,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // confirm is a check like tier 3's.
         let band = linear_band(tol)?;
         let region = Some(CertifiedLanes::<T>::held().region);
-        let mut built = crate::finish::Built { body, records };
+        let wall_cuts = body.wall_cuts;
+        let mut built = crate::finish::Built::of(body)
+            .with_wall_cuts(wall_cuts)
+            .recording(records);
         if let Some(made) = made {
             let read = (band, tol);
             built = crate::census::less_what_the_gate_reads_otherwise(built, made, read, region);
         }
-        let crate::finish::Built { body, records } = built;
+        let (body, records) = built.into_parts();
         let mut read = geom_core::k_stats::checking(|| {
             crate::census::confirm_only(&body, &records, band, region)
         });

@@ -356,7 +356,8 @@ fn a_third_member_folds_in_beside_a_barrels_touch() {
     assert_eq!(built.body.solids().count(), 3);
     assert_eq!(built.contacts().len(), 1, "{:?}", built.contacts());
     let (v, pad) = volume(&barrel);
-    measures("the fold", &built.body, (v + SLAB + 1.0, pad));
+    let body = built.body.finished().expect("the last step's");
+    measures("the fold", body, (v + SLAB + 1.0, pad));
 }
 
 /// The at-rest census's findings on a record of the barrel's wall and the

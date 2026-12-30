@@ -350,16 +350,16 @@ pub use join::CompletedPolygonPair;
 #[cfg(feature = "sweep-testing")]
 pub use join::join_segments_in_order;
 pub use nary::{
-    Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
-    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
+    Accumulated, Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember,
+    NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
     nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, JoinedPieces,
-    KilledSplits, OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError,
-    Settler, boolean_op_with, boolean_placed, intersect, subtract, union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, HoldsContacts,
+    JoinedPieces, KilledSplits, OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError,
+    SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -2717,6 +2717,9 @@ pub(in crate::boolean) struct Glue<T: geom_brep::ScalarLanes> {
     /// Whether the operation decides its own coincidences or is given
     /// them ([`Verdicts`]).
     pub(in crate::boolean) verdicts: Verdicts,
+    /// Whether the result's walls' cuts are settled here or wait for a
+    /// fold's last step.
+    pub(in crate::boolean) wall_cuts: crate::merge_faces::WallCuts,
 }
 
 /// **Where a boolean's coincidence verdicts come from.** An operation
@@ -2756,6 +2759,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             solids: Default::default(),
             verdicts: Verdicts::Decided,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 
@@ -2787,6 +2791,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
                     .collect()
             }),
             verdicts,
+            wall_cuts: crate::merge_faces::WallCuts::Settled,
         }
     }
 }

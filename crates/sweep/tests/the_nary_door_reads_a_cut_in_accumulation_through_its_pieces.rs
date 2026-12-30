@@ -94,7 +94,7 @@ fn a_fold_over_balls_a_step_cuts_in_builds_at_its_closed_form() {
             "{what}: the step joining member {} cuts the accumulation's ball in",
             cut + 1
         );
-        let last = &run.steps.last().unwrap().body.body;
+        let last = run.result().unwrap().body.finished().unwrap();
         let faces = |b: &topo::Body<f64>| b.faces().count();
         let brought: usize = bodies.iter().map(|b| faces(b)).sum();
         assert!(
@@ -130,7 +130,7 @@ fn a_verdict_on_a_cut_member_face_reaches_the_next_step() {
     );
     let two_shells = finished(
         "two shells",
-        pair.steps.last().unwrap().body.body.clone(),
+        pair.result().unwrap().body.finished().unwrap().clone(),
         tol(),
     );
     let run = nary(
@@ -161,7 +161,8 @@ fn a_verdict_on_a_cut_member_face_reaches_the_next_step() {
     );
     let valid = topo::validate_pseudomanifold(&last.body.body, last.body.contacts(), tol());
     assert!(valid.is_ok(), "valid by its own records: {valid:?}");
-    let got = topo::test_support::pinned_volume("the fold", &last.body.body, tol()).volume;
+    let whole = last.body.body.finished().expect("the last step's");
+    let got = topo::test_support::pinned_volume("the fold", whole, tol()).volume;
     let want = 3.0 * ball_volume() - lens_volume();
     assert!(
         (got - want).abs() <= 1e-6 * want,
@@ -173,7 +174,7 @@ fn a_verdict_on_a_cut_member_face_reaches_the_next_step() {
 /// (0 for A, 1 for B): the output stage deletes a cut's piece between
 /// two pieces of the face it divided with one of them, a substitution
 /// row from that piece onto the face that keeps it.
-fn closes_a_cut(out: &topo::BooleanBody<f64>, side: usize) -> bool {
+fn closes_a_cut(out: &topo::BooleanBody<f64, topo::Accumulated<f64>>, side: usize) -> bool {
     let grafted: Vec<topo::FaceKey> = out.naming.graft_faces.iter().map(|&(_, r)| r).collect();
     out.naming.substitutions.rows().iter().any(|&(dead, kept)| {
         let (topo::Cell::Face(_), topo::Cell::Face(kept)) = (dead, kept) else {

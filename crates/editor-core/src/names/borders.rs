@@ -2076,7 +2076,7 @@ mod tests {
             ..topo::BooleanNaming::default()
         };
         let step = |step: topo::NaryStep<f64>| topo::ToolStep {
-            body: topo::FinishedBody::into_body(step.body.body),
+            body: topo::Body::clone(&step.body.body),
             naming: step.body.naming,
             lost: step.body.lost,
             holdings: step.holdings,
