@@ -296,7 +296,7 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
     }
 
     fn outlines(&self) -> Option<[Outline<T>; 2]> {
-        let Ok(geom::Surface::Plane { frame }) = self.body.face_surface(self.faces[0]) else {
+        let geom::Surface::Plane { frame } = self.body.face(self.faces[0])?.surface().ok()? else {
             return None;
         };
         let axes = [frame.u_ref(), frame.axis().cross(frame.u_ref())];
