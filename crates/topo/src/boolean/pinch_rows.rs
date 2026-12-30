@@ -442,3 +442,78 @@ fn turned_over(s: &BoolSector<f64>) -> BoolSector<f64> {
         ..s.clone()
     }
 }
+
+#[test]
+fn zz_n3() {
+    let profile = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 4.0),
+        (-4.0, 4.0),
+        (-4.0, 2.0),
+        (0.0, 2.0),
+        (0.0, 0.0),
+        (-0.7, 0.7),
+        (-1.4, 0.0),
+        (-1.4, -1.0),
+        (0.0, -1.0),
+    ];
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    for k in 0..60 {
+        let turned = |by: f64| {
+            geom_core::Affine3::rotation_about_axis(
+                geom_core::Point3::origin(),
+                Vec3::new(1.0, 2.0, 3.0),
+                by,
+            )
+        };
+        let (turn, back) = (turned(0.1 * f64::from(k)), turned(-0.1 * f64::from(k)));
+        let mut body = Body::<f64>::new();
+        let built = fx::prism_ops(
+            &mut body,
+            &profile,
+            (-1.0, 0.0),
+            |x, y, z| turn.transform_point(geom_core::Point3::new(x, y, z)),
+            fx::FaceGeometry::Certified,
+            Tol::witness(),
+        );
+        let face = built.seed.face;
+        let slits = SlitTips::of_pairs([]);
+        for operand in [Operand::A] {
+            let vs = [built.struts[0].vertex, built.struts[6].vertex];
+            let mut stars: Vec<_> = vs
+                .iter()
+                .map(|&v| ((operand, v), Star::walk(&body, v, &slits, band())))
+                .collect();
+            Pinches::default()
+                .read_point([(&body, &slits); 2], &mut stars, band())
+                .unwrap();
+            for (n, (_, star)) in stars.iter().enumerate() {
+                let star = star.as_ref().unwrap();
+                for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
+                    if bound.real() || sector.face != face {
+                        continue;
+                    }
+                    let d = back.transform_vec(bound.dir.get());
+                    let run = match bound.support() {
+                        crate::bound_side::BoundSupport::Bisector { run, .. } => {
+                            run.map(|r| (r.below().length(), r.above().length()))
+                        }
+                        _ => None,
+                    };
+                    *seen
+                        .entry(format!(
+                            "vertex {n} d {:.3} {:.3} run {}",
+                            d.x,
+                            d.y,
+                            run.map_or("none".into(), |(a, b)| format!("{a:.4}..{b:.4}"))
+                        ))
+                        .or_default() += 1;
+                }
+            }
+        }
+    }
+    for (k, v) in seen {
+        println!("N3 {v:3} {k}");
+    }
+}

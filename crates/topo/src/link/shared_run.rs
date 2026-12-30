@@ -54,7 +54,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         ArcEnd {
             drawn_to: w,
             read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
-            runs: on.known_runs(w).chain(s.known_runs(w)).next().is_some(),
+            runs: on.runs_throughout(w) || s.runs_throughout(w),
         }
     }
 }
@@ -74,6 +74,29 @@ impl<T: Decide> Sector<T, Dir<T>> {
     pub(super) fn runs_along(&self, w: Dir<T>, length: LeverBounds<T>) -> LeverBounds<T> {
         self.known_runs(w)
             .fold(length, |held, (spread, holds)| spread.within(held, holds))
+    }
+
+    /// **Whether every value's `w` lies in a wedge of this sheet whose rays' runs
+    /// are known**: strictly inside one, or about the ray that two of them share,
+    /// left of the first's other ray and right of the second's. A wedge that holds
+    /// `w` for some values alone says nothing for the rest, whose run may not be
+    /// known at all.
+    fn runs_throughout(&self, w: Dir<T>) -> bool {
+        if self.known_runs(w).any(|(_, holds)| holds) {
+            return true;
+        }
+        let (zero, m) = (T::zero(), self.outward);
+        let known = |r: Dir<T>| r.run_at(w).is_some();
+        let turns = |a: Dir<T>, b: Dir<T>| {
+            structure_ascends(zero, a.unit().get().cross(b.unit().get()).dot(m))
+        };
+        self.wedges
+            .iter()
+            .zip(self.wedges.iter().skip(1))
+            .any(|(first, second)| {
+                let rays = [first.0, first.1, second.1];
+                rays.into_iter().all(known) && turns(first.0, w) && turns(w, second.1)
+            })
     }
 
     /// The far side along `w` of each wedge that may hold it, where both its rays'

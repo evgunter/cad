@@ -622,3 +622,121 @@ fn corners_of_one_plane_are_read_with_no_run_known() {
         }
     }
 }
+
+/// One solid's edge along x between two sheets: `s` on `z = 0`, `y > 0`, and `on`
+/// at `open` from it, each cut square to the edge. `unknown` says of the edge both
+/// ways and of the cut, on each sheet, whether how far the face runs along it is
+/// not known. The answer to `q`, whether it is refused for a run, and whether the
+/// reading leaves anything open.
+fn dihedral<T: Decide>(
+    open: T,
+    unknown: [[bool; 3]; 2],
+    q: Vec3<f64>,
+) -> (Option<Material>, bool, bool) {
+    let c = fixture::<T>;
+    let o = Point3::origin();
+    let sheet = |outward, across: Vec3<T>, turned: f64, unknown: [bool; 3]| {
+        let edge = |x: f64| at(Vec3::new(x * turned, 0.0, 0.0));
+        let rays = [edge(1.0), across, edge(-1.0)].map(|r| super::point_ray(o, o + r));
+        let ray = |k: usize| {
+            if unknown[k] {
+                rays[k].of_unknown_run()
+            } else {
+                rays[k]
+            }
+        };
+        Fan {
+            outward,
+            apex: o,
+            rays: (0..3).map(ray).collect(),
+        }
+    };
+    let (sin, cos) = open.sin_cos();
+    let up = at(Vec3::new(0.0, 0.0, 1.0));
+    let s = sheet(up, at(Vec3::new(0.0, 1.0, 0.0)), 1.0, unknown[0]);
+    let down = Vec3::new(c(0.0), -sin, -cos);
+    let on = sheet(down, Vec3::new(c(0.0), cos, -sin), -1.0, unknown[1]);
+    let cone = Cone::gathered(o, vec![s, on], Vec::new()).expect("a cone of faces");
+    let bracket = Bracket::open();
+    let got = cone.reads_tied(super::point_ray(o, o + at(q)), &[], band());
+    let log = bracket.finish();
+    let passed = |m: &geom_core::k_stats::Mark| m.site == super::REFERENCES_PASSED.site();
+    let open = !log.escalations.is_empty() || log.marks.iter().any(passed);
+    let run = got.as_ref().is_err_and(super::Unread::run_unknown);
+    (got.ok(), run, open)
+}
+
+/// Whether the box `mid ± half` of an edge's opening answers and leaves nothing
+/// open, and how many of its members are refused for a run.
+///
+/// # Panics
+///
+/// Where it answers so and a member does not answer alike.
+fn held_to_members(
+    (mid, half): (f64, f64),
+    unknown: [[bool; 3]; 2],
+    q: Vec3<f64>,
+) -> (bool, usize) {
+    let (answer, _, open) = over("tied_sheets_open", (mid, half), |t| dihedral(t, unknown, q));
+    let clean = answer.is_some() && !open;
+    let mut refused = 0;
+    for k in -8_i32..=8 {
+        let t = mid + half * (1.0 - 1e-9) * f64::from(k) / 8.0;
+        let (own, run, _) = dihedral(t, unknown, q);
+        refused += usize::from(run);
+        assert!(
+            !clean || own == answer,
+            "{mid} ± {half}, {unknown:?}, {q:?}: {answer:?}, and {own:?} at {t}"
+        );
+    }
+    (clean, refused)
+}
+
+/// **A run is known over a box where it is at every member.** An edge that opens
+/// from under a right angle to over it, its lower face's run square to it not
+/// known, read by directions in the upper face's plane: past a right angle the
+/// upper face does not hold the reference, and the member is refused. Red where a
+/// sheet that some members' reference lies in gives the box its run: it then
+/// answers and leaves nothing.
+#[test]
+fn a_box_whose_reference_only_some_members_sheets_hold_leaves_it_open() {
+    let right = core::f64::consts::FRAC_PI_2;
+    let unknown = [[false; 3], [false, true, false]];
+    for x in [0.0, 0.3, -2.0] {
+        for half in [0.2, 0.01, 1e-6] {
+            let (clean, refused) = held_to_members((right, half), unknown, Vec3::new(x, -1.0, 0.0));
+            assert!(!clean && refused > 0, "{x}, ± {half}: {refused} refused");
+        }
+    }
+}
+
+/// **A box that answers with nothing open over faces of unknown run owes its answer
+/// to every member**, one that is refused for a run included: edges of any opening,
+/// any of their runs not known, read by directions of any length. Red as the row
+/// before.
+#[test]
+fn a_box_over_unknown_runs_answers_as_its_members() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 31)
+    };
+    let (mut clean, mut refused) = (0, 0);
+    for n in 0..240 {
+        let half = [0.2, 0.01, 1e-6][n % 3];
+        let mid = 0.3 + 2.5 * draw();
+        let unknown = [(); 2].map(|()| [(); 3].map(|()| draw() < 0.4));
+        let flat = if draw() < 0.5 { 0.0 } else { 1.0 };
+        let q = Vec3::new(draw() - 0.5, 2.0 * draw() - 1.0, flat * (draw() - 0.5));
+        let q = q.normalize() * [0.3, 1.0, 30.0][(3.0 * draw()) as usize];
+        let (own, gone) = held_to_members((mid, half), unknown, q);
+        clean += usize::from(own && unknown.iter().flatten().any(|&u| u));
+        refused += usize::from(gone > 0);
+    }
+    assert!(
+        clean > 20 && refused > 20,
+        "{clean} answer, {refused} hold a refused member"
+    );
+}

@@ -1537,11 +1537,14 @@ pub(crate) enum Unsettled<T> {
     /// box.
     Spread,
     /// How far either of two sheets runs along a reference is not known, and they
-    /// are not one plane as far out as it is read ([`ArcEnd::runs`]): a face whose
-    /// boundary `star::run` does not read, as at a sphere's pole, on a torus, or by
-    /// an edge that stands as a spiric; a corner's divider where another pass has
-    /// ended the face; or one that a box spreads. No band decides it, so a reading in band speaks
-    /// ahead of it; a narrower box may.
+    /// are not one plane as far out as it is read ([`ArcEnd::runs`]). What leaves a
+    /// face's run not known is `star::run::face_run`'s to say; and over a box, a
+    /// reference that only some values' sheets hold. It is asked of any two sheets
+    /// and not of a tie alone, so a plain side is refused too, as at an obtuse edge
+    /// where one face's run is not known and the other does not hold the reference
+    /// (`work/attempts/a-plain-side-is-refused-where-one-faces-run-is-not-known.md`).
+    /// No band decides it, so a reading in band speaks ahead of it; a narrower box
+    /// may.
     RunUnknown,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two

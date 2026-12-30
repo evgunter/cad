@@ -4444,10 +4444,9 @@ pub enum LineUnread {
     NoReference,
     /// How far the other operand's faces about the line run from it, in the
     /// direction the side would be read by, is not known
-    /// (`link::Unsettled::RunUnknown`): a pole's, a torus's, or one beside an
-    /// edge that `star::run` does not read. Read farther than they run, two faces
-    /// within the input tolerance of each other would tell of a wedge that no
-    /// solid holds.
+    /// (`link::Unsettled::RunUnknown`, which says when). Read farther than they
+    /// run, two faces within the input tolerance of each other would tell of a
+    /// wedge that no solid holds.
     RunUnknown,
 }
 
