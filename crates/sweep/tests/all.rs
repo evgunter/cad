@@ -249,6 +249,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_set_a_small_gap_off_another_unites_with_it.rs"]
+mod a_loft_set_a_small_gap_off_another_unites_with_it;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
@@ -419,6 +421,8 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
+#[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
+mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
 mod a_round_wall_clear_of_a_leaned_one_combines;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
