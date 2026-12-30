@@ -825,7 +825,10 @@ fn a_box_answers_as_its_members_beside_a_turn() {
         }
     }
     let draws = fuzz::scaled(40);
-    assert!(16 * compared > draws, "{compared} of {draws} boxes compared");
+    assert!(
+        16 * compared > draws,
+        "{compared} of {draws} boxes compared"
+    );
 }
 
 /// **No answer of a line and a conic rests on where a polish lands**: read
