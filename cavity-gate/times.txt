@@ -1,0 +1,151 @@
+== all-log.tsv shells 5979 asked 5501
+sum shell 1736 s battery 57 door 1085; without 593
+pass 5429 median 0.027 p90 0.111 p99 2.465 max 33.74 sum 888; over 1s 71
+refuse 72 median 0.507 p90 23.735 p99 33.802 max 33.80 sum 255; over 1s 22
+carriers                                       n    added of shell   median   worst
+Approx,Plane                                  22   369.4s      82%   26.498   33.74
+Cylinder,Plane                              2774   276.7s      69%    0.043    8.73
+Cylinder,Plane,Torus                         175    78.1s      78%    0.116    8.49
+Cone,Plane,Torus                             383    51.5s      80%    0.099    3.40
+Plane                                       1628    38.3s      74%    0.003   31.42
+Cone,Plane                                    95    20.4s      83%    0.117    1.26
+Cone,Cylinder,Plane,Torus                    108    13.4s      82%    0.120    0.32
+Plane,Torus                                   43     9.9s      88%    0.150    0.77
+Cone,Cylinder,Plane                           18     9.1s      47%    0.189    4.45
+Cylinder,Plane,Sphere                         60     6.6s      71%    0.024    1.57
+Torus                                         32     5.8s      67%    0.019    4.16
+Sphere,Torus                                   1     4.7s      69%    4.736    4.74
+Plane,Sphere                                  55     3.1s      83%    0.035    0.31
+Cylinder                                       1     0.6s      39%    0.561    0.56
+Sphere                                        33     0.5s      75%    0.013    0.04
+Nurbs,Plane                                    1     0.0s      14%    0.039    0.04
+worst passes
+  0.23 + 33.51 of 39.85  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried
+  0.01 + 31.68 of 37.81  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_caps_stop_two_seams_up_goes_with_its_factor
+  0.02 + 31.40 of 36.88  Plane6  an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger
+  0.01 + 31.02 of 36.43  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_caps_stop_two_seams_up_goes_with_its_factor
+  0.23 + 30.15 of 36.48  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_store_serves_a_familys_need
+  0.37 + 29.49 of 35.36  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger
+  0.17 + 29.22 of 35.09  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses
+  0.01 + 29.06 of 34.38  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_caps_stop_two_seams_up_goes_with_its_factor
+  0.17 + 27.96 of 33.96  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_caps_stop_two_seams_up_goes_with_its_factor
+  0.17 + 27.73 of 33.23  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::an_instance_needs_what_its_parts_product_needed
+  0.01 + 26.77 of 32.66  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses
+  0.18 + 26.32 of 31.78  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::a_lone_capped_node_is_said_and_nothing_takes_its_place
+  0.01 + 26.47 of 32.47  Approx1,Plane5  an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried
+  2.20 + 9.10 of 17.28  Approx4,Plane2  encl_curved_loft_shell::shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit
+  0.95 + 7.78 of 13.44  Cylinder11,Plane6  shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are
+  0.90 + 7.58 of 13.77  Cylinder5,Plane2,Torus3  shell_pipe_tee::a_mouth_that_the_walls_swallow_refuses
+  0.00 + 7.37 of 7.40  Cylinder1,Plane2,Torus1  shell_smooth_joints::a_smooth_rim_that_the_wall_all_but_uses_up_shells
+  0.48 + 6.59 of 10.83  Cylinder4,Plane2,Torus2  shell_pipe_tee::a_ring_with_a_rod_shells_closed_and_open
+  0.71 + 6.08 of 10.33  Cylinder4,Plane2  shell_pipe_tee::a_drilled_rod_shells_wherever_its_seam_is
+  0.48 + 6.17 of 10.24  Cylinder4,Plane2,Torus2  shell_pipe_tee::a_ring_with_a_rod_shells_closed_and_open
+  0.00 + 6.52 of 6.55  Cylinder1,Plane2,Torus1  shell_smooth_joints::a_smooth_rim_that_the_wall_all_but_uses_up_shells
+  0.01 + 6.45 of 6.47  Cylinder1,Plane2,Torus1  shell_smooth_joints::a_smooth_rim_that_the_wall_all_but_uses_up_shells
+  0.53 + 5.83 of 9.56  Cylinder11,Plane4  shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are
+  0.01 + 6.05 of 6.08  Cylinder1,Plane2,Torus1  shell_smooth_joints::a_smooth_rim_that_the_wall_all_but_uses_up_shells
+  0.56 + 5.41 of 10.85  Cylinder4,Plane4,Torus2  shell_pipe_tee::an_elbow_with_a_rod_shells
+== tour-log.tsv shells 81 asked 80
+sum shell 5 s battery 0 door 3; without 2
+pass 80 median 0.023 p90 0.090 p99 0.562 max 0.56 sum 3; over 1s 0
+carriers                                       n    added of shell   median   worst
+Cylinder,Plane,Torus                          18     1.0s      66%    0.023    0.56
+Cone,Cylinder,Plane,Torus                      8     0.9s      85%    0.094    0.19
+Cylinder,Plane,Sphere                         14     0.6s      71%    0.048    0.08
+Cylinder,Plane                                24     0.4s      49%    0.008    0.05
+Plane                                         13     0.2s      54%    0.012    0.05
+Plane,Sphere                                   1     0.0s      58%    0.032    0.03
+Cone,Plane                                     1     0.0s      46%    0.012    0.01
+Plane,Torus                                    1     0.0s      58%    0.007    0.01
+worst passes
+  0.01 + 0.56 of 0.67  Cylinder2,Plane6,Torus1  torusvessel::the_quarter_vessel::the_quarter_vessel_meshes_to_its_closed_form
+  0.00 + 0.19 of 0.22  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_opens_at_both_its_ends
+  0.00 + 0.15 of 0.18  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_opens_at_both_its_ends
+  0.01 + 0.13 of 0.15  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_shells_to_the_drawn_wall
+  0.00 + 0.09 of 0.11  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_shells_to_the_drawn_wall
+  0.00 + 0.09 of 0.12  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_shells_to_the_drawn_wall
+  0.00 + 0.09 of 0.11  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_opens_at_both_its_ends
+  0.00 + 0.09 of 0.11  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_opens_at_both_its_ends
+  0.00 + 0.09 of 0.10  Cone1,Cylinder2,Plane2,Torus2  klein::the_solid_bulb_shells_to_the_drawn_wall
+  0.01 + 0.07 of 0.12  Cylinder1,Plane2,Sphere1  verbs_teapot_r1_probes::p3_wall1_hollows_to_its_closed_form
+  0.00 + 0.08 of 0.12  Cylinder1,Plane2,Sphere1  teapot::the_spout_holds_its_walls_volume
+  0.00 + 0.07 of 0.10  Cylinder2,Plane4,Torus1  verbs_torus_vessel::the_bellied_band_moves_its_minor_radius_toward_the_tube_centre
+  0.00 + 0.06 of 0.07  Cylinder1,Plane2,Sphere1  teapot::the_lid_rolls_its_three_rims
+  0.00 + 0.05 of 0.09  Cylinder2,Plane4,Torus2  verbs_torus_vessel::one_body_carrying_both_senses_moves_each_chart_its_own_way
+  0.01 + 0.04 of 0.07  Cylinder1,Plane4  verbs_teapot_r2_probes::r2_partial_revolve_one_cap_face
+  0.00 + 0.05 of 0.07  Cylinder1,Plane2,Sphere1  teapot::the_pot_is_a_wall_about_a_cavity_and_opens_at_its_mouth
+  0.00 + 0.05 of 0.08  Cylinder2,Plane4,Torus1  verbs_torus_vessel::the_bellied_band_moves_its_minor_radius_toward_the_tube_centre
+  0.00 + 0.05 of 0.07  Cylinder1,Plane2,Sphere1  teapot::one_edit_bends_the_spout
+  0.01 + 0.04 of 0.07  Cylinder1,Plane2,Sphere1  teapot::the_pot_is_a_wall_about_a_cavity_and_opens_at_its_mouth
+  0.00 + 0.05 of 0.07  Cylinder1,Plane2,Sphere1  teapot::the_handles_roots_end_inside_the_wall
+  0.01 + 0.04 of 0.09  Plane14  verbs_teapot_r2_probes::r2_oblique_plane_prisms_outside_their_table
+  0.00 + 0.05 of 0.06  Cylinder1,Plane1,Sphere1  verbs_teapot::the_hollow_now_survives_every_axial_junction
+  0.00 + 0.05 of 0.06  Cylinder1,Plane4  verbs_teapot_r2_probes::r2_partial_revolve_one_cap_face
+  0.00 + 0.04 of 0.05  Cylinder1,Plane1,Sphere1  verbs_teapot::the_not_a_rigid_translation_door_is_unreachable_at_rest
+  0.01 + 0.03 of 0.08  Cylinder3,Plane4  verbs_teapot_r2_probes::r2_the_scene_numbers
+== viewer-log.tsv shells 1362 asked 1305
+sum shell 10 s battery 1 door 3; without 6
+pass 1305 median 0.003 p90 0.004 p99 0.009 max 0.02 sum 4; over 1s 0
+carriers                                       n    added of shell   median   worst
+Plane                                       1305     4.2s      46%    0.003    0.02
+worst passes
+  0.00 + 0.02 of 0.01  Plane6  combine_ops::the_body_seats_admissions_evaluate_as_bodies
+  0.01 + 0.01 of 0.02  Plane6  lists_keep_their_entries::a_name_on_one_member_of_a_group_holds_no_other
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.00 + 0.01 of 0.01  Plane9  combine_ops::the_body_seats_admissions_evaluate_as_bodies
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_any_features
+  0.00 + 0.01 of 0.01  Plane6  combine_ops::the_body_seats_admissions_evaluate_as_bodies
+  0.00 + 0.01 of 0.02  Plane6  lists_keep_their_entries::a_name_on_one_member_of_a_group_holds_no_other
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_any_features
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.01 + 0.00 of 0.01  Plane6  lists_keep_their_entries::an_operand_listed_itself_gives_its_place_before_one_in_a_shell
+  0.00 + 0.01 of 0.02  Plane6  pattern_of_a_pattern::a_grid_brings_a_list_the_copies_of_what_it_held
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.00 + 0.01 of 0.02  Plane6  pattern_of_a_pattern::a_later_count_brings_in_the_copies_of_what_each_list_held
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::nothing_stands_twice_by_an_add
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_any_features
+  0.00 + 0.01 of 0.01  Plane6  stand_ins::fixing_the_failure_re_hides_the_stand_ins_and_keeps_the_authors_toggles
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_what_was_made_of_each
+  0.00 + 0.00 of 0.02  Plane6  lists_keep_their_entries::an_operand_listed_itself_gives_its_place_before_one_in_a_shell
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_used_up_family_says_which_members_are_missing
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_any_features
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_button_names_what_its_press_brings
+  0.00 + 0.01 of 0.01  Plane6  rows_in_lists::a_member_asked_for_stays_beside_any_features
+  0.01 + 0.00 of 0.01  Plane6  review_named_press::the_button_and_the_press_agree_over_generated_documents
+== py-log.tsv shells 60 asked 50
+sum shell 85 s battery 1 door 54; without 31
+pass 50 median 0.003 p90 0.094 p99 27.446 max 27.45 sum 55; over 1s 2
+carriers                                       n    added of shell   median   worst
+Approx,Plane                                   2    53.6s      82%   27.446   27.45
+Cylinder,Plane,Torus                           2     0.4s      82%    0.271    0.27
+Cylinder,Plane,Sphere                          9     0.4s      70%    0.024    0.09
+Plane                                         33     0.1s      37%    0.002    0.01
+Cylinder,Plane                                 4     0.0s      37%    0.010    0.01
+worst passes
+  0.29 + 27.15 of 34.17  Approx1,Plane5  python
+  0.17 + 25.99 of 31.60  Approx1,Plane5  python
+  0.00 + 0.27 of 0.31  Cylinder2,Plane6,Torus1  python
+  0.01 + 0.10 of 0.16  Cylinder2,Plane4,Torus1  python
+  0.01 + 0.08 of 0.12  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.07 of 0.10  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.06 of 0.09  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.03 of 0.06  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.02 of 0.03  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.02 of 0.03  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.02 of 0.03  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.02 of 0.03  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.02 of 0.03  Cylinder1,Plane2,Sphere1  python
+  0.00 + 0.01 of 0.03  Cylinder2,Plane2  python
+  0.00 + 0.01 of 0.02  Plane6  python
+  0.01 + 0.00 of 0.03  Cylinder2,Plane2  python
+  0.00 + 0.01 of 0.02  Cylinder2,Plane2  python
+  0.00 + 0.01 of 0.02  Plane6  python
+  0.00 + 0.00 of 0.01  Cylinder2,Plane2  python
+  0.00 + 0.00 of 0.01  Plane6  python
+  0.00 + 0.00 of 0.01  Plane6  python
+  0.00 + 0.00 of 0.01  Plane6  python
+  0.00 + 0.00 of 0.01  Plane6  python
+  0.00 + 0.00 of 0.01  Plane6  python
+  0.00 + 0.00 of 0.01  Plane6  python
