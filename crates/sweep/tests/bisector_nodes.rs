@@ -1246,7 +1246,12 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
                 LoopTurnWhy::Together([LoopTurnEdge::Edge(a), LoopTurnEdge::Edge(b)])
                     if tied.contains(&pair(a, b))
             ),
-            ValidationError::SliverDihedral { check, .. } => *check == topo::WedgeCheck::Dihedral,
+            // The lune's edges: its faces stand in band of each other, or one
+            // runs nowhere from the edge.
+            ValidationError::SliverDihedral { check, .. } => matches!(
+                check,
+                topo::WedgeCheck::Dihedral | topo::WedgeCheck::Room | topo::WedgeCheck::Run
+            ),
             _ => false,
         })
 }
@@ -1316,7 +1321,7 @@ fn the_near_node_poses_at_the_witness_band() {
         &[
             "A's cap δ = 1e-8, direct (A, B), ∪: the rim's placement or the chord's arm in \
              band, got Err(ResultInvalid { findings: NotFinished { findings: \
-             [SliverDihedral { edge: EdgeKey(7v1), check: Dihedral, cause: ",
+             [SliverDihedral { edge: EdgeKey(7v1), check: Run, cause: ",
         ],
         the_near_node_poses_at_the_witness_band_row,
     );
