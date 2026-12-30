@@ -256,8 +256,9 @@ fn through(params: &[f64], degree: usize, v: f64) -> Vec<f64> {
         b.swap(pivot, best);
         for i in (0..n).filter(|&i| i != pivot) {
             let share = rows[i][pivot] / rows[pivot][pivot];
-            for j in 0..n {
-                rows[i][j] -= share * rows[pivot][j];
+            let taken = rows[pivot].clone();
+            for (entry, taken) in rows[i].iter_mut().zip(taken) {
+                *entry -= share * taken;
             }
             b[i] -= share * b[pivot];
         }
