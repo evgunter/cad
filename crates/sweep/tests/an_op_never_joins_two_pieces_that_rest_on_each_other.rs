@@ -1,6 +1,6 @@
 //! Two solids of one operand may lie on each other over an area with no
-//! record to say so: the at-rest census reports two bars whose seat holds
-//! an arc, and records it only where every wall about it clears. An op that
+//! record to say so: the at-rest census records a seat only where every wall
+//! about it clears and every other touch of the two reads. An op that
 //! makes one solid of the two asks of their faces itself where nothing is on
 //! record, and refuses rather than build the seat in as a crack. Where the
 //! seat is on record a cut opens it, and a union that joins the two refuses
@@ -8,7 +8,7 @@
 //! as before.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
+use crate::common::arc_seats::{OFF_THE_RECORD, Outline, SEATS, at_height, bars, prism};
 use geom_core::test_support::rigid;
 use geom_core::{
     Affine3, Bounds, Decide, Dual64, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3,
@@ -153,8 +153,6 @@ fn area(body: &AtRestBody<f64>) -> f64 {
 enum Cut {
     /// Refuses the tool's seat.
     Seat,
-    /// Refuses before the gate.
-    Before(BooleanErrorKind),
     /// One solid of this volume, clear of the seat.
     Builds(f64),
     /// One solid of this volume and area, the seat open in it: a crack left
@@ -163,30 +161,35 @@ enum Cut {
 }
 
 /// **A cut by two bars at rest over an arc never leaves their seat in the
-/// target as a crack**, refused or opened, for the three seats in three
+/// target as a crack**, refused or opened, for the four seats in three
 /// poses: the seat inside
 /// the target with the tool through it, the tool wholly inside, whose crack
 /// parts two cavities of one solid, and the seat outside.
 #[test]
 fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
-    use Cut::{Before, Builds, Opens, Seat};
-    let revert = || Before(BooleanErrorKind::Revert);
-    let half_disc = core::f64::consts::PI / 8.0;
+    use Cut::{Builds, Opens, Seat};
     // The block of 13 × 12 × 1 less the bar below the seat, half its height.
     let outside = |foot: f64| Builds(156.0 - 0.5 * foot);
-    // The first two bars' feet and outlines; they share one unit of area.
-    let feet = 19.0 + 2.0 * half_disc;
-    let round = 40.0 + core::f64::consts::PI;
-    let cuts = [
+    // Two bars by the area of the lower one's foot and of the upper one's, the
+    // area that the two share, and the length of the two outlines.
+    let on_record = |[lower, upper]: [f64; 2], shared: f64, round: f64| {
+        let feet = lower + upper;
+        let ledges = 2.0 * shared;
         [
-            Opens(156.0 - 0.5 * feet, 362.0 - 2.0 + 0.5 * round),
-            Opens(468.0 - feet, 462.0 + 2.0 * feet + round - 2.0),
-            outside(10.0 + half_disc),
-        ],
-        [Seat, Seat, outside(10.0 + half_disc)],
-        [Seat, revert(), outside(10.0)],
-    ];
-    for ((what, a, b), cuts) in SEATS.into_iter().zip(cuts) {
+            Opens(156.0 - 0.5 * feet, 362.0 - ledges + 0.5 * round),
+            Opens(468.0 - feet, 462.0 + 2.0 * feet + round - ledges),
+            outside(lower),
+        ]
+    };
+    let pi = core::f64::consts::PI;
+    let half_disc = pi / 8.0;
+    let ends = on_record([10.0 + half_disc, 9.0 + half_disc], 1.0, 40.0 + pi);
+    // What a round corner of radius a half takes from the square one.
+    let off = 0.25 - pi / 16.0;
+    let corner = on_record([10.0, 9.0 - off], 1.0 - off, 41.0 + pi / 4.0);
+    let cuts = [ends, ends, corner, [Seat, Seat, outside(10.0)]];
+    let seats = SEATS.into_iter().chain([OFF_THE_RECORD]);
+    for ((what, a, b), cuts) in seats.zip(cuts) {
         let tool = bars::<f64>(a, b).body;
         let poses = [
             ("through", 0.5, 1.0),
@@ -200,9 +203,6 @@ fn a_cut_by_two_bars_at_rest_leaves_no_crack_at_their_seat() {
             let want_area = want;
             match want {
                 Seat => refuses_the_seat(&what, topo::Operand::B, &tool, cut),
-                Before(kind) => {
-                    assert_eq!(cut.map(|_| ()).map_err(|e| e.kind()), Err(kind), "{what}");
-                }
                 Builds(want) | Opens(want, _) => {
                     let out = built(&what, cut);
                     if let Opens(_, want) = want_area {
@@ -242,7 +242,8 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
-    for (what, a, b) in SEATS {
+    let [ends, near, _] = SEATS;
+    for (what, a, b) in [ends, near, OFF_THE_RECORD] {
         let ball = ball_poled_y(0.4, Vec3::new(8.0, 8.0, 2.7), tol());
         let three = assembled([prism(a, 0.0, 1.0), prism(b, 1.0, 1.0), ball]);
         topo::test_support::take_cut_ins();
@@ -290,7 +291,7 @@ fn wholly_inside<T: Decide + Bounds + AtRestPolicy>(
 /// refuses the seat its base refuses.
 #[test]
 fn a_dual_refuses_the_seat_its_base_refuses() {
-    let [_, (_, a, b), _] = SEATS;
+    let (_, a, b) = OFF_THE_RECORD;
     let refused = Some(BooleanErrorKind::TouchesItself);
     assert_eq!(wholly_inside::<f64>(a, b), refused);
     assert_eq!(wholly_inside::<Dual64>(a, b), refused);
@@ -816,12 +817,13 @@ fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
     use BooleanOp::{Subtract, Union};
     let u = finished(prism::<f64>(U, 0.5, 1.0));
     let block = finished(prism::<f64>(BLOCK, 0.5, 1.0));
-    for (what, a, b) in SEATS {
+    for (what, a, b) in SEATS.into_iter().chain([OFF_THE_RECORD]) {
         let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
         builds_in_turn(what, Union, &u, flat());
         // A cut opens a seat on record, with both at once.
-        if seat_on_record(&assembled(flat())) {
-            built(what, op(Subtract, &block, &assembled(flat())));
+        let both = assembled(flat());
+        if seat_on_record(&both) {
+            built(what, op(Subtract, &block, &both));
         } else {
             builds_in_turn(what, Subtract, &block, flat());
         }
@@ -893,14 +895,25 @@ fn a_spline_peg_joined_to_its_bored_block_refuses_as_unread() {
 /// beside the seat, so the two tops become one face, on either key.
 #[test]
 fn a_seat_merged_with_a_flush_bridge_still_refuses() {
-    for (what, a, b) in SEATS {
+    let [ends, near, corner] = SEATS;
+    for (what, a, b) in [ends, near, corner, OFF_THE_RECORD] {
         let two = bars::<f64>(a, b).body;
         for z0 in [0.5, 1.0] {
             let what = format!("{what}, bridge from {z0}");
             let bridge = finished(prism::<f64>(U, z0, 0.5));
             let last = op(BooleanOp::Union, &bridge, &two);
-            refuses_the_seat(&what, topo::Operand::B, &two, last);
             let first = op(BooleanOp::Union, &two, &bridge);
+            // The record of a seat with a flush side is not carried onto the
+            // merged top, which refuses before the seat is asked for.
+            if z0 == 0.5 && (a, b) == (corner.1, corner.2) {
+                for cut in [last, first] {
+                    let refused = cut.map(|_| ()).unwrap_err();
+                    let carry = matches!(refused, BooleanError::CarryRefused { .. });
+                    assert!(carry, "{what}: {refused}");
+                }
+                continue;
+            }
+            refuses_the_seat(&what, topo::Operand::B, &two, last);
             refuses_the_seat(&what, topo::Operand::A, &two, first);
         }
     }
@@ -928,7 +941,7 @@ fn a_seat_parted_along_a_tunnels_edge_still_refuses() {
         topo::transform_rigid(&tunnel, &turn(Vec3::new(1.0, 1.0, 1.0), tau / 3.0)).unwrap();
     let tunnel =
         topo::transform_rigid(&tunnel, &turn(Vec3::new(0.0, 0.0, 1.0), tau / 2.0)).unwrap();
-    let [_, (what, a, b), _] = SEATS;
+    let (what, a, b) = OFF_THE_RECORD;
     let two = bars::<f64>(a, b).body;
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
     let target = built(
@@ -1537,6 +1550,114 @@ fn what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat
                 let what = format!("{what}, the plate {order}, over {over}");
                 assert_eq!(touches(two), alone, "{what}");
             }
+        }
+    }
+}
+
+/// A rectangle from `lo` to `hi` with its corners rounded by `r`.
+fn rounded(lo: (f64, f64), hi: (f64, f64), r: f64) -> Vec<(f64, f64, f64)> {
+    let quarter = core::f64::consts::FRAC_PI_8.tan();
+    vec![
+        (lo.0 + r, lo.1, 0.0),
+        (hi.0 - r, lo.1, quarter),
+        (hi.0, lo.1 + r, 0.0),
+        (hi.0, hi.1 - r, quarter),
+        (hi.0 - r, hi.1, 0.0),
+        (lo.0 + r, hi.1, quarter),
+        (lo.0, hi.1 - r, 0.0),
+        (lo.0, lo.1 + r, quarter),
+    ]
+}
+
+/// **A cut by two parts at rest builds as the cut by their union does**, in
+/// ordinary shapes whose walls lie flush or touch across the seat: like plates
+/// with round corners, a rounded plate on a square one, a slot flush in a bar
+/// and one across it, a keyhole, and a post tangent inside an edge; with the
+/// seat inside the target, outside it, and with one part alone in it.
+///
+/// *Breaks if* the tool's parts are united on their seat's record alone: walls
+/// that lie flush or tangent across the seat meet unread, and the cut refuses.
+#[test]
+fn a_cut_by_two_parts_at_rest_with_flush_walls_is_the_cut_by_their_union() {
+    use BooleanOp::{Subtract, Union};
+    let square = vec![
+        (0.0, 0.0, 0.0),
+        (4.0, 0.0, 0.0),
+        (4.0, 3.0, 0.0),
+        (0.0, 3.0, 0.0),
+    ];
+    let plate = rounded((0.0, 0.0), (4.0, 3.0), 0.5);
+    let disc = |(x, y), r: f64| vec![(x + r, y, 1.0), (x - r, y, 1.0)];
+    let slot = |x0: f64, x1: f64| {
+        vec![
+            (x0, -0.5, 0.0),
+            (x1, -0.5, 1.0),
+            (x1, 0.5, 0.0),
+            (x0, 0.5, 1.0),
+        ]
+    };
+    let bar = vec![
+        (0.0, -0.5, 0.0),
+        (3.0, -0.5, 0.0),
+        (3.0, 0.5, 0.0),
+        (0.0, 0.5, 0.0),
+    ];
+    let across = vec![
+        (0.5, -1.0, 0.0),
+        (1.5, -1.0, 0.0),
+        (1.5, 1.0, 1.0),
+        (0.5, 1.0, 0.0),
+    ];
+    let pairs = [
+        ("like rounded plates", plate.clone(), plate.clone()),
+        ("a rounded plate on a square one", square.clone(), plate),
+        ("a slot flush in a bar", bar.clone(), slot(0.6, 2.0)),
+        ("a slot across a bar", bar, across),
+        ("a keyhole", slot(0.0, 2.0), disc((0.0, 0.0), 0.5)),
+        (
+            "a post tangent inside an edge",
+            square,
+            disc((3.5, 1.5), 0.5),
+        ),
+    ];
+    let target = |z0, height| {
+        let block = [
+            (-2.0, -2.0, 0.0),
+            (6.0, -2.0, 0.0),
+            (6.0, 5.0, 0.0),
+            (-2.0, 5.0, 0.0),
+        ];
+        finished(prism::<f64>(&block, z0, height))
+    };
+    for (what, under, over) in pairs {
+        let parts = || {
+            [
+                prism::<f64>(&under, 0.0, 1.0),
+                prism::<f64>(&over, 1.0, 1.0),
+            ]
+        };
+        let both = assembled(parts());
+        assert!(seat_on_record(&both), "{what}: the premise");
+        let [a, b] = parts().map(finished);
+        let one = built(what, op(Union, &a, &b));
+        for (pose, z0, height) in [
+            ("the seat inside, through", 0.5, 1.0),
+            ("both inside", -0.5, 3.0),
+            ("the seat outside", -0.5, 1.0),
+            ("the upper alone", 1.25, 0.5),
+        ] {
+            let what = format!("{what}, {pose}");
+            let target = target(z0, height);
+            let out = built(&what, op(Subtract, &target, &both));
+            let want = built(&what, op(Subtract, &target, &one));
+            for (read, got, want) in [
+                ("volume", volume(&out), volume(&want)),
+                ("area", area(&out), area(&want)),
+            ] {
+                assert!((got - want).abs() < 1e-9, "{what}: {read} {got} for {want}");
+            }
+            assert_eq!(out.faces().count(), want.faces().count(), "{what}");
+            topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
         }
     }
 }

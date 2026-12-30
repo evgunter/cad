@@ -357,7 +357,9 @@
 
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, gate_measured, one_sided};
+use geom_core::k_stats::{
+    Answered, AttemptEnd, OneSided, Wanting, ask, ask_found, decide, gate_measured, one_sided,
+};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
@@ -400,6 +402,9 @@ geom_core::decisions! {
         SidesTurn,
         /// Some vertex of a cycle is on the chart's axis.
         MeetsAxis,
+        /// A group of faces wraps its chart's period, asked of its boundary's
+        /// cycles and the vertices inside it together.
+        GroupWraps,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -445,6 +450,9 @@ geom_core::decisions! {
         MovedWallsBesideJoint,
         /// Two moved walls overlap along their line.
         MovedWallsOverlap,
+        /// Two moved walls cross or touch away from where they are joined,
+        /// asked of their whole reading.
+        MovedWallsCross,
         /// Which side of the line a point is on.
         MovedWallSide,
         /// Which of two crossings comes first along the line.
@@ -3485,6 +3493,9 @@ pub(crate) fn chained<T: Real>(body: &Body<T>, mut open: Vec<HeKey>) -> Vec<Vec<
 /// the faces are a window with its corners on the axis (a ball's wedge, a
 /// cone's sector).
 ///
+/// One question, [`ShellRead::GroupWraps`]: how many cycles meet the axis, and
+/// whether a pole is inside, are readings on the way to it.
+///
 /// # Errors
 ///
 /// A reading in band where nothing decided wraps, or an edge's want of an
@@ -3496,11 +3507,25 @@ fn cycles_wrap<T: Decide>(
     cycles: &[Vec<HeKey>],
     band: Band,
 ) -> Result<bool, ShellError<T>> {
+    let wraps = || group_wraps(body, (surface, chart), interior, cycles, band);
+    let ending = |unread: &TurnUnread| crate::ray_walk::ending_of(Ok(unread.refusal()));
+    let read = || wraps().map(Answered::<bool, ()>::bare);
+    Ok(ask(ShellRead::GroupWraps, read, ending)?.answer)
+}
+
+/// [`cycles_wrap`]'s reading.
+fn group_wraps<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, TurnUnread> {
     let mut meets = 0_usize;
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_rim_that_winds_answers_past_a_cycle_in_band
     let wound = climb(Answering::Any, cycles, |cycle| {
         let turn = turn_of(body, (surface, chart), cycle, band);
         meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));
@@ -3516,7 +3541,6 @@ fn cycles_wrap<T: Decide>(
         },
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// Whether some vertex of the edges `interior` to a group of faces, off
@@ -4582,6 +4606,10 @@ mod rim_seam_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "shell_question_rows.rs"]
+mod question_rows;
 
 #[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
@@ -5692,7 +5720,7 @@ mod passing_rows {
 /// 32 valid shells the suite builds (spheres, domes and tori out of
 /// pairs, departure-floor refusals), so asking there would refuse them.
 /// The switch waits on those engine rows:
-/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+/// `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 enum CavityGate {
     /// The cavity is asked.
     Asks,
@@ -5997,7 +6025,23 @@ fn moved_walls_cross<T: Decide>(
 /// joined along a common edge, which lies on that line, and at a shared
 /// vertex, which is widened to twice the escalation width. A touch anywhere
 /// else is an overlap of zero, and refuses too.
+///
+/// One question, [`ShellRead::MovedWallsCross`]. How far they overlap is on no
+/// record, and another piece may answer at a member of a box: it only sizes the
+/// refusal ([`moved_walls_cross`] refuses on any).
 pub(crate) fn walls_cross<T: Decide>(
+    a: &MovedWall<T>,
+    b: &MovedWall<T>,
+    band: Band,
+) -> Result<Option<T>, Indeterminate> {
+    let read = || walls_overlap(a, b, band);
+    ask_found(ShellRead::MovedWallsCross, read, |&source| {
+        AttemptEnd::Undecided(source)
+    })
+}
+
+/// [`walls_cross`]'s reading.
+fn walls_overlap<T: Decide>(
     a: &MovedWall<T>,
     b: &MovedWall<T>,
     band: Band,
