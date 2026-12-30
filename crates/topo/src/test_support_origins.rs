@@ -166,12 +166,27 @@ pub fn origins_stand(
                     return Err(format!("{v:?}: {edge:?} starts there: {starts} is not so"));
                 }
             }
+            VertexOrigin::Met(met) => {
+                let beside = after.faces_of_vertex_linked(*v);
+                let on = |old: &FaceKey| beside.iter().any(|&f| said.is_of(f, *old));
+                if beside.len() != met.len() || !met.iter().all(on) {
+                    return Err(format!("{v:?} is not where {met:?} meet"));
+                }
+            }
         }
     }
     // Whether the moved body's faces lie on the sides of its edges that the
     // old ones lay on, or, on a cavity, all on the other.
     let mut turned = BTreeMap::new();
     for (e, origin) in &said.edges {
+        if let EdgeOrigin::Met(met) = origin {
+            let beside = crate::wedge_reach::edge_faces(after, *e);
+            let on = |old: &FaceKey| beside.iter().any(|&f| said.is_of(f, *old));
+            if !met.iter().all(on) {
+                return Err(format!("{e:?} is not where {met:?} meet"));
+            }
+            continue;
+        }
         let Some(own) = stations(after, *e) else {
             continue;
         };

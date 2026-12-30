@@ -4,7 +4,9 @@
 //! where the move carries a cut of a round wall past what it met
 //! ([`crate::cuts`]) the wall is parted anew: some cells are new and some
 //! are gone. [`MovedCells`] is the one map from the moved body's keys back,
-//! and every reader of a moved body by the old one's keys reads it. A move
+//! and every reader of a moved body by the old one's keys reads it. Where a
+//! wall uses a flat face up ([`crate::used_up`]), the walls beside it meet in
+//! an edge that the old body did not have. A move
 //! that changed no topology hands back the identity, read the same way.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -62,6 +64,10 @@ pub enum EdgeOrigin {
     Whole(Vec<EdgeKey>),
     /// It is a part of the run these edges made, which is parted otherwise.
     PartOf(Vec<EdgeKey>),
+    /// It is no edge that was: these two of the old faces, in key order, meet
+    /// in it, and did not there. A face between them is used up
+    /// ([`crate::used_up`]).
+    Met([FaceKey; 2]),
 }
 
 impl EdgeOrigin {
@@ -70,22 +76,23 @@ impl EdgeOrigin {
     pub fn edge(&self) -> Option<EdgeKey> {
         match *self {
             Self::Edge(edge) => Some(edge),
-            Self::Whole(_) | Self::PartOf(_) => None,
+            Self::Whole(_) | Self::PartOf(_) | Self::Met(_) => None,
         }
     }
 
-    /// Every edge it is, or is part of.
+    /// Every edge it is, or is part of: none for one where two faces meet anew.
     #[must_use]
     pub fn edges(&self) -> &[EdgeKey] {
         match self {
             Self::Edge(edge) => core::slice::from_ref(edge),
             Self::Whole(edges) | Self::PartOf(edges) => edges,
+            Self::Met(_) => &[],
         }
     }
 }
 
 /// What a moved body's vertex is of the body before the move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VertexOrigin {
     /// It is this vertex. Where a cut comes to end at a corner that stood, the
     /// two corners are one: the result's is the one that stood, and the cut's
@@ -103,6 +110,9 @@ pub enum VertexOrigin {
         /// Whether the cut starts there, running its own way, or ends.
         starts: bool,
     },
+    /// It is no corner that was: these of the old faces, in key order, meet
+    /// there, where a face between them is used up ([`crate::used_up`]).
+    Met(Vec<FaceKey>),
 }
 
 impl VertexOrigin {
@@ -111,7 +121,7 @@ impl VertexOrigin {
     pub fn vertex(&self) -> Option<VertexKey> {
         match *self {
             Self::Vertex(vertex) => Some(vertex),
-            Self::Crossing { .. } => None,
+            Self::Crossing { .. } | Self::Met(_) => None,
         }
     }
 }
@@ -125,8 +135,9 @@ pub struct MovedCells {
     faces: BTreeMap<FaceKey, FaceOrigin>,
     edges: BTreeMap<EdgeKey, EdgeOrigin>,
     vertices: BTreeMap<VertexKey, VertexOrigin>,
-    /// The old body's cells whose keys the moved one does not hold, and its
-    /// faces that no face of the moved one is of.
+    /// The old body's cells whose keys the moved one does not hold, its faces
+    /// that no face of the moved one is of, and those whose key an edge or a
+    /// corner that was made anew has.
     gone: BTreeSet<Cell>,
     /// [`Self::remade`].
     remade: bool,
@@ -174,7 +185,7 @@ impl MovedCells {
     pub fn vertex(&self, moved: VertexKey) -> VertexOrigin {
         self.vertices
             .get(&moved)
-            .copied()
+            .cloned()
             .unwrap_or(VertexOrigin::Vertex(moved))
     }
 
@@ -199,6 +210,20 @@ impl MovedCells {
         self.vertices.extend(other.vertices);
         self.gone.extend(other.gone);
         self.remade |= other.remade;
+        self
+    }
+
+    /// This map, of a move of what `dropped` left of the body: the old body's
+    /// cells that came off are gone from it, and what was made where they were
+    /// is as `dropped` says.
+    pub(crate) fn after(mut self, dropped: Dropped) -> Self {
+        let edges = dropped.edges.into_iter();
+        self.edges
+            .extend(edges.map(|(edge, met)| (edge, EdgeOrigin::Met(met))));
+        let corners = dropped.corners.into_iter();
+        self.vertices
+            .extend(corners.map(|(vertex, met)| (vertex, VertexOrigin::Met(met))));
+        self.gone.extend(dropped.gone);
         self
     }
 
@@ -238,6 +263,7 @@ impl MovedCells {
                         part_of(Cell::Edge(old), Cell::Edge(moved));
                     }
                 }
+                EdgeOrigin::Met(_) => {}
             }
         }
         for (&moved, origin) in &self.vertices {
@@ -250,6 +276,7 @@ impl MovedCells {
                         part.minted.push(Cell::Vertex(moved));
                     }
                 }
+                VertexOrigin::Met(_) => {}
             }
         }
         let cells: BTreeSet<Cell> = self
@@ -274,6 +301,32 @@ impl MovedCells {
                 .unwrap_or_else(|e| unreachable!("each cell is stated once: {e:?}"));
         }
         lineage
+    }
+}
+
+/// **What taking a used-up face off a body made and took**
+/// ([`crate::used_up`]). What is made keeps the key of a cell that is gone.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Dropped {
+    /// Each edge made, and the two faces that meet in it, in key order.
+    pub(crate) edges: BTreeMap<EdgeKey, [FaceKey; 2]>,
+    /// Each corner made, and the faces that meet there, in key order.
+    pub(crate) corners: BTreeMap<VertexKey, Vec<FaceKey>>,
+    /// The cells that came off.
+    pub(crate) gone: BTreeSet<Cell>,
+}
+
+impl Dropped {
+    /// This, and then `next`, of the body that this left.
+    pub(crate) fn then(mut self, next: Self) -> Self {
+        self.edges
+            .retain(|&edge, _| !next.gone.contains(&Cell::Edge(edge)));
+        self.corners
+            .retain(|&vertex, _| !next.gone.contains(&Cell::Vertex(vertex)));
+        self.edges.extend(next.edges);
+        self.corners.extend(next.corners);
+        self.gone.extend(next.gone);
+        self
     }
 }
 

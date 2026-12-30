@@ -18,6 +18,8 @@
 //! | `rims[i].parts[j].face`, any other part | the end of a wall that rises beside the opened face | [`RoleSeg::WallEnd`] of the same names |
 //! | `inner_edges`, an [`EdgeOrigin::Whole`] | the one twin of several edges | a [`RoleSeg::Merged`] set of their `Inner` names |
 //! | `inner_edges`, an [`EdgeOrigin::PartOf`] | a piece of a run the inset parted anew | the run's name, one `Inner` or a `Merged` set, + `Fragment(Ends)` |
+//! | `inner_edges`, an [`EdgeOrigin::Met`] | an edge where two walls meet over a face that the wall used up | the [`RoleSeg::Seam`] of the two walls' twins, + `Fragment(Ends)` where another edge has the same two beside it |
+//! | `inner_vertices`, a [`VertexOrigin::Met`] | a corner such an edge ends at | the [`RoleSeg::EdgeCrossing`] of the lines of the old edges' twins that end there, the seams among them where there is one such edge, or the run of the seams alone where there is none |
 //! | `inner_vertices`, a [`VertexOrigin::Crossing`] | a corner only the cavity has | [`RoleSeg::Crossing`] of the cut's `Inner` name and the face's, the whole `Merged` set where the face is several; the cut [`Sense::Enters`] what lies across where it ends, and [`Sense::Leaves`] it where it starts |
 //! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
 //! | `rims[i].parts[j].hollow_edges` / `hollow_vertices` | the hollow's boundary of a part | rows of `inner_edges` / `inner_vertices` verbatim, or pieces of one — no second role |
@@ -80,7 +82,7 @@ use topo::{Body, EdgeKey, EdgeOrigin, FaceKey, FaceOrigin, ShellNaming, VertexKe
 
 use super::defer::{Lineage, TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, NameRef, Qualifier, RoleSeg, Sense, StableName, edge_line};
+use super::role::{EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, StableName, edge_line};
 use super::table::{EntityKey, NameTable, Stretch};
 use crate::node::RecipeNodeId;
 
@@ -322,6 +324,28 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             .next()
             .map_or_else(|| twin_faces(&[face]), Ok)
     };
+    // The seam of the twins of two walls.
+    let seam_of = |walls: &[FaceKey; 2]| -> Result<(RoleSeg, bool), NamingError> {
+        let [(a, a_tied), (b, b_tied)] = [twin_faces(&walls[..1])?, twin_faces(&walls[1..])?];
+        let (a, b) = (NameRef::new(a), NameRef::new(b));
+        let seam = super::canonical::minted_segment(RoleSeg::Seam { a, b });
+        Ok((seam, a_tied || b_tied))
+    };
+    // Whether another edge has the two faces beside `edge` too, and so lies
+    // along the line that their seam names.
+    let walls_of = |edge: EdgeKey| {
+        let mut faces = topo::edge_faces(body, edge);
+        faces.sort_unstable();
+        faces
+    };
+    let runs_beside = |edge: EdgeKey| {
+        let own = walls_of(edge);
+        body.edges().any(|(e, _)| e != edge && walls_of(e) == own)
+    };
+    // The new edges that do, named once their ends are, below.
+    let mut met_pieces: BTreeMap<RoleSeg, (bool, Vec<EdgeKey>)> = BTreeMap::new();
+    let origin_of: BTreeMap<EdgeKey, &EdgeOrigin> =
+        (rec.inner_edges.iter()).map(|(twin, origin)| (*twin, origin)).collect();
     // A run the inset parted anew: its pieces are named once their ends
     // are, below.
     let mut parted: BTreeMap<&[EdgeKey], Vec<EdgeKey>> = BTreeMap::new();
@@ -332,18 +356,33 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             }
             continue;
         }
+        if let EdgeOrigin::Met(walls) = origin {
+            // Two walls that did not meet: the seam of their twins (N2).
+            let (seam, tied) = seam_of(walls)?;
+            if body.get_edge(*twin).is_none() {
+                continue;
+            }
+            if runs_beside(*twin) {
+                met_pieces.entry(seam).or_insert((tied, Vec::new())).1.push(*twin);
+            } else {
+                put(EntityKey::Edge(*twin), seam, tied)?;
+            }
+            continue;
+        }
         let (name, tied) = twin_run(origin.edges())?;
         put(EntityKey::Edge(*twin), sole_seg(&name), tied)?;
     }
+    // Each corner where only new edges meet, by its run of seams (N1).
+    let mut junctions: Vec<(VertexKey, StableName, bool)> = Vec::new();
     for (twin, origin) in &rec.inner_vertices {
-        let (seg, tied) = match *origin {
-            VertexOrigin::Vertex(src) => {
+        let (seg, tied) = match origin {
+            &VertexOrigin::Vertex(src) => {
                 let s = up_v(src)?;
                 (RoleSeg::Inner(s.name), s.tied)
             }
             // The cut's twin meets a wall's twin, where the source's cut and
             // wall do not meet.
-            VertexOrigin::Crossing { edge, face, starts } => {
+            &VertexOrigin::Crossing { edge, face, starts } => {
                 let (edge, tied) = twin_run(&[edge])?;
                 let (face, face_tied) = twin_at(*twin, face)?;
                 let seg = RoleSeg::Crossing {
@@ -353,8 +392,61 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                 };
                 (seg, tied || face_tied)
             }
+            // The lines that meet there (N2): the twins of the edges that end
+            // there now, and where that is one alone, the seams beside it.
+            VertexOrigin::Met(_) => {
+                if body.get_vertex(*twin).is_none() {
+                    continue;
+                }
+                let mut tied = false;
+                let (mut lines, mut seams) = (Vec::new(), Vec::new());
+                let around = body.edges_of_vertex(*twin).unwrap_or_default();
+                for edge in around.into_iter().collect::<BTreeSet<_>>() {
+                    let Some(origin) = origin_of.get(&edge) else {
+                        unreachable!("{edge:?} ends at the cavity's {twin:?} and is no twin")
+                    };
+                    let starts = body.edge_vertices(edge).is_some_and(|(from, _)| from == *twin);
+                    let sense = if starts { Sense::Leaves } else { Sense::Enters };
+                    if let EdgeOrigin::Met(walls) = origin {
+                        let (seam, seam_tied) = seam_of(walls)?;
+                        tied |= seam_tied;
+                        seams.push((seam, sense));
+                    } else {
+                        let (line, line_tied) = twin_run(origin.edges())?;
+                        tied |= line_tied;
+                        let line = edge_line(&NameRef::new(line));
+                        lines.push(RunLine { line, sense });
+                    }
+                }
+                if lines.is_empty() {
+                    let mut run: Vec<RoleSeg> = seams.into_iter().map(|(seam, _)| seam).collect();
+                    run.sort();
+                    let name = StableName {
+                        kind: EntityKind::Vertex,
+                        node,
+                        path: run,
+                    };
+                    junctions.push((*twin, name, tied));
+                    continue;
+                }
+                if lines.len() == 1 {
+                    lines.extend(seams.into_iter().map(|(seam, sense)| {
+                        let line = NameRef::new(name1(EntityKind::Edge, node, seam));
+                        RunLine { line, sense }
+                    }));
+                }
+                let run = super::canonical::minted_segment(RoleSeg::EdgeCrossing(lines));
+                (run, tied)
+            }
         };
         put(EntityKey::Vertex(*twin), seg, tied)?;
+    }
+
+    for (vertex, name, tied) in junctions {
+        minted.insert(
+            EntityKey::Vertex(vertex),
+            (NameRef::new(name), Lineage::minted(tied)),
+        );
     }
 
     // ---- The joins (`ShellNaming::edge_joins`). ----
@@ -398,7 +490,10 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                 name: name.clone(),
                 lineage: *lineage,
             },
-            None if parted.values().any(|run| run.contains(&m)) => {
+            None
+                if parted.values().any(|run| run.contains(&m))
+                    || met_pieces.values().any(|(_, edges)| edges.contains(&m)) =>
+            {
                 super::join_names::Member::Outright
             }
             None => {
@@ -474,6 +569,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         .values()
         .flatten()
         .chain(parted.values().flatten())
+        .chain(met_pieces.values().flat_map(|(_, edges)| edges))
         .copied()
         .collect();
     // The retired set, as a lookup: a key the construction RETIRED can
@@ -575,6 +671,17 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             &t,
             tied,
             &NameRef::new(base),
+            (body, 0),
+            &edges,
+            super::emit_topo::Lone::Piece,
+        );
+    }
+    for (seam, (tied, edges)) in met_pieces {
+        super::emit_topo::name_edge_pieces(
+            &mut named_pieces,
+            &t,
+            tied,
+            &NameRef::new(name1(EntityKind::Edge, node, seam)),
             (body, 0),
             &edges,
             super::emit_topo::Lone::Piece,

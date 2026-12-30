@@ -296,10 +296,11 @@ fn a_flat_beside_a_round_that_the_wall_uses_up_is_named() {
     }
 }
 
-/// **A flat beside a chamfer that the wall uses up is named**: every face
-/// is flat, and the chamfer moves in along the flat as the far wall does.
+/// **A flat beside a chamfer that the wall uses up is not in the hollow**:
+/// every face is flat, and the chamfer moves in along the flat as the far wall
+/// does. The hollow has four sides where the bar has five.
 #[test]
-fn a_flat_beside_a_chamfer_that_the_wall_uses_up_is_named() {
+fn a_flat_beside_a_chamfer_that_the_wall_uses_up_leaves_the_hollow() {
     let tol = Tol::witness();
     // The flat at `x = 0` runs from the chamfer, at `y = 1`, to `d`, and
     // `t` takes `t(√2 - 1)` off it at the one end and `t` at the other.
@@ -308,20 +309,25 @@ fn a_flat_beside_a_chamfer_that_the_wall_uses_up_is_named() {
         .map(|[x, y]| (Point2::new(x, y), 0.0));
     let body = finished("the bar", prism(section.to_vec(), 3.0, tol), tol);
     let gone = (d - 1.0) / 2.0_f64.sqrt();
-    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
-    shelled(0.9 * gone).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
-    let p = middle(
-        &body,
-        used_up(
-            shelled(1.1 * gone),
-            "the flat face, 0.2 m across",
-            "past the flat",
-        ),
-    );
-    assert!(
-        p.x.abs() < 1e-9 && (p.y - 0.5 * (1.0 + d)).abs() < 1e-9,
-        "{p:?}"
-    );
+    // The section is a rectangle less the corner that the chamfer cuts, and
+    // so is the hollow's, where the corner is cut past the rectangle's end.
+    let area = |[w, h]: [f64; 2], leg: f64| {
+        let past = (leg - h).max(0.0);
+        w * h - 0.5 * (leg * leg - past * past)
+    };
+    for (part, sides) in [(0.9, 7), (1.1, 6)] {
+        let t = part * gone;
+        let made = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{part}: {e}"));
+        assert_eq!(made.naming.inner.len(), sides, "{part}");
+        let inner = area(
+            [6.0 - 2.0 * t, d - 2.0 * t],
+            1.0 - t * (2.0 - 2.0_f64.sqrt()),
+        );
+        let want = 3.0 * area([6.0, d], 1.0) - (3.0 - 2.0 * t) * inner;
+        let got = volume(&made.body);
+        assert!((got - want).abs() < 1e-9, "{part}: {got}, {want}");
+    }
 }
 
 /// **A round that the wall uses up beside a crease is named**: it turns

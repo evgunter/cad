@@ -2169,6 +2169,8 @@ mod shell_openings_beside_risen_walls;
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
 mod shell_rounded_box;
+#[path = "shell_used_up_flats.rs"]
+mod shell_used_up_flats;
 #[path = "shell_smooth_joints.rs"]
 mod shell_smooth_joints;
 #[path = "the_walk_cuts_where_its_cells_read.rs"]

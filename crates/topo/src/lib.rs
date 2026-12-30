@@ -318,6 +318,7 @@ pub(crate) mod meeting;
 pub mod merge_faces;
 pub mod mirror;
 mod moved_cells;
+mod used_up;
 pub mod movefac;
 #[cfg(test)]
 mod n2r1_probes;

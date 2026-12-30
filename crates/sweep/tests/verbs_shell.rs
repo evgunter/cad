@@ -3370,7 +3370,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
         record
             .inner_vertices
             .iter()
-            .map(|&(_, s)| s)
+            .map(|(_, s)| s.clone())
             .collect::<Vec<_>>(),
         src_vertices
             .iter()

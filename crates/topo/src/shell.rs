@@ -1758,7 +1758,7 @@ impl ShellNaming {
             .inner_vertices
             .iter()
             .filter(|(result, source)| *source != VertexOrigin::Vertex(*result))
-            .map(|&(result, _)| result)
+            .map(|(result, _)| *result)
             .chain(
                 self.rims
                     .iter()
@@ -2275,39 +2275,30 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let solid = *solid;
         scope.re_scope(body, &[solid]);
         let mine: Vec<&[FaceKey]> = charts.iter().map(|(_, group)| group).collect();
-        let Some(&fallback) = mine.first().and_then(|g| g.first()) else {
-            unreachable!(
-                "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a \
-                 shell a face"
-            )
-        };
-        let door = offset_door(&cavity, &scope, band).map_err(|error| ShellError::Face {
-            face: offending_face(&cavity, &error).unwrap_or(fallback),
-            error: Box::new(error),
-        })?;
-        let mut moves: Vec<crate::offset_together::ChartMove<T>> = Vec::with_capacity(mine.len());
-        for group in &mine {
-            moves.push(crate::offset_together::ChartMove {
-                faces: group.to_vec(),
-                distance: inward(&cavity, group[0], depth_of(group[0])),
-            });
-        }
-        // `ShellError::Face` carries ONE face, and the honest one is the
-        // face the door's own refusal is about — not the first chart's
-        // first face, which names the operand's arena order and nothing
-        // about the failure. The doors' typed refusals carry a face, a
-        // vertex or an edge; the last two are resolved to a face they
-        // touch.
-        let outcome = match door {
+        assert!(
+            mine.first().is_some_and(|g| !g.is_empty()),
+            "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a shell a face"
+        );
+        // One move of the solid's charts, as they now are.
+        let moved_in = |cavity: &mut Body<T>, mine: &[Vec<FaceKey>]| {
+            let door = offset_door(cavity, &scope, band)?;
+            let moves: Vec<crate::offset_together::ChartMove<T>> = mine
+                .iter()
+                .map(|group| crate::offset_together::ChartMove {
+                    faces: group.clone(),
+                    distance: inward(cavity, group[0], depth_of(group[0])),
+                })
+                .collect();
+            match door {
             OffsetDoor::Axial => crate::offset_axial::offset_charts_together_staged(
-                &mut cavity,
+                cavity,
                 &moves,
                 band,
                 tol,
                 false,
             ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
-                &mut cavity,
+                cavity,
                 &moves,
                 band,
                 tol,
@@ -2320,22 +2311,67 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 )
             }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
-                &mut cavity,
+                cavity,
                 &moves,
                 band,
                 tol,
                 allowance,
                 false,
             ),
+        }
         };
-        let moved = outcome.map_err(|error| {
-            no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(|error| {
-                ShellError::Face {
+        // `ShellError::Face` carries ONE face, and the honest one is the
+        // face the door's own refusal is about — not the first chart's
+        // first face, which names the operand's arena order and nothing
+        // about the failure. The doors' typed refusals carry a face, a
+        // vertex or an edge; the last two are resolved to a face they
+        // touch.
+        // **A flat face that the wall uses up is taken off, and what is left
+        // moves** (`crate::used_up`). It is looked for where the move refuses,
+        // so a body that keeps its faces is moved as it stands. Each time round
+        // takes a face off, and a solid has finitely many.
+        let mut mine: Vec<Vec<FaceKey>> = mine.iter().map(|group| group.to_vec()).collect();
+        let mut taken: Vec<crate::used_up::Taken<T>> = Vec::new();
+        // What the solid refused as it stands. It is the answer where taking a
+        // face off does not help: it names the face that the wall uses up.
+        let mut first: Option<ShellError<T>> = None;
+        let moved = loop {
+            let error = match moved_in(&mut cavity, &mine) {
+                Ok(moved) => break moved,
+                Err(error) => error,
+            };
+            let fallback = mine[0][0];
+            let refused = no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(
+                |error| ShellError::Face {
                     face: offending_face(&cavity, &error).unwrap_or(fallback),
                     error: Box::new(error),
-                }
-            })
-        })?;
+                },
+            );
+            let first = first.get_or_insert(refused).clone();
+            let faces: Vec<FaceKey> = mine.iter().flatten().copied().collect();
+            let moves_in = |face| !open_faces.contains(&face);
+            let off =
+                crate::used_up::take_off(&mut cavity, &faces, moves_in, thickness, (band, tol));
+            taken.push(off.ok_or(first)?);
+            for group in &mut mine {
+                group.retain(|&face| cavity.get_face(face).is_some());
+            }
+            mine.retain(|group| !group.is_empty());
+        };
+        if let Some(first) = first {
+            let walls = || mine.iter().flatten().flat_map(|&f| moved.moved.became(f));
+            // question-mark: not-a-search — each one has to stand clear.
+            let clear = |off: &crate::used_up::Taken<T>| {
+                off.stands_clear(&cavity, walls(), thickness, band)
+            };
+            if !taken.iter().all(clear) {
+                return Err(first);
+            }
+        }
+        let dropped = taken.into_iter().map(|off| off.cells);
+        if let Some(dropped) = dropped.reduce(crate::moved_cells::Dropped::then) {
+            cells = cells.after(dropped);
+        }
         need = need.and(moved.need);
         cells = cells.and(moved.moved);
     }
@@ -2852,7 +2888,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             edges.extend(hollow_edges.iter().cloned());
             let own = own_vertices.iter();
             vertices.extend(own.map(|&(v, s)| (v, VertexOrigin::Vertex(s))));
-            vertices.extend(hollow_vertices);
+            vertices.extend(hollow_vertices.iter().cloned());
         }
         for at in crossings {
             crossed.push(at.edge);
@@ -2880,6 +2916,11 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             VertexOrigin::Crossing { edge, face, .. } => {
                 check(operand.get_edge(*edge).is_some(), edge, SOURCE);
                 check(operand.get_face(*face).is_some(), face, SOURCE);
+            }
+            VertexOrigin::Met(faces) => {
+                for face in faces {
+                    check(operand.get_face(*face).is_some(), face, SOURCE);
+                }
             }
         }
     }
@@ -2936,8 +2977,8 @@ impl TwinIndex {
             edges.insert(*result, source.clone());
         }
         let mut vertices = SecondaryMap::new();
-        for &(result, source) in &naming.inner_vertices {
-            vertices.insert(result, source);
+        for (result, source) in &naming.inner_vertices {
+            vertices.insert(*result, source.clone());
         }
         Self { edges, vertices }
     }
@@ -2993,8 +3034,8 @@ impl<T: Real> PartRows<'_, T> {
                 outline::Source::Twin(origin) => part.hollow_edges.push((half.edge, origin)),
             }
             let at = half.start;
-            if let Some(&source) = self.twins.vertices.get(at) {
-                part.hollow_vertices.push((at, source));
+            if let Some(source) = self.twins.vertices.get(at) {
+                part.hollow_vertices.push((at, source.clone()));
             } else if self.operand.get_vertex(at).is_some() {
                 part.vertices.push((at, at));
             } else if self.crossings.iter().all(|crossing| crossing.vertex != at) {
@@ -5801,7 +5842,7 @@ fn planar_faces<T: Decide>(
 /// has its two vertices on one diameter. A poisoned term poisons every end.
 /// `None` for a face with no boundary member to fold.
 #[track_caller]
-fn reach_along<T: Decide, const N: usize>(
+pub(crate) fn reach_along<T: Decide, const N: usize>(
     body: &Body<T>,
     face: FaceKey,
     from: geom_core::Point3<T>,
