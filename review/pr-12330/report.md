@@ -80,3 +80,30 @@ toolkit says that no finger is down). The camera's side, beyond the author's row
 
 Probe: `probe.patch`, a test module of `viewport.rs` (`review_12330`): `cargo test -p viewer
 --features app --lib review_12330 -- --nocapture`.
+
+---
+
+# Second look at `d6f7cd0fe1d`
+
+**APPROVE.**
+
+**Finding 2 above was wrong in one thing.** A pen's plain drag does not orbit on main: a plain
+drag of the primary button is bound to nothing (`InputMap::DEFAULT`), and orbit wants Alt or the
+middle button. The drag *event* is made, and I took it for an orbit. So the native build lost
+only the Alt-drag of a pen or a finger. In finding 3 likewise, a finger dragged on another pane
+after a cancel moved nothing on main; the stray click was real.
+
+| asked | result |
+|---|---|
+| native touches against main | 160,000 random frames, all alike |
+| mouse and trackpad against main, half in a page | 150,000 random frames, all alike, finding 5 cured |
+| a cancel, then another pane | a tap or a drag there says nothing here |
+| the pinch's middle | stays to under 0.001 px: wobbling, moving, to the closest zoom and past it, and out again |
+| the same with a twist joined in | drifts: 12 px on average and 103 at worst from the opening view, 24 and 162 looking down (0.8 rad, threefold, pane 400 x 600). **MINOR**: the turn is about the view's middle. Put it between the pinch's two drags, and give a twist alone the same two |
+
+**In Chromium**, on a page built here, with emulated touches (`touch.mjs`, `touch2.mjs`,
+`mouse.mjs`): pan, tilt, twist and pinch go the way the fingers do and come back; taps select
+and let go; after a cancel the panel and the graph get their own touches; the mouse's middle and right
+drags and its wheel move the view. No page error. Not a real phone.
+
+Hosted on this head: all green. Probe of this look: `probe-2.patch`.

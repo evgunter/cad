@@ -1,6 +1,6 @@
 # PR 12341, full review at `dd7ce927d69`
 
-**APPROVE.** No false certificate in any of 1,176 tries to get one, and the second reading
+**APPROVE.** No false certificate in 756 tries to get one (and in 420 more without the seat), and the second reading
 is sound by reading. One MINOR on a doc that is no longer true, one on a missing row.
 
 ## Can the second reading prove what is not so?
