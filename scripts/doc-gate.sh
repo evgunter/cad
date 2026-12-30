@@ -1451,8 +1451,10 @@ gate_selftest_takes_clippys_check() {
   printf '[package]\nname = "user"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nclean = { path = "../clean" }\n' \
     > "$tmp/crates/user/Cargo.toml"
   printf '//! Links to [`clean::identity`].\npub use clean::identity;\n' > "$tmp/crates/user/src/lib.rs"
+  # Plain text: the nightly sets CARGO_TERM_COLOR=always, and a colour code
+  # after `Checking` hides the crate's name from the greps below.
   # shellcheck disable=SC2086 # a list of arguments
-  out=$(cd "$tmp" && cargo clippy --workspace --exclude viewer --lib --examples --all-features -- $SELFTEST_CLIPPY_ARGS 2>&1 \
+  out=$(export CARGO_TERM_COLOR=never; cd "$tmp" && cargo clippy --workspace --exclude viewer --lib --examples --all-features -- $SELFTEST_CLIPPY_ARGS 2>&1 \
     && "$self" --root "$tmp" "${GATE_SELFTEST_ARGS[@]}" 2>&1 | sed 's/^/reused: /' \
     && "$self" --root "$tmp" --workspace-pass --skip-viewer-toolkit 2>&1 | sed 's/^/plain: /') || true
   rm -rf "$tmp"
