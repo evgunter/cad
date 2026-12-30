@@ -13,7 +13,7 @@ use sweep::test_support::cut_block::{CutBlock, Ranges};
 use sweep::test_support::drawn_in::{SLOTTED_BAR_LENGTH, prism_walls, slotted_bar};
 use sweep::test_support::{corners, cylinder_of_arcs_at, finished, prism, revolved_about_y_at};
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
-use topo::{AtRestBody, Body, FaceKey, FinishedBody, Isometry, ShellError};
+use topo::{AtRestBody, Body, FaceKey, FinishedBody, Isometry, ReplaceFaceError, ShellError};
 
 test_utils::gated_to!["crates/topo/src/shell.rs"];
 
@@ -486,16 +486,18 @@ fn cut_block(rng: &mut Rng) -> CutBlock {
 /// level with each other, which those of `shell_flat_parts` do not; that sweep
 /// has leaning walls and opened faces, and judges each by its polygons.
 ///
-/// One refusal is no word on the walls: two level faces on one surface that
+/// Two refusals are no word on the walls. Two level faces on one surface that
 /// look opposite ways are no shape the shell moves
-/// (`work/shell/shell-refuses-a-finished-body-wearing-one-chart-both-ways.md`).
+/// (`work/shell/shell-refuses-a-finished-body-wearing-one-chart-both-ways.md`),
+/// and a corner of four planes would split
+/// (`work/shell/a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell.md`).
 #[test]
 fn cut_blocks_shell_to_the_grids_volume() {
     let mut rng = start("a_slots_air_is_no_wall");
     let tol = Tol::witness();
     let wanted = scaled(12);
     let (mut served, mut parts, mut unbuilt) = (0, 0, 0);
-    let mut refused: BTreeMap<String, usize> = BTreeMap::new();
+    let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     while served < wanted {
         parts += 1;
         assert!(parts <= 40 * wanted, "{served} served; {}", replay());
@@ -520,10 +522,18 @@ fn cut_blocks_shell_to_the_grids_volume() {
                     holds(&label, &out, part.walls(t));
                 }
                 Err(e) => {
-                    let mixed = matches!(e, ShellError::ChartSenseMixed { .. });
-                    assert!(!room || mixed, "{label}: refused with room: {e:?}");
-                    let kind = format!("{e:?}");
-                    let kind = kind.split([' ', '{']).next().unwrap().to_owned();
+                    let splits = |e: &ReplaceFaceError| {
+                        matches!(e, ReplaceFaceError::TogetherCorner { planes: 4.., .. })
+                    };
+                    let (kind, excused) = match &e {
+                        ShellError::ChartSenseMixed { .. } => ("one surface both ways", true),
+                        ShellError::Face { error, .. } if splits(error) => {
+                            ("a corner splits", true)
+                        }
+                        ShellError::WallClearance { .. } => ("walls too near", false),
+                        _ => ("another", false),
+                    };
+                    assert!(!room || excused, "{label}: refused with room: {e:?}");
                     *refused.entry(kind).or_default() += 1;
                 }
             }

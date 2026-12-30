@@ -22,3 +22,10 @@ Done when a tilted pair is refused only where its moved walls cross, or,
 short of that, the refusal names the least distance between the two faces
 over the part they share. `moved_walls_cross` already reads pairs tilted
 further on the moved cavity, and may be able to read these.
+
+- 2026-12-30: `shell_flat_parts` (`crates/sweep/tests/`) now judges a refusal for
+  walls too near by its polygons, and excuses a pair that is not parallel by this
+  row. Of its leaning parts, one of 59 had a sound cavity refused so, across 0.997
+  where 0.870 is needed (`CAD_FUZZ_SEED=0xa4f93c0e392f9134 CAD_FUZZ_EFFORT=20`,
+  part 59). `near_walls_part` is where such a pair could go on to: past it,
+  `moved_walls_cross` reads the two moved planes wherever they are not parallel.

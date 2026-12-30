@@ -152,16 +152,15 @@ fn roles(
 }
 
 // ---------------------------------------------------------------------
-// Claim 3: the clearance gate reads the OPERAND's footprints, and a
-// void's dilated faces grow by `t` on every side.
+// Claim 3: the clearance gate reads two walls side by side where they
+// have MOVED, since a void's dilated faces grow by `t` on every side.
 // ---------------------------------------------------------------------
 
 /// **Two voids offset diagonally.** Facing walls `g = 0.2` apart whose
 /// operand footprints are disjoint by `δ = 0.1` in `y`; at `t = 0.15`
 /// both are below `2t = 0.3`, so the dilated twins would cross. The
-/// gate grows each footprint by `t` before the separation test — the
-/// footprint an offset has past a concave edge — so the pair is read
-/// as facing and refused. (R1's row; written when the gate read the
+/// pair is read again on the cavity, where each face reaches past its
+/// concave edges by `t`, and there the two lie over each other. (R1's row; written when the gate read the
 /// operand's footprints and built this silently, crossing twins at
 /// x = 2.35 and x = 2.25.)
 #[test]
@@ -220,13 +219,13 @@ fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
 /// whose two risers (x = 1 and x = 0.8) face each other across `0.2`
 /// with footprints disjoint by `0.1` in `y`, and whose two shelves
 /// (y = 0.3 and y = 0.2) face each other across `0.1` with footprints
-/// disjoint by `0.2` in `x`. At `t = 0.12` (`2t = 0.24`) the risers'
-/// grown footprints overlap and the pair refuses; at `t = 0.09`
-/// (`2t = 0.18`) the risers clear their gap and the shelves' grown
-/// footprints (`0.2 − 0.18 = 0.02` apart) stay separated — and the
-/// body builds with its riser twins UNCROSSED, which is what the
-/// growth by exactly `t` buys over a coarser gate. (R1's row; at the
-/// merge base the `t = 0.12` body built with the twins crossed.)
+/// disjoint by `0.2` in `x`. At `t = 0.12` (`2t = 0.24`) the moved risers
+/// have passed each other, and the end cap's own outline crosses itself at
+/// the neck, which the door that moves it refuses. At `t = 0.09`
+/// (`2t = 0.18`) the risers clear their gap, the shelves (`0.2 − 0.18 = 0.02`
+/// apart in plan, once moved) stay side by side, and the body builds with
+/// its riser twins UNCROSSED. (R1's row; at the merge base the `t = 0.12`
+/// body built with the twins crossed.)
 #[test]
 fn r1p3_outer_shell_s_bend_refuses_above_the_wall_and_builds_below_it() {
     let s_bend = prism(
@@ -254,24 +253,12 @@ fn r1p3_outer_shell_s_bend_refuses_above_the_wall_and_builds_below_it() {
         geom_core::WorkAllowance::ONE,
     )
     .expect_err("the risers' offsets would cross");
-    let ShellError::WallClearance {
-        face, other, gap, ..
-    } = e
-    else {
-        panic!(
-            "expected the wall-clearance gate, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        );
-    };
     assert!(
-        (gap - 0.2).abs() < 1e-9,
-        "the risers are 0.2 apart, got {gap}"
+        matches!(&e, ShellError::Face { error, .. }
+            if matches!(**error, topo::ReplaceFaceError::MovedEdgesMeet { .. })),
+        "expected the cap's crossing outline, got {}",
+        e.render(geom_brep::recourse::Reading::Build)
     );
-    let mut named = vec![face, other];
-    named.sort();
-    let mut risers = vec![riser_r, riser_l];
-    risers.sort();
-    assert_eq!(named, risers, "the refusal names the two risers");
 
     let s = topo::shell(
         &finished("the operand", s_bend.clone(), tol()),

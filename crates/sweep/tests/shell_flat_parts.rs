@@ -225,7 +225,9 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 ///
 /// Two refusals are not judged, since they say another thing: that a reading
 /// fell in the band, and, where a face is opened, that its rim is no shape the
-/// shell builds.
+/// shell builds. Nor is one for two walls that are not parallel, whose gap is
+/// taken short by their tilt
+/// (`work/shell/a-tilted-pairs-clearance-refusal-says-a-gap-wider-than-the-need.md`).
 #[test]
 fn a_shell_of_flat_faces_is_the_oracles() {
     let mut rng = start("shell_flat_parts");
@@ -278,7 +280,18 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         },
                         ShellError::OffsetsCross { .. } => ("walls cross", true),
                         ShellError::NotValid { .. } => ("not valid", open.is_empty()),
-                        ShellError::WallClearance { .. } => ("walls too near", true),
+                        ShellError::WallClearance { face, other, .. } => {
+                            let normal = |key| {
+                                let of = before.faces.iter().find(|flat| flat.key == key);
+                                of.expect("a refused wall is the operand's").normal
+                            };
+                            let tilt = (normal(*face) + normal(*other)).norm();
+                            if tilt < 1e-9 {
+                                ("walls too near", true)
+                            } else {
+                                ("tilted walls too near", false)
+                            }
+                        }
                         ShellError::Escalated { .. } => ("in band", false),
                         ShellError::OpenFaceChartPartial { .. }
                         | ShellError::OpenFacesDisconnect { .. }
