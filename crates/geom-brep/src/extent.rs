@@ -2186,7 +2186,10 @@ pub fn wall_run_over_face<T: Real>(
 ) -> LeverBounds<T> {
     let at = |side| {
         let (wall, face) = (wall.at(side).length(), face.at(side).length());
-        Lever::of_consumed_extent(wall.min(face + wall * slope.abs()))
+        Lever::of_consumed_extent({
+            let _ = slope;
+            wall.min(face)
+        })
     };
     if wall.is_exact() && face.is_exact() {
         LeverBounds::Exact(at(LeverSide::Below))
