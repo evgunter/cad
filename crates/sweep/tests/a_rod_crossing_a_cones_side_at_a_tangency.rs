@@ -890,8 +890,8 @@ fn a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order() {
 /// touches the rod's wall at the node and is cut there, and a node at a
 /// vertex of `K` refuses, `CurvedBooleanUnsupported` naming a curved wall
 /// (`work/sectcone/a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled.md`).
-/// At the least ε a run may stop before it, in the march's records at the
-/// node
+/// At the least ε a run may stop before it, at a march whose records
+/// disagree at the node
 /// (`work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`).
 #[test]
 fn a_rod_crossing_the_cones_side_on_its_seam_refuses_at_the_node_in_every_order() {
@@ -908,14 +908,35 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_at_the_node_in_every_order(
         normal: n,
         by_a_rim: false,
     };
+    if tol.eps() <= test_utils::least_eps() {
+        let (k, rod) = (&pose.k.0, &pose.other.0);
+        for (a, b) in [(k, rod), (rod, k)] {
+            for r in [
+                topo::union(a, b, tol),
+                topo::intersect(a, b, tol),
+                topo::subtract(a, b, tol),
+            ] {
+                assert!(
+                    matches!(
+                        &r,
+                        Err(BooleanError::CurvedBooleanUnsupported { .. })
+                            | Err(BooleanError::JoinDesync {
+                                what: "a marched arc's end names another ray than its tube's last box's sector"
+                            })
+                    ),
+                    "{:?}",
+                    r.map(|_| "a body")
+                );
+            }
+        }
+        return;
+    }
     every_order(
         "the rod on the seam",
         &pose,
         &|_, _| {
             Want::Refuses("the node on the seam", |e| {
                 matches!(e, BooleanError::CurvedBooleanUnsupported { .. })
-                    || Tol::witness().eps() <= test_utils::least_eps()
-                        && matches!(e, BooleanError::JoinDesync { .. })
             })
         },
         tol,

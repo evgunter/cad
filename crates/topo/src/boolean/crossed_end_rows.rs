@@ -365,7 +365,7 @@ fn a_dip_within_the_band_is_never_two_crossings() {
     assert_landings(
         "a line within the band of a cylinder",
         &rod(within).unwrap(),
-        &[0.25, 0.75].map(|z| ([1.0, 0.0, z], true)),
+        &[0.25, 0.75].map(|z| ([1.0 - within, 0.0, z], true)),
     );
     let on_lid = lid(within);
     assert!(
