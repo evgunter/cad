@@ -10482,6 +10482,52 @@ mod declaration_order_rows {
         .map(|_: CurvedEvent<f64>| ())
     }
 
+    /// **An edge wholly on a cone's other half is no event of its wall**. The
+    /// wall is the 60° cone about `z` from height 0.5 to 1, and the edges are
+    /// those of its copy turned half a turn about `x`, through the apex, which
+    /// stands between the heights −1 and −0.5. Its rims and rulings lie on the
+    /// double cone, and each of their points is at least half a metre from the
+    /// wall's half, whose heights are 0 and up. The Boolean asks such a pair
+    /// only near the apex, since the axis parts the two halves.
+    ///
+    /// Red where such an edge is read as lying on the wall.
+    #[test]
+    fn an_edge_on_a_cones_other_half_is_no_event_of_its_wall() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let alpha = core::f64::consts::FRAC_PI_3;
+        let (mut wall, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut wall,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::unit_x(),
+            core::f64::consts::PI,
+        );
+        let other = crate::transform_rigid(&wall, &geom_core::test_support::rigid(&turn, tol))
+            .expect("a rigid motion");
+        let edges: Vec<_> = other.edges().map(|(edge, _)| edge).collect();
+        assert_eq!(edges.len(), 4, "two rims and two rulings");
+        for edge in edges {
+            let got: Result<CurvedEvent<f64>, _> = curved_face_arm(
+                &other,
+                &mut wall,
+                Operand::A,
+                other.proven_edge(edge),
+                face,
+                &GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default()),
+                &mut ContactAcc::default(),
+                band,
+                tol,
+            );
+            assert!(matches!(got, Ok(CurvedEvent::None)), "{edge:?}: {got:?}");
+        }
+    }
+
     /// The one refusal every declaration posture gives: the coincidence
     /// `which`, with what the lookup read of the pair (nothing, or the
     /// declared class spent), and the same sentence, which offers no
