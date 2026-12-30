@@ -92,3 +92,17 @@ Run on `oneround/ev-sector-bound`'s code, a union of two through `topo::nary_boo
 ## Names (2026-12-24, tracker clean-up)
 
 No pair is declared any more, so `carrier_eq::declared_reading` and the `rest.rs` names above are history. The lever is `boolean::carrier_pair::pair_extent`, still a ball round both whole faces, read by the glue's verdicts (`glue_extent`). `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm` is reworking this door; this row closes with it if it reads each face over its own points.
+
+## The rolled plate is cured, and the puck is not (2026-12-30)
+
+`geom_brep::carrier_eq::pair_door_reading_over` asks two planes over their faces'
+own region before the ball round both. The ten-unit plate and the block rolled by
+0.2 ε and 0.4 ε join, to 11.0 and 6 faces, in both orders (pinned in
+`crates/topo/tests/two_faces_within_the_band_over_themselves_are_one_carrier.rs`).
+
+- **0.8 ε is no second over-meter.** The block's roll moves its corner 0.8 ε along
+  the plate's side and 0.8 ε up, so the two corners stand 0.8·√2 = 1.131 ε apart,
+  which is what `Loop(Boundary)` reads. That is in band, and is refused.
+- **Left**: a small part on a large plate whose own far side stands off the
+  part's plane. The region is still both whole faces, and not the patch where
+  they meet.

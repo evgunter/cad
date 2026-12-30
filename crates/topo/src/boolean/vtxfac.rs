@@ -1734,16 +1734,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             kind: surface.kind(),
         })
     };
+    // Two germs part by their angle over the shorter of their runs, and a
+    // germ runs no farther than its face does along it.
+    let arm_of = |t: usize, d: Vec3<T::Value>| {
+        let arm = sectors[t].arm.projected();
+        crate::wedge_reach::run_above(orbit_body, sectors[t].face, p_value, d)
+            .map_or(arm, |run| arm.min(run))
+    };
     let order_germs: Vec<_> = runs
         .iter()
         .zip(&run_germs)
         .map(|(&run, (s, e))| {
             let [t0, t1] = run.cut_sectors(n);
             (
-                [
-                    (s.1, sectors[t0].arm.projected()),
-                    (e.1, sectors[t1].arm.projected()),
-                ],
+                [(s.1, arm_of(t0, s.1.dir)), (e.1, arm_of(t1, e.1.dir))],
                 [bend_of(t0, s.1.dir), bend_of(t1, e.1.dir)],
             )
         })

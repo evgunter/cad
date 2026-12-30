@@ -37,3 +37,18 @@ One reading of "one carrier": the proposal and the class read the same question,
 Does the glue still propose on one ball round both faces? Yes. `glue::decided_glue` asks `carrier_pair_decided`, whose extent is `enclosing_pair`, the ball enclosing the two faces' balls. Only a pair it reads `PairVerdict::One` goes on to `carrier_pair_decided_over`.
 
 That second reading cannot recover a pair the first reads apart: it is asked of the proposed pairs alone, and `glue_extent` starts from the same pair ball and adds the moved faces' balls, so its extent is never smaller. The false reading of the 100-deep slab therefore has to be fixed at the first call. The circle guard's `uncut` and `own` make the same call.
+
+## 2026-12-30: two planes are asked over their faces first
+
+The first call reads two planes as one where neither face stands off the other's
+plane by the band's zero, however far they reach
+(`geom_brep::carrier_eq::pair_door_reading_over`). That settles neither pose above:
+
+- **The slab a hundred deep.** Its far side stands 50 ε off the tool's plane, so
+  over both whole faces the two are apart, and truly so.
+- **The wedge on a block's top.** Over both faces the gap is 1.15 ε, in band.
+
+Both build only where the pair is asked over the face that moves alone. The
+glue's pairs are "each read over both faces and every face that would move"
+(`[topo.one-record.boolean]`, `crates/topo/README.md`), so that is a change of the
+clause and not of this reading.
