@@ -13842,6 +13842,9 @@ mod segment_fuzz;
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
+pub(crate) fn rim_guard() -> bool {
+    rim_mut("guard")
+}
 fn rim_mut(k: &str) -> bool {
     std::env::var("RIM_MUT").is_ok_and(|m| m == k)
 }

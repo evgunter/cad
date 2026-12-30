@@ -6391,7 +6391,35 @@ pub(crate) mod rest {
                         continue;
                     }
                     match link.cone.side(t, r, rd.into()) {
-                        Some(Sign::Positive | Sign::Negative) => continue,
+                        Some(Sign::Positive | Sign::Negative) => {
+                            if crate::census::rim_guard() {
+                                let u = r.unit().get();
+                                let n = t.outward;
+                                let flat = (u - n * n.dot(u)).normalize();
+                                let face = &link.faces[j];
+                                let q = crate::bound_side::FaceBend::at(
+                                    &face.surface,
+                                    face.sense,
+                                    t.apex,
+                                )
+                                .section(flat, n)
+                                .map(|k| bound.bend.dot(n) - k);
+                                let l = r.arm().above().length();
+                                let lean = u.dot(n);
+                                let zero = T::zero();
+                                if q.is_some_and(|q| {
+                                    geom_core::structure_ascends(q * lean, zero)
+                                        && geom_core::structure_ascends(
+                                            lean.abs(),
+                                            q.abs() * l * T::from_f64(0.5),
+                                        )
+                                        && !matches!(t.place(p, r, rd.into()), Ok(Place::Outside))
+                                }) {
+                                    return Some(TouchUnread::InBand);
+                                }
+                            }
+                            continue;
+                        }
                         Some(Sign::Zero) => {}
                         None => return Some(TouchUnread::InBand),
                     }

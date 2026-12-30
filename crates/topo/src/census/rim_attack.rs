@@ -265,6 +265,14 @@ fn verdicts(
     parts: &[(Part, Hold, bool)],
     seed_part: usize,
 ) -> Option<(TouchVerdict, TouchVerdict, Option<f64>)> {
+    whole(parts, seed_part, false).map(|(a, b, c, _)| (a, b, c))
+}
+
+fn whole(
+    parts: &[(Part, Hold, bool)],
+    seed_part: usize,
+    all: bool,
+) -> Option<(TouchVerdict, TouchVerdict, Option<f64>, String)> {
     let tol = Tol::witness();
     let p = Point3::origin();
     let mut body: Option<Body<f64>> = None;
@@ -306,6 +314,9 @@ fn verdicts(
         if k == seed_part {
             continue;
         }
+        if BOX.with(|b| b.get()) && k == 2 {
+            continue;
+        }
         if let Some(v) = verts[k] {
             ties.vv.push((seed, v));
             ties.vv.push((v, seed));
@@ -328,7 +339,58 @@ fn verdicts(
         });
     let arm = near_arm(&body, &holds, at).map(|a| a.length());
     let head = self_link_verdict(&body, &geo, &holds, at, band());
-    Some((main, head, arm))
+    let mut said = String::new();
+    if all {
+        let v = crate::Cell::Vertex(seed);
+        let other = |k: usize| {
+            verts[k]
+                .map(crate::Cell::Vertex)
+                .or(es[k].map(crate::Cell::Edge))
+                .or(fs[k].map(crate::Cell::Face))
+                .unwrap()
+        };
+        let contacts = crate::test_support::records(
+            &body,
+            (0..parts.len())
+                .filter(|&k| k != seed_part && !(BOX.with(|b| b.get()) && k == 2))
+                .map(|k| (v, other(k))),
+        );
+        let short = |e: &[ValidationError]| {
+            e.iter()
+                .map(|e| format!("{e:?}").chars().take(200).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        let census = census_and_certify(&body, &contacts, band(), tol, None);
+        let gate = confirm_only::confirm_only(&body, &contacts, band(), None);
+        said = format!(
+            "\n    census {:#?}\n    gate refused {:#?} no lane {:#?}",
+            short(&census),
+            short(&gate.refused),
+            short(&gate.no_lane)
+        );
+        let mut told = body.clone();
+        let bare: Vec<EdgeKey> = told
+            .edges
+            .keys()
+            .filter(|&k| {
+                told.proven_edge(k)
+                    .certified()
+                    .is_some_and(|c| c.description().is_scaffold())
+            })
+            .collect();
+        let wrote =
+            crate::describe::describe_edges(&mut told, bare.iter().copied(), &[], band(), tol)
+                .is_ok();
+        said += &format!("\n    {} edges described: {wrote}", bare.len());
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            match crate::finish(crate::Built::of(told).recording(contacts), tol) {
+                Ok(_) => "PASSES".to_string(),
+                Err(e) => format!("{e:?}").chars().take(500).collect(),
+            }
+        }));
+        said += &format!("\n    finish {done:?}");
+    }
+    Some((main, head, arm, said))
 }
 
 fn offset(rng: &mut Rng, z: f64) -> V {
@@ -511,7 +573,7 @@ fn rim_attack_fuzz() {
             };
             let wrong = (matches!(head, TouchVerdict::Rest(_)) && truth == "OVER")
                 || (head == TouchVerdict::Crossing && truth == "clear");
-            if changed && wrong && shown < 40 {
+            if (changed || matches!(main, TouchVerdict::Rest(_))) && wrong && shown < 2000 {
                 shown += 1;
                 println!(
                     "#{i}: {} -> {} depth {:.3e} at {:.3e}, arm {arm:?}: {what}",
@@ -537,6 +599,80 @@ fn rim_attack_fuzz() {
         println!("{v:8} {k}");
     }
 }
+
+/// The bore as a hole along z through a block's worth of box: an outer box
+/// shell round the void, so that the solid is bounded.
+fn outer(r1: f64, h1: f64) -> Part {
+    let m = 3.0 * r1 + h1;
+    Part {
+        kind: Kind::Cube([
+            Vec3::new(2.0 * m, 0.0, 0.0),
+            Vec3::new(0.0, 2.0 * m, 0.0),
+            Vec3::new(0.0, 0.0, 2.0 * m),
+        ]),
+        void: false,
+        rot: vec![],
+        shift: Vec3::zero(),
+        base: Vec3::new(-r1 - m, -m, -m),
+    }
+}
+#[test]
+#[ignore]
+fn rim_poses() {
+    let (z, kz) = (band().zero(), band().escalate());
+    for (r1, h1, r2, h2) in [
+        (0.05903, 0.2, 0.0462, 7.564e-4),
+        (1.0, 2.0, 0.5, 0.01),
+        (1.0, 2.0, 0.5, 0.1),
+        (1.0, 2.0, 0.05, 0.01),
+        (100.0, 5.0, 0.5, 0.05),
+    ] {
+        for lean in [0.0, 0.5 * z, 3.0 * z, 1.5 * kz, 10.0 * kz] {
+            for rim in [0.0, 0.5 * z, 1.5 * z, 3.0 * z] {
+                for (hold, seam2) in [(Hold::Seam, true), (Hold::Wall, true), (Hold::Wall, false)] {
+                    let a = drum(r1, h1, hold, 0.5, true);
+                    let mut b = drum(r2, h2, Hold::Vertex, 0.0, false);
+                    b.rot.push((Vec3::unit_x(), core::f64::consts::FRAC_PI_2));
+                    b.rot.push((Vec3::unit_y(), rim / r2));
+                    b.rot.push((Vec3::unit_z(), -lean / h2));
+                    let mut parts = vec![(a.clone(), hold, true), (b.clone(), Hold::Vertex, seam2)];
+                    let all = (r2 == 0.0462 || (r2 == 0.5 && h2 == 0.01)) && lean == 1.5 * kz;
+                    let read = whole(&parts, 1, false);
+                    let Some((main, head, arm, _)) = read else {
+                        println!("skip");
+                        continue;
+                    };
+                    let _ = &mut parts;
+                    let end = b.at(Vec3::new(r2, 0.0, h2));
+                    let deep = (end.x + r1).hypot(end.y) - r1;
+                    println!(
+                        "{r1} {h1} {r2} {h2} {hold:?} drum seamed {seam2} lean {:.1} rim {:.1} zeros: {} -> {} ; ruling's end {deep:.3e} into the wall, arm {arm:?}",
+                        lean / z,
+                        rim / z,
+                        name(&main),
+                        name(&head)
+                    );
+                    if all {
+                        println!("{}", nested(&a, &b, hold, seam2, r1, h1));
+                    }
+                }
+            }
+        }
+    }
+}
+/// The whole body: a box, the bore's void in it, the drum in the void.
+fn nested(a: &Part, b: &Part, hold: Hold, seam2: bool, r1: f64, h1: f64) -> String {
+    let parts = vec![
+        (a.clone(), hold, true),
+        (b.clone(), Hold::Vertex, seam2),
+        (outer(r1, h1), Hold::Vertex, false),
+    ];
+    BOX.with(|b| b.set(true));
+    let said = whole(&parts, 1, true).map_or("skip".into(), |x| x.3);
+    BOX.with(|b| b.set(false));
+    said
+}
+thread_local! { static BOX: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
 
 fn run(args: &[&str], envs: &[(&str, &str)]) -> String {
     let mut c = std::process::Command::new(std::env::current_exe().unwrap());
@@ -605,6 +741,20 @@ fn rim_driver_mutants() {
             .filter(|l| l.contains("FAILED") || l.starts_with("test result"))
             .collect();
         println!("=== mutant {m:?}: {red:#?}");
+    }
+    panic!("shown");
+}
+
+#[test]
+fn rim_driver_poses() {
+    for m in ["", "main", "guard"] {
+        let args = [
+            "census::rim_attack::rim_poses",
+            "--exact",
+            "--ignored",
+            "--nocapture",
+        ];
+        println!("=== {m:?}\n{}", run(&args, &[("RIM_MUT", m)]));
     }
     panic!("shown");
 }
