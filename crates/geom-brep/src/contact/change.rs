@@ -1779,14 +1779,21 @@ mod tests {
     /// their own arms: one within it is no change, one past it two, and one
     /// that is not decided is not told. So it is where the faces lean by no
     /// more all round, and where a cone beside a cylinder does over a short
-    /// part of the circle alone. Red where the caller's reach is the lever.
+    /// part of the circle alone. Red where the caller's reach is the lever, of a
+    /// piece's class or of the signs that it may have.
     #[test]
     fn a_lean_of_two_round_faces_is_told_by_the_band() {
         use core::f64::consts::PI;
         fn case<T: Decide>() {
             let eps = Tol::witness().eps();
             for reach in [1.0, 1e3] {
-                for (lean, want) in [(0.3, Some(0)), (4.0, None), (100.0, Some(2))] {
+                let told = [
+                    (0.005, Some(0)),
+                    (0.3, Some(0)),
+                    (4.0, None),
+                    (100.0, Some(2)),
+                ];
+                for (lean, want) in told {
                     let all_round = ([0.0, lean * eps], TURN);
                     let dip = ([0.4 - lean * eps, 0.4], (-PI, PI));
                     for (pair, span) in [all_round, dip] {
