@@ -1,0 +1,57 @@
+# TEMPORARY: a timed trial of the render lane's tour builds.
+name: render opt trial
+on:
+  push:
+    branches: [vigil/render-opt-trial]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  build:
+    name: render builds (${{ matrix.row }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        row: [as-is, opt1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: tour build
+        run: |
+          SECONDS=0
+          case '${{ matrix.row }}' in
+            as-is) scripts/capped-build.sh 20G 12G bash -c 'cd demos/tour && cargo build --release' ;;
+            opt1) scripts/capped-build.sh 20G 12G bash -c 'cd demos/tour && cargo build --profile ci-tour' ;;
+          esac
+          echo "TRIAL ${{ matrix.row }} tour build $SECONDS s"
+      - name: tour run
+        run: |
+          p=--release; [ '${{ matrix.row }}' = as-is ] || p='--profile ci-tour'
+          cd demos/tour
+          SECONDS=0; cargo run $p -- ../out > /tmp/walk.txt; echo "TRIAL walk $SECONDS s"
+          SECONDS=0; cargo run $p -- gallery ../out/gallery > /tmp/gallery.txt; echo "TRIAL gallery $SECONDS s"
+          cd ../out && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sed 's/^/SHA /'
+      - name: probe build
+        run: |
+          [ '${{ matrix.row }}' = as-is ] || export CARGO_PROFILE_RELEASE_OPT_LEVEL=1
+          setsid scripts/ci-resource-sampler.sh 60 &
+          s=$!
+          SECONDS=0
+          cargo build --release -p viewer --example r1_gallery_probe
+          echo "TRIAL probe build $SECONDS s"
+          kill -- "-$s" || true
+          SECONDS=0
+          cargo run --release -p viewer --example r1_gallery_probe -- demos/out/gallery | tee /tmp/probe.txt | tail -1
+          echo "TRIAL probe run $SECONDS s"
+          sed 's/^/PROBE /' /tmp/probe.txt
+      - name: wild
+        run: |
+          SECONDS=0
+          p=--release; [ '${{ matrix.row }}' = as-is ] || p='--release --config profile.release.opt-level=1'
+          (cd demos/wild && cargo run $p -- out > /dev/null)
+          echo "TRIAL wild $SECONDS s"
+          cd demos/wild/out && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sed 's/^/WSHA /'
