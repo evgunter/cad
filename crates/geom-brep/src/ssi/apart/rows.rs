@@ -85,6 +85,7 @@ fn known(rows: Vec<PairRow>, corners: Vec<PairCorner>) -> AdmittedPair {
         rows,
         corners,
         stands: Vec::new(),
+        meets: Vec::new(),
     }
 }
 
@@ -727,3 +728,5 @@ fn a_corner_off_the_side_clears_to_eps_alone() {
         }
     }
 }
+
+mod meets;

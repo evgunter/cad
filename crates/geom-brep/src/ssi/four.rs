@@ -60,7 +60,7 @@ impl Box4 {
     }
 
     /// The box with coordinate `k` held at `c`.
-    fn holding(self, k: usize, c: f64) -> Self {
+    pub(crate) fn holding(self, k: usize, c: f64) -> Self {
         let mut s = self.0;
         s[k] = (c, c);
         Self(s)
@@ -440,7 +440,11 @@ fn face_walk<T: CertifiedBounds>(
         }
         match krawczyk(pair, x, free) {
             Some(Krawczyk::One(root)) => {
-                roots.push(root);
+                // A piece the skipped boxes hold in part can have its root
+                // in them, where it is the caller's.
+                if !covered(root, skip, SKIP_CUTS) {
+                    roots.push(root);
+                }
                 return Step::Settled;
             }
             Some(Krawczyk::None) => return Step::Settled,
@@ -625,6 +629,8 @@ enum Near {
 ///   This is the reading of an end on a side of the domain: the slice's
 ///   solution there lies on the slice's own boundary, where no Krawczyk
 ///   test isolates it.
+/// - Or the box's solution on two or more sides at once, `held`, lies in it
+///   ([`end_on_sides`]).
 /// - Or the slice of `r` through the end across `k` holds a solution.
 /// - Or the box about the end, cut to `r`, holds one on its boundary.
 ///
@@ -643,11 +649,14 @@ enum Near {
 /// carrier's shape.
 fn reaches_end<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
-    (r, roots): (Box4, &[(Box4, usize, bool)]),
+    (r, roots, held): (Box4, &[(Box4, usize, bool)], Option<Box4>),
     (at, k): ([f64; 4], usize),
     eps: f64,
 ) -> Result<(), Shortfall> {
     let ball = end_box(pair, at, eps);
+    if held.is_some_and(|held| held.contained_in(ball)) {
+        return Ok(());
+    }
     if roots
         .iter()
         .any(|&(q, face, _)| narrow(pair, (q, face)).contained_in(ball))
@@ -687,6 +696,117 @@ fn reaches_end<T: CertifiedBounds>(
     }
 }
 
+/// **An end of an arc where it crosses two or more sides of the domain at
+/// once**, read over a cell about it ([`end_on_sides`]).
+struct EndOnSides {
+    /// The cell, whose solutions on the domain's sides are this end alone.
+    cell: Box4,
+    /// A box that holds the end.
+    end: Box4,
+}
+
+/// **The one solution on the sides that the state `at` lies on**, two or
+/// more of `domain`'s, each within the end box ([`end_reach`]), where no
+/// face's walk isolates it: it lies on an edge that the faces share, or
+/// nearer to one than the arithmetic tells.
+///
+/// The cell is read inside `r`, the tube's box at that end, from each side
+/// inward and each way along the other coordinates. Where the section's
+/// direction has a sign over the cell across every one of those sides, and
+/// it runs into the domain across all of them or out across all of them:
+///
+/// - **at most one solution in the cell lies on any of the sides.** Two
+///   solutions `x` and `y` differ by a vector that the Jacobian's rows, at
+///   mean-value points of the segment, all send to zero, so it runs along the
+///   section's direction: `y` is farther in than `x` across every side, or
+///   less far across every side. With `x` on one side and `y` on another,
+///   neither holds.
+/// - **it is near `at`**: on side `k`, with `p` the state `at` put on the sides,
+///   the other three coordinates of `x − p` solve the mean value's three
+///   equations against `F(p)`, whose matrix is that component of the
+///   direction. The box returned holds the answer for every side.
+///
+/// Which side it is on is not asked. That there is one is the caller's.
+/// The cell stops short of `r`'s other faces, so no solution there is left
+/// out, and is the widest of its halvings that reads: a wider one leaves the
+/// walk fewer pieces near the end.
+fn end_on_sides<T: CertifiedBounds>(
+    pair: &PairBoxes<'_, T>,
+    (r, domain): (Box4, Box4),
+    at: [f64; 4],
+    eps: f64,
+) -> Option<EndOnSides> {
+    // The side each coordinate stands on, and whether it runs up from it.
+    let on: [Option<(f64, bool)>; 4] = core::array::from_fn(|k| {
+        let near = |side: f64| (at[k] - side).abs() <= end_reach(eps, pair.speeds[k]);
+        let (lo, hi) = domain.0[k];
+        if near(lo) {
+            Some((lo, true))
+        } else {
+            near(hi).then_some((hi, false))
+        }
+    });
+    if on.iter().flatten().count() < 2 {
+        return None;
+    }
+    let p: [f64; 4] = core::array::from_fn(|k| on[k].map_or(at[k], |(side, _)| side));
+    let f = pair.residual(Box4::at(p));
+    (0..EXIT_DEPTH).find_map(|n| {
+        let share = EXIT_CUT.powi(i32::try_from(n + 1).unwrap_or(i32::MAX));
+        let cell = Box4(core::array::from_fn(|k| {
+            let (lo, hi) = r.0[k];
+            match on[k] {
+                Some((side, true)) => (side, side + share * (hi - side)),
+                Some((side, false)) => (side - share * (side - lo), side),
+                None => (p[k] - share * (p[k] - lo), p[k] + share * (hi - p[k])),
+            }
+        }));
+        let wide = |(lo, hi): (f64, f64)| lo < hi;
+        if !(cell.0.iter().all(|&s| wide(s)) && cell.contained_in(r)) {
+            return None;
+        }
+        let across = one_way_across(pair, cell, on.map(|s| s.map(|(_, up)| up)))?;
+        across.then_some(())?;
+        let j = pair.jacobian_closed(cell);
+        let mut off = [0.0_f64; 4];
+        for k in (0..4).filter(|&k| on[k].is_some()) {
+            let m = minor(&j, k);
+            let det = det3(m);
+            for (c, &i) in free_of(k).iter().enumerate() {
+                let mut with = m;
+                for (row, f) in with.iter_mut().zip(f) {
+                    row[c] = f;
+                }
+                off[i] = geom_core::interval::max_bound(
+                    off[i],
+                    super::section::magnitude(det3(with) / det),
+                );
+            }
+        }
+        let end = Box4::at(p).pad(off).meet(cell)?;
+        end.is_box().then_some(EndOnSides { cell, end })
+    })
+}
+
+/// **Whether the section runs across every side in `up` one way**, over the
+/// cell `x`: into the domain across them all, or out across them all, `up[k]`
+/// whether the domain runs up from the side that coordinate `k` is held at.
+/// `None` where a component has no sign over the cell.
+pub(crate) fn one_way_across<T: CertifiedBounds>(
+    pair: &PairBoxes<'_, T>,
+    x: Box4,
+    up: [Option<bool>; 4],
+) -> Option<bool> {
+    let direction = direction_over(pair, x).map(super::section::sign);
+    let mut inward = Vec::with_capacity(4);
+    for (s, up) in direction.into_iter().zip(up) {
+        if let Some(up) = up {
+            inward.push(s? == up);
+        }
+    }
+    Some(inward.windows(2).all(|w| w[0] == w[1]))
+}
+
 /// The coordinate a state-space direction `e` runs most along, in
 /// metres at the pair's chart speeds.
 pub(crate) fn dominant<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, e: [f64; 4]) -> usize {
@@ -712,7 +832,11 @@ pub(crate) fn heaviest(axes: &[usize], w: impl Fn(usize) -> f64) -> usize {
 /// - **Hypothesis:** the graph margin is zero-free over every box, each
 ///   cut to the product of the two knot rectangles, `domain`.
 /// - **Each box:** exactly two simple solutions on its boundary
-///   ([`face_roots`]).
+///   ([`face_roots`]). An end on two or more of `domain`'s sides counts as one
+///   of them, read by [`end_on_sides`], and the walk skips its cell. The
+///   section in the box is arcs from boundary to boundary, so another
+///   solution there proves the end's: the walk's, or, where both of the box's
+///   are ends, one on a slice between them.
 /// - **Consecutive boxes:** they share their piece where a boundary
 ///   solution of either lies in the other, which then holds it too.
 /// - **The carrier's ends:** the first box's piece reaches the carrier's
@@ -759,11 +883,27 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
         .collect::<Option<Vec<Box4>>>()
         .ok_or(Shortfall::Undecided)?;
     let mut roots = Vec::with_capacity(cut.len());
+    let mut held: [Option<EndOnSides>; 2] = [None, None];
     for (i, r) in cut.iter().enumerate() {
-        match walk_faces(pair, *r, EXIT_PIECES, EXIT_DEPTH, &[]) {
-            Ok(v) if v.len() == 2 => roots.push(v),
+        for j in 0..2 {
+            if end_boxes[j] == i {
+                held[j] = end_on_sides(pair, (*r, domain), ends[j].0, eps);
+            }
+        }
+        let here: Vec<&EndOnSides> = (0..2)
+            .filter(|&j| end_boxes[j] == i)
+            .filter_map(|j| held[j].as_ref())
+            .collect();
+        let skip: Vec<Box4> = here.iter().map(|e| e.cell).collect();
+        match walk_faces(pair, *r, EXIT_PIECES, EXIT_DEPTH, &skip) {
+            Ok(v) if v.len() + here.len() == 2 => {
+                if v.is_empty() && !crosses_between(pair, *r, ends) {
+                    return Err(named(Some(0)));
+                }
+                roots.push(v);
+            }
             #[allow(clippy::cast_possible_truncation)]
-            Ok(v) => return Err(Shortfall::Count(v.len() as u32)),
+            Ok(v) => return Err(Shortfall::Count((v.len() + here.len()) as u32)),
             Err(stopped) => {
                 let at_end = |j: usize| {
                     end_boxes[j] == i
@@ -791,8 +931,24 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
         Shortfall::Undecided => named(Some(j)),
         s => s,
     };
-    reaches_end(pair, (first, r0), ends[0], eps).map_err(|s| read(0, s))?;
-    reaches_end(pair, (last, r1), ends[1], eps).map_err(|s| read(1, s))
+    let end_of = |j: usize| held[j].as_ref().map(|e| e.end);
+    reaches_end(pair, (first, r0, end_of(0)), ends[0], eps).map_err(|s| read(0, s))?;
+    reaches_end(pair, (last, r1, end_of(1)), ends[1], eps).map_err(|s| read(1, s))
+}
+
+/// Whether the section meets the slice of `r` midway between two ends of a
+/// carrier, across the coordinate it runs most along at the first.
+fn crosses_between<T: CertifiedBounds>(
+    pair: &PairBoxes<'_, T>,
+    r: Box4,
+    [(from, k), (to, _)]: [([f64; 4], usize); 2],
+) -> bool {
+    let slice = r.holding(k, geom::mid_param(from[k], to[k]));
+    let mut found = Vec::new();
+    let mut pieces = EXIT_PIECES;
+    slice.contained_in(r)
+        && face_walk(pair, (slice, k), &mut found, &mut pieces, EXIT_DEPTH, &[]).is_ok()
+        && !found.is_empty()
 }
 
 /// The half-width, in chart units, of the box about a carrier's end
@@ -1303,49 +1459,72 @@ pub(in crate::ssi) mod tests {
         );
     }
 
-    /// **An end at a corner of a chart refuses by name.** The walls
-    /// `(u, v) ↦ (0, u, v)` and `(u, v) ↦ (u − ½, 2v − ½, 2v − ½)` cross on
-    /// the first's diagonal `u₁ = v₁`, from its corner `(0, 0)` to its
-    /// corner `(1, 1)`: each end's root lies on two faces of the box at
-    /// once, where neither face's walk isolates it. The walk is undecided
-    /// at every ε, and names the two sides the end lies on.
+    /// The wall `(u, v) ↦ (u − ½, y, z(y))` with `y = rise·v + from`, and `z`
+    /// that `y` or its square.
+    fn across_the_first(rise: f64, from: f64, squared: bool) -> NurbsSurface<f64> {
+        let (ku, kv) = (vec![0.0, 0.0, 1.0, 1.0], vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        let to = rise + from;
+        let y = [from, 0.5 * (from + to), to];
+        let z = if squared {
+            [from * from, from * to, to * to]
+        } else {
+            y
+        };
+        let control = [-0.5, 0.5]
+            .into_iter()
+            .flat_map(|x| (0..3).map(move |j| Point3::new(x, y[j], z[j])))
+            .collect();
+        NurbsSurface::new(
+            KnotVector::clamped(ku, 1).unwrap(),
+            KnotVector::clamped(kv, 2).unwrap(),
+            control,
+            vec![1.0; 6],
+        )
+        .unwrap()
+    }
+
+    /// **An end on two or three sides at once is reached where the section
+    /// runs in across them all.** The first wall is `(u, v) ↦ (0, u, v)`, and
+    /// the second crosses it on its diagonal `u₁ = v₁`, from its corner `(0, 0)`
+    /// to its corner `(1, 1)`. Each end's root lies on two faces of the box, or
+    /// on three where the second wall ends there too, and no one face's walk
+    /// isolates it. A carrier that stops short of the corner still refuses.
     #[test]
-    fn an_end_at_a_charts_corner_refuses_by_its_sides() {
-        let (a, b) = (
-            bilinear(|i, j| [0.0, i, j]),
-            bilinear(|i, j| [i - 0.5, 2.0 * j - 0.5, 2.0 * j - 0.5]),
-        );
-        let ends = [([0.0, 0.0, 0.5, 0.25], 1), ([1.0, 1.0, 0.5, 0.75], 1)];
-        for eps in [1e-6, 1e-9, 1e-12] {
-            assert_eq!(
-                spans((&a, &b), ends, eps),
-                Err(Shortfall::EndOnSides(2)),
-                "the start lies on the first chart's u and v sides at ε = {eps:e}"
+    fn an_end_on_several_sides_is_reached_where_the_section_crosses_them_all() {
+        let a = bilinear(|i, j| [0.0, i, j]);
+        for (rise, from, v2) in [(2.0, -0.5, [0.25, 0.75]), (2.0, -1.0, [0.5, 1.0])] {
+            let b = across_the_first(rise, from, false);
+            let (ia, ib) = (
+                a.included::<geom_core::Interval>(),
+                b.included::<geom_core::Interval>(),
             );
+            let ends = [([0.0, 0.0, 0.5, v2[0]], 1), ([1.0, 1.0, 0.5, v2[1]], 1)];
+            for eps in [1e-6, 1e-9, 1e-12] {
+                assert_eq!(spans((&a, &b), ends, eps), Ok(()), "{from} at {eps:e}");
+                assert_eq!(spans((&ia, &ib), ends, eps), Ok(()), "{from} at {eps:e}");
+                let short = [([0.01, 0.01, 0.5, v2[0] + 0.005], 1), ends[1]];
+                assert!(spans((&a, &b), short, eps).is_err(), "{from} at {eps:e}");
+            }
         }
     }
 
-    /// **An end's refusal counts that end's sides alone.** The walls
-    /// `(u, v) ↦ (0, u, v)` and `(u, v) ↦ (u − ½, 2v − 1, 2v − 1)` cross on
-    /// the first's diagonal, from its corner `(0, 0)`, where the second is
-    /// at `(½, ½)`, to its corner `(1, 1)`, where the second is on its
-    /// `v = 1` side: the start lies on two domain sides, the end on three.
-    /// Over one box both ends are that box's, and the walk stops first at
-    /// the start's corner, on the face `u₁ = 0`: it names the start's two
-    /// sides, not the end's three.
+    /// **An end where the section runs along one of its sides refuses by
+    /// name, counting that end's sides alone.** The second wall is
+    /// `(u − ½, 2v − 1, (2v − 1)²)`: the section is `v₁ = u₁²`, tangent at its
+    /// start to the first's `v = 0` side, and its end is on three sides.
     #[test]
-    fn an_end_refusal_counts_that_ends_sides_alone() {
-        let (a, b) = (
-            bilinear(|i, j| [0.0, i, j]),
-            bilinear(|i, j| [i - 0.5, 2.0 * j - 1.0, 2.0 * j - 1.0]),
-        );
-        let ends = [([0.0, 0.0, 0.5, 0.5], 1), ([1.0, 1.0, 0.5, 1.0], 1)];
-        for eps in [1e-6, 1e-9, 1e-12] {
-            assert_eq!(
-                spans((&a, &b), ends, eps),
-                Err(Shortfall::EndOnSides(2)),
-                "the start's two sides at ε = {eps:e}"
-            );
+    fn an_end_tangent_to_one_of_its_sides_refuses_by_their_count() {
+        let a = bilinear(|i, j| [0.0, i, j]);
+        for (rise, from, v2) in [(2.0, -0.5, [0.25, 0.75]), (2.0, -1.0, [0.5, 1.0])] {
+            let b = across_the_first(rise, from, true);
+            let ends = [([0.0, 0.0, 0.5, v2[0]], 1), ([1.0, 1.0, 0.5, v2[1]], 1)];
+            for eps in [1e-6, 1e-9, 1e-12] {
+                assert_eq!(
+                    spans((&a, &b), ends, eps),
+                    Err(Shortfall::EndOnSides(2)),
+                    "the start's two sides, {from} at ε = {eps:e}"
+                );
+            }
         }
     }
 

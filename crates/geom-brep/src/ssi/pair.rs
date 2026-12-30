@@ -80,6 +80,23 @@
 //!   as a shared corner's by the walls being apart. Where both read, every
 //!   solution in them is the corner to ε, and it is a
 //!   [`PairRegion::Stand`]; otherwise its pieces are left to the walk.
+//! - **A crossing of two sides** ([`PairMeet`]): a point inside a side of
+//!   each rectangle, as where the rims of two lofts on one sketch plane cross.
+//!   Its cell runs from both sides inward and both ways along each, at the
+//!   widest rung that reads and no farther than half way to another side, so
+//!   that no solution on that side is set aside with it. The section's
+//!   direction is asked for a sign across the two sides alone: along them it
+//!   may turn, as where a wall's seam crosses the other's rim. Where it
+//!   runs into the domain across both, or out across both, one solution in
+//!   the cell at most lies on either side (`four::end_on_sides`), and a branch
+//!   starts there. Which side the solution is on is not asked, since the two
+//!   places may stand ε apart either way: it is settled on both, and the one
+//!   that lies in the domain is the crossing. Where the section runs in across
+//!   one and out across the other it cuts the point off to ε, or misses it,
+//!   and the walls are read apart over four cells, one for each way along the
+//!   two sides: a [`PairRegion::Meet`]. Otherwise its pieces are left to the
+//!   walk, which finds two sides that cross apart from one another each by
+//!   itself, and refuses what it cannot resolve.
 //!
 //! A row the caller does not hand in, or a cover or corner the reading
 //! does not certify, refuses as an unresolved face does.
@@ -316,6 +333,29 @@ impl PairStand<f64> {
     }
 }
 
+/// **A point where a side of one chart crosses a side of the other's**, handed
+/// in as a known solution: where the caller decided that an edge along the
+/// first meets an edge along the second, inside both.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PairMeet<T> {
+    /// The first chart's side, then the second's.
+    pub sides: [ChartSide; 2],
+    /// Where along each side, in its chart's coordinate. The two places may
+    /// stand a zero band apart: the reading takes how far the walls are apart
+    /// there as it finds it.
+    pub at: [T; 2],
+}
+
+impl PairMeet<f64> {
+    /// **Which crossing of two sides is listed before another**: by the
+    /// sides, then where along each.
+    pub(crate) fn order(&self, other: &Self) -> core::cmp::Ordering {
+        (self.sides.cmp(&other.sides))
+            .then(self.at[0].total_cmp(&other.at[0]))
+            .then(self.at[1].total_cmp(&other.at[1]))
+    }
+}
+
 /// **What two charts share, admitted to the reading** ([`Section::of_known`]):
 /// a caller's [`crate::KnownPair`], each of its rows, two certified images,
 /// taken as a [`PairRow`].
@@ -327,6 +367,8 @@ pub struct AdmittedPair {
     pub corners: Vec<PairCorner>,
     /// The corners of one that stand on a side of the other.
     pub stands: Vec<PairStand<f64>>,
+    /// The points where a side of one crosses a side of the other.
+    pub meets: Vec<PairMeet<f64>>,
 }
 
 /// A region of the product's boundary the reading certified from what
@@ -348,6 +390,9 @@ pub enum PairRegion {
     /// A handed-in corner of one chart that stands on a side of the
     /// other's: the section in its cells is that point.
     Stand(PairStand<f64>),
+    /// A handed-in crossing of two sides where no branch starts: the section
+    /// in its cells is that point.
+    Meet(PairMeet<f64>),
 }
 
 /// **The whole reading with its regions** ([`Section::read_all`]).
@@ -375,6 +420,25 @@ impl core::fmt::Debug for Section<'_> {
             .field("branches", &banked.branches.len())
             .finish_non_exhaustive()
     }
+}
+
+/// The coordinate that `side` holds and the one along it, of the chart whose
+/// first coordinate is `first`.
+fn held_and_along(first: usize, side: ChartSide) -> (usize, usize) {
+    match side.fixed {
+        ChartAxis::U => (first, first + 1),
+        ChartAxis::V => (first + 1, first),
+    }
+}
+
+/// The two coordinates that `meet`'s sides hold, each with its end, and the
+/// two along them, each with its place.
+fn meet_axes(meet: PairMeet<f64>) -> ([(usize, ChartEnd); 2], [(usize, f64); 2]) {
+    let axes = [0, 1].map(|i| held_and_along(2 * i, meet.sides[i]));
+    (
+        [0, 1].map(|i| (axes[i].0, meet.sides[i].end)),
+        [0, 1].map(|i| (axes[i].1, meet.at[i])),
+    )
 }
 
 /// The control hull of a net, as a box.
@@ -649,12 +713,87 @@ impl PairLane<'_> {
                 pass.regions.push(PairRegion::Stand(stand));
             }
         }
+        for &meet in &known.meets {
+            self.read_meet(meet, (r, &rungs), &mut pass);
+        }
         let roots =
             face_roots_outside(pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
         for (q, k, high) in roots {
-            pass.crossings.push(self.settle_crossing(q, k, high)?);
+            let from = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
+            pass.crossings
+                .push(self.settle_crossing((q, from), k, high)?);
         }
         Ok(pass)
+    }
+
+    /// **A handed-in crossing of two sides, read into `pass`** (module docs):
+    /// a branch's start, a region, or nothing, where its pieces are left to
+    /// the walk.
+    fn read_meet(&self, meet: PairMeet<f64>, (r, rungs): (Box4, &[[f64; 4]]), pass: &mut Pass) {
+        let (held, along) = meet_axes(meet);
+        let mut at = [0.0; 4];
+        let mut up = [None; 4];
+        for (k, end) in held {
+            let low = end == ChartEnd::Low;
+            at[k] = if low { r.0[k].0 } else { r.0[k].1 };
+            up[k] = Some(low);
+        }
+        for (k, place) in along {
+            at[k] = place;
+        }
+        // What is handed in already holds it.
+        if covered(Box4::at(at), &pass.cells, 0) {
+            return;
+        }
+        // The widest rung that reads the section running one way across both
+        // sides, kept off every other side of the domain.
+        let started = rungs.iter().find_map(|width| {
+            let cell = Box4(core::array::from_fn(|k| {
+                let (lo, hi) = r.0[k];
+                match up[k] {
+                    Some(true) => (lo, lo + width[k].min(0.5 * (hi - lo))),
+                    Some(false) => (hi - width[k].min(0.5 * (hi - lo)), hi),
+                    None => {
+                        let w = width[k].min(0.5 * (at[k] - lo).min(hi - at[k]));
+                        (at[k] - w, at[k] + w)
+                    }
+                }
+            }));
+            if !cell.0.iter().all(|(lo, hi)| lo < hi) {
+                return None;
+            }
+            super::four::one_way_across(&self.boxes, cell, up)?
+                .then(|| self.start_across(held, (cell, at)))?
+                .map(|crossing| (cell, crossing))
+        });
+        if let Some((cell, crossing)) = started {
+            pass.crossings.push(crossing);
+            pass.cells.push(cell);
+        } else if let Some(cells) = self.about(&held, &along, r, rungs) {
+            pass.cells.extend(cells);
+            pass.regions.push(PairRegion::Meet(meet));
+        }
+    }
+
+    /// **Where the branch that runs across both sides `held` starts** in
+    /// `cell`: on one side or the other, whichever its own solution lies on
+    /// inside the domain. That solution is alone in the cell
+    /// ([`super::four::one_way_across`]), so at most one side has one, and where it is as
+    /// near both as the arithmetic tells either names it. `None` where
+    /// neither settles in the cell.
+    fn start_across(
+        &self,
+        held: [(usize, ChartEnd); 2],
+        (cell, at): (Box4, [f64; 4]),
+    ) -> Option<Crossing> {
+        let off = |c: &Crossing| super::march::worst(&self.sys.residual(&c.state));
+        held.into_iter()
+            .filter_map(|(k, end)| {
+                let on = cell.holding(k, at[k]);
+                self.settle_crossing((on, at), k, end == ChartEnd::High)
+                    .ok()
+            })
+            .min_by(|x, y| off(x).total_cmp(&off(y)))
     }
 
     /// **The widths a cover or a corner cell is tried at**, widest
@@ -879,32 +1018,48 @@ impl PairLane<'_> {
         stand: PairStand<f64>,
         r: Box4,
         rungs: &[[f64; 4]],
-    ) -> Option<[Box4; 2]> {
+    ) -> Option<Vec<Box4>> {
         let (corner, side) = match stand.of {
             BoundaryChart::First => (0, 2),
             BoundaryChart::Second => (2, 0),
         };
-        let (held, on) = match stand.side.fixed {
-            ChartAxis::U => (side, side + 1),
-            ChartAxis::V => (side + 1, side),
-        };
+        let (held, on) = held_and_along(side, stand.side);
         let ends = [
             (corner, stand.corner.u),
             (corner + 1, stand.corner.v),
             (held, stand.side.end),
         ];
+        self.about(&ends, &[(on, stand.at)], r, rungs)
+    }
+
+    /// **The cells about a state on some of the domain's sides**, one for each
+    /// choice of ways along the coordinates that run on past it: `held` each
+    /// coordinate on a side, and which end, `along` each other, and its place.
+    /// Each cell is read by the walls being apart ([`Self::apart_cell`]);
+    /// `None` unless all of them read.
+    fn about(
+        &self,
+        held: &[(usize, ChartEnd)],
+        along: &[(usize, f64)],
+        r: Box4,
+        rungs: &[[f64; 4]],
+    ) -> Option<Vec<Box4>> {
         let (mut at, mut up) = ([0.0; 4], [false; 4]);
-        for (k, end) in ends {
+        for &(k, end) in held {
             up[k] = end == ChartEnd::Low;
             at[k] = if up[k] { r.0[k].0 } else { r.0[k].1 };
         }
-        at[on] = stand.at;
-        let way = |ahead| {
-            up[on] = ahead;
-            self.apart_cell(at, up, r, rungs)
-        };
-        let [back, ahead] = [false, true].map(way);
-        Some([back?, ahead?])
+        for &(k, place) in along {
+            at[k] = place;
+        }
+        (0..1_usize << along.len())
+            .map(|ways| {
+                for (i, &(k, _)) in along.iter().enumerate() {
+                    up[k] = ways >> i & 1 == 1;
+                }
+                self.apart_cell(at, up, r, rungs)
+            })
+            .collect()
     }
 
     /// Whether `reach`, the farthest a solution beside a shared row or
@@ -952,11 +1107,15 @@ impl PairLane<'_> {
 
     /// The crossing isolated in `q` on the face holding coordinate `k`
     /// at its `high` or low end: Newton on the three free coordinates,
-    /// from `q`'s middle, settled within the march's tolerance and
+    /// from `x`, settled within the march's tolerance and
     /// inside `q`, which holds exactly one solution.
-    fn settle_crossing(&self, q: Box4, k: usize, high: bool) -> Result<Crossing, SsiError> {
+    fn settle_crossing(
+        &self,
+        (q, x): (Box4, [f64; 4]),
+        k: usize,
+        high: bool,
+    ) -> Result<Crossing, SsiError> {
         let free: Vec<usize> = (0..4).filter(|&i| i != k).collect();
-        let x = q.0.map(|(lo, hi)| geom::mid_param(lo, hi));
         let tol = self.ctx.tol;
         let chart = if k < 2 {
             BoundaryChart::First

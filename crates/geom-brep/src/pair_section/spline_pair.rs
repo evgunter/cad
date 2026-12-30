@@ -61,7 +61,7 @@ use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{
-    AdmittedPair, BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow, PairStand,
+    AdmittedPair, BoundaryChart, BranchEnd, PairCorner, PairMeet, PairRegion, PairRow, PairStand,
 };
 
 #[cfg(test)]
@@ -92,6 +92,8 @@ pub struct KnownPair<T: Real> {
     pub corners: Vec<PairCorner>,
     /// The corners of one wall that stand on a side of the other.
     pub stands: Vec<PairStand<T>>,
+    /// The points where a side of one wall crosses a side of the other.
+    pub meets: Vec<PairMeet<T>>,
 }
 
 impl<T: Real> Default for KnownPair<T> {
@@ -100,6 +102,7 @@ impl<T: Real> Default for KnownPair<T> {
             rows: Vec::new(),
             corners: Vec::new(),
             stands: Vec::new(),
+            meets: Vec::new(),
         }
     }
 }
@@ -261,10 +264,13 @@ fn section_read(
     corners.sort();
     let mut stands = pose.known.stands.clone();
     stands.sort_by(PairStand::order);
+    let mut meets = pose.known.meets.clone();
+    meets.sort_by(PairMeet::order);
     let known = AdmittedPair {
         rows,
         corners,
         stands,
+        meets,
     };
     let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
         .map_err(super::whole_reading_refused)?
@@ -347,6 +353,7 @@ fn listed(
         let rims = match *region {
             PairRegion::Side { sides } => sides.map(ChartReach::side),
             PairRegion::Corner { corners } => corners.map(ChartReach::corner),
+            PairRegion::Meet(meet) => meet.sides.map(ChartReach::side),
             PairRegion::Stand(stand) => {
                 let (corner, side) = (
                     ChartReach::corner(stand.corner),
