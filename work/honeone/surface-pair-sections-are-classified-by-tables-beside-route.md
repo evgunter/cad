@@ -87,19 +87,24 @@ axial door holds its cones and caps in the same type.
 - A cone and a sphere or a torus chose by the edge's own reach too. They are
   held the same way.
 
-**No pose was found that built before and refuses now**, among flats that a
-split cut and walls drilled through (the PR has the grids). By reading some can:
-the pair's ball is up to about 1.4 times as wide as its longest edge's, so a
-lean that the longest edge alone reads as just within ε is in the band for the
-pair. A split refuses to cut a flat at those leans, which it reads across the
-whole face, so the body would have to come from another door.
+**No pose of the grids built before and refuses now**, at ε = 1e-6, 1e-9 and
+1.37e-12: flats that a split cut on a rod and on a cone, flats moved to within ε
+of a cone's axis, and rods and cones drilled through (the PR has the counts). By
+reading some can. A pair is read over more than each edge alone was, so a lean
+that every edge reads as just within ε can be in the band for the pair. A split
+refuses to cut a flat at those leans, which it reads across the whole face, so
+the body would have to come from another door.
 
 **One plane can be two surface records**, and a slot held by record then still
 chooses twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
 The poses above cut the flat before the notch, which gives it one.
 
-**The tests** are the three poses above, in
-`crates/sweep/tests/an_offset_chooses_a_pairs_section_once.rs`.
+**The tests** are in `crates/sweep/tests/an_offset_chooses_a_pairs_section_once.rs`:
+the three poses above, a flat moved to a cone's axis, which refuses where the
+region is a ball, and a flat whose edge leaves the first region. The wider
+reading's own row is
+`replace_face::held_to_its_reading_rows::a_pair_is_read_again_for_each_of_its_edges`,
+red where an edge asks for itself alone.
 
 ## The other readers
 
