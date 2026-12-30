@@ -569,6 +569,22 @@ pub mod test_support {
         }
     }
 
+    /// **Whether the census's reading of one pair of faces shows the two apart**
+    /// ([`crate::census::faces_stand_apart`]), asked alone. A row asks it where
+    /// the gate says nothing of the pair, and yet a wrong "apart" would mislead
+    /// the other callers of the reading.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn faces_read_apart(
+        body: &Body<f64>,
+        a: crate::FaceKey,
+        b: crate::FaceKey,
+        tol: geom_core::Tol,
+    ) -> bool {
+        let band = geom_core::Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        crate::census::faces_stand_apart((body, a), (body, b), &[], band) == Some(true)
+    }
+
     /// **Whether the census confirms a record of `edge` touching `face`,
     /// asked alone** ([`crate::census::RecordConfirm::edge_face_meets`]), beside
     /// records that each pair of `faces` touches: `Ok(false)` where it
@@ -968,7 +984,7 @@ pub mod test_support {
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
+    pub use crate::test_support_fixtures::{hold_cones_at, restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -2118,13 +2134,14 @@ pub use boolean::{
     OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
     PartedPair, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
-    ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling,
-    SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
-    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, WedgeFault, WedgeRun, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
-    region_meeting, subtract, tangent_pair_relation, union,
+    RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler,
+    Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry,
+    SlitFaceGap, SlitLineGap, SolidFrom, SolidRun, SolidRuns, SphereQuestion, SubstitutedFace,
+    SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace,
+    UnreadPartner, VfContact, VvContact, WallRung, WedgeFault, WedgeRun, boolean_by_solid,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,

@@ -563,7 +563,10 @@ arcs meet.
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
     side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other.
+    or of one where it stands on a side of the other. These are facts of
+    the walls, so they are gathered over every pair of faces on the two,
+    and the guard and the join read the one section. What is handed in is
+    still listed in it.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
@@ -1749,7 +1752,8 @@ inside out, a moved face two of whose edges meet away from a corner
 (`MovedEdgesMeet`), or with an edge that meets itself
 (`MovedEdgeMeetsItself`), or where whether they do is not decided
 (`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
-two parallel planar walls closer than `2t`, or a wall no
+two parallel planar walls with less than `2t` of material between
+them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
@@ -1757,9 +1761,11 @@ walls that leave none of the opening (`OpeningFilled`), and two walls of which
 one's outside just touches the other's inside, since something there is exactly
 `t` away (`OpeningTouched`).
 
-- *Not yet*: the last is asked only in the interval lanes. At `f64`
-  **two curved walls closer than `2t` make a body that crosses itself
-  and passes tier 3**, with a wrong volume. The engine cannot yet
+- *Not yet*: whether the cavity crosses itself is asked in the interval
+  lanes, and at `f64` only of a body that holds two flat walls closer
+  than `2t` with air between them, as a narrow slot's sides are. In any
+  other, at `f64`, **two curved walls closer than `2t` make a body that
+  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
   (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
