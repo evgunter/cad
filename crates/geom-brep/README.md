@@ -1043,10 +1043,10 @@ reader.
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
   Where a wall comes to a point at an end of the row (a side of its chart
-  that is one stored point), it leaves the edge by nothing there, and the
-  factor that vanishes is divided out of its direction (`PosedRow::ways`).
-  Between the ends the sine is the same, and at the point it is the limit of
-  the sines up to it.
+  that is one stored point, each coordinate one number), it leaves the edge
+  by nothing there, and the factor that vanishes is divided out of its
+  direction (`PosedRow::ways`). Between the ends the sine is the same, and
+  at the point it is the limit of the sines up to it.
 
 **A fitted face's contact is read from what the face describes.** A fit
 is within ε of the surface that it stands for, and says nothing exact of
