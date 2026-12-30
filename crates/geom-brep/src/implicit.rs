@@ -329,6 +329,11 @@ impl<T: Real> StretchedForm<T> {
         n - self.under_metric(n) * (self.g / len.powi(2))
     }
 
+    /// `dᵀ(∇²G)d/|g|`: `G` itself along a line, over its slope at the point.
+    fn line_bend(&self, d: Vec3<T>) -> T {
+        self.under_metric(d).dot(d) / self.grad.norm()
+    }
+
     /// `dᵀ∇²(G/|g|)d`, with `n = g/|g|`:
     /// `(dMd − 2(n·d)(nMd))/|g| + G·(3(nMd)² − |Md|²)/|g|³`.
     fn hessian_form(&self, d: Vec3<T>) -> T {
@@ -715,6 +720,43 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         // As `implicit_residual`: no implicit form, so no Hessian of
         // one — for the spline fit or the description behind it.
         Surface::Nurbs(_) | Surface::Approx(_) => poison(),
+    }
+}
+
+/// **How a line leaves a quadric, exactly**: the line through `p` on `s` along
+/// the unit `d`, against a form of `s` of degree two, stands
+/// `(∇F·d)·l + b·l²/2` off it at every length `l`, up to a factor that is
+/// positive wherever the line stays on `p`'s nappe. This is `b`: its sign and
+/// the slope's say at which lengths the line is on which side, with nothing
+/// left to third order. Along a tangent it is the normal curvature,
+/// [`implicit_hessian_form`]'s. `None` for a surface with no such form (a
+/// torus, a spindle, a spline).
+///
+/// The forms are the module's before their gradient is scaled to one: a
+/// cone's `(|w|²·cos²α − h²·sin²α)/(2ρ·cos α)`.
+pub fn line_bend<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) -> Option<T> {
+    match *s {
+        Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Cylinder { .. } => {
+            Some(implicit_hessian_form(s, p, d))
+        }
+        Surface::Cone(cone) => {
+            let axis = cone.axis();
+            let (sin, cos) = cone.slope().sin_cos();
+            let rho = axial_radial(p, cone.held_point(), axis).1.norm();
+            let up = d.dot(axis).powi(2);
+            let off = d.norm_squared() - up;
+            Some((off * cos.powi(2) - up * sin.powi(2)) / (rho * cos))
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            Some(StretchedForm::elliptic(frame, section, p).line_bend(d))
+        }
+        Surface::Spheroid { frame, radii } => {
+            Some(StretchedForm::spheroid(frame, radii, p).line_bend(d))
+        }
+        Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 

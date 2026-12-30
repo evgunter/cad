@@ -1323,6 +1323,12 @@ pub(crate) struct Bound<T: Real> {
     /// curvature vector fix (`rest::kept_bound`).
     pub(crate) circle: bool,
     pub(crate) bend: Vec3<T>,
+    /// The most that the edge bends anywhere along it, nothing on a line; no
+    /// length where nothing bounds it.
+    pub(crate) most: T,
+    /// How far the edge runs from the point, at the most, where its ray in the
+    /// cone is drawn in short of that. `None` where the ray runs as far.
+    pub(crate) runs: Option<geom_core::Lever<T>>,
 }
 
 pub(crate) mod arc;
@@ -6372,7 +6378,9 @@ pub(crate) mod rest {
     ///
     /// **Sound**: where it passes, the cone's verdict is the faces' at
     /// every small enough scale (the argument: `crates/topo/README.md`,
-    /// tier 3′'s self-touch reading).
+    /// tier 3′'s self-touch reading), and no strict side it takes is turned
+    /// back by the faces' bend within the bound's reach before the two are a
+    /// band apart ([`super::second_order::outlasts_bend`]).
     fn first_order<T: Decide>(link: &Link<T, Dir<T>>, rd: Reading<T>) -> Option<TouchUnread> {
         let (p, sectors) = (link.cone.p, &link.cone.sectors);
         let tangent = |k: usize| link.faces[k].tangent;
@@ -6390,12 +6398,27 @@ pub(crate) mod rest {
                     if line && other.is_none_or(|o| o.plane_exact) {
                         continue;
                     }
-                    match link.cone.side(t, r, rd.into()) {
-                        Some(Sign::Positive | Sign::Negative) => continue,
+                    let side = link.cone.side(t, r, rd.into());
+                    let placed = t.place(p, r, rd.into());
+                    match side {
+                        Some(sign @ (Sign::Positive | Sign::Negative)) => {
+                            if !matches!(placed, Ok(Place::Outside))
+                                && !super::second_order::outlasts_bend(
+                                    &link.faces[j],
+                                    t,
+                                    (bound, r),
+                                    sign,
+                                    rd,
+                                )
+                            {
+                                return Some(TouchUnread::InBand);
+                            }
+                            continue;
+                        }
                         Some(Sign::Zero) => {}
                         None => return Some(TouchUnread::InBand),
                     }
-                    let kept = match t.place(p, r, rd.into()) {
+                    let kept = match placed {
                         Ok(Place::Outside) => true,
                         Ok(Place::Bound) => kept_bound(link, j, bound, r, rd),
                         Ok(Place::Inside) => {

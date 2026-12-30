@@ -105,6 +105,8 @@ fn tag(edge: EdgeKey, line: bool) -> Bound<f64> {
         line,
         circle: false,
         bend: Vec3::zero(),
+        most: Vec3::zero().norm(),
+        runs: None,
     }
 }
 
@@ -669,5 +671,43 @@ fn a_frame_direction_opposite_the_normal_turns_no_fan() {
     assert_eq!(
         read_at(p, s),
         TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable))
+    );
+}
+
+/// **An edge that leaves a cavity's wall by a strict slope is no rest where the
+/// wall bends back over it before the two are a band apart**: a corner in a
+/// spherical cavity, one edge along the wall and leaning off it by 15 zeros at
+/// its end, as a line and on the ball bending the other way.
+///
+/// Red where a strict side of the tangent plane stands for the face's
+/// ([`rest::one_material_tangent`]).
+#[test]
+fn a_slope_that_the_bend_turns_back_inside_the_band_is_no_rest() {
+    let (zero, k) = (band().zero(), edges(3));
+    // Over the reach `l`, a lean of `lean` zeros at its end; the wall of
+    // radius `radius` bends up by `l²/2·radius` there.
+    let seat = |l: f64, lean: f64, radius: f64| {
+        let ring = [
+            v(l, 0.0, lean * zero),
+            v(-0.2, 0.3, 1.0),
+            v(-0.1, -0.4, 1.0),
+        ];
+        let mut s = corner(&ring, true, &k, &[]);
+        s.push(whole(sphere(radius), radius < 0.0));
+        read(s)
+    };
+    let rests = |t: TouchVerdict| matches!(t, TouchVerdict::Rest(_));
+    // The bend past the lean by some hundred times at the edge's end.
+    let l = 0.1 * (3e4 * zero).sqrt();
+    assert!(!rests(seat(l, 15.0, 0.1)), "bent back inside the band");
+    // The bend a sixth of the lean there, and a ball that bends away.
+    assert!(rests(seat(l, 30.0, 0.5 * l * l / (5.0 * zero))), "clear");
+    assert!(rests(seat(l, 15.0, -0.1)), "off a ball");
+    // Steep enough to stand a band off first: it leaves the wall and comes
+    // back to it far out, which is another touch.
+    let steep = 0.3;
+    assert!(
+        rests(seat(0.5, steep * 0.5 / zero, 0.3)),
+        "a band apart first"
     );
 }

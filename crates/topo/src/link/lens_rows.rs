@@ -82,6 +82,8 @@ fn corner<T: Decide>(
         line: false,
         circle: false,
         bend: v(-0.5, 0.0, 0.0),
+        most: v(-0.5, 0.0, 0.0).norm(),
+        runs: None,
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -367,6 +369,8 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                     line: true,
                     circle: false,
                     bend: Vec3::zero(),
+                    most: Vec3::zero().norm(),
+                    runs: None,
                 },
                 ends: None,
             };
@@ -485,6 +489,8 @@ fn flat<T: Decide>(
         line: true,
         circle: false,
         bend: Vec3::zero(),
+        most: Vec3::zero().norm(),
+        runs: None,
     };
     let fan = TangentFan::Corner {
         d0: Dir::row(d0),
@@ -597,6 +603,8 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
             line: true,
             circle: false,
             bend: Vec3::zero(),
+            most: Vec3::zero().norm(),
+            runs: None,
         };
         let top = flat(p, v(0.0, 0.0, 1.0), (x, -x), [k[0], k[1]]);
         let wall = geom::Surface::Cylinder {
@@ -646,12 +654,16 @@ fn thorn<T: Decide>(
         line: false,
         circle: false,
         bend,
+        most: bend.norm(),
+        runs: None,
     };
     let l = Bound {
         edge: keys[0],
         line: true,
         circle: false,
         bend: Vec3::zero(),
+        most: Vec3::zero().norm(),
+        runs: None,
     };
     let (a, b) = (
         bound(keys[1], v(0.0, 1.0, 0.0)),
@@ -954,6 +966,8 @@ fn line<T: Real>(edge: EdgeKey) -> Bound<T> {
         line: true,
         circle: false,
         bend: Vec3::zero(),
+        most: Vec3::zero().norm(),
+        runs: None,
     }
 }
 
@@ -964,6 +978,8 @@ fn curve<T: Real>(edge: EdgeKey, bend: Vec3<T>) -> Bound<T> {
         line: false,
         circle: false,
         bend,
+        most: bend.norm(),
+        runs: None,
     }
 }
 
@@ -2810,6 +2826,8 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         line: false,
         circle: true,
         bend: -out * T::from_f64(bend),
+        most: (-out * T::from_f64(bend)).norm(),
+        runs: None,
     };
     let tip_of_wall = match how {
         Ridge::CurvedTip => curve(tip, Vec3::zero()),

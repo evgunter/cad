@@ -24,7 +24,7 @@
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
     Band, Bound, CurvedUnread, Decide, Dir, FaceSector, Link, LinkFace, Material, Picture, Place,
-    Sector, Sign, Tangent, TouchUnread, Vec3,
+    Point3, Sector, Sign, Tangent, TouchUnread, Vec3,
 };
 use crate::entity::EdgeKey;
 use crate::link::LinkRead;
@@ -469,6 +469,117 @@ pub(super) fn parts<T: Decide>(
     } else {
         Ok(())
     }
+}
+
+/// **Whether the side `sign` that the bound `(bound, r)` takes of `t`'s plane
+/// at first order is the side it takes of the face**: the most that the edge
+/// and the face can bend toward each other over the edge's whole run does not
+/// bring them back together within it, or brings them back only once they are a
+/// band apart.
+///
+/// The edge stands at least `g(l) = δ·l − b·l²/2` off the face on `sign`'s side,
+/// `δ` its slope off the plane and `b` the bend toward it:
+///
+/// - a line and a quadric, or a plane: the exact second coefficient
+///   ([`geom_brep::line_bend`]), of either sign, so `g`'s sign is the line's
+///   side at every length;
+/// - else the most that the edge bends ([`Bound::most`]) and the most that the
+///   face bends toward the edge's side over the run ([`bend_toward`]), added.
+///
+/// `g` is zero at the point and turns once, so it stands wherever one of these
+/// decides:
+///
+/// - at the end of the run, on `sign`'s side: then it is there all the way. A
+///   Zero is an edge that enters the face by the band's zero at most;
+/// - where it turns, at `δ/b`, past the band: the two have parted there, and
+///   where they meet again is another touch, which the census finds of itself.
+///
+/// Otherwise the side at the point is one that the band cannot see. A run
+/// longer than the edge's asks no less: where `g` turns past the edge's end, it
+/// has not turned on the edge.
+///
+/// A bend that nothing bounds (a spindle's, by its apexes; a creased edge's)
+/// may be any, so the side is in band.
+///
+/// *Not yet*: a spline face's bend is not bounded here, and the side off it is
+/// taken as first order reads it
+/// (`work/censusread/a-side-off-a-spline-face-is-taken-from-its-tangent-plane-alone.md`).
+pub(super) fn outlasts_bend<T: Decide>(
+    face: &LinkFace<T>,
+    t: &Sector<T, Dir<T>>,
+    (bound, r): (Bound<T>, Dir<T>),
+    sign: Sign,
+    rd: Reading<T>,
+) -> bool {
+    if matches!(
+        face.surface,
+        geom::Surface::Nurbs(_) | geom::Surface::Approx(_)
+    ) {
+        return true;
+    }
+    let (n, u) = (t.outward, r.unit().get());
+    let run = bound.runs.unwrap_or_else(|| r.arm().above());
+    let flat = face.tangent.is_none_or(|g| g.plane_exact);
+    let straight = bound.line || is_nothing(bound.most);
+    let exact = straight.then(|| geom_brep::line_bend(&face.surface, t.apex, u));
+    // What `g` bends by along the outward normal.
+    let q = match exact.flatten() {
+        Some(_) if flat => return true,
+        Some(b) => face.sense.signed(b),
+        None => {
+            let toward = if flat {
+                T::zero()
+            } else {
+                bend_toward(face, t.apex, sign, run)
+            };
+            let b = toward + bound.most;
+            if !geom_core::is_finite_length(b) {
+                return false;
+            }
+            if sign == Sign::Negative { b } else { -b }
+        }
+    };
+    let gap = |l| {
+        let read = Distance::departure(Departure::Jet(u, n * q), n, l);
+        metric::sign_over(LinkRead::SecondOrder, read, rd)
+    };
+    if gap(run).is_some_and(|end| end == sign || end == Sign::Zero) {
+        return true;
+    }
+    let turn = (u.dot(n) / q).abs().min(run.length());
+    gap(geom_core::Lever::of_consumed_extent(turn)) == Some(sign)
+}
+
+/// Whether an edge's greatest bend is a line's: nothing, by its construction
+/// ([`Bound::most`]) and not by a reading.
+fn is_nothing<T: Decide>(most: T) -> bool {
+    !geom_core::is_finite_length(T::one() / most)
+}
+
+/// **The most that `face` bends toward the side `sign` of it, over `run` from
+/// the point `p` on it**: one over its least radius of curvature among the
+/// bends that turn that way ([`geom_brep::min_radius_of_curvature_toward`],
+/// global but for a cone). A cone's bend grows toward its apex, so its radius is
+/// the least within the run, or half the one at `p`: the gap turns within
+/// `δ` of the radius it is charged at, which is inside that half.
+fn bend_toward<T: Decide>(
+    face: &LinkFace<T>,
+    p: Point3<T>,
+    sign: Sign,
+    run: geom_core::Lever<T>,
+) -> T {
+    use geom_brep::SurfaceSide::{Inner, Outer};
+    let side = if face.sense.same_sense() == (sign == Sign::Positive) {
+        Outer
+    } else {
+        Inner
+    };
+    let at = geom_brep::min_radius_of_curvature_toward(&face.surface, p, side);
+    let least = match face.surface {
+        geom::Surface::Cone(_) => (at - run.length()).max(at * T::from_f64(0.5)),
+        _ => at,
+    };
+    T::one() / least
 }
 
 /// Three-valued and: false where either is, else unknown (`None`, a

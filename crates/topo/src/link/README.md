@@ -149,7 +149,8 @@ their tangent sectors, bounds and all. So the cone of those sectors
 answers for the faces at every small enough scale, if its answer
 survives a small change of the planes and rays.
 
-- A strict sign survives.
+- A strict sign survives, at a small enough scale. It is taken only where that
+  scale is one the band can see (below).
 - A zero is taken only where the faces themselves keep the coincidence:
   a shared edge, two line edges on one line, two circle edges on one
   circle, a line on a cylinder's ruling, or a line edge in a planar
@@ -162,6 +163,26 @@ survives a small change of the planes and rays.
 What is left is a cone whose sectors meet pairwise in a shared ray,
 cross along a line inside one or both, lie side by side on one plane, or
 meet only at `p`. All of these survive the change.
+
+**A strict side is held to the bend** (`second_order::outlasts_bend`). A bound
+that leaves a face's tangent plane at a slope `δ` and can bend toward the face
+by at most `b` stands at least `δ·l − b·l²/2` off the face itself, at every
+length `l` of its run. The bend is one that holds over the whole run, and not
+the one at `p`: for a line against a quadric, the exact second coefficient of
+the line in the quadric's form (`geom_brep::line_bend`); for any other pair, the
+greatest curvature of the edge and the greatest of the face toward the edge's
+side, added. The side at `p` is taken only where one of these holds:
+
+- at the end of the run the bend has not turned it back by more than `z`;
+- the two are a band apart first, where that gap is widest, at `δ/b`. What they
+  meet at past there is another touch, and is read as one.
+
+Otherwise the bound may go through the face without ever leaving it by a length
+that the band can see, and the reading refuses in band. So does a side that an
+unbounded bend could turn (a spindle's, a creased edge's).
+*Not yet*: a spline face's bend is not bounded here, and its side is taken from
+its tangent plane alone
+(`work/censusread/a-side-off-a-spline-face-is-taken-from-its-tangent-plane-alone.md`).
 
 **A line on a ruling** is read three ways (`rest::on_carrier`), all in the
 band: the ray on the wall's tangent plane, the ray against the axis in that

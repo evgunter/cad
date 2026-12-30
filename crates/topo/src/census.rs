@@ -16084,6 +16084,8 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     line,
                     circle,
                     bend,
+                    most: most_bend(body, edge),
+                    runs: None,
                 };
                 Ok(drawn_in(body, (dir, bound), within))
             };
@@ -16115,6 +16117,9 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     let through = |he| -> Result<_, TouchUnread> {
         let mut own = half_edge_tangent(body, he, p, band)?;
         let ways = own.ways(body, geo, p)?;
+        // One bound for the two ways: the edge runs as far as the farther.
+        let [on, back] = ways.map(|way| way.arm().above().length());
+        own.bound.runs = Some(geom_core::Lever::of_consumed_extent(on.max(back)));
         let drawn = ways.map(|way| drawn_in(body, (way, own.bound), within));
         own.bound = drawn[0].1;
         Ok((own, drawn.map(|(way, _)| way)))
@@ -16267,6 +16272,15 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
     Some([u, a.cross(u), a])
 }
 
+/// The most that edge `e` bends anywhere along it
+/// ([`crate::link::Bound::most`]).
+fn most_bend<T: Decide>(body: &Body<T>, e: EdgeKey) -> T {
+    let curve = body.edge(e).and_then(crate::live::EdgeView::certified);
+    curve.map_or(T::one() / T::zero(), |c| {
+        geom::carrier_speed::curvature_hi_over(c.carrier(), c.params())
+    })
+}
+
 /// Whether edge `e`'s certified carrier is a circle
 /// ([`crate::link::Bound::circle`]).
 fn on_circle<T: Real>(body: &Body<T>, e: EdgeKey) -> bool {
@@ -16392,6 +16406,7 @@ fn drawn_in<T: Decide>(
             crate::link::Bound {
                 line: false,
                 circle: false,
+                runs: bound.runs.or(Some(dir.arm().above())),
                 ..bound
             },
         ),
@@ -16455,6 +16470,8 @@ fn half_edge_tangent<T: geom::StoresFoot>(
             line: t.is_none(),
             circle: on_circle(body, half.edge),
             bend: tangent.bend(),
+            most: most_bend(body, half.edge),
+            runs: None,
         },
         t,
     })

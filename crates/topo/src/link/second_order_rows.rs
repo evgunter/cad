@@ -52,6 +52,8 @@ fn bound<T: Real>(edge: EdgeKey, [x, y, z]: [f64; 3]) -> Bound<T> {
         line: [x, y, z] == [0.0; 3],
         circle: false,
         bend: v(x, y, z),
+        most: v(x, y, z).norm(),
+        runs: None,
     }
 }
 
@@ -395,6 +397,8 @@ fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T>> 
         line: up == 0.0,
         circle: false,
         bend: turned(0.0, 0.0, up),
+        most: turned(0.0, 0.0, up).norm(),
+        runs: None,
     };
     let y = turned::<T>(2.0, 0.0, 0.0);
     let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -667,6 +671,8 @@ fn wedge_over_a_sheet<T: Decide>(
         line: up == 0.0,
         circle: false,
         bend: turned(0.0, 0.0, up),
+        most: turned(0.0, 0.0, up).norm(),
+        runs: None,
     };
     let (x, out) = (turned::<T>(2.0, 0.0, 0.0), turned::<T>(2.0, 0.0, -lean));
     let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -1069,6 +1075,8 @@ mod one_order_down_at_the_least_arm {
             line: false,
             circle: true,
             bend,
+            most: bend.norm(),
+            runs: None,
         };
         let (a, c) = (arc(k[0], v(0.0, 1.0, 0.0)), arc(k[1], v(0.0, 1.0, faint())));
         let (long, short) = (Dir::row(v(1e3, 0.0, 0.0)), Dir::row(v(2.0, 0.0, 0.0)));

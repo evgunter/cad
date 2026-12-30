@@ -447,6 +447,8 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
                     line: true,
                     circle: false,
                     bend: Vec3::zero(),
+                    most: Vec3::zero().norm(),
+                    runs: None,
                 },
                 ends: None,
             };
@@ -489,6 +491,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         line: false,
         circle,
         bend: w(bend, 0.0, 0.0),
+        most: w(bend, 0.0, 0.0).norm(),
+        runs: None,
     };
     let boss = arc(rim_out, -1.0 / r, true);
     let boss_in = arc(rim_in, -1.0 / r, true);
@@ -498,6 +502,8 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
         line: true,
         circle: false,
         bend: Vec3::zero(),
+        most: Vec3::zero().norm(),
+        runs: None,
     };
     let s = T::from_f64(0.2);
     let corner = |surface: geom::Surface<T>, m: Vec3<T>, (d0, d1): (Vec3<T>, Vec3<T>), bounds| {
@@ -602,6 +608,8 @@ fn needle<T: Decide>(p: Point3<T>, keys: [EdgeKey; 3]) -> Vec<TangentPiece<T>> {
         line,
         circle: false,
         bend,
+        most: bend.norm(),
+        runs: None,
     };
     let l = bound(keys[0], Vec3::zero(), true);
     let a = bound(keys[1], v(0.0, 1.0, 0.0), false);
@@ -729,6 +737,8 @@ fn two_arcs_are_one_circle_only_where_their_bends_agree_both_ways<T: Decide>() {
             line: false,
             circle,
             bend,
+            most: bend.norm(),
+            runs: None,
         };
         let bend = v::<T>(-1.0 / 0.3, 0.0, 0.0);
         let off = 2.0 * 2.0 * e / 0.04;
