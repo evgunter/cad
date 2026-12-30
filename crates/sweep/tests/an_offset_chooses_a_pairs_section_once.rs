@@ -68,7 +68,7 @@ fn notched_flat(r: f64, tol: Tol) -> AtRestBody<f64> {
     slotted(&cut, 0.2 * r, 2.0 * r, (0.4 * r, 0.8 * r), tol)
 }
 
-/// The kinds of the four edges that the wall and the plane that is no
+/// The kinds of the edges that the wall and the plane that is no
 /// notch's side or cap share, nearest the origin first.
 fn kinds_on_the_flat(body: &Body<f64>, flat: &[FaceKey]) -> Vec<CurveKind> {
     let mut edges: Vec<_> = body
@@ -113,16 +113,16 @@ fn the_flat(body: &Body<f64>, normal: Vec3<f64>) -> (Vec<FaceKey>, f64) {
 }
 
 /// The flat of `operand` along `normal` moved out by `by`: its edges on the
-/// wall take one kind of curve, `want`, and the body finishes.
-fn takes_one(operand: &AtRestBody<f64>, normal: Vec3<f64>, by: f64, want: CurveKind, tol: Tol) {
+/// wall take the kinds `want`, nearest first, and the body finishes.
+fn takes_one(operand: &AtRestBody<f64>, normal: Vec3<f64>, by: f64, want: &[CurveKind], tol: Tol) {
     let mut body: Body<f64> = operand.clone().into_body();
     let (flat, sign) = the_flat(&body, normal);
     topo::replace_faces_offset(&mut body, &flat, by * sign, tol, WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("by {by:e}: the flat moves, got {e:?}"));
     assert_eq!(
         kinds_on_the_flat(&body, &flat),
-        [want; 4],
-        "by {by:e}: the four edges on one plane and one wall take one curve"
+        want,
+        "by {by:e}: the edges on one plane and one wall take one curve"
     );
     drop(finished("the moved solid", body, tol));
 }
@@ -138,7 +138,7 @@ fn a_short_and_a_long_edge_on_a_leaned_flat_take_one_section() {
     let r = radius(tol.eps());
     let operand = notched_flat(r, tol);
     for by in [-0.1 * r, 0.1 * r] {
-        takes_one(&operand, Vec3::unit_x(), by, CurveKind::Ellipse, tol);
+        takes_one(&operand, Vec3::unit_x(), by, &[CurveKind::Ellipse; 4], tol);
     }
 }
 
@@ -161,7 +161,7 @@ fn a_flat_a_hair_off_a_generators_slope_takes_one_conic() {
             tol,
         );
         let operand = slotted(&cut, -0.05 * s, 40.0 * s, (0.6 * s, 0.8 * s), tol);
-        takes_one(&operand, normal, -0.02 * s, want, tol);
+        takes_one(&operand, normal, -0.02 * s, &[want; 4], tol);
     }
 }
 
@@ -187,7 +187,7 @@ fn a_flat_moved_up_to_an_apex_takes_one_section() {
     );
     let operand = slotted(&cut, -0.05, 8.0, (2.0 * near, 3.0), tol);
     let by = 0.005 - 12.0 * lean * tol.eps();
-    takes_one(&operand, normal, by, CurveKind::Nurbs, tol);
+    takes_one(&operand, normal, by, &[CurveKind::Nurbs; 4], tol);
 }
 
 /// **Edges far apart are read no nearer the apex than they are.** A flat on a
@@ -205,14 +205,14 @@ fn a_flat_moved_up_to_a_cones_axis_takes_its_rulings() {
     );
     let operand = slotted(&cut, -0.2, 4.0, (1.5, 2.5), tol);
     let by = 0.5 * tol.eps() - 0.05;
-    takes_one(&operand, Vec3::unit_x(), by, CurveKind::Line, tol);
+    takes_one(&operand, Vec3::unit_x(), by, &[CurveKind::Line; 4], tol);
 }
 
 /// **An edge that leaves the region its pair was read over is read again with
 /// the pair.** A flat on a cone of 45°, `0.05` steeper than its side and `0.4`
-/// from the apex, moves out by `0.02`. Its nearest edges slide farther than
-/// their middles say, out of the first region, and the pair is read over what
-/// all four became.
+/// from the apex, moves out by `0.02`. Its nearest edge is one arc, over the
+/// hyperbola's tip. It slides farther than its middle says, out of the first
+/// region, and the pair is read over what all three became.
 #[test]
 fn a_flat_whose_edge_slides_past_its_region_takes_one_section() {
     let tol = Tol::witness();
@@ -224,5 +224,5 @@ fn a_flat_whose_edge_slides_past_its_region_takes_one_section() {
         tol,
     );
     let operand = slotted(&cut, -0.05, 40.0, (1.0, 1.4), tol);
-    takes_one(&operand, normal, 0.02, CurveKind::Nurbs, tol);
+    takes_one(&operand, normal, 0.02, &[CurveKind::Nurbs; 3], tol);
 }
