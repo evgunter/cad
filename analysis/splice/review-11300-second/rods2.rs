@@ -57,8 +57,17 @@ fn main() {
     let (a, b) = (mitred(0.0), crossing(0.0, 0.5));
     let (r, rec) = geom_core::k_stats::detached(|| topo::union(&a, &b, tol));
     println!("{}", r.is_ok());
-    for name in [geom_brep::WithinBandRead::Within.erased(), geom_brep::EdgeFacePose::PlaneOffset.erased()] {
-        let n: Vec<String> = rec.recorded().verdicts.iter().filter(|v| v.predicate == name).map(|v| format!("{v:?}").chars().take(200).collect()).collect();
+    for name in [
+        geom_brep::WithinBandRead::Within.erased(),
+        geom_brep::EdgeFacePose::PlaneOffset.erased(),
+    ] {
+        let n: Vec<String> = rec
+            .recorded()
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == name)
+            .map(|v| format!("{v:?}").chars().take(200).collect())
+            .collect();
         println!("{name:?} {} {:?}", n.len(), n.first());
     }
 }
