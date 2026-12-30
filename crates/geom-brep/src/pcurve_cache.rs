@@ -14669,7 +14669,8 @@ crate::ended_by_write!(IsoFamilyRefusal);
 /// the mint's own structure. The span is the edge's: a sheet's meridian
 /// circle leaves the sheet past its apexes, so only the part an edge holds
 /// is on it, and a line's ruling reading is metered over it. `None` for a
-/// planar chart, a spiric carrier, and an image on no family (a cylinder's
+/// planar chart, a spiric carrier, a spline one whose image is the projected
+/// one, and an image on no family (a cylinder's
 /// oblique section or a line shown off its rulings, a cone's tilted
 /// section or a line shown off its generators, a torus's Villarceau
 /// circle).
@@ -14686,8 +14687,14 @@ pub fn chart_iso_family<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<IsoReading>, IsoFamilyRefusal> {
-    if matches!(carrier, Curve3::Spiric { .. }) {
-        return Ok(None);
+    // A carrier shown none of the chart's classes where the pair has a general
+    // lane takes the general image, on no family. No chart has a class for a
+    // spline, so it is asked of the lane alone.
+    let general = || projected::has_lane(carrier, surface);
+    match carrier {
+        Curve3::Spiric { .. } => return Ok(None),
+        Curve3::Nurbs(_) if general() => return Ok(None),
+        _ => {}
     }
     let place = Placement::over((t0, t1), carrier, surface);
     let mut zero = None;
@@ -14705,13 +14712,11 @@ pub fn chart_iso_family<T: Decide>(
         {
             return Err(IsoFamilyRefusal::Undecided(cause));
         }
-        // A carrier shown none of the chart's classes where the pair has
-        // a general lane (a line off a cylinder's rulings, a circle off a
-        // cone's rims or a torus's circles): its image is the general
-        // one, on no family.
+        // A line off a cylinder's rulings, a circle off a cone's rims or a
+        // torus's circles.
         Err(Underived::General {
             undecided: None, ..
-        }) if projected::has_lane(carrier, surface) => return Ok(None),
+        }) if general() => return Ok(None),
         Err(underived) => return Err(IsoFamilyRefusal::Image(harmonic_refusal(underived))),
     };
     let family = match derivation {
