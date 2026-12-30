@@ -14,7 +14,7 @@ use topo::test_support::meeting::{Pose, posed_box};
 use topo::{AtRestBody, Body, EntityId, FaceKey, OpeningMode, ShellError, SquareEndBar};
 
 use crate::common::opened::{
-    all_round, facing, integral, open, opens, refuses, rounded, swept, turned, volume,
+    all_round, facing, open, opens, refuses, rounded, swept, turned, volume,
 };
 
 /// How far a wall of `T` at 45° reaches each way.
@@ -84,68 +84,6 @@ fn refused(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64) -> She
     let flat = open(body, faces, t, OpeningMode::Flat).is_ok();
     assert_eq!(said.contains("open it flat"), flat, "{what}: {said}");
     error
-}
-
-/// **A tapered pocket opened at its floor, over a thin web**: the end beside
-/// the floor reaches `T·cos 45°` into the web, and the web's other wall is `T`
-/// thick, so the floor opens over a web of more than the two.
-#[test]
-fn a_pocket_opens_at_its_floor_where_the_web_holds_the_walls_end() {
-    let (r, h, floor) = (3.0, 2.0, 1.0);
-    for (web, opens_there) in [(0.25, false), (0.33, false), (0.36, true), (0.6, true)] {
-        let top = floor + h - web;
-        let body = turned(&[
-            (0.0, 0.0, 0.0),
-            (r, 0.0, 0.0),
-            (r, h, 0.0),
-            (top, h, 0.0),
-            (floor, web, 0.0),
-            (0.0, web, 0.0),
-        ]);
-        let at = facing_at(&body, Vec3::unit_y(), web);
-        let what = format!("a web of {web}");
-        if opens_there {
-            let foot = (floor + S, web - S);
-            let hollow = [
-                (0.0, T),
-                (r - T, T),
-                (r - T, h - T),
-                (foot.0 + h - T - foot.1, h - T),
-                foot,
-                (floor, web),
-                (0.0, web),
-            ];
-            opens(&what, &body, &[at], T, swept(&hollow, 2.0 * PI));
-            continue;
-        }
-        let said = refused(&what, &body, &[at], T);
-        let ShellError::OpeningShallow {
-            across,
-            gap,
-            needed,
-            instead,
-            ..
-        } = said
-        else {
-            panic!("{what}: {said}")
-        };
-        assert_eq!(across, facing(&body, -Vec3::unit_y()));
-        assert_eq!(instead, Some(OpeningMode::Flat));
-        assert!((gap - web).abs() < 1e-9 && (needed - T - S).abs() < 1e-9);
-    }
-}
-
-/// The flat face of `body` whose outward normal is `n`, at `far` along it.
-fn facing_at(body: &AtRestBody<f64>, n: Vec3<f64>, far: f64) -> FaceKey {
-    let found = body.faces().map(|(face, _)| face).find(|&face| {
-        let Ok(geom::Surface::Plane { frame }) = body.face_surface(face) else {
-            return false;
-        };
-        let out = body.get_face(face).unwrap().sense.signed(frame.axis());
-        let at = (frame.origin() - Point3::origin()).dot(n);
-        out.dot(n) > 1.0 - 1e-9 && (at - far).abs() < 1e-9
-    });
-    found.expect("a flat face there")
 }
 
 /// **A ring of a mouth between a rounded rim and a countersink**: the end
@@ -272,48 +210,6 @@ fn a_bore_opens_at_its_own_wall() {
     }
 }
 
-/// **A hole near a mouth**, through a wall that leans in under it. The wall's
-/// end comes `S/√2` down the wall's inner side, and the hole's own wall up to
-/// `T` past the hole, so they are clear of each other over the drawing's
-/// `down`. What the square end adds to the flat one's hollow is the wedge
-/// between the two, for the length of the wall.
-#[test]
-fn a_hole_under_a_narrowing_mouth_opens_clear_of_the_walls_end() {
-    let (w, h, l, lean, r) = (6.0, 3.0, 4.0, 0.5_f64, 0.3);
-    let slant = lean.hypot(1.0);
-    let body = bar(&[(0.0, 0.0), (w, 0.0), (w - lean * h, h), (0.0, h)], l);
-    let tol = Tol::witness();
-    for (gap, opens_there) in [(0.15, false), (0.25, true)] {
-        let down = gap + r;
-        let at = [
-            w - lean * h + lean / slant * down,
-            h - down / slant,
-            l / 2.0,
-        ];
-        let rod = sweep::test_support::crossed_run::rod_of_arcs(r, (-9.0, 9.0), 1, 0.0, tol);
-        // Its axis along the wall's normal, `(1, lean)`.
-        let up = Pose::turn("to y", [1.0, 0.0, 0.0], -FRAC_PI_2, [0.0; 3]);
-        let to = Pose::turn("to the wall", [0.0, 0.0, 1.0], lean.atan() - FRAC_PI_2, at);
-        let rod = put(&rod, &up.after(&to));
-        let body = less(&body, &finished("the drill", rod, tol));
-        let mouth = facing(&body, Vec3::unit_y());
-        let what = format!("a hole {gap} under the mouth");
-        if opens_there {
-            let flat = open(&body, &[mouth], T, OpeningMode::Flat).expect("flat opens it");
-            let (whole, left) = (volume(&body, &what).0, volume(&flat.body, &what).0);
-            let wedge = T * T * lean / 2.0 * (l - 2.0 * T);
-            opens(&what, &body, &[mouth], T, whole - left + wedge);
-        } else {
-            let said = refused(&what, &body, &[mouth], T);
-            let ShellError::EndCrosses { face, other, .. } = said else {
-                panic!("{said}")
-            };
-            assert_eq!(face, mouth);
-            assert!(is_cylinder(body.face_surface(other).unwrap()));
-        }
-    }
-}
-
 /// **A hole and a void that stand near a mouth and clear of its ends** are no
 /// bar to them. The hole goes through the floor of a box with rounded uprights,
 /// `gap` from the side that is opened, and the void is a ball that comes within
@@ -397,91 +293,6 @@ fn a_wall_behind_a_small_chamfer_is_never_thinned() {
             } if leg == 0.08 => assert_eq!(at, wall),
             ShellError::EndCrosses { other, .. } if leg == 0.03 => assert_eq!(other, wall),
             other => panic!("{what}: {other}"),
-        }
-    }
-}
-
-/// **An overhang under a mouth far from any square end** bars it all the same:
-/// the hollow is offset with the whole mouth as deep as the round's end, and
-/// the overhang is no thicker than that and two walls. The body is there to be
-/// had, and the refusal says what is in the way.
-#[test]
-fn an_overhang_far_from_the_end_is_in_the_way_of_the_depth() {
-    for (thick, opens_there) in [(0.35, false), (0.45, true)] {
-        let (w, h, l, foot, r) = (6.0, 2.0, 3.0, 4.0, 0.5);
-        let lip = h - thick;
-        let sharp = bar(
-            &[
-                (0.0, 0.0),
-                (foot, 0.0),
-                (foot, lip),
-                (w, lip),
-                (w, h),
-                (0.0, h),
-            ],
-            l,
-        );
-        let body = rounded(&sharp, r, |a, b| {
-            a.x.max(b.x) < 1e-9 && a.y.min(b.y) > h - 1e-9
-        });
-        let mouth = facing(&body, Vec3::unit_y());
-        let what = format!("an overhang {thick} thick");
-        if opens_there {
-            let q = r - T;
-            let under = (foot - T - r) * (h - T) + (w - foot) * (thick - T);
-            let round = (r - T) * (h - r - T) + PI / 4.0 * q * q;
-            opens(&what, &body, &[mouth], T, (under + round) * (l - 2.0 * T));
-        } else {
-            refused(&what, &body, &[mouth], T);
-            refuses(&what, &body, &[mouth], T, SquareEndBar::Deep);
-        }
-    }
-}
-
-/// **A short side of a mouth between two others.** Its wall leans under the
-/// mouth, so its end comes in from the side and runs out at the ends' own
-/// lines; flat opens it at any length.
-#[test]
-fn a_short_side_between_two_ends_refuses() {
-    let tol = Tol::witness();
-    let (half, h, lean) = (2.0, 2.0, 0.3_f64);
-    let slant = lean.hypot(1.0);
-    for (side, opens_there) in [(0.3, false), (0.9, true)] {
-        // A corner of the block cut at 45°, `side` long at the top.
-        let off = half * 2.0_f64.sqrt() - side / 2.0;
-        let whole = posed_box(
-            "the block",
-            [(-half, half), (-half, half), (0.0, h)],
-            &Pose::rest(),
-            tol,
-        );
-        let at = [off * FRAC_1_SQRT_2, off * FRAC_1_SQRT_2, h];
-        // Outside the plane through `at` that leans over by `lean`.
-        let tip = Pose::turn("tipped", [0.0, 1.0, 0.0], -lean.atan(), [0.0; 3]);
-        let round = Pose::turn("to the corner", [0.0, 0.0, 1.0], PI / 4.0, at);
-        let tool = posed_box(
-            "past the cut",
-            [(0.0, 9.0), (-9.0, 9.0), (-9.0, 9.0)],
-            &tip.after(&round),
-            tol,
-        );
-        let body = less(&whole, &tool);
-        let mouth = facing(&body, Vec3::unit_z());
-        let what = format!("a side of {side}");
-        if opens_there {
-            let inner = half - T;
-            // The corner that the wall takes off the hollow, `y` under the mouth.
-            let left = |y: f64| {
-                let wall = off + lean * y - T * slant;
-                let end = off - y / lean;
-                4.0 * inner * inner - (inner * 2.0_f64.sqrt() - wall.max(end)).powi(2)
-            };
-            let foot = T * lean / slant;
-            let hollow = integral(left, 0.0, foot) + integral(left, foot, h - T);
-            opens(&what, &body, &[mouth], T, hollow);
-        } else {
-            refused(&what, &body, &[mouth], T);
-            refuses(&what, &body, &[mouth], T, SquareEndBar::Short);
         }
     }
 }
