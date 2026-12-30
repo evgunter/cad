@@ -6,15 +6,16 @@
 //!
 //! - [`Facing::over`]: some point of the one is shown to lie over the inside
 //!   of the other. It proposes a few points ([`planar_interior_point`] and the
-//!   corners), so two faces it says nothing of may share a place.
+//!   corners), so two faces it says nothing of may share a place. It is asked
+//!   of the operand, so that a thin wall is refused as one before any face
+//!   moves, whatever a door would say of the body.
 //! - [`Facing::parted`]: no point of the one lies over the other. Two regions
 //!   share a place where their outlines meet, or where one lies inside the
 //!   other and then holds its outline. So it asks that every two edges stand
-//!   apart, and that a corner of each stands outside the other. The corners
-//!   are a backstop: no shell is known in which a moved face comes to lie
-//!   inside another whose edges it does not cross. So is the way that a point
-//!   is carried along the normal onto the other's plane, for two planes tilted
-//!   by more than the band.
+//!   apart, and that a corner of each stands outside the other: a round floor
+//!   that has moved under the ring round it crosses none of its edges. The way
+//!   that a point is carried along the normal onto the other's plane is a
+//!   backstop, for two planes tilted by more than the band.
 //!
 //! Two faces whose outlines touch are neither: a pocket drawn as wide as the
 //! housing over it.

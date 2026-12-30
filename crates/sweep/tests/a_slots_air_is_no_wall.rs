@@ -131,6 +131,17 @@ fn a_thin_wall_beside_a_slot_refuses_for_the_wall() {
     }
 }
 
+/// **A thin wall is refused as one before any face moves**: a disc too thin
+/// for two walls, whose round wall the thickness would use up as well.
+#[test]
+fn a_thin_disc_refuses_for_its_thickness() {
+    let tol = Tol::witness();
+    let disc = cylinder_of_arcs_at(2, 0.1, Point2::new(0.0, 0.0), 0.0, 0.2, tol);
+    let (gap, needed) = too_near("a disc", &finished("the disc", disc, tol), 0.15);
+    assert!((gap - 0.2).abs() < 1e-12 + 10.0 * tol.eps(), "{gap}");
+    assert!((needed - 0.3).abs() < 1e-12, "{needed}");
+}
+
 /// **A slot whose sides lean a little toward each other or apart shells as
 /// an upright one**, and so does one that closes to a hair at its floor.
 #[test]

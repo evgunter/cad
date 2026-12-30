@@ -1004,7 +1004,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ShellError`'s arms, for the `Shell/` rows.
         pub(super) const SHELL_ERROR: ShellError = [
-            ModeNotBuilt, Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
+            ModeNotBuilt, Band, Thickness, NoSolid, Roles, Partition, WallClearance, WallsLevel, OffsetsCross,
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
@@ -1283,6 +1283,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::Roles { .. }
                 | S::Partition { .. }
                 | S::WallClearance { .. }
+                | S::WallsLevel { .. }
                 | S::OffsetsCross { .. }
                 | S::CavityCrosses { .. }
                 | S::CavityUncertified { .. }
@@ -7596,6 +7597,14 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     other,
                     gap: 0.001,
+                    needed: 0.002,
+                },
+            ),
+            (
+                "WallsLevel",
+                S::WallsLevel {
+                    face,
+                    other,
                     needed: 0.002,
                 },
             ),
