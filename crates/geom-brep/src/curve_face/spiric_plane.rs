@@ -219,7 +219,10 @@ fn on_the_plane<T: Decide>(
         let to = if held(&t) {
             t
         } else {
-            t - height(t) / slope(t)
+            // From the middle of `t`'s box, over the slope across all of it: the
+            // step narrows an enclosure as it moves a value.
+            let middle = T::from_f64(geom_core::interval::middle_of(t));
+            middle - height(middle) / slope(t)
         };
         if climb(to)? != way || ways.contains(&way) {
             return Err(MeetFault::Unsettled(Unsettled::Tangency));

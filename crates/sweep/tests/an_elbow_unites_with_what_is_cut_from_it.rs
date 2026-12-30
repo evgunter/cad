@@ -420,7 +420,6 @@ fn both(a: [[f64; 3]; 2], b: [[f64; 3]; 2]) -> [[f64; 3]; 2] {
 /// [`in_box`]'s, by inclusion and exclusion.
 #[test]
 fn an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse() {
-    let whole = ELBOW.volume();
     let body = ELBOW.body();
     let corner = [[0.15, -0.1, 0.93], [0.35, 0.1, 1.07]];
     let small = block(corner[0], corner[1]);
