@@ -118,6 +118,37 @@ pub(super) fn stretches<T: Decide>(
     Ok(made)
 }
 
+/// Puts first those of `rims` that are farthest from a kept face, each step
+/// across an edge between two of them.
+pub(super) fn inmost_first<T: Decide>(
+    body: &Body<T>,
+    rims: &mut Vec<Vec<FaceKey>>,
+    opened: &[FaceKey],
+) {
+    let beside = |group: &[FaceKey]| -> Vec<FaceKey> {
+        let faces = group.iter();
+        faces
+            .flat_map(|&face| super::face_neighbours(body, face))
+            .collect()
+    };
+    let mut left = core::mem::take(rims);
+    let mut reached: Vec<FaceKey> = Vec::new();
+    while !left.is_empty() {
+        let next = |group: &Vec<FaceKey>| {
+            let mut near = beside(group).into_iter();
+            near.any(|face| !opened.contains(&face) || reached.contains(&face))
+        };
+        let (near, far): (Vec<_>, Vec<_>) = left.into_iter().partition(next);
+        if near.is_empty() {
+            rims.splice(0..0, far);
+            return;
+        }
+        reached.extend(near.iter().flatten());
+        rims.splice(0..0, near);
+        left = far;
+    }
+}
+
 /// **What the rims made so far did along the edges between opened faces**, for
 /// the rim of the next face beside one.
 #[derive(Default)]

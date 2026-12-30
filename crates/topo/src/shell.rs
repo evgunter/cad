@@ -1828,11 +1828,12 @@ pub struct WallEnds {
     /// Each edge between two ends ← the source vertex that it goes in from.
     pub struts: Vec<(EdgeKey, VertexKey)>,
     /// Each edge up the side of an end, between it and the inner side of the
-    /// next wall, which ends higher.
+    /// next wall, which ends higher, or an opened face beside its own.
     pub risers: Vec<EndEdge>,
     /// Each edge that an end has with an opened face past its own edge.
     pub run_on: Vec<EndEdge>,
-    /// The upper vertex of each riser ← the source vertex over it.
+    /// The upper vertex of each riser ← the source vertex over it. One that
+    /// goes up to that vertex itself has none of its own.
     pub steps: Vec<(VertexKey, VertexKey)>,
 }
 
@@ -1987,8 +1988,9 @@ pub struct RimPart {
     /// The cavity twins of vertices that bound it: rows of
     /// [`ShellNaming::inner_vertices`].
     pub hollow_vertices: Vec<(VertexKey, VertexOrigin)>,
-    /// The edges that bound it past the end of a square end's own edge: rows
-    /// of [`WallEnds::run_on`].
+    /// The edges that a square end has with an opened face apart from its own
+    /// edge: rows of [`WallEnds::run_on`], and of [`WallEnds::risers`] beside
+    /// another opened face.
     pub end_edges: Vec<(EdgeKey, EdgeKey)>,
     /// The upper vertices of square ends' risers that bound it: rows of
     /// [`WallEnds::steps`].
@@ -2702,7 +2704,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     for &(edge, of, top, at) in &mouths.risers {
         let edge = edge_twin(edge);
         naming.ends.risers.push(EndEdge { edge, of, at });
-        naming.ends.steps.push((vertex_twin(top), at));
+        let top = top.map(|top| (vertex_twin(top), at));
+        naming.ends.steps.extend(top);
     }
 
     // ---- The thin solids: one per operand shell (module docs). ----
@@ -2777,6 +2780,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         rims.extend(charts.iter().map(|(_, group)| group.to_vec()));
     }
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
+    // One that only opened faces surround has no rim, and closes up while the
+    // face beside it still stands.
+    beside::inmost_first(body, &mut rims, open_faces);
     for group in rims {
         let designated = group[0];
         let mut sources: Vec<FaceKey> = Vec::with_capacity(group.len());
@@ -3353,7 +3359,9 @@ impl<T: Real> PartRows<'_, T> {
             if seams.contains(&half.edge) {
                 continue;
             }
-            if let Some(row) = self.ends.run_on.iter().find(|row| row.edge == half.edge) {
+            // An end runs on along an opened face, or its side stands in one.
+            let mut along = self.ends.run_on.iter().chain(&self.ends.risers);
+            if let Some(row) = along.find(|row| row.edge == half.edge) {
                 part.end_edges.push((row.edge, row.of));
             } else {
                 match self.divided.source(half.edge, self.twins) {

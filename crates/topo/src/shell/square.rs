@@ -556,7 +556,9 @@ pub(super) struct Mouths<T: Real> {
     pub(super) struts: Vec<(EdgeKey, VertexKey)>,
     /// Each edge that a lower strip has with the wall beside it, with the
     /// strip's own edge, the vertex at its upper end, and the corner over it.
-    pub(super) risers: Vec<(EdgeKey, EdgeKey, VertexKey, VertexKey)>,
+    /// Beside another opened face it is with that face, and goes up to the
+    /// corner itself, which is no vertex of the cut's own.
+    pub(super) risers: Vec<(EdgeKey, EdgeKey, Option<VertexKey>, VertexKey)>,
     /// Every edge that the cut made, those above among them.
     pub(super) edges: BTreeSet<EdgeKey>,
     /// Every vertex that the cut made.
@@ -599,6 +601,8 @@ struct Side<T: Real> {
     span: (T, T),
     /// Whether the mouth's loop runs the way the edge does.
     ahead: bool,
+    /// Whether another opened face is there, and no wall.
+    open: bool,
 }
 
 impl<T: Real> Side<T> {
@@ -633,6 +637,24 @@ struct Step<T: Real> {
     /// The lower strip's edge's parameter at `top`, where the higher end is
     /// flat, and whether that is past the corner.
     along: Option<(T, bool)>,
+    /// Beside another opened face, the edge from the corner itself in to the
+    /// hollow.
+    beside: Option<Beside<T>>,
+}
+
+/// **The edge that the two ends of one wall meet along**, at a corner between
+/// the two opened faces that it ends at. They both start at the corner. Where
+/// both are strips they hold the wall's normal there; where one is flat, the
+/// other runs into the opened face that holds it. `low_before` of its [`Step`]
+/// says that the wall comes before the corner.
+#[derive(Clone)]
+struct Beside<T: Real> {
+    /// The two surfaces that it is between. `None` where it is straight.
+    of: Option<[Surface<T>; 2]>,
+    /// The edge of the one strip there, where the other end is flat.
+    strip: Option<EdgeKey>,
+    /// Whether the end at this mouth is a strip.
+    here: bool,
 }
 
 /// One loop of a mouth.
@@ -709,6 +731,17 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             let corners = (0..n)
                 .map(|i| {
                     let before = &sides[(i + n - 1) % n];
+                    if before.open || sides[i].open {
+                        let pair = (before, &sides[i]);
+                        let at = (face, faces.as_slice());
+                        return corner_beside(
+                            (hollow, cells),
+                            at,
+                            pair,
+                            (ends, site),
+                            &mut reaches,
+                        );
+                    }
                     corner(hollow, face, (before, &sides[i]), site, &mut reaches)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -724,9 +757,13 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         let rim = rim(ring.face);
         for side in &ring.sides {
             let stored = hollow.stored_curve(side.edge).map_err(&rim)?;
-            let spec = EdgeCurveSpec {
-                description: EdgeDescriptionSpec::chart(surface_key(hollow, side.wall)),
-                ..stored.restated_spec()
+            let spec = if faces.contains(&side.wall) {
+                scaffold(stored.stored_carrier(), stored.params())
+            } else {
+                EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::chart(surface_key(hollow, side.wall)),
+                    ..stored.restated_spec()
+                }
             };
             hollow
                 .set_edge_curve(side.edge, spec, site.tol)
@@ -746,11 +783,21 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     // ---- The hollow's edges moved to where the walls end. ----
     let mut moves: Vec<(VertexKey, Point3<T>)> = Vec::new();
     let mut at_step: Vec<Vec<Option<Riser>>> = Vec::new();
+    // Two mouths share the edge at a corner between them.
+    let mut beside: BTreeMap<VertexKey, Riser> = BTreeMap::new();
     for ring in &rings {
         let n = ring.sides.len();
         let mut stepped = Vec::with_capacity(n);
         for (i, corner) in ring.corners.iter().enumerate() {
             let (before, after) = (ring.sides[(i + n - 1) % n].he, ring.sides[i].he);
+            if let Some(&riser) = beside.get(&corner.source) {
+                stepped.push(Some(Riser {
+                    on_mouth: mate_of(hollow, riser.on_mouth),
+                    laid: true,
+                    ..riser
+                }));
+                continue;
+            }
             moves.push((start(hollow, after), corner.foot));
             let Some(step) = &corner.step else {
                 stepped.push(None);
@@ -774,8 +821,22 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             moves.push((up.vertex, step.top));
             let low = if step.low_before { (i + n - 1) % n } else { i };
             let low = ring.sides[low].edge;
-            made.risers.push((up.edge, low, up.vertex, corner.source));
-            stepped.push(Some((up.edge, on_mouth, up.vertex)));
+            let riser = Riser {
+                edge: up.edge,
+                on_mouth,
+                laid: false,
+            };
+            match &step.beside {
+                None => (made.risers).push((up.edge, low, Some(up.vertex), corner.source)),
+                Some(at) => {
+                    beside.insert(corner.source, riser);
+                    match at.strip {
+                        Some(strip) => made.risers.push((up.edge, strip, None, corner.source)),
+                        None => made.struts.push((up.edge, corner.source)),
+                    }
+                }
+            }
+            stepped.push(Some(riser));
         }
         at_step.push(stepped);
     }
@@ -785,12 +846,12 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     lay_reaches(hollow, &faces, &reaches, site)?;
+    let mut laid: Vec<Laid<T>> = Vec::new();
     for ring in &rings {
-        lay_sides(hollow, ring, site)?;
+        lay_sides(hollow, (ring, &faces), site, &mut laid)?;
     }
     // ---- The strips. ----
     let mut worn: Vec<Worn<T>> = Vec::new();
-    let mut laid: Vec<Laid<T>> = Vec::new();
     let mut mouth_of: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
     for (ring, stepped) in rings.iter().zip(&at_step) {
         let mouth = strips(
@@ -887,7 +948,8 @@ fn side<T: Decide + crate::props::AtRestPolicy>(
     }
     let outer = site.operand.stored_curve(edge).map_err(rim(face))?;
     let (strip, line) = match ends.by_edge.get(&edge) {
-        Some(End::Open) => return Err(barred(face, of, SquareEndBar::BesideOpen)),
+        // Both faces are the operand's there, and so is the edge.
+        Some(End::Open) => (None, Some(outer.carrier().clone())),
         Some(End::Strip(strip)) => (Some(strip.clone()), Some(strip.foot.clone())),
         Some(End::Flat) => (None, flat_line(hollow, face, edge, (wall, of), site)?),
         None => unreachable!("{edge:?} is an edge of an opened face, and each has its end read"),
@@ -902,6 +964,7 @@ fn side<T: Decide + crate::props::AtRestPolicy>(
         outer: outer.stored_carrier().clone(),
         span: outer.params(),
         ahead: ahead(hollow, he),
+        open: matches!(ends.by_edge.get(&edge), Some(End::Open)),
     })
 }
 
@@ -1091,10 +1154,132 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             top,
             low_before,
             along,
+            beside: None,
         }),
         source,
         strips,
     })
+}
+
+/// [`corner`] beside another opened face.
+///
+/// Between two such faces the corner is the operand's own, which no wall
+/// covers. At a wall's end the other opened face has an end of that wall too,
+/// and the two meet there ([`Beside`]). Two flat ones share a piece of the
+/// edge between the opened faces, up to where the wall's inner side crosses
+/// it.
+fn corner_beside<T: Decide + crate::props::AtRestPolicy>(
+    (hollow, cells): (&Body<T>, &MovedCells),
+    (face, mouths): (FaceKey, &[FaceKey]),
+    (before, after): (&Side<T>, &Side<T>),
+    (ends, site): (&Ends<T>, &Site<'_, T>),
+    reaches: &mut Vec<Reach<T>>,
+) -> Result<Corner<T>, ShellError<T>> {
+    let source = start(hollow, after.he);
+    let mut kept = Vec::new();
+    let mut spoke = next_of(hollow, mate_of(hollow, after.he));
+    while spoke != mate_of(hollow, before.he) {
+        kept.push(spoke);
+        spoke = next_of(hollow, mate_of(hollow, spoke));
+    }
+    let sides_of = |he| [he, mate_of(hollow, he)].map(|he| hollow.face_of_linked(he));
+    let mut run_to = |he: HeKey, wall: FaceKey, foot: Point3<T>| {
+        // One at another mouth is a side of that, and is laid with it.
+        if sides_of(he).iter().all(|side| !mouths.contains(side)) {
+            reaches.push(hold(hollow, (face, wall), he, foot, site)?);
+        }
+        Ok::<(), ShellError<T>>(())
+    };
+    let made = |foot, step| Corner {
+        foot,
+        step,
+        source,
+        strips: false,
+    };
+    let (wall, opened, low_before) = match (before.open, after.open) {
+        (true, true) => {
+            let foot = point(site.operand, source);
+            for &he in &kept {
+                let mut walls = sides_of(he).into_iter().map(|side| cells.face(side));
+                if walls.any(|side| !site.opened.contains(&side)) {
+                    return Err(barred(face, after.of, SquareEndBar::Corner));
+                }
+                run_to(he, after.of, foot)?;
+            }
+            return Ok(made(foot, None));
+        }
+        (false, _) => (before, after, true),
+        (true, false) => (after, before, false),
+    };
+    let short = || barred(face, wall.of, SquareEndBar::Short);
+    let &[spoke] = kept.as_slice() else {
+        return Err(barred(face, wall.of, SquareEndBar::Corner));
+    };
+    let edge = edge_of(hollow, spoke);
+    if cells.edge(edge) != EdgeOrigin::Edge(edge) {
+        return Err(barred(face, wall.of, SquareEndBar::Slid));
+    }
+    let there = match ends.by_edge.get(&edge) {
+        Some(End::Strip(strip)) => Some(strip),
+        _ => None,
+    };
+    let surface = |of| site.operand.proven_face(of).expect_described();
+    let outer = site.operand.stored_curve(edge).map_err(rim(face))?;
+    let data = proven(&site.operand.edges, edge, EntityId::Edge);
+    let near = if start(site.operand, data.he_plus) == source {
+        outer.params().0
+    } else {
+        outer.params().1
+    };
+    // Where the foot of the strip `of` comes to the other opened face.
+    let comes_to = |other: FaceKey, foot: &Curve3<T>, near: T, span: (T, T)| {
+        let t = root(surface(other), (foot, near), (foot, span), site)?;
+        t.map(|t| foot.eval(t)).ok_or_else(short)
+    };
+    let from = wall.near(low_before);
+    let (foot, beside) = match (&wall.strip, there) {
+        (None, None) => {
+            let carrier = opened.outer.curve();
+            let from = opened.near(!low_before);
+            let inner = hollow.proven_face(wall.wall).expect_described();
+            let t = root(inner, (carrier, from), (carrier, opened.span), site)?;
+            (carrier.eval(t.ok_or_else(short)?), None)
+        }
+        (Some(here), Some(_)) => {
+            let beside = Beside {
+                of: None,
+                strip: None,
+                here: true,
+            };
+            (here.foot.eval(from), Some(beside))
+        }
+        (Some(here), None) => {
+            let beside = Beside {
+                of: Some([here.end.surface.clone(), surface(opened.of).clone()]),
+                strip: Some(wall.edge),
+                here: true,
+            };
+            let foot = comes_to(opened.of, &here.foot, from, wall.span)?;
+            (foot, Some(beside))
+        }
+        (None, Some(there)) => {
+            let beside = Beside {
+                of: Some([there.end.surface.clone(), surface(face).clone()]),
+                strip: Some(edge),
+                here: false,
+            };
+            let foot = comes_to(face, &there.foot, near, outer.params())?;
+            (foot, Some(beside))
+        }
+    };
+    run_to(spoke, wall.of, foot)?;
+    let step = beside.map(|beside| Step {
+        top: point(site.operand, source),
+        low_before,
+        along: None,
+        beside: Some(beside),
+    });
+    Ok(made(foot, step))
 }
 
 /// The hollow's edge of `he`, which ends at the mouth, run to `to`; refused
@@ -1242,8 +1427,9 @@ fn lay_reaches<T: Decide + crate::props::AtRestPolicy>(
 /// Each edge of a ring on the line where its wall ends, and each riser.
 fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
-    ring: &Ring<T>,
+    (ring, mouths): (&Ring<T>, &[FaceKey]),
     site: &Site<'_, T>,
+    laid: &mut Vec<Laid<T>>,
 ) -> Result<(), ShellError<T>> {
     for side in &ring.sides {
         let ends = ends_of(hollow, side.edge);
@@ -1265,11 +1451,21 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
         if site.sign(ShellRead::EndRunsOn, run)? != Sign::Positive {
             return Err(short());
         }
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart(surface_key(hollow, side.wall)),
-            carrier,
-            param_start: span.0,
-            param_end: span.1,
+        let spec = if mouths.contains(&side.wall) {
+            let spec = scaffold(&carrier, span);
+            laid.push(Laid {
+                edge: side.edge,
+                carrier,
+                span,
+            });
+            spec
+        } else {
+            EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart(surface_key(hollow, side.wall)),
+                carrier,
+                param_start: span.0,
+                param_end: span.1,
+            }
         };
         hollow
             .set_edge_curve(side.edge, spec, site.tol)
@@ -1278,9 +1474,15 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
-/// A riser that [`cut`] made at a corner: its edge, the half-edge of it that
-/// is on the mouth, and its upper vertex.
-type Riser = (EdgeKey, HeKey, VertexKey);
+/// A riser that [`cut`] made at a corner.
+#[derive(Clone, Copy)]
+struct Riser {
+    edge: EdgeKey,
+    /// Its half-edge on the mouth.
+    on_mouth: HeKey,
+    /// Whether another ring has it too, and gives it its curve.
+    laid: bool,
+}
 
 /// The strips of one ring cut from the hollow's face, whose key is left with
 /// the mouth's face. Returns that face.
@@ -1311,7 +1513,35 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
     for (i, corner) in ring.corners.iter().enumerate() {
         let after = ring.sides[i].he;
         let (first, next) = match (&corner.step, stepped[i]) {
-            (Some(step), Some((riser, he, _))) => {
+            (Some(step), Some(riser)) if step.beside.is_some() => {
+                if let (Some(at), false) = (&step.beside, riser.laid) {
+                    let up = match &at.of {
+                        None => chord(hollow, riser.edge),
+                        Some([a, b]) => {
+                            let wall = if step.low_before { (i + n - 1) % n } else { i };
+                            let of = (ring.face, ring.sides[wall].of);
+                            between(hollow, riser.edge, (a, b), of, site)?
+                        }
+                    };
+                    let spec = scaffold(&up.carrier, up.span);
+                    hollow
+                        .set_edge_curve(riser.edge, spec, site.tol)
+                        .map_err(&rim)?;
+                    laid.push(up);
+                }
+                match &step.beside {
+                    Some(at) if at.here && !step.low_before => (riser.on_mouth, riser.on_mouth),
+                    _ => (after, after),
+                }
+            }
+            (
+                Some(step),
+                Some(Riser {
+                    edge: riser,
+                    on_mouth: he,
+                    ..
+                }),
+            ) => {
                 let (low, high) = if step.low_before {
                     ((i + n - 1) % n, i)
                 } else {

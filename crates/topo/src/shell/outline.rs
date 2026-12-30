@@ -930,16 +930,24 @@ fn fuse<T: Decide + crate::props::AtRestPolicy>(
     dead.faces.push(killed.killed_face);
     dead.loops.push(killed.killed_loop);
     dead.surfaces.extend(killed.killed_surface);
-    for edge in fused {
-        let hes = sides(body, edge);
-        let next = |he| proven(&body.half_edges, he, EntityId::HalfEdge).next;
-        // Where the edge ends in the opening, the walk turns back there.
-        let turns = [(hes[0], hes[1]), (hes[1], hes[0])];
-        if let Some((into, _)) = turns.into_iter().find(|&(into, out)| next(into) == out) {
+    // An edge that ends inside the opening has a vertex there with no other
+    // edge, and the two go together. That may leave the next one so. An edge
+    // that has none goes between two outlines, and parts them.
+    let mut rest: Vec<EdgeKey> = fused.collect();
+    while !rest.is_empty() {
+        let turn = rest.iter().enumerate().find_map(|(k, &edge)| {
+            let [a, b] = sides(body, edge);
+            let next = |he| proven(&body.half_edges, he, EntityId::HalfEdge).next;
+            let into = [(a, b), (b, a)].into_iter().find(|&(i, o)| next(i) == o);
+            into.map(|(into, _)| (k, into))
+        });
+        if let Some((k, into)) = turn {
+            rest.remove(k);
             let killed = body.kev_describing(into, &[], tol).map_err(rim)?;
             dead.vertices.push(killed.killed_vertex);
-        } else {
-            body.kemr(hes[0], hes[1]).map_err(rim)?;
+        } else if let Some(edge) = rest.pop() {
+            let [a, b] = sides(body, edge);
+            body.kemr(a, b).map_err(rim)?;
         }
     }
     Ok(())
