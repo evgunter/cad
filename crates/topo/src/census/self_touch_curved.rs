@@ -165,10 +165,17 @@ fn read(body: &Body<f64>, corner: VertexKey, ties: &Ties) -> (TouchUnread, Touch
 /// What the whole census finds of `body`'s solid crossing itself at
 /// `corner`, moved onto `other`'s point key so that the sweep reaches the
 /// point with no record ([`sweep_self_touch_points`]).
-fn swept(mut body: Body<f64>, corner: VertexKey, other: VertexKey) -> Vec<ValidationError> {
-    let (old, key) = (body.vertices[corner].point, body.vertices[other].point);
-    body.vertices[corner].point = key;
-    body.points.remove(old);
+fn swept(body: Body<f64>, corner: VertexKey, other: VertexKey) -> Vec<ValidationError> {
+    swept_at(body, &[other, corner])
+}
+
+/// [`swept`] with all of `at` on the first's point key.
+fn swept_at(mut body: Body<f64>, at: &[VertexKey]) -> Vec<ValidationError> {
+    let key = body.vertices[at[0]].point;
+    for &v in &at[1..] {
+        let old = std::mem::replace(&mut body.vertices[v].point, key);
+        body.points.remove(old);
+    }
     census_and_certify(&body, &Default::default(), band(), Tol::witness(), None)
         .into_iter()
         .filter(|e| {
@@ -1454,11 +1461,8 @@ fn a_face_held_by_more_than_two_passes_refuses() {
 /// `−y`) between the line and the circle in that, and the sphere
 /// (outward toward its centre) between the two circles. One order
 /// down along `+x` they are the triangle of the line at `0` and the
-/// circles at `(0, 1/A, 0)` and `(0, 0, 1/B)`. A parallelepiped's
-/// corner, spanned by `edges`, is grafted on at the tip into the
-/// thorn's solid. Returns the body, the corner, and the tie that holds
-/// it at the tip.
-fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, VertexKey, Ties) {
+/// circles at `(0, 1/A, 0)` and `(0, 0, 1/B)`.
+fn lone_thorn(c: Point3<f64>) -> Body<f64> {
     use crate::euler::{MefSite, MevSite};
     let tol = Tol::witness();
     let (tip, [base, side_y, side_z]) = (c, thorn_base(c, 1.0));
@@ -1522,12 +1526,20 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
     )
     .unwrap();
     on_thorn_carriers(&mut body, c, &[1.0]);
+    body
+}
+
+/// [`lone_thorn`] and a parallelepiped's corner, spanned by `edges`,
+/// grafted on at the tip into the thorn's solid. Returns the body, the
+/// corner, and the tie that holds it at the tip.
+fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, VertexKey, Ties) {
+    let mut body = lone_thorn(c);
     let thorn_tip = body
         .vertices
         .keys()
-        .find(|&v| (body.points[body.vertices[v].point] - tip).norm() < 1e-9)
+        .find(|&v| (body.points[body.vertices[v].point] - c).norm() < 1e-9)
         .unwrap();
-    let corner = corner_at(&mut body, tip, edges);
+    let corner = corner_at(&mut body, c, edges);
     let ties = Ties {
         vv: vec![(corner, thorn_tip), (thorn_tip, corner)],
         ..Ties::default()
@@ -1605,6 +1617,108 @@ fn a_thorn_of_its_own_reads_its_horns_one_order_down() {
              box's far corner {corner_far:?}: {found:?}"
         );
     }
+}
+
+/// **Two half-disc posts and a thorn between them, tips on one point.** The
+/// lower post stands behind the plane `x = 0` with the corner of its wall
+/// and its top at the origin, its wall over the quarter from `+y` to `−z`;
+/// the upper one ahead of it, its wall's quarter turned by `turn` degrees
+/// from there. Both walls curve away from `x = 0`, so the two share the one
+/// point. The thorn ([`lone_thorn`]) leaves along `at` degrees of the same
+/// plane, its side that bends by `1/A` bending ahead or, `flipped`, behind.
+/// All of it is moved by `motion`, one solid, the three tips on one point.
+fn posts_and_thorn(
+    radii: [f64; 2],
+    turn: f64,
+    thorn: Option<(f64, bool)>,
+    motion: &geom_core::Affine3<f64>,
+) -> (Body<f64>, Vec<VertexKey>) {
+    use geom_core::Affine3;
+    let tol = Tol::witness();
+    let (x, y, z, o) = (
+        Vec3::unit_x(),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        Point3::origin(),
+    );
+    // Turned from `+y` toward `−z`.
+    let turned = |deg: f64| Affine3::rotation_about_axis(o, x, -deg.to_radians());
+    let axes = |a, b, c| Affine3::from_parts(geom_core::Mat3::from_cols(a, b, c), Vec3::zero());
+    let put = |part: &Body<f64>, by: Affine3<f64>| {
+        let by = geom_core::test_support::rigid(&(*motion * by), tol);
+        crate::transform_rigid(part, &by).unwrap()
+    };
+    let [low, high] = radii;
+    let half = crate::tier3_tests::half_disc;
+    let mut body = put(
+        &half(low, 0.7, (-low, 0.0, -0.7), false, tol),
+        Affine3::identity(),
+    );
+    let upper = half(high, 0.7, (-high, 0.0, 0.0), false, tol);
+    graft_in(&mut body, &put(&upper, turned(turn) * axes(-x, y, -z)));
+    if let Some((at, flipped)) = thorn {
+        let along = if flipped {
+            axes(y, -x, z)
+        } else {
+            axes(y, x, -z)
+        };
+        graft_in(&mut body, &put(&lone_thorn(o), turned(at) * along));
+    }
+    let tip = motion.transform_point(o);
+    let tips = body
+        .vertices
+        .iter()
+        .filter(|(_, v)| (body.points[v.point] - tip).norm() < 1e-9)
+        .map(|(k, _)| k)
+        .collect();
+    (body, tips)
+}
+
+/// **A thorn in the gap between two walls of its solid touches at its tip,
+/// and one that pierces a wall crosses** ([`posts_and_thorn`]), through the
+/// whole census, at rest and turned and moved. The walls stand `cos² θ/r`
+/// each side of the plane along the thorn, `θ` from their arc, and the
+/// thorn runs between nothing and `1/A` of a half. With no thorn, or one
+/// behind the posts, the posts only touch.
+///
+/// Red where a thorn is read against the solid with its gap filled in, or
+/// where one is let through a wall.
+#[test]
+fn a_thorn_between_two_walls_of_its_solid_touches_and_one_through_a_wall_crosses() {
+    use geom_core::Affine3;
+    let away = Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.4, -0.7), 0.9);
+    let mut wrong = Vec::new();
+    for (pose, motion) in [("at rest", Affine3::identity()), ("moved", away)] {
+        for (what, radii, turn, thorn, crosses) in [
+            ("no thorn", [0.8, 0.8], 60.0, None, false),
+            ("in the gap", [0.8, 0.8], 60.0, Some((75.0, false)), false),
+            ("in the gap", [0.8, 0.8], 60.0, Some((65.0, false)), false),
+            ("in the gap", [0.8, 0.8], 20.0, Some((45.0, false)), false),
+            ("in the gap", [0.8, 0.8], 20.0, Some((45.0, true)), false),
+            ("in the gap", [0.6, 0.9], 30.0, Some((40.0, false)), false),
+            ("in the gap", [0.6, 0.9], -40.0, Some((20.0, true)), false),
+            ("in the open", [0.8, 0.8], 60.0, Some((200.0, false)), false),
+            (
+                "the upper wall",
+                [0.8, 4.0],
+                20.0,
+                Some((45.0, false)),
+                true,
+            ),
+            ("the lower wall", [4.0, 0.8], 20.0, Some((45.0, true)), true),
+        ] {
+            let (body, tips) = posts_and_thorn(radii, turn, thorn, &motion);
+            let found = swept_at(body, &tips);
+            let crossed = found
+                .iter()
+                .any(|e| matches!(e, ValidationError::BoundaryCrossesItself { .. }));
+            if crossed != crosses || !(crosses || found.is_empty()) {
+                wrong.push((pose, what, radii, turn, thorn, found));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// **A solid touching itself at a lone vertex of its curved wall
@@ -1751,6 +1865,74 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
             );
             assert!(found.is_empty(), "turned away: {found:?}");
         }
+    }
+}
+
+/// **At a corner on a chart's crease a spline edge has no direction**
+/// (`census::ground::edge_direction`): the bodies of the row above, with the
+/// two edges that leave the split vertex along the top on splines. The chart
+/// bounds no normal there, on either side of the crease, so the touch is left
+/// open whichever way the parallelepiped goes. *Not yet* read on the edge's
+/// own side of the crease
+/// (`work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md`).
+#[test]
+fn a_spline_edge_at_a_crease_corner_has_no_direction() {
+    let into = [
+        Vec3::new(0.1, 0.3, -0.3),
+        Vec3::new(-0.1, 0.3, -0.3),
+        Vec3::new(0.0, 0.2, -0.5),
+    ];
+    for edges in [into, into.map(|v| -v)] {
+        let (mut body, corner) = crease_corner_and(edges);
+        let geo = snapshot(&body);
+        let at = geo.vmap[&corner];
+        let on_top: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let (u, v) = (geo.vmap[&u], geo.vmap[&v]);
+                let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
+                on(u) && on(v) && (u.equals_exactly(at) || v.equals_exactly(at))
+            })
+            .collect();
+        assert_eq!(on_top.len(), 2, "the two halves of the split edge");
+        for e in on_top {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let knots =
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let points = vec![geo.vmap[&v0], geo.vmap[&v1]];
+            let line = geom::NurbsCurve3::new(knots, points, vec![1.0; 2]).unwrap();
+            let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
+            let flat = |f: &FaceKey| {
+                let face = body.face(*f).unwrap();
+                matches!(face.surface(), Ok(geom::Surface::Plane { .. }))
+            };
+            let side = [f, g].into_iter().find(flat).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(
+                    body.get_face(side).unwrap().surface,
+                ),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    line,
+                ))),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(e, spec, Tol::witness()).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+        let geo = snapshot(&body);
+        let ties = Ties::default();
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let verdict = self_link_verdict(&body, &geo, &holds, at, band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::EdgeDirection)),
+            "{edges:?}"
+        );
     }
 }
 

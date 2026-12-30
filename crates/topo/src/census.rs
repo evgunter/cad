@@ -4647,7 +4647,17 @@ pub(crate) fn line_wedges<T: Decide>(
     if overlap.is_none() {
         for (i, pair) in pairs.iter().enumerate() {
             let [a, b] = pair.edges;
-            run_sheets::keep_apart(body, (a, b), band).map_err(|why| (i, why))?;
+            let proof = || {
+                if !run_sheets::owed(body, (a, b))? {
+                    return Ok(());
+                }
+                let unread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+                let [way_a, way_b] = pair.edges.map(|e| geo[&e].dir.get());
+                let run =
+                    run_sheets::Run::of(way_a, way_b).ok_or(WedgeRefusal::Unread(a, unread))?;
+                run_sheets::keep_apart(body, (a, b), run, band)
+            };
+            proof().map_err(|why| (i, why))?;
         }
     }
     Ok(overlap)
@@ -10700,16 +10710,31 @@ fn sides_finding(
 /// the sides are not read where it is not. *Not yet* on analytic faces that
 /// turn about the curve
 /// (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
-fn curved_overlap_sides<T: geom::StoresFoot>(
+fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let read = match curved_wedges_of(body, &[([a, b], met)], band) {
-        Ok(None) => run_sheets::keep_apart(body, (a, b), band)
-            .map(|()| None)
-            .map_err(|why| (0, why)),
+    // The two edges' directions at the first point, the meeting.
+    let mut ways = [None; 2];
+    let read = curved_wedges_of(body, &[([a, b], met)], band, |side, dir| {
+        ways[side].get_or_insert(dir);
+    });
+    let apart = || {
+        if !run_sheets::owed(body, (a, b))? {
+            return Ok(());
+        }
+        let unread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+        let run = match ways {
+            [Some(a), Some(b)] => run_sheets::Run::of(a.get(), b.get()),
+            _ => None,
+        };
+        let run = run.ok_or(WedgeRefusal::Unread(a, unread))?;
+        run_sheets::keep_apart(body, (a, b), run, band)
+    };
+    let read = match read {
+        Ok(None) => apart().map(|()| None).map_err(|why| (0, why)),
         read => read,
     };
     sides_finding(ordered(a, b), met.point, read)
@@ -10724,21 +10749,23 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
 /// asked here: it is made on the enclosures of a spline face's image, and an
 /// image fitted to a cut has none, so every body with two such edges would
 /// refuse.
-pub(crate) fn curved_wedges<T: geom::StoresFoot>(
+pub(crate) fn curved_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[CurvedOverlap<T>],
     band: Band,
 ) -> WedgeTest {
     let pairs: Vec<_> = pairs.iter().map(|pair| (pair.edges, &pair.met)).collect();
-    curved_wedges_of(body, &pairs, band)
+    curved_wedges_of(body, &pairs, band, |_, _| {})
 }
 
 /// [`curved_wedges`] over borrowed meetings: one ladder over every point of
-/// every pair's run ([`side_points`]).
-fn curved_wedges_of<T: geom::StoresFoot>(
+/// every pair's run ([`side_points`]). `heard` is told which side was read,
+/// and its edge's direction there, in the order of the points.
+fn curved_wedges_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
     band: Band,
+    mut heard: impl FnMut(usize, UnitVec3<T>),
 ) -> WedgeTest {
     let points: Vec<(usize, RunPoint<T>)> = pairs
         .iter()
@@ -10752,7 +10779,9 @@ fn curved_wedges_of<T: geom::StoresFoot>(
     wedges_overlap_at(body, &points, band, |(i, point), side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let edge = pairs[*i].0[side];
-        Ok((curved_edge_at(body, edge, (q, [ta, tb][side]), band)?, q))
+        let at = curved_edge_at(body, edge, (q, [ta, tb][side]), band)?;
+        heard(side, at.along.dir);
+        Ok((at, q))
     })
     .map(|at| at.map(|at| points[at].0))
     .map_err(|(at, why)| (points[at].0, why))
@@ -10792,7 +10821,7 @@ fn side_points<T: geom::StoresFoot>(
 /// the face's own sheet; one with no stored image has no normal here.
 /// An edge with no certified curve, or a tangent with no direction (a zero or
 /// out-of-format speed), has no wedge here.
-fn curved_edge_at<T: Decide>(
+fn curved_edge_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     (q, t): (Point3<T>, T),
@@ -14119,6 +14148,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
 }
 #[cfg(test)]
 mod apex_seam_rows;
+pub(crate) mod cells_at;
 #[cfg(test)]
 mod curved_attempt_rows;
 #[cfg(test)]
@@ -14130,6 +14160,8 @@ mod inside_edges;
 mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
+#[cfg(test)]
+mod overlap_row;
 #[cfg(test)]
 mod own_pairs_rows;
 #[cfg(test)]
@@ -14153,6 +14185,8 @@ mod self_touch_curved;
 mod solids_apart_rows;
 #[cfg(test)]
 mod stand_clear_rows;
+#[cfg(test)]
+mod swung_axis_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
@@ -15469,6 +15503,12 @@ impl TouchSite {
     /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
     /// middle of every cell of an edge in a face), as
     /// [`Self::verdict_at`] takes it where the wedge reading does not.
+    ///
+    /// Two crossed edges are one cell of each solid. A rest of the two stands: the
+    /// census looks for every other two cells there as a site of their own, which
+    /// is a search and no proof. Anything else is read again from every cell of
+    /// both ([`cells_at::from_every_cell`]). An edge at a face is read from those
+    /// two alone (`src/link/README.md` says where that falls short).
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15504,18 +15544,39 @@ impl TouchSite {
         let Self::EdgeCross(a, b) = self else {
             return (links().into(), at.get());
         };
+        let q = geo.line_edge(a).zip(geo.line_edge(b));
+        let q = q.map(|(ea, eb)| ee_cross_point(ea, eb));
+        let every_cell = || cells_at::from_every_cell(body, geo, (a, b), q?, band);
         let read = k_stats::read_in_turn_with(
             CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall],
+            [
+                CrossingBy::TwoEdges,
+                CrossingBy::AWall,
+                CrossingBy::EveryCell,
+            ],
             |by, _| {
                 let read = match by {
-                    CrossingBy::Links => links().into(),
+                    CrossingBy::TwoEdges => links().into(),
                     CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+                    // Where the cells say no more, the two edges' band stands.
+                    CrossingBy::EveryCell => {
+                        every_cell().unwrap_or(TouchSides::Unread(TouchUnread::InBand))
+                    }
+                };
+                // No wall parts two edges whose wedges overlap: every cell is
+                // asked at once, and its answer ends the turn.
+                let crossed = matches!((by, &read), (CrossingBy::TwoEdges, TouchSides::Crossing));
+                let read = if crossed {
+                    every_cell().unwrap_or(read)
+                } else {
+                    read
                 };
                 match read {
                     TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
                     TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
-                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand))
+                        if !crossed =>
+                    {
                         Ok(Err(Ended {
                             ending: AttemptEnd::Unsettled,
                             report: why,
@@ -15531,13 +15592,13 @@ impl TouchSite {
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the links' cause is the touch's
+                // reader_door: refusal — no reading answered: the links' cause is the touch's
                 let first = open.into_attempts().into_iter().next();
                 TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
             }
             Err(why) => TouchSides::Unread(why),
         };
-        (sides, at.get())
+        (sides, at.get().or(q))
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -15690,10 +15751,15 @@ impl TouchSite {
 /// ([`TouchSite::touch_verdict_at`]).
 #[derive(Clone, Copy, Debug)]
 enum CrossingBy {
-    /// The two links there.
-    Links,
-    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
+    /// The two edges' own faces ([`TouchSite::links`]). A crossing of them is
+    /// read again from every cell before it stands.
+    TwoEdges,
+    /// Where they are in band, a face's plane that parts the two edges
+    /// ([`parted_by_a_wall`]).
     AWall,
+    /// Where that is too, every cell that the solids have there
+    /// ([`cells_at::from_every_cell`]).
+    EveryCell,
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
@@ -16008,44 +16074,20 @@ fn gather<T: Real>(
         .map(|&(v, _)| v)
         .filter(|v| on(v) && mine(EntityId::Vertex(*v)))
         .collect();
-    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
-        std::collections::BTreeMap::new();
-    let mut hold = |f: FaceKey, h: Held| {
-        let all = holds.entry(f).or_default();
-        if !all.contains(&h) {
-            all.push(h);
-        }
-    };
-    for &v in &verts {
-        for &f in geo.vertex_faces.get(&v).ok_or(TouchUnread::Corrupt)? {
-            hold(f, Held::Corner(v));
-        }
-    }
+    let mut cells: Vec<crate::Cell> = verts.iter().copied().map(crate::Cell::Vertex).collect();
     for (v, e) in &ties.ve {
         if !on(v) || !mine(EntityId::Edge(*e)) {
             continue;
         }
-        let edge = body.get_edge(*e).ok_or(TouchUnread::Corrupt)?;
-        let halves = [edge.he_plus, edge.he_minus]
-            .map(|he| body.get_half_edge(he).ok_or(TouchUnread::Corrupt));
-        let halves = [halves[0]?, halves[1]?];
-        if halves.iter().any(|h| verts.contains(&h.start)) {
-            continue;
-        }
-        for h in halves {
-            let f = body
-                .get_loop(h.parent_loop)
-                .ok_or(TouchUnread::Corrupt)?
-                .face;
-            hold(f, Held::Edge(*e));
+        let (a, b) = body.edge_vertices(*e).ok_or(TouchUnread::Corrupt)?;
+        if !(verts.contains(&a) || verts.contains(&b)) {
+            cells.push(crate::Cell::Edge(*e));
         }
     }
-    for (v, f) in &ties.vf {
-        if on(v) && mine(EntityId::Face(*f)) {
-            hold(*f, Held::Inside);
-        }
-    }
-    Ok(holds)
+    let inside = ties.vf.iter();
+    let inside = inside.filter(|(v, f)| on(v) && mine(EntityId::Face(*f)));
+    cells.extend(inside.map(|&(_, f)| crate::Cell::Face(f)));
+    cells_at::holds_of(body, geo, &cells)
 }
 
 /// **Every face of a link read into its sectors** by `read`, in turn:
@@ -16645,7 +16687,7 @@ fn line_ends<T: Real>(
 /// its two faces' where they say it, and has an error
 /// ([`ground::edge_direction`]). It has no bend, whichever of the two its
 /// direction is.
-fn departure<T: Decide>(
+fn departure<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
@@ -16726,7 +16768,7 @@ struct HalfEdgeTangent<T: Real> {
 /// [`EdgeUnread::touch`] says: a sign in band, or
 /// [`TouchUnread::EdgeTangent`] with its reason. Neither is a tangency a
 /// second-order reading would part.
-fn half_edge_tangent<T: geom::StoresFoot>(
+fn half_edge_tangent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
@@ -19886,7 +19928,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// for the overlap, never for its sides (D1). A crossing at a point has no
 /// sides of two cells alone: they are read from every face at the point
 /// ([`read_self_touches`], and arm 2's [`TouchSite`] between two solids).
-fn confirm_edge_edge<T: geom::StoresFoot>(
+fn confirm_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -22281,7 +22323,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
         use crate::cell::Cell::{Edge, Face, Vertex};
         let (body, band) = (self.body, self.band);
-        let there = solid_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
+        let there = cells_at::solid_cells_at(body, census_cell_solid(body, cell)?, q, band).ok()?;
         let own = match cell {
             Face(_) => there.is_empty(),
             Edge(_) | Vertex(_) => there == [cell],
@@ -22339,47 +22381,6 @@ fn share_a_run<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The edges and vertices of `solid` that `q` lies on, an edge by its
-/// interior; `None` where a reading refused. Of a face,
-/// [`crate::contain::face_cells_at`], which says why there are two.
-fn solid_cells_at<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    solid: crate::SolidKey,
-    q: Point3<T>,
-    band: Band,
-) -> Option<Vec<crate::Cell>> {
-    let mut edges = BTreeSet::new();
-    for f in body.faces_of_solid(solid)? {
-        edges.extend(body.face(f)?.edges().iter().map(|g| g.edge));
-    }
-    let mut vertices = BTreeSet::new();
-    for &e in &edges {
-        let (a, b) = body.edge_vertices(e)?;
-        vertices.extend([a, b]);
-    }
-    let mut undecided: Vec<Indeterminate> = Vec::new();
-    let mut on = BTreeSet::new();
-    for &v in &vertices {
-        let gap = Margin::norm3(crate::link::position(body, v).ok()? - q);
-        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut undecided)?.is_some() {
-            on.insert(v);
-        }
-    }
-    let mut cells: Vec<crate::Cell> = on.iter().copied().map(crate::Cell::Vertex).collect();
-    for e in edges {
-        let (a, b) = body.edge_vertices(e)?;
-        if on.contains(&a) || on.contains(&b) {
-            continue; // at its end, that vertex's
-        }
-        let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-        let read = vertex_on_edge_reading(body, line.as_ref(), e, q, band);
-        if read.ok()?.is_some() {
-            cells.push(crate::Cell::Edge(e));
-        }
-    }
-    Some(cells)
-}
-
 /// **The faces of `solid` whose boundary holds `q`**: those of every edge
 /// and vertex of it there. A face that only its interior holds `q` by is
 /// not among them. `None` where a reading refused.
@@ -22390,14 +22391,11 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Option<BTreeSet<FaceKey>> {
+    let cells = cells_at::solid_cells_at(body, solid, q, band).ok()?;
     Some(
-        solid_cells_at(body, solid, q, band)?
+        cells
             .into_iter()
-            .flat_map(|cell| match cell {
-                crate::Cell::Vertex(v) => body.faces_of_vertex_linked(v),
-                crate::Cell::Edge(e) => crate::edge_faces(body, e).to_vec(),
-                crate::Cell::Face(f) => vec![f],
-            })
+            .flat_map(|cell| cells_at::faces_of(body, cell))
             .collect(),
     )
 }
@@ -32598,7 +32596,14 @@ mod curved_edge_edge {
     /// edge they are not ([`super::run_sheets::keep_apart`]).
     fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
         let band = Band::linear(Tol::witness()).unwrap();
-        super::run_sheets::keep_apart(body, (a, b), band).map_err(|why| match why {
+        let runs = |e| {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let [p, q] = [v0, v1].map(|v| body.points[body.vertices[v].point]);
+            q - p
+        };
+        let run = super::run_sheets::Run::of(runs(a), runs(b)).unwrap();
+        assert_eq!(super::run_sheets::owed(body, (a, b)), Ok(true));
+        super::run_sheets::keep_apart(body, (a, b), run, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
                 edge,
                 TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart),
@@ -32715,6 +32720,110 @@ mod curved_edge_edge {
         let (found, at_a_quarter) = sides(1.0);
         assert!(matches!(at_a_quarter, Ok(None)), "{at_a_quarter:?}");
         assert!(found.is_none(), "{found:?}");
+    }
+
+    /// **A spline whose slope is off where two sheets meet does not part
+    /// them** ([`super::run_sheets::apart_at`]): the bulging cube under the
+    /// shallow slab, the cube's edge on one cubic that strays `0.4·ε` from its
+    /// line, up and then down, and leans some ε off it at each place where
+    /// the bulge's slope is the slab's. The two solids overlap between them.
+    ///
+    /// Asked of two short pieces at each such place. The proof of the whole run
+    /// gives up on it either way, for its bound on pairs, and says nothing.
+    ///
+    /// Red where a sheet is a normal crossed with the spline's own slope and any
+    /// component of two sheets' product parts them: the cube's is then turned
+    /// off the slab's where the two are one.
+    #[test]
+    fn a_slope_off_where_two_sheets_meet_does_not_part_them() {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let (mut body, [a, b]) = bulges_under_a_slab(0.1);
+        let (v0, v1) = body.edge_vertices(a).unwrap();
+        let [from, to] =
+            [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+        // `z = c·u·(1 − u)·(u − 1/2)`, at most `0.0482·c` high.
+        let c = 8.0 * tol.eps();
+        let third = |k: f64, z: f64| from + (to - from) * (k / 3.0) + Vec3::unit_z() * z;
+        let points = vec![from, third(1.0, -c / 6.0), third(2.0, c / 6.0), to];
+        let knots = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
+        let rim = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
+        let (f, g) = crate::readback::edge_sides(&body, a).unwrap().faces();
+        let surface = |f| body.get_face(f).unwrap().surface;
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(surface(f), surface(g)),
+                selector: geom_brep::CurveSelector::Witness(rim.eval(0.5)),
+            },
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(rim))),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        // The top's image of the edge stays the straight one's, which the
+        // spline is within ε of. A fitted one is not read there at all.
+        let halves = body.get_edge(a).unwrap();
+        let images = [halves.he_plus, halves.he_minus].map(|he| (he, body.pcurve(he).cloned()));
+        body.set_edge_curve(a, spec, tol).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        for (he, image) in images {
+            if let Some(image) = image {
+                body.pcurves.insert(he, image);
+            }
+        }
+        not_parted_where_they_meet(&body, (a, b), "a slope off");
+    }
+
+    /// [`super::run_sheets::apart_at`] parts no sheet of the edges `a` and `b`
+    /// ([`edges_on_the_bulge`]) at the four places where the bulge's slope along
+    /// its edge is `0.1`, which is the slab's: each asked of a short piece of
+    /// either edge.
+    fn not_parted_where_they_meet(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey), what: &str) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // The bulge's slope along the edge ([`bulges_beside`]'s net).
+        let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
+        let runs_up = |e| {
+            let [p, q] = <[_; 2]>::from(body.edge_vertices(e).unwrap())
+                .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+            q.x > p.x
+        };
+        for (low, high) in [(0.0, 0.25), (0.5, 0.25), (0.5, 0.75), (1.0, 0.75)] {
+            let (mut low, mut high): (f64, f64) = (low, high);
+            for _ in 0..60 {
+                let mid = 0.5 * (low + high);
+                if bulge(mid) < 0.1 {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let piece = |e| {
+                let t = if runs_up(e) { low } else { 1.0 - low };
+                let half = 1e-3 * tol.eps();
+                (e, (t - half, t + half))
+            };
+            let run = if runs_up(a) == runs_up(b) {
+                super::run_sheets::Run::Together
+            } else {
+                super::run_sheets::Run::Opposed
+            };
+            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), (run, band));
+            assert_eq!(apart, Ok(false), "{what}: the sheets that meet at {low}");
+        }
+    }
+
+    /// **Nor do two edges a little off parallel part them**: the same slab
+    /// raised along the edge by a part of ε, both edges straight. Red where any
+    /// component of the two normals' product parts two sheets: one across the
+    /// run holds no zero where they meet. Asked of a whole run, the proof
+    /// spends its bound on pairs first, and says nothing either way.
+    #[test]
+    fn two_edges_a_little_off_parallel_do_not_part_sheets_that_meet() {
+        let rise = 0.3 * Tol::witness().eps();
+        let (body, [a, b]) = bulges_beside(false, |u, v, w| {
+            Point3::new(u, v, 1.0 + rise * u + 0.1 * v + w)
+        });
+        not_parted_where_they_meet(&body, (a, b), "off parallel");
     }
 
     /// [`super::line_wedges`] of the pair `(a, b)`, over the run between

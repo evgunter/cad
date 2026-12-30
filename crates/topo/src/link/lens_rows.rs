@@ -15,6 +15,8 @@ use test_utils::fuzz;
 
 use super::*;
 
+mod gap;
+
 /// A tangent plane's reach stated exactly, for a row.
 fn ex<T: Decide>(l: f64) -> geom_brep::LeverBounds<T> {
     geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::from_f64(l)))
@@ -858,60 +860,64 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens_interval() {
     a_dihedral_along_two_edges_on_one_line_is_no_lens::<Interval>();
 }
 
-/// The three horns of a thorn of material along `+x` from `p` (off the
+/// The three horns ([`horns`]) of a thorn of material along `+x` from `p` (off the
 /// lens plane `x = 0`): one order down the triangle of a line edge at
 /// `0`, an arc at `(0, 1, 0)` and an arc at `(0, 0, 1)`, as
 /// `second_order_rows` builds it. `along` places the thorn's own `x`,
-/// `y` and `z`.
+/// `y` and `z` in the rows' frame ([`v`]).
 fn thorn<T: Decide>(
     p: Point3<T>,
     keys: [EdgeKey; 3],
-    along: fn(f64, f64, f64) -> Vec3<T>,
+    along: fn([f64; 3]) -> [f64; 3],
 ) -> Vec<TangentPiece<T>> {
-    let v = along;
-    let d = v(2.0, 0.0, 0.0);
-    let bound = |edge, bend: Vec3<T>| Bound {
-        edge,
-        line: false,
-        circle: false,
-        bend: Some(bend),
+    let bends = [[0.0; 3], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(along);
+    horns(p, &keys, along([2.0, 0.0, 0.0]), &bends, false)
+}
+
+/// **The horns along `ray` from `p` that bound a convex polygon one order
+/// down**, its corner `i` the bend `bends[i]` of the edge `keys[i]`, a line's
+/// where that is zero: a thorn of material, or a `needle` of void. The
+/// surfaces are stand-ins: a horn is read by its normal and its edges' bends.
+fn horns<T: Decide>(
+    p: Point3<T>,
+    keys: &[EdgeKey],
+    ray: [f64; 3],
+    bends: &[[f64; 3]],
+    needle: bool,
+) -> Vec<TangentPiece<T>> {
+    let of = |[x, y, z]: [f64; 3]| v::<f64>(x, y, z);
+    let lift = |a: Vec3<f64>| Vec3::new(T::from_f64(a.x), T::from_f64(a.y), T::from_f64(a.z));
+    let n = bends.len();
+    let centre = bends.iter().fold(Vec3::zero(), |sum, &b| sum + of(b)) / n as f64;
+    let bound = |i: usize| {
+        if bends[i] == [0.0; 3] {
+            line(keys[i])
+        } else {
+            curve(keys[i], lift(of(bends[i])))
+        }
     };
-    let l = Bound {
-        edge: keys[0],
-        line: true,
-        circle: false,
-        bend: Some(Vec3::zero()),
-    };
-    let (a, b) = (
-        bound(keys[1], v(0.0, 1.0, 0.0)),
-        bound(keys[2], v(0.0, 0.0, 1.0)),
-    );
-    let s = core::f64::consts::FRAC_1_SQRT_2;
-    [
-        (v(0.0, 0.0, -1.0), [a, l]),
-        (v(0.0, -1.0, 0.0), [l, b]),
-        (v(0.0, s, s), [b, a]),
-    ]
-    .into_iter()
-    .map(|(m, ends)| {
-        let surface = geom::Surface::Plane {
-            frame: geom::Frame::new(p, m, m.cross(v(1.0, 0.3, 0.7)).normalize()),
-        };
-        let fan = TangentFan::Corner {
-            d0: Dir::row(d),
-            d1: Dir::row(d),
-            bounds: ends,
-            spur: false,
-        };
-        let piece = FaceSector::tangent(surface, geom_brep::FaceSense::ALONG, m, p, fan, band())
-            .expect("a horn");
-        assert!(
-            matches!(piece, TangentPiece::Horn(_)),
-            "a horn of the thorn"
-        );
-        piece
-    })
-    .collect()
+    (0..n)
+        .map(|i| {
+            let j = (i + 1) % n;
+            let (a, side) = (of(bends[i]), of(bends[j]) - of(bends[i]));
+            let square = side.cross(of(ray)).normalize();
+            let out = if square.dot(a - centre) > 0.0 {
+                square
+            } else {
+                -square
+            };
+            let m = if needle { -out } else { out };
+            // The face lies left of its edge out: `m × ray` runs from that
+            // edge's corner to the other's.
+            let ends = if side.dot(m.cross(of(ray))) > 0.0 {
+                [bound(i), bound(j)]
+            } else {
+                [bound(j), bound(i)]
+            };
+            let (m, ray) = (lift(m), lift(of(ray)));
+            corner_along(p, (plane(p, m), true), m, (ray, ray), ends)
+        })
+        .collect()
 }
 
 /// **A lens beside a thorn is read against the thorn's region**: a
@@ -929,7 +935,7 @@ fn a_lens_beside_a_thorn_is_read_against_its_region<T: Decide>() {
         let k = edges(5);
         let with = |sheets| {
             let mut out: Vec<_> = lens(p, sheets, quarter([0.0, 0.0, 1.0]), [k[0], k[1]]).into();
-            out.extend(thorn(p, [k[2], k[3], k[4]], v::<T>));
+            out.extend(thorn(p, [k[2], k[3], k[4]], |d| d));
             read(p, out)
         };
         let (rod, bore) = rod_and_bore(p, 1.0);
@@ -943,7 +949,7 @@ fn a_lens_beside_a_thorn_is_read_against_its_region<T: Decide>() {
         // The thorn along the lens's middle, on its wedge: refused in band.
         let (rod, bore) = rod_and_bore(p, 1.0);
         let mut on: Vec<_> = lens(p, (bore, rod), quarter([0.0, 0.0, 1.0]), [k[0], k[1]]).into();
-        on.extend(thorn(p, [k[2], k[3], k[4]], |a, b, c| v::<T>(b, c, a)));
+        on.extend(thorn(p, [k[2], k[3], k[4]], |[a, b, c]| [b, c, a]));
         assert_eq!(
             read(p, on),
             TouchVerdict::Unread(TouchUnread::InBand),
@@ -955,12 +961,11 @@ fn a_lens_beside_a_thorn_is_read_against_its_region<T: Decide>() {
         for (what, along) in [
             (
                 "a thorn along a sliver's bound",
-                (|a, b, c| framed::<T>([0.0, 1.0, 1.0], [1.0, 0.0, 0.0], [a, b, c]))
-                    as fn(f64, f64, f64) -> Vec3<T>,
+                (|d| framed([0.0, 1.0, 1.0], [1.0, 0.0, 0.0], d)) as fn([f64; 3]) -> [f64; 3],
             ),
-            ("a thorn tipped in band off a sliver's middle", |a, b, c| {
+            ("a thorn tipped in band off a sliver's middle", |d| {
                 let t = (band().zero() + band().escalate()) / 4.0;
-                framed::<T>([t, 0.0, 1.0], [0.0, 1.0, 0.0], [a, b, c])
+                framed([t, 0.0, 1.0], [0.0, 1.0, 0.0], d)
             }),
         ] {
             let (rod, bore) = rod_and_bore(p, 1.0);
@@ -979,7 +984,7 @@ fn a_lens_beside_a_thorn_is_read_against_its_region<T: Decide>() {
 /// `a·d̂ + b·ê + c·(d̂ × ê)` in the rows' frame ([`v`]), `ê` the part of
 /// `e` square to `d`, both made unit: a thorn's own `x`, `y` and `z`
 /// placed along `d`.
-fn framed<T: Real>(d: [f64; 3], e: [f64; 3], [a, b, c]: [f64; 3]) -> Vec3<T> {
+fn framed(d: [f64; 3], e: [f64; 3], [a, b, c]: [f64; 3]) -> [f64; 3] {
     let unit = |[x, y, z]: [f64; 3]| {
         let n = (x * x + y * y + z * z).sqrt();
         [x / n, y / n, z / n]
@@ -997,7 +1002,7 @@ fn framed<T: Real>(d: [f64; 3], e: [f64; 3], [a, b, c]: [f64; 3]) -> Vec3<T> {
         d[0] * e[1] - d[1] * e[0],
     ];
     let at = |i: usize| a * d[i] + b * e[i] + c * f[i];
-    v(at(0), at(1), at(2))
+    [at(0), at(1), at(2)]
 }
 
 #[test]
@@ -2443,13 +2448,14 @@ fn only_a_seam_that_a_sheet_runs_over_is_joined() {
         assert!(joined(pieces).is_none(), "{what}");
     }
     let mut horned = vec![first(), second(), over()];
-    horned.extend(thorn(p, [k[5], k[6], k[7]], v::<f64>));
+    horned.extend(thorn(p, [k[5], k[6], k[7]], |d| d));
     let got = joined(horned).expect("a seam beside a thorn");
     assert_eq!((got.cone.sectors.len(), got.horns.len()), (2, 3));
 }
 
-/// Two solids that touch at the point ([`two_corners`]), by where each one's
-/// curved face runs, in degrees from `+y` toward `+z`.
+/// Two solids that touch at the point ([`two_corners`]; `gap::cut_of_corners`
+/// says the same of a cut and changes with it), by where each one's curved
+/// face runs, in degrees from `+y` toward `+z`.
 #[derive(Clone, Copy, Debug)]
 struct Corners {
     /// The rod's wall, over the material of the solid behind it.
@@ -2806,14 +2812,20 @@ fn a_mouth_on_each_sheet_is_a_lune_interval() {
     a_mouth_on_each_sheet_is_a_lune::<Interval>();
 }
 
-/// **A thorn in a wedge with a mouth on each sheet never rests**
-/// ([`two_corners`]), the wedge the last part of both fans or the first: in
-/// a sliver it refuses in band, since nothing reads whether it fits between
-/// the two sheets. In the open beside the two solids it rests. Red where
-/// the wedge is read the wrong way round.
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
+/// **A thorn beside a pair with a mouth on each sheet** ([`two_corners`]),
+/// along the middle of its wedge, the last part of both fans or the first.
+/// Where the pair is a void, the thorn that stands between its sheets rests,
+/// and one with an edge on the upper sheet and the rest of it past that
+/// crosses. Where it is a sliver, whose thorn would stand beside the pair,
+/// it refuses in band: that is not read
+/// (`work/censusread/a-ring-beside-a-pair-on-its-wedge-is-not-read.md`). In
+/// the open beside the two solids it rests. Red where the wedge is read the
+/// wrong way round.
+fn a_thorn_beside_a_mouth_on_each_sheet_is_read_in_a_void_alone<T: Decide>() {
     let p = apexes::<T>()[0];
     let k = edges(10);
+    let undecided = TouchVerdict::Unread(TouchUnread::InBand);
+    let rests = |got: &TouchVerdict| matches!(got, TouchVerdict::Rest(_));
     for (rod, bore) in [
         ([-20.0, 100.0], [60.0, 205.0]),
         ([80.0, 220.0], [0.0, 120.0]),
@@ -2827,33 +2839,37 @@ fn a_thorn_between_a_mouth_on_each_sheet_never_rests<T: Decide>() {
                 swapped,
                 walls: Walls::Cylinders,
             };
-            let with = |along: fn(f64, f64, f64) -> Vec3<T>| {
+            let with = |thorn: Vec<TangentPiece<T>>| {
                 let mut link = two_corners(p, at);
-                link.extend(thorn(p, [k[7], k[8], k[9]], along));
+                link.extend(thorn);
                 read(p, link)
             };
-            // Along `+z`, at 90 degrees, inside the wedge.
-            let inside = with(|a, b, c| v::<T>(b, c, a));
-            assert!(!matches!(inside, TouchVerdict::Rest(_)), "{at:?}");
+            // Along `+z`, inside the wedge, where the sheets bend by −1 and
+            // by nothing.
+            let past = with(thorn(p, [k[7], k[8], k[9]], |[a, b, c]| [b, c, a]));
+            let between = with(gap::ring(p, &k[7..], (90.0, 0.0), &gap::about(-0.5), false));
             if hollow {
-                assert_eq!(inside, TouchVerdict::Unread(TouchUnread::InBand), "{at:?}");
+                assert_eq!(past, undecided, "{at:?}");
+                assert_eq!(between, undecided, "{at:?}");
             } else {
+                assert_eq!(past, TouchVerdict::Crossing, "{at:?}");
+                assert!(rests(&between), "{at:?}: {between:?}");
                 // Along `−z`, off both solids.
-                let open = with(|a, b, c| v::<T>(b, -c, -a));
-                assert!(matches!(open, TouchVerdict::Rest(_)), "{at:?}: {open:?}");
+                let open = with(thorn(p, [k[7], k[8], k[9]], |[a, b, c]| [b, -c, -a]));
+                assert!(rests(&open), "{at:?}: {open:?}");
             }
         }
     }
 }
 
 #[test]
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests_f64() {
-    a_thorn_between_a_mouth_on_each_sheet_never_rests::<f64>();
+fn a_thorn_beside_a_mouth_on_each_sheet_is_read_in_a_void_alone_f64() {
+    a_thorn_beside_a_mouth_on_each_sheet_is_read_in_a_void_alone::<f64>();
 }
 
 #[test]
-fn a_thorn_between_a_mouth_on_each_sheet_never_rests_interval() {
-    a_thorn_between_a_mouth_on_each_sheet_never_rests::<Interval>();
+fn a_thorn_beside_a_mouth_on_each_sheet_is_read_in_a_void_alone_interval() {
+    a_thorn_beside_a_mouth_on_each_sheet_is_read_in_a_void_alone::<Interval>();
 }
 
 /// **Random corners rest only where their solids share no point**
