@@ -22,7 +22,7 @@ for every pair whose closed form reads a region
 (`geom_brep::pair_section::reads_region`): a plane against a cylinder, an
 elliptic cylinder or a cone, and a cylinder or a cone against another. Of the
 last, a pair whose rulings share no direction is chosen once, over the ball that
-holds its whole section, unless that ball is more than eight times as wide as the
+holds its whole section, unless that ball is more than thirty-two times as wide as the
 edge's own.
 
 **Where two edges part.** Each pose is a flat on a wall that a notch breaks in

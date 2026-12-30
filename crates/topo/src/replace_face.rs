@@ -3139,15 +3139,14 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     }
 
     // ---- Decide: where each moved corner lands, and the agreement. ----
-    let corners = solve_corners(
-        body,
-        &plans,
-        &boundary,
-        charts,
-        band,
-        tol,
-        T::section_lane(),
-    )?;
+    let solved = |plans: &[EdgePlan<T>]| {
+        let lane = T::section_lane();
+        solve_corners(body, plans, &boundary, charts, band, tol, lane)
+    };
+    let corners = match solved(&plans) {
+        Err(refusal) if read_on_for(&mut plans, &refusal, planned)? => solved(&plans)?,
+        got => got?,
+    };
     let moved = corners.moved_points();
     let vertex_groups = corners.groups.clone();
     let wall = |key| as_moved(body, (charts, &slots), key);
@@ -3363,6 +3362,40 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
     body.adopt(staged);
     Ok(joins)
+}
+
+/// **The whole loop read for a corner that has no place on the part of it**:
+/// where `refusal` is of a corner that edges on such parts end at
+/// ([`Follows::PartOfLoop`]), each is planned again over the whole section.
+/// Whether any was.
+///
+/// # Errors
+///
+/// The second plan's.
+fn read_on_for<T: Real>(
+    plans: &mut [EdgePlan<T>],
+    refusal: &ReplaceFaceError<T>,
+    planned: impl Fn(EdgeKey, ReadOver<T>) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
+) -> Result<bool, ReplaceFaceError<T>> {
+    let (ReplaceFaceError::CornerSection { vertex, .. }
+    | ReplaceFaceError::VertexDisagreement { vertex, .. }) = *refusal
+    else {
+        return Ok(false);
+    };
+    let mut any = false;
+    for plan in plans {
+        let in_part = matches!(
+            plan.follows,
+            Follows::PartOfLoop {
+                whole_unasked: true
+            }
+        );
+        if in_part && (plan.start == vertex || plan.end == vertex) {
+            *plan = planned(plan.edge, ReadOver::Whole)?;
+            any = true;
+        }
+    }
+    Ok(any)
 }
 
 /// The offset surface for `old`: the analytic mint, or the fit door's
@@ -6704,8 +6737,8 @@ enum ReadOver<T: Real> {
     /// This ball, where a reading before fell short ([`wider_than`]), or the
     /// whole section.
     Ball(geom_brep::ExtentBall<T>),
-    /// The whole section first, however long: part of its loop was read, and an
-    /// end of the edge is not on it.
+    /// The whole section first, however long: part of its loop was read, and a
+    /// corner of the edge is not on it.
     Whole,
 }
 
@@ -6768,8 +6801,8 @@ impl<T: Real> OverBall<T> {
 /// edge's own. Two walls a little out of parallel meet in a loop hundreds of
 /// times as long as a body that keeps only its side, and the march of it all is
 /// as many times the work. There the whole is read where the near reading
-/// refuses, or where an end of the edge is not on the part that it gave
-/// ([`ReadOver::Whole`]).
+/// refuses, or where a corner has no place on the part that it gave
+/// ([`ReadOver::Whole`], [`read_on_for`]).
 ///
 /// Neither serves alone. The near reading misses a corner that slid round a
 /// loop's tip. The whole one can end undecided far from the body, at a tip that
@@ -6793,9 +6826,9 @@ fn read_across<T: Decide>(
     /// How many times as wide as the edge's own ball the whole section's may
     /// be and still be read first. A pair's whole section is marched once for
     /// all its edges and the near one once for each, so up to here the whole
-    /// is about as cheap.
+    /// costs a few times the near one at most.
     // work-bound: unspendable — it orders two readings, and each is read where the other does not serve
-    const MUCH_WIDER: f64 = 8.0;
+    const MUCH_WIDER: f64 = 32.0;
     /// A ball that the section is read over: one that holds it whole, or the
     /// one near the edge, this many times as wide.
     enum Over<T: Real> {
