@@ -3661,7 +3661,8 @@ mod tests {
     /// from it at `x = 0` and leaves the edge by `step` at its far end: level
     /// on its own side it lies flat there, level on the other side it is
     /// folded, and at no step it pinches. At a step in the band none of the
-    /// three is told. So it is with the edge turned round, at its start. Two
+    /// three is told. So it is with the edge turned round, at its start, and
+    /// beside a cylinder that the floor touches there. Two
     /// analytic faces are read by their own normals, here a sphere and a
     /// cylinder that touch inside it.
     #[test]
@@ -3686,11 +3687,17 @@ mod tests {
             Surface::Nurbs(std::sync::Arc::new(chart.unwrap()))
         };
         let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
-        let beside = |wall: &Surface<f64>, ask: &dyn Fn(&WedgeWalk<'_, f64>)| {
+        let under = Point3::new(0.0, 0.0, -1.0);
+        let tube = Surface::Cylinder {
+            frame: geom::Frame::new(under, Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        type Ask<'a> = &'a dyn Fn(&WedgeWalk<'_, f64>);
+        let beside = |other: &Surface<f64>, wall: &Surface<f64>, ask: Ask<'_>| {
             let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
             let walk = WedgeWalk::along_edge(
                 face(wall, crate::FaceSense::ALONG),
-                face(&floor, crate::FaceSense::ALONG),
+                face(other, crate::FaceSense::ALONG),
                 &axis,
                 0.0,
                 1.0,
@@ -3698,13 +3705,13 @@ mod tests {
             ask(&walk.on_rows(Some(row), None));
         };
         let leans = [0.0, 1.0, 1.0];
-        let read = |step: [f64; 3]| {
+        let read = |other: &Surface<f64>, step: [f64; 3]| {
             let got = core::cell::RefCell::new(Vec::new());
             for (at, end) in [
                 ([leans, step], EdgeEnd::Finish),
                 ([step, leans], EdgeEnd::Start),
             ] {
-                beside(&wall(at), &|walk| {
+                beside(other, &wall(at), &|walk| {
                     let stands = walk.stands_at(end, reach, band());
                     got.borrow_mut().push(stands.expect("a row of the wall"));
                 });
@@ -3715,19 +3722,21 @@ mod tests {
                 assert_eq!(got[1], Ok(kind), "{step:?}: the same at the start");
             })
         };
-        for (step, kind) in [
-            ([0.0, 1.0, 0.0], ChangeKind::Flat),
-            ([0.0, -1.0, 0.0], ChangeKind::Fold),
-            ([0.0; 3], ChangeKind::Pinch),
-        ] {
-            assert_eq!(read(step), Ok(kind), "{step:?}");
+        for other in [&floor, &tube] {
+            for (step, kind) in [
+                ([0.0, 1.0, 0.0], ChangeKind::Flat),
+                ([0.0, -1.0, 0.0], ChangeKind::Fold),
+                ([0.0; 3], ChangeKind::Pinch),
+            ] {
+                assert_eq!(read(other, step), Ok(kind), "{step:?}");
+            }
+            let near = read(other, [0.0, 3.0 * band().zero(), 0.0]);
+            assert!(near.is_err(), "a step in the band: {near:?}");
         }
-        let near = read([0.0, 3.0 * band().zero(), 0.0]);
-        assert!(near.is_err(), "a step in the band: {near:?}");
 
         // A plain crease turns one way beside both its ends, though one piece
         // decides it from the one to the other.
-        beside(&wall([leans, leans]), &|walk| {
+        beside(&floor, &wall([leans, leans]), &|walk| {
             let turns =
                 [EdgeEnd::Start, EdgeEnd::Finish].map(|end| walk.turn_beside(end, reach, band()));
             assert!(turns[0].is_some() && turns[0] == turns[1], "{turns:?}");
