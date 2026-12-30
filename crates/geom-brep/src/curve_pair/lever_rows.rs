@@ -6,10 +6,10 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_pair::pose::EdgePairPose;
+use crate::curve_pair::pose::{EdgePairPose, conic_of};
 use geom::Curve3;
 use geom_core::k_stats::Bracket;
-use geom_core::{Point3, Sign};
+use geom_core::{Point3, Sign, Vec3};
 
 use super::meet_rows::{band, circle, ellipse, line, over_an_arcs_far_side};
 use super::{MeetFault, Meetings, Span, meet};
@@ -117,6 +117,15 @@ fn the_level_tilt_reads_the_nearer_span_from_above() {
     let k = ellipse([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
     let (t0, t1) = (-0.6, core::f64::consts::PI + 0.6);
     let middle = Point3::new(0.0, 1.0, 0.0);
+    let (least, most) = conic_of(&k)
+        .unwrap()
+        .height_along(middle, Vec3::new(1.0, 0.0, 0.0))
+        .extremes();
+    assert!(
+        (least + most).abs() < 1e-12,
+        "the premise: the point is the middle of the ellipse's extent along the line, \
+         where the router reads the reach: {least} to {most} from it"
+    );
     let (below, above) = reach(&k, (t0, t1), middle);
     let z = band().zero();
     let tilt = 2.0 * z / (below + above);
