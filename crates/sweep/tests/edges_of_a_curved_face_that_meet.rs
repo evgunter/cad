@@ -529,6 +529,54 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
     assert_eq!(other, vec![], "each names the crossing");
 }
 
+/// **The ends of a run are read each where it stands**: the figure of eight and
+/// the waist of [`a_rim_that_changes_sides_over_a_shared_run_refuses`], the run
+/// 2.5 rad round the wall. Red where one end's normal reads both, which stands
+/// the other way at the far end.
+#[test]
+fn a_run_most_of_the_way_round_a_wall_is_read_at_each_end() {
+    for wall in round_walls::<f64>() {
+        let read = |[first, last]: [f64; 2]| {
+            let rim = [
+                (0.0, first),
+                (0.0, 0.5),
+                (2.5, 0.5),
+                (2.5, 0.0),
+                (3.0, 0.0),
+                (3.0, 1.0),
+                (2.5, 1.0),
+                (2.5, 0.5),
+                (0.0, 0.5),
+                (0.0, last),
+                (-0.5, last),
+                (-0.5, first),
+            ];
+            let (lo, hi) = wall.room;
+            let rim = rim.map(|(u, s)| (u, lo + (hi - lo) * s));
+            let mut body = wall.body.clone();
+            plant(&mut body, wall.face, &wall.frame, &rim);
+            of_the_loop(found_on(&body, wall.face))
+        };
+        assert_eq!(read([0.2, 0.8]), vec![], "{}: the waist", wall.name);
+        let found = read([0.8, 0.2]);
+        let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+        assert!(found.iter().any(crosses), "{}: {found:?}", wall.name);
+    }
+}
+
+/// What of `found` a loop read against itself says. A rim right round a wall
+/// goes over the wall's own edges too, which is another finding.
+fn of_the_loop(found: Vec<ValidationError>) -> Vec<ValidationError> {
+    let of_it = |e: &ValidationError| {
+        matches!(
+            e,
+            ValidationError::LoopCrossesItself { .. }
+                | ValidationError::LoopSelfMeetingUndecided { .. }
+        )
+    };
+    found.into_iter().filter(of_it).collect()
+}
+
 /// **Two arcs that go all round a wall between them run together twice, each run
 /// for itself**: the rim goes 4 rad along a parallel and up, on over the wall,
 /// down to the parallel a half past the full turn, back along it to 3, and down.
@@ -553,15 +601,7 @@ fn a_rim_that_runs_along_itself_at_both_ends_of_an_arc_is_no_crossing() {
         ];
         let mut body = wall.body.clone();
         plant(&mut body, wall.face, &wall.frame, &rim);
-        let mut found = found_on(&body, wall.face);
-        // It goes over the wall's own edges, which is another finding's.
-        found.retain(|e| {
-            matches!(
-                e,
-                ValidationError::LoopCrossesItself { .. }
-                    | ValidationError::LoopSelfMeetingUndecided { .. }
-            )
-        });
+        let found = of_the_loop(found_on(&body, wall.face));
         assert_eq!(found, vec![], "{}", wall.name);
     }
 }

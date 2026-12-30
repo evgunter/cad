@@ -29,7 +29,8 @@
 //! thing all along the run, and on along every run that goes on from it. Two
 //! ends that ask for different things have the two edges change places
 //! between them, and the loop crosses itself there though neither end says
-//! so.
+//! so. Each end's sides turn about the face's normal at that end, so the run
+//! may go any way over a curved face.
 //!
 //! **The surface gives the normal and how fast it turns**, and nothing
 //! else. The two say which way is across an edge within the face
