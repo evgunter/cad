@@ -2,8 +2,9 @@
 id: a-coplanar-touch-a-box-cannot-place-is-recorded-as-a-decided-zero
 kind: issue
 title: A coplanar touch whose directions a box cannot tell apart is recorded as Crosses:Zero, which reads as a decided zero
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -27,3 +28,11 @@ split decides. The two causes need telling apart: only the first is a cue to ref
 
 **Closes when** a box over such a touch leaves its undecided directions open, and a row
 holds it against a member.
+
+## Closed (2026-12-29)
+
+`same_way` (`crates/geom-brep/src/curve_pair/pose.rs`) leaves its undecided
+reading beside the answer, and
+`answer_rows::a_touch_whose_way_round_is_not_shown_is_left_open` holds it against
+a member of each way. Two crossings that are one meeting still say
+`MeetingKind::Undecided` with nothing open, which no split decides.

@@ -138,6 +138,7 @@ use crate::names::role::{
     StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
+use crate::names::shared_lines::{Cited, SharedLines};
 use crate::names::table::{EdgeDescent, EntityKey, EntityRef, Entry, Fate, NameTable};
 use crate::node::RecipeNodeId;
 use crate::node::{SectionId, StrutId};
@@ -336,11 +337,13 @@ pub(crate) fn pass_on_kept<T: geom_core::Decide>(
     for (name, entry) in table.iter() {
         put_entry(&mut out, passed(name), entry)?;
     }
-    out.keep_left(kept, edges);
+    let edges = edges.with_shared(&groups.shared);
+    out.keep_left(kept, &edges);
     let out = super::emit::finish(out, body, 0)?;
     let groups = Rederived {
         groups: groups.groups.rebased(passed),
         by_fold: groups.by_fold.iter().map(passed).collect(),
+        shared: groups.shared,
     };
     Ok((Arc::new(out), groups))
 }
@@ -446,7 +449,9 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let parents = Parents::of(node, body, members, fold.holdings())?;
     let flush = Flush::of(node, body, members, &parents, bnd)?;
     let by_parents = name_by_parents(node, &t, &parents, &flush)?;
-    let (member_edges, member_lines) = group_member_edges(by_parents.held, &flush)?;
+    let holds = |f| &parents.face(f).entities;
+    let (member_edges, member_lines, shared) =
+        group_member_edges(by_parents.held, &flush, body, holds)?;
     let t = by_parents.table;
     let lines = EdgeLines {
         member: member_lines,
@@ -459,6 +464,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let mut groups = Rederived {
         groups: by_parents.groups,
         by_fold: BTreeSet::new(),
+        shared,
     };
     let mut t = cite_member_edges(
         t,
@@ -472,6 +478,10 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
     let mut tie = TieRows::default();
     let mut pieces = EdgePieces::default();
     for g in by_parents.seams.iter().chain(&member_edges) {
+        let lone = match g.lone {
+            Lone::Whole => Lone::unless(g.edges.iter().any(|e| groups.shared.contains(e))),
+            piece => piece,
+        };
         name_edge_pieces(
             &mut pieces,
             &t,
@@ -479,7 +489,7 @@ pub(crate) fn name_union<T: geom_brep::ScalarLanes>(
             &g.base,
             (body, 0),
             &g.edges,
-            g.lone,
+            lone,
         );
     }
     pieces.mint(&mut t, &mut tie)?;
@@ -540,11 +550,23 @@ pub(crate) struct Member<'a, T: geom_core::Decide> {
 /// included, by its ends over the union's published vertex names, read
 /// off the finished body.
 ///
-/// Returns the groups, and each grouped edge's member edge or set.
-fn group_member_edges<T: geom_core::Decide>(
+/// Returns the groups, each grouped edge's member edge or set, and every edge of
+/// the body, a seam too, that shares the line its name cites with another
+/// ([`SharedLines`]): a lone one states its ends.
+#[allow(clippy::type_complexity)] // the groups, each edge's line, and what shares one
+fn group_member_edges<'h, T: geom_core::Decide>(
     held: Vec<HeldEdge>,
     flush: &Flush<'_, T>,
-) -> Result<(Vec<PieceGroup>, BTreeMap<topo::EdgeKey, Along>), NamingError> {
+    body: &topo::Body<T>,
+    holds: impl Fn(topo::FaceKey) -> &'h BTreeSet<MemberFace>,
+) -> Result<
+    (
+        Vec<PieceGroup>,
+        BTreeMap<topo::EdgeKey, Along>,
+        BTreeSet<topo::EdgeKey>,
+    ),
+    NamingError,
+> {
     // Member edge, or set of them → (from a tie, its edges, whether
     // every edge is one the finished body holds as the whole member
     // edge).
@@ -578,22 +600,30 @@ fn group_member_edges<T: geom_core::Decide>(
         group.1.push(k);
         group.2 &= whole;
     }
-    let in_sets: BTreeSet<MemberEntity> = groups
-        .keys()
-        .filter_map(|k| match k {
-            Along::Set(set) => Some(set.iter().cloned()),
-            Along::One(_) => None,
+    let cited = |(of, name): &MemberEntity| {
+        Ok::<_, NamingError>(Cited {
+            of: *of,
+            name: name.clone(),
+            tied: false,
         })
-        .flatten()
-        .collect();
+    };
+    let lines_shared = SharedLines::read(body, holds, groups.keys().map(Along::edges), cited)?;
+    let mut shared = lines_shared.same_walls().clone();
+    // A member's edge is told by itself and not by its walls.
+    for (key, (_, edges, _)) in &groups {
+        let along = lines_shared.along(key.edges(), edges);
+        for e in edges {
+            if along {
+                shared.insert(*e);
+            } else {
+                shared.remove(e);
+            }
+        }
+    }
     let groups = groups
         .into_iter()
         .map(|(key, (from_tie, edges, whole))| PieceGroup {
-            lone: match &key {
-                Along::One(e) if in_sets.contains(e) => Lone::Piece,
-                Along::One(_) if !(whole && edges.len() == 1) => Lone::Piece,
-                _ => Lone::Whole,
-            },
+            lone: Lone::unless(matches!(key, Along::One(_)) && !(whole && edges.len() == 1)),
             base: NameRef::new(match key {
                 Along::One(e) => entity_name(flush.union, &e),
                 Along::Set(set) => crate::names::merged::edge_set(
@@ -605,7 +635,7 @@ fn group_member_edges<T: geom_core::Decide>(
             edges,
         })
         .collect();
-    Ok((groups, lines))
+    Ok((groups, lines, shared))
 }
 
 /// A finished edge that is a piece of member edges, as
@@ -632,6 +662,15 @@ struct EdgeLines<'g> {
 enum Along {
     One(MemberEntity),
     Set(Vec<MemberEntity>),
+}
+
+impl Along {
+    fn edges(&self) -> &[MemberEntity] {
+        match self {
+            Self::One(e) => core::slice::from_ref(e),
+            Self::Set(set) => set,
+        }
+    }
 }
 
 /// One row into a table, through the door its entry's shape takes.
@@ -2803,8 +2842,9 @@ struct ByParents {
     held: Vec<HeldEdge>,
     /// Vertex rows, as the fold spelled them.
     vertices: Vec<(StableName, Entry)>,
-    /// A unique seam row's collapsed spelling → its published head, for
-    /// a vertex name that cites it ([`CiteParents`]).
+    /// A unique seam row's collapsed spelling, and its line's where the row is
+    /// all of it → its published head, for a vertex name that cites it
+    /// ([`CiteParents`]).
     seam_heads: BTreeMap<StableName, StableName>,
     /// The seam edges, grouped by their two parents.
     seams: Vec<PieceGroup>,
@@ -2855,7 +2895,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
 
     // ---- Edges: pieces of member edges, and seams. ----
     let mut seams: BTreeSet<topo::EdgeKey> = BTreeSet::new();
-    // A unique seam row's collapsed spelling → its edge.
+    // A unique seam row's collapsed spelling, and its line's where it is all
+    // of it → its edge.
     let mut respelled: BTreeMap<StableName, topo::EdgeKey> = BTreeMap::new();
     for (name, entry) in t.iter() {
         if name.kind != EntityKind::Edge {
@@ -2892,6 +2933,11 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
             }
         }
         if let ([k], [_]) = (row_seams.as_slice(), entry.entities()) {
+            // A vertex cites the line, so a lone piece of one answers for it.
+            let line = edge_line(&NameRef::new(name.clone()));
+            if t.on_line(&line).len() == 1 {
+                respelled.insert((*line).clone(), *k);
+            }
             respelled.insert(name.clone(), *k);
         }
         seams.extend(row_seams);
@@ -2952,8 +2998,8 @@ fn name_by_parents<T: geom_brep::ScalarLanes>(
         groups.push(PieceGroup {
             base: NameRef::new(base),
             from_tie: tied,
-            edges: keys,
             lone: Lone::Whole,
+            edges: keys,
         });
     }
 
@@ -4112,7 +4158,8 @@ mod tests {
                 own: Some(own.clone()),
             })
             .into();
-        let (groups, _) = group_member_edges(held, &flush).unwrap();
+        let none = BTreeSet::new();
+        let (groups, ..) = group_member_edges(held, &flush, &body, |_| &none).unwrap();
         let [group] = groups.as_slice() else {
             panic!("one group, got {}", groups.len());
         };

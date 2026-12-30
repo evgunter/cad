@@ -2,12 +2,11 @@
 id: a-divided-face-or-edge-leaves-its-name-on-one-piece
 kind: issue
 title: A selected face or edge that is divided can stay on one piece in silence, since a name does not say that what it cites is shared
-status: dispatched
+status: open
 opened: 2026-12-25
 priority: P1
 cost: H
 refs: [a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part, a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece, borders-and-keeps-spell-a-lone-piece-bare, a-union-seam-cut-to-one-piece-keeps-its-bare-name, two-pieces-one-curved-face-divides-tie-though-a-members-own-wall-tells-them-apart]
-branch: borders/divided-names
 ---
 
 
@@ -69,17 +68,43 @@ silence, to the part in bold.
   in `3..3.2`, and **the rest of the prong**, which still keeps all four and has
   the old name. It takes the second prong for the top to say its `Keeps` at all.
 
-These three, with the shapes above, are red tests on the branch
-`borders/divided-names`, in
-`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`. The build brings
-them. *A face piece along a partly merged wall*, which was read too, is the
-third of the shapes that were run.
+**Built for edges** (`names/shared_lines.rs`): the seam, the set and the seam
+beside a member's edge are rows of
+`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`, and a refusal
+offers both parts. **Left**: the walls of a face piece and a split's `Keeps`.
+Their three tests are written, and red, at `56a6d9c71f5` in that file:
+`a_face_piece_told_by_two_walls`, `a_face_piece_along_a_partly_merged_wall` and
+`a_splits_piece_that_keeps_all_it_had`. *A face piece along a partly merged
+wall*, which was read too, is the third of the shapes that were run.
+
+**A draft for face pieces** is `44579739d4c`, on the branch
+`borders/lost-regions-by-extent`. It compiles, and no test was run on it. It was
+made before the last changes to the edges' half, so it has to be merged with
+that (`names/shared_lines.rs`, `emit_topo.rs`, `emit_union.rs`,
+`resolve/mod.rs`). What it does:
+
+- A piece's stretch of a wall is each of the piece's own edges that has that
+  wall across it, said by `Ends`. `cited_wall` is the one place that makes a
+  cited wall, and it panics on a shared wall with no edge.
+- A wall is shared where another piece of the same face has a face across one of
+  its edges that holds a common member face.
+- Faces are named after edges and vertices already (PR 12246), so the ends
+  have their names.
+- A refusal offers the pieces that share a wall (`pieces_sharing`), and
+  `border_delta` compares walls without their stretches.
+
+**The order from here**: `Borders` first, with the two face tests named above.
+Then `Keeps`, a split's section faces with it, and a split naming its faces
+last as a boolean does, with the third test. Each needs the edit oracle (the
+two of PR 10961's review), and each selection that is refused and was right
+looked at by its shape.
 
 **Read in the code and not run**, to be a red test first, or struck here:
 
 - *A holder that meets no divider* (`name_held_faces`). It has no wall whose
   ends could be stated, so the means does not reach it. Probe whether a
-  selection can.
+  selection can. A probe in that branch was reached by none of 407 naming
+  tests (2026-12-29). A curved wall in several faces is where it is likeliest.
 
 **For the build.**
 
