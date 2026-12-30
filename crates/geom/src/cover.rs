@@ -1143,7 +1143,9 @@ impl<T: Real> Cover<T> {
     /// bounded out to its bulge, so over a long window this cover is
     /// looser than [`Self::arc`]'s by a piece's bulge either way, and it
     /// is not met with its whole conic's: a reader can read past the
-    /// whole conic's extreme by that much. `None` for a datum that is
+    /// whole conic's extreme by that much. Its farthest from a point is
+    /// read off its box as well, which is tight, and is the lesser of the
+    /// two. `None` for a datum that is
     /// not a finite number.
     pub(crate) fn arc_of(ellipse: Ellipse<T>, span: CoverSpan<T>) -> Option<Self> {
         let (semi_u, semi_v) = ellipse.semi_axes();

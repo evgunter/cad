@@ -1380,13 +1380,13 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// rest and turned by 0.7 about `(1, 2, 3)`, by 2.1 about `(3, −1, 2)` and
 /// by 0.3 about `z`, is read with its one node and carried to it,
 /// and every chord certifies at rest. Each turn of the first three is a row,
-/// since one takes minutes at the least ε. The saddle turned by 0.7 is a row
-/// of its own ([`a_saddles_node_carries_turned_by_0_7`]).
+/// since one takes minutes at the least ε.
 ///
 /// Red against the box an arc's end is read in at its node taken along the
 /// world's axes: every turned pair then names no ray. And at the least ε,
 /// on the sphere turned by 0.3, against a crossing marched from where it
-/// settles alone.
+/// settles alone. On the saddle turned by 0.7, against a step onto the node
+/// that is settled before it is read against the node's box.
 #[test]
 fn a_spheres_node_carries_at_rest() {
     node_carries("the sphere", [0.0]);
@@ -1461,28 +1461,7 @@ fn a_toruss_node_carries_turned_by_0_3() {
 /// [`a_spheres_node_carries_at_rest`], of the saddle's plane.
 #[test]
 fn a_saddles_node_carries_however_it_is_turned() {
-    node_carries("the plane", [0.0, 2.1, 0.3]);
-}
-
-/// [`a_spheres_node_carries_at_rest`], of the saddle's plane
-/// turned by 0.7. Pinned red at the default ε since ONEROUND's PR 11815. It
-/// is not run at the least ε, where it had not answered in 110 minutes
-/// (`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`).
-/// The pin's row is
-/// `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
-#[test]
-fn a_saddles_node_carries_turned_by_0_7() {
-    let eps = Tol::witness().eps();
-    if eps == test_utils::least_eps() {
-        return;
-    }
-    test_utils::pinned_red::row(
-        eps,
-        &[geom_core::tolerance::DEFAULT_EPS],
-        "a saddle's node carries turned by 0.7",
-        &["the plane turned 0.7", "no rung proved one arc"],
-        || node_carries("the plane", [0.7]),
-    );
+    node_carries("the plane", [0.0, 0.7, 2.1, 0.3]);
 }
 
 /// The pair of `partner` turned by each of `angles`, read and carried
