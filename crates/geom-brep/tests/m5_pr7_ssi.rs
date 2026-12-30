@@ -4832,7 +4832,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
 /// and not on the march's samples (a thousand at 1e-9): 117, 280 and 992
 /// at `d = 1`, by the fit's miss, `ε^{-1/6}` for a quintic. It certifies
 /// as one closed branch.
-/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn a_curved_domes_level_loop_certifies_at_every_eps() {
     test_utils::pinned_red::row(
@@ -4896,7 +4896,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps_row() {
 /// state lies on the locus, so the march halves there, and the fit reads
 /// the arc between the samples and stores it on 45, 194 and 899 control
 /// points.
-/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     test_utils::pinned_red::row(
@@ -4949,7 +4949,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections_row() {
 /// march takes 240 samples at `d = 1` and 346 at `d = 2`. The arc is a
 /// polynomial's, which a quintic follows on few spans: 45 control points
 /// at `d = 1` and 79 at `d = 2`.
-/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn a_curved_domes_open_arc_certifies_on_few_knots() {
     test_utils::pinned_red::row(
@@ -6763,7 +6763,7 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// march tolerance and band of 1e-9: the triple holds 183 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
-/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
     test_utils::pinned_red::row(
