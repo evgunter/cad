@@ -2149,6 +2149,8 @@ mod two_curved_rims_tangent_at_a_vertex_alone;
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
 mod two_like_rods_record_over_a_box_as_their_members_do;
+#[path = "two_lofts_cross_at_a_corner_edge.rs"]
+mod two_lofts_cross_at_a_corner_edge;
 #[path = "two_solids_apart_on_one_carrier_are_joined.rs"]
 mod two_solids_apart_on_one_carrier_are_joined;
 #[path = "two_walls_leaned_one_way_combine.rs"]
