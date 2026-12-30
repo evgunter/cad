@@ -5,6 +5,8 @@ title: A drafted cup's rounded floor refuses the embedding question: a corner's 
 status: closed
 opened: 2026-12-30
 closed: 2026-12-30
+pr: 12391
+branch: shell/a-ball-and-a-wall-that-touch
 priority: P0
 cost: M
 ---
