@@ -1747,20 +1747,24 @@ mod tests {
 
     /// **A lean of two round faces is told by the band**, at the least of
     /// their own arms: one within it is no change, one past it two, and one
-    /// that is not decided is not told. Red where the caller's reach alone
-    /// is the lever.
+    /// that is not decided is not told. So it is where the faces lean by no
+    /// more all round, and where a cone beside a cylinder does over a short
+    /// part of the circle alone. Red where the caller's reach is the lever.
     #[test]
     fn a_lean_of_two_round_faces_is_told_by_the_band() {
+        use core::f64::consts::PI;
         fn case<T: Decide>() {
             let eps = Tol::witness().eps();
             for reach in [1.0, 1e3] {
-                let count = |lean: f64| {
-                    let read = round_rim_at::<T>([0.0, lean], TURN, reach);
-                    read.ok().map(|c| c.len())
-                };
-                assert_eq!(count(0.3 * eps), Some(0), "tangent, {reach}");
-                assert_eq!(count(4.0 * eps), None, "in the band, {reach}");
-                assert_eq!(count(100.0 * eps), Some(2), "past it, {reach}");
+                for (lean, want) in [(0.3, Some(0)), (4.0, None), (100.0, Some(2))] {
+                    let all_round = ([0.0, lean * eps], TURN);
+                    let dip = ([0.4 - lean * eps, 0.4], (-PI, PI));
+                    for (pair, span) in [all_round, dip] {
+                        let read = round_rim_at::<T>(pair, span, reach);
+                        let got = read.ok().map(|c| c.len());
+                        assert_eq!(got, want, "{lean} of the band, {pair:?}, {reach}");
+                    }
+                }
             }
         }
         case::<f64>();
