@@ -568,7 +568,10 @@ arcs meet.
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
     side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other.
+    or of one where it stands on a side of the other. These are facts of
+    the walls, so they are gathered over every pair of faces on the two,
+    and the guard and the join read the one section. What is handed in is
+    still listed in it.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
