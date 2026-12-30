@@ -79,8 +79,8 @@ use geom_brep::KnownPair;
 use geom_brep::ssi::{
     BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand,
 };
-use geom_core::k_stats::{Magnitude, decide_magnitude, proved};
-use geom_core::{Band, Decide, Margin, Point3, Real};
+use geom_core::k_stats::{Magnitude, decide_magnitude, prove_one_sided, proved};
+use geom_core::{Band, Decide, Margin, Point3, Real, SizedPass, Vec3};
 
 use super::Operand;
 use crate::BooleanError;
@@ -102,8 +102,14 @@ geom_core::decisions! {
         StretchEnd,
         /// That point is inside the edge.
         StretchInside,
-        /// A vertex on an edge is on both walls there.
+        /// A corner of one chart is a point of a side of the other's.
         StandsOn,
+        /// That point is inside the side.
+        StandsInside,
+        /// The corner is clear of the side.
+        ClearOfSide,
+        /// Two places on the side are one.
+        OnePlace,
     }
 }
 
@@ -251,6 +257,7 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
             known.rows.push(row);
         }
         known.cut_corners = chart_corners_met([na, nb], band);
+        known.stands = chart_stands([sf, sg], band);
         sides
     });
     let mut refused = None;
@@ -485,6 +492,117 @@ fn chart_corners<T: Decide>(net: &geom::NurbsSurface<T>) -> [(ChartCorner, Point
         };
         (ChartCorner { u, v }, net.eval(at(u, du), at(v, dv)))
     })
+}
+
+/// **Each corner of the one chart that stands inside a side of the
+/// other's** ([`places_on`]), at each place of the side where it does.
+fn chart_stands<T: Decide + AtRestPolicy>(
+    walls: [&Surface<T>; 2],
+    band: Band,
+) -> Vec<PairStand<T>> {
+    let mut stands = Vec::new();
+    for (of, own, other) in [
+        (BoundaryChart::First, walls[0], walls[1]),
+        (BoundaryChart::Second, walls[1], walls[0]),
+    ] {
+        let corners = own.spline_chart().map(chart_corners);
+        for fixed in [ChartAxis::U, ChartAxis::V] {
+            for end in [ChartEnd::Low, ChartEnd::High] {
+                let side = ChartSide { fixed, end };
+                let Some(curve) = geom_brep::chart_side_curve(other, side) else {
+                    continue;
+                };
+                for (corner, p) in corners.into_iter().flatten() {
+                    stands.extend(places_on(&curve, p, band).into_iter().map(|at| PairStand {
+                        of,
+                        corner,
+                        side,
+                        at,
+                    }));
+                }
+            }
+        }
+    }
+    stands
+}
+
+/// **Where `p` stands inside a chart's side**, in the chart's coordinate
+/// along it: each place where the side's own point is proved `p` to within
+/// the band's zero, and proved past the band from both the side's ends. At
+/// an end it is a corner of both charts, or it is in the band of one and is
+/// not handed in.
+///
+/// The places tried are `p`'s feet on each knot span of the side, cut in as
+/// many pieces as its degree. What is proved is the side's point there, so a
+/// foot not found hands in nothing, and the pair's reading refuses as it does
+/// for any corner not handed in.
+fn places_on<T: Decide + AtRestPolicy>(
+    (curve, (t0, t1), _): &geom_brep::SideCurve<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Vec<T> {
+    let (geom::Curve3::Nurbs(net), Some(breaks)) = (curve, curve.knot_breaks()) else {
+        return Vec::new();
+    };
+    // The side lies in the box of its net.
+    let axes: [fn(Vec3<T>) -> T; 3] = [|d| d.x, |d| d.y, |d| d.z];
+    let past = |least: Option<T>| {
+        least.is_some_and(|least| {
+            prove_one_sided(
+                SplineKnownRead::ClearOfSide,
+                Margin::of(least - band.zero_width().at::<T>()),
+                "the side's feet are asked",
+            )
+            .prunes(SizedPass::Positive)
+            .is_some()
+        })
+    };
+    if axes.into_iter().any(|along| {
+        let off = || net.control().iter().map(|&c| along(p - c));
+        past(off().reduce(T::min)) || past(off().map(|d| -d).reduce(T::min))
+    }) {
+        return Vec::new();
+    }
+    let inside = |q: Point3<T>| {
+        [*t0, *t1].into_iter().all(|end| {
+            proved(
+                SplineKnownRead::StandsInside,
+                Margin::of((q - curve.eval(end)).norm() - band.escalate_width().at::<T>()),
+                "a corner in the band of the side's end is not handed in",
+            )
+        })
+    };
+    let pieces = T::integer(u32::try_from(net.degree()).unwrap_or(1).max(1));
+    let mut places: Vec<T> = Vec::new();
+    for span in breaks.windows(2) {
+        let step = (span[1] - span[0]) / pieces;
+        for k in 0..net.degree() {
+            let from = span[0] + step * T::integer(u32::try_from(k).unwrap_or(0));
+            let to = from + step;
+            let foot = curve.foot_within(p, (from, to), geom::mid_param(from, to), band);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a foot's seed: the side's own point at it is what is proved"
+            )]
+            let t = foot.seed();
+            let q = curve.eval(t);
+            let speed = curve.deriv(t).norm();
+            let found = |&other: &T| {
+                proved(
+                    SplineKnownRead::OnePlace,
+                    Margin::of(band.zero_width().at::<T>() - (t - other).abs() * speed),
+                    "the place is handed in beside the other, each read for itself",
+                )
+            };
+            if within(SplineKnownRead::StandsOn, q, p, band)
+                && inside(q)
+                && !places.iter().any(found)
+            {
+                places.push(t);
+            }
+        }
+    }
+    places
 }
 
 /// The sides of two charts handed in whole ([`whole_sides`]).
