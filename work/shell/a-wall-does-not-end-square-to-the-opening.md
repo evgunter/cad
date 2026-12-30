@@ -26,8 +26,8 @@ the wall, so it waits for them.
 - **The mode is `OpeningMode::SquareToOpening`**, in the document, Python and the
   guide.
 - **The GUI starts at it** once this is built. Till then it starts at flat.
-- **Read, for each wall that reaches the opened face, which
-  leaves the narrower rim**: flat's end, or the side that goes straight out
+- **At each wall that reaches the opened face, read which of two ends leaves
+  the narrower rim**: flat's, or the side that goes straight out
   from where the moved face lies `t` below the opened one. At an upright wall
   they are one surface, so a reading that cannot tell takes either.
 - **The straight side is** what the opened face's normals sweep along the
