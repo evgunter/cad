@@ -2465,11 +2465,11 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     let left = at(0.0).hull(at(10.0)).hull(at(10.0));
     let right = at(0.0).hull(at(10.0).hull(at(10.0)));
     assert!(
-        matches!(&right.0, super::Node::Hull(chain) if chain.rest.len() == 1 && matches!(chain.rest[0], super::Node::Hull(_))),
+        matches!(&right.0, super::Node::Hull(chain) if chain.0.rest.len() == 1 && matches!(chain.0.rest[0], super::Node::Hull(_))),
         "the right operand stays one, nested"
     );
     assert!(
-        matches!(&left.0, super::Node::Hull(chain) if chain.rest.len() == 2),
+        matches!(&left.0, super::Node::Hull(chain) if chain.0.rest.len() == 2),
         "the left fold is one chain"
     );
     let read = |x: &Cover<f64>| {
@@ -2478,6 +2478,37 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     };
     assert_eq!(read(&left), (5.0, 0.0, 0.0, 38.0_f64.sqrt()));
     assert_eq!(read(&right), (5.0, 0.0, 0.0, 6.0));
+}
+
+/// **A chain joined to is read as one built afresh, and its copy as it
+/// was** (`Chain`): a hull's and a meet's copies share their operands and
+/// their extent once read, so each is read, copied, joined to and read
+/// again, beside the same chains built with no reading between. Red where
+/// a join keeps the extent read before it, and where it reaches the copy.
+#[test]
+fn a_joined_chain_drops_its_extent_and_leaves_its_copy() {
+    type Join = fn(Cover<f64>, Cover<f64>) -> Cover<f64>;
+    let at = |x: f64, r: f64| {
+        let about = Frame::new(Point3::new(x, 0.3, -0.1), Vec3::unit_z(), Vec3::unit_x());
+        Cover::sphere(&about, r).unwrap()
+    };
+    let text = |x: &Cover<f64>| format!("{:?}", x.extent());
+    for join in [Cover::hull as Join, Cover::meet as Join] {
+        let two = || join(at(0.0, 1.0), at(0.7, 0.9));
+        let three = || join(two(), at(1.1, 0.4));
+        let read = two();
+        assert_eq!(text(&read), text(&two()));
+        let copy = read.clone();
+        let joined = join(read, at(1.1, 0.4));
+        assert_eq!(text(&joined), text(&three()), "the extent of all three");
+        assert_ne!(text(&joined), text(&copy), "the third narrows or widens it");
+        assert_eq!(text(&copy), text(&two()), "the copy is of two");
+        assert_eq!(format!("{copy:?}"), format!("{:?}", two()));
+        // No copy stands: the chain is joined to in place.
+        let alone = two();
+        let _ = alone.extent();
+        assert_eq!(text(&join(alone, at(1.1, 0.4))), text(&three()));
+    }
 }
 
 /// The curve an arc-held ellipse's stored numbers state, in
@@ -3170,11 +3201,8 @@ fn a_loops_cover_ends_with_its_windows_motion() {
     // The pieces are the last thing the cover is met with, hulled in order.
     fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
         match node {
-            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
-            Node::Hull(chain) => core::iter::once(&*chain.first)
-                .chain(&chain.rest)
-                .flat_map(pieces)
-                .collect(),
+            Node::Meet(chain) => pieces(chain.0.rest.last().unwrap()),
+            Node::Hull(chain) => chain.iter().flat_map(pieces).collect(),
             Node::Piece(Piece::Net(net)) => vec![net],
             other => panic!("a loop's cover is made of nets: {other:?}"),
         }
