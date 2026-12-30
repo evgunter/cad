@@ -9894,16 +9894,10 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     // pair's plan read.
     // A record of a claimed vertex is the node pass's; it holds A's
     // claimed vertex wherever it holds B's (`node::claims`).
-    let mut vv: Vec<KindRow<'_, VvContact>> = contacts
+    let vv: Vec<KindRow<'_, VvContact>> = contacts
         .vv()
         .filter(|c| !claims.holds(Operand::A, c.a))
         .collect();
-    // A corner that an operand came with is read before one that the sweep's
-    // splits made on both, so a refusal speaks first of a corner that the parts
-    // have, whichever operand was swept first.
-    vv.sort_by_key(|c| {
-        mints.minted_by(Operand::A, c.a).is_some() && mints.minted_by(Operand::B, c.b).is_some()
-    });
     let joined: Vec<_> = vv.iter().map(|c| (c.record.a, c.record.b)).collect();
     let pair_stars = sectors::PairStars::of([(&a, &tips[0]), (&b, &tips[1])], &joined, band)?;
     let mut classified = Vec::with_capacity(vv.len());
