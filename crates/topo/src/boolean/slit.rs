@@ -1236,7 +1236,7 @@ fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
     let landed = crate::contact_records::landings(
         &cells,
         &lineage,
-        (&[body], None),
+        (&[body], &[]),
         &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),

@@ -141,7 +141,10 @@ and a draft that leans a wall outward add material as well. What two
 solids share now and did not share before is theirs to say, once for the
 two solids: an overlap (`MadeRead::overlaps`), or a pair that they could
 not decide (`MadeRead::undecided`). Either is handed back beside the
-body and refuses nothing.
+body and refuses nothing. A record that a blend carried
+onto an edge or a vertex it made stands only where this reading finds a
+touch there too, and not the materials meeting or a rest that holds it
+(`census/made_touches.rs`).
 
 Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
@@ -1057,12 +1060,29 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Between two cells that the operation made**: a split has one plane,
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
-  that decision too. Any other operation refuses.
+  that decision too. A blend's gate reads the cells that the blend made
+  against the other solids, so between two solids the carry leaves the pair
+  to it. Any other operation refuses.
+- **A touch is recorded once.** Where a planar piece rests over an area of a
+  planar face, their rest holds its bound too, so the record of the two faces
+  is the record of what the operation made on that bound. A split says of two
+  cells that its plane made, one on each piece, that they meet, and keeps that
+  record too. Two faces that touch along a line or at a point alone hold no
+  more than that, and a cell made beside such a touch has its own record.
+- **What an operation made is new, and not where the touch was.** The carry
+  asks a made cell only whether the touch went there. For an operation whose
+  gate reads what it made, as a blend's does, a made cell that does not read
+  is no lost touch where the record landed elsewhere: the gate records what it
+  does to another solid, or says that it did not read it.
 - **Landing on nothing**: the record is used up where the touch itself
-  was removed, or where the two sides went to different bodies.
-  Otherwise it is stale. A cell that was not accounted for refuses.
-- **A cut copies a cell that lies on it once for each run of material
-  that the cell bounds there**, and says so where it makes the copy.
+  was removed, or where the two sides went to different bodies. An
+  operation that removes part of a cell names that part and the body it cut
+  it in, and the touch is read against it there. Where the touch is there and a
+  piece that is left of the same cell does not read, that piece is a cell that
+  the operation changed, so the operation decides its touches: a blend's gate
+  reads it, and any other operation refuses. A cell that the operation did not
+  change is never read afresh. It keeps its record, or the operation refuses.
+  Otherwise the record is stale. A cell that was not accounted for refuses.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.
 - **A cell that replaces another without holding it**, as a blend
