@@ -4255,3 +4255,18 @@ mod tests {
         );
     }
 }
+
+/// Puts the vertex `gone` on the point key of `keep`, and drops its own.
+///
+/// # Panics
+///
+/// Where `body` has not both.
+pub fn share_a_point_key<T: Real>(body: &mut Body<T>, [keep, gone]: [crate::VertexKey; 2]) {
+    let key = |body: &Body<T>, v| body.vertices.get(v).expect("a vertex of the body").point;
+    let (point, orphan) = (key(body, keep), key(body, gone));
+    body.vertices
+        .get_mut(gone)
+        .expect("a vertex of the body")
+        .point = point;
+    body.points.remove(orphan);
+}

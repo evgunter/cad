@@ -17,7 +17,7 @@ use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
-use crate::test_support_fixtures::{plane_every_face, prism};
+use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key};
 use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
 
 fn tol() -> Tol {
@@ -1183,14 +1183,6 @@ fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
     (body, v, e)
 }
 
-/// Puts the second vertex on the first's point key.
-fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
-    let point = body.get_vertex(keep).unwrap().point;
-    let orphan = body.get_vertex(gone).unwrap().point;
-    body.vertices.get_mut(gone).unwrap().point = point;
-    body.points.remove(orphan);
-}
-
 /// Both faces refuse once, each undecided on two of `among`, for a reason
 /// `why` holds.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
@@ -1429,7 +1421,7 @@ fn a_corner_beside_a_spline() {
     let [a, b] = [v[1], v[5]];
     let met = CensusContact::VertexVertex { a, b };
     touches("on its vertex", &body, &[met]);
-    one_key(&mut body, [a, b]);
+    share_a_point_key(&mut body, [a, b]);
     touches("on one point key", &body, &[]);
 }
 
@@ -1557,7 +1549,7 @@ fn tangent_sides_at_two_vertices_of_one_place() {
             let (mut body, v, _) = sheet(&outline, &arcs);
             let [a, b] = [v[4], v[8]];
             if one {
-                one_key(&mut body, [a, b]);
+                share_a_point_key(&mut body, [a, b]);
                 touches(&format!("{name}, on one key"), &body, &[]);
             } else if under {
                 crosses("under", &body, &[a, b].map(Cell::Vertex));

@@ -966,7 +966,7 @@ pub mod test_support {
         turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
-        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum, share_a_point_key,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::{restate_geometry, stretched_along};

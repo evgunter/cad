@@ -13,6 +13,7 @@ use geom::{Conic, Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Band, Point3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+use topo::test_support::share_a_point_key;
 use topo::{Body, FaceKey, LoopBoundary, RingContact, RingPairContact, ValidationError};
 
 use crate::one_region_rows::{
@@ -527,6 +528,65 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
         }
     }
     assert_eq!(other, vec![], "each names the crossing");
+}
+
+/// **A neck of no width with a vertex halfway on each pass touches**: the waist
+/// of [`a_rim_that_changes_sides_over_a_shared_run_refuses`], each pass in two
+/// edges, whose two vertices halfway stand at one place on two point keys or
+/// on one. The figure of eight cut the same way crosses. Red where a shared key
+/// that a run goes straight through is read as a pinch.
+#[test]
+fn a_neck_of_no_width_with_a_vertex_halfway_touches() {
+    let mut other = Vec::new();
+    for wall in round_walls::<f64>() {
+        let read = |[first, last]: [f64; 2], shared: bool| {
+            let rim = [
+                (0.4, first),
+                (0.4, 0.5),
+                (0.5, 0.5),
+                (0.6, 0.5),
+                (0.6, 0.0),
+                (1.0, 0.0),
+                (1.0, 1.0),
+                (0.6, 1.0),
+                (0.6, 0.5),
+                (0.5, 0.5),
+                (0.4, 0.5),
+                (0.4, last),
+                (0.2, last),
+                (0.2, first),
+            ];
+            let rim = placed(&wall, &rim);
+            let mut body = wall.body.clone();
+            plant(&mut body, wall.face, &wall.frame, &rim);
+            if shared {
+                let halfway = wall.frame.at(rim[2].0, rim[2].1);
+                let there: Vec<_> = body
+                    .vertex_points()
+                    .filter(|(_, p)| (*p - halfway).norm() < 1e-3)
+                    .map(|(v, _)| v)
+                    .collect();
+                share_a_point_key(&mut body, there.try_into().expect("one on each pass"));
+            }
+            found_on(&body, wall.face)
+        };
+        for shared in [false, true] {
+            let waist = read([0.2, 0.8], shared);
+            if !waist.is_empty() {
+                other.push((wall.name, "the waist", shared, waist));
+            }
+            let bent = read([0.8, 0.2], shared);
+            let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+            if !bent.iter().any(crosses) {
+                other.push((wall.name, "bent", shared, bent));
+            }
+        }
+    }
+    assert_eq!(
+        other,
+        vec![],
+        "a neck touches, and a figure of eight crosses"
+    );
 }
 
 /// **The ends of a run are read each where it stands**: the figure of eight and
