@@ -13831,6 +13831,8 @@ pub(crate) mod point;
 #[cfg(test)]
 mod readers_in_turn_review_rows;
 #[cfg(test)]
+mod rim_attack;
+#[cfg(test)]
 mod same_side_review_rows;
 #[cfg(test)]
 mod same_side_undecided;
