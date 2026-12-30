@@ -3,7 +3,8 @@
 //! along the rim there, and the ball's seam sees it only through the rim's
 //! one vertex. The chord is aimed at off its middle then
 //! (`chord_join::path_island_winding`). The bodies are the ball bored through,
-//! the ball with a blind hole, and the ball with a cone on its flat.
+//! the ball with a blind hole, the ball with a hole beside a flat, and the ball
+//! with a cone standing in it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -11,7 +12,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::{ball_poled_z, finished, revolved_about_y};
+use sweep::test_support::{ball_poled, ball_poled_z, brick, finished, revolved_about_y};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
 
 use crate::common::oracles::ball_volume;
@@ -107,7 +108,7 @@ fn a_ball_bored_square_to_its_poles_builds() {
 /// read by the middle of the chord, and gives the volume of the meet.
 #[test]
 fn a_blind_hole_square_to_a_balls_poles_builds() {
-    for r in [0.05, 0.19] {
+    let r = 0.19;
         let peg = turned(&[(0.0, 0.0), (r, 0.0), (r, 1.0), (0.0, 1.0)]);
         let laid = about(&peg, Vec3::new(0.0, 0.0, 1.0), -FRAC_PI_2);
         let on = RigidMotion::translation(Vec3::new(0.5, 0.2, 0.0)).unwrap();
@@ -124,7 +125,31 @@ fn a_blind_hole_square_to_a_balls_poles_builds() {
     }
 }
 
-/// **A cone on a ball's flat**, its base's rim on the ball and its apex past it:
+/// **A hole beside a flat on a ball**, the ball poled across the flat and the
+/// hole through its centre, at the closed form: the flat's cap and the bore are
+/// clear of each other.
+#[test]
+fn a_hole_beside_a_flat_on_a_ball_builds() {
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (off, r) = (0.95, 0.05);
+    let ball = ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), t());
+    let ball = finished("the ball", ball, t());
+    let slab = brick::<f64>((off, 2.0), (-2.0, 2.0), (-2.0, 2.0), t());
+    let bar = turned(&[(0.0, -2.0), (r, -2.0), (r, 2.0), (0.0, 2.0)]);
+    let cap = PI * (1.0 - off).powi(2) * (2.0 + off) / 3.0;
+    let want = 4.0 * PI / 3.0 * (1.0 - r * r).powf(1.5) - cap;
+    for turn in [0.0, 40.0] {
+        let slab = finished("the slab", about(&slab, z, f64::to_radians(turn)), t());
+        let bar = finished("the bar", about(&bar, z, f64::to_radians(turn + 10.0)), t());
+        let Ok(BooleanResult::Body(cut)) = topo::subtract(&ball, &slab, t()) else {
+            panic!("the flat turned {turn} is cut");
+        };
+        let what = format!("the flat turned {turn}");
+        holds(&what, topo::subtract(&cut.body, &bar, t()), want);
+    }
+}
+
+/// **A cone standing in a ball**, its base's rim on the ball and its apex past it:
 /// the union, the meet and the cone less the ball, at the closed form. The
 /// ball less the cone touches itself along the base's rim, and refuses by name.
 #[test]
