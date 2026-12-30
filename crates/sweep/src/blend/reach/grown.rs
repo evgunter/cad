@@ -758,11 +758,12 @@ where
                 let clear = regions_gap::<T::Value>(mine, theirs, band);
                 if two {
                     // question-mark: not-a-search — every pair of fills is read, and one whose
-                    // margin the funnel refuses says nothing of the two.
-                    if !is_clear(&clear, band)? {
-                        met[k].push(other.supports[0][0]);
+                    // distance is no number refuses the request
+                    if is_clear(&clear, band)? {
+                        return Ok((CandidateRead::Clear, ()));
                     }
-                    return Ok((CandidateRead::Clear, ()));
+                    met[k].push(other.supports[0][0]);
+                    return Ok((CandidateRead::Unread, ()));
                 }
                 settle(&mut unclear, clear, (other.at(), b.convexity), band).map(|read| (read, ()))
             })?;
