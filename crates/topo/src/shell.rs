@@ -381,6 +381,7 @@ use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
+mod beside;
 mod opening;
 mod outline;
 
@@ -1932,10 +1933,11 @@ pub struct RimNaming {
     /// Every vertex where an outline of the opened face crosses one of the
     /// hollow's.
     pub crossings: Vec<RimCrossing>,
-    /// Piece (result) ← the opened face's own edge that a crossing divides,
-    /// every piece listed in the edge's order, the first keeping its key.
+    /// Piece (result) ← the opened face's own edge that a crossing divides, or
+    /// that another opened face is across and the hollow reaches a stretch of.
+    /// Every piece that is left is listed, in the edge's order.
     pub cut_edges: Vec<(EdgeKey, EdgeKey)>,
-    /// Piece (result) ← what the cavity twin that a crossing divides is of
+    /// Piece (result) ← what the cavity twin that is divided so is of
     /// the source ([`ShellNaming::inner_edges`]), listed likewise.
     pub cut_twins: Vec<(EdgeKey, EdgeOrigin)>,
 }
@@ -2356,7 +2358,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    let mut opened_beside: Vec<SolidKey> = beside::edges(body, open_faces)
+        .into_iter()
+        .filter_map(|edge| partition.solid_of(beside::sides(body, edge)[0]))
+        .collect();
+    opened_beside.dedup();
+    let gate = CavityGate::at::<T>(narrow_air, opened_beside);
+    cavity_embedded(&cavity, &mut scope, &solids, &gate, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -2379,6 +2387,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
 
     // ---- The insertion (the degenerate no-crossing arm). ----
     //
+    // Where the hollow's edges run along the operand's, between two opened
+    // faces.
+    let stretches = beside::stretches((body, open_faces), (&cavity, &cells), band)?;
     // The cavity's arenas are read HERE, before the door consumes the
     // body by value. `cells` says which operand cell each is, and these
     // three walks are the record's rows in arena order.
@@ -2465,7 +2476,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // The ring walks below ask "which source is this twin of?" once per
     // ring entity. The rows are the data; this is the index over them,
     // built once rather than re-scanned per lookup.
-    let twins = TwinIndex::of(&naming);
+    let mut twins = TwinIndex::of(&naming);
 
     // ---- The rim surgery, per designated CHART. ----
     //
@@ -2508,6 +2519,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         rims.extend(charts.iter().map(|(_, group)| group.to_vec()));
     }
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
+    // One that only opened faces surround has no rim, and closes up while the
+    // face beside it still stands.
+    beside::inmost_first(body, &mut rims, open_faces);
+    let mut fused = beside::Fused::default();
     for group in rims {
         let designated = group[0];
         let sources: Vec<FaceKey> = group
@@ -2648,12 +2663,50 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             RimShell::Outer => (host, guest),
             RimShell::Void => (guest, host),
         };
-        let regions = outline::Regions {
+        let on_group = |stretch: &&beside::Stretch<T>| {
+            let data = proven(&body.edges, stretch.edge, EntityId::Edge);
+            let mut sides = [data.he_plus, data.he_minus].into_iter();
+            sides.any(|he| group.contains(&body.face_of_linked(he)))
+        };
+        let (left, new): (Vec<_>, Vec<_>) = (stretches.iter())
+            .filter(on_group)
+            .partition(|stretch| fused.left(stretch.edge).is_some());
+        let left: Vec<EdgeKey> = left.iter().filter_map(|s| fused.left(s.edge)).collect();
+        let along: Vec<beside::Stretch<T>> = new.iter().map(|s| s.twin(&inserted)).collect();
+        let (new, mut ties, pieces) =
+            outline::tie(&mut out, &along, (&fused, &twins), designated, tol)?;
+        let of_left = left.iter().map(|&edge| (edge, edge));
+        let shared: Vec<_> = new.iter().copied().chain(of_left).collect();
+        for &edge in &left {
+            let data = proven(&out.edges, edge, EntityId::Edge);
+            for he in [data.he_plus, data.he_minus] {
+                let at = proven(&out.half_edges, he, EntityId::HalfEdge).start;
+                if ties.iter().all(|tie| tie.hollow != at) {
+                    ties.push(outline::Tied {
+                        opened: at,
+                        hollow: at,
+                        keeps_hollow: false,
+                    });
+                }
+            }
+        }
+        fused.vertices.extend(ties.iter().filter_map(|tie| {
+            let row = if tie.keeps_hollow {
+                (tie.opened, tie.hollow)
+            } else {
+                (tie.hollow, tie.opened)
+            };
+            (row.0 != row.1).then_some(row)
+        }));
+        let mut regions = outline::Regions {
             opened,
             hollow,
-            side,
+            keeps: outline::Regions::outer(side),
             designated,
             beside_open,
+            shared,
+            fused: left,
+            ties,
         };
         // A side is read on a spline chart by its face's rows. Where they do
         // not derive, it is not read, and refuses there.
@@ -2668,17 +2721,21 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         out.pcurves.clear();
         out.joints.clear();
         let single_hole = proven(&out.faces, opened, EntityId::Face).rings.len() == 1;
-        let (ways, divided) = outline::divide(&mut out, &lie.cuts, &regions, &twins, band, tol)?;
+        let met = outline::ties(&out, &regions, &lie, thickness, band)?;
+        let with = (met, pieces);
+        let (ways, divided) =
+            outline::divide(&mut out, &lie.cuts, &regions, &twins, with, band, tol)?;
+        regions.keep_a_part(&lie, &ways);
         let joined = outline::join(&mut out, &regions, &mut naming.dead, tol)?;
         outline::splice(&mut out, joined, &ways, &regions, &mut naming.dead, tol)?;
         let faces = outline::part(
             &mut out,
             joined,
             (&lie, &ways),
-            &regions,
-            &twins,
+            (&regions, &twins),
             &mut naming.dead,
             band,
+            tol,
         )?;
         let crossings = outline::crossed(&out, &ways, &divided, &twins);
         let rows = PartRows {
@@ -2692,6 +2749,13 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             .map(|(face, of)| rows.part(&out, &[face], of, RimPlace::Between))
             .collect();
         lie.stand(&mut parts, single_hole, &twins);
+        let edges = along.iter().map(|stretch| stretch.edge);
+        fused.edges.extend(edges.zip(new.iter().map(|row| row.0)));
+        fused.pieces.extend(&divided.edges);
+        // A piece of the hollow's edge can bound the rim beside this one.
+        for (piece, origin) in &divided.twins {
+            twins.edges.insert(*piece, origin.clone());
+        }
         naming.rims.push(RimNaming {
             sources: group,
             side,
@@ -2701,6 +2765,21 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             cut_edges: divided.edges,
             cut_twins: divided.twins,
         });
+    }
+
+    // What is left of an edge between two opened faces went with the second.
+    for rim in &mut naming.rims {
+        rim.cut_edges.retain(|row| out.get_edge(row.0).is_some());
+        rim.cut_twins.retain(|row| out.get_edge(row.0).is_some());
+    }
+    // A piece that was made and went is in no row, and so in no list of what
+    // went either.
+    let of_row = |edge: &EdgeKey| naming.inner_edges.iter().any(|row| row.0 == *edge);
+    (naming.dead.edges).retain(|edge| body.get_edge(*edge).is_some() || of_row(edge));
+    for &(_, piece) in &fused.edges {
+        if body.get_edge(piece).is_some() {
+            naming.dead.edges.push(piece);
+        }
     }
 
     joined(body, &out, &parted, &naming.rims)?;
@@ -5496,8 +5575,7 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. [`CavityGate::asked`] says which
-/// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
-/// a pair across `narrow_air`.
+/// solids it asks of.
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5524,11 +5602,11 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
-    narrow_air: bool,
+    gate: &CavityGate,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    let asked = gate.asked(cavity, scope, solids);
     if asked.is_empty() {
         return Ok(());
     }
@@ -5646,35 +5724,48 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// A solid's cavity is asked only where the body holds a narrow slot
-    /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
-    /// wrong (module docs).
-    WaitsOnTheEngineRows,
+    /// A solid's cavity is asked only where [`CavityGate::asked`] says.
+    /// Elsewhere a curved crossing shells silently wrong (module docs).
+    WaitsOnTheEngineRows {
+        /// Whether [`wall_clearance`] passed two walls across a narrow slot.
+        narrow_air: bool,
+        /// The solids with two opened faces that share an edge.
+        opened_beside: Vec<SolidKey>,
+    },
 }
 
 impl CavityGate {
-    fn at<T: Decide + crate::props::AtRestPolicy>() -> Self {
+    fn at<T: Decide + crate::props::AtRestPolicy>(
+        narrow_air: bool,
+        opened_beside: Vec<SolidKey>,
+    ) -> Self {
         match T::clearance_lane() {
             Some(_) => Self::Asks,
-            None => Self::WaitsOnTheEngineRows,
+            None => Self::WaitsOnTheEngineRows {
+                narrow_air,
+                opened_beside,
+            },
         }
     }
 
-    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
-    /// walls across `narrow_air` or did not.
+    /// **The solids asked.**
     ///
-    /// Where it did, every curved solid is asked at every scalar. A gate that
+    /// Where [`wall_clearance`] passed two walls across narrow air, every
+    /// curved solid is asked at every scalar. A gate that
     /// took that air for material refused the whole body, and so stood in
     /// front of any curved wall in it that crosses another: a flat round
     /// void's two ends part, while its rim may run through the wall round it,
     /// and so may the rim of a second solid's void. A solid with flat faces
     /// alone is read whole by [`wall_clearance`] and [`moved_walls_cross`].
+    ///
+    /// A curved solid with two opened faces that share an edge is asked at
+    /// every scalar too: none of the valid shells that the engine cannot yet
+    /// certify is one.
     fn asked<T: Decide>(
-        self,
+        &self,
         cavity: &Body<T>,
         scope: &mut crate::offset_together::Scope,
         solids: &[SolidKey],
-        narrow_air: bool,
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
@@ -5686,10 +5777,14 @@ impl CavityGate {
         };
         match self {
             Self::Asks => solids.to_vec(),
-            Self::WaitsOnTheEngineRows if narrow_air => {
-                solids.iter().copied().filter(curved).collect()
+            Self::WaitsOnTheEngineRows {
+                narrow_air,
+                opened_beside,
+            } => {
+                let of = |solid: &&SolidKey| *narrow_air || opened_beside.contains(*solid);
+                let of = solids.iter().filter(of).copied();
+                of.filter(curved).collect()
             }
-            Self::WaitsOnTheEngineRows => Vec::new(),
         }
     }
 }
@@ -6959,9 +7054,12 @@ mod tests {
         let regions = outline::Regions {
             opened,
             hollow: hollow.expect("the face across"),
-            side: RimShell::Outer,
+            keeps: RimOutline::Opened,
             designated: opened,
             beside_open: false,
+            shared: Vec::new(),
+            fused: Vec::new(),
+            ties: Vec::new(),
         };
         let band = geom_core::Band::linear(tol).unwrap();
         let read = |body: &Body<f64>| {
