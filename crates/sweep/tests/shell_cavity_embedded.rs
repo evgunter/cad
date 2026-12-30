@@ -28,10 +28,10 @@ use std::time::Instant;
 use topo::LeafBody as _;
 
 use geom_core::k_stats::Bracket;
-use geom_core::{Decide, Interval, Point2, Point3, Sign, Sym, Tol, Vec2};
+use geom_core::{Decide, Interval, Point2, Point3, Real, Sign, Sym, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{brick, finished, prism};
+use sweep::test_support::{brick, finished, prism, prism_at};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
@@ -624,4 +624,63 @@ fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
         "a gap of {gap:e} m, in the band: {:?}",
         got.map(|_| ())
     );
+}
+
+/// **A round run drilled across**, its two seams at `seam` degrees from the
+/// hole's axis: radius 10 mm along `z` for 44 mm, the hole 6 mm along `y`
+/// through its middle.
+fn drilled_run(seam: f64) -> Body<Interval> {
+    let at = |x: f64, y: f64| Point2::new(x, y).map(Interval::from_f64);
+    let end = |degrees: f64| {
+        let a = degrees.to_radians();
+        (at(0.01 * a.cos(), 0.01 * a.sin()), Interval::from_f64(1.0))
+    };
+    let run = prism_at(
+        vec![end(90.0 + seam), end(270.0 + seam)],
+        Interval::from_f64(-0.022),
+        Interval::from_f64(0.044),
+        tol(),
+    );
+    let hole = [(0.0, -0.02), (0.006, -0.02), (0.006, 0.02), (0.0, 0.02)];
+    let hole = revolved_about_y_at(
+        hole.map(|(x, y)| (at(x, y), Interval::zero())).to_vec(),
+        Revolution::Full,
+        tol(),
+    );
+    let cut = topo::subtract(
+        &finished("the run", run, tol()),
+        &finished("the hole", hole, tol()),
+        tol(),
+    )
+    .expect("the hole is drilled");
+    Body::clone(&cut.body().expect("a body").body)
+}
+
+#[test]
+fn explore_drilled() {
+    for seam in [53.0, 40.1] {
+        for side in [0.0, 1.0, -1.0] {
+            let mut body = drilled_run(seam);
+            if side != 0.0 {
+                let (a, b) = (0.006 * side, 0.0079 * side);
+                let void: Body<Interval> =
+                    brick((a.min(b), a.max(b)), (-0.002, 0.002), (0.012, 0.016), tol());
+                body = with_void(body, void);
+            }
+            let keys: Vec<_> = body
+                .faces()
+                .map(|(f, _)| (f, is_cylinder(&body, f)))
+                .collect();
+            let from = std::time::Instant::now();
+            let said = match shell(body, 0.001) {
+                Ok(out) => format!("SHELLS {:?}", out.naming),
+                Err(e) => format!("{e:?}"),
+            };
+            println!(
+                "RUN {seam} {side} {:?}\n   {keys:?}\n   {}",
+                from.elapsed(),
+                said.chars().take(1500).collect::<String>()
+            );
+        }
+    }
 }
