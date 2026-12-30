@@ -2216,10 +2216,10 @@ fn a_drum_whose_ruling_runs_into_its_bore_does_not_rest_near_the_point() {
     use crate::test_support_fixtures::{seamed_drum, seamless_drum};
     use geom_core::{RigidMotion, UnitVec3};
     let (tol, zero) = (Tol::witness(), band().zero());
-    let moved = |b: &Body<f64>, m: Result<RigidMotion<f64>, _>| {
-        crate::transform::map_isometry(b, &crate::Isometry::Proper(m.unwrap())).unwrap()
+    let moved = |b: &Body<f64>, m: RigidMotion<f64>| {
+        crate::transform::map_isometry(b, &crate::Isometry::Proper(m)).unwrap()
     };
-    let turned = |b: &Body<f64>, about, by| moved(b, RigidMotion::rotation(about, by));
+    let turned = |b: &Body<f64>, about, by| moved(b, RigidMotion::rotation(about, by).unwrap());
     let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(UnitVec3::along);
     for ((bore, deep), (r, h)) in [
         ((0.05903, 0.2), (0.0462, 7.564e-4)),
@@ -2234,7 +2234,7 @@ fn a_drum_whose_ruling_runs_into_its_bore_does_not_rest_near_the_point() {
             // The bore through the origin, its material outside it.
             let mut body = moved(
                 &seamed_drum(bore, deep, tol),
-                RigidMotion::translation(Vec3::new(-bore, 0.0, -0.5 * deep)),
+                RigidMotion::translation(Vec3::new(-bore, 0.0, -0.5 * deep)).unwrap(),
             )
             .reverted();
             let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
@@ -2258,7 +2258,10 @@ fn a_drum_whose_ruling_runs_into_its_bore_does_not_rest_near_the_point() {
             } else {
                 seamless_drum(r, h, tol)
             };
-            let drum = moved(&drum, RigidMotion::translation(Vec3::new(-r, 0.0, 0.0)));
+            let drum = moved(
+                &drum,
+                RigidMotion::translation(Vec3::new(-r, 0.0, 0.0)).unwrap(),
+            );
             let drum = turned(&drum, x, core::f64::consts::FRAC_PI_2);
             let drum = turned(&turned(&drum, y, rim * zero / r), z, -lean * zero / h);
             graft_in(&mut body, &drum);

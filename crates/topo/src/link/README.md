@@ -195,20 +195,32 @@ though the vertex there is as near as a vertex can be asked to be.
 
 So a cone in band over its edges' reach is read once more with its curved
 edges drawn in to `R/2`, the least over its faces (`census::near_arm`). Two
-planes turned by `z/R` each part by no more than `z` there. This is no looser
-band, since a zero over `R/2` lets nothing pass by itself:
+planes turned by `z/R` each part by no more than `z` there. A zero over `R/2`
+lets nothing pass by itself:
 
 - **A tie goes to the second order**, whose argument (below) holds at any arm
   that reads it: the bend has to clear `K·z` over the arm it is read at.
 - **A coincidence is kept only by structure.** A ray drawn in lies on another
   edge's only where the two are one edge. Two lines on one line and two arcs of
   one circle are not taken, since near the point says nothing of their far ends.
-- **A strict sign over `R/2` is the sign farther out**, where it is greater.
+
+**A strict sign is not enough.** Once one reading in band is cleared, the others
+decide, and an angle of a few zeros over `R/2` is a side that a face hollow toward
+the other undoes within less than the band. A drum whose ruling runs along the
+circle of the bore about it, tipped off the wall by 15·`z`, is in the wall by
+thousands of `z` at its end, and never stands `z` clear of it before. So the
+second reading is taken only as a rest, and only where every angle in the cone
+that a bend has part in is nothing over the arm, or has the two a band apart before
+they can bend back together (`rest::stands_near`). The rest that it takes is of
+faces that meet tangent, which the second order parts, or that cross at an angle
+the bend cannot hide. The first reading has no such hold yet
+([row](../../../../work/censusread/a-first-order-side-stands-where-the-bend-turns-it-back-inside-the-band.md)).
 
 A line edge that bounds the solid keeps its whole length, since a face that
 leans on it leans over all of it. A seam is drawn in: it bounds nothing, and
-one sheet runs on across it. A cone that the second reading leaves undecided
-keeps the refusal of the first.
+one sheet runs on across it. Every other cone keeps the refusal of the first
+reading, one that the second reads as a crossing too: near the point the
+crossing may be by less than the band.
 
 ## Second order: the cut along a ray (`second_order`)
 

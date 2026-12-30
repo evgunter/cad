@@ -745,7 +745,7 @@ pub(crate) mod metric {
         settle_at_arm(
             names,
             arm,
-            |l| Distance::departure(Departure::Rise(u), n, l),
+            |l| Distance::departure(metric::Departure::Rise(u), n, l),
             rd,
         )
         .ok()
@@ -6641,7 +6641,8 @@ pub(crate) mod rest {
                 planes
                     && edges(k).all(|(e, r)| {
                         let u = r.unit();
-                        let slope = |l| Distance::departure(Departure::Rise(u.get()), n.get(), l);
+                        let slope =
+                            |l| Distance::departure(metric::Departure::Rise(u.get()), n.get(), l);
                         let off = (e.line && flat(j))
                             || clear(
                                 &slope,
