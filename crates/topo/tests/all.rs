@@ -598,5 +598,3 @@ mod two_copies_filling_one_volume;
 mod a_result_meets_its_own_operand_again;
 #[path = "review_pair_walk.rs"]
 mod review_pair_walk;
-
-mod zz_leaning_probe;

@@ -643,11 +643,8 @@ pub fn pair_door_reading<T: Decide>(
 /// faces the verdict is read over ([`FacesReach`]): the two planes' gap
 /// ([`PlaneGap`]), its largest magnitude over every piece of those
 /// faces' regions, read here. Whether two planes are one is asked over
-/// that region, and what it does not settle as one carrier is answered on
-/// the data over the ball, as with no faces ([`FacesReach::none`]): the
-/// ball levers the tilt along the line that it turns about too, where the
-/// planes do not part, so on its own it does not say that two faces are
-/// two. Every other kind reads
+/// that region, and what it does not settle as one is answered over the
+/// ball, as with no faces ([`FacesReach::none`]). Every other kind reads
 /// the ball's bound, its displacement not affine in the point. A
 /// displacement that does not decide `Zero` (in band, spanning past the
 /// band, or a straddle) is [`CarrierEqError::Undecided`].
@@ -674,9 +671,7 @@ pub fn pair_door_reading_over<T: Decide>(
         (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => Some((p1, p2, faces())),
         _ => None,
     };
-    if let Some((p1, p2, faces)) = &planes
-        && std::env::var_os("ZZOLD").is_none()
-    {
+    if let Some((p1, p2, faces)) = &planes {
         let scope = Bracket::open();
         let (one, left) = undecided_in(|| one_plane_over_faces(p1, p2, extent, faces, band));
         let read = scope.finish();
