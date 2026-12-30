@@ -883,7 +883,12 @@ fn shell(d: &D, t: f64, open: &[L]) {
             .collect();
         let inset = d.inset(&|l| if open.contains(&l) { 0.0 } else { t });
         let clock = std::time::Instant::now();
-        let out = topo::shell_open(&body, t, &faces, tol, geom_core::WorkAllowance::ONE);
+        let out = match topo::Opening::of_list(faces, topo::OpeningMode::Flat) {
+            Some(opening) => {
+                topo::shell_open(&body, t, &opening, tol, geom_core::WorkAllowance::ONE)
+            }
+            None => topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE),
+        };
         let took = clock.elapsed().as_secs_f64();
         eprintln!("  shell {name}\t{took:.2}");
         let out =
@@ -1262,7 +1267,23 @@ fn sweep_seams() {
         ("step through", step.clone(), small),
         ("step out", step, across),
         ("cone in", cone.clone(), key(0.0)),
-        ("cone out", cone, out(&key(0.0))),
+        ("cone out", cone.clone(), out(&key(0.0))),
+        (
+            "cone long",
+            cone.clone(),
+            Slot {
+                span: (-0.012, 0.06),
+                ..key(0.0)
+            },
+        ),
+        (
+            "chamfer long",
+            cham.clone(),
+            Slot {
+                span: (-0.012, 0.06),
+                ..key(0.0)
+            },
+        ),
         ("chamfer in", cham.clone(), key(0.0)),
         ("chamfer out", cham, out(&key(0.0))),
     ] {
@@ -1436,6 +1457,48 @@ fn used_up() {
         }
     }
 }
+/// The same through the chart-by-chart door: rounded pockets in a round wall.
+fn used_up_general() {
+    let (h, t) = (0.03, 0.001);
+    let pocket = |turn: f64, z: f64| Slot {
+        round: true,
+        half: 0.0025,
+        span: (z, z + 0.003),
+        ..key(turn)
+    };
+    for seam in [0.0, 5.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 25.0, 60.0] {
+        let mut all: Vec<D> = Vec::new();
+        for g in [0.0012, 0.0019, 0.0021, 0.003] {
+            let top = h - g - 0.0025 - 0.003;
+            all.push(d(
+                format!("V near end {g} seam={seam}"),
+                cyl(0.01, h),
+                2,
+                seam,
+                vec![pocket(0.0, top)],
+            ));
+            all.push(d(
+                format!("V strip {g} seam={seam}"),
+                cyl(0.01, h),
+                2,
+                seam,
+                vec![pocket(0.0, 0.0), pocket(0.0, 0.008 + g)],
+            ));
+        }
+        for turn in [34.0, 40.0, 45.0, 50.0] {
+            all.push(d(
+                format!("V rib {turn} seam={seam}"),
+                cyl(0.01, h),
+                2,
+                seam,
+                vec![pocket(0.0, 0.0), pocket(turn, 0.0)],
+            ));
+        }
+        for x in &all {
+            shell(x, t, &[]);
+        }
+    }
+}
 /// Keyed shafts with a corner between two arcs of their meridian.
 fn arcs() {
     let h = 0.03;
@@ -1533,6 +1596,7 @@ fn main() {
     if std::env::var("DELTA").is_ok() {
         std::panic::set_hook(Box::new(|_| ()));
         used_up();
+        used_up_general();
         return arcs();
     }
     if std::env::var("SWEEP").is_ok() {
