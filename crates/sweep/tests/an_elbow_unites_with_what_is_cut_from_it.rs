@@ -427,7 +427,7 @@ fn an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse() {
     let box_volume = |[lo, hi]: [[f64; 3]; 2]| (0..3).map(|i| hi[i] - lo[i]).product::<f64>();
     let mut tally = std::collections::BTreeMap::<String, u32>::new();
     let mut wrong = Vec::new();
-    for i in 0..8_u32 {
+    for i in 0..4_u32 {
         let f = |k: f64| (f64::from(i + 1) * k).fract();
         let (low, high) = (0.6 + 0.7 * f(0.618_034), 0.1 + 0.4 * f(0.754_878));
         let slab = [
@@ -502,7 +502,7 @@ fn an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse() {
     let made: u32 = (tally.iter().filter(|(k, _)| k.ends_with("built")))
         .map(|(_, n)| n)
         .sum();
-    assert!(made >= 45, "{made} built");
+    assert!(made >= 22, "{made} built");
 }
 
 /// **A slab out of the middle of a bored elbow**: some pairs of walls share

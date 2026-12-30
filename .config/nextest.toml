@@ -420,9 +420,9 @@ failure-output = "immediate-final"
 #      7   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::walls_that_share_points_of_a_joint_and_cross_farther_on_refuse
 #      7   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::a_bored_elbow_unites_with_the_slab_out_of_its_middle
 #     25   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_on_one_side_of_its_bend_unites
-#     TT   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_in_its_bend_unites
-#     TT   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_twice_in_its_bend_unites
-#     TT   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse
+#     33   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_in_its_bend_unites
+#      8   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_twice_in_its_bend_unites
+#    100   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse
 #      3   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::a_rod_with_a_ball_end_unites_with_what_is_cut_from_it
 #    0.4   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::walls_that_share_points_of_a_joint_are_a_junction_there
 #    0.4   s  sweep::all an_elbow_unites_with_what_is_cut_from_it::a_piece_moved_within_the_band_refuses
