@@ -1178,24 +1178,33 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 }
 
 /// **What an op removed settles a touch that a kept piece leaves unread, and
-/// the piece is handed back to be read.** P's bottom and Q's top meet along a
-/// line, so whether they share an area does not decide. The record of them,
-/// P's bottom kept as a piece of itself beside a removed member: over Q's top
-/// the member holds the touch, nothing lands, and P's bottom is answered as
+/// the piece is handed back to be read.** P's bottom and Q's top overlap in a
+/// strip 3ε wide, so whether they share an area does not decide. The record of
+/// them, P's bottom kept as a piece of itself beside a removed member: over Q's
+/// top the member holds the touch, nothing lands, and P's bottom is answered as
 /// unread. Q's top is not: the op did not change it. Away from it the kept pair
 /// refuses as unread. All of it holds of a face that the op made in P's place
 /// too. Red where the kept pair refuses before the member is asked, where what
 /// it left unread is not said, where a cell that the op did not cut is handed
 /// back too, and where a new cell's pair that did not read is forgotten.
+///
+/// Where the two meet along a line alone they share no area, and that is
+/// decided. The member settles the record and no piece is handed back; away
+/// from it the record is stale. Red where such a pair is left unread.
 #[test]
 fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
     let tol = Tol::witness();
     let brick = |x, z| common::brick(x, (0.0, 1.0), z, tol);
+    let overlaps = [(3.0 * tol.eps(), true), (0.0, false)];
     let member = [((1.2, 1.8), true), ((6.0, 7.0), false)];
-    let each = member.into_iter().flat_map(|at| [(at, false), (at, true)]);
-    for ((r_x, settled), new) in each {
+    let each = (overlaps.into_iter())
+        .flat_map(|by| member.map(|at| (by, at)))
+        .flat_map(|(by, at)| [(by, at, false), (by, at, true)]);
+    for ((by, in_band), (r_x, settled), new) in each {
+        let what = format!("an overlap of {by}, the member at {r_x:?}, made {new}");
         let mut body: Body<f64> = brick((0.0, 1.0), (0.0, 1.0));
-        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0, 2.0), (-1.0, 0.0))).unwrap();
+        let q = brick((1.0 - by, 2.0), (-1.0, 0.0));
+        topo::graft_disjoint_all_keyed(&mut body, &q).unwrap();
         let (x, y) = (z0_face(&body, 0.0, false), z0_face(&body, 2.0, true));
         let r = brick(r_x, (0.0, 1.0));
         let Cell::Face(r_face) = z0_face(&r, r_x.0, false) else {
@@ -1218,14 +1227,20 @@ fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
         );
         if settled {
             let (records, unread) = got.expect("the member settles it");
-            assert!(records.is_empty(), "nothing lands");
-            assert_eq!(unread, [x], "the piece, and not the face it rested on");
+            assert!(records.is_empty(), "nothing lands: {what}");
+            // The piece, and not the face it rested on.
+            let left = if in_band { vec![x] } else { vec![] };
+            assert_eq!(unread, left, "{what}");
         } else {
-            let unread = Err(topo::CarryRefusal::Unread {
-                record: 0,
-                cells: topo::Contact::new(&body, x, y).unwrap().cells(),
-            });
-            assert_eq!(got.map(|(c, _)| c.len()), unread, "nothing settles it");
+            let refusal = if in_band {
+                topo::CarryRefusal::Unread {
+                    record: 0,
+                    cells: topo::Contact::new(&body, x, y).unwrap().cells(),
+                }
+            } else {
+                topo::CarryRefusal::Stale { record: 0 }
+            };
+            assert_eq!(got.map(|(c, _)| c.len()), Err(refusal), "{what}");
         }
     }
 }
