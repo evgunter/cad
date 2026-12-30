@@ -75,7 +75,7 @@ fn trace_deviation(w: &NurbsSurface<f64>, e: f64, samples: u32) -> (f64, f64) {
     (max, pb.eval(arg).x)
 }
 
-/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
+/// Pinned red since PR 11224 at its own merge, the fit's count other than the row's: `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`.
 #[test]
 fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() {
     let eps = geom_core::Tol::witness().eps();
