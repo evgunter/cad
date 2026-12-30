@@ -2420,6 +2420,7 @@ fn one_edge<T: geom::StoresFoot>(
     let parts = [
         EdgePairPose::OneCurve.erased(),
         PairWalkRead::OneSpline.erased(),
+        PairWalkRead::InStep.erased(),
         PairWalkRead::OneSpiric.erased(),
     ];
     let decided = route.verdicts.iter();

@@ -137,9 +137,19 @@ fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
 /// leaning by `lean`: the side it answers, whether as one edge, and how many
 /// questions it leaves on the record.
 fn told(nth: usize, lift: Boxed, lean: f64) -> (Sign, bool, usize) {
+    told_of(lifted, nth, lift, lean)
+}
+
+/// [`told`] of the copy that `copy` makes.
+fn told_of(
+    copy: impl Fn(usize, Boxed) -> geom::Curve3<Interval>,
+    nth: usize,
+    lift: Boxed,
+    lean: f64,
+) -> (Sign, bool, usize) {
     let band = Band::linear(Tol::witness()).unwrap();
     let z = band.zero();
-    let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
+    let own = over(copy(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
     let (dir, reach) = near(1.0, lean);
     let edge = (dir, reach, Some(&own));
     let (read, open) = left(|| within_curve_signs(&corner(0.0, true), edge, band));
@@ -205,6 +215,32 @@ fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
         for &nth in nths {
             assert_eq!(told(nth, lift, lean), want, "{what}, {nth}");
         }
+    }
+}
+
+/// [`lifted`] on a net of its own, one degree up.
+fn raised(nth: usize, lift: Boxed) -> geom::Curve3<Interval> {
+    let geom::Curve3::Nurbs(net) = lifted(nth, lift) else {
+        unreachable!("a cubic is a net")
+    };
+    geom::Curve3::Nurbs(std::sync::Arc::new(net.elevate_degree(1).unwrap()))
+}
+
+/// [`a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise`],
+/// of a copy on a net of its own: no member's nets are one, and some run in
+/// step. Red where the question asks after one net alone.
+#[test]
+fn a_box_is_told_of_members_that_run_in_step_on_two_nets() {
+    for (what, lift, want) in [
+        ("some in step", (0.0, 20.0), (Sign::Positive, false, 1)),
+        (
+            "none, past the zero",
+            (3.0, 20.0),
+            (Sign::Positive, false, 0),
+        ),
+        ("all", (0.0, 0.5), (Sign::Zero, true, 0)),
+    ] {
+        assert_eq!(told_of(raised, FAR, lift, 0.5), want, "{what}");
     }
 }
 
