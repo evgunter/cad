@@ -264,6 +264,53 @@ fn a_cone_and_its_other_half_share_the_apex_alone() {
     }
 }
 
+/// **A frustum of the other half shares nothing with a cone**, and their union
+/// is both. The frustum is the lower half of the cone's copy turned over about
+/// the apex, so its rulings and rims lie on the double cone of the cone's wall
+/// and are nowhere nearer the wall than its apex, half its height off. The
+/// cone opens at 60°, wider than the 45° that the pair is leant over by, so
+/// that the two boxes overlap and the edges are read against the wall.
+///
+/// Red where an edge with both ends on the other half is read as lying on the
+/// wall.
+#[test]
+fn a_frustum_of_a_cones_other_half_shares_nothing_with_it() {
+    let r = 60f64.to_radians().tan();
+    let frustum = revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(r, 0.0), 0.0),
+            (Point2::new(0.5 * r, 0.5), 0.0),
+            (Point2::new(0.0, 0.5), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let lean = Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), PI / 4.0);
+    let whole = moved(&finished("c", cone(60.0), tol()), lean);
+    let other = moved(&finished("f", frustum, tol()), lean * turned_over());
+    let faces = whole.faces().count() + other.faces().count();
+    for (what, a, b) in [
+        ("cone, frustum", &whole, &other),
+        ("frustum, cone", &other, &whole),
+    ] {
+        let shared = intersect(a, b, tol());
+        assert!(
+            matches!(shared, Ok(BooleanResult::Empty)),
+            "{what}: {shared:?}"
+        );
+        let both = match union(a, b, tol()) {
+            Ok(BooleanResult::Body(both)) => both,
+            other => panic!("{what}: the union builds, and not {other:?}"),
+        };
+        assert_eq!(
+            both.body.faces().count(),
+            faces,
+            "{what}: every face of both"
+        );
+    }
+}
+
 /// **A box's corner at the apex**, its faces `x = 0` and `z = 0` holding
 /// the axis and its top `y = 1` through the apex alone, its far faces
 /// clear of the cone: it holds the cone's quadrant, a quarter of the
