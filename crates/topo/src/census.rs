@@ -4951,6 +4951,27 @@ fn strictly_inside<T: Decide>(
     let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
     let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
     let (turn, run) = next.turn_to(own, w.axis);
+    // ZZ-OLD
+    if true {
+        return sign(LINE_WEDGE.turn(), turn, run)
+            .and_then(|turned| match turned {
+                Sign::Positive => match (after, before) {
+                    (Ok(false), _) | (_, Ok(false)) => Ok(false),
+                    (Ok(true), Ok(true)) => Ok(true),
+                    (Err(e), _) | (_, Err(e)) => Err(e),
+                },
+                Sign::Negative => match (after, before) {
+                    (Ok(true), _) | (_, Ok(true)) => Ok(true),
+                    (Ok(false), Ok(false)) => Ok(false),
+                    (Err(e), _) | (_, Err(e)) => Err(e),
+                },
+                Sign::Zero => match sign(LINE_WEDGE.straight(), next.dir.dot(own.dir), run)? {
+                    Sign::Negative => after,
+                    Sign::Zero | Sign::Positive => Ok(false),
+                },
+            })
+            .map_err(WedgeRefusal::Inside);
+    }
     sign(LINE_WEDGE.turn(), turn, run)
         .and_then(|turned| match turned {
             Sign::Positive => match (after, before) {
