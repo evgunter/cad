@@ -171,3 +171,9 @@ and which. Refusing the spent cause alone could come sooner.
 
 Check 6 had the same shape for a turn it could not read, which PR 10693 makes a
 refusal.
+
+## 2026-12-29: what the refusal would cost
+
+Refusing every unread edge at rest was counted on today's main: one tour
+scene breaks, and the lofts pinned at a corner. The tables are on
+`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`.
