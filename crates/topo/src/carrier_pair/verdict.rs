@@ -13,9 +13,10 @@
 //!
 //! The ball is read from above. The one-carrier verdict is a Zero, sound
 //! over the faces read at that lever. The same reading's `Apart` is a
-//! definite sign at that lever, which is not shown sound: two faces long
-//! along the axis a tilt turns about read apart with every point of each
-//! within the band of the other
+//! definite sign at that lever, which is not shown sound: two curved faces
+//! long along the axis a tilt turns about read apart with every point of
+//! each within the band of the other. Two planes whose faces lie so are
+//! read as one first, over the faces
 //! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! This module holds the verdict, that reading, the verdict's use and
