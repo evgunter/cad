@@ -3037,7 +3037,9 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
 /// ([`crate::contain::on_carrier_by_value`]), a curved face reading its
-/// carrier, since nothing decided the witness's own offset. `None` is no
+/// carrier, since nothing decided the witness's own offset. A cone's section
+/// is the double cone's, and its witness on the other half is out of the face.
+/// `None` is no
 /// verdict: a curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
@@ -3052,6 +3054,12 @@ pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
     p: Point3<T::Value>,
     band: Band,
 ) -> Result<Option<FaceContainment>, BooleanError> {
+    if let Some(Ok(surface)) = body.face(face).map(|view| view.surface())
+        && surface.cone().is_some()
+        && super::reduce::on_a_cones_other_half(&surface.value_view(), p, band)
+    {
+        return Ok(Some(FaceContainment::Out));
+    }
     let held = crate::held::Held::in_band(p);
     witness_reads(crate::contain::on_carrier_by_value(body, face, held, band).map(|(at, ..)| at))
 }

@@ -166,7 +166,7 @@ impl Patch {
         match self.kind {
             Kind::Sphere(_) => (u, h.atan2(rho)),
             Kind::Torus(big, _) => (u, near(h.atan2(rho - big), mid(self.v))),
-            // The mirror nappe's slants are negative, its azimuth no
+            // The other half's slants are negative, its azimuth no
             // matter: no rectangle holds one.
             Kind::Cone(_) => (u, rho.hypot(h).copysign(h)),
             Kind::Cylinder(_) => (u, h),
@@ -1175,10 +1175,9 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
 }
 
 /// **No cell that holds part of a face is placed off it, however near the
-/// apex**: random cells within 20 `ε` of the apex of random cones, on both
-/// nappes, against the sector and against the rest of its nappe. The other
-/// nappe is in neither face, as it is past the band of the apex. The cone is
-/// stored with the sector on its opening nappe and on its mirror one, held at its
+/// apex**: random cells within 20 `ε` of the apex of random cones, past it and
+/// before it, against the sector and against the rest of the cone. A cell before
+/// the apex is in neither face. The cone is held at its
 /// apex and at a circle, in the room and near a kilometre off.
 ///
 /// Whether a cell holds part of a face is read on the chart, with no margin:
@@ -1214,7 +1213,6 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             v: (0.0, 1.0),
         };
         let stored = Stored {
-            mirror: case % 2 == 0,
             held: (case % 4 > 1).then(|| rng.log_uniform(1e-2, 2.0)),
         };
         let Some((body, [sector, rest])) =
@@ -1232,7 +1230,7 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             assert_eq!(
                 read(face, u, v),
                 CellRegion::Outside,
-                "{patch:?}, {stored:?}: the other nappe, past the band"
+                "{patch:?}, {stored:?}: before the apex"
             );
         }
         for _ in 0..40 {
@@ -1323,12 +1321,10 @@ fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     Some((body, [seed.face, rest]))
 }
 
-/// **How a row stores a cone's patch**: its axis up the patch's nappe or down
-/// the other, so that the patch is on the mirror nappe, and held at the apex or
-/// at a circle this wide.
+/// **How a row stores a cone's patch**: held at the apex or at a circle this
+/// wide.
 #[derive(Clone, Copy, Debug)]
 struct Stored {
-    mirror: bool,
     held: Option<f64>,
 }
 
@@ -1338,7 +1334,7 @@ impl Stored {
             unreachable!("a cone's patch")
         };
         let f = T::from_f64;
-        let up = if self.mirror { -of.pose.z } else { of.pose.z };
+        let up = of.pose.z;
         let about = |o: Point3<f64>| geom::Frame::new(o.map(f), up.map(f), of.pose.x.map(f));
         let slope = geom::ConeSlope::fixture_half_angle(f(angle));
         Surface::Cone(match self.held {
@@ -1357,11 +1353,6 @@ impl Stored {
             unreachable!("a cone's patch")
         };
         let from = self.held.map_or(0.0, |r| r / angle.sin());
-        let (us, vs) = if self.mirror {
-            ((PI - us.1, PI - us.0), (-vs.1, -vs.0))
-        } else {
-            (us, vs)
-        };
         (us, (vs.0 - from, vs.1 - from))
     }
 }

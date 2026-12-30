@@ -649,7 +649,7 @@ fn near_axis_balls_at_scale_every_nappe_class() {
         for c in parts {
             let w = c.witness.expect("a witness");
             for surf in [&cone, &ball] {
-                let r = geom_brep::implicit_residual(surf, w);
+                let r = super::section_cert_rows::off_carrier(surf, w);
                 assert!(r.abs() < 1e-9, "ρ {rho}: the witness {w:?} is {r} off");
             }
         }

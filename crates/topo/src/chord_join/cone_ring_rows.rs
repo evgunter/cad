@@ -327,44 +327,39 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
         .into_iter()
         .flat_map(|f| scales.iter().map(move |&s| f.scaled(s)))
     {
-        for mirror in [false, true] {
-            for sense in [true, false] {
-                let surface = cone(f, mirror);
-                for back in [false, true] {
-                    for (name, island, step) in islands(f, &surface) {
-                        let island = if back { reversed(island) } else { island };
-                        for r in 0..island.edges.len() {
-                            let want = oracle_winding(
-                                &surface,
-                                geom_brep::FaceSense::of_same_sense(sense),
-                                &island,
-                                r,
-                                step,
-                            );
-                            let (mut body, face, key) = sheet(
-                                f,
-                                surface.clone(),
-                                geom_brep::FaceSense::of_same_sense(sense),
-                            );
-                            let (run, closing) =
-                                run_from(&mut body, (face, key), (&island, false), r);
-                            let spec = edge_spec(&mut body, key, &closing);
-                            let label = format!(
-                                "{name}, mirror {mirror}, sense {sense}, back {back}, from {r}"
-                            );
-                            let mut closings = vec![Some(spec)];
-                            if closing.plane.is_none() {
-                                closings.push(None);
-                            }
-                            for closing in closings {
-                                let got =
-                                    path_island_winding(&body, face, run, closing.as_ref(), band())
-                                        .unwrap()
-                                        .unwrap();
-                                assert_eq!(got, want, "{label}, closed by {closing:?}");
-                            }
-                            seen[usize::from(want == Sign::Positive)] += 1;
+        for sense in [true, false] {
+            let surface = cone(f, false);
+            for back in [false, true] {
+                for (name, island, step) in islands(f, &surface) {
+                    let island = if back { reversed(island) } else { island };
+                    for r in 0..island.edges.len() {
+                        let want = oracle_winding(
+                            &surface,
+                            geom_brep::FaceSense::of_same_sense(sense),
+                            &island,
+                            r,
+                            step,
+                        );
+                        let (mut body, face, key) = sheet(
+                            f,
+                            surface.clone(),
+                            geom_brep::FaceSense::of_same_sense(sense),
+                        );
+                        let (run, closing) = run_from(&mut body, (face, key), (&island, false), r);
+                        let spec = edge_spec(&mut body, key, &closing);
+                        let label = format!("{name}, sense {sense}, back {back}, from {r}");
+                        let mut closings = vec![Some(spec)];
+                        if closing.plane.is_none() {
+                            closings.push(None);
                         }
+                        for closing in closings {
+                            let got =
+                                path_island_winding(&body, face, run, closing.as_ref(), band())
+                                    .unwrap()
+                                    .unwrap();
+                            assert_eq!(got, want, "{label}, closed by {closing:?}");
+                        }
+                        seen[usize::from(want == Sign::Positive)] += 1;
                     }
                 }
             }
@@ -452,56 +447,53 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
         .into_iter()
         .flat_map(|f| scales.iter().map(move |&s| f.scaled(s)))
     {
-        for mirror in [false, true] {
-            let surface = cone(f, mirror);
-            for (name, island, step) in islands(f, &surface) {
-                let island = enclosing(&surface, island, step);
-                let (p_in, p_out) = bystanders(f, &island);
-                for r in 0..island.edges.len() {
-                    let label = format!("{name}, mirror {mirror}, from {r}");
-                    let (mut body, face, key) =
-                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
-                    let ring_in = empty_ring(&mut body, face, p_in);
-                    let ring_out = empty_ring(&mut body, face, p_out);
-                    let (run, closing) = run_from(&mut body, (face, key), (&island, false), r);
-                    let after = body.get_half_edge(run.1).unwrap().next;
-                    let site = MefSite::Chords {
-                        he1: run.0,
-                        he2: after,
-                    };
-                    let made = match closing.plane {
-                        Some(_) => {
-                            let back = IslandEdge {
-                                params: (closing.params.1, closing.params.0),
-                                ..closing
-                            };
-                            let spec = edge_spec(&mut body, key, &back);
-                            body.mef(
-                                site,
-                                spec,
-                                FaceSurface::Shared {
-                                    key,
-                                    sense: geom_brep::FaceSense::ALONG,
-                                },
-                                tol(),
-                            )
-                        }
-                        None => body.mef_chord(site, tol()),
+        let surface = cone(f, false);
+        for (name, island, step) in islands(f, &surface) {
+            let island = enclosing(&surface, island, step);
+            let (p_in, p_out) = bystanders(f, &island);
+            for r in 0..island.edges.len() {
+                let label = format!("{name}, from {r}");
+                let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
+                let ring_in = empty_ring(&mut body, face, p_in);
+                let ring_out = empty_ring(&mut body, face, p_out);
+                let (run, closing) = run_from(&mut body, (face, key), (&island, false), r);
+                let after = body.get_half_edge(run.1).unwrap().next;
+                let site = MefSite::Chords {
+                    he1: run.0,
+                    he2: after,
+                };
+                let made = match closing.plane {
+                    Some(_) => {
+                        let back = IslandEdge {
+                            params: (closing.params.1, closing.params.0),
+                            ..closing
+                        };
+                        let spec = edge_spec(&mut body, key, &back);
+                        body.mef(
+                            site,
+                            spec,
+                            FaceSurface::Shared {
+                                key,
+                                sense: geom_brep::FaceSense::ALONG,
+                            },
+                            tol(),
+                        )
                     }
-                    .unwrap();
-                    let remainder = body.get_half_edge(after).unwrap().parent_loop;
-                    let mut joiner = ChordJoiner::new(band());
-                    joiner
-                        .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
-                        .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                    let face_of = |ring| body.get_loop(ring).unwrap().face;
-                    assert_eq!(
-                        face_of(ring_in),
-                        made.face,
-                        "{label}: the inside ring moves"
-                    );
-                    assert_eq!(face_of(ring_out), face, "{label}: the outside ring stays");
+                    None => body.mef_chord(site, tol()),
                 }
+                .unwrap();
+                let remainder = body.get_half_edge(after).unwrap().parent_loop;
+                let mut joiner = ChordJoiner::new(band());
+                joiner
+                    .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
+                    .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                let face_of = |ring| body.get_loop(ring).unwrap().face;
+                assert_eq!(
+                    face_of(ring_in),
+                    made.face,
+                    "{label}: the inside ring moves"
+                );
+                assert_eq!(face_of(ring_out), face, "{label}: the outside ring stays");
             }
         }
     }
@@ -722,34 +714,32 @@ fn aligned_sheet(f: Frame, cone: geom::Surface<f64>) -> (Body<f64>, FaceKey, Sur
 /// vertex reads its side by a detour.** The island's middle, and points
 /// inside it at a run vertex's azimuth or height, read In; points
 /// outside at those azimuths and heights read Out; a ring at a run
-/// vertex reads Undecided. Both nappes, in three frames.
+/// vertex reads Undecided. In three frames.
 #[test]
 fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
     for f in frames() {
-        for mirror in [false, true] {
-            let surface = cone(f, mirror);
-            let island = aligned_island(f);
-            let (mut body, face, key) = aligned_sheet(f, surface.clone());
-            let (run, closing) = run_from(&mut body, (face, key), (&island, false), 0);
-            let (newf, _) = wall_off(&mut body, key, run, closing);
-            for (t, h, want) in [
-                (0.0, 1.5, RingSide::In),
-                (0.3, 1.5, RingSide::In),
-                (0.0, 1.25, RingSide::In),
-                (0.0, 0.5, RingSide::Out),
-                (0.0, 2.5, RingSide::Out),
-                (0.9, 1.5, RingSide::Out),
-                (-0.9, 1.5, RingSide::Out),
-                (0.0, 1.0, RingSide::Unsaid),
-                (0.6, 1.5, RingSide::Unsaid),
-            ] {
-                let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
-                assert_eq!(
-                    super::wall_ring_rows::wall_side(&body, (face, newf), ring).unwrap(),
-                    want,
-                    "mirror {mirror}: the ring vertex at azimuth {t}, height {h}"
-                );
-            }
+        let surface = cone(f, false);
+        let island = aligned_island(f);
+        let (mut body, face, key) = aligned_sheet(f, surface.clone());
+        let (run, closing) = run_from(&mut body, (face, key), (&island, false), 0);
+        let (newf, _) = wall_off(&mut body, key, run, closing);
+        for (t, h, want) in [
+            (0.0, 1.5, RingSide::In),
+            (0.3, 1.5, RingSide::In),
+            (0.0, 1.25, RingSide::In),
+            (0.0, 0.5, RingSide::Out),
+            (0.0, 2.5, RingSide::Out),
+            (0.9, 1.5, RingSide::Out),
+            (-0.9, 1.5, RingSide::Out),
+            (0.0, 1.0, RingSide::Unsaid),
+            (0.6, 1.5, RingSide::Unsaid),
+        ] {
+            let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
+            assert_eq!(
+                super::wall_ring_rows::wall_side(&body, (face, newf), ring).unwrap(),
+                want,
+                "the ring vertex at azimuth {t}, height {h}"
+            );
         }
     }
 }

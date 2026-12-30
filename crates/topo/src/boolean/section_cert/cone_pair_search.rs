@@ -123,7 +123,7 @@ fn ruled((line, slop): (LineAt<'_>, Slop), scale: f64, partner: &Surface<f64>) -
                         let geom::Line { origin: b, dir: v } = line(u + shift);
                         b + v.get() * (scale * psi.tan())
                     },
-                    &|q| geom_brep::implicit_residual(partner, q),
+                    &|q| crate::boolean::section_cert::section_cert_rows::off_carrier(partner, q),
                     window,
                     nu,
                     nv,
@@ -575,7 +575,7 @@ fn leaning(rng: &mut Rng, k: &Frame, beta: f64) -> Vec3<f64> {
 fn on_cone(rng: &mut Rng, k: &Frame) -> (Point3<f64>, Vec3<f64>) {
     let t = k.scale * rng.range(0.3, 1.5) * sign(rng);
     let q = k.at(rng.range(0.0, TAU), t);
-    let n = geom_brep::implicit_gradient(&k.surface(), q);
+    let n = crate::boolean::section_cert::section_cert_rows::normal_on_carrier(&k.surface(), q);
     (q, n / n.norm())
 }
 
@@ -773,7 +773,8 @@ fn cone_near_asymptote(rng: &mut Rng, k: &Frame) -> Option<Pose> {
 /// aperture makes it, and [`ruled`] refines the grid for it.
 fn traceable(k: &Frame, partner: &Surface<f64>) -> bool {
     let clear = |surface: &Surface<f64>, q: Point3<f64>| {
-        geom_brep::implicit_residual(surface, q).abs() > 0.05 * k.scale
+        crate::boolean::section_cert::section_cert_rows::off_carrier(surface, q).abs()
+            > 0.05 * k.scale
     };
     if !clear(partner, k.apex) {
         return false;
@@ -1815,7 +1816,7 @@ fn a_needle_by_a_tangent_wall_reads_one_loop_once_its_strips_are_certified() {
         2.8132633005687366,
     );
     let q = Point3::new(1.1502064488726855, 2.940870688940655, 1.4186465344299397);
-    let n = geom_brep::implicit_gradient(&k.surface(), q);
+    let n = crate::boolean::section_cert::section_cert_rows::normal_on_carrier(&k.surface(), q);
     let n = n / n.norm();
     let (r, shift) = (3.8358826743617307, -0.21385489039692648);
     let partner = cylinder(

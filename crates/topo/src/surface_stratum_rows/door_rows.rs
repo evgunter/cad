@@ -309,17 +309,15 @@ fn no_station_beside_a_ruling_is_placed_on_the_wrong_side() {
     }
 }
 
-/// **A station on a cone's mirror nappe is never read on its opening one**: a
-/// sector of the mirror nappe, on flat cones up to a kilometre off, held at the
+/// **A station beside a flat cone's apex plane is never read off its face**: a
+/// sector, on flat cones up to a kilometre off, held at the
 /// apex and at a circle, and stations over it whose height over the apex is
 /// within a few roundings of the band's top, read at the least trim error that a
-/// run may have, whatever this run's is. In the band the height does not say the nappe, and
-/// the chart's own foot is on the opening one by convention, a rounding from
-/// where the band ends. None is off the face; one a hundred bands up is in it.
-/// Red if the nappe is read off that foot.
+/// run may have, whatever this run's is. In the band the height does not say which half of
+/// the double cone the station is on. None is off the face; one a hundred bands up is in it.
 #[test]
-fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
-    let mut rng = test_utils::fuzz::start("a_cones_mirror_nappe");
+fn a_station_beside_a_flat_cones_apex_plane_is_never_read_off_its_face() {
+    let mut rng = test_utils::fuzz::start("beside_a_flat_cones_apex_plane");
     let mut built = 0;
     let worst = 1.37e-12;
     let least = Band::new(0.5 * worst, worst).unwrap();
@@ -336,7 +334,6 @@ fn a_station_on_a_cones_mirror_nappe_is_never_read_on_its_opening_one() {
             v: (0.0, 1.0),
         };
         let stored = super::Stored {
-            mirror: true,
             held: (case % 3 == 0).then(|| rng.log_uniform(1e-2, 1.0)),
         };
         let surface = stored.surface::<f64>(&patch);

@@ -152,6 +152,17 @@ pub(super) fn off_carrier(s: &Surface<f64>, p: Point3<f64>) -> f64 {
     }
 }
 
+/// `s`'s outward normal at a point of it as the sections read it: on a
+/// cone, that of the half that `p` is on.
+pub(super) fn normal_on_carrier(s: &Surface<f64>, p: Point3<f64>) -> Vec3<f64> {
+    match s {
+        Surface::Cone(cone) if cone.along_ruling(p) < 0.0 => {
+            geom_brep::implicit_gradient(&Surface::Cone(cone.opposite()), p)
+        }
+        _ => geom_brep::implicit_gradient(s, p),
+    }
+}
+
 /// The witness lies on both carriers.
 pub(super) fn on_both(w: Point3<f64>, f: &Surface<f64>, g: &Surface<f64>) {
     for s in [f, g] {
@@ -959,7 +970,7 @@ fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: geom_core::Predicat
         u.at
     );
     for s in [f, g] {
-        let r = geom_brep::implicit_residual(s, t.at);
+        let r = off_carrier(s, t.at);
         assert!(
             r.abs() <= band().escalate(),
             "touch {:?} is {r} off {s:?}",
@@ -1220,7 +1231,7 @@ fn donut_at(u: f64, v: f64) -> Point3<f64> {
 /// change of the partner's residual from its sign at `at`, by bisection.
 fn donut_loop(partner: &Surface<f64>, at: Point3<f64>) -> Vec<Point3<f64>> {
     let (u0, v0) = (at.y.atan2(at.x), at.z.atan2(at.x.hypot(at.y) - 2.0));
-    let g = |q| geom_brep::implicit_residual(partner, q).signum();
+    let g = |q| off_carrier(partner, q).signum();
     let deep = g(donut_at(u0, v0));
     turns(64)
         .map(|phi| {

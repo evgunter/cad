@@ -155,6 +155,9 @@ geom_core::decisions! {
     pub enum ConeNappeRead {
         /// A crossing is on the cone's own nappe.
         Own,
+        /// An end of an edge that lies on the double cone is at the apex: how
+        /// far along its ruling it stands.
+        Apex,
     }
 }
 
@@ -5043,7 +5046,25 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     on_edge: None,
                     node: None,
                 }),
-                // A span lying on the surface cannot be off it at one
+                // A ruling of the double cone, from the apex into the
+                // other half: the apex is all of it that is on the face's
+                // half, and it is the ON end's.
+                SpanVerdict::LiesOn
+                    if from_the_apex_into_the_other_half(
+                        &surface,
+                        if s1 == Sign::Zero { [pu, pv] } else { [pv, pu] },
+                        band,
+                    ) =>
+                {
+                    let (w, p, m) = if s1 == Sign::Zero {
+                        (u, pu, m1)
+                    } else {
+                        (v, pv, m2)
+                    };
+                    let end = vertex_on_curved_face(x_is, y, w, p, face, m, contacts, band, tol)?;
+                    Placement::undeclared_no_interior([Some(end), None]).ok_or_else(frontier)
+                }
+                // Any other span lying on the surface cannot be off it at one
                 // end, and a definite miss cannot hold a zero endpoint:
                 // both CONTRADICT the endpoint
                 // rows that routed here, and a contradiction between
@@ -5304,6 +5325,16 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 | SpanVerdict::Elsewhere
                 | SpanVerdict::Miss
                 | SpanVerdict::OffFace => Ok(CurvedEvent::None),
+                // An edge lying on the double cone passes from one half to
+                // the other at the apex alone, and once: with both its ends
+                // on the other half it is there whole.
+                SpanVerdict::LiesOn
+                    if [pu, pv]
+                        .iter()
+                        .all(|&p| on_a_cones_other_half(&surface, p, band)) =>
+                {
+                    Ok(CurvedEvent::None)
+                }
                 SpanVerdict::LiesOn | SpanVerdict::Unsettled => Err(frontier()),
                 SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
                 SpanVerdict::AtApex => Err(at_apex()),
@@ -7824,6 +7855,18 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     Placement::undeclared_no_interior(ends).ok_or_else(frontier)
 }
 
+/// Whether a line on the double cone that `surface` is half of runs from
+/// `on`, at the apex, to `off`, on the other half ([`on_a_cones_other_half`]).
+fn from_the_apex_into_the_other_half<T: Decide>(
+    surface: &geom::Surface<T>,
+    [on, off]: [Point3<T>; 2],
+    band: Band,
+) -> bool {
+    surface.cone().is_some_and(|cone| {
+        decide(ConeNappeRead::Apex, Margin::of(cone.along_ruling(on)), band) == Ok(Sign::Zero)
+    }) && on_a_cones_other_half(surface, off, band)
+}
+
 /// **A span's event against a face whose carrier it meets at `known` points
 /// alone** ([`row_meetings`]): how many of them are inside the span, and the
 /// first that the face holds, as [`spline_verdict`] answers it.
@@ -7879,6 +7922,27 @@ pub(super) enum Placed {
     /// cone the crossing was certified on, two readings that part), or a
     /// trim the containment door could not read. The caller keeps its door.
     Unplaced,
+}
+
+/// **Whether `p`, a point of the double cone that `surface` is half of, is on
+/// its other half**: decided off `surface`, and not decided off
+/// [`geom::Cone::opposite`]. A section and a root search answer for both
+/// halves, and a face lies on its own. Never of a surface that is no cone.
+pub(super) fn on_a_cones_other_half<T: Decide>(
+    surface: &geom::Surface<T>,
+    p: Point3<T>,
+    band: Band,
+) -> bool {
+    let off = |cone: &geom::Cone<T>| {
+        decide(
+            ConeNappeRead::Own,
+            Margin::of(cone.signed_distance(p)),
+            band,
+        ) == Ok(Sign::Positive)
+    };
+    surface
+        .cone()
+        .is_some_and(|cone| off(cone) && !off(&cone.opposite()))
 }
 
 /// **Where a certified crossing `p` of `face`'s carrier lands**, for every

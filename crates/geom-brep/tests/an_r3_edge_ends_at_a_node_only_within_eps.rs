@@ -11,8 +11,9 @@
 //! refuse and name limb 3: the tube's transverse enclosure holds the node,
 //! where the two gradients are parallel (a crossing) or the cone has none
 //! (an apex). The one pose another limb reaches first is the edge's end
-//! past an apex: it stands on the other nappe, `off` ε from the face's own,
-//! and limb 2 refuses it there.
+//! past an apex: it stands on the double cone's other half, `off` ε from the
+//! apex, which is the cone's nearest point, and the cone's residual refuses it
+//! there.
 //!
 //! Red, each with the pose it reds at, under:
 //!
@@ -20,7 +21,7 @@
 //!   off (`1.1` past, and every pose past ε after it);
 //! - the band's escalation read for its zero (`1.1`);
 //! - no end taken as at a node (`0` to `0.9`);
-//! - the apex, a point of the nappe, not read as one by limb 2 (`0.9`,
+//! - the apex, a point of the cone, not read as one by its residual (`0.9`,
 //!   past the apex and within ε of it).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -31,8 +32,8 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::ssi::{SsiOperand, SsiTube, certify_rung3};
 use geom_brep::{
-    AnalyticRung3Refusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
-    Rung3Limb, SsiError, SsiLimb, SurfaceKey, SurfacePair,
+    AnalyticRung3Refusal, CertCheck, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
+    NurbsLane, Rung3Limb, SsiError, SsiLimb, SurfaceKey, SurfacePair,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -197,16 +198,21 @@ fn ends_at_the_node_within_eps(
 }
 
 /// The cone has no gradient at its apex, so every rung of the tube's
-/// ladder is refused there. The edge's face is one nappe, so an end past
-/// the apex is limb 2's refusal against the cone.
+/// ladder is refused there. The cone ends at its apex, so an end past it is
+/// refused by its residual against the cone.
 #[test]
 fn an_edge_ends_at_an_apex_only_within_eps_of_it() {
     ends_at_the_node_within_eps(&plane(), ruling, |off, section, edge| {
         let named = match edge {
             CertifyError::AnalyticRung3(AnalyticRung3Refusal::Tube(_)) => off < 0.0,
-            CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit { operand, .. }) => {
-                off > 0.0 && *operand == geom::SurfaceKind::Cone
+            CertifyError::Escalated {
+                check: CertCheck::SurfaceResidual { .. },
+                ..
             }
+            | CertifyError::ResidualExceeded {
+                check: CertCheck::SurfaceResidual { .. },
+                ..
+            } => off > 0.0,
             _ => false,
         };
         named && matches!(section, SsiError::TubeProbeSilent { rungs, refused } if rungs == refused)

@@ -222,7 +222,7 @@ fn a_tangency_the_region_is_clear_of_reads_apart() {
                     }
                     (Reached::Touch, Section::Touch(t)) => {
                         for s in [f, g] {
-                            let r = geom_brep::implicit_residual(s, t.at);
+                            let r = super::section_cert_rows::off_carrier(s, t.at);
                             assert!(
                                 r.abs() <= 1e-6,
                                 "{what}: reached, the touch {:?} is {r:e} off {s:?}",
