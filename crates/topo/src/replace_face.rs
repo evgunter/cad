@@ -7223,9 +7223,10 @@ fn is_used_up<T: Decide>(
 }
 
 /// **The edges that left what their sections were read over, read again with
-/// every edge of their pairs over a region that holds them**: `plans` with
-/// each such pair's edges planned again, over what `landed` covers and the
-/// edges' own covers, and `ended` at their corners. A pair whose second
+/// every edge of their pairs over a region that holds them**: the pairs are
+/// `read` over what `landed` covers and the edges' own covers, and all of such
+/// a pair's `plans` are `planned` again from that one reading and `ended` at
+/// their corners, so the pair still has one choice. A pair whose second
 /// reading does not hold every one of its edges whole keeps the first, which
 /// is then what refuses.
 ///
@@ -7239,14 +7240,11 @@ fn is_used_up<T: Decide>(
 ///
 /// The second reading's own refusal, and [`ReplaceFaceError::Escalated`]
 /// for either reading of an edge in the band.
-fn over_wider_regions<T: Decide>(
+fn over_wider_regions<T: Decide, S>(
     plans: &mut [EdgePlan<T>],
     mut landed: BTreeMap<EdgeKey, geom::cover::Cover<T>>,
-    read: impl Fn(&BTreeMap<EdgeKey, geom::cover::Cover<T>>) -> crate::offset_derive::MovedSections<T>,
-    planned: impl Fn(
-        EdgeKey,
-        &crate::offset_derive::MovedSections<T>,
-    ) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
+    read: impl Fn(&BTreeMap<EdgeKey, geom::cover::Cover<T>>) -> S,
+    planned: impl Fn(EdgeKey, &S) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
     ended: impl Fn(usize, &mut EdgePlan<T>) -> Result<(), ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
@@ -9862,6 +9860,75 @@ mod held_to_its_reading_rows {
                 _ => panic!("{label}: kept {kept}, got {got:?}"),
             }
         }
+    }
+
+    /// **A pair with an edge that left its reading is read again whole.** Three
+    /// lines are read over a ball about the first of them. The second shares
+    /// its pair and runs out of the ball, and the third is on another pair.
+    /// The pairs are read once more, and both edges of the first pair take
+    /// that reading. Red where the edge that left asks for itself alone.
+    #[test]
+    fn a_pair_is_read_again_for_each_of_its_edges() {
+        fn key<K: slotmap::Key>(n: u64) -> K {
+            slotmap::KeyData::from_ffi((1_u64 << 32) | n).into()
+        }
+        let ball = |radius| geom_brep::ExtentBall::fixture(Point3::origin(), radius);
+        let (near, far) = (ball(2.0), ball(5.0));
+        let line = |n: u64, over: geom_brep::ExtentBall<f64>| {
+            let sides: [SurfaceKey; 2] = if n < 3 {
+                [key(1), key(2)]
+            } else {
+                [key(1), key(3)]
+            };
+            EdgePlan {
+                edge: key(n),
+                spec: EdgeCurveSpec {
+                    description: EdgeDescriptionSpec::Intersection {
+                        pair: SurfacePair::new(sides[0], sides[1]),
+                        selector: geom_brep::CurveSelector::Witness(Point3::origin()),
+                    },
+                    carrier: geom_brep::StatedCurve::new(Curve3::Line(geom::Line {
+                        origin: Point3::origin(),
+                        dir: geom_core::UnitVec3::along(Vec3::unit_x()),
+                    })),
+                    param_start: 0.0,
+                    param_end: if n == 2 { 3.0 } else { 1.0 },
+                },
+                start: key(1),
+                end: key(2),
+                ends: None,
+                hold: None,
+                sides,
+                refused: None,
+                open_conic: None,
+                read_over: Some(crate::offset_derive::ReadOver::Ball(over)),
+                runs_past: false,
+            }
+        };
+        let mut plans = [1, 2, 3].map(|n| line(n, near));
+        let reads = core::cell::Cell::new(0);
+        super::over_wider_regions(
+            &mut plans,
+            std::collections::BTreeMap::new(),
+            |landed| {
+                reads.set(reads.get() + 1);
+                assert!(landed.keys().eq([&key(2)]), "the second alone left");
+                far
+            },
+            |edge: EdgeKey, &over| {
+                let n = (1..=3).find(|&n| edge == key(n)).expect("one of the three");
+                Ok(line(n, over))
+            },
+            |_, _| Ok(()),
+            Band::linear(Tol::witness()).unwrap(),
+        )
+        .expect("the wider ball holds both");
+        let radii = plans.map(|plan| match plan.read_over {
+            Some(crate::offset_derive::ReadOver::Ball(ball)) => ball.radius(),
+            _ => panic!("each was read over a ball"),
+        });
+        assert_eq!(radii, [5.0, 5.0, 2.0], "what each edge was read over");
+        assert_eq!(reads.get(), 1, "one reading");
     }
 }
 

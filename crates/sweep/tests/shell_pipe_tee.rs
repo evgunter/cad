@@ -1014,11 +1014,11 @@ fn a_thin_hole_widened_at_a_slant_shells() {
     a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
-/// **A loop's arc whose tip leaves its reading is read over a wider one.**
-/// The hole's two corners stand inside the ball that the section is first
-/// read over, and the loop's long tip between them outside it.
+/// **A loop's tip that stands past its corners is held by its pair's ball.**
+/// The hole's two corners stand inside the ball that the one edge's section
+/// would be read over, and the loop's long tip between them outside it.
 ///
-/// Every arc of the two walls is read again with it: the arcs of a loop are
+/// Every arc of the two walls is of that one reading: the arcs of a loop are
 /// parts of one curve, and not of two marches of it.
 #[test]
 fn a_loop_whose_tip_stands_past_its_corners_shells() {
@@ -1073,11 +1073,11 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
     a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
-/// **An edge that leaves its ball is read again with its pair**, over a ball
-/// that holds every edge of the two walls. A second ball about this edge alone
-/// cuts its loop open at a fine ε, and the edge then refuses for the first.
+/// **An edge is held to its pair's ball, which cuts no loop here.** A ball
+/// about this edge alone does not hold it, and a second one that does cuts its
+/// loop open at a fine ε.
 #[test]
-fn a_loop_that_one_edges_second_ball_cuts_open_shells() {
+fn a_loop_that_a_ball_about_one_edge_cuts_open_shells() {
     let drilled = SlantedHole {
         degrees: 16.936,
         hole: 0.002_352_3,

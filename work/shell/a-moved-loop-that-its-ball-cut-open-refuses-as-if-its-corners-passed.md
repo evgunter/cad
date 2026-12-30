@@ -53,7 +53,7 @@ ball about the one edge.
   `t` 0.1588, and 0.15, at this size and at 100 times it. It refused at an ε of
   1e-8 and finer. The second reading is over the ball of the whole pair now, and
   it shells by 0.1588 to its closed volume
-  (`shell_pipe_tee::a_loop_that_one_edges_second_ball_cuts_open_shells`). 0.15,
+  (`shell_pipe_tee::a_loop_that_a_ball_about_one_edge_cuts_open_shells`). 0.15,
   and the body at 100 times the size, were not run again.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
   0.7654; `t` 0.1961. It shelled with a cut off
