@@ -40,7 +40,7 @@ use std::sync::OnceLock;
 use geom_brep::curve_pair::on_surface::{
     Charted, FamilyRefusal, MeetRefusal, MeetingReach, Met, OnSurface, Reached, Shape, SurfaceCurve,
 };
-use geom_core::k_stats::decide_whether_positive;
+use geom_core::k_stats::{Kept, decide_bound_reaching};
 use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
@@ -333,7 +333,7 @@ pub(crate) struct PathMet<V: geom_core::Real> {
     /// ([`UnreadMeeting`]).
     along: Along<V>,
     /// The windowed readings' records.
-    windowed: Vec<geom_core::k_stats::Detached>,
+    windowed: geom_core::k_stats::OpenRuns,
 }
 
 impl<V: geom_core::Real> PathMet<V> {
@@ -342,27 +342,19 @@ impl<V: geom_core::Real> PathMet<V> {
     /// edge that a found meeting may or may not hold is outside them
     /// ([`MeetRefusal::Windows::open_end`]): no window and no meeting speaks for
     /// it, so what was left open of it stays, whatever the path comes to.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, home: a crossing reading's record, held for the path's answer where it refuses over windows alone and spliced in place anywhere else"
-    )]
     fn held<R, T: Decide>(
         &mut self,
         read: impl FnOnce() -> Result<R, MeetRefusal<T>>,
     ) -> Result<R, MeetRefusal<T>> {
-        let (read, log) = geom_core::k_stats::detached(read);
-        if matches!(
-            read,
-            Err(MeetRefusal::Windows {
-                open_end: false,
-                ..
-            })
-        ) {
-            self.windowed.push(log);
-        } else {
-            geom_core::k_stats::splice(log);
-        }
-        read
+        self.windowed.hold_where(read, |read| {
+            matches!(
+                read,
+                Err(MeetRefusal::Windows {
+                    open_end: false,
+                    ..
+                })
+            )
+        })
     }
 }
 
@@ -394,18 +386,14 @@ where
 {
     let mut met = PathMet {
         along: Along::new(),
-        windowed: Vec::new(),
+        windowed: geom_core::k_stats::OpenRuns::default(),
     };
     let read = path(&mut met);
-    for log in met.windowed {
-        if read.is_ok() {
-            geom_core::k_stats::supersede(
-                log,
-                "every window is decided off the leg or farther than the closest crossing",
-            );
-        } else {
-            geom_core::k_stats::splice(log);
-        }
+    if read.is_ok() {
+        met.windowed
+            .passed("every window is decided off the leg or farther than the closest crossing");
+    } else {
+        met.windowed.stands();
     }
     read
 }
@@ -455,7 +443,9 @@ impl<T: Decide> QueryFoot<T> {
     /// otherwise: the cone's foot takes the nappe by the raw sign of
     /// `p`'s height, the opening nappe's chart the decided one. Reading
     /// the chart's point there keeps the pre-pass and the legs on one
-    /// foot. The same stands where `p` has no foot in closed form.
+    /// foot. The same stands where `p` has no foot in closed form, which no
+    /// door's kind has: a spheroid's door reads its legs on a sphere
+    /// ([`crate::spheroid_region`]).
     ///
     /// # Panics
     ///
@@ -837,6 +827,9 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// leg, so either answer is true. At `Interval` each cut is an enclosure,
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
+///
+/// Either definite sign of an offset is used, and a zero says nothing here, so
+/// at `Sym` no proof of one is asked ([`Margin::zero_as_read`]).
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],
@@ -848,9 +841,10 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
+    let side = |offset| decide(row, Margin::of(offset).zero_as_read(), band);
     let one_side = |[a, b]: [T; 2]| {
-        let first = decide(row, Margin::of(a), band)?;
-        Ok::<_, N::Escalation>(first != Sign::Zero && decide(row, Margin::of(b), band)? == first)
+        let first = side(a)?;
+        Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)
     };
     // The offset where the edge is at `place`, or at its end nearer there.
     let at = |s: T| {
@@ -908,7 +902,10 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
 /// used, so it is decided as a bound ([`Margin::hull_bound`]): at `Sym` no
 /// reading of it asks for a proof. A floor that reads zero says nothing, and
 /// costs the crossing it would have saved and no more, where the proof of
-/// that zero expands a hull's maxima and roots to show only that.
+/// that zero expands a hull's maxima and roots to show only that. What it
+/// risks: over a box a bound may stay undecided where a proof would decide,
+/// and the leaf is then refused as parted
+/// (`work/sect/a-clearance-bound-over-a-box-may-refuse-a-leaf-that-a-proof-would-certify.md`).
 ///
 /// **Which edges are passed over is on no record.** Every edge is asked under
 /// one name, so the signs do not say which one was shown clear. They need not:
@@ -1445,12 +1442,16 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         let image = image.map(Reach::of);
         let row = geom_core::Handed(end.row);
-        let short = end.place - s;
-        // At an open end `Zero` and `Negative` answer alike, off the leg.
+        // At an open end `Zero` and `Negative` answer alike, off the leg. So
+        // the question is the claim that the place is no short of the end,
+        // `s ≥ end`: it holds up to the band's zero short of it, and fails,
+        // on the leg, from the band's escalation short.
         if end.open {
-            return decide_whether_positive(row, Margin::of(short), image, band).map_err(in_band);
+            return decide_bound_reaching(row, Margin::of(s - end.place), image, band)
+                .map(|kept| kept == Kept::Fails)
+                .map_err(in_band);
         }
-        match decide_reaching_signed(row, short, image, band).map_err(in_band)? {
+        match decide_reaching_signed(row, end.place - s, image, band).map_err(in_band)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
@@ -2596,10 +2597,10 @@ pub(crate) fn fixture_spline_of_conic(
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<geom_core::Predicate>> {
+) -> Result<Option<bool>, geom_core::Predicate> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some(geom_core::UNNAMED_PREDICATE),
+        _ => geom_core::UNNAMED_PREDICATE,
     })
 }
 
@@ -2658,7 +2659,7 @@ mod tests {
                 geom::Circle::new(geom::Frame::new(o, axis, u), geom_core::Size::fixture(r));
             let line = geom::Line {
                 origin: o + axis * r,
-                dir: geom_core::UnitVec3::squared(out),
+                dir: geom_core::UnitVec3::along(out),
             };
             for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2] {
                 for (zeros, passes) in [(0.0, true), (0.5, true), (5.0, false), (40.0, false)] {
@@ -2799,17 +2800,15 @@ mod tests {
 
     /// **A clearance read by distance builds no normal form at a symbolic
     /// scalar**, whatever it reads: a parallel and a ruling of a cylinder whose
-    /// radius and station are parameters, beside circles and splines that lie
-    /// on the leg, in the band, and clear of it. A line edge beside a ruling
-    /// is not asked here: its side of the leg ([`one_side_along`]) is decided
-    /// as a value. Each answers as at `f64`. What a cover's distance costs to
-    /// prove zero grows with the cover, and the answer is a crossing spared at
-    /// most.
+    /// radius and station are parameters, beside circles, splines and a line
+    /// edge that lie on the leg, in the band, and clear of it. Each answers as
+    /// at `f64`. What a cover's distance costs to prove zero grows with the
+    /// cover, and the answer is a crossing spared at most.
     ///
-    /// Mutant: the clearance decided as a value, whose zeros and undecided
-    /// readings each ask the identity test.
+    /// Mutant: the clearance, or an edge's side of a ruling, decided as a value,
+    /// whose zeros each ask the identity test.
     #[test]
-    fn a_clearance_by_distance_builds_no_normal_form_at_a_symbolic_scalar() {
+    fn a_clearance_builds_no_normal_form_at_a_symbolic_scalar() {
         use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
         use geom_core::{Interval, Real, Sym};
 
@@ -2854,6 +2853,9 @@ mod tests {
                     geom_core::Size::fixture(radius),
                     aside,
                 );
+                // Beside the ruling, as far as the rim is over the parallel.
+                let beside = Point3::new(radius, c(k * b().escalate()), z);
+                let ruling = geom::Curve3::line(beside, geom_core::UnitVec3::exact_z());
                 // Tangent to the rim at its middle.
                 let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
                     geom::NurbsCurve3::new(
@@ -2868,6 +2870,7 @@ mod tests {
                 for (what, edge) in [
                     ("rim", on(rim, (-0.5, 0.5))),
                     ("spline", on(spline, (0.0, 1.0))),
+                    ("ruling", on(ruling, (-1.0, 2.0))),
                 ] {
                     let round = leg_of(round).clear_of(&edge, AT, b());
                     answers.push((what, k, round));
@@ -2884,7 +2887,7 @@ mod tests {
 
         let plain = asked(1.25_f64, 0.5);
         for clear in [true, false] {
-            for what in ["rim", "spline"] {
+            for what in ["rim", "spline", "ruling"] {
                 let mut of = plain.iter().filter(|(of, ..)| *of == what);
                 assert!(of.any(|(.., got)| *got == clear), "{what}: none is {clear}");
             }
@@ -2907,7 +2910,7 @@ mod tests {
         assert_eq!(
             profile.walk_ledger(),
             "",
-            "a clearance by distance asked for a normal form"
+            "a clearance asked for a normal form"
         );
     }
 
@@ -3126,9 +3129,10 @@ mod tests {
     /// **A landing by an open end is split for its reach where it stands past
     /// the end, and is a sliver where it stands short of it**: 3 nm past,
     /// within 4.5 nm, it may be on the leg or off it, and within 3 nm it is
-    /// off or at the end, which are alike there. 3 nm short, no reach tells it
-    /// from the end. Red where the first is final, as it is where the question
-    /// is taken to tell the end from what is past it.
+    /// off or at the end, which are alike there. 3 nm short, within 1.5 nm, it
+    /// is in the band wherever it is drawn, and within 4.5 nm it may be drawn at
+    /// the end. Red where the first is final, as it is where the question is
+    /// taken to tell the end from what is past it.
     #[test]
     fn a_landing_past_an_open_end_is_split_and_one_short_of_it_is_a_sliver() {
         use geom_core::{Interval, Real as _};
@@ -3154,8 +3158,8 @@ mod tests {
         };
         assert_eq!(read(3e-9, 4.5e-9), Err(false));
         assert_eq!(read(3e-9, 3e-9), Ok(false));
-        assert_eq!(read(-3e-9, 4.5e-9), Err(true));
-        assert_eq!(read(-3e-9, 3e-9), Err(true));
+        assert_eq!(read(-3e-9, 4.5e-9), Err(false));
+        assert_eq!(read(-3e-9, 1.5e-9), Err(true));
     }
 
     /// **A landing whose reach shares its parameter is split, and decided
@@ -3467,7 +3471,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -3540,7 +3544,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let every = [

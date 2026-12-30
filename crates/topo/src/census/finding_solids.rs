@@ -3,8 +3,9 @@
 use geom_core::Real;
 
 use crate::body::Body;
-use crate::entity::SolidKey;
-use crate::validate::ValidationError;
+use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
+use crate::keys_back::KeysBack;
+use crate::validate::{CensusContact, CensusSubject, ValidationError};
 
 /// **The two solids a census finding is about**, smaller key first: the pair
 /// an interference verdict decided, the two entities an undecidable or an
@@ -40,24 +41,11 @@ pub fn census_finding_solids<T: Real>(
             crate::census_entity_solid(body, *a)?,
             crate::census_entity_solid(body, *b)?,
         ),
-        // A pierce, or a crossing whose side test read `SameSide`, by
-        // its own cells: two solids', or one solid's crossing itself.
-        E::UnrecordedContact {
-            contact: crate::CensusContact::EdgeFacePierce { edge: e, face: f },
-            ..
-        } => (edge(*e)?, face(*f)?),
-        E::UnrecordedContact {
-            contact:
-                crate::CensusContact::EdgeEdgeCross {
-                    a,
-                    b,
-                    side: Some(crate::CrossingSideVerdict::SameSide),
-                },
-            ..
-        } => (edge(*a)?, edge(*b)?),
-        touch @ E::UnrecordedContact { .. } => {
-            let [x, y] = crate::census_contact_row(touch)?
-                .cells
+        // By its cells, whatever else it says: with a margin or none, and
+        // on whichever side a crossing was read, or read on none.
+        E::UnrecordedContact { contact, .. } => {
+            let [x, y] = contact
+                .cells()
                 .map(|cell| crate::census_cell_solid(body, cell));
             (x?, y?)
         }
@@ -104,6 +92,7 @@ pub fn census_finding_solids<T: Real>(
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
+        | E::ScrewCertification { .. }
         | E::ApproxLaneUnsupported { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
@@ -118,6 +107,9 @@ pub fn census_finding_solids<T: Real>(
         | E::PlanarBoundaryEscalated { .. }
         | E::SliverDihedral { .. }
         | E::TransverseNotIntrinsic { .. }
+        | E::EdgeTurnFolds { .. }
+        | E::TurnFolds { .. }
+        | E::TurnUndecidedAtRest { .. }
         | E::MixedDihedral { .. }
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }
@@ -154,6 +146,7 @@ pub fn census_finding_solids<T: Real>(
         | E::RingNestingUndecided { .. }
         | E::CycleOffFaceSide { .. }
         | E::CycleSideUndecided { .. }
+        | E::FaceRegionUnbuilt { .. }
         | E::RingWoundWithFace { .. }
         | E::LoopsNotShownApart { .. }
         | E::LoopPlaceUnread { .. }
@@ -168,6 +161,7 @@ pub fn census_finding_solids<T: Real>(
         | E::LoopCrossesItself { .. }
         | E::LoopSelfMeetingUndecided { .. }
         | E::TiedVertexUnread { .. }
+        | E::EdgeIntoCornerUnparted { .. }
         | E::ShellWinding { .. }
         | E::SolidOuterShells { .. }
         | E::ShellRoleUndecided { .. }
@@ -212,4 +206,101 @@ pub fn census_finding_solids<T: Real>(
         | E::NullFaceAtRest { .. } => return None,
     };
     Some((x.min(y), x.max(y)))
+}
+
+/// **Every key of `finding` read back through `back`**, for each finding that
+/// [`census_finding_solids`] places, and one entity's own. Any other is about
+/// one body's own topology, and stands as it is.
+pub(crate) fn read_back(finding: &mut ValidationError, back: &impl KeysBack) {
+    use ValidationError as E;
+    let edge = |e: &mut EdgeKey| *e = back.back_edge(*e);
+    let face = |f: &mut FaceKey| *f = back.back_face(*f);
+    let vertex = |v: &mut VertexKey| *v = back.back_vertex(*v);
+    let solid = |s: &mut SolidKey| *s = back.back_solid(*s);
+    let entity = |x: &mut EntityId| *x = back.back_entity(*x);
+    match finding {
+        E::InstanceInterference {
+            outer,
+            inner,
+            witness,
+        } => {
+            solid(outer);
+            solid(inner);
+            vertex(witness);
+        }
+        E::SameSideInterference { a, b } => {
+            face(a);
+            face(b);
+        }
+        E::TouchInterference { a, b, .. } => {
+            *a = back.back_cell(*a);
+            *b = back.back_cell(*b);
+        }
+        E::CensusUndecidable { a, b, .. } | E::CensusEscalated { a, b, .. } => {
+            entity(a);
+            entity(b);
+        }
+        E::UnrecordedContact { contact, .. } => match contact {
+            CensusContact::VertexVertex { a, b } => {
+                vertex(a);
+                vertex(b);
+            }
+            CensusContact::VertexOnFace { vertex: v, face: f } => {
+                vertex(v);
+                face(f);
+            }
+            CensusContact::VertexOnEdge { vertex: v, edge: e } => {
+                vertex(v);
+                edge(e);
+            }
+            CensusContact::EdgeFacePierce { edge: e, face: f }
+            | CensusContact::EdgeFaceOverlap { edge: e, face: f } => {
+                edge(e);
+                face(f);
+            }
+            CensusContact::EdgeEdgeCross { a, b, .. } | CensusContact::EdgeEdgeOverlap { a, b } => {
+                edge(a);
+                edge(b);
+            }
+            CensusContact::FaceFaceTangent { finding }
+            | CensusContact::ConformalPatch { finding } => {
+                face(&mut finding.pair.a);
+                face(&mut finding.pair.b);
+            }
+        },
+        E::CoincidentWedgesOverlap { edges, .. } => edges.iter_mut().for_each(edge),
+        E::CoincidentWedgesOverlapUndecided { edges, unread, .. } => {
+            edges.iter_mut().chain(unread).for_each(edge);
+        }
+        E::FaceThroughEdgeWedge {
+            edge: e, face: f, ..
+        }
+        | E::FaceThroughEdgeWedgeUndecided {
+            edge: e, face: f, ..
+        } => {
+            edge(e);
+            face(f);
+        }
+        E::BoundaryCrossesItself { solid: s, .. }
+        | E::BoundaryCrossesItselfUndecided { solid: s, .. } => solid(s),
+        E::ContactContradicted { record, .. } => {
+            face(&mut record.a);
+            face(&mut record.b);
+        }
+        E::CensusUnsupported { subject, .. } | E::CensusLaneUnsupported { subject } => {
+            match subject {
+                CensusSubject::Entity(x) => entity(x),
+                CensusSubject::CellOfPair { cell, a, b } => {
+                    entity(cell);
+                    entity(a);
+                    entity(b);
+                }
+                CensusSubject::FacePair(a, b) => {
+                    face(a);
+                    face(b);
+                }
+            }
+        }
+        _ => {}
+    }
 }

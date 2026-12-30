@@ -24,7 +24,8 @@ use geom_core::{Decide, Point2, Point3, Real, Vec2, Vec3};
 
 use super::join::SectionKind;
 use super::section_loops::{self, NestFault, SenseFault};
-use super::{KnifeEdge, PlaneSide, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use super::{KnifeEdge, SplitError, SplitPlane, SplitReduceError, split_scratch};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{HalfEdgeKey, LoopKey};
 use crate::live::{EdgeMember, NoCycle};
@@ -608,7 +609,10 @@ mod winding_ending {
     #[test]
     fn an_undecided_winding_ends_in_the_section_lever() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let read = 3e-9_f64.sign_within(band).unwrap_err();
+        let read = 3e-9_f64
+            .sign_within(band)
+            .unwrap_err()
+            .named(geom_core::test_support::StandIn::Reading.erased());
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
             unread: Some(crate::LoopTurnUnread::fixture(read)),

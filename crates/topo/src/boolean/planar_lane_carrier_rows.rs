@@ -1,8 +1,8 @@
 //! **A spline or spiric carrier at the sweep's two arms**: the plane
-//! arm reads a spline edge through the curve × face table's
+//! arm reads each through the curve × face table, a spline by the
 //! ring-composite arm (the curved arm's rows are
-//! `curved_lane_spline_rows`), and a spiric has no crossing lane at
-//! either and refuses.
+//! `curved_lane_spline_rows`) and a spiric by its section reduction. At
+//! the curved arm a spiric has no crossing lane and refuses.
 //!
 //! Two operands, each a planar sheet bounded by one curved edge and the
 //! chord back:
@@ -65,6 +65,23 @@ pub(super) fn sweep_under(
     b: &Body<f64>,
     declared: &crate::boolean::GluedPairs<f64>,
 ) -> Result<(Body<f64>, crate::boolean::ReductionContacts), BooleanError> {
+    let (x, contacts, _) = sweep_a_under(a, b, declared)?;
+    Ok((x, contacts))
+}
+
+/// [`sweep_under`], and the rows its contacts cite.
+fn sweep_a_under(
+    a: &Body<f64>,
+    b: &Body<f64>,
+    declared: &crate::boolean::GluedPairs<f64>,
+) -> Result<
+    (
+        Body<f64>,
+        crate::boolean::ReductionContacts,
+        Vec<super::PendingRow>,
+    ),
+    BooleanError,
+> {
     let (mut x, mut y) = (a.clone(), b.clone());
     let mut acc = super::ContactAcc::default();
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
@@ -82,7 +99,8 @@ pub(super) fn sweep_under(
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
-    Ok((x, acc.finish()?.0))
+    let (contacts, pending) = acc.finish()?;
+    Ok((x, contacts, pending))
 }
 
 /// The arc's closed form at `t`.
@@ -244,13 +262,13 @@ fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
     );
 }
 
-/// **A spiric that dips through a plane face and back refuses.** Its ends
-/// (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the brick's face
-/// `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`, above it;
-/// the closed form crosses `y = 2.5` where `ρ = √6.5`, at
-/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.82`, inside the face.
+/// **A spiric that dips through a plane face and back is split at both
+/// crossings.** Its ends (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the
+/// brick's face `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`,
+/// above it; the closed form crosses `y = 2.5` where `ρ = √6.5`, at
+/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.84`, inside the face.
 #[test]
-fn a_spiric_dipping_through_a_plane_face_refuses() {
+fn a_spiric_dipping_through_a_plane_face_is_split_at_both_crossings() {
     let (_, y_end, _) = spiric_at(core::f64::consts::FRAC_PI_2);
     let (_, y_mid, _) = spiric_at(0.0);
     assert!(
@@ -259,22 +277,63 @@ fn a_spiric_dipping_through_a_plane_face_refuses() {
     );
     let z = (1.0 - (6.5f64.sqrt() - 2.0).powi(2)).sqrt();
     assert!(
-        z < 1.2,
+        z < 1.0,
         "the oracle's crossings land inside the face: z = ±{z}"
     );
-    let (b, _) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
-    let (a, e) = spiric_cap(
+    let (b, face) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
+    let (a, _) = spiric_cap(
         2.0,
         1.0,
         0.5,
         (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
         Tol::witness(),
     );
-    assert_refused(
-        sweep_a(&a, &b),
-        e,
-        [&a, &b],
-        EdgeCarrierSite::PlanarCrossing,
+    let mut got = on_face(sweep_a(&a, &b), face);
+    got.sort_by(|p, q| p.z.total_cmp(&q.z));
+    let off: Vec<f64> = (got.iter().zip([-z, z]))
+        .map(|(p, z)| (*p - Point3::new(0.5, 2.5, z)).norm())
+        .collect();
+    assert!(
+        got.len() == 2 && off.iter().all(|off| *off < 1e-9),
+        "at (0.5, 2.5, ±{z}): {got:?}"
+    );
+}
+
+/// **A spiric whose plane is the face's meets no crossing there**: it lies in
+/// the brick's face `x = ½`, and its ends are the face's to hold. The chord
+/// back lies there too and holds the same two ends, so the sweep's trace says
+/// that the arc's own reading found them.
+#[test]
+fn a_spiric_lying_in_a_plane_face_is_held_by_its_ends() {
+    let (b, face) = brick_face((0.5, 1.5), (1.0, 4.0), Vec3::new(-1.0, 0.0, 0.0));
+    let (a, arc) = spiric_cap(2.0, 1.0, 0.5, (-0.5, 0.5), Tol::witness());
+    let (mut x, mut y) = (a.clone(), b);
+    let mut acc = super::ContactAcc::default();
+    let mut trace = crate::sweep_trace::SweepPairs::default();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(&a)),
+        &mut y,
+        crate::boolean::Operand::A,
+        &crate::boolean::GluedPairs::default(),
+        &mut acc,
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        Some(&mut trace),
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        Tol::witness(),
+    )
+    .expect("the sweep reads the arc");
+    assert!(trace.accepted().contains(&(arc, face)), "{trace:?}");
+    let got = on_face(Ok((x, acc.finish().unwrap().0)), face);
+    let want = [-0.5, 0.5].map(spiric_at);
+    assert!(
+        got.len() == 2
+            && want.iter().all(|&(x, y, z)| got
+                .iter()
+                .any(|p| (*p - Point3::new(x, y, z)).norm() < 1e-9)),
+        "its two ends {want:?}: {got:?}"
     );
 }
 
@@ -338,9 +397,9 @@ fn an_arc_touching_a_plane_inside_the_face_escalates() {
     let (b, _) = brick_face((0.5, 3.0), (1.0, 4.0), Vec3::new(0.0, -1.0, 0.0));
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
     match sweep_a(&a, &b) {
-        Err(BooleanError::Escalated { diag, .. }) => assert_eq!(
+        Err(BooleanError::Escalated(diag)) => assert_eq!(
             diag.predicate,
-            Some(geom_brep::CompositeRead::PastTheBand.erased()),
+            geom_brep::CompositeRead::PastTheBand.erased(),
             "the composite's reading escalates"
         ),
         other => panic!("the arc touches the face: {other:?}"),
@@ -387,7 +446,7 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
     let (b, _) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
     let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
     match sweep_declared(&a, &b, &declared) {
-        Err(BooleanError::Escalated { .. } | BooleanError::SplineCrossingUnsettled { .. }) => {}
+        Err(BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }) => {}
         other => panic!("the spline {edge:?} touches the face: {other:?}"),
     }
 }
@@ -421,4 +480,61 @@ fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
     let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
     at.sort_by(f64::total_cmp);
     assert_eq!(at, [0.0, 2.0], "its two ends, on the top");
+}
+
+/// **An edge of a face glued to a plane lies in it by the record**: the
+/// sheet of the Bézier arc, its chord a line, against a brick whose top
+/// stands five zero bands under it, in band. Declared one carrier with the
+/// top, the sheet's two edges are read on it by their ends alone and neither
+/// is split; undeclared, the sweep measures them and refuses. Each end's row
+/// quotes the five bands it stands off, which decide nothing. Red where that
+/// reading refuses the end, or where its row says it is on the top exactly.
+#[test]
+fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() {
+    use crate::boolean::{Glue, GluedPair, GluedPairs};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (a, _) = bezier_arc_sheet(1.0, 0.5, tol);
+    let under = -5.0 * band.zero();
+    let b: Body<f64> = brick((-1.0, 3.0), (-1.0, 3.0), (-1.0, under), tol);
+    let top = b
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| {
+            crate::face_normal::face_plane(&b, f)
+                .is_some_and(|p| p.normal.dot(Vec3::unit_z()) > 0.5)
+        })
+        .expect("the brick has a top");
+    let sheet = a.faces().next().expect("the sheet has a face").0;
+    let decls = Glue {
+        pairs: vec![GluedPair::new(sheet, top, crate::contact::GlueClass::Rest)],
+        ..Glue::none()
+    };
+    let declared = GluedPairs::of_one_carrier(&decls, [(sheet, top)].into_iter().collect());
+    let edges = a.edges().count();
+    let got = sweep_a_under(&a, &b, &declared);
+    assert!(
+        got.as_ref().is_ok_and(|(x, ..)| x.edges().count() == edges),
+        "no edge is split: {:?}",
+        got.as_ref().map(|(x, ..)| x.edges().count())
+    );
+    let (x, contacts, pending) = got.unwrap();
+    assert_eq!(pending.len(), 2, "a row for each end: {pending:?}");
+    for row in &pending {
+        let off = match row.margin.map(|m| m.diagnostic_f64_for_error_text()) {
+            Some(geom_core::ErrorTextReading::Value(off)) => off,
+            other => panic!("the end's own offset: {other:?}"),
+        };
+        assert!((off.abs() + under).abs() < 1e-3 * band.zero(), "{off}");
+    }
+    let got = Ok((x, contacts));
+    let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [0.0, 2.0], "the ends, on the top");
+    let undeclared = sweep_a(&a, &b);
+    assert!(
+        matches!(undeclared, Err(BooleanError::Escalated { .. })),
+        "{:?}",
+        undeclared.map(|(x, _)| x.edges().count())
+    );
 }

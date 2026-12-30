@@ -88,7 +88,7 @@ use crate::fixture;
 use editor_core::{
     CapEnd, EntityKind, EvalOptions, LoopProgram, NameRef, NameTable, Node, ProfileDoc,
     ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName,
-    names::EntityKey, names::Entry,
+    names::EntityKey, names::Entry, names::Sense,
 };
 // The name-table and body readers, and the name-authoring shorthands,
 // live in `fixture` — one home for what this suite and
@@ -107,6 +107,10 @@ const THICK: f64 = 1.0;
 /// The one blend radius, metres — under both hole radii, and under half
 /// the plate's thickness, so each band clears the far cap.
 const R: f64 = 0.05;
+
+/// The sense of every crossing here: a meridian runs up from the base cap,
+/// and each filleted rim is the one at its top.
+const INTO_THE_RIM: Sense = Sense::Enters;
 
 /// One of the document's two round holes: the circle it is in the
 /// sketch plane, and the profile loop [`plate`] authors it as.
@@ -206,7 +210,7 @@ const APART: f64 = 0.35;
 fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("edit_ladder_rim", tol());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-PLATE), len(-PLATE)]),
+        ProgramStep::Start([len(-PLATE), len(-PLATE)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(-PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-PLATE), len(PLATE)])),
@@ -214,7 +218,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     ]);
     // Loop 0 is the outline and the holes follow it in order, which is
     // the correspondence `rims` states and the only place it is made.
-    let mut loops = vec![outline];
+    let mut loops = vec![outline.into()];
     for r in rims() {
         assert_eq!(
             u32::try_from(loops.len()).expect("a two-hole plate"),
@@ -225,7 +229,9 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             loops.len()
         );
         loops.push(
-            LoopProgram::circle(r.centre.0, r.centre.1, r.radius).expect("a finite hole circle"),
+            LoopProgram::circle(r.centre.0, r.centre.1, r.radius)
+                .expect("a finite hole circle")
+                .into(),
         );
     }
     let (doc, profile) = fixture::insert(
@@ -567,6 +573,7 @@ fn a_band_crossing_lies_on_the_meridian_its_name_carries() {
                     RoleSeg::BandCross {
                         edge: NameRef::new(source),
                         band: band_of(&doc, block, rim),
+                        sense: INTO_THE_RIM,
                     },
                 ),
             );
@@ -743,6 +750,7 @@ fn a_slit_runs_along_the_meridian_it_was_slit_along() {
                 RoleSeg::BandCross {
                     edge: NameRef::new((**source).clone()),
                     band: band.clone(),
+                    sense: INTO_THE_RIM,
                 },
             ),
         );
@@ -935,6 +943,7 @@ fn the_closest_pair_a_row_must_tell_apart_is_a_mint_and_its_source() {
                         RoleSeg::BandCross {
                             edge: NameRef::new(m.clone()),
                             band: band_of(&doc, block, rim),
+                            sense: INTO_THE_RIM,
                         },
                     ),
                 ),

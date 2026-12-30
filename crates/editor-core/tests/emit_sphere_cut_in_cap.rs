@@ -25,7 +25,7 @@ use geom_core::Tol;
 /// revolved a full turn about y.
 pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, c - r])),
+        ProgramStep::Start(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -35,7 +35,7 @@ pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -79,7 +79,7 @@ pub(crate) fn brick_toward(
     s: f64,
     w: f64,
     t: f64,
-) -> (ProfileDoc, RecipeNodeId, editor_core::Frame) {
+) -> (ProfileDoc, RecipeNodeId, geom_core::RigidMotion<f64>) {
     let k = cross([0.0, 1.0, 0.0], n);
     let kn = k.iter().map(|x| x * x).sum::<f64>().sqrt();
     let k = k.map(|x| x / kn);
@@ -114,16 +114,27 @@ pub(crate) fn brick_toward(
 pub(crate) fn world_in_brick(
     doc: ProfileDoc,
     brick: RecipeNodeId,
-    stands: &editor_core::Frame,
+    stands: &geom_core::RigidMotion<f64>,
     body: editor_core::Operand,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::from_affine(stands.affine().inverse());
+    let at = stands.inverse().expect("a motion a suite states inverts");
     against(doc, brick, body, &at)
 }
 
 /// The document: the lens, the brick, and `op` over them, lens first or
 /// not.
 fn document(op: &str, lens_first: bool) -> (ProfileDoc, [RecipeNodeId; 3]) {
+    drilled_document(op, lens_first, None)
+}
+
+/// [`document`], its lens with a square hole of side `0.06` along the direction
+/// `hole`, from `0.6` out. The lens's node is the undrilled one's: a face the
+/// hole's cut passes through keeps the name that node mints.
+fn drilled_document(
+    op: &str,
+    lens_first: bool,
+    hole: Option<[f64; 3]>,
+) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let doc = ProfileDoc::empty_derived("sphere_cut_in_cap", Tol::witness());
     let (doc, b1) = ball(doc, 1.0, 0.0);
     let (doc, b2) = ball(doc, 0.8, 1.4);
@@ -136,10 +147,26 @@ fn document(op: &str, lens_first: bool) -> (ProfileDoc, [RecipeNodeId; 3]) {
             members: editor_core::Bodies::spelled(vec![b1.into(), b2.into()]),
         },
     );
+    let (doc, drilled) = match hole {
+        None => (doc, lens),
+        Some(n) => {
+            let (doc, bar, bar_stands) = brick_toward(doc, n, 0.6, 0.03, 0.6);
+            let world = stands.inverse().expect("a motion a suite states inverts");
+            let at = world.compose(bar_stands).expect("two finite motions");
+            let (doc, bar) = against(doc, brick, editor_core::Operand::output(bar, 0), &at);
+            insert(
+                doc,
+                Node::Subtract {
+                    from: lens.into(),
+                    tool: bar.into(),
+                },
+            )
+        }
+    };
     let (x, y) = if lens_first {
-        (lens, brick)
+        (drilled, brick)
     } else {
-        (brick, lens)
+        (brick, drilled)
     };
     let node = match op {
         "subtract" => Node::Subtract {
@@ -185,17 +212,60 @@ fn every_op_over_a_sphere_cut_in_names_the_circles_vertex_for_the_circle() {
     }
 }
 
+/// **A hole in the cut's way does not move the name**: with a hole through the
+/// middle of the circle the lens's face is cut along another meridian, and the
+/// circle's vertex stands elsewhere on it. Its name is the one it has with the
+/// hole off to the side, in both orders.
+#[test]
+fn a_hole_in_the_cuts_way_leaves_the_circles_vertex_its_name() {
+    for (op, lens_first) in [
+        ("intersect", true),
+        ("intersect", false),
+        ("subtract", true),
+        ("subtract", false),
+        ("union", true),
+        ("union", false),
+    ] {
+        let [in_the_way, aside] = [("in the way", 50.0), ("aside", 110.0)].map(|(place, turn)| {
+            let what = format!("a hole {place}, {op}, lens first: {lens_first}");
+            let hole = dir(68.0, turn);
+            let (doc, [lens, brick, out]) = drilled_document(op, lens_first, Some(hole));
+            let ev = run(&doc);
+            if let Some(e) = failure(&ev, out) {
+                panic!("{what}: the op names: {e}");
+            }
+            let (name, vertex) = circle_vertex_cites(&doc, &ev, out, [lens, brick], &what);
+            let body = crate::corpus::body_of(&ev, out);
+            let at = topo::readback::vertex_point(&body, vertex).expect("a live vertex");
+            (name, at)
+        });
+        let what = format!("{op}, lens first: {lens_first}");
+        // The two holes are two documents, which mint their own ids.
+        let spelled = |name: &editor_core::StableName| {
+            format!("{name:?}").replace(|c: char| c.is_ascii_digit(), "")
+        };
+        assert_eq!(
+            spelled(&in_the_way.0),
+            spelled(&aside.0),
+            "{what}: one name, but for its ids"
+        );
+        let apart = (in_the_way.1 - aside.1).norm();
+        assert!(apart > 1e-3, "{what}: another meridian cuts: {apart}");
+    }
+}
+
 /// `out`'s table names one conventional vertex, for a seam edge whose
 /// name derives from both of `operands`, the nodes minting the names of
 /// the faces it runs between; the vertex's name, and a pick at the
 /// vertex, resolve to that edge, and no listing hands the name out.
+/// Answers the vertex's name and the vertex.
 pub(crate) fn circle_vertex_cites(
     doc: &ProfileDoc,
     ev: &editor_core::Evaluation<f64>,
     out: RecipeNodeId,
     operands: [RecipeNodeId; 2],
     what: &str,
-) {
+) -> (editor_core::StableName, topo::VertexKey) {
     use editor_core::{EntityKind, RoleSeg, names::EntityKey, names::Entry};
     let t = crate::fixture::table(ev, out);
     let vertices: Vec<_> = t
@@ -236,7 +306,7 @@ pub(crate) fn circle_vertex_cites(
         "{what}: no listing hands out the vertex's name for a reference to hold"
     );
     assert!(
-        !editor_core::select(
+        !editor_core::test_support::selected(
             ev,
             out,
             &editor_core::Selector::of(editor_core::NamePat::of_kind(EntityKind::Vertex)),
@@ -244,6 +314,7 @@ pub(crate) fn circle_vertex_cites(
         .contains(name),
         "{what}: no selector hands out the vertex's name"
     );
+    (name.clone(), *vertex)
 }
 
 /// **The cap states no coincidence of its own cut**: the kernel cuts the

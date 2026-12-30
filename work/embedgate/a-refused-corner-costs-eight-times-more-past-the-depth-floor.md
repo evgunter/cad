@@ -2,8 +2,9 @@
 id: a-refused-corner-costs-eight-times-more-past-the-depth-floor
 kind: issue
 title: A corner refused within the band costs eight times more since the injectivity question splits past the depth floor
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 refs: [10274]
@@ -63,3 +64,38 @@ A body refused for a gap within the band costs about what it did at
 `99f141d99`, with no certificate of PR 10274's lost, or the trade is kept
 for this case on purpose and this row says so. Either way the two tongue
 rows are timed again, and come off the slow list if they are under its bar.
+
+## Read 2026-12-26 (nothing run)
+
+Does the walk stop early for a gap that the band already decides? Not in the rule for splits past the floor. `Walk::split` and `DepthLimit::of` (`crates/topo/src/clearance.rs`) go on by two things alone: `fine.left > 0`, and the cell's enclosure being wider than `Fine::wider_than` (16 ε). Neither reads a distance.
+The first split past the floor already records the refusal it would give (`depth_refusal.get_or_insert_with`, on `Taken::Past`). `FINE_SPLITS` is one count for the whole question and not per pair.
+Next step: find which pairs take the 1,070 splits, at `Taken::Past`, and whether a distance read there is within the band. Still not traced here.
+
+## What the walk does now (2026-12-28)
+
+**The further splits were of pairs that could not help.** One pair of cells left open at 16 ε refuses the whole question, and nothing answers for it afterwards. The walk cut every pair a level at a time, so all the others were cut as fine before the first of them was refused. The 2,048 are one count for the question.
+
+**One pair of cells is now taken down first, after each two faces have taken 256 splits past the floor level by level** (`FINE_BY_LEVEL` in `crates/topo/src/clearance.rs`). Taken from the first split, the order loses crossings: the walk comes to a pair it cannot settle before it comes to the crossing, and refuses.
+
+**The count is each two faces' own.** A corner's short edge of 60 ε, crossed 6 edges along, takes 130 splits past the floor in its one pair of faces. With two such corners on one face the question takes up to 173. A count of 128 for the whole question loses those crossings, and in some of them which answer is told turned on the order of the faces. The bodies are `near_run_bodies`' `a_crossing_deep_past_the_depth_budget_is_told_in_either_order_of_the_faces`.
+
+**256 loses some crossings, and that is known.** A crossing that takes more in its pair may be told as a refusal, and so may two places verified to coincide. One corner of about 580 drawn at random does: a short edge of 74.087 ε on a triangle takes 294, and is refused. 512 would tell it, and was measured to cost 17% more splits over the refusals that the order is for, with none of them dearer than before. `a_crossing_past_the_splits_by_level_is_told_as_a_refusal` holds the corner.
+
+**It gains nothing where no pair of faces comes to its count.** Questions of 8, 16 and 26 clean corners take the splits that they did.
+
+The questions of topo's and sweep's tests were asked in both orders, and no answer differs. The numbers are in the PR.
+
+The two bodies of this row, `f64`, on main:
+
+| ε | corner | splits before | splits now | past the floor |
+| --- | --- | --- | --- | --- |
+| 1e-9 | 9 ε over | 1,171 | 365 | 1,069 → 263 |
+| 1.37e-12 | 9 ε over | 975 | 363 | 873 → 261 |
+| 1e-6 | 9 ε over | 6,431 | 6,431 | 0 |
+| all three | 11 ε over | 17 | 17 | 0 |
+
+The 17 are 0 since PR 10464, which asks two flat faces as wholes first; the refused body's counts stand with it.
+
+So the refused body costs 3.6 times its 101 splits at 0, not eleven, and the rest is the 256 on purpose. Both tests stay on the slow list.
+
+**Where the floor is not reached the order changes nothing.** At 1e-6 the time is all above the floor: `a-corner-refused-in-the-band-at-1e-6-is-searched-above-the-depth-floor-for-seconds`.

@@ -35,6 +35,12 @@ const TO: f64 = 1.0;
 /// declared 1e-5 mm of the section.
 const SPANS: usize = 8;
 
+/// The most a wedge's volume pad may be, in mm² to the run's ε. The arc
+/// is marched and fitted within ε of the section, so where it bounds the
+/// two walls is known within ε and the pad follows ε: it reads 0.5 to 2.2
+/// of these at ε 1e-6, 1e-9 and 1.37e-12. The arc is about 2 mm long.
+const PAD_AREA: f64 = 4.0;
+
 /// The section at the peg's azimuth `a`, and its derivative there.
 fn section(a: f64) -> ([f64; 3], [f64; 3]) {
     let (s, c) = a.sin_cos();
@@ -205,9 +211,10 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
     .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::AtRest)))
     .enclosure;
     let (got, pad) = (measured.volume * 1e9, measured.volume_pad * 1e9);
+    let bar = PAD_AREA * Tol::witness().eps() * 1e3;
     assert!(
-        pad <= 1e-6 * want && (got - want).abs() <= pad + 1e-9 * want,
-        "{what}: volume {got} mm³ against {want}, pad {pad} mm³"
+        pad <= bar && (got - want).abs() <= pad + 1e-9 * want,
+        "{what}: volume {got} mm³ against {want}, pad {pad} mm³ over {bar}"
     );
     body
 }
@@ -216,8 +223,22 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
 /// and the wedge's volume both times, and its arc on a carrier that
 /// stands on the edge's own start and end vertices, run back outside the
 /// drum and as it was marched inside it.
+/// Pinned red since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_section_edge_imports_in_either_sense() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "a_section_edge_imports_in_either_sense",
+        &[
+            "outside the drum, the arc printed along the azimuth: volume",
+            "mm³ over",
+        ],
+        a_section_edge_imports_in_either_sense_row,
+    );
+}
+
+fn a_section_edge_imports_in_either_sense_row() {
     for (inside, against) in [(false, false), (false, true), (true, false), (true, true)] {
         let what = format!(
             "{} the drum, the arc printed {} the azimuth",

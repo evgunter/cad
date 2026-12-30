@@ -65,7 +65,7 @@ fn r2_middle_slab_at_every_band_edge_at_the_run_band() {
             assert_eq!((slab, corner), (1, 0), "step {s:e}");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.erased()),
+                sweep::LoftRead::CornerPinned.erased(),
                 "step {s:e}"
             );
         }
@@ -275,7 +275,7 @@ fn r2_the_door_mints_two_samples_per_slab_and_stops_at_the_first_refusal() {
         let e = rec
             .escalations
             .iter()
-            .filter(|e| e.source.predicate == Some(name))
+            .filter(|e| e.source.predicate == name)
             .count();
         (v, e)
     };

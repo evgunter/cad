@@ -14,15 +14,14 @@
 //! {position, angle} it has bound (PATHS-DESIGN §2):
 //!
 //! - **Open** = `PartialPath<T, NoPos, NoAng>` — every fillet's freshly
-//!   opened arrival side (the *entry* Open is the [`Open`] token, whose
-//!   binders mint the path).
+//!   opened arrival side.
 //! - **Point** = `PartialPath<T, HasPos<F>, NoAng>` — two flavors in
-//!   the position marker: [`Plain`] (no incoming carrier: `Open.at(p)`,
+//!   the position marker: [`Plain`] (no incoming carrier: [`start`]`(p)`,
 //!   a fillet arrival's `.at(p)`) and [`WithIncoming`] (a leg end —
 //!   position plus the leg's incoming end tangent as read-only
 //!   intrinsic data).
 //! - **Angle** = `PartialPath<T, NoPos, HasAng>` — a fillet arrival
-//!   bound angle-first (or the entry after `Open.angle(θ)`).
+//!   bound angle-first.
 //! - **Directed** = `PartialPath<T, HasPos<F>, HasAng>` — the state
 //!   [`fillet`](PartialPath::fillet) and every DIRECTED leg consume.
 //!
@@ -38,11 +37,11 @@
 //! [`Start`] is a first-class directed-point value — the bound entry.
 //! Using it is closing, structurally: `line_to(Start)`,
 //! `arc_to(Bulge { p: Start, b })`, `.tangent().arc_to(End { p: Start })`,
-//! `arc_onto(Start).toward(dx, dy)`, and the seam fillet
+//! `arc_onto(Start.arrives(toward(dx, dy)))`, and the seam fillet
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
 //! at the back, by the verb that targets `Start` — a leading
-//! `.fillet`/`.tangent()` is ill-typed (they need bits the entry Open
+//! `.fillet`/`.tangent()` is ill-typed (they need a bearing the entry
 //! lacks).
 //!
 //! The seam's own junction is the one declaration that cannot ride a
@@ -158,14 +157,14 @@
 //!
 //! ```
 //! use geom_core::{Point2, Tol};
-//! use profile::{ConstructedProfile, Open, SketchPlane, Start};
+//! use profile::{ConstructedProfile, SketchPlane, Start, start};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let tol = Tol::witness();
 //! let (east, north) = (0.0_f64, std::f64::consts::FRAC_PI_2);
 //! let (west, south) = (std::f64::consts::PI, -north);
 //! let r = 0.25;
-//! let square = Open.at(Point2::new(0.0, -1.0)).angle(east, tol)?
+//! let square = start(Point2::new(0.0, -1.0)).angle(east, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(1.0, 0.0), tol)?.angle(north, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(0.0, 1.0), tol)?.angle(west, tol)?
 //!     .fillet(r, tol)?.at(Point2::new(-1.0, 0.0), tol)?.angle(south, tol)?
@@ -185,47 +184,50 @@
 //! A second director on a Directed tip is ill-typed:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap().angle(1.0);
+//! use geom_core::{Point2, Tol};
+//! use profile::start;
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap().angle(1.0, tol);
 //! ```
 //!
 //! `.tangent()` on a plain point (no incoming direction to inherit):
 //!
 //! ```compile_fail,E0599
 //! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).tangent();
+//! use profile::start;
+//! let p = start(Point2::new(0.0, 0.0)).tangent();
 //! ```
 //!
 //! A leading `.fillet` / `.tangent()` (the seam's content cannot be
 //! authored from the front):
 //!
 //! ```compile_fail,E0599
-//! use profile::Open;
-//! let p = Open.fillet(0.5);
+//! use geom_core::{Point2, Tol};
+//! let p = profile::start(Point2::new(0.0, 0.0)).fillet(0.5, Tol::witness());
 //! ```
 //!
-//! Legs cannot depart a half-bound tip:
+//! A bearing-taking leg cannot depart a tip with no bearing:
 //!
 //! ```compile_fail,E0599
-//! use profile::Open;
-//! let p = Open.angle(0.0_f64).line(1.0);
+//! use geom_core::{Point2, Tol};
+//! let p = profile::start(Point2::new(0.0, 0.0)).line(1.0, Tol::witness());
 //! ```
 //!
 //! The widened director surface is the SAME slot, so `.toward` is a
 //! second director on a Directed tip exactly as `.angle` is:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap().toward(1.0, 0.0);
+//! use geom_core::{Point2, Tol};
+//! use profile::start;
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap().toward(1.0, 0.0, tol);
 //! ```
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
+//! use geom_core::{Point2, Tol};
+//! use profile::start;
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0, tol).unwrap().toward(0.0, 1.0, tol);
 //! ```
 //!
 //! `Radius` says neither where an arc ends nor how far it runs, so it
@@ -233,9 +235,9 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Radius};
+//! use profile::{ArcSide, Radius, start};
 //! let tol = Tol::witness();
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
 //!     .arc_to(Radius { r: 1.0, side: ArcSide::Left }, tol);
 //! ```
 //!
@@ -244,15 +246,15 @@
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Sweep};
-//! let p = Open.at(Point2::new(0.0_f64, 0.0))
+//! use profile::{ArcSide, Sweep, start};
+//! let p = start(Point2::new(0.0_f64, 0.0))
 //!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: 1.0 }, Tol::witness());
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{End, Open};
-//! let p = Open.at(Point2::new(0.0_f64, 0.0))
+//! use profile::{End, start};
+//! let p = start(Point2::new(0.0_f64, 0.0))
 //!     .arc_to(End { p: Point2::new(1.0, 1.0) }, Tol::witness());
 //! ```
 //!
@@ -262,36 +264,36 @@
 //!
 //! ```
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.tangent().line(1.0, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0599
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.line(1.0, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0599
 //! use geom_core::{Point2, Tol};
-//! use profile::Open;
+//! use profile::start;
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.fillet(0.5, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Point2, Tol};
-//! use profile::{ArcSide, Open, Radius};
+//! use profile::{ArcSide, Radius, start};
 //! let tol = Tol::witness();
-//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let end = start(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
 //! let p = end.arc_fillet(Radius { r: 1.0, side: ArcSide::Left }, 0.5, tol)?;
 //! # Ok::<(), profile::PathError<f64>>(())
 //! ```
@@ -313,30 +315,33 @@
 //! tip to continue from, so no chain verb exists on its result:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! let loop_ = profile::circle(Point2::new(0.0, 0.0), 1.0).unwrap();
-//! let more = loop_.line_to(Point2::new(1.0, 0.0));
+//! use geom_core::{Point2, Tol};
+//! let tol = Tol::witness();
+//! let loop_ = profile::circle(Point2::new(0.0, 0.0), 1.0, tol).unwrap();
+//! let more = loop_.line_to(Point2::new(1.0, 0.0), tol);
 //! ```
 //!
 //! The far-end anchor is an ARRIVAL-side form: it needs the position
 //! slot empty and the angle slot bound, so it is ill-typed on a
 //! Directed tip (position already bound) …
 //!
-//! ```compile_fail,E0308
-//! use geom_core::Point2;
-//! use profile::Open;
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .to(Point2::new(1.0, 0.0));
+//! ```compile_fail,E0599
+//! use geom_core::{Point2, Tol};
+//! use profile::start;
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//!     .to(Point2::new(1.0, 0.0), tol);
 //! ```
 //!
 //! … and its `Start` spelling is deliberately absent (the seam fillet
 //! `.fillet(r).to(Start)` is the closing form, from the unbound Open):
 //!
-//! ```compile_fail,E0277
-//! use geom_core::Point2;
-//! use profile::{Open, Start};
-//! let p = Open.at(Point2::new(0.0, 0.0)).angle(0.0).unwrap()
-//!     .fillet(0.5).unwrap().angle(1.0).unwrap().to(Start);
+//! ```compile_fail,E0308
+//! use geom_core::{Point2, Tol};
+//! use profile::{Start, start};
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0)).angle(0.0, tol).unwrap()
+//!     .fillet(0.5, tol).unwrap().angle(1.0, tol).unwrap().to(Start, tol);
 //! ```
 //!
 //! **§2c**: the fused family's INADMISSIBLE (state, mode) pairs are
@@ -344,10 +349,11 @@
 //! there) …
 //!
 //! ```compile_fail,E0277
-//! use geom_core::Point2;
-//! use profile::{Bulge, Open};
-//! let p = Open.at(Point2::new(0.0, 0.0_f64)).angle(0.0).unwrap()
-//!     .fillet_arc(0.25, Bulge { p: Point2::new(2.0, 2.0), b: 0.5 });
+//! use geom_core::{Point2, Tol};
+//! use profile::{Bulge, start};
+//! let tol = Tol::witness();
+//! let p = start(Point2::new(0.0, 0.0_f64)).angle(0.0, tol).unwrap()
+//!     .fillet_arc(0.25, Bulge { p: Point2::new(2.0, 2.0), b: 0.5 }, tol);
 //! ```
 //!
 //! … an interior arc arrival EMITS its run at the verb and lands on an
@@ -358,9 +364,9 @@
 //! ```
 //! use geom_core::Tol;
 //! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open};
+//! use profile::{ArcSweep, Center, start};
 //! let tol = Tol::witness();
-//! let sharp = Open.at(Point2::new(5.05, -1.6_f64)).toward(2.1, 0.8, tol).unwrap()
+//! let sharp = start(Point2::new(5.05, -1.6_f64)).toward(2.1, 0.8, tol).unwrap()
 //!     .fillet_arc(0.5, Center {
 //!         c: Point2::new(7.0, 0.0),
 //!         winding: ArcSweep::Ccw,
@@ -377,31 +383,32 @@
 //! loop, so nothing continues from its result:
 //!
 //! ```compile_fail,E0599
-//! use geom_core::Point2;
-//! use profile::{ArcSweep, Center, Open, Start};
-//! let done = Open.at(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0).unwrap()
+//! use geom_core::{Point2, Tol};
+//! use profile::{ArcSweep, Center, Start, start};
+//! let tol = Tol::witness();
+//! let done = start(Point2::new(0.0, 0.0_f64)).toward(1.0, 0.0, tol).unwrap()
 //!     .fillet_arc(0.3, Center {
 //!         c: Point2::new(2.0, -2.0),
 //!         winding: ArcSweep::Ccw,
 //!         p: Start,
-//!     })
+//!     }, tol)
 //!     .unwrap();
-//! let more = done.line_to(Point2::new(1.0, 1.0));
+//! let more = done.line_to(Point2::new(1.0, 1.0), tol);
 //! ```
 //!
 //! Use after close (closing verbs consume the path):
 //!
 //! ```compile_fail,E0382
-//! use geom_core::Point2;
-//! use profile::{Open, Start};
-//! let path = Open
-//!     .at(Point2::new(0.0, 0.0))
-//!     .line_to(Point2::new(1.0, 0.0))
+//! use geom_core::{Point2, Tol};
+//! use profile::{Start, start};
+//! let tol = Tol::witness();
+//! let path = start(Point2::new(0.0, 0.0))
+//!     .line_to(Point2::new(1.0, 0.0), tol)
 //!     .unwrap()
-//!     .line_to(Point2::new(0.5, 1.0))
+//!     .line_to(Point2::new(0.5, 1.0), tol)
 //!     .unwrap();
-//! let done = path.line_to(Start);
-//! let again = path.line_to(Start);
+//! let done = path.line_to(Start, tol);
+//! let again = path.line_to(Start, tol);
 //! ```
 
 use core::marker::PhantomData;
@@ -423,8 +430,8 @@ use crate::sugar::{
     ArcSweep, LineFilletTrims, TrimRefusal, exact_fit_reach, line_line_fillet_trims,
 };
 use crate::validate::{
-    ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE, ELLIPSE_SCENE_RESOLUTION_RECOURSE,
-    FilletLeg, FilletLegCarrier, NoCornerReason, OverrunLegs,
+    ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_SCENE_RESOLUTION_RECOURSE, FilletLeg, FilletLegCarrier,
+    NoCornerReason, OverrunLegs,
 };
 use crate::{BuiltArc, BuiltEllipse, Stride};
 use geom_core::k_stats::{decide, decide_reported};
@@ -458,11 +465,11 @@ pub use family::{
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
 /// [`program`]; this module is their public home.
-pub use onto::{ArcOnto, ArcOntoStart, OntoTarget};
-pub use open::{Joint, JointKind, Leg, OpenPath, PlanarChain};
+pub use onto::{OntoTarget, StartArrives};
+pub use open::{Course, Joint, JointKind, Leg, OpenPath, PlanarChain};
 pub use order::{Closer, OrderFault};
 #[doc(inline)]
-pub use program::{circle, circle_split, ellipse, rectangle};
+pub use program::{circle, circle_split, ellipse, rectangle, start};
 pub use schedule::{Schedule, Scheduled, Settles};
 pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
@@ -534,7 +541,7 @@ pub struct NoPos;
 pub struct HasPos<F>(PhantomData<F>);
 
 /// A plain point: position only, no incoming carrier (the entry
-/// `Open.at(p)`, a fillet arrival's `.at(p)`).
+/// [`start`]`(p)`, a fillet arrival's `.at(p)`).
 #[derive(Clone, Copy, Debug)]
 pub struct Plain;
 
@@ -577,25 +584,17 @@ impl AngMarker for HasAng {}
 // Tokens.
 // ------------------------------------------------------------------
 
-/// The entry token: `Open.at(p)` / `Open.angle(θ)` author the first
-/// side (either binder order). The entry's own junction check happens
-/// at the seam, when a verb targets [`Start`].
-///
-/// A leading `.fillet`/`.tangent()` is ill-typed here — the seam's
-/// content cannot be authored from the front (PATHS-DESIGN §2's entry
-/// rule): this token has no such methods, and the fillet-arrival Open
-/// state ([`PartialPath<T, NoPos, NoAng>`]) has none either.
-///
-/// `.to(dp)` at the entry is omitted in this lowering: its only
-/// arguments are curve-pose values (`c.start()`/`c.end()`), which
-/// arrive with NURBS legs in v2 (see the module docs).
+/// The entry of a chain whose first side is an arc that a fillet
+/// trims: `Open.arc_fillet(…)` and `Open.arc_fillet_arc(…)`, whose arc
+/// names the chain's first point. Every other chain begins with
+/// [`start`].
 #[derive(Clone, Copy, Debug)]
 pub struct Open;
 
 /// The closure token: a first-class directed-point VALUE — the bound
 /// entry (both bits by the time the loop returns), legal wherever a
-/// directed-point/position argument goes. **Using it is closing,
-/// structurally**: the endpoint IS the start point by reference,
+/// target goes, and not as a centre or a [`Via`]'s `q`. **Using it is
+/// closing, structurally**: the endpoint IS the start point by reference,
 /// authored once; closure never depends on re-typed coordinates
 /// value-matching.
 #[derive(Clone, Copy, Debug)]
@@ -1770,9 +1769,8 @@ pub enum PathError<T: Real> {
     /// difference over the length it is taken across (an arc's radius
     /// `ρ`, a line's length), so levered by the joint's arm — the
     /// shorter leg's, never longer than the fillet's own `min(ρ, chord)`
-    /// — the turn resolves only to about `scale · 2⁻⁵² · arm/ρ`, at most
-    /// about `scale · 2⁻⁵²` (`resolution`). Past the distance from the
-    /// origin where that floor is coarser than ε the joint cannot be
+    /// — the turn is read to no better than the rounding of `scale`. Where
+    /// that is coarser than ε the joint cannot be
     /// classified whatever the turn is, and the lever is the magnitude,
     /// not the turn: see
     /// [`FilletArcFlattenedInStorage`](Self::FilletArcFlattenedInStorage)
@@ -1787,9 +1785,6 @@ pub enum PathError<T: Real> {
         /// centres, or the arc's own vertices where its carrier
         /// disagrees with them.
         scale: Told,
-        /// About the finest that difference could have been read:
-        /// `scale · 2^-52`, meters.
-        resolution: Told,
         /// The gate whose classification refused the stored form.
         gate: Gate,
         /// The margin it classified, meters.
@@ -1841,6 +1836,25 @@ pub enum PathError<T: Real> {
         /// The target that the author wrote, `None` where it is the
         /// length.
         target: Option<StraightTarget>,
+    },
+    /// **A leg to a written coordinate starts on it**
+    /// (`Gate::PathCoordinateGap`), so there is no leg to draw.
+    CoordinateAtDeparture {
+        /// Which coordinate is written.
+        axis: CoordinateAxis,
+        /// The written coordinate, meters.
+        at: Told,
+    },
+    /// **A leg's heading is shown not to meet the written coordinate**
+    /// ahead of the leg, inside the session box
+    /// (`Gate::PathCoordinateAhead`, `Gate::PathCoordinatePastTheBox`).
+    CoordinateUnreached {
+        /// Which coordinate is written.
+        axis: CoordinateAxis,
+        /// The written coordinate, meters.
+        at: Told,
+        /// Where the heading meets it instead.
+        missed: CoordinateMissed,
     },
     /// A fillet radius that is not definitely positive: r = 0
     /// degenerates the arc and a negative r mirrors the tangent points
@@ -2072,15 +2086,6 @@ pub enum PathError<T: Real> {
         /// is far off.
         off: Told,
     },
-    /// The two semi-axes of an `ellipse_to` or an `ellipse` are within the
-    /// band of each other: the tolerance reads the ellipse as a circle, a
-    /// carrier of its own that `arc_to` or `circle` writes
-    /// (`Gate::PathStretchRound`).
-    StretchNearCircle {
-        /// The semi-axis along the ellipse's direction less the one across it,
-        /// meters.
-        difference: Told,
-    },
     /// An `ellipse_to`'s ends are within the band of each other: the leg
     /// spans no arc short of the whole ellipse, which [`ellipse`](ellipse()) draws.
     DegenerateEllipseChord {
@@ -2094,9 +2099,8 @@ pub enum PathError<T: Real> {
     /// at a point scalar (`seg::read_back_arc`): its start off its
     /// carrier, its landing off its end vertex, a `Via` arc's carrier off
     /// its through-point, or the other arc between its ends than the
-    /// turn it was authored to. The miss stands clear of the read's own
-    /// rounding by the band, on a scene the authored data's magnitude
-    /// resolves. Every construction's arc meets all four over the reals,
+    /// turn it was authored to. It was read at a magnitude inside the
+    /// run's rounding reach. Every construction's arc meets all four over the reals,
     /// so this is its arithmetic losing digits: a kernel defect, not the
     /// input.
     ArcMissesAuthoredPoint {
@@ -2114,8 +2118,6 @@ pub enum PathError<T: Real> {
         miss: Told,
         /// The magnitude the read was taken at, meters.
         scale: Told,
-        /// The rounding the read carries at that magnitude, meters.
-        resolution: Told,
         /// The stored arc's turn, radians.
         turn: Told,
         /// The turn sense the construction authored, where it authors
@@ -2123,8 +2125,7 @@ pub enum PathError<T: Real> {
         authored: Option<ArcSweep>,
     },
     /// **The same miss, where the scene cannot call it a defect**: the
-    /// authored data's magnitude does not resolve the read, the miss is
-    /// within the read's own rounding at its magnitude, or the read is
+    /// read's magnitude is past the run's rounding reach, or the read is
     /// not finite. The miss may be the input's conditioning or the
     /// construction's, which a point scalar cannot tell apart. Refused,
     /// not passed: a stored arc off what was authored is unusable either
@@ -2146,21 +2147,12 @@ pub enum PathError<T: Real> {
         miss: Told,
         /// The magnitude the read was taken at, meters.
         scale: Told,
-        /// The rounding the read carries at that magnitude, meters.
-        resolution: Told,
         /// The stored arc's turn, radians.
         turn: Told,
         /// The turn sense the construction authored, where it authors
         /// one apart from its sweep.
         authored: Option<ArcSweep>,
     },
-    /// The far-end-anchor form (`.angle(θ).to(p)` / `.toward(..).to(p)`)
-    /// was reached with no opened fillet — at the ENTRY, where the
-    /// direction is bound but no side is waiting to be terminated. The
-    /// form ends an ARRIVAL side at its own anchor; the entry authors
-    /// the first side with `.at(p)` and the seam is authored at the
-    /// back (PATHS-DESIGN §2's entry rule).
-    FarEndAnchorWithoutFillet,
     /// A gate could not decide at this scalar (in-band margin or
     /// poisoned input) — typed, never a guess. Its subject and ending
     /// are derived from the gate and the site.
@@ -2313,6 +2305,10 @@ pub enum PathErrorKind {
     SeamRetrimsArcFirstSide,
     /// [`PathError::NonpositiveLeg`].
     NonpositiveLeg,
+    /// [`PathError::CoordinateAtDeparture`].
+    CoordinateAtDeparture,
+    /// [`PathError::CoordinateUnreached`].
+    CoordinateUnreached,
     /// [`PathError::NonpositiveFilletRadius`].
     NonpositiveFilletRadius,
     /// [`PathError::NonpositiveCircleRadius`].
@@ -2349,8 +2345,6 @@ pub enum PathErrorKind {
     DegenerateStretch,
     /// [`PathError::StretchEndOffEllipse`].
     StretchEndOffEllipse,
-    /// [`PathError::StretchNearCircle`].
-    StretchNearCircle,
     /// [`PathError::DegenerateEllipseChord`].
     DegenerateEllipseChord,
     /// [`PathError::ClosesWithNothingDrawn`].
@@ -2359,8 +2353,6 @@ pub enum PathErrorKind {
     ArcMissesAuthoredPoint,
     /// [`PathError::ArcMissBelowSceneResolution`].
     ArcMissBelowSceneResolution,
-    /// [`PathError::FarEndAnchorWithoutFillet`].
-    FarEndAnchorWithoutFillet,
     /// [`PathError::Escalated`].
     Escalated,
     /// [`PathError::Band`].
@@ -2459,6 +2451,8 @@ impl<T: Real> PathError<T> {
             Self::ArcLegOnBoundArrival => PathErrorKind::ArcLegOnBoundArrival,
             Self::SeamRetrimsArcFirstSide => PathErrorKind::SeamRetrimsArcFirstSide,
             Self::NonpositiveLeg { .. } => PathErrorKind::NonpositiveLeg,
+            Self::CoordinateAtDeparture { .. } => PathErrorKind::CoordinateAtDeparture,
+            Self::CoordinateUnreached { .. } => PathErrorKind::CoordinateUnreached,
             Self::NonpositiveFilletRadius { .. } => PathErrorKind::NonpositiveFilletRadius,
             Self::NonpositiveCircleRadius { .. } => PathErrorKind::NonpositiveCircleRadius,
             Self::NonpositiveRectangleSide { .. } => PathErrorKind::NonpositiveRectangleSide,
@@ -2477,12 +2471,10 @@ impl<T: Real> PathError<T> {
             Self::NonpositiveStretchFactor { .. } => PathErrorKind::NonpositiveStretchFactor,
             Self::DegenerateStretch { .. } => PathErrorKind::DegenerateStretch,
             Self::StretchEndOffEllipse { .. } => PathErrorKind::StretchEndOffEllipse,
-            Self::StretchNearCircle { .. } => PathErrorKind::StretchNearCircle,
             Self::DegenerateEllipseChord { .. } => PathErrorKind::DegenerateEllipseChord,
             Self::ClosesWithNothingDrawn => PathErrorKind::ClosesWithNothingDrawn,
             Self::ArcMissesAuthoredPoint { .. } => PathErrorKind::ArcMissesAuthoredPoint,
             Self::ArcMissBelowSceneResolution { .. } => PathErrorKind::ArcMissBelowSceneResolution,
-            Self::FarEndAnchorWithoutFillet => PathErrorKind::FarEndAnchorWithoutFillet,
             Self::Escalated { .. } => PathErrorKind::Escalated,
             Self::Band(_) => PathErrorKind::Band,
             Self::Structure(_) => PathErrorKind::Structure,
@@ -2623,6 +2615,69 @@ impl StraightTarget {
                  where a direction is bound before the leg, bind the opposite one"
             }
         }
+    }
+}
+
+/// **Which coordinate of a point a written number fixes**
+/// ([`Step::LineToCoordinate`]). `Display` is its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoordinateAxis {
+    /// `x`.
+    X,
+    /// `y`.
+    Y,
+}
+
+impl CoordinateAxis {
+    /// This one of a pair of coordinates.
+    fn of<T>(self, [x, y]: [T; 2]) -> T {
+        match self {
+            Self::X => x,
+            Self::Y => y,
+        }
+    }
+
+    /// `p` with this coordinate written `at`.
+    fn written<T: Real>(self, p: Point2<T>, at: T) -> Point2<T> {
+        match self {
+            Self::X => Point2::new(at, p.y),
+            Self::Y => Point2::new(p.x, at),
+        }
+    }
+}
+
+impl core::fmt::Display for CoordinateAxis {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::X => "x",
+            Self::Y => "y",
+        })
+    }
+}
+
+/// **Where a leg's heading meets the coordinate that it does not reach**
+/// ([`PathError::CoordinateUnreached`]). `Display` is the clause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CoordinateMissed {
+    /// Behind the leg's departure.
+    Behind,
+    /// Farther off than any two points of the session box stand apart, or
+    /// nowhere.
+    PastTheBox,
+    /// Nowhere in the box, whatever the heading: the coordinate itself is
+    /// that far off.
+    OutsideTheBox,
+}
+
+impl core::fmt::Display for CoordinateMissed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Behind => "the coordinate is behind it",
+            Self::PastTheBox => {
+                "it runs level with the coordinate, or meets it only past the session box"
+            }
+            Self::OutsideTheBox => "the coordinate lies outside the session box",
+        })
     }
 }
 
@@ -2987,20 +3042,18 @@ impl<T: Real> Tell for PathError<T> {
                 turn,
                 radius,
                 scale,
-                resolution,
                 gate,
                 margin,
             } => write!(
                 f,
                 "a radius-{radius} fillet through a turn of {turn} needs a tangency \
-                 the scene cannot resolve: lengths of about {scale} resolve only to about \
-                 {resolution} ('{}' classifies it at {margin}). Recourse: \
+                 the scene cannot resolve at lengths of about {scale} \
+                 ('{}' classifies it at {margin}). Recourse: \
                  {FILLET_SCENE_RESOLUTION_RECOURSE}",
                 gate.erased(),
                 radius = radius.told_in(notation),
                 turn = turn.told_in(notation),
                 scale = scale.told_in(notation),
-                resolution = resolution.told_in(notation),
                 margin = margin.told_in(notation)
             ),
             Self::ArcLegOnOpenFillet { site } => write!(f, "{site}"),
@@ -3052,6 +3105,23 @@ impl<T: Real> Tell for PathError<T> {
                  the final path (every authored point lies on the final path, authored once); \
                  a sub-tolerance length is a degenerate segment",
                 length = length.told_in(notation)
+            ),
+            Self::CoordinateAtDeparture { axis, at } => write!(
+                f,
+                "this leg runs to {axis} = {at}, and starts there already. Recourse: {lever}",
+                at = at.told_in(notation),
+                lever = crate::gate::COORDINATE_GAP_LEVER
+            ),
+            Self::CoordinateUnreached { axis, at, missed } => write!(
+                f,
+                "this leg's heading does not reach {axis} = {at}: {missed}. Recourse: {lever}",
+                at = at.told_in(notation),
+                lever = match missed {
+                    CoordinateMissed::Behind | CoordinateMissed::PastTheBox => {
+                        crate::gate::COORDINATE_HEADING_LEVER
+                    }
+                    CoordinateMissed::OutsideTheBox => crate::gate::COORDINATE_PLACE_LEVER,
+                }
             ),
             Self::NonpositiveFilletRadius { radius } => write!(
                 f,
@@ -3195,12 +3265,6 @@ impl<T: Real> Tell for PathError<T> {
                     end = radii.second().told_in(notation),
                 )
             }
-            Self::StretchNearCircle { difference } => write!(
-                f,
-                "the ellipse's two semi-axes are {difference} apart, which the tolerance \
-                 reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}",
-                difference = difference.told_in(notation)
-            ),
             Self::DegenerateEllipseChord { chord } => write!(
                 f,
                 "an ellipse leg spans no arc short of the whole ellipse (chord {chord}): its two \
@@ -3215,12 +3279,9 @@ impl<T: Real> Tell for PathError<T> {
                 point,
                 miss,
                 scale,
-                resolution,
                 turn,
                 authored,
             } => {
-                let read_at = miss.beside(resolution);
-                let (miss, resolution) = (read_at.first(), read_at.second());
                 read_back_sentence(
                     f,
                     notation,
@@ -3234,10 +3295,8 @@ impl<T: Real> Tell for PathError<T> {
                 )?;
                 write!(
                     f,
-                    ", clear of the {resolution} its read rounds to at {scale} \
-                     ('{predicate}'). {KERNEL_DEFECT_ENDING}",
+                    ", read at {scale} ('{predicate}'). {KERNEL_DEFECT_ENDING}",
                     predicate = read.gate().erased(),
-                    resolution = resolution.told_in(notation),
                     scale = scale.told_in(notation)
                 )
             }
@@ -3248,12 +3307,9 @@ impl<T: Real> Tell for PathError<T> {
                 point,
                 miss,
                 scale,
-                resolution,
                 turn,
                 authored,
             } => {
-                let read_at = miss.beside(resolution);
-                let (miss, resolution) = (read_at.first(), read_at.second());
                 read_back_sentence(
                     f,
                     notation,
@@ -3267,23 +3323,16 @@ impl<T: Real> Tell for PathError<T> {
                 )?;
                 write!(
                     f,
-                    "; at {scale} its read rounds to {resolution}, too coarse to call \
-                     this a defect ('{predicate}'). Recourse: {recourse}",
+                    "; {scale} is too far out for this tolerance to call it a defect \
+                     ('{predicate}'). Recourse: {recourse}",
                     recourse = match verb {
                         program::Verb::EllipseTo => ELLIPSE_SCENE_RESOLUTION_RECOURSE,
                         _ => ARC_SCENE_RESOLUTION_RECOURSE,
                     },
                     predicate = read.gate().erased(),
-                    scale = scale.told_in(notation),
-                    resolution = resolution.told_in(notation)
+                    scale = scale.told_in(notation)
                 )
             }
-            Self::FarEndAnchorWithoutFillet => write!(
-                f,
-                "\"end fillet side at\" (`to`) ends a fillet's arrival side at its own anchor, and no \
-                 fillet is open here. Recourse: say where a chain begins with \"start at\" (`at`), \
-                 and close it by a step that ends at Start"
-            ),
             // The subject and the ending are the gate's, read at the
             // site: at the stored-form re-read the loop is one this door
             // is about to store, so the levers are the stored form's own
@@ -3435,7 +3484,8 @@ struct TangentArcGeom<T: Real> {
     /// The leg, as [`tangent_arc`] built it, or the Zero that made it a
     /// line: the target's offset from the departure line.
     leg: Result<BuiltArc<T>, geom_core::MarginDiag>,
-    /// The arc's end tangent: the departure reflected across the chord.
+    /// The leg's end tangent: the departure reflected across an arc's
+    /// chord, or the departure itself where the leg is a line.
     end_ang: UnitVec2<T>,
     /// The leg's carrier circle (none for a line).
     carrier: Option<ArcData<T>>,
@@ -4061,9 +4111,12 @@ pub struct Core<T: Real> {
     /// not stored yet: its turn is read when that leg is, at the
     /// shorter of the two legs' arms ([`junction_check`]).
     junction: Option<PendingJunction<T>>,
-    /// Every junction the chain read when its departing leg was stored,
-    /// as (vertex, arriving tangent, departing tangent): what a corner
-    /// turns by ([`JointKind::Corner`]).
+    /// **The directions the chain holds each joint to**, as (vertex,
+    /// arriving, departing): a corner's are the two its junction check
+    /// read, when its departing leg was stored; a constructed joint's are
+    /// the one direction both its legs run along, reversed on the way out
+    /// at a cusp. What an open chain's legs run from and to
+    /// ([`Leg::departs`], [`Leg::arrives`]) and a corner turns by.
     junctions: Vec<(usize, UnitVec2<T>, UnitVec2<T>)>,
     /// How this lowering treats the discrete decisions inside it:
     /// selecting freely and recording what it selected, or consuming a
@@ -4174,8 +4227,8 @@ impl<T: Real> Core<T> {
     /// **Every row records BEFORE it constructs, the entry rows
     /// included.** An entry verb has no core to record into until its
     /// kernel mints one, so the kernel takes the step and records it
-    /// there ([`Open::at_kernel`], [`Open::director`]) rather than the
-    /// row recording into the path it just built.
+    /// there ([`start_kernel`]) rather than the row recording into the
+    /// path it just built.
     ///
     /// A step recorded over one that left something it was due is a
     /// disagreement ([`Core::agreement`]), which every later door
@@ -4523,17 +4576,22 @@ impl<T: Real> Core<T> {
             })
     }
 
-    /// Constructs the joint at the current last vertex tangent.
-    fn construct_last(&mut self) {
+    /// Constructs the joint at the current last vertex tangent, both its
+    /// legs held to run along `along` there.
+    fn construct_last(&mut self, along: UnitVec2<T>) {
         if let Some(last) = self.verts.len().checked_sub(1) {
             self.tangent.push(last);
+            self.junctions.push((last, along, along));
         }
     }
 
-    /// Notes a declared cusp at the chain's last vertex.
-    fn cusp_at_last(&mut self) {
+    /// Constructs the joint at the current last vertex as a declared
+    /// cusp: the leg arriving along `along` is left in reverse.
+    fn construct_last_cusp(&mut self, along: UnitVec2<T>) {
         if let Some(last) = self.verts.len().checked_sub(1) {
+            self.tangent.push(last);
             self.cusps.push(last);
+            self.junctions.push((last, along, -along));
         }
     }
 
@@ -4627,24 +4685,6 @@ impl<T: Real> Core<T> {
         let (links, joints, structure) = self.lower(Ends::Closed, tol)?;
         Ok(ClosedLoop {
             loop_: ConstructedLoop::from_chain(links, joints),
-            program: self.program,
-            structure,
-        })
-    }
-
-    /// Finishes the chain OPEN at its last vertex, returning it paired
-    /// with the program that produced it (see [`OpenPath`]): its entry
-    /// pose is the entry vertex and the direction its first leg left
-    /// along.
-    fn finish_open(mut self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
-        let heading = self.start_ang.ok_or(PathError::UnderdeterminedLeg {
-            site: "a chain ended open before any leg bound its entry direction",
-        })?;
-        let end = self.head()?;
-        let (links, joints, structure) = self.lower(Ends::Open, tol)?;
-        let chain = PlanarChain::of(heading, links, end, &joints, &self.cusps, &self.junctions)?;
-        Ok(OpenPath {
-            chain,
             program: self.program,
             structure,
         })
@@ -4924,7 +4964,8 @@ fn via_arc<T: Real>(
 /// the side of the departure the caller decided `b` lies on, with `d = b − a` resolved
 /// along and across `u` — no root. Δθ = 4·atan(X) with X the tangent of
 /// half the angle δ from `u` to the chord (the arc turns 2δ, so X is
-/// tan(θ/4)), [`crate::sugar::split_half_tan`]`(across, along, |d|)`.
+/// tan(θ/4)), read on the side that [`Gate::PathCollinearTarget`]
+/// decided ([`crate::sugar::split_half_tan_on_side`]).
 ///
 /// **Its endpoint facts are theorems** ([`crate::Facts::Registered`]):
 /// `‖a − c‖² = ρ²` because n̂ is a unit normal, and
@@ -4950,7 +4991,7 @@ fn tangent_arc<T: Real>(
     // bisector by the unit's rounding (a recorded keep,
     // `tangent-arcs-construction-reads-across-on-its-stored-unit`).
     let (along, across) = (u.dot(d), u.perp_dot(d));
-    let x = crate::sugar::split_half_tan(across, along, d.norm());
+    let x = crate::sugar::split_half_tan_on_side(side, across, along);
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
     // The tangents at the ends are the departure at `a` and, at `b`, the
     // departure reflected across the chord ([`crate::radial_from_tangent`]).
@@ -4967,10 +5008,14 @@ fn tangent_arc<T: Real>(
 }
 
 /// **The tangent arc's geometry**: the leg from `at` leaving along
-/// `dep` to `p` ([`tangent_arc`]), its end tangent (the departure
-/// reflected across the chord), and the degeneracies only the declared
-/// departure can name. A `p` DECIDED on the departure line is the
-/// straight segment ahead of `at`, and no arc behind it
+/// `dep` to `p` ([`tangent_arc`]), its end tangent, and the degeneracies
+/// only the declared departure can name. An arc's end tangent is the
+/// departure reflected across the chord. A `p` DECIDED on the departure
+/// line is the straight segment ahead of `at`, which arrives along the
+/// departure itself, as every straight leg off a bound direction does:
+/// the chord may lie off it by the tolerance over the leg's length, and a
+/// reflection across the chord would hand on twice that. There is no arc
+/// behind `at`
 /// ([`PathError::DegenerateArcChord`], as is `p` at `at`); a `p` the
 /// band cannot place on or off the line escalates. `arc_to(End)`
 /// runs it from its tip; `arc_onto` runs it from its target, backwards
@@ -5009,10 +5054,14 @@ fn tangent_arc_geom<T: Decide>(
         .map_err(PathError::escalated)?;
     // The arc arrives along `u` reflected across its chord: the
     // tangent-chord angle is the same at both ends.
-    let end_ang = u.reflected_across(d);
-    let bent = |sense| Ok(tangent_arc(at, u, p, sense).sensed(sense));
-    let leg = match offset.sign {
-        Sign::Zero => Err(offset.margin),
+    let bent = |sense| {
+        (
+            Ok(tangent_arc(at, u, p, sense).sensed(sense)),
+            u.reflected_across(d),
+        )
+    };
+    let (leg, end_ang) = match offset.sign {
+        Sign::Zero => (Err(offset.margin), u),
         Sign::Positive => bent(ArcSweep::Ccw),
         Sign::Negative => bent(ArcSweep::Cw),
     };
@@ -5044,7 +5093,8 @@ fn tangent_arc_geom<T: Decide>(
 /// and refusals serve both verbs unchanged, the authored arrival is the
 /// one direction that enters the carrier: the geometry's `end_ang` is
 /// `arrival` itself, and the second value is the DERIVED DEPARTURE at
-/// `at` (the chord reflection of `arrival`).
+/// `at` (the chord reflection of `arrival`, or `arrival` where the leg is
+/// straight).
 fn onto_arc_geom<T: Decide>(
     at: Point2<T>,
     arrival: UnitVec2<T>,
@@ -5302,6 +5352,68 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
     carrier.map_or(chord, |carrier| arc_arm(&carrier, chord))
 }
 
+/// **How far along its heading a leg runs to a written coordinate** `to`:
+/// `gap / rate`, for the departure's `gap` from the coordinate and the
+/// heading's `rate` across it, both signed along `axis`.
+///
+/// Three readings, each a refusal only where it is shown, and undecided by
+/// its own gate where it is not. **What is shown is said before what is
+/// undecided**: a heading shown to miss the coordinate one way is refused
+/// so, though another reading of it is in band.
+///
+/// - **The departure stands off the coordinate**: `gap`, on the linear band.
+/// - **The heading meets it in the box.** Both ends of the leg are points of
+///   one body in the box, so they stand no farther apart than its diagonal,
+///   whatever frame the sketch is stood on. The coordinate is met within
+///   that where `|gap|` is at most what the heading covers of it over the
+///   diagonal. So a heading is never held to be level with the coordinate
+///   for being nearly so. Where the gap is past the diagonal itself, no
+///   heading meets it, and the refusal says so.
+/// - **It meets it ahead**: the quotient. Behind the departure it is not
+///   reached, on whichever side of the box's edge it falls.
+///
+/// Dividing by the rate magnifies the rounding of the departure and of the
+/// heading along the leg. That moves the end along the coordinate, which
+/// the end keeps ([`CoordinateAxis::written`]), and is not asked here.
+fn run_to_coordinate<T: Decide>(
+    (axis, to): (CoordinateAxis, T),
+    gap: T,
+    rate: T,
+    tol: Tol,
+) -> Result<T, PathError<T>> {
+    let band = linear_band(tol)?;
+    let at = || authored_length(to);
+    let unreached = |missed| PathError::CoordinateUnreached {
+        axis,
+        at: at(),
+        missed,
+    };
+    let off = decide(Gate::PathCoordinateGap, Margin::of(gap), band);
+    if off.map_err(PathError::escalated)? == Sign::Zero {
+        return Err(PathError::CoordinateAtDeparture { axis, at: at() });
+    }
+    // Past what a heading that crosses the coordinate at `rate` covers.
+    let past = |rate: T| {
+        let covered = rate * T::from_f64(geom_core::tolerance::SESSION_BOX_DIAGONAL);
+        let past = Margin::of(gap.abs() - covered);
+        decide(Gate::PathCoordinatePastTheBox, past, band)
+    };
+    let past_the_box = past(rate.abs());
+    if let Ok(Sign::Positive) = past_the_box {
+        return Err(unreached(match past(T::one()) {
+            Ok(Sign::Positive) => CoordinateMissed::OutsideTheBox,
+            _ => CoordinateMissed::PastTheBox,
+        }));
+    }
+    let len = gap / rate;
+    let ahead = decide(Gate::PathCoordinateAhead, Margin::of(len), band);
+    match (past_the_box, ahead) {
+        (_, Ok(Sign::Zero | Sign::Negative)) => Err(unreached(CoordinateMissed::Behind)),
+        (Err(undecided), _) | (_, Err(undecided)) => Err(PathError::escalated(undecided)),
+        (Ok(_), Ok(Sign::Positive)) => Ok(len),
+    }
+}
+
 /// The emission of a straight leg along a bound direction: a line vertex
 /// at `end`, and a tip whose carrier is None (a line leg leaves no arc
 /// carrier behind) and whose lever arm is the emitted segment's own
@@ -5309,8 +5421,9 @@ fn leg_arm<T: Real>(carrier: Option<ArcData<T>>, chord: T) -> T {
 /// measures from the trim point rather than from an authored anchor. The
 /// leg is drawn along `ang`, so it records `ang` as its director.
 ///
-/// `end` is `at + û·len` for `line(len)`, and the AUTHORED target for
-/// `line_to`. Landing the authored point rather than its projection onto
+/// `end` is `at + û·len` for `line(len)`, that with its written coordinate
+/// kept for `line_to` a coordinate, and the AUTHORED target for `line_to`
+/// a point. Landing the authored point rather than its projection onto
 /// the ray is what §4 item 3 asks for (every authored point lies on the
 /// final path, authored once), and it is what makes the closer close:
 /// `Start` as the target reaches the entry vertex exactly, not to within a
@@ -5652,12 +5765,17 @@ impl<T: Decide> Core<T> {
             Err(seg::ShapeIssue::Escalated(source)) => {
                 return Err(PathError::stored_form(source));
             }
-            Err(
-                issue @ (seg::ShapeIssue::Degenerate { margin }
-                | seg::ShapeIssue::DegenerateTurn { margin }
-                | seg::ShapeIssue::NearFull { margin }),
-            ) => {
-                return Err(flattened(issue.gate(), margin));
+            // Too long a radius is refused by name where the loop is
+            // validated, and where a body is swept along an open path.
+            Err(seg::ShapeIssue::PastRoundingReach(_)) => return Ok(()),
+            Err(seg::ShapeIssue::Degenerate { margin }) => {
+                return Err(flattened(Gate::VertexSeparation, margin));
+            }
+            Err(seg::ShapeIssue::DegenerateTurn { margin }) => {
+                return Err(flattened(Gate::FullTurnReach, margin));
+            }
+            Err(seg::ShapeIssue::NearFull { margin }) => {
+                return Err(flattened(Gate::ArcDiameterClearance, margin));
             }
         };
         // The stored segment came back an arc, or it did not: that
@@ -5696,7 +5814,6 @@ impl<T: Decide> Core<T> {
                         turn: angle(turn),
                         radius: authored_length(radius),
                         scale: length(reading.scale),
-                        resolution: length(reading.resolution),
                         gate: reading.gate,
                         margin: length(reading.margin),
                     });
@@ -5715,13 +5832,14 @@ impl<T: Decide> Core<T> {
         self.finish(tol)
     }
 
-    /// Finishes the chain open once [`Core::checked`] passes it.
+    /// Finishes the chain open once [`Core::checked`] passes it, its
+    /// last leg arriving along `arriving`.
     ///
     /// The one tip that ends a path is a leg end with nothing bound
     /// after it, which holds no open fillet and no junction awaiting
     /// its departing leg; a core that holds either is a broken door,
     /// refused here rather than lowered without it.
-    fn build_open(self, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+    fn build_open(self, arriving: UnitVec2<T>, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
         if self.pending.is_some() {
             return Err(PathError::UnderdeterminedLeg {
                 site: "a chain ended open with a fillet still open",
@@ -5733,7 +5851,40 @@ impl<T: Decide> Core<T> {
             });
         }
         self.checked(Ends::Open, tol)?;
-        self.finish_open(tol)
+        self.finish_open(arriving, tol)
+    }
+
+    /// Finishes the chain OPEN at its last vertex, returning it paired
+    /// with the program that produced it (see [`OpenPath`]): its entry
+    /// pose is the entry vertex and the direction its first leg left
+    /// along, and its last leg arrives along `arriving`, its tip's.
+    fn finish_open(mut self, arriving: UnitVec2<T>, tol: Tol) -> Result<OpenPath<T>, PathError<T>> {
+        let heading = self.start_ang.ok_or(PathError::UnderdeterminedLeg {
+            site: "a chain ended open before any leg bound its entry direction",
+        })?;
+        let end = self.head()?;
+        let (links, joints, structure) = self.lower(Ends::Open, tol)?;
+        let turn_checked = |v: &Vertex<T>| match v.leaving {
+            Leaving::Curve(Curve::Arc(built)) => built.turn_checked,
+            Leaving::Curve(Curve::Ellipse(_)) | Leaving::Line(_) | Leaving::Unset => false,
+        };
+        let links = (links.into_iter())
+            .zip(self.verts.iter().map(turn_checked))
+            .collect();
+        let chain = PlanarChain::of(
+            [heading, arriving],
+            links,
+            end,
+            &joints,
+            &self.cusps,
+            &self.junctions,
+            tol,
+        )?;
+        Ok(OpenPath {
+            chain,
+            program: self.program,
+            structure,
+        })
     }
 
     /// **What a chain is checked for before it leaves the door**, closed
@@ -5860,12 +6011,12 @@ impl<T: Decide> Core<T> {
                 self.retrim_first(trims.t2, false)?;
             }
             ArrivalKind::Continues => {
-                self.emit_fillet_arc(&trims, true, bound_at)?;
+                self.emit_fillet_arc(&trims, Some(arrival.carrier), bound_at)?;
                 self.bound_run_out = Some(trims.fit_out);
             }
             ArrivalKind::EndsAtAnchor => {
                 let follows = trims.fit_out == Sign::Positive;
-                self.emit_fillet_arc(&trims, follows, bound_at)?;
+                self.emit_fillet_arc(&trims, follows.then_some(arrival.carrier), bound_at)?;
             }
         }
         Ok((trims.arc, trims.fit_out))
@@ -6113,7 +6264,7 @@ impl<T: Decide> Core<T> {
             // next direction is free — declaring would be a claim, not
             // a construction.
             if kind == ArrivalKind::Continues || trims.fit_out == Sign::Positive {
-                self.construct_last();
+                self.construct_last(arr_ang);
             }
             if kind == ArrivalKind::Continues {
                 self.bound_run_out = Some(trims.fit_out);
@@ -6167,12 +6318,16 @@ impl<T: Decide> Core<T> {
             side.head_on_circle,
         )
         .through(side.through);
+        let circle = arc_fillet::SideCarrier::Circle {
+            centre: side.centre,
+            winding: side.winding,
+        };
         self.push(
             end,
             Emitted::ArcLeg(Drawn::Curve(Curve::Arc(arc))),
             PieceRole::RunIn,
         )?;
-        self.construct_last();
+        self.construct_last(circle.tangent_at(end));
         Ok(())
     }
 
@@ -6262,28 +6417,35 @@ impl<T: Decide> Core<T> {
             Emitted::Line(line)
         };
         self.push(end, emitted, PieceRole::RunIn)?;
-        self.construct_last();
+        self.construct_last(side.dir);
         Ok(())
     }
 
     /// **G2**: emits the fillet arc itself as a chain segment, declaring
     /// its outgoing joint when something tangent actually `follows` it
-    /// on the arrival carrier (see [`ArrivalKind`]).
+    /// on the arrival carrier (see [`ArrivalKind`]), along that carrier's
+    /// tangent there.
     fn emit_fillet_arc(
         &mut self,
         t: &arc_fillet::ArcFilletTrims<T>,
-        follows: bool,
+        follows: Option<arc_fillet::SideCarrier<T>>,
         bound_at: usize,
     ) -> Result<(), PathError<T>> {
         let leaving = self.record_fillet_arc(t.arc.radius, bound_at)?;
+        // A decided fit or centre leaves the arc tangent to its sides only
+        // to the tolerance.
+        let fillet = match t.fillet() {
+            arc if matches!(arc.facts, crate::Facts::Decided) => arc.turn_checked(),
+            arc => arc,
+        };
         self.push(
             t.t2,
-            Emitted::ArcLeg(Drawn::Curve(Curve::Arc(t.fillet()))),
+            Emitted::ArcLeg(Drawn::Curve(Curve::Arc(fillet))),
             PieceRole::Arc,
         )?;
         debug_assert_eq!(leaving, self.verts.len() - 2, "{PAIRED}");
-        if follows {
-            self.construct_last();
+        if let Some(carrier) = follows {
+            self.construct_last(carrier.tangent_at(t.t2));
         }
         Ok(())
     }
@@ -6362,48 +6524,27 @@ fn directed_tip<T: Real>(at: Point2<T>, incoming: Incoming<T>) -> Tip<T> {
     }
 }
 
-impl Open {
-    /// The kernel behind the table's `Open → Point` row: records the
-    /// entry verb, then seeds the chain at `p`.
-    ///
-    /// The step is the kernel's argument rather than the row's because
-    /// the core a row would record into does not exist until this
-    /// function makes it, and [`Core::record`] walks the step BEFORE
-    /// any emission fills the pieces its schedule names.
-    fn at_kernel<T: Real>(
-        self,
-        step: Step<T>,
-        p: Point2<T>,
-    ) -> PartialPath<T, HasPos<Plain>, NoAng> {
-        let mut core = Core::empty();
-        core.record(step);
-        core.seed(p);
-        in_state(
-            core,
-            Tip {
-                pos: Some(PosData {
-                    at: p,
-                    incoming: None,
-                }),
-                ang: None,
-            },
-        )
-    }
-
-    /// The kernel behind the table's `Open → Angle` rows: records the
-    /// entry verb, then binds the direction. The step is the kernel's
-    /// argument for the reason [`Open::at_kernel`] states.
-    fn director<T: Real>(self, step: Step<T>, dir: UnitVec2<T>) -> PartialPath<T, NoPos, HasAng> {
-        let mut core = Core::empty();
-        core.record(step);
-        in_state(
-            core,
-            Tip {
-                pos: None,
-                ang: Some(Bound::fresh(dir)),
-            },
-        )
-    }
+/// The kernel behind the table's [`start`] row: records the step, then
+/// seeds the chain at `p`.
+///
+/// The step is the kernel's argument rather than the row's because the
+/// core a row would record into does not exist until this function makes
+/// it, and [`Core::record`] walks the step BEFORE any emission fills the
+/// pieces its schedule names.
+fn start_kernel<T: Real>(step: Step<T>, p: Point2<T>) -> PartialPath<T, HasPos<Plain>, NoAng> {
+    let mut core = Core::empty();
+    core.record(step);
+    core.seed(p);
+    in_state(
+        core,
+        Tip {
+            pos: Some(PosData {
+                at: p,
+                incoming: None,
+            }),
+            ang: None,
+        },
+    )
 }
 
 /// The shared director-from-components construction (G1 constructor 5):
@@ -6865,7 +7006,6 @@ fn arc_reads_back<T: Decide>(
             point: point(m.read),
             miss: length(m.miss),
             scale: length(m.scale),
-            resolution: length(m.resolution),
             turn: angle(sweep),
             authored,
         },
@@ -6876,7 +7016,6 @@ fn arc_reads_back<T: Decide>(
             point: point(m.read),
             miss: length(m.miss),
             scale: length(m.scale),
-            resolution: length(m.resolution),
             turn: angle(sweep),
             authored,
         },
@@ -6885,26 +7024,17 @@ fn arc_reads_back<T: Decide>(
 }
 
 impl<T: Decide, A: AngMarker> PartialPath<T, NoPos, A> {
-    /// The kernel behind the table's position-binding rows: resolves a
-    /// bound-angle fillet arrival, or seeds the chain (recording is the
-    /// row's, not the kernel's).
+    /// The kernel behind the table's position-binding row on a fillet's
+    /// arrival: resolves the fillet where its angle is bound (recording
+    /// is the row's, not the kernel's).
     fn at_kernel(
         mut self,
         p: Point2<T>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<Plain>, A>, PathError<T>> {
-        match (self.tip.ang.map(|b| b.dir), self.core.pending.is_some()) {
-            (Some(theta), true) => {
-                self.core
-                    .resolve_fillet(p, theta, ArrivalKind::Continues, false, tol)?;
-            }
-            (Some(theta), false) => {
-                self.core.seed(p);
-                if self.core.start_ang.is_none() {
-                    self.core.start_ang = Some(theta);
-                }
-            }
-            (None, _) => {}
+        if let Some(Bound { dir, .. }) = self.tip.ang {
+            self.core
+                .resolve_fillet(p, dir, ArrivalKind::Continues, false, tol)?;
         }
         Ok(in_state(
             self.core,
@@ -6943,6 +7073,11 @@ impl<T: Decide, P: PosMarker> PartialPath<T, P, NoAng> {
 }
 
 impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
+    /// The direction the last leg arrives along.
+    fn arriving(&self) -> Option<UnitVec2<T>> {
+        Some(self.tip.pos.as_ref()?.incoming?.ang)
+    }
+
     /// The direction the tip inherits bitwise, with the run it rides
     /// (the direction-inheriting verbs: a straight leg off it continues
     /// that run), reversed together for `.cusp()`.
@@ -6961,7 +7096,9 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
     /// is the row's, not the kernel's).
     fn tangent_kernel(mut self) -> PartialPath<T, HasPos<WithIncoming>, HasAng> {
         self.tip.ang = self.inherited(false);
-        self.core.construct_last();
+        if let Some(arriving) = self.arriving() {
+            self.core.construct_last(arriving);
+        }
         in_state(self.core, self.tip)
     }
 
@@ -6974,8 +7111,9 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
     /// construction.
     fn cusp_kernel(mut self) -> PartialPath<T, HasPos<WithIncoming>, HasAng> {
         self.tip.ang = self.inherited(true);
-        self.core.construct_last();
-        self.core.cusp_at_last();
+        if let Some(arriving) = self.arriving() {
+            self.core.construct_last_cusp(arriving);
+        }
         in_state(self.core, self.tip)
     }
 
@@ -7113,6 +7251,35 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         Ok(in_state(self.core, tip))
     }
 
+    /// **The straight leg along the bound direction, to a written
+    /// coordinate** ([`Step::LineToCoordinate`]):
+    /// [`line_kernel`](Self::line_kernel)'s leg with its extent given as
+    /// one coordinate of its end, `len = gap / rate` for the gap from the
+    /// departure and the heading's rate across it ([`run_to_coordinate`]).
+    ///
+    /// **The end keeps the coordinate that was written**, and the other is
+    /// the stride's. So the next step leaves from the number the author
+    /// wrote, whatever rounding the departure came with.
+    fn line_to_coordinate(
+        mut self,
+        axis: CoordinateAxis,
+        to: T,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.record(Step::LineToCoordinate { axis, at: to });
+        let (at, ang) = self.dep()?;
+        let run = self.ridden((at, ang));
+        let (gap, rate) = (
+            to - axis.of([at.x, at.y]),
+            axis.of([ang.get().x, ang.get().y]),
+        );
+        let len = run_to_coordinate((axis, to), gap, rate, tol)?;
+        let stride = Stride::new(ang, len);
+        let end = axis.written(stride.end_from(at), to);
+        let tip = emit_straight_leg(&mut self.core, end, ang, run, LineFrom::Pen(stride))?;
+        Ok(in_state(self.core, tip))
+    }
+
     /// The kernel behind the table's corner-fillet row (recording is the
     /// row's, not the kernel's).
     fn fillet_kernel(
@@ -7221,6 +7388,27 @@ impl<T: Real> Departs<T> {
             Self::Free(at) | Self::Bound(at, _) => at,
         }
     }
+
+    /// **The start and end tangents of a leg lowered to a line** whose own
+    /// direction is `own`: it leaves along that, and arrives along the
+    /// direction it is held to leave along where one is bound, as a
+    /// `line_to` off it does ([`PartialPath::line_along_to_point`]), and
+    /// otherwise along its own.
+    fn straight(self, own: UnitVec2<T>) -> (UnitVec2<T>, UnitVec2<T>) {
+        match self {
+            Self::Free(_) => (own, own),
+            Self::Bound(_, bound) => (own, bound.dir),
+        }
+    }
+
+    /// An arc whose own data fix its departure, as it leaves here: checked
+    /// against a bound direction ([`BuiltArc::turn_checked`]).
+    fn arc(self, built: BuiltArc<T>) -> BuiltArc<T> {
+        match self {
+            Self::Free(_) => built,
+            Self::Bound(..) => built.turn_checked(),
+        }
+    }
 }
 
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
@@ -7304,9 +7492,7 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
 /// what is accepted here as smooth is smooth to validation, and what is
 /// refused draws as a corner with the declaration left out. A direction
 /// that the author wrote is no leg's, and the angle to it is read over the
-/// leg's own arm. *Not yet*: PATHS-DESIGN section 4 item 1 gives the
-/// leaving leg's arm at every joint
-/// (`work/repeat/the-pages-walk-reads-a-joint-over-one-arm-and-validation-over-the-lesser-of-two.md`).
+/// leg's own arm.
 fn departure_check<T: Decide>(
     bound: BoundDeparture<T>,
     leaves: UnitVec2<T>,
@@ -7560,14 +7746,14 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// The leg's derived tangents, the arm its junctions read, and the
     /// segment it stores ([`ArcVerbLeg`]): an arc's tangents are
     /// [`chord_tangents`] for its stored sweep and its arm the lever on
-    /// its chord; a leg lowered to a line is a hop ([`hop_stride`]), both
-    /// tangents its director and its arm its length.
+    /// its chord; a leg lowered to a line is a hop ([`hop_stride`]), its
+    /// tangents [`Departs::straight`]'s and its arm its length.
     fn arc_angles(
-        at: Point2<T>,
+        departs: Departs<T>,
         target: Point2<T>,
         leg: Option<BuiltArc<T>>,
     ) -> Result<ArcVerbLeg<T>, PathError<T>> {
-        let d = target - at;
+        let d = target - departs.at();
         Ok(match leg {
             Some(built) => {
                 let (start, end) = chord_tangents(d, sweep_of(leg));
@@ -7577,20 +7763,57 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
                     start_arm: arm,
                     end,
                     arm,
-                    leaving: Drawn::Curve(Curve::Arc(built)),
+                    leaving: Drawn::Curve(Curve::Arc(departs.arc(built))),
                 }
             }
             None => {
                 let hop = hop_stride(d)?;
+                let (start, end) = departs.straight(hop.director());
                 ArcVerbLeg {
-                    start: hop.director(),
+                    start,
                     start_arm: hop.length(),
-                    end: hop.director(),
+                    end,
                     arm: hop.length(),
                     leaving: Drawn::Line(LineFrom::Pen(hop)),
                 }
             }
         })
+    }
+
+    /// **A curved leg whose own data fix its departure, to `p`**: the one
+    /// sequence of every such verb. The tip is asked whether a leg may
+    /// leave it before `leg` reads its data, and a bound direction then
+    /// checks the leg ([`Self::leaving_as_bound`]).
+    fn self_aiming_leg_to_point(
+        self,
+        p: Point2<T>,
+        site: &'static str,
+        leg: impl FnOnce(&Self, Departs<T>) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let leg = leg(&self, departs)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_point(p, leg, tol)
+    }
+
+    /// [`Self::self_aiming_leg_to_point`], closing at the entry, which
+    /// `leg` is handed. `seam` is what the verb's target said
+    /// ([`seam_joint`]).
+    fn self_aiming_leg_to_start(
+        self,
+        (site, closer): (&'static str, order::Closer),
+        seam: SeamArrival,
+        leg: impl FnOnce(&Self, Departs<T>, Point2<T>) -> Result<ArcVerbLeg<T>, PathError<T>>,
+        tol: Tol,
+    ) -> Result<ClosedLoop<T>, PathError<T>> {
+        let departs = self.departs()?;
+        self.self_aiming_leg_may_leave(site)?;
+        let p = self.core.start_target(closer)?;
+        let leg = leg(&self, departs, p)?;
+        self.leaving_as_bound(departs, &leg, tol)?
+            .curved_leg_to_start(p, leg, seam, tol)
     }
 
     /// **An `arc_to` whose data fix its departure, to `p`**, from any
@@ -7604,11 +7827,8 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO)?;
-        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_point(p, leg, tol)
+        let leg = |tip: &Self, departs| Self::arc_angles(departs, p, arc(tip, p)?);
+        self.self_aiming_leg_to_point(p, order::site::ARC_TO, leg, tol)
     }
 
     /// The same leg, closing at the entry. `seam` is what the spec's
@@ -7621,12 +7841,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
         arc: impl FnOnce(&Self, Point2<T>) -> Result<Option<BuiltArc<T>>, PathError<T>>,
         tol: Tol,
     ) -> Result<ClosedLoop<T>, PathError<T>> {
-        let departs = self.departs()?;
-        self.self_aiming_leg_may_leave(order::site::ARC_TO_START)?;
-        let p = self.core.start_target(order::Closer::Arc)?;
-        let leg = Self::arc_angles(departs.at(), p, arc(&self, p)?)?;
-        self.leaving_as_bound(departs, &leg, tol)?
-            .curved_leg_to_start(p, leg, seam, tol)
+        let leg = |tip: &Self, departs, p| Self::arc_angles(departs, p, arc(tip, p)?);
+        let of = (order::site::ARC_TO_START, order::Closer::Arc);
+        self.self_aiming_leg_to_start(of, seam, leg, tol)
     }
 }
 
@@ -7712,7 +7929,6 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
                 site: "far-end anchor on a tip without a bound direction",
             })?
             .dir;
-        order::far_end_ends_an_open_fillet(self.core.pending.is_some())?;
         let (arc, fit_out) =
             self.core
                 .resolve_fillet(anchor, dir, ArrivalKind::EndsAtAnchor, false, tol)?;
@@ -7767,6 +7983,18 @@ impl<T: Decide> PartialPath<T, NoPos, NoAng> {
 // ------------------------------------------------------------------
 
 impl<T: Real> sealed::Sealed for Point2<T> {}
+impl<T: Real> sealed::Sealed for AtX<T> {}
+impl<T: Real> sealed::Sealed for AtY<T> {}
+
+/// **The point of the heading's ray at a written `x`**, as a
+/// [`PartialPath::line_to`] target from a tip whose direction is bound.
+#[derive(Clone, Copy, Debug)]
+pub struct AtX<T>(pub T);
+
+/// **The point of the heading's ray at a written `y`**, as a
+/// [`PartialPath::line_to`] target from a tip whose direction is bound.
+#[derive(Clone, Copy, Debug)]
+pub struct AtY<T>(pub T);
 
 impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, NoAng> {
     fn leg_to_point(
@@ -7797,7 +8025,8 @@ impl<T: Decide, F: Flavor> sealed::StraightLeg<T> for PartialPath<T, HasPos<F>, 
 }
 
 /// A [`PartialPath::line_to`] target: an authored absolute point,
-/// [`Start`], or [`Start::arrives_tangent`]. Sealed.
+/// [`Start`], [`Start::arrives_tangent`], or one coordinate of the leg's
+/// end ([`AtX`], [`AtY`]), which only a bound direction reaches. Sealed.
 ///
 /// `A` is what the tip says of the departure: nothing ([`NoAng`]), so the
 /// leg aims at the target, or a direction ([`HasAng`]), whose ray the
@@ -7818,6 +8047,20 @@ where
     fn line_from(mut path: PartialPath<T, HasPos<F>, A>, target: Self, tol: Tol) -> Self::Out {
         path.core.record(Step::LineTo(Target::Point(target)));
         sealed::StraightLeg::leg_to_point(path, target, tol)
+    }
+}
+
+impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtX<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::X, target.0, tol)
+    }
+}
+
+impl<T: Decide, F: Flavor> LineTarget<T, F, HasAng> for AtY<T> {
+    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn line_from(path: PartialPath<T, HasPos<F>, HasAng>, target: Self, tol: Tol) -> Self::Out {
+        path.line_to_coordinate(CoordinateAxis::Y, target.0, tol)
     }
 }
 
@@ -7878,8 +8121,7 @@ mod tests {
             let tol = Tol::witness();
             let lit = |x: f64| <S as Real>::from_f64(x);
             let len = sym_param("len", 2.0);
-            let path = Open
-                .at(Point2::new(sym_param("x0", 0.5), lit(0.0)))
+            let path = start(Point2::new(sym_param("x0", 0.5), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol)
                 .unwrap()
                 .line(len, tol)
@@ -7913,8 +8155,7 @@ mod tests {
     fn the_door_refuses_a_stored_line_whose_stride_misses_its_end() {
         let tol = Tol::witness();
         let draw = |forge: bool| {
-            let mut path = Open
-                .at(Point2::new(0.0, 0.0))
+            let mut path = start(Point2::new(0.0, 0.0))
                 .toward(1.0, 0.0, tol)
                 .unwrap()
                 .line(2.0, tol)
@@ -7962,8 +8203,7 @@ mod tests {
             3.0 * a0.sin() + 1.5 * a1.sin(),
         );
         let home = (-p2.y).atan2(-p2.x);
-        let seamed = Open
-            .at(entry)
+        let seamed = start(entry)
             .angle(a0, tol)
             .unwrap()
             .line(2.0, tol)
@@ -8005,8 +8245,7 @@ mod tests {
             let tol = Tol::witness();
             let lit = |x: f64| <S as Real>::from_f64(x);
             let (x0, x1) = (sym_param("x0", 0.5), sym_param("x1", 2.5));
-            let path = Open
-                .at(Point2::new(x0, lit(0.0)))
+            let path = start(Point2::new(x0, lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol)
                 .unwrap()
                 .arc_to(
@@ -8950,7 +9189,7 @@ mod fillet_stored_form {
                     ..
                 }) => "line".to_string(),
                 Ok(_) => "arc".to_string(),
-                Err(e) => format!("refused: {}", e.gate().erased()),
+                Err(e) => format!("refused: {}", e.decision()),
             };
             return (
                 format!(
@@ -8999,7 +9238,7 @@ mod fillet_stored_form {
     /// `theta`, anchored three units along.
     fn line_line(theta: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
         let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-        Open.at(Point2::new(0.0, 0.0))
+        start(Point2::new(0.0, 0.0))
             .angle(0.0, Tol::witness())?
             .fillet(R, Tol::witness())?
             .at(anchor, Tol::witness())?
@@ -9019,8 +9258,8 @@ mod fillet_stored_form {
     /// origin meets that circle at (4, 0) and the fillet closes along it.
     fn line_arc(theta: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
         let c = line_arc_centre(theta);
-        let start = c + Vec2::new(2.0 * theta.cos(), 2.0 * theta.sin());
-        Open.at(start)
+        let from = c + Vec2::new(2.0 * theta.cos(), 2.0 * theta.sin());
+        start(from)
             .line_to(Point2::new(0.0, 0.0), Tol::witness())?
             .toward(1.0, 0.0, Tol::witness())?
             .fillet_arc(
@@ -9266,20 +9505,19 @@ mod stored_arc_landing {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    /// The largest magnitude at which a read of `ulps` rounding stays
-    /// inside the band ([`seg::resolution_headroom`] at zero).
-    fn resolvable(ulps: f64) -> f64 {
-        seg::resolution_headroom(0.0, ulps, band())
+    /// The largest magnitude at which a miss is called a defect.
+    fn reach() -> f64 {
+        band().rounding_reach().get()
     }
 
     /// The probe radius at this run's ε: the first of a ladder at which
     /// the cancelling arc misses past twice the band, on a scene that
     /// resolves twice that magnitude.
-    fn probe_radius(ulps: f64, miss: impl Fn(f64) -> f64) -> f64 {
+    fn probe_radius(miss: impl Fn(f64) -> f64) -> f64 {
         let ladder = (4..=16).map(|k| 10f64.powf(f64::from(k) / 2.0));
         ladder
             .clone()
-            .find(|&r| miss(r) > 2.0 * band().escalate() && 2.0 * r < resolvable(ulps))
+            .find(|&r| miss(r) > 2.0 * band().escalate() && 2.0 * r < reach())
             .unwrap_or_else(|| {
                 let misses: Vec<(f64, f64)> = ladder.map(|r| (r, miss(r))).collect();
                 panic!(
@@ -9398,7 +9636,7 @@ mod stored_arc_landing {
     /// the door's own arc, on the same probe, passes.
     #[test]
     fn a_cancelling_tangent_arc_refuses_at_f64() {
-        let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
+        let r = probe_radius(tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let verb = program::Verb::ArcTo;
         let miss = defect(
@@ -9422,7 +9660,7 @@ mod stored_arc_landing {
     /// the door's own arc about the same centre passes.
     #[test]
     fn a_cancelling_centre_arc_refuses_at_f64() {
-        let r = probe_radius(seg::LANDING_ULPS, centre_miss);
+        let r = probe_radius(centre_miss);
         let (a, c, b) = centre_probe(r);
         let verb = program::Verb::ArcTo;
         // The door's own `Center` construction (decided, wound Ccw) with
@@ -9461,7 +9699,7 @@ mod stored_arc_landing {
     /// defect off `q`, and the door's own `Via` arc passes.
     #[test]
     fn a_cancelling_via_arc_refuses_off_its_through_point_at_f64() {
-        let r = probe_radius(seg::READ_BACK_RIM_ULPS, via_miss);
+        let r = probe_radius(via_miss);
         let (a, q, b) = via_probe(r);
         let verb = program::Verb::ArcTo;
         let arc = cancelling_via(a, q, b);
@@ -9555,7 +9793,7 @@ mod stored_arc_landing {
             }
         };
         let verb = program::Verb::ArcTo;
-        let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
+        let r = probe_radius(tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let (ai, bi) = (iv(a), iv(b));
         let ui = u.get().map(Interval::from_f64);
@@ -9565,7 +9803,7 @@ mod stored_arc_landing {
             "exact scalar: no read"
         );
         holds(arc.landing(ai), b, "the cancelling tangent arc");
-        let r = probe_radius(seg::LANDING_ULPS, centre_miss);
+        let r = probe_radius(centre_miss);
         let (a, c, b) = centre_probe(r);
         let (ai, bi) = (iv(a), iv(b));
         let arc = cancelling_centre(ai, bi, iv(c));
@@ -9579,15 +9817,14 @@ mod stored_arc_landing {
     /// A miss the scene cannot tell from its own rounding still
     /// refuses, as the scene-resolution sibling, naming its step, read
     /// and recourse: the door's tangent arc on a carrier at four times
-    /// the magnitude whose landing rounding reaches the band, read
-    /// against an end vertex moved 1.5·Kε off it, inside that rounding.
-    /// The cancelling arcs' misses stand clear of their rounding and
+    /// the rounding reach, read against an end vertex moved 1.5·Kε off it.
+    /// The cancelling arcs are read inside the reach and
     /// refuse as defects ([`a_cancelling_tangent_arc_refuses_at_f64`]),
     /// so the two together pin which side of the gate each answer is
     /// on.
     #[test]
     fn a_miss_the_scene_cannot_resolve_refuses_as_the_scene_resolution_sibling() {
-        let r = 4.0 * resolvable(seg::LANDING_ULPS);
+        let r = 4.0 * reach();
         let (a, u, b) = tangent_probe(r);
         let arc = tangent_arc(a, u, b, ArcSweep::Ccw).arc;
         let verb = program::Verb::ArcTo;
@@ -9600,26 +9837,15 @@ mod stored_arc_landing {
         let refusal = read(built(arc), a, b, verb).unwrap_err();
         match &refusal {
             PathError::ArcMissBelowSceneResolution {
-                piece,
-                read,
-                scale,
-                resolution,
-                ..
+                piece, read, scale, ..
             } => {
                 assert_eq!(
                     (*piece, *read),
                     (PIECE, ArcRead::Landing),
                     "the sibling names its step and read"
                 );
-                let (scale, resolution) = (
-                    geom_core::test_support::told(scale),
-                    geom_core::test_support::told(resolution),
-                );
-                assert!(
-                    scale >= r && resolution > band().escalate(),
-                    "the sibling reports a magnitude ({scale:e}) whose rounding ({resolution:e}) \
-                     reaches the band"
-                );
+                let scale = geom_core::test_support::told(scale);
+                assert!(scale >= r, "the sibling reports the magnitude: {scale:e}");
             }
             other => panic!("a miss at r = {r:e} answered {other:?}"),
         }
@@ -9659,18 +9885,19 @@ mod stored_arc_landing {
     }
 
     /// **A `Via` arc a defect flattened is read against its `q`**: a
-    /// 10 m chord stored with bulge 1e-12, so its stored form reads as a
-    /// line, while its authored `q` sits 1 m off the chord. The door
+    /// tenth of a millimetre of chord stored at bulge 2.5e-8, so its stored
+    /// form reads as a line, on a carrier a kilometre out, inside the
+    /// rounding reach; its authored `q` sits half the chord off it. The door
     /// reads it whatever its stored form looks like, and it refuses off
     /// `q`.
     #[test]
     fn a_flattened_via_arc_is_read_against_its_through_point() {
         let (a, b, q) = (
             Point2::new(0.0, 0.0),
-            Point2::new(10.0, 0.0),
-            Point2::new(5.0, 1.0),
+            Point2::new(1e-4, 0.0),
+            Point2::new(5e-5, 5e-5),
         );
-        let flat = BuiltArc::lowered(a, b, 1e-12, ArcSweep::Ccw)
+        let flat = BuiltArc::lowered(a, b, 2.5e-8, ArcSweep::Ccw)
             .through(Some(q))
             .sensed(ArcSweep::Cw);
         let verb = program::Verb::ArcTo;

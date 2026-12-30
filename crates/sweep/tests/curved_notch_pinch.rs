@@ -257,7 +257,7 @@ fn curved_notch_pinch() {
 /// A curved notch meeting a corner pinch at its reflex vertex builds the
 /// right body, which the census's cross-solid backstop cannot yet read:
 /// it cannot clear two solids touching only at the pinch
-/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// A further union with a brick far away builds, the brick added: the
 /// closed-form volume cannot side a cylinder wall cut along an ellipse,
 /// and a ray aimed at a planar face does. One pose per population of

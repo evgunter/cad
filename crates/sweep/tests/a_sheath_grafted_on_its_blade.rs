@@ -174,7 +174,8 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         };
         // The rim is one sub-arc, so the cover's one piece is the whole row.
         for end in [from, to] {
-            let u = f64::from(end.num) / f64::from(1_u32 << end.depth);
+            let u = <f64 as geom_core::Real>::integer(end.num)
+                / <f64 as geom_core::Real>::integer(1_u64 << end.depth);
             assert!(
                 end.piece == 0 && (u - 0.3024).abs() < 0.005,
                 "{what}: where its walls touch: {err:?}"

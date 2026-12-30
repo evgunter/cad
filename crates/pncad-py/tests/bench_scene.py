@@ -31,7 +31,7 @@ its stand on a TURNTABLE — the near post's world mate turns by a
 document parameter's swing — and sets a crate on the shelf. `stand`
 here pins the near post to the world where the turntable puts it at
 the tour's authored swing of zero, and authors no crate
-(`work/pydoor/the-turntable-bench-has-no-python-row.md`).
+(`work/demos/the-turntable-bench-has-no-python-row.md`).
 
 The layout's placed family is NOT such a difference: `layout` spells
 the posts as the tour does, a row under the index `k = index(2)`
@@ -69,8 +69,6 @@ from pncad import (
     SegTag,
     Selector,
     MateSense,
-    VarDecl,
-    VarName,
     content_pin,
     evaluate,
     m,
@@ -189,7 +187,7 @@ def cap_selector(side, wrapper=None):
     query one nesting deeper. Nothing here reads inside a name.
 
     `PART_FACE` is the wrapper a part's face wears seen through an
-    instance: none, since a copy carries its source's names verbatim.
+    instance: the instance's own mark, `OfPart`.
     """
     pat = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
     for tag in reversed(wrapper or []):
@@ -198,9 +196,8 @@ def cap_selector(side, wrapper=None):
 
 
 #: A part's face as an instance of the part names it: the part's
-#: product name, its body's own face, which its one world placement's
-#: copy and the instance's copy carry verbatim.
-PART_FACE = []
+#: product name, its body's own face, under the instance's mark.
+PART_FACE = [SegTag.OfPart]
 
 
 def one(found):
@@ -213,9 +210,8 @@ def instance_face(store, doc, node, side):
 
     The mate-authoring flow, and the reason no name has to be
     hand-composed: instantiate, evaluate against the store, then SELECT
-    on the instantiate node. What comes back is the part's own name,
-    as the instance's copy carries it, read at that node, which is what
-    a mate reference is.
+    on the instantiate node. What comes back is the part's own name
+    under the instance's mark, which is what a mate reference is.
     """
     found = evaluate(doc, resolver=store).select(node, cap_selector(side, PART_FACE))
     return one(found)
@@ -338,16 +334,12 @@ def layout(store, post_ref, shelf_ref, posts="members"):
     # The pattern's master is placed into a space of its own: no part
     # of the product, only the copies placed into the world are.
     post_i = doc.insert(Node.instantiate_part(post_ref, doc.new_space()))
-    doc.apply(DocEdit.declare_var(VarName("k"), VarDecl.index(PATTERN_COUNT)))
-    family = doc.insert(
-        Node.linear_pattern(
-            VarName("k"),
-            post_i,
-            doc.space(post_i),
-            [("y", Formula.length_in(PATTERN_SPACING, m))],
-        )
+    family = doc.linear_pattern(
+        PATTERN_COUNT,
+        post_i,
+        doc.space(post_i),
+        [("y", Formula.length_in(PATTERN_SPACING, m))],
     )
-    doc.apply(DocEdit.set_yields(VarName("k"), [doc.output(family)]))
     shelf_i = doc.insert(Node.instantiate_part(shelf_ref, doc.world))
     doc.set_constraints(
         shelf_i,
@@ -408,8 +400,8 @@ def parts(store):
     the references an assembly carries — the `(id, pin)` pair naming
     which part and which version of it."""
     post_doc, shelf_doc = post(), shelf()
-    store.create(post_doc)
-    store.create(shelf_doc)
+    store.create(post_doc, missing="refuse")
+    store.create(shelf_doc, missing="refuse")
     return (
         (post_doc, DocRef(post_doc.id, content_pin(post_doc))),
         (shelf_doc, DocRef(shelf_doc.id, content_pin(shelf_doc))),
@@ -425,9 +417,9 @@ def write(store):
     """
     (post_doc, post_ref), (shelf_doc, shelf_ref) = parts(store)
     layout_doc, _, _, _ = layout(store, post_ref, shelf_ref)
-    store.create(layout_doc)
+    store.create(layout_doc, missing="refuse")
     stand_doc, _, _ = stand(store, post_ref, shelf_ref)
-    store.create(stand_doc)
+    store.create(stand_doc, missing="refuse")
     return {
         "post": post_doc,
         "shelf": shelf_doc,
