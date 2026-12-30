@@ -147,6 +147,8 @@ mod a_threads_flank_is_stated_in_patches;
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
+#[path = "a_turned_spline_wall_meshes_at_its_poles.rs"]
+mod a_turned_spline_wall_meshes_at_its_poles;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wall_is_stated_longer_than_its_face.rs"]

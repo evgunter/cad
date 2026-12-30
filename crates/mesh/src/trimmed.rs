@@ -814,6 +814,7 @@ pub(crate) fn tessellate_trimmed(
         edge: polygon.edges[i],
         cause: SphereTrimCause::DevelopedMerge,
     })?;
+    let repeated = crate::cdt::ids_at_two_uvs(polygon.points.iter().copied());
     let trimmed = TrimmedFace {
         fk,
         sense: face.sense,
@@ -828,6 +829,7 @@ pub(crate) fn tessellate_trimmed(
         tol,
         runs: &runs,
         clearance,
+        repeated: &repeated,
     };
     // The lattice the face lays: every node clear of the boundary
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
@@ -1034,6 +1036,9 @@ struct TrimmedFace<'a> {
     /// The runs of the polygon the development holds as one CDT vertex
     /// each ([`developed_runs`]); none in the chart.
     runs: &'a [Run],
+    /// The mesh ids the polygon holds at two chart places
+    /// ([`crate::cdt::ids_at_two_uvs`]).
+    repeated: &'a HashSet<u32>,
 }
 
 /// One attempt's triangulation, between inserting its points and
@@ -1069,6 +1074,8 @@ struct Emitted {
     /// Each kept triangle's chart corners, for the face's offers
     /// (`crate::join`).
     book: crate::join::Book,
+    /// Whether some side has more than two triangles ([`doubled`]).
+    doubled: bool,
 }
 
 impl TrimmedFace<'_> {
@@ -1155,23 +1162,33 @@ impl TrimmedFace<'_> {
         p: [Point3<f64>; 3],
         free: [bool; 3],
     ) -> (f64, f64) {
-        let middle = |k: usize| {
-            let j = (k + 1) % 3;
-            match plane {
-                CdtPlane::Lattice { .. } => crate::correction::chart_middle(uv, k),
-                CdtPlane::Development { .. } => {
-                    let m = SpadePoint::new(
-                        geom::mid_param(at[k].x, at[j].x),
-                        geom::mid_param(at[k].y, at[j].y),
-                    );
-                    let near = if apex[k] { uv[j] } else { uv[k] };
-                    Self::inside_point(plane, &[near; 3], [m; 3], [false; 3])
-                }
-            }
-        };
+        let middle = |k: usize| Self::side_middle(plane, uv, at, apex, k);
         crate::correction::point(surface, p, free, middle, || {
             Self::inside_point(plane, uv, at, apex)
         })
+    }
+
+    /// The middle of side `k` (corner `k` to corner `k + 1`), taken where
+    /// this lane's CDT runs ([`Self::correction_point`]).
+    fn side_middle(
+        plane: CdtPlane,
+        uv: &[[f64; 2]; 3],
+        at: [SpadePoint<f64>; 3],
+        apex: [bool; 3],
+        k: usize,
+    ) -> (f64, f64) {
+        let j = (k + 1) % 3;
+        match plane {
+            CdtPlane::Lattice { .. } => crate::correction::chart_middle(uv, k),
+            CdtPlane::Development { .. } => {
+                let m = SpadePoint::new(
+                    geom::mid_param(at[k].x, at[j].x),
+                    geom::mid_param(at[k].y, at[j].y),
+                );
+                let near = if apex[k] { uv[j] } else { uv[k] };
+                Self::inside_point(plane, &[near; 3], [m; 3], [false; 3])
+            }
+        }
     }
 
     /// The lattice the face lays ([`lay`]) at its clearance.
@@ -1247,6 +1264,7 @@ impl TrimmedFace<'_> {
             folds,
             book,
             inside,
+            doubled,
         } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
         // THE WINDING CENSUS (every analytic arm): a triangle whose
         // normal points into the surface is folded over the chord beside
@@ -1277,6 +1295,9 @@ impl TrimmedFace<'_> {
             return Ok(Next::Rebuild);
         }
         measure.verdict.refusal(fk, self.tol.delta)?;
+        if doubled {
+            return Err(TessellateError::Triangulation { face: fk });
+        }
         crate::region::require_fill_bounds_face(fk, &at.cdt, &sides, &inside)?;
         // D2 addendum row 5, the same re-derivation `tessellate`'s join
         // makes across patches, for the same class (issue 897): an edge
@@ -1292,6 +1313,8 @@ impl TrimmedFace<'_> {
         // ([`SidePoints`]), and the cone's apex, which its development holds as one CDT vertex, so
         // its fan's edges are used twice at most — so on every other face
         // the set is empty and the census returns on one branch.
+        // `doubled` is what keeps the claim true: it divides such an edge,
+        // and the refusal above is for one the rounds leave.
         // The spline arm reads no fold (`Self::folded`).
         let splits = book.splits(&triangles);
         let patch = Patch {
@@ -1301,7 +1324,7 @@ impl TrimmedFace<'_> {
         };
         #[cfg(debug_assertions)]
         {
-            let identified = crate::cdt::ids_at_two_uvs(self.polygon.points.iter().copied());
+            let identified = self.repeated;
             // NOTHING IDENTIFIED, NOTHING MATERIALISED: `census_ids`
             // copies the whole patch, and this block runs in every
             // build with debug assertions on — the shipped release
@@ -1309,7 +1332,7 @@ impl TrimmedFace<'_> {
             // set is empty and this branch is the whole cost.
             if !identified.is_empty() {
                 let over = crate::boundary::overused_identified_edge_in(
-                    &identified,
+                    identified,
                     &patch.census_ids(self.shared),
                 );
                 debug_assert!(
@@ -1590,6 +1613,9 @@ impl TrimmedFace<'_> {
         let mut refine = crate::correction::Pass::new();
         let mut folds = Vec::new();
         let mut book = crate::join::Book::default();
+        // The uses of every side with an end at two chart places.
+        let mut uses: Vec<doubled::SideUse> = Vec::new();
+        let ears = self.ears(at);
         // Each run's CDT vertex ([`Run`]).
         let run_at: HashMap<usize, &Run> = self
             .runs
@@ -1668,7 +1694,7 @@ impl TrimmedFace<'_> {
                 }
             };
             let mut a_fold = false;
-            for corners in core::iter::once(corners).chain(between) {
+            for (piece, corners) in core::iter::once(corners).chain(between).enumerate() {
                 let ids = corners.map(|c| c.id);
                 let uv = self.off_the_apex_row(corners);
                 // A triangle with two corners on one mesh vertex is
@@ -1686,17 +1712,16 @@ impl TrimmedFace<'_> {
                 // half is the row's: an analytic chart with singular points
                 // holds its polygon to `singular_row_shape`'s shapes. A
                 // spline chart's singular points are its collapsed sides, and
-                // no shape check runs on that arm: what it relies on is the
-                // census after this loop, which re-derives the fan about each
-                // walked side's vertex. The INGREDIENT
+                // no shape check runs on that arm: there `doubled` divides
+                // what would make the drop leave more than a fan. The INGREDIENT
                 // half — a repeated id with a single interior column between
                 // the entries — is kept off every analytic arm's lattice by
                 // `repeat_columns`, and this emit pass also runs for
                 // NURBS, where there is no `nu`: the candidates come from
                 // the cell grid rather than a uniform division, so the
-                // "single interior column" has no analogue to test. That
-                // arm's ingredient check is therefore still an ARGUMENT
-                // and not a check.
+                // "single interior column" has no analogue to test. A side
+                // with more than two triangles is counted instead, on every
+                // arm (`doubled::doubled`, below), and refined away or refused.
                 //
                 // ITS EMISSION IS NOT (issue 897). The census after this
                 // loop re-derives the CONCLUSION over the emitted patch,
@@ -1706,6 +1731,29 @@ impl TrimmedFace<'_> {
                 // actually observes the defect.
                 if ids[0] == ids[1] || ids[1] == ids[2] || ids[0] == ids[2] {
                     continue; // boundary-degenerate sliver
+                }
+                for k in 0..3 {
+                    let (a, b) = (ids[k], ids[(k + 1) % 3]);
+                    let twice =
+                        |v: PatchVertex| v.shared().is_some_and(|v| self.repeated.contains(&v));
+                    if !(twice(a) || twice(b)) {
+                        continue;
+                    }
+                    // A side of the CDT's own that no loop or crease holds.
+                    let free =
+                        piece == 0 && !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix());
+                    let middle = free.then(|| {
+                        let apex = corners.map(|c| c.is_singular(self.singular));
+                        Self::side_middle(plane, &corners.map(|c| c.uv), developed, apex, k)
+                    });
+                    uses.push((doubled::side(a, b), middle));
+                    if let Some(at) = middle
+                        && doubled::Ear::of(ids, vs.map(|v| v.fix()), k)
+                            .iter()
+                            .any(|ear| ears.contains(ear))
+                    {
+                        refine.push(at);
+                    }
                 }
                 // A corner on a singular row has no azimuth
                 // (`crate::chart_table`, the singular-row rule).
@@ -1835,6 +1883,11 @@ impl TrimmedFace<'_> {
                 folds.push(inside_point());
             }
         }
+        let doubled = doubled::doubled(uses);
+        for &point in doubled.iter().flatten() {
+            refine.push(point);
+        }
+        let doubled = !doubled.is_empty();
 
         Ok(Emitted {
             interior,
@@ -1843,6 +1896,7 @@ impl TrimmedFace<'_> {
             folds,
             book,
             inside,
+            doubled,
         })
     }
 }
@@ -3858,8 +3912,9 @@ struct Along {
 /// reached by it. What the surface does over the dropped chart region,
 /// against that segment, is measured and not proved: within 0.061 δ over
 /// the 2,184 such triangles of the loft's class at four δ (the review of
-/// PR 7517). The triangles left about the vertex are a fan, which the emit
-/// pass's census of identified vertices re-derives.
+/// PR 7517). The triangles left about the vertex are a fan: a lattice point
+/// joined to copies on both sides of others ([`doubled`]) would leave more until its sides are divided,
+/// and the emit pass's census of identified vertices re-derives that none is.
 ///
 /// Empty on every analytic chart: the sphere's and spindle's certificates
 /// read the triangle in space and the cone's reads no azimuth at its
@@ -4407,6 +4462,9 @@ fn net_walks<T: geom_core::Real>(net: &Pcurve<T>, nurbs_chart: bool) -> Result<(
         )
     }
 }
+
+#[path = "trimmed_doubled.rs"]
+mod doubled;
 
 #[cfg(test)]
 #[path = "trimmed_collapsed_rows.rs"]
@@ -6640,6 +6698,7 @@ pub(super) mod tests {
             tol: &tol,
             runs: &[],
             clearance: super::BOUNDARY_CLEARANCE,
+            repeated: &HashSet::new(),
         };
         let refused = face.attempt(
             &mut super::Rounds::default(),
@@ -7868,6 +7927,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::BOUNDARY_CLEARANCE,
+                repeated: &HashSet::new(),
             };
             let bits = |p: SpadePoint<f64>| (p.x.to_bits(), p.y.to_bits());
             for c in [dust, -dust] {
@@ -7977,6 +8037,7 @@ pub(super) mod tests {
                 band: Band::linear(Tol::witness()).unwrap(),
             };
             let singular: HashSet<u32> = [1].into_iter().collect();
+            let none = HashSet::new();
             let face = |polygon| TrimmedFace {
                 fk: FaceKey::default(),
                 sense: geom_brep::FaceSense::ALONG,
@@ -7991,6 +8052,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::super::BOUNDARY_CLEARANCE,
+                repeated: &none,
             };
             let wedge = super::super::TrimPolygon::of_loops(
                 &[(0.2, 0.0, 1), (0.9, 0.0, 1), (0.9, 1.0, 3), (0.2, 1.0, 2)],

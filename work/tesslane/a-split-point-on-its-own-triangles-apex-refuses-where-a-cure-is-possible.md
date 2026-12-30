@@ -33,3 +33,10 @@ A spindle sheet was not tried.
 ## What would re-open it
 
 A body through a public door whose join hands `split` a side whose point is its own triangle's apex. That body is the cure's first row.
+
+2026-12-30 (PR 12352): a body did reach this, once the mesher no longer
+panicked on it first: an egg turned 270 degrees with its side one spline wall.
+The wall and the wedge's flat side both laid the triangle on the pole and the
+first two points of their shared edge. The spline lane now divides that
+triangle (`Ear`, `crates/mesh/src/trimmed_doubled.rs`), so the join is not
+handed it. No body is known to reach it again.

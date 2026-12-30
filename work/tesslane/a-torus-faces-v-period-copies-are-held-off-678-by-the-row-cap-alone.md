@@ -39,3 +39,8 @@ rule, or the step cap is named at the claim site as the guard and a
 unit row pins it against a torus band walking its `v` seam.
 
 2026-12-07 — (TESSLANE unit 6, PR 8613) the census moved with `walk.rs` to the crate-private `boundary` module, citation re-pointed; it now has a unit row (`boundary::tests::three_uses_of_an_identified_edge_is_the_defect`).
+
+2026-12-30 (PR 12352): the conclusion is checked in every build now. A side
+with an end at two chart places and more than two triangles is divided, and
+refuses `Triangulation` if one is left (`trimmed::doubled`). The rows' guard is
+still the argument above.

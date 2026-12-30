@@ -229,7 +229,8 @@ pub enum TessellateError {
     /// whose triangles use a side between two shared points more than
     /// twice, which the join cannot make an edge of two triangles
     /// (`join::census`: one id pair laid as two chart edges through a
-    /// seam's copies).
+    /// seam's copies), or a side with an end at two places of its chart,
+    /// once the rounds that divide one are spent.
     Triangulation {
         /// The face being triangulated.
         face: FaceKey,
