@@ -608,6 +608,7 @@ fn the_distance_floor_is_below_the_distance_and_meets_it() {
                         let rho = h.abs() * sin / cos;
                         (
                             Meters::Cone {
+                                radius: iv(0.0),
                                 sin: iv(sin),
                                 cos: iv(cos),
                                 locus: crate::pcurve_cache::projected::Locus::Nappe(Nappe::Opening),
@@ -2950,6 +2951,7 @@ fn the_signed_divisor_is_the_factor_of_the_signed_distance() {
     let (big, small, alpha) = (1.0f64, 0.2f64, 0.5f64);
     let (sin, cos) = alpha.sin_cos();
     let cone = |nappe| Meters::Cone {
+        radius: iv(0.0),
         sin: iv(sin),
         cos: iv(cos),
         locus: Locus::Nappe(nappe),
@@ -3054,6 +3056,7 @@ fn the_signed_divisor_is_the_factor_of_the_signed_distance() {
     );
     assert!(
         Meters::Cone {
+            radius: iv(0.0),
             sin: iv(sin),
             cos: iv(cos),
             locus: Locus::Carrier,

@@ -2,8 +2,9 @@
 id: a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two
 kind: issue
 title: Two segments end to end drop the undecided reading that tells one line from two
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 ---
 
@@ -45,6 +46,11 @@ solids, shells, faces, edges and vertices, and not by its geometry, and
 change that lifts it, or takes it off the record, would expose this one.
 
 **Done when** the arm keeps a reading that straddles.
+
+**Done (2026-12-29)**: `Laid::one_line_left_open` leaves the reading beside an
+answer of `Stand::Ends` where neither line's reading says that no member is one
+line. `answer_rows::whether_two_lines_end_to_end_are_one_is_left_open_over_a_box`
+holds it.
 
 ## The rest of the row, done
 

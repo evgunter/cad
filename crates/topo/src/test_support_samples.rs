@@ -272,6 +272,12 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             undescribed: None,
         }),
     ];
+    v.extend(
+        geom_brep::curve_pair::MeetUnread::of(MeetFault::Unwalked(
+            geom::PieceWalkRefusal::Exhausted,
+        ))
+        .map(ChartRegionError::ArcUnread),
+    );
     v.push(ChartRegionError::ChartDivergence {
         detail: "two descriptions that do not read bit-identical — no one chart holds both",
     });
@@ -2629,7 +2635,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         geom_brep::chart_singularity::Undecided::Side(
             geom_brep::chart_singularity::SideUnread::Straddle,
         ),
-        geom_brep::chart_singularity::Undecided::SplineSide,
+        geom_brep::chart_singularity::Undecided::SplineSide(
+            geom_brep::chart_singularity::SplineSideUnread::NoCount,
+        ),
     ] {
         s.push((
             label("ChartSingularityUndecided", &reading),

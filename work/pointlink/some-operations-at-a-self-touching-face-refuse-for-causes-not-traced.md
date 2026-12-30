@@ -37,9 +37,9 @@ of too many.
 other solid's edge leaves along the same ray as the two. Of 1,100 documents drawn
 there, 7 do (family `horn`, seeds 51 and 568; `along`, seeds 306, 735, 857, 960
 and 1394). Their other operations refuse `SelfTouchUnread` for that ray, but for
-`b − a`, which is right. The rows
-`a_boolean_where_a_face_touches_itself::what_meets_a_horns_own_ray_…` hold two of
-them as they are.
+`b − a`, which is right. Two of them are scenes of the row
+`a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses`, where
+the horn is a face of its own now and all six refuse `Escalated`.
 
 *The cause*, traced on seed 51. The face is a horn there between the two edges,
 and the corner that starts it spans 225°. `b`'s top, coplanar, spans 0° to 180°
@@ -57,6 +57,12 @@ then stay, and refuse `b − a` as well, which is right. `b`'s edge has to be re
 against the horn's two by their bends, for the overlap and for the crossing.
 `link::tied` orders two edges so, and `Pinches::runs_inside` reads a kept edge by
 it already.
+
+**A boolean divides such a face now** (`crates/topo/src/boolean/cut_apart.rs`), so an
+operand built by booleans no longer holds one, whichever way it was built, and the counts
+above are to be taken again. What is left of a refusal is that of the operand whose face
+an earlier join divided, which four of the six orders of its three members gave before:
+`a-corner-of-a-divided-face-refuses-where-a-solid-meets-it`.
 
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).

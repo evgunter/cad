@@ -48,6 +48,11 @@ Not traced. The reviewer's likely cause: where `P` comes last, the step before m
 point as a crossing of `Q` and `T`, and the last step reads that vertex as an operand's
 own and keeps its name. N1 says that a name is never a fold step's.
 
+A draft of a cure is on the branch `borders/a-notchs-tip-a-third-member-cuts`, not compiled:
+the union reads each vertex of a tie that a step made on the finished body, one at a time,
+unless one of them is a member's own corner. It has rows for these scenes. It would rename
+ties that read alike in every order today, so list the changed names before it lands.
+
 ## Done when
 
 The six orders give one table, each name in one place, for both `T`s and for the notch

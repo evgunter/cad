@@ -1300,8 +1300,9 @@ mod tests {
                 &[1.0, 1.0],
                 1,
                 CanonicalSurface::Cone {
-                    cos2: half,
-                    sin2: half,
+                    radius: Interval::point(0.0),
+                    sin: half.sqrt(),
+                    cos: half.sqrt(),
                 },
             ),
             (

@@ -123,6 +123,24 @@
 //! same analytic mint the general door uses. One derivation, not a
 //! second copy that could drift from it.
 //!
+//! # A seam that the move carries past what it met
+//!
+//! A seam keeps its azimuth and the walls beside it do not: a keyway's side
+//! stands at a greater azimuth on a smaller shaft, so an inset can bring the
+//! keyway over a seam that stood clear of it. The moved corners and edges
+//! refuse there, and [`crate::cuts::move_past_cuts`] takes that line of cuts
+//! off, has this door move the rest, and lays the line again on the moved
+//! wall. Nothing below knows of it: it moves the body it is given, or
+//! refuses. *Not yet*, both of a tapered or chamfered shaft:
+//!
+//! - a cone's seam that crosses the keyway's side there leaves that side's
+//!   hyperbola in two arcs that do not join, and the door refuses
+//!   [`crate::cuts::CutTrouble::ArcsUnjoined`]
+//!   (`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`);
+//! - a seam that would part one of the moved wall's faces in two is not laid,
+//!   and the door returns what the move first refused on
+//!   (`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`).
+//!
 //! # Every edge, and where its carrier comes from
 //!
 //! An edge whose two charts do not move keeps its carrier, and only
@@ -659,6 +677,11 @@ impl<T: Decide> Profile<T> {
 /// the moved body is joined on the clone before it is adopted, and the
 /// joins are returned ([`crate::replace_face::OffsetOutcome`]).
 ///
+/// **A cell keeps its key but where a straight cut of a round wall was laid
+/// again** ([`crate::cuts`]): the outcome's
+/// [`moved`](crate::replace_face::OffsetOutcome::moved) says what each cell
+/// was, and a caller that holds keys over the call reads them through it.
+///
 /// # Errors
 ///
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
@@ -674,17 +697,14 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_charts_together_staged(
+    let moved = offset_charts_together_staged(
         body,
         moves,
         band,
         tol,
         crate::replace_face::AfterMove::Joins,
     )?;
-    Ok(crate::replace_face::OffsetOutcome::of(
-        source,
-        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
-    ))
+    Ok(crate::replace_face::OffsetOutcome::of(source, moved))
 }
 
 /// [`offset_charts_together`], ending as `after` says. Not joined, the
@@ -696,11 +716,78 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     band: Band,
     tol: Tol,
     after: crate::replace_face::AfterMove<'_>,
-) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
+) -> Result<crate::replace_face::StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = crate::offset_together::well_formed(body, moves)?;
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
     crate::offset_together::covers_its_solids(body, &scope, &seen)?;
+    // The body moves as it stands, and where the move refuses on a straight
+    // cut of a round wall, with that line of cuts off ([`crate::cuts`]).
+    let (joins, moved) = crate::cuts::move_past_cuts(
+        body,
+        ("offset_charts_together", &seen),
+        |body, key, line, at| carried(body, moves, key, line, at, band),
+        |body, taken, after| {
+            let Some(taken) = taken else {
+                return move_together(body, moves, (band, tol), after);
+            };
+            let left: Vec<ChartMove<T>> = moves
+                .iter()
+                .map(|m| ChartMove {
+                    faces: taken.standing(&m.faces),
+                    distance: m.distance,
+                })
+                .collect();
+            move_together(body, &left, (band, tol), after)
+        },
+        (band, tol),
+        after,
+    )?;
+    Ok(crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins, moved))
+}
+
+/// The translation that `moves` give `line`, a straight cut on the chart `key`
+/// of `body` through the point `at`: `None` where they move no straight line
+/// of that chart by one.
+fn carried<T: Decide>(
+    body: &Body<T>,
+    moves: &[ChartMove<T>],
+    key: SurfaceKey,
+    line: &geom::Line<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<Option<Vec3<T>>, ReplaceFaceError<T>> {
+    let on = |m: &&ChartMove<T>| {
+        let first = m.faces.first().and_then(|&f| body.get_face(f));
+        first.is_some_and(|f| f.surface == key)
+    };
+    let Some(m) = moves.iter().find(on) else {
+        return Ok(Some(Vec3::zero()));
+    };
+    let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
+    let Ok(old) = body.get_surface(key) else {
+        return Ok(None);
+    };
+    Ok(crate::replace_face::line_carried(
+        old,
+        (nappe.unwrap_or(geom_brep::Nappe::Opening), d),
+        line,
+        at,
+        band,
+    ))
+}
+
+/// **The move of the axial solids that `moves` name, on `body` as it
+/// stands**: every chart of them at once, on a clone that is adopted where the
+/// move goes through. The joins it ended with come back, where `after`
+/// asks for them.
+fn move_together<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    moves: &[ChartMove<T>],
+    (band, tol): (Band, Tol),
+    after: crate::replace_face::AfterMove<'_>,
+) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
+    let scope = crate::offset_together::scope_of_moves(body, moves)?;
 
     // ---- Decide: the axis, and every chart against it. ----
     //
@@ -711,33 +798,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let frame = axial_frame(body, &scope, band)?;
     let mut charts: Vec<(FaceKey, MovedChart<T>)> = Vec::new();
     for m in moves {
-        // **The cone's mirror nappe is a CONSUMER obligation, and this
-        // is where this door discharges it.**
-        // [`geom_brep::ConeOffset`]'s action is the pushforward along
-        // the continuous extension of the OPENING nappe's normal field
-        // — `n₊` does not flip across the apex — so a mirror-nappe
-        // face's surface moves `−d` along its OWN chart normal. A
-        // `ChartMove`'s distance is along that chart normal, so below
-        // the apex it and `n₊` are opposite and the caller's number is
-        // turned over before it reaches the mint.
-        // Measured on the cone frustum: unturned, the cavity comes back
-        // LARGER than its operand (0.001058 against 0.000895) — a
-        // shrink that grew.
-        //
-        // The nappe is a fact only the face has, decided at its one
-        // home; the MOVE names a chart, so every face of it is decided
-        // and the answers are agreed before one number is turned for
-        // all of them. Only a cone is asked: every other chart has one
-        // sheet whose own normal IS the mint's stored field, so the
-        // turn is the identity and a corner walk would answer a
-        // question the surface already settles.
-        let first = *m.faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
-        let first_data = body.proven_face(first);
-        let nappe = match first_data.surface() {
-            Ok(Surface::Cone(_)) => Some(crate::offset_nappe::group_nappe(body, &m.faces, band)?),
-            _ => None,
-        };
-        let d = nappe.map_or(m.distance, |nappe| nappe.turn(m.distance));
+        let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
         for &face in &m.faces {
             let data = body
                 .face(face)
