@@ -221,6 +221,7 @@ mod a_grown_bands_reach;
 mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
+#[path = "a_hole_square_to_a_balls_poles_builds.rs"]
 mod a_hole_square_to_a_balls_poles_builds;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;

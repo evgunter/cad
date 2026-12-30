@@ -36,7 +36,11 @@ fn about(body: &Body<f64>, axis: Vec3<f64>, angle: f64) -> Body<f64> {
 /// about it.
 fn ball(r: f64, seam: f64) -> AtRestBody<f64> {
     let ball = ball_poled_z(r, Vec3::new(0.0, 0.0, 0.0), t());
-    finished("the ball", about(&ball, Vec3::new(0.0, 0.0, 1.0), seam), t())
+    finished(
+        "the ball",
+        about(&ball, Vec3::new(0.0, 0.0, 1.0), seam),
+        t(),
+    )
 }
 
 fn volume(body: &AtRestBody<f64>) -> f64 {
@@ -59,10 +63,26 @@ fn holds(what: &str, op: Result<BooleanResult<f64>, BooleanError>, want: f64) {
 /// Every operation of `a` and `b`, whose meet has the volume `meet`.
 fn all_hold(what: &str, (a, b): (&AtRestBody<f64>, &AtRestBody<f64>), meet: f64) {
     let (va, vb) = (volume(a), volume(b));
-    holds(&format!("{what}: the meet"), topo::intersect(a, b, t()), meet);
-    holds(&format!("{what}: the union"), topo::union(a, b, t()), va + vb - meet);
-    holds(&format!("{what}: less"), topo::subtract(a, b, t()), va - meet);
-    holds(&format!("{what}: under"), topo::subtract(b, a, t()), vb - meet);
+    holds(
+        &format!("{what}: the meet"),
+        topo::intersect(a, b, t()),
+        meet,
+    );
+    holds(
+        &format!("{what}: the union"),
+        topo::union(a, b, t()),
+        va + vb - meet,
+    );
+    holds(
+        &format!("{what}: less"),
+        topo::subtract(a, b, t()),
+        va - meet,
+    );
+    holds(
+        &format!("{what}: under"),
+        topo::subtract(b, a, t()),
+        vb - meet,
+    );
 }
 
 /// **A ball bored square to its poles**, the bar about `y`, at the closed form:
@@ -74,7 +94,11 @@ fn a_ball_bored_square_to_its_poles_builds() {
     let meet = ball_volume(big) - 4.0 * PI / 3.0 * (big * big - r * r).powf(1.5);
     for turn in [0.0, 0.3] {
         let bar = finished("the bar", about(&bar, Vec3::new(0.0, 0.0, 1.0), turn), t());
-        all_hold(&format!("the bar turned {turn}"), (&ball(big, 0.0), &bar), meet);
+        all_hold(
+            &format!("the bar turned {turn}"),
+            (&ball(big, 0.0), &bar),
+            meet,
+        );
     }
 }
 
@@ -92,7 +116,11 @@ fn a_blind_hole_square_to_a_balls_poles_builds() {
         else {
             panic!("the peg {r} meets the ball with its seam turned");
         };
-        all_hold(&format!("the peg {r}"), (&ball(1.0, 0.0), &peg), volume(&meet.body));
+        all_hold(
+            &format!("the peg {r}"),
+            (&ball(1.0, 0.0), &peg),
+            volume(&meet.body),
+        );
     }
 }
 
@@ -112,8 +140,16 @@ fn a_cone_standing_in_a_ball_square_to_its_poles_builds() {
         - PI * ((1.0 - leaves) - (1.0 - leaves.powi(3)) / 3.0);
     let whole = volume(&cone);
     holds("the meet", topo::intersect(&ball, &cone, t()), whole - past);
-    holds("the union", topo::union(&ball, &cone, t()), ball_volume(1.0) + past);
-    holds("the cone less the ball", topo::subtract(&cone, &ball, t()), past);
+    holds(
+        "the union",
+        topo::union(&ball, &cone, t()),
+        ball_volume(1.0) + past,
+    );
+    holds(
+        "the cone less the ball",
+        topo::subtract(&cone, &ball, t()),
+        past,
+    );
     let less = topo::subtract(&ball, &cone, t());
     assert!(
         matches!(less, Err(BooleanError::EdgeInFace { .. })),
