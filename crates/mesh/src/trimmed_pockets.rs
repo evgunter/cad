@@ -131,6 +131,7 @@ impl TrimmedFace<'_> {
         let ChartRow::Spline { grid, apex: None } = *self.row else {
             return kept;
         };
+        if grid.cert([[0.0; 2]; 3]) >= 0.0 { return kept; }
         for copies in self.singular_stretches(at) {
             // Each vertex joined to a copy, with the copies it is joined to
             // in walk order.
