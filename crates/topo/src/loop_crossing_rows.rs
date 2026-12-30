@@ -1698,7 +1698,9 @@ fn a_cusp_beside_a_cut_on_a_plane() {
     for last in [12.0, 20.0, 40.0] {
         touches(&format!("{last}"), &sheet(last, 0.0), &[]);
     }
-    let (words, _) = arm(&sheet(12.0, -40.0));
+    // Under the first for the first six sevenths of the way, by 14 e at most:
+    // the lobe past the crossing is the larger, so the face is not inside out.
+    let (words, _) = arm(&sheet(120.0, -100.0));
     assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
 }
 

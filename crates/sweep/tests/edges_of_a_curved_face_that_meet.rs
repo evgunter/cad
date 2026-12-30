@@ -52,6 +52,22 @@ fn drawn<T: Scalar>(
     )
 }
 
+/// `frame`'s parallel at `s` from the first azimuth to the second, less than
+/// half a turn on, as one rational quadratic piece.
+fn parallel(frame: &Frame, s: f64, (from, to): (f64, f64)) -> geom::NurbsCurve3<f64> {
+    let (mid, half) = (0.5 * (from + to), 0.5 * (to - from));
+    let across = frame.at(mid + PI, s);
+    let center = across + (frame.at(mid, s) - across) * 0.5;
+    let pole = center + (frame.at(mid, s) - center) * (1.0 / half.cos());
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+    geom::NurbsCurve3::new(
+        knots.unwrap(),
+        vec![frame.at(from, s), pole, frame.at(to, s)],
+        vec![1.0, half.cos(), 1.0],
+    )
+    .unwrap()
+}
+
 /// `carrier` over the parameters from 0 to `end`, described by `face`'s own
 /// surface.
 fn on_the_chart<T: Scalar>(
@@ -238,8 +254,16 @@ fn found_on<T: Scalar>(body: &Body<T>, face: FaceKey) -> Vec<ValidationError> {
     };
     let errors = topo::validate_geometric_structural(body, tol()).err();
     let mut errors = errors.unwrap_or_default();
-
     errors.retain(|e| of(e) == Some(face));
+    errors
+}
+
+/// What tier 3 finds, but that a window's plug and the wall it fills are two
+/// faces of one surface, which some walls' merge would make one.
+fn but_the_plug<T: Scalar>(body: &Body<T>) -> Vec<ValidationError> {
+    let errors = topo::validate_geometric_structural(body, tol()).err();
+    let mut errors = errors.unwrap_or_default();
+    errors.retain(|e| !matches!(e, ValidationError::MergeableFacesAtRest { .. }));
     errors
 }
 
@@ -264,11 +288,7 @@ fn a_window_across_the_walls_own_edge<T: Scalar>() {
             &frame,
             &window((bound - 0.4, bound - gap), (mid - by, mid + by)),
         );
-        assert_eq!(
-            topo::validate_geometric_structural(&beside, tol()),
-            Ok(()),
-            "{name}: beside"
-        );
+        assert_eq!(but_the_plug(&beside), vec![], "{name}: beside");
         let mut across = body;
         plant(
             &mut across,
@@ -326,11 +346,7 @@ fn a_rim_that_crosses_itself<T: Scalar>() {
         ];
         let mut simple = wall.body.clone();
         plant(&mut simple, face, &wall.frame, &placed(&wall, &ell));
-        assert_eq!(
-            topo::validate_geometric_structural(&simple, tol()),
-            Ok(()),
-            "{name}: an ell"
-        );
+        assert_eq!(but_the_plug(&simple), vec![], "{name}: an ell");
         let through = [
             (0.0, 0.5),
             (0.8, 0.5),
@@ -477,19 +493,16 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
             plant(&mut body, face, frame, &placed(&wall, rim));
             found_on(&body, face)
         };
-        // Both passes on one spline, bowed off the parallel between its ends.
+        // Both passes on a spline.
         let splined = |rim: &[(f64, f64)]| {
             let mut body = wall.body.clone();
             let rim = placed(&wall, rim);
-            let bow = 0.1 * (wall.room.1 - wall.room.0);
             plant_by(&mut body, face, frame, &rim, |body, k, a, b| {
                 if !matches!(k, 1 | 7) {
                     return side(frame, a, b);
                 }
-                drawn(body, face, |t| {
-                    let (u, s) = (a.0 + (b.0 - a.0) * t, a.1 + bow * 4.0 * t * (1.0 - t));
-                    frame.at(u, s)
-                })
+                let arc = Curve3::Nurbs(parallel(frame, a.1, (a.0, b.0)).into());
+                on_the_chart(body, face, arc, 1.0)
             });
             found_on(&body, face)
         };
@@ -712,11 +725,7 @@ fn two_windows_that_cross<T: Scalar>() {
             plant(&mut body, face, &wall.frame, &placed(&wall, &first));
             plant(&mut body, face, &wall.frame, &placed(&wall, &second));
             if !meet {
-                assert_eq!(
-                    topo::validate_geometric_structural(&body, tol()),
-                    Ok(()),
-                    "{name}"
-                );
+                assert_eq!(but_the_plug(&body), vec![], "{name}");
                 continue;
             }
             // The pair is named once: which side of the one the other lies on
