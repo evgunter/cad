@@ -5061,6 +5061,7 @@ pub(crate) fn line_off_cone_form<T: Real>(
     q1: Vec3<T>,
     cone @ ConeShape { radius, sin, cos }: ConeShape<T>,
 ) -> T {
+    let _ = radius;
     let form = |q: Vec3<T>| {
         let rho = (q.x.powi(2) + q.y.powi(2)).sqrt();
         let axial = cone_axial(cone, q.z);
@@ -5068,7 +5069,7 @@ pub(crate) fn line_off_cone_form<T: Real>(
     };
     let dq = q1 - q0;
     let chord = (dq.x.powi(2) + dq.y.powi(2)) * cos.powi(2) - dq.z.powi(2) * sin.powi(2);
-    let terms = q0.norm_squared() + q1.norm_squared() + dq.norm_squared() + radius.powi(2);
+    let terms = q0.norm_squared() + q1.norm_squared() + dq.norm_squared();
     segment_form_sup(form(q0), form(q1), chord, terms)
 }
 
@@ -5563,7 +5564,7 @@ pub(super) fn projected_envelope<T: Decide>(
             // image writes by those two, so
             // `|P| ≤ (|v| + |rᵢ − r|·|sᵢ| + incidence + d)/(1 − drift)`.
             let (s, c) = cone.slope().sin_cos();
-            let radius_off = Held::read((radius - cone.radius()).abs() * sin.abs());
+            let radius_off = Held::read((radius - cone.radius()).abs() * s.abs());
             let drift = harmonic_sup_scalar(sin - s, cos - c);
             #[cfg(test)]
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
@@ -5691,7 +5692,7 @@ pub(super) fn projected_envelope<T: Decide>(
         // from the core along it, which is the start's less the move.
         let minor_radius = ring.minor_radius();
         let moved = (major - ring.major_radius()).abs();
-        let core = reach(Held::read(minor_radius) - incidence - d - Held::read(moved))?;
+        let core = reach(Held::read(minor_radius) - incidence - d)?;
         terms.add_held(
             EnvelopeTerm::FidelityV,
             Held::read(minor_radius * moved) / core,

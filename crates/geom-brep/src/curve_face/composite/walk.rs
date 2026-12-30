@@ -1458,10 +1458,9 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.y, most.y, origin.y))
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
-        Meters::Plane => T::zero(),
+        Meters::Plane | Meters::Cone { .. } => T::zero(),
         Meters::Cylinder { radius }
         | Meters::Sphere { radius }
-        | Meters::Cone { radius, .. }
         | Meters::Elliptic { round: radius, .. } => radius.abs(),
         Meters::Spheroid {
             equatorial: one,
