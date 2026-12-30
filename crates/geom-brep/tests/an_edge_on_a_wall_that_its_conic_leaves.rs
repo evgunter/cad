@@ -33,7 +33,7 @@ type Spot = (
 );
 
 /// A chart of each kind that has a general image for a conic, and the plane.
-fn spots() -> [Spot; 6] {
+fn spots() -> [Spot; 7] {
     let frame = frame();
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let half = 0.5_f64.atan();
@@ -83,6 +83,17 @@ fn spots() -> [Spot; 6] {
                 geom::ConeSlope::fixture_half_angle(half),
             )),
             Point3::new(0.5, 0.0, 1.0),
+            out,
+            y,
+        ),
+        (
+            "a cone held at a circle",
+            Surface::Cone(geom::Cone::at_circle(
+                frame,
+                radius(0.5),
+                geom::ConeSlope::fixture_half_angle(half),
+            )),
+            Point3::new(0.625, 0.0, 0.25),
             out,
             y,
         ),
