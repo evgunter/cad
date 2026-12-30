@@ -34,6 +34,25 @@ fn about_x(angle: f64) -> Frame {
     Frame::rotation(UnitVec3::exact_x(), angle).unwrap()
 }
 
+/// The prism over `outline`, in `x` and `z`, between the two `y`.
+fn across(outline: Vec<(f64, f64)>, (y0, y1): (f64, f64)) -> Solid {
+    let outline = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0));
+    // Drawn on the far end, and extruded toward `-y`.
+    let at = shift(0.0, y1, 0.0).compose(about_x(FRAC_PI_2)).unwrap();
+    let drawn = Profile::new(
+        SketchPlane::from_frame(at),
+        vec![bulge_loop(outline.collect())],
+    );
+    let depth = Extrusion::Distance {
+        depth: y1 - y0,
+        side: ExtrudeSide::Along,
+        slide: None,
+    };
+    extrude(&drawn.validate(tol()).unwrap(), depth, tol())
+        .unwrap()
+        .body
+}
+
 fn moved(body: Solid, by: Frame) -> Solid {
     body.moved_by(&topo::Isometry::Proper(by), tol()).unwrap()
 }
@@ -104,24 +123,10 @@ impl Elbow {
                 vec![(x0, low), (x1, low), (x1, tip(x1)), (x0, tip(x0))]
             }
         };
-        let outline = outline.into_iter().map(|(x, z)| (Point2::new(x, z), 0.0));
-        // Drawn in `x` and `z`, and extruded toward `-y`.
-        let at = shift(0.0, 3.0 * self.r, 0.0)
-            .compose(about_x(FRAC_PI_2))
-            .unwrap();
-        let drawn = Profile::new(
-            SketchPlane::from_frame(at),
-            vec![bulge_loop(outline.collect())],
-        );
-        let depth = Extrusion::Distance {
-            depth: (3.0 - y0) * self.r,
-            side: ExtrudeSide::Along,
-            slide: None,
-        };
-        let body = extrude(&drawn.validate(tol()).unwrap(), depth, tol())
-            .unwrap()
-            .body;
-        moved(body, about_x(self.turned))
+        moved(
+            across(outline, (y0 * self.r, 3.0 * self.r)),
+            about_x(self.turned),
+        )
     }
 
     fn volume(self) -> f64 {
@@ -202,6 +207,57 @@ fn an_elbow_unites_with_what_is_cut_from_it() {
         let what = format!("y > {y0}, {ends:?}");
         let volumes = [elbow.volume(), elbow.held(y0, ends)];
         parts_unite(&what, &body, &elbow.tool(y0, ends), volumes);
+    }
+}
+
+/// **Cut across the bend's plane instead of along it**, on the bend's inner
+/// side and on its outer. The plane misses the hole of the bend's torus, so the
+/// edge it leaves on the bend is a fitted one, and it ends on the joint where
+/// the straight's own cut edge does.
+#[test]
+fn an_elbow_cut_on_one_side_of_its_bend_unites() {
+    let elbow = ELBOW;
+    let body = elbow.body();
+    let r = elbow.r;
+    let below = 0.2;
+    // What the plane leaves of the bend toward its axis, by Simpson's rule
+    // over the turn: at the angle `t` it cuts the section along the line `s = c`
+    // of its own bend radius `ring - s`, and beyond it is the segment's area
+    // times `ring` less its first moment.
+    let area = |c: f64| r * r * (c / r).acos() - c * (r * r - c * c).sqrt();
+    let bent = 0.2_f64;
+    let over = |x0: f64| {
+        let at = |t: f64| {
+            let c = elbow.ring - (elbow.ring - x0) / t.cos();
+            elbow.ring * area(c) - 2.0 / 3.0 * (r * r - c * c).powf(1.5)
+        };
+        let n = 200_u32;
+        let h = bent / f64::from(n);
+        let inner = (1..n).map(|i| f64::from(2 + 2 * (i % 2)) * at(f64::from(i) * h));
+        (at(0.0) + at(bent) + inner.sum::<f64>()) * h / 3.0
+    };
+    for (side, x0) in [(1.0, 0.1), (-1.0, 0.1), (1.0, 0.0)] {
+        let x = side * x0;
+        let toward = area(x) * below + over(x);
+        let all = PI * r * r * (below + elbow.ring * bent);
+        let held = if side > 0.0 { toward } else { all - toward };
+        // The tool ends in a plane through the bend's axis.
+        let tip = |x: f64| elbow.ring + (elbow.ring - x) * bent.tan();
+        let (low, out) = (elbow.ring - below, side * 2.0 * r);
+        let mut outline = vec![(x, low), (out, low), (out, tip(out)), (x, tip(x))];
+        if side < 0.0 {
+            outline.reverse();
+        }
+        let tool = across(outline, (-1.0, 1.0));
+        let what = format!("{side} x > {x0}");
+        let cut = built(&what, topo::subtract(&body, &tool, tol()));
+        let met = built(&what, topo::intersect(&body, &tool, tol()));
+        holds(&format!("{what}, cut"), &cut, elbow.volume() - held);
+        holds(&format!("{what}, met"), &met, held);
+        for (order, a, b) in [("cut first", &cut, &met), ("met first", &met, &cut)] {
+            let one = built(&what, topo::union(&a.body, &b.body, tol()));
+            holds(&format!("{what}, {order}"), &one, elbow.volume());
+        }
     }
 }
 
