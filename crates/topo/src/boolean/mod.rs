@@ -73,6 +73,7 @@
 //! tests pin both directions on brick fixtures.
 
 mod arcs;
+mod by_solid;
 mod carrier_cross;
 #[cfg(test)]
 mod carrier_ladder_rows;
@@ -222,6 +223,7 @@ mod join;
 mod join_stage;
 #[cfg(any(test, feature = "test-support"))]
 pub mod levers;
+mod lineage;
 mod nary;
 mod node;
 #[cfg(test)]
@@ -335,6 +337,7 @@ pub use crate::contain::{
 // `CurvedPlacement` and the helper `one_vertex_at`; the engine reads
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
+pub use by_solid::{RunLeft, SolidFrom, SolidRun, SolidRuns, boolean_by_solid};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
 pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
@@ -430,6 +433,30 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         crate::shell::ShellRead::SidesTurn.erased(),
         "whether both sides of a cut wind round the face's axis",
+    ),
+    (
+        crate::shell::ShellRead::GroupWraps.erased(),
+        "whether a group of faces goes all the way round its axis",
+    ),
+    (
+        crate::shell::ShellRead::MovedWallsCross.erased(),
+        "whether two moved walls cross",
+    ),
+    (
+        crate::ring_path::RingPathRead::Parity.erased(),
+        "whether a path crosses a loop an odd number of times",
+    ),
+    (
+        crate::replace_face::ReplaceFaceRead::GapPast.erased(),
+        "whether two places of one corner are apart",
+    ),
+    (
+        crate::replace_face::ReplaceFaceRead::CarriedAlike.erased(),
+        "whether two moved faces carry the edge between them alike",
+    ),
+    (
+        crate::link::LinkRead::InSector.erased(),
+        "where a direction at a corner lies against a face there",
     ),
     (
         crate::shell::ShellRead::MeetsAxis.erased(),
@@ -5796,16 +5823,16 @@ pub enum BooleanError {
     /// each piece, and one run keeps it once. So one run is not begun where
     /// two solids of a cut's target, or of either operand of a meet, overlap
     /// within the other operand's reach
-    /// (`crates/topo/README.md`, `[topo.one-run]`). A union that made the two one
-    /// solid would decide away the overlap that the assembly states, and is
-    /// refused once it has run.
+    /// (`crates/topo/README.md`, `[topo.one-run]`); [`boolean_by_solid`] runs
+    /// once for each. A union that made the two one solid would decide away the
+    /// overlap that the assembly states, and is refused once it has run.
     ///
     /// A limit: a cut or a meet of overlapping pieces as one, not built
     /// (row 2). Where the two could not be told apart, `unread`'s own.
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them.
+        /// Two of them, as a union would fuse them or one run read them.
         solids: [crate::SolidKey; 2],
         /// Where whether they overlap is not decided, the refusal of its last
         /// reading, their own meet's: the first of the two is its operand A.
@@ -8476,8 +8503,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "whether two pieces of the {} solid overlap where the other reaches them could \
-                 not be read: {why}",
+                 not be read: {}",
                 operand_word(*operand),
+                read_at(&**why, at),
             ),
             Self::ToolSeatUnread {
                 record,
@@ -9136,8 +9164,10 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let decls = &*glue::decided_glue(&over_a, &over_b, &none, band)?;
     validate_declarations(a_operand, b_operand, decls)?;
     let verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
-    let (sections, _) = glue::section_door(&over_a, &over_b, decls, T::ssi_lane(), band);
-    let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
+    let one_carrier: Vec<_> = verified.one_carrier.keys().copied().collect();
+    let (sections, _) =
+        glue::section_door(&over_a, &over_b, (decls, &one_carrier), T::ssi_lane(), band);
+    let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9163,8 +9193,9 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,
@@ -9202,7 +9233,7 @@ pub fn sweep_split(
     BooleanError,
 > {
     let band = Band::linear(tol)?;
-    let declared = GluedPairs::default();
+    let mut declared = GluedPairs::default();
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9213,8 +9244,9 @@ pub fn sweep_split(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         SweepStrategy::Realized,
@@ -9247,7 +9279,7 @@ pub fn sweep_records(
     tol: Tol,
 ) -> Result<(ReductionContacts, [usize; 4]), BooleanError> {
     let band = Band::linear(tol)?;
-    let declared = GluedPairs::default();
+    let mut declared = GluedPairs::default();
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9257,8 +9289,9 @@ pub fn sweep_records(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,
@@ -9468,7 +9501,14 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             }
         }
     }
-    let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
+    let one_carrier: Vec<_> = verified.one_carrier.keys().copied().collect();
+    let (sections, rows) = glue::section_door(
+        a_indexed,
+        b_indexed,
+        (decls, &one_carrier),
+        T::ssi_lane(),
+        band,
+    );
     verified.coincidences.extend(rows);
     let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
@@ -9498,8 +9538,9 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let over_a = reduce::SweepKnobs::over(a_indexed, strategy);
     reduce::sweep_and_settle(
         (&mut *a, &mut *b),
+        [a_operand, b_operand],
         &tips,
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,
