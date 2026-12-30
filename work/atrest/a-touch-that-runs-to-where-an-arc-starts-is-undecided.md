@@ -2,7 +2,8 @@
 id: a-touch-that-runs-to-where-an-arc-starts-is-undecided
 kind: issue
 title: Two parts that touch along an edge that ends where a flat face's arc starts, over that end, give six findings
-status: open
+status: dispatched
+branch: atrest/a-touch-ends-where-an-arc-starts
 opened: 2026-12-29
 priority: P1
 cost: M
@@ -99,3 +100,83 @@ side are.
   inside of the round a hair from its end; a block whose corner is inside the
   sliver between the arc and its tangent. `a_touch_that_runs_to_where_the_arc_starts_stays_loud`
   is the row that turns over.
+
+## The proof
+
+`z` is the band's zero and `Kz` its escalation. `W` is the round wall, of the
+solid `A`; `G` is a flat face of the solid `B`, on the plane `P`; `h` is the
+height over `P`, up `G`'s outward normal. `g = 4/(K − 1)` is the least slope of
+`census::stands_on` `climbs`. "Asked" means that a sweep of cells reads the two
+as a touch, or as undecided, which it does of any two that come within `Kz`.
+
+### The wall: whatever `W` shares with `G` is asked at an edge of `W`
+
+**W1, `W` is nowhere past `P` by more than `z`** (`stands_over`). So the two
+overlap no deeper than coincidence (D4), and each point of `W` with `h ≤ z` is
+joined to `W`'s boundary by a way on `W` where `h ≤ 3z`. A straight edge of `W`
+and each of its vertices is asked against `G`. **W2:** a curved edge of `W` is
+held only where the face across it is flat, since the sweeps read no curved
+edge against the inside of a face, and that face's own pair with `G` answers for
+it (the area arm, `arcs_in_sight`, or a refusal).
+
+Let `p` of `W` be within `z` of `q` of `G`.
+
+**The plane that `W` is tangent to**, `W` on a cylinder. `W` is in the band as
+far as `√(2rz)` from its straight edge, so the way from `p` may be long.
+- If the way stays over `G`, its end on `W`'s boundary is within `3z` of `G`,
+  and is asked.
+- If not, it crosses an edge `f` of `G`, which is there within `3z` of the
+  inside of `W`. No sweep asks that, so `f` has to lead to something that is
+  asked. Let `E` be the plane through the cylinder's axis, square to `P`. The
+  gap from `P` to the carrier is least on `E` and grows away from it. Go along
+  `f` toward `E`. The gap does not grow, but for the `z` that the axis may lean.
+  So `f` is within `4z` of `W` until it leaves `W` across an edge of `W`, which
+  is asked, or it ends over `W`, at a vertex of `G`.
+- **G1, each vertex of `G` is parted from `W`, or is not on `W`'s side of `E`.**
+  A parted one is not over `W`. One across `E` is reached after `f` has left
+  `W`, by **W3: `W` is nowhere past `E` by more than `z`, and climbs from it at
+  `g`**. One within `z` of `E` is within `2z` of `W`'s edge along `P`, and `4z`
+  up, which is asked.
+- **G2, each curved edge of `G` is parted from `W`**: the gap along one is not
+  monotone.
+
+**The plane that `W` meets square**: `W` climbs from `P` at `g` or more. A run
+down from `p` ends on `W`'s boundary within `2z/g`, so within `2z/g + z < Kz` of
+`q`, and is asked. Nothing is asked of `G`.
+
+### The corner: a plane that parts the two solids there
+
+Neither the ball nor the arc's bend has to be bounded. `census::parted_by_a_wall`
+reads a crossing of two straight edges by the plane of a face there, over the
+whole of every face at the touch, and it is asked of polygons alone. The same
+argument holds at any touch point `p`, for faces of any kind with a cover. Let
+`P` be the plane of a flat face at `p`, of either solid, `n` its outward normal.
+
+- **C1, one length**: from the lowest point of the other solid's faces at `p` to
+  the highest of its own solid's, along `n`, is zero or less. The covers bound
+  both ends, so the arc's side is read by how far it reaches, over all of it.
+- **C2, the side of the material**: `n` leaves its own solid's material at `p`,
+  and `−n` the other's. Out of the slab there is no boundary of either at `p`,
+  so all beyond it is empty of the one, and all behind it of the other.
+
+So the two share no more than the slab, which is the band's zero: a rest. At a
+vertex C2 is read off the solid's tangent cones (`Link::tangent_of`), which take
+a curved face and an arc's corner, and `n` is square to the tangent plane that
+bounds the material, so first order decides it. It names no crossing.
+
+### What breaks when a premise is dropped
+
+| premise | the scene that would go quiet |
+|---|---|
+| W1 | the block 3 or 30 bands into the plate's side |
+| W2 | a wall whose rim bulges to the plane and is shared with another curved wall |
+| W3 | a round of more than half a turn, with a block's edge on its far side |
+| G1 | a block level with the plate that starts a hair before the arc does, so that its edge touches the inside of the round |
+| G2 | a face with a rounded end inside the strip |
+| the slope | a foot on the plane that the round is tangent to, read by the square case |
+| C1 | a block whose corner is in the sliver between the arc and its tangent |
+| C2 | a post in a recess, its plane the recess's own floor, turned over |
+
+*Not yet*: a round wall that is no cylinder on the plane it is tangent to; two
+round walls tangent to one plane from its two sides, unless something else parts
+them; a corner that no face's plane parts.
