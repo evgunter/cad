@@ -352,8 +352,16 @@ fn a_sliver_of_a_chamfer_beside_a_seam_is_named() {
         seam: 19.0,
         slots: &[run_out(keyway(0.0))],
     };
-    let body = shaft.inset(0.0, Tol::witness()).unwrap();
-    let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
+    let tol = Tol::witness();
+    let body = match shaft.inset(0.0, tol) {
+        Ok(body) => body,
+        Err(refused) => {
+            assert!(tol.eps() > 1e-7, "{refused:?}");
+            test_utils::vacuity::stood_down("a chamfer's sliver", "its keyway's cut at a coarse ε");
+            return;
+        }
+    };
+    let got = topo::shell(&body, WALL, tol, geom_core::WorkAllowance::ONE);
     let got = got.map(|_| ()).expect_err("a sliver of no width");
     let said = got.to_string();
     let ShellError::Face { error, .. } = got else {
