@@ -27,6 +27,8 @@ enum Shape {
     Square,
     /// The unit circle: two walls, their seams at `y = 0`.
     Round,
+    /// The unit circle in four arcs.
+    Quartered,
     /// The square of half-side 1 less the one of half-side 1/2.
     Hollow,
 }
@@ -63,6 +65,12 @@ const KNOTTED: Loft = Loft {
     shape: Shape::Square,
     radii: &[1.0, 1.4, 1.4, 1.0],
     off: 0.0,
+};
+
+/// A round loft with a knot at `z = 1.5`, where it is also widest.
+const ROUND_KNOTTED: Loft = Loft {
+    shape: Shape::Quartered,
+    ..KNOTTED
 };
 
 /// The half space `n · (x − p) ≥ 0`.
@@ -139,6 +147,11 @@ impl Loft {
                     (Point2::new(r, 0.0), 1.0),
                     (Point2::new(-r, 0.0), 1.0),
                 ]),
+                Shape::Quartered => {
+                    let quarter = (std::f64::consts::PI / 8.0).tan();
+                    let corners = [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)];
+                    bulge_loop(corners.map(|(x, y)| (Point2::new(x, y), quarter)).to_vec())
+                }
             };
             let mut loops = vec![outer];
             if self.shape == Shape::Hollow {
@@ -164,7 +177,7 @@ impl Loft {
 
     /// `(r, z, z')` at `v` in `[0, 1]`: the quadratic through three evenly
     /// spaced stations, or the quadratic spline of one knot through four, its
-    /// parameters the corner rail's chord lengths.
+    /// parameters the mean of the chord lengths along each row of a wall's net.
     fn at(self, v: f64) -> (f64, f64, f64) {
         let quadratic = |c: [f64; 3], t: f64| {
             let s = 1.0 - t;
@@ -183,8 +196,17 @@ impl Loft {
         // Bézier halves joined smoothly at v = 1/2, symmetric about it: `r`
         // is flat there, `z` is 3/2, and each passes its second station at
         // `v = u`.
-        let slant = (1.0 + 2.0 * (b - a).powi(2)).sqrt();
-        let t = 2.0 * slant / (2.0 * slant + 1.0);
+        let second = |out: f64| {
+            let slant = (1.0 + out * (b - a).powi(2)).sqrt();
+            2.0 * slant / (2.0 * slant + 1.0)
+        };
+        // A quarter's rows are its two ends, `r` out, and between them the
+        // corner of their tangents, `√2 r` out as a square's corner is.
+        let t = match self.shape {
+            Shape::Square | Shape::Hollow => second(2.0),
+            Shape::Quartered => (2.0 * second(1.0) + second(2.0)) / 3.0,
+            Shape::Round => panic!("a half circle's rows are not worked out here"),
+        };
         let s = 1.0 - t;
         let r_mid = (b - a * s * s) / (2.0 * s * t + t * t);
         let z_in = (1.0 - 1.5 * t * t) / (2.0 * s * t);
@@ -209,7 +231,7 @@ impl Loft {
         match self.shape {
             Shape::Square => clipped_square(r, &lines),
             Shape::Hollow => clipped_square(r, &lines) - clipped_square(0.5 * r, &lines),
-            Shape::Round => clipped_disc(r, &lines),
+            Shape::Round | Shape::Quartered => clipped_disc(r, &lines),
         }
     }
 
@@ -340,7 +362,7 @@ fn less(body: &AtRestBody<f64>, side: Half) -> Result<AtRestBody<f64>, BooleanEr
 /// **The integrals are the lofts'**: each whole loft weighs its own.
 #[test]
 fn each_loft_weighs_its_sections() {
-    for loft in [BARREL, ROUND, HOLLOW, KNOTTED] {
+    for loft in [BARREL, ROUND, HOLLOW, KNOTTED, ROUND_KNOTTED] {
         held(&format!("{loft:?}"), &loft.body(), loft, &[]);
     }
 }
@@ -395,6 +417,16 @@ fn a_cut_past_a_lofts_waist_builds_where_a_foot_rounds_across_the_wall() {
     for x in [1.02, 1.03, 1.045] {
         cut_in_turn(WAIST, &[x_past(x)]);
     }
+}
+
+/// **A round loft cut aslant through its walls' knot**, where they are also
+/// widest: both halves build and hold their integrals at every ε.
+///
+/// Red against: a new edge whose bound on its distance from its faces reads
+/// in the band there (at ε 1.37e-12 it read 4.8e-12 at this slope).
+#[test]
+fn a_round_loft_is_cut_aslant_through_its_knot() {
+    cut_in_turn(ROUND_KNOTTED, &[leaning([0.4, 0.0, 1.0], [0.0, 0.0, 1.5])]);
 }
 
 /// **A round loft clipped across its seam**: each of its two rational walls

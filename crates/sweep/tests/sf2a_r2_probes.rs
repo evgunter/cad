@@ -36,43 +36,6 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
     sweep::test_support::prism(corners(pts), h, Tol::witness())
 }
 
-/// The convex polygon inset by `t`: each edge's line moved inward,
-/// vertex `i` re-derived as the crossing of its two adjacent moved
-/// lines. Independent of the kernel's arithmetic on purpose.
-fn inset(pts: &[(f64, f64)], t: f64) -> Vec<(f64, f64)> {
-    let n = pts.len();
-    let line = |i: usize| -> (f64, f64, f64, f64) {
-        let (px, py) = pts[i];
-        let (qx, qy) = pts[(i + 1) % n];
-        let (dx, dy) = (qx - px, qy - py);
-        let l = dx.hypot(dy);
-        // Left normal — inward for a CCW footprint.
-        let (nx, ny) = (-dy / l, dx / l);
-        (px + t * nx, py + t * ny, dx, dy)
-    };
-    (0..n)
-        .map(|i| {
-            let (x0, y0, dx0, dy0) = line((i + n - 1) % n);
-            let (x1, y1, dx1, dy1) = line(i);
-            let det = dx0 * (-dy1) - (-dx1) * dy0;
-            let a = ((x1 - x0) * (-dy1) - (-dx1) * (y1 - y0)) / det;
-            (x0 + a * dx0, y0 + a * dy0)
-        })
-        .collect()
-}
-
-fn shoelace(pts: &[(f64, f64)]) -> f64 {
-    let n = pts.len();
-    (0..n)
-        .map(|i| {
-            let (x0, y0) = pts[i];
-            let (x1, y1) = pts[(i + 1) % n];
-            x0 * y1 - x1 * y0
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
 // ---------------------------------------------------------------------
 // 1. The valence-4 corner that does NOT concur: refuse, never build.
 // ---------------------------------------------------------------------
@@ -258,7 +221,7 @@ fn r2a_bevel_kite_triangle_walls_in_closed_form() {
         .body;
         let props = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
             .expect("props");
-        let want = shoelace(&pts) * h - shoelace(&inset(&pts, t)) * (h - 2.0 * t);
+        let want = sweep::test_support::drawn_in::prism_walls(&pts, h, t);
         println!("[r2a] {what}: wall {} want {want}", props.enclosure.volume);
         assert!(
             (props.enclosure.volume - want).abs() <= 1e-12,

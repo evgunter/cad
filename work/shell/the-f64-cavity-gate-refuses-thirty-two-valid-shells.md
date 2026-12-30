@@ -5,8 +5,8 @@ title: The shell's cavity gate asks the verdict door at f64, Probe and Sym<f64> 
 status: open
 opened: 2026-11-12
 priority: P0
-cost: E
-refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+cost: H
+refs: [the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -32,6 +32,22 @@ switch is this unit. When it lands:
 - the mutant "the shell's gate skipped at f64" reds both of those
   rows. The door's own f64 mutant already dies on
   `clearance::wiring_rows::the_verdict_door_answers_at_every_certifying_scalar`.
+
+**What asks already.** Where `wall_clearance` passes two flat walls nearer
+than two walls, with air between them (a narrow slot), every solid of that body
+with a curved face is asked at every scalar. The wall gate refused every such
+body whole, falsely, so asking loses none. `narrow_air` goes with `CavityGate`.
+What is left, on a rod of radius 1 with a flat round void of radius 0.9, by a
+wall of 0.15:
+- the void 0.1 or 0.29 high refuses, and at 0.35 it still shells silently wrong;
+- so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
+  walls that lean by more than one wall across the pair are not read by
+  `wall_clearance`, and the pair reached no gate on main either.
+
+A round void off its rod's axis that runs through the wall is refused only
+after 16 to 27 s in a release build, some for the pair budget
+(`the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor`).
+The switch will meet the same bodies.
 
 **What it will catch.** Two rows that pin main's behaviour turn into
 refusals, and their pins move with the switch:
@@ -385,3 +401,20 @@ November; the section measured on 2026-12-06 above replaces it. What stands betw
 residue, asked again now that the thin torus's row is closed, and the slow-set moves that section lists.
 Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
 at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
+
+## Taken over by SHELL (2026-12-29)
+
+Ev gave the row to SHELL while EMBEDGATE is paused. First the measurement that has been missing since
+2026-12-10: every shell that the suites make, asked at f64 on today's main through a local switch, with
+the bodies known to be wrong beside them. Then the switch, if no valid body is lost and the time is one
+that a shell can bear. The question's own reading (`crates/topo/src/clearance.rs` and what is under it)
+stays EMBEDGATE's and EMBEDWALK's: a valid body that it refuses is looked for in their open PRs first.
+
+Shells that build wrong at f64 and that nothing refuses, found since the last section:
+- a coin in a rod: a rod of radius 1 with a flat round void of radius 0.9, 0.35 high, by a wall of 0.15,
+  and the same void between ends that lean 0.06 to 0.1 apart (PR 12256 and its review);
+- blind holes whose floor comes through the far wall, in a rod and down a ball's axis: these have a
+  common edge, and PR 12299 refuses them without this gate.
+
+The cost may be the harder half: some crossing coins take three to five minutes to refuse at opt level 0
+(`shell/review-12256`, MINOR 2).

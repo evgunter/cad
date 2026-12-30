@@ -218,7 +218,7 @@ fn charted(wall: &NurbsSurface<f64>, axis: ChartAxis) -> (NurbsSurface<f64>, Fac
 }
 
 /// The generator at `u`, stated as the wall's own iso line there.
-fn generator(
+pub(crate) fn generator(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
     axis: ChartAxis,
@@ -719,7 +719,7 @@ pub fn read_from_another_edge(
 
 /// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
 /// of `body`, whose rows are not minted yet.
-fn plant_window(
+pub(crate) fn plant_window(
     body: &mut Body<f64>,
     host: crate::FaceKey,
     (wall, axis): (&NurbsSurface<f64>, ChartAxis),

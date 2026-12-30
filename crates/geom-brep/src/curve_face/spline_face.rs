@@ -300,6 +300,21 @@ pub type OffTheFace<'a> = &'a dyn Fn([(f64, f64); 2]) -> bool;
 /// to reach a meeting beside it: the one growth (by its sides) every box
 /// gets, and at the floor four times them, a work bound with no answer
 /// but a refusal resting on it.
+///
+/// A box is also cut where it bends most, and may come to the floor a sliver,
+/// whose own sides reach nothing. So at the floor it is tried again with each
+/// side taken as long, in metres, as its longest ([`Cell::evened`]).
+///
+/// **A grown box is only tried, and what it settles it proves on itself.**
+/// It accounts for `x` where every solution in it is within the band of an end
+/// ([`Pair::holds_an_end`], whose bound is over the whole of the grown box), or
+/// where it holds exactly one solution, which is then listed. Neither is
+/// weaker for the box being larger: a second solution in it, or one farther from
+/// the end than the band, is in the box that the bound and the test read, and
+/// fails them. Nor for where it reaches: it stops at its block's sides, so at
+/// the chart's edge, where the chart is; and what it holds past the span's end,
+/// where the carrier is walked on, is a solution of the carrier, which
+/// [`settle`] places against the end as any other.
 const FLOOR_REACHES: [f64; 2] = [1.0, 4.0];
 
 /// [`FLOOR_REACHES`] for a box across a closed wall's seam. Where the wall
@@ -355,6 +370,19 @@ impl Cell {
         lo.0[k].1 = c;
         hi.0[k].0 = c;
         [lo, hi]
+    }
+
+    /// The box with each side at least `metres` long at the speeds `speeds`,
+    /// about its middle and inside `block`.
+    fn evened(self, metres: f64, speeds: [f64; 3], block: Self) -> Self {
+        Self(core::array::from_fn(|k| {
+            let (lo, hi) = self.0[k];
+            let short = ((metres / speeds[k] - (hi - lo)) / 2.0).max(0.0);
+            (
+                (lo - short).max(block.0[k].0).min(lo),
+                (hi + short).min(block.0[k].1).max(hi),
+            )
+        }))
     }
 
     /// The box grown by `by` of its own sides each way, inside `block`.
@@ -1612,9 +1640,13 @@ fn isolate_asking<T: CertifiedBounds>(
         // seam is no such line, and a box across it holds both sides'
         // partials ([`Cover`]).
         let inner = cut_lines.inside(block);
-        let grown = reaches.iter().filter_map(|&by| {
-            let g = x.grown(by, inner);
-            g.within(inner).then_some(g)
+        let evened = at_floor.then(|| x.evened(length, pair.speeds, inner));
+        let evened = evened.filter(|&even| even != x);
+        let grown = (core::iter::once(x).chain(evened)).flat_map(|from| {
+            reaches.iter().filter_map(move |&by| {
+                let g = from.grown(by, inner);
+                g.within(inner).then_some(g)
+            })
         });
         // And then across a closed wall's seam, where the growth meets one.
         let seam_block = turns.past_the_seams(inner, [&us, &vs]);
@@ -2006,3 +2038,6 @@ mod apart_rows;
 
 #[cfg(test)]
 mod crossing_parameter_rows;
+
+#[cfg(test)]
+mod floor_box_rows;
