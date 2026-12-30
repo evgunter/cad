@@ -90,11 +90,12 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
-use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
-use geom_core::k_stats::{self, Answered, AttemptEnd, Ended};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Says, SearchSite, ask, read_candidate,
+};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
@@ -957,6 +958,10 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Where a point on a sector's plane lies against the sector, asked of
+        /// its wedges together: Positive inside, Negative outside, Zero on one
+        /// of its bounds.
+        InSector,
         /// Whether two materials keep apart at a touch, over the parts of
         /// their faces that are read in turn ([`Faces::in_turn`]).
         Materials,
@@ -1407,6 +1412,18 @@ pub(crate) enum Place {
     Outside,
     /// On one of the sector's bounds.
     Bound,
+}
+
+impl Answer for Place {
+    /// [`LinkRead::InSector`]'s sign.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Bound => Sign::Zero,
+        }
+        .says()
+    }
 }
 
 /// **A cone of directions at a point `p`**: its sectors, each a plane
@@ -2614,7 +2631,30 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// rays (a wedge is under half a turn, so strictly left of `a` and
     /// right of `b` is strictly inside). Unsettled where a reading the
     /// answer needs is in band: the kept reading the ladder ranks first.
+    ///
+    /// One question, [`LinkRead::InSector`]. A wedge that holds `x` over a box
+    /// holds it at every member, whatever another wedge left undecided; a
+    /// bound, or outside, has every wedge decided or ruled out by one of its
+    /// turns, and there the other turn may be left open beside the answer.
+    ///
+    /// Refused on no margin, it leaves nothing where every member is refused
+    /// alike ([`Unsettled::lost_over_a_box`]): [`Link::reading`] and the
+    /// references of [`Cone::reads_given`] go past it and answer.
     fn place(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
+        let read = || {
+            self.place_by_wedges(p, x, rd)
+                .map(Answered::<Place, ()>::bare)
+        };
+        let ending = |why: &Unsettled<T>| match why {
+            Unsettled::InBand(diag) => AttemptEnd::Undecided(*diag),
+            _ if why.lost_over_a_box() => AttemptEnd::Unsettled,
+            _ => AttemptEnd::Decided,
+        };
+        Ok(ask(LinkRead::InSector, read, ending)?.answer)
+    }
+
+    /// [`Self::place`]'s reading.
+    fn place_by_wedges(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
         if self.whole() {
             return Ok(Place::Inside);
         }
@@ -2627,7 +2667,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+        // any-climb: pin — a_wedge_that_holds_a_point_answers_past_one_in_band
         let climbed = climb(
             Answering::Any,
             self.wedges.iter().enumerate(),
@@ -9325,3 +9365,7 @@ mod depth_rows;
 mod meet_rows;
 #[cfg(test)]
 mod on_carrier_rows;
+
+#[cfg(test)]
+#[path = "link/place_question_rows.rs"]
+mod place_question_rows;

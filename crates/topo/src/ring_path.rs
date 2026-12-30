@@ -96,6 +96,7 @@
 
 use geom::Conic;
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{Answered, AttemptEnd, ask};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Lever, Margin, Point3, Real, Sign, Vec3};
 use geom_core::{UnitVec3, UnitVec3Error};
@@ -138,6 +139,10 @@ geom_core::decisions! {
         CrestRadial,
         /// Which side of a crest a path is on.
         CrestSide,
+        /// Whether a path crosses a loop an odd number of times, asked of its
+        /// every piece against every arc together: Positive where odd,
+        /// Negative where even, Zero where the path says nothing.
+        Parity,
         /// A straight edge crosses the path.
         LineAcross,
         /// Which side of the path's plane an end is on.
@@ -791,6 +796,20 @@ impl PathRefusal {
         match self {
             Self::Band(diag) => Rung::kept(diag).map_kept(Self::Band),
             Self::Frame { .. } => Rung::Unsettled(self),
+        }
+    }
+
+    /// How a question that this refuses ended: on its margin, or on a piece
+    /// that is no path. Of no length over a box, the piece is of none at every
+    /// member; a length past the format may be the box's width alone.
+    fn ending(&self) -> AttemptEnd {
+        match *self {
+            Self::Band(diag) => AttemptEnd::Undecided(diag),
+            Self::Frame {
+                cause: UnitVec3Error::Degenerate,
+                ..
+            } => AttemptEnd::Decided,
+            Self::Frame { .. } => AttemptEnd::Unsettled,
         }
     }
 }
@@ -2132,6 +2151,10 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
 /// last piece against the arc `arrives_on`): `None` where the path says
 /// nothing there, else whether its crossings flip the parity. A pair
 /// read in band is kept, refusing only where no pair answers.
+///
+/// One question, [`RingPathRead::Parity`], whose record holds the parity or
+/// that the path says nothing. A pair that says so over a box says so at every
+/// member, and a parity has every pair decided.
 fn pairs_parity<'a, P, A>(
     pieces: &'a [P],
     arcs: &'a [A],
@@ -2143,23 +2166,42 @@ fn pairs_parity<'a, P, A>(
         .iter()
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
-    let mut odd = false;
-    // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
-    let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
-        match pair(piece, arc, i == last && arrives_on == Some(j)) {
-            Ok(None) => Rung::Answers(()),
-            Ok(Some(flip)) => {
-                odd ^= flip;
-                Rung::Passes
+    let read = || {
+        let mut odd = false;
+        // A piece of no length, behind every reading kept in band
+        // ([`PathRefusal::rung`]). Held here and not as that rung, which would
+        // say that a narrower box may settle it.
+        let mut no_path = None;
+        // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
+        let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
+            match pair(piece, arc, i == last && arrives_on == Some(j)) {
+                Ok(None) => Rung::Answers(()),
+                Ok(Some(flip)) => {
+                    odd ^= flip;
+                    Rung::Passes
+                }
+                Err(refusal) if refusal.ending() == AttemptEnd::Decided => {
+                    no_path = no_path.or(Some(refusal));
+                    Rung::Passes
+                }
+                Err(refusal) => refusal.rung(),
             }
-            Err(refusal) => refusal.rung(),
-        }
-    });
-    match climbed {
-        Climb::Answered { .. } => Ok(None),
-        Climb::Passed => Ok(Some(odd)),
-        Climb::Undecided(diag) => Err(diag),
-    }
+        });
+        let parity = match climbed {
+            Climb::Answered { .. } => Sign::Zero,
+            Climb::Passed if let Some(refusal) = no_path => return Err(refusal),
+            Climb::Passed if odd => Sign::Positive,
+            Climb::Passed => Sign::Negative,
+            Climb::Undecided(refusal) => return Err(refusal),
+        };
+        Ok(Answered::<Sign, ()>::bare(parity))
+    };
+    Ok(
+        match ask(RingPathRead::Parity, read, PathRefusal::ending)?.answer {
+            Sign::Zero => None,
+            parity => Some(parity == Sign::Positive),
+        },
+    )
 }
 
 /// **Whether a piece's crossings of a spline arc flip a path's parity**
@@ -3030,6 +3072,44 @@ mod tests {
                 assert_eq!(got.unwrap(), Some(false), "up to {z}");
             }
         });
+    }
+
+    /// **A turn that a box leaves open escalates, and no path is picked**: `to`
+    /// stands half a turn from `from`, to a part of the band's zero either way,
+    /// so the box holds both ways round and the turn reads `[0, π]`. At either
+    /// end of that box the turn is half the way round and both paths are read.
+    #[test]
+    fn a_half_turn_over_a_box_that_holds_both_ways_round_escalates() {
+        use geom_core::{Interval, Real};
+        fn ends<T: Real>(across: T) -> (Point3<T>, Point3<T>) {
+            let k = T::from_f64;
+            (
+                Point3::new(k(1.0), k(0.0), k(0.0)),
+                Point3::new(k(-1.0), across, k(1.0)),
+            )
+        }
+        fn unit<T: Decide>() -> Quadric<T> {
+            Quadric::Cylinder {
+                axis: geom::Line {
+                    origin: Point3::origin(),
+                    dir: UnitVec3::exact_z(),
+                },
+                radius: T::from_f64(1.0),
+            }
+        }
+        let half = 0.1 * band().zero();
+        let read = unit::<Interval>().paths(ends(Interval::from_bounds(-half, half)), band());
+        let Err(PathRefusal::Band(diag)) = &read else {
+            panic!(
+                "the turn is open, and was read: {:?}",
+                read.map(|p| p.len())
+            );
+        };
+        assert_eq!(diag.predicate, RingPathRead::Turn.erased(), "{diag:?}");
+        for across in [-half, half] {
+            let paths = unit::<f64>().paths(ends(across), band()).unwrap();
+            assert_eq!(paths.len(), 2, "{across:e}: round first, and up first");
+        }
     }
 
     /// **A segment from a point on an arc's plane, off the arc, meets
@@ -4727,3 +4807,7 @@ mod frame_cause_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "ring_path/parity_question_rows.rs"]
+mod parity_question_rows;
