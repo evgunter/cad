@@ -8528,7 +8528,7 @@ pub trait ConstructionFacts: geom_core::Real {
 
     /// **Tier 3's facts on a body that only its self-meeting arm refuses, in
     /// band** (check 9, [`crate::loop_crossing`]), **or its wedges** (check 4,
-    /// [`WedgeCheck::Dihedral`]), with the findings, none
+    /// [`WedgeCheck::Dihedral`] and [`WedgeCheck::Room`]), with the findings, none
     /// where tier 3 passes the body. The arm keeps no fact, and check 4 keeps
     /// none of an edge whose faces are not read to part, so the facts
     /// are whole. For a row that asks the embedding question of a face
@@ -8681,7 +8681,7 @@ macro_rules! construction_facts {
                             why: crate::SelfMeetingUnread::Escalated(_),
                             ..
                         } | ValidationError::SliverDihedral {
-                            check: WedgeCheck::Dihedral,
+                            check: WedgeCheck::Dihedral | WedgeCheck::Room,
                             ..
                         }
                     )

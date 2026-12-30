@@ -6722,7 +6722,7 @@ mod tests {
         // new edge to the M7-8 edge, and no tie is read at either.
         // The pillow's plane face lies between edges 1 and 2 alone, which are
         // along one segment, so it runs nowhere from either and neither is
-        // read as a crease (`WedgeCheck::Dihedral`). The split's loop holds
+        // read as a crease (`WedgeCheck::Run`). The split's loop holds
         // the circle too, which that face runs out to.
         let start = pillow.get_half_edge(hp).unwrap().start;
         expected.retain(|e| {
@@ -6730,7 +6730,7 @@ mod tests {
                 && !matches!(
                     e,
                     crate::ValidationError::SliverDihedral {
-                        check: crate::validate::WedgeCheck::Dihedral,
+                        check: crate::validate::WedgeCheck::Run,
                         ..
                     }
                 )
