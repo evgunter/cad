@@ -34,7 +34,7 @@ Read in `crates/topo/src/census.rs`, for what a second cell at that point does.
 |---|---|---|
 | `Declared::confine_run`, two straight edges | the run's middle | gives its cone for the whole run: this row |
 | `Declared::confine_run`, two curved edges | the meeting found | the same, for the run's record; its doc says that the point answers for the record alone |
-| `TouchSite::along_a_line` and `links`, two edges | the span's middle | is not read at all: `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` |
+| `TouchSite::along_a_line` and `links`, two edges | the span's middle | is not read, and need not be along a line: a solid at rest has disjoint wedges there, each a site of its own (`a-solids-material-about-an-edge-is-read-without-its-other-wall-there`). Across an edge, `census::cells_at` reads every cell |
 | `along_a_line`, `edge_in_face_finding`, `cell_held`, an edge in a planar face | the middle of a cell | is an end of the cell: the edge is cut wherever the face's boundary meets it |
 | `runs_in_curved_face` | a run's middle | the same |
 | `curved_overlap_sides` | the meeting and the run's ends | is not read. The page already says what is open between the points (`no-gate-row-tells-a-curved-runs-meeting-from-its-ends`) |

@@ -18,7 +18,9 @@ use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
 use crate::test_support_fixtures::{plane_every_face, prism};
-use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
+use crate::{
+    Body, Built, CensusContact, EdgeKey, LoopKey, SelfMeetingUnread, ValidationError, VertexKey,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -29,7 +31,7 @@ fn tol() -> Tol {
 /// along `x` (`±1`) its parameter 0 stands. A circle where the two axes
 /// are one.
 #[derive(Clone, Copy, Debug)]
-struct Conic {
+pub(crate) struct Conic {
     center: (f64, f64),
     axes: (f64, f64),
     ccw: bool,
@@ -53,7 +55,7 @@ impl Conic {
 
 /// An edge of an outline drawn on an arc: the edge's index, its carrier
 /// and its span.
-type Arc = (usize, Conic, (f64, f64));
+pub(crate) type Arc = (usize, Conic, (f64, f64));
 
 /// The circle of radius `r` about `(0, y)`, its parameter 0 along `x`;
 /// `ccw` or clockwise seen from `+z`.
@@ -82,7 +84,10 @@ const fn ellipse(y: f64, axes: (f64, f64)) -> Conic {
 /// A sheet on the `z = 0` plane: two faces whose loops run around
 /// `outline`, each planed through its corners, edge `i` running from
 /// `outline[i]` to the next corner, on a chord or on its arc of `arcs`.
-fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
+pub(crate) fn sheet(
+    outline: &[(f64, f64)],
+    arcs: &[Arc],
+) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
     sheet_at(outline, arcs)
 }
 
@@ -250,7 +255,7 @@ fn touches<T: geom_core::Bounds + AtRestPolicy>(
 
 /// A slab with an arm over it whose tip comes down on the slab's top at
 /// `(3, 2)`, `lift` above it: the void between is closed by the touch.
-fn tip_on_a_slab(lift: f64) -> Vec<(f64, f64)> {
+pub(crate) fn tip_on_a_slab(lift: f64) -> Vec<(f64, f64)> {
     vec![
         (0.0, 0.0),
         (8.0, 0.0),
@@ -267,7 +272,8 @@ fn tip_on_a_slab(lift: f64) -> Vec<(f64, f64)> {
 /// A face cut nearly in two by a notch whose reflex corner reaches its far
 /// side at `(3, 0)`: the void touches itself there, the face lying apart
 /// to either side.
-const NOTCH: [(f64, f64); 5] = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
+pub(crate) const NOTCH: [(f64, f64); 5] =
+    [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
 
 /// A face whose notch runs on past its far side, through it at vertices
 /// `(4, 0)` and `(2, 0)`.
@@ -1201,22 +1207,26 @@ fn tangent_sides_at_two_vertices_of_one_place() {
     }
 }
 
+/// The square of side 18 about the origin with a hole of outline `rim` in
+/// one of its two faces, and the face that covers the hole: the hole's loop,
+/// its corners and its edges, edge `i` from corner `i`.
+pub(crate) fn holed(rim: &[(f64, f64)]) -> (Body<f64>, LoopKey, Vec<VertexKey>, Vec<EdgeKey>) {
+    let (mut body, _, e) = sheet(&[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)], &[]);
+    let at = body.get_edge(e[0]).unwrap().he_plus;
+    let rim: Vec<_> = rim.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
+    let ops = crate::test_support_fixtures::plant_ring_face(&mut body, at, &rim, tol());
+    let corners: Vec<VertexKey> = core::iter::once(ops.strut.vertex)
+        .chain(ops.rim.iter().map(|m| m.vertex))
+        .collect();
+    let edges: Vec<EdgeKey> = ops.rim.iter().map(|m| m.edge).collect();
+    (body, ops.kill.ring, corners, edges)
+}
+
 /// **A hole's loop is read as an outline is**: the notch as a hole in a
 /// square, once reaching the hole's far side and once through it, read on
 /// the square's ring and on the face that covers it.
 #[test]
 fn a_holes_loop() {
-    let holed = |rim: &[(f64, f64)]| {
-        let (mut body, _, e) = sheet(&[(-9.0, -9.0), (9.0, -9.0), (9.0, 9.0), (-9.0, 9.0)], &[]);
-        let at = body.get_edge(e[0]).unwrap().he_plus;
-        let rim: Vec<_> = rim.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect();
-        let ops = crate::test_support_fixtures::plant_ring_face(&mut body, at, &rim, tol());
-        let corners: Vec<VertexKey> = core::iter::once(ops.strut.vertex)
-            .chain(ops.rim.iter().map(|m| m.vertex))
-            .collect();
-        let edges: Vec<EdgeKey> = ops.rim.iter().map(|m| m.edge).collect();
-        (body, ops.kill.ring, corners, edges)
-    };
     let (body, _, v, e) = holed(&NOTCH);
     let (vertex, edge) = (v[3], e[0]);
     let on = CensusContact::VertexOnEdge { vertex, edge };
@@ -1232,7 +1242,7 @@ fn a_holes_loop() {
 /// a door that leaves the touches to its census relies on (a `⊔`'s,
 /// `AtRestBody::validate_assembled`; the marks pass before tier 3′'s): a
 /// vertex on an edge, two vertices, and a run, of one cap's own loop. The
-/// tangent point of two rims is `sweep`'s `face_face_touch` row.
+/// tangent point of two rims is `sweep`'s `a_face_is_one_region` row.
 #[test]
 fn the_census_finds_each_touch() {
     let mut split = tip_on_a_slab(0.0);
