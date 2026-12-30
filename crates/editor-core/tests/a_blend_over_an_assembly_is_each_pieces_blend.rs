@@ -604,7 +604,7 @@ fn a_piece_over_the_fills_end_rests_on_the_top() {
             &["FF"],
         ),
         Scene {
-            by_a_round: Some((&["EE", "EV", "EV"], 3)),
+            by_a_round: Some((&["EE", "EV", "FF"], 0)),
             ..beside_the_fill(
                 "along the rim and past it",
                 slab((1.0, 1.2), (1.0, 1.8), TOP),
@@ -641,11 +641,11 @@ fn a_top_that_one_band_cuts_and_another_fills_is_read_where_it_grew() {
     let along = Pick::Edge([0.0, 0.0, 1.0], [2.0, 0.0, 1.0]);
     hold(vec![
         Scene {
-            by_a_round: Some((&[], 3)),
+            by_a_round: Some((&["FF"], 0)),
             ..of("a corner off it", corner, vec![ell(), over()], &["FF"])
         },
         Scene {
-            by_a_round: Some((&["FF"], 3)),
+            by_a_round: Some((&["FF", "FF"], 0)),
             ..of(
                 "one elsewhere",
                 corner,
@@ -654,7 +654,7 @@ fn a_top_that_one_band_cuts_and_another_fills_is_read_where_it_grew() {
             )
         },
         Scene {
-            by_a_round: Some((&[], 3)),
+            by_a_round: Some((&["FF"], 0)),
             ..of("an edge of it", along, vec![ell(), over()], &["FF"])
         },
     ]);
@@ -1092,7 +1092,7 @@ fn two_pieces_on_one_edge_cut_alike_share_what_is_left() {
             over((0.0, 1.0)),
             vec![low, high],
             &["FF"],
-            (&["FF"], 4),
+            (&["FF"], 0),
         ),
     ]);
 }
@@ -1210,35 +1210,46 @@ fn a_piece_on_the_wall_a_cut_ends_at_rests_as_it_did() {
 }
 
 /// **What an assembly could not record it says, in the document that blends it
-/// too.** Two plates that rest on each other, each with a post, whose tops the
-/// census does not read, one post's foot chamfered; and a triangle whose corners
-/// all lie on the L's walls, one of them cut. The blend says nothing of the
-/// touches that were there, on cells that it did not make
+/// too.** A triangle whose corners all lie on the L's walls, one of them cut. The
+/// blend says nothing of the touches that were there, on cells that it did not
+/// make
 /// (`work/bypiece/a-blend-says-nothing-of-a-touch-that-its-assembly-could-not-record.md`).
 /// Red where nothing in the document says them.
 #[test]
 fn what_an_assembly_could_not_record_it_says_beside_a_blend_of_it() {
+    let doc = ProfileDoc::empty_derived("each-pieces-blend", Tol::witness());
+    let (doc, datum) = block(doc, (-90.0, -89.0), (-90.0, -89.0), 1.0);
+    let (doc, datum) = stand(doc, datum);
+    let (doc, a) = made(doc, datum, &ell());
+    let corner = tri((1.3, 1.0), (1.0, 1.05), (1.0, 1.3), (0.2, 0.6));
+    let (doc, b) = made(doc, datum, &corner);
+    let (doc, asm) = Scene::assembled(doc, &[a, b]);
+    let names = picked(&doc, asm, &[upright(1.3, 1.0, (0.2, 0.6))]);
+    let (doc, blend) = blended(doc, asm, names, 0.1, false);
+    at_f64(&doc, blend).expect("the blend builds");
+    assert_eq!(at_f64(&doc, asm).unwrap().unread, 5);
+}
+
+/// **Two plates that rest on each other, each with a post, keep their rest**,
+/// the foot of one post filled, or of both: the tops with a round edge read
+/// clear of the other plate. Red where the rest goes, or is left unread.
+#[test]
+fn two_plates_with_posts_keep_their_rest_when_the_feet_are_filled() {
     let plate = |x: f64| {
         Piece::Both(
             Box::new(slab((x - 1.0, x + 1.0), (-1.0, 1.0), TALL)),
             Box::new(Piece::Rod((x, 0.0), 0.3, (0.5, 2.0))),
         )
     };
-    let corner = tri((1.3, 1.0), (1.0, 1.05), (1.0, 1.3), (0.2, 0.6));
-    let foot = Pick::Rim((0.0, 0.0), 1.0, 0.3);
-    for (pieces, pick, size, unread) in [
-        ([plate(0.0), plate(2.0)], foot, 0.3, 7),
-        ([ell(), corner], upright(1.3, 1.0, (0.2, 0.6)), 0.1, 5),
-    ] {
-        let doc = ProfileDoc::empty_derived("each-pieces-blend", Tol::witness());
-        let (doc, datum) = block(doc, (-90.0, -89.0), (-90.0, -89.0), 1.0);
-        let (doc, datum) = stand(doc, datum);
-        let (doc, a) = made(doc, datum, &pieces[0]);
-        let (doc, b) = made(doc, datum, &pieces[1]);
-        let (doc, asm) = Scene::assembled(doc, &[a, b]);
-        let names = picked(&doc, asm, &[pick]);
-        let (doc, blend) = blended(doc, asm, names, size, false);
-        at_f64(&doc, blend).expect("the blend builds");
-        assert_eq!(at_f64(&doc, asm).unwrap().unread, unread);
-    }
+    let foot = |x: f64| Pick::Rim((x, 0.0), 1.0, 0.3);
+    let scene = |what, picks: Vec<Pick>| Scene {
+        pieces: vec![plate(0.0), plate(2.0)],
+        blend: (picks, 0.3),
+        by_a_round: Some((&["FF"], 0)),
+        ..beside_the_fill(what, plate(2.0), 0, &["FF"])
+    };
+    hold(vec![
+        scene("one foot", vec![foot(0.0)]),
+        scene("both feet", vec![foot(0.0), foot(2.0)]),
+    ]);
 }

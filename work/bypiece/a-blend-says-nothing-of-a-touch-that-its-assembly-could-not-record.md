@@ -28,13 +28,12 @@ its records, so a cell that the blend did not change keeps the operand's word.
   touches on the wall x = 1, all of edges and corners that the blend did not
   change. `blend(q) ⊔ p` records the rest of the two faces there. The blend says
   nothing.
-- **Two plates side by side, each with a post**, resting on each other at x = 1:
-  2 by 2 by 1, posts of radius 0.3. The `⊔` does not read a face with a round
-  edge near the other piece. Chamfer the foot of one post at 0.3. Main left 7
-  pairs unread: 3 of an edge and two corners that the blend did not change, and
-  4 of the plate's top, which the foot's trim cut, against faces of the other
-  plate. `blend(p) ⊔ q` leaves 7 unread too. The blend says nothing. Of both
-  feet, by a chamfer or a round, main left 10.
+
+Two plates side by side, each with a post, one foot filled, was such a scene
+too: main left 7 pairs unread and the blend none. Main now reads those pairs, so
+the assembly records the rest and the blend carries it
+(`two_plates_with_posts_keep_their_rest_when_the_feet_are_filled`, in the file
+above).
 
 What a trim leaves of a face is part of what was there, so it can touch nothing
 that the operand's face did not. The blend made nothing there. And the assembly

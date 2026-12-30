@@ -1013,7 +1013,10 @@ pub(crate) struct Landing<T: Real> {
 /// point alone.
 fn two_planes<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
     at.iter().all(|cell| match *cell {
-        Cell::Face(f) => matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. })),
+        Cell::Face(f) => {
+            let surface = body.face(f).map(crate::live::FaceView::surface);
+            matches!(surface, Some(Ok(crate::Surface::Plane { .. })))
+        }
         Cell::Edge(_) | Cell::Vertex(_) => false,
     })
 }
