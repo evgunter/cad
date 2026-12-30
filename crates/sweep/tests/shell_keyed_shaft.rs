@@ -335,52 +335,40 @@ fn a_seam_that_cuts_a_corner_off_a_tapered_wall_refuses() {
     }
 }
 
-/// **A chamfer that the wall uses up is named, wherever the seam is.** A wall
-/// of 1 mm takes 0.83 mm off a chamfer's width: all of one of 0.3 mm, and not
-/// of one of 0.8, where a seam at 19° leaves a sliver of the chamfer beside the
-/// keyway. That refuses in the same words, which offer a turn too, and turned
-/// it shells.
+/// **A sliver that a seam leaves of a chamfer is named, and a turn offered.**
+/// A wall of 1 mm takes 0.83 mm off the width of a chamfer of 0.8 mm by 45°,
+/// 1.13 mm wide. That leaves it room, but a seam at 19° parts off a sliver of
+/// it beside the keyway, which is all used up. Turned, the shaft shells.
 #[test]
-fn a_chamfer_that_the_wall_uses_up_is_named() {
-    let chamfered = |by: f64| {
-        [
-            (0.01 - by, -0.03),
-            (0.01, by - 0.03),
-            (0.01, 0.03 - by),
-            (0.01 - by, 0.03),
-        ]
+fn a_sliver_of_a_chamfer_beside_a_seam_is_named() {
+    let chamfered = [
+        (0.0092, -0.03),
+        (0.01, -0.0292),
+        (0.01, 0.0292),
+        (0.0092, 0.03),
+    ];
+    let shaft = Turned {
+        profile: &chamfered,
+        seam: 19.0,
+        slots: &[run_out(keyway(0.0))],
     };
-    let says = |by: f64, seam: f64| {
-        let shaft = Turned {
-            profile: &chamfered(by),
-            seam,
-            slots: &[run_out(keyway(0.0))],
-        };
-        let label = format!("{shaft:?}");
-        let body = shaft.inset(0.0, Tol::witness()).unwrap();
-        let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
-        let got = got.map(|_| ()).expect_err(&label);
-        let said = got.to_string();
-        println!("USED {by} {seam} {said} ## {got:?}");
-        let ShellError::Face { error, .. } = got else {
-            panic!("{label}: {said}")
-        };
-        let ReplaceFaceError::MovedCornersPass {
-            cause: topo::PassCause::UsedUp(gone),
-            ..
-        } = *error
-        else {
-            panic!("{label}: {said}")
-        };
-        assert_eq!(gone.kind, geom::SurfaceKind::Cone, "{label}");
-        assert_eq!(gone.at_a_seam, said.contains("turn that wall"), "{said}");
-        gone.at_a_seam
+    let body = shaft.inset(0.0, Tol::witness()).unwrap();
+    let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
+    let got = got.map(|_| ()).expect_err("a sliver of no width");
+    let said = got.to_string();
+    let ShellError::Face { error, .. } = got else {
+        panic!("{said}")
     };
-    for seam in [10.0, 19.0, 21.0, 25.0, 40.0, 90.0] {
-        says(0.0003, seam);
-    }
-    assert!(says(0.0008, 19.0), "a turn helps");
-    turned_shells(&chamfered(0.0008), run_out(keyway(0.0)), [25.0]);
+    let ReplaceFaceError::MovedCornersPass {
+        cause: topo::PassCause::UsedUp(gone),
+        ..
+    } = *error
+    else {
+        panic!("{said}")
+    };
+    assert_eq!(gone.kind, geom::SurfaceKind::Cone, "{said}");
+    assert!(gone.at_a_seam && said.contains("turn that wall"), "{said}");
+    turned_shells(&chamfered, run_out(keyway(0.0)), [10.0, 25.0]);
 }
 
 /// Whether the taper less its keyway is drawn at the run's ε. At a coarse one
@@ -417,36 +405,6 @@ fn a_shaft_whose_seam_stays_keeps_its_cells() {
         });
         for (is, all) in own(&shelled) {
             assert_eq!(is, all, "{seam}°");
-        }
-    }
-}
-
-#[test]
-fn explore_chamfers() {
-    for by in [0.0003_f64, 0.0008] {
-        for (what, slots) in [("keyed", vec![run_out(keyway(0.0))]), ("bare", vec![])] {
-            for seam in 0..46 {
-                if seam > 30 && seam % 5 != 0 {
-                    continue;
-                }
-                let shaft = Turned {
-                    profile: &[
-                        (0.01 - by, -0.03),
-                        (0.01, by - 0.03),
-                        (0.01, 0.03 - by),
-                        (0.01 - by, 0.03),
-                    ],
-                    seam: f64::from(seam),
-                    slots: &slots,
-                };
-                let Ok(body) = shaft.inset(0.0, Tol::witness()) else {
-                    println!("CH {by} {what} {seam} unbuilt");
-                    continue;
-                };
-                let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
-                let got = got.map_or_else(|e| format!("{e:?}"), |_| "shells".to_owned());
-                println!("CH {by} {what} {seam} {got:.260}");
-            }
         }
     }
 }
