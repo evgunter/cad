@@ -6599,6 +6599,7 @@ pub(super) mod tests {
             tol: &tol,
             runs: &[],
             clearance: super::BOUNDARY_CLEARANCE,
+            repeated: &HashSet::new(),
         };
         let refused = face.attempt(
             &mut super::Rounds::default(),
@@ -7827,6 +7828,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::BOUNDARY_CLEARANCE,
+                repeated: &HashSet::new(),
             };
             let bits = |p: SpadePoint<f64>| (p.x.to_bits(), p.y.to_bits());
             for c in [dust, -dust] {
@@ -7936,6 +7938,7 @@ pub(super) mod tests {
                 band: Band::linear(Tol::witness()).unwrap(),
             };
             let singular: HashSet<u32> = [1].into_iter().collect();
+            let none = HashSet::new();
             let face = |polygon| TrimmedFace {
                 fk: FaceKey::default(),
                 sense: geom_brep::FaceSense::ALONG,
@@ -7950,6 +7953,7 @@ pub(super) mod tests {
                 tol: &tol,
                 runs: &[],
                 clearance: super::super::BOUNDARY_CLEARANCE,
+                repeated: &none,
             };
             let wedge = super::super::TrimPolygon::of_loops(
                 &[(0.2, 0.0, 1), (0.9, 0.0, 1), (0.9, 1.0, 3), (0.2, 1.0, 2)],

@@ -251,29 +251,5 @@ fn pocket(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    /// **A side of two triangles is none, one of three or four is**, each
-    /// given the points of its free uses, whatever order the uses come in.
-    #[test]
-    fn a_side_of_more_than_two_triangles_is_doubled() {
-        let [p, x, y] = [
-            PatchVertex::Shared(0),
-            PatchVertex::Local(0),
-            PatchVertex::Shared(7),
-        ];
-        assert_eq!(side(x, p), side(p, x));
-        let (a, b) = (Some((0.25, 0.5)), Some((0.75, 0.5)));
-        let two = vec![(side(p, x), a), (side(p, y), b), (side(x, p), a)];
-        assert!(doubled(two.clone()).is_empty());
-        let mut four = two.clone();
-        four.extend([(side(p, x), b), (side(p, x), b)]);
-        assert_eq!(doubled(four), [[a, a, b, b].map(Option::unwrap).to_vec()]);
-        // Three, one of them the boundary's own: nothing divides that one.
-        let mut three = two;
-        three.extend([(side(p, y), None), (side(p, y), b)]);
-        assert_eq!(doubled(three), [vec![(0.75, 0.5); 2]]);
-    }
-}
+#[path = "trimmed_pockets_rows.rs"]
+mod rows;
