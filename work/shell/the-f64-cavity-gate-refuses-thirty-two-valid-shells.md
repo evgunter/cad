@@ -431,5 +431,10 @@ from the cavity and some of the cavity's are not among them. It refused such a d
 face", 44 of the 64 refusals of a valid body in the measurement of 2026-12-29. The gate now walks the
 cavity's own faces (`a_slots_air_is_no_wall::a_drilled_rod_whose_seam_moves_into_its_hole_shells_beside_a_slot`).
 
+With that fixed, the shell suites refuse two shapes of valid body, 20 asks of 4,005 at `f64` and ε 1e-9: the drafted cup of
+`work/embedgate/a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex.md` (12), and a rim's round that
+the wall all but uses up, against the flat it runs into
+(`work/embedgate/a-micron-fillet-along-a-bosss-foot-spends-the-pair-budget-against-the-flat-face.md`, 8).
+
 The cost may be the harder half: some crossing coins take three to five minutes to refuse at opt level 0
 (`shell/review-12256`, MINOR 2).
