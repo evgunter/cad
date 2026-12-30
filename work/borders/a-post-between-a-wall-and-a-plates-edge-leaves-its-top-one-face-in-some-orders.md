@@ -2,10 +2,11 @@
 id: a-post-between-a-wall-and-a-plates-edge-leaves-its-top-one-face-in-some-orders
 kind: issue
 title: A post that touches a wall and its plate's edge parts the plate's top in two, and some member orders keep it one face, which passes validation and stops the mesher
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
+closed: 2026-12-29
 ---
 
 ## Scene
@@ -54,3 +55,19 @@ not change it.
 
 When all six orders give the body of 14 faces, and a face of two regions does not pass
 validation.
+
+## Closed
+
+Cause: where the plate comes last, its top is cut by the outline of `block ∪ post`, which
+touches itself on the wall's line and touches the plate's edge. The join leaves one cycle
+that runs through both points, the contact is recorded, and a recorded touch passes.
+
+A boolean divides such a planar face now, at the points that its records state
+(`crates/topo/src/boolean/cut_apart.rs`). All six orders give the body of 14 faces and one
+set of names (`crates/sweep/tests/a_face_is_one_region.rs`, and
+`a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order` in
+`crates/editor-core/tests/union_member_orders_decide_alike.rs`). With the post short of
+the plate's edge two orders refused a valid body; `boolean/one_cycle.rs` cured that.
+
+The other half of *Done* is `the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point`,
+and the same shape on a curved face `a-curved-face-cut-apart-at-a-point-stays-one-face`.

@@ -181,6 +181,8 @@ mod a_dual_body_copies_out_to_its_plain_build;
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
 mod a_face_entered_for_its_side_measures_as_the_body_alone;
+#[path = "a_face_is_one_region.rs"]
+mod a_face_is_one_region;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
 mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 #[path = "a_face_off_the_tangent_ruling.rs"]
@@ -223,6 +225,8 @@ mod a_grown_fillet_beside_another_piece;
 mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
+#[path = "a_hole_square_to_a_balls_poles_builds.rs"]
+mod a_hole_square_to_a_balls_poles_builds;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
 #[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
@@ -249,6 +253,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_set_a_small_gap_off_another_unites_with_it.rs"]
+mod a_loft_set_a_small_gap_off_another_unites_with_it;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
@@ -419,6 +425,8 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
+#[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
+mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
 mod a_round_wall_clear_of_a_leaned_one_combines;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
@@ -545,6 +553,8 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_cut_clear_of_its_collapsed_side.rs"]
+mod a_wall_cut_clear_of_its_collapsed_side;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
@@ -1482,6 +1492,8 @@ mod sign_walk_plus_v;
 
 #[path = "shell_census_is_thread_count_invariant.rs"]
 mod shell_census_is_thread_count_invariant;
+#[path = "shell_keyed_shaft.rs"]
+mod shell_keyed_shaft;
 #[path = "shell_pipe_tee.rs"]
 mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]
