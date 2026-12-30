@@ -1217,7 +1217,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them.
-fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
     (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),
@@ -3039,9 +3039,10 @@ fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point
 /// surface**, by the curve × face table's composite door
 /// ([`geom_brep::curve_face::cross()`]). It is on where the door proves the
 /// whole span within the band's zero of a plane, at that reading's margin,
-/// and off where the door reads every piece of the span clear of the surface
-/// or monotone across it. A touch, or a piece alone within the band of the
-/// surface, refuses there and is unread.
+/// and off where the door reads every piece of the span clear of the surface,
+/// monotone across it, or turning back from it once: a touch is off, as a
+/// tangent conic's is ([`carrier_pose`]). A piece alone within the band of the
+/// surface refuses there and is unread.
 fn spline_on_analytic<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -6570,16 +6571,17 @@ mod spline_rider {
     /// leaves it. Unread: one 1.5 zeros off it; one lying in
     /// it over half its span and leaving it over the other (a spline can
     /// lie on a surface along part of its length, so a point of it off
-    /// says nothing of the rest), read whole and from the junction where
-    /// it leaves; one touching it at nine equispaced points and bowing
-    /// ±0.05 off between; one tangent to it at an end. Off: one standing beyond the band
+    /// says nothing of the rest); one creased on it at nine equispaced points
+    /// and bowing ±0.05 off between. Off: one standing beyond the band
     /// on one side; one bowed off between its two ends on it, which the
-    /// door reads meeting the plane at its ends alone. Red on any sampled
+    /// door reads meeting the plane at its ends alone; one tangent to it at an
+    /// end, alone or as the rest of one that lies in it, as a tangent circle is
+    /// off. Red on any sampled
     /// refutation (the half-span one reads off at a sample), on any
     /// sampled "on", and on a reading that leaves a spline meeting the
     /// plane at isolated points unread.
     #[test]
-    fn a_spline_reads_on_a_plane_that_holds_it_and_off_one_it_neither_lies_on_nor_touches() {
+    fn a_spline_reads_on_a_plane_that_holds_it_and_off_one_no_part_of_it_lies_in() {
         let plane = wall_plane();
         let (lo, hi) = (Point3::new(0.0, 0.5, 0.25), Point3::new(0.0, 0.5, 0.75));
         let half = nurbs(
@@ -6648,13 +6650,7 @@ mod spline_rider {
                 smooth_half.clone(),
                 (0.0, 1.0),
             ),
-            (
-                "read from where it leaves the plane",
-                smooth_half,
-                (0.5, 1.0),
-            ),
-            ("touching it at nine points", w, (0.0, 1.0)),
-            ("tangent to it at an end", tangent, (0.0, 1.0)),
+            ("creased on it at nine points", w, (0.0, 1.0)),
         ] {
             let read = conic_or_line_on(&carrier, span, &plane, band());
             assert!(
@@ -6668,12 +6664,18 @@ mod spline_rider {
             2,
             vec![lo, Point3::new(0.1, 0.5, 0.5), hi],
         );
-        for (what, carrier) in [
-            ("beyond the band on one side", clear),
-            ("bowed off between its ends on it", bowed),
+        for (what, carrier, span) in [
+            ("beyond the band on one side", clear, (0.0, 1.0)),
+            ("bowed off between its ends on it", bowed, (0.0, 1.0)),
+            (
+                "read from where it leaves the plane",
+                smooth_half,
+                (0.5, 1.0),
+            ),
+            ("tangent to it at an end", tangent, (0.0, 1.0)),
         ] {
             assert_eq!(
-                conic_or_line_on(&carrier, (0.0, 1.0), &plane, band()).unwrap(),
+                conic_or_line_on(&carrier, span, &plane, band()).unwrap(),
                 Placed::Off,
                 "{what} reads off"
             );

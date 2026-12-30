@@ -1287,7 +1287,8 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. Recourse: {THINNER_WALL}{}",
+                face.or_turn()
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Seam,
@@ -2300,8 +2301,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
@@ -2309,7 +2309,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            .map(|joins| {
+                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                    joins,
+                    crate::MovedCells::default(),
+                )
+            }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,
@@ -2346,8 +2351,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         crate::finish::Fed::Read(never) => match never {},
     })?;
 
+    // The move may have parted a round wall anew ([`crate::MovedCells`]), so
+    // the cavity's faces are walked out of the cavity and not taken from the
+    // operand's partition: that names faces that are gone, and none of the
+    // new ones.
+    let mut scope = crate::offset_together::Scope::whole(&cavity);
+
     // ---- Decide: no two moved walls meeting at an angle cross. ----
-    moved_walls_cross(&cavity, &partition, thickness, band)?;
+    moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
     cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
@@ -6643,8 +6654,7 @@ pub(crate) fn moved_walls<T: Decide>(
             face,
             solid: partition.solid_of(face).unwrap_or_else(|| {
                 unreachable!(
-                    "{face:?} is in no solid's walk: the body is a clone of the operand, so \
-                     the operand's partition walks every face of it"
+                    "{face:?} is in no solid's walk: the partition walks every face of the body"
                 )
             }),
             origin,

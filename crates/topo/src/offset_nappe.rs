@@ -235,6 +235,36 @@ pub fn group_nappe<T: Decide>(
     })
 }
 
+/// **The distance `d` that a move of the chart of `faces` names, as the mint
+/// takes it**, and the nappe that a cone's faces are on, `None` for any other
+/// chart.
+///
+/// A move states its distance along its chart's own normal.
+/// `geom_brep::ConeOffset`'s action runs along the OPENING nappe's normal
+/// field, which does not flip across the apex, so on the mirror nappe the two
+/// are opposite and the distance is turned over. Unturned, a cone frustum's
+/// cavity is larger than its operand. A move names a chart, so every face of
+/// it is decided and their answers agreed ([`group_nappe`]) before the one
+/// distance is turned for all of them. Only a cone is asked: every other chart
+/// has one sheet, whose own normal is the mint's field.
+///
+/// # Errors
+///
+/// [`group_nappe`]'s.
+pub(crate) fn as_minted<T: Decide>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    d: T,
+    band: Band,
+) -> Result<(Option<Nappe>, T), ReplaceFaceError<T>> {
+    let first = *faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
+    let nappe = match body.proven_face(first).surface() {
+        Ok(Surface::Cone(_)) => Some(group_nappe(body, faces, band)?),
+        _ => None,
+    };
+    Ok((nappe, nappe.map_or(d, |nappe| nappe.turn(d))))
+}
+
 /// [`group_nappe`]'s reading.
 fn read_group_nappe<T: Decide>(
     body: &Body<T>,

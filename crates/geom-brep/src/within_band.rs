@@ -45,7 +45,7 @@ use geom_core::{
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
-use crate::wall_touch::WallTouch;
+use crate::wall_touch::{NearBall, WallTouch};
 use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
@@ -774,6 +774,16 @@ pub trait ValueLanes:
         band: Band,
     ) -> Option<WallTouch>;
 
+    /// **Where a spline wall comes near a plane, on this scalar's value
+    /// channel** ([`crate::wall_touch::wall_near`]), read as
+    /// [`Self::wall_touch`] is.
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self::Value>,
+        origin: geom_core::Point3<Self::Value>,
+        outward: geom_core::Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<NearBall>;
+
     /// **The reader of a spline chart's curvature arm on this scalar's
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
     /// class is read there as a build at that scalar reads it.
@@ -817,9 +827,19 @@ fn arm_of<T: geom_core::Bounds>(
 ///     geom_core::Bounds::ends(x).is_some()
 /// }
 /// ```
-pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+pub trait ScalarLanes:
+    ValueLanes
+    + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+    + crate::curve_face::StoresCrossing
+{
+}
 
-impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+impl<T> ScalarLanes for T where
+    T: ValueLanes
+        + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+        + crate::curve_face::StoresCrossing
+{
+}
 
 /// **Which reading of the within-band reader** ([`read`]) a
 /// [`ValueLanes::within_band`] call takes.
@@ -921,6 +941,22 @@ fn wall_touch_on_brackets<T: CertifiedEnclosure>(
     )
 }
 
+/// [`crate::wall_touch::wall_near`], as [`wall_touch_on_brackets`].
+fn wall_near_on_brackets<T: CertifiedEnclosure>(
+    wall: &geom::NurbsSurface<T>,
+    origin: geom_core::Point3<T>,
+    outward: geom_core::Vec3<T>,
+    band: Band,
+) -> Option<NearBall> {
+    use geom_core::scalar_map::Reads;
+    crate::wall_touch::wall_near(
+        &wall.read_brackets_whole()?,
+        origin.read_brackets_whole()?,
+        outward.read_brackets_whole()?,
+        band,
+    )
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty, $rounded:expr),*) => {$(
@@ -950,6 +986,15 @@ macro_rules! the_reader {
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+            }
+
+            fn wall_near(
+                wall: &geom::NurbsSurface<Self>,
+                origin: geom_core::Point3<Self>,
+                outward: geom_core::Vec3<Self>,
+                band: Band,
+            ) -> Option<NearBall> {
+                wall_near_on_brackets(wall, origin, outward, band)
             }
 
             fn wall_touch(
@@ -1023,6 +1068,15 @@ where
         crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
     }
 
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self>,
+        origin: geom_core::Point3<Self>,
+        outward: geom_core::Vec3<Self>,
+        band: Band,
+    ) -> Option<NearBall> {
+        wall_near_on_brackets(wall, origin, outward, band)
+    }
+
     fn wall_touch(
         (wall, same_sense): (&geom::NurbsSurface<Self>, bool),
         origin: geom_core::Point3<Self>,
@@ -1083,6 +1137,15 @@ macro_rules! the_base {
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 <$base as ValueLanes>::arm_reader()
+            }
+
+            fn wall_near(
+                wall: &geom::NurbsSurface<$base>,
+                origin: geom_core::Point3<$base>,
+                outward: geom_core::Vec3<$base>,
+                band: Band,
+            ) -> Option<NearBall> {
+                <$base as ValueLanes>::wall_near(wall, origin, outward, band)
             }
 
             fn wall_touch(

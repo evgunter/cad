@@ -2,10 +2,13 @@
 id: a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed
 kind: issue
 title: A drilled rod whose moved loop is cut open by the ball it is read over refuses, in words that are false
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-30
 priority: P1
 cost: M
+pr: 12209
+branch: shell/one-reach
 refs: [a-moved-edges-region-reads-the-dihedral-at-one-point]
 ---
 
@@ -53,13 +56,11 @@ given. Each exists: its corners keep their order, by the closed forms.
   0.17, 0.2, 0.25, 0.3 and 0.4. That is at an ε of 1e-9 m. At 1e-6 and 1e-7 it
   shells by 0.1588 and 0.15 too, to its closed volume and past tier 3; at 1e-8
   and 1.37e-12 it refuses. What is read against the band there is not traced.
-  `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses` holds the shell
-  at a coarse ε and today's refusal at a fine one. With no question whether an
-  edge stays in its reading (`replace_face::inside_its_reading`) it shells there
-  too, to its closed volume: the refusal holds back no wrong body here.
+  With no question whether an edge stays in its reading
+  (`replace_face::inside_its_reading`) it shells there too, to its closed volume:
+  the refusal holds back no wrong body here.
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
-  0.7654; `t` 0.1961. It shells with a cut off
-  (`shell_pipe_tee::a_loop_that_its_ball_cuts_open_shells_with_a_cut_off`).
+  0.7654; `t` 0.1961. It shells with a cut off.
 
 In the last of these the loop was marched over the ball that holds every edge
 of its pair (`offset_derive::section_components`), and is whole. The edge leaves its
@@ -84,3 +85,23 @@ Each body above shells to its closed volume and passes tier 3 with no cut taken
 off for its ball, or refuses in words that are true, with a row for each of the
 two kinds; and one place decides
 the ball that a loop is read over.
+
+## What closed it
+
+`replace_face::read_across` is the one place that chooses the ball. Two ruled
+walls whose rulings share no direction meet in a bounded section, and a closed
+form gives a ball that holds the whole of it
+(`geom_brep::pair_section::whole_section_ball`). Read over that ball, once for all
+of the pair's edges, its loops are whole and no second reading is asked for. The
+section is read near the edge where the whole is not followed, or is not bounded.
+Each further ball there holds the one before it (`replace_face::wider_than`).
+
+Where the whole is many times as long as the edge, it is read near the edge
+first. No refusal rests on that: a move that refuses so is made again with the
+whole of each section first (`replace_face::move_charts`).
+
+All six bodies shell to their closed volumes, with no cut taken off for a ball.
+`shell_pipe_tee` holds one of each kind: `an_edge_round_a_long_loops_tip_shells`
+(the first reading) and `a_loop_longer_than_a_ball_about_its_edge_shells` (the
+second). An edge with an end off the part of a loop that was read refuses as
+`MovedEdgeCause::CutOpen`.

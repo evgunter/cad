@@ -215,7 +215,7 @@ fn one_round_beside_a_creased_wall_shells_closed() {
 
 /// The face that `got` is about, where it refuses because the wall leaves
 /// that face no width: the refusal calls it `named`, a kind and how far
-/// across it is, and says to use a thinner wall.
+/// across it is, and says to use a thinner wall, and not to turn one.
 fn used_up(
     got: Result<topo::Shelled<f64>, topo::ShellError<f64>>,
     named: &str,
@@ -234,6 +234,7 @@ fn used_up(
         says.contains(named) && says.contains("no width") && says.contains("thinner wall"),
         "{at}: {says}"
     );
+    assert!(!says.contains("turn that wall"), "{at}, no seam: {says}");
     face
 }
 

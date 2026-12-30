@@ -25,6 +25,10 @@ use crate::entity::{EdgeKey, FaceKey, VertexKey};
 /// cell first by [`Cell`]'s order (vertex < edge < face, then key), so
 /// one pair has one spelling. The two are distinct and neither bounds
 /// the other ([`Contact::new`]).
+///
+/// It names a pair and no point. Two cells that touch at two places are one
+/// record, and it excuses no point where their own geometry does not read
+/// as a touch: a crossing beside a recorded touch is still a crossing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Contact {
     cells: [Cell; 2],

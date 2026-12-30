@@ -1718,7 +1718,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         ),
         (
             touching_parabola(7),
-            geom_brep::CompositeRead::PastTheBand.erased(),
+            geom_brep::CompositeRead::Turn.erased(),
         ),
     ] {
         // The curve stands off the wall, where its cover would clear it.

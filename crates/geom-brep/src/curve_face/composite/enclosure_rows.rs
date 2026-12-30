@@ -1078,9 +1078,8 @@ fn a_knot_arm_that_refuses_windows_both_pieces() {
 /// - The curved rational cubic against a kilometre's cylinder at a sine
 ///   of `10⁻⁵`, at a zero of `10⁻⁹`, crosses it twice `3·10⁻⁵` apart
 ///   near `t = 0.41` (the cylinder bends back over the carrier): within
-///   the band's reach of each other, the form cannot part them, and the
-///   walk windows the two as a touch (`CompositeRead::PastTheBand`).
-///   The window holds both crossings, which a zero of `10⁻¹²` places.
+///   the band's reach of each other, the two are one touch, its arc
+///   holding both, which a zero of `10⁻¹²` places.
 /// - A ring of 100 m by 0.1 m crossed at a sine of `10⁻⁵`: the slope's
 ///   verdict is past its own lever (`walk::slope_levers`), and the span
 ///   is the pose's meter (`CompositeRead::Posed`) at both zeros.
@@ -1089,7 +1088,7 @@ fn a_knot_arm_that_refuses_windows_both_pieces() {
 /// a long band bracket's reach [`long_band_bracket_refuses_reach`]'s.
 #[test]
 fn the_composites_remaining_refusals_hold_what_they_refuse() {
-    use crate::curve_face::CrossWhy;
+    use crate::curve_face::{CrossWhy, MeetingKind};
     use crate::curve_pair::MeetFault;
     let control: Vec<Point3<f64>> = [
         (0.0, 0.0, 0.0),
@@ -1127,11 +1126,11 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
     assert_eq!(twins.len(), 2, "two crossings by 0.41: {twins:?}");
     let coarse = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-9, 1e-8).unwrap());
     assert!(
-        matches!(&coarse, Err(refusal) if refusal.windows.iter().any(|w| matches!(
-            w.why,
-            CrossWhy::Method { fault: MeetFault::Touch(_), .. }
-        ) && twins.iter().all(|&t| w.window.0 <= t && t <= w.window.1))),
-        "at 1e-9 a touch window holds both crossings {twins:?}: {coarse:?}"
+        matches!(&coarse, Ok(found) if found.meetings.iter().any(|m| matches!(
+            m.kind,
+            MeetingKind::Touch { arc: (lo, hi) } if twins.iter().all(|&t| lo <= t && t <= hi)
+        ))),
+        "at 1e-9 one touch's arc holds both crossings {twins:?}: {coarse:?}"
     );
     let ring = |major: f64, minor: f64, sin: f64| {
         let n = unit(Vec3::new(0.3, 0.5, 0.81));

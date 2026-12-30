@@ -119,7 +119,8 @@ overflow-checks = true
 
 # ci.yml's per-PR `demos tour suite` builds the tour at opt-level 1, every
 # other knob as release above (assertions and overflow checks armed). The
-# nightly and the render lanes keep the full release profile.
+# nightly's suite keeps the full release profile. render.yml's `scene-inputs`
+# job is at opt-level 1 too, by its environment.
 #
 # Measured on one 4-core box, the kernel built from scratch with
 # CARGO_INCREMENTAL=0 and the `ci` nextest profile run after:

@@ -107,8 +107,35 @@ at an ε it failed at; the teapot with the extension built either side.
   `work/curve/solve-normal-misses-householder-qr-by-8e-6-on-an-ill-conditioned-draw.md`.
   Both replay red at their seeds on main.
 
-None traces to nearpoint. The 35 sweep rows went to the three lanes: lane C's PR 12339, lane B's PR 12365,
-and lane A's seven below.
+None traces to nearpoint. The 35 sweep rows went to the three lanes.
+
+## Lane C's (GREEN lane C, PR 12339)
+
+Each merge was found by bisecting main's first-parent merges between the 12-28
+nightly (`2d867c8eb8d`) and the 12-29 one (`ea04d42367a`), in a release build. The
+build carried only the test files these rows need. Lanes A and B took the other
+rows of the 35 (their PRs 12376 and 12365).
+
+| test | at ε | what | row |
+|---|---|---|---|
+| `a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post`, `…_bore` | 1e-6, least | red since LATHE PR 10976 added them; pinned | `work/lathe/a-ring-across-a-leaned-wall-is-undecided-at-its-edge-at-1e-6-and-the-least-eps.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_thin_rod_beside_the_tangency_builds` | least | red since LATHE PR 10976 added it; pinned | `work/lathe/a-thin-rod-beside-a-cones-tangency-runs-out-of-ruling-cells-at-the-least-eps.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order` | least | turned at LATHE PR 10976; pinned | `work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band` | least | red since SECT PR 11224 rewrote it; pinned | `work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md` |
+| `a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod` | least | turned at SECT PR 11224; pinned | `work/sect/two-builds-at-the-least-eps-refuse-on-fitted-spans.md` (and GREEN's `main-red-a-torus-cut-by-a-rod-refuses-its-description-at-1-37e-12.md`) |
+| `a_wall_over_wide_weights_is_read::a_block_apart_…`, `a_void_beside_…`, `a_volume_under_…` | least | turned at LATHE PR 11816, a looser bracket; pinned | `work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md` |
+| `a_ball_on_a_round_lofts_axis_is_inside_it` | 1e-6 | measured within its bar since LATHE PR 11816; pin off | `work/lathe/the-ball-in-a-round-lofts-union-pad-is-over-its-flat-bar-at-1e-6.md`, closed |
+
+## Lane B's eighteen sweep rows (GREEN, lane B, round 15, 2026-12-30)
+
+The last eighteen sweep rows of the table, from `an_aimed_ray_from_far_reads_a_split_side_right` on, taken by lane B. Bisected locally over the 124 merges from the 12-28 nightly `2d867c8eb8d` to `ea04d42367`, each test at an ε it failed at (a run past 1500 s counted red).
+
+- **The six `screw_walls` rows that refuse** (`a_plane_cuts_a_wall_at_any_height`, `a_tap_a_die_a_bar_and_a_join_keep_their_screw`, `a_cylinder_and_a_thread_agree_either_way_round`, `a_thread_is_turned_bored_and_joined_between_root_and_crest`, `threads_of_coarse_iso_sizes_are_cut`, `threads_of_fine_iso_sizes_are_cut`): turned at LATHE's PR 11775 (green at `11119de2ea3`). The cut screw wall's result refuses its volume on a stepped spline trim (`VolumeUncomputable`, `QuadratureUnsupported`). Three of them (the plane, the tap and the thread turned between root and crest, all at the least ε) were **settled** on main by PERF's PR 12337, which names them. The other three are **pinned** at the nightly's ε on `lathe/a-cut-screw-wall-refuses-its-volume-on-a-stepped-trim-and-twenty-turns-slow-past-half-an-hour-since-pr-11775` (P2).
+- **The four `screw_walls_cut_square::twenty_turns_…` quarters** (1e-6): the same merge slowed them from about two minutes to past half an hour. A **timeout**, held on that LATHE row, not pinned.
+- **The four `spline_subtract_intersect_census` rows on the lofted cylinder** (1e-6): their pins expect a bracket wider than the band, and it reads within. Turned at LATHE's PR 11816 (green at `4a5b8f49495`), whose body says an uncut lofted wall's pad falls from 7.8e-6 to 1.1e-13. **Re-blessed** on that reason: the four pins are off, and the results are measured as any other.
+- **The two seam splits** (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`, `a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses`, least): turned at EMBEDCORNER's PR 11495 (green at `8460d1c22c6`). Beside the ellipse's rounding, each side now reads a decided `EdgeIntoCornerUnparted … Cross` and `PinchCornerCrossed`. **Pinned** at the least ε on `embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495` (P2, from round 14).
+- **`an_arc_extrudes_along_any_lean::a_slight_lean_builds_and_keeps_its_smooth_joints`** (every ε): turned at RESTFRONT's PR 10868 (green at `b547c719aa6`). **Settled** on main by RESTFRONT's PR 12239 (`eeb8d4c2ce5`, smooth joints kept; red at its first parent): it passes on `0d25d9b5b3d` at 1e-6 and the least ε.
+- **`an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres`** (least): turned at EMBEDGATE's PR 10399 (green at `f5d966e9e8b`). **Settled** on main by EMBEDGATE's PR 12144 (`9dab2b32771`, stale pins at the least ε; red at its first parent): it passes on `0d25d9b5b3d`.
 
 ## Lane A: seven of the sweep rows (2026-12-30)
 
@@ -123,3 +150,5 @@ Each was run alone on main `ead2af0cdc1` at the ε it failed at.
   `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
 - **Still red, being bisected:** the ball across a lofted wall at the least ε, the large-body
   question at every ε, and the square-cornered loft at 1e-6.
+
+None traces to nearpoint.
