@@ -8,10 +8,7 @@ use test_utils::fuzz::{self, Rng};
 type P = Point3<f64>;
 type V = Vec3<f64>;
 fn envf(k: &str, d: f64) -> f64 {
-    std::env::var(k)
-        .ok()
-        .and_then(|x| x.parse().ok())
-        .unwrap_or(d)
+    getv(k).ok().and_then(|x| x.parse().ok()).unwrap_or(d)
 }
 fn ends(p: usize) -> KnotVector {
     KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).unwrap()
@@ -122,7 +119,7 @@ fn probe_run() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let band = Band::linear(tol).unwrap();
-    let mut rng = fuzz::start("probe_run");
+    let mut rng = fuzz::pinned_sweep("probe_run", 0x2a);
     let coplanar = envf("COPLANAR", 0.0);
     let lone = envf("LONE", 0.0) > 0.0;
     let most = envf("MOST", 16384.0) as usize;
@@ -323,4 +320,44 @@ fn probe_run() {
         }
     }
     println!("RUN {tally:#?}");
+}
+
+thread_local! { static VARS: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default(); }
+fn getv(k: &str) -> Result<String, ()> {
+    VARS.with(|v| v.borrow().get(k).cloned())
+        .or_else(|| std::env::var(k).ok())
+        .ok_or(())
+}
+fn setv(k: &str, v: &str) {
+    VARS.with(|m| m.borrow_mut().insert(k.into(), v.into()));
+}
+#[test]
+fn fuzz_plain() {
+    setv("N", "1200");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_coplanar() {
+    setv("N", "1200");
+    setv("COPLANAR", "1");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_short() {
+    setv("N", "1200");
+    setv("L0", "20");
+    setv("L1", "2000");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_mid() {
+    setv("N", "1200");
+    setv("L0", "100");
+    setv("L1", "100000");
+    setv("AMP1", "0.1");
+    probe_run();
+    panic!("show");
 }

@@ -8,10 +8,7 @@ use test_utils::fuzz::{self, Rng};
 type P = Point3<f64>;
 type V = Vec3<f64>;
 fn envf(k: &str, d: f64) -> f64 {
-    std::env::var(k)
-        .ok()
-        .and_then(|x| x.parse().ok())
-        .unwrap_or(d)
+    getv(k).ok().and_then(|x| x.parse().ok()).unwrap_or(d)
 }
 fn ends(p: usize) -> KnotVector {
     KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p).unwrap()
@@ -109,37 +106,6 @@ fn prove(ea: &Edge, eb: &Edge, run: Run, band: Band, most: usize) -> (Option<boo
         }
         read += 1;
         if read > most {
-            if *TURN_.lock().unwrap() == 0.25
-                && *CONE_.lock().unwrap() == 0.125
-                && *STRETCH_.lock().unwrap() == 16.0
-            {
-                println!(
-                    "GAVE UP at {ta:?} {tb:?} len {:?} axis {axis:?} own {:?}",
-                    (ea.carrier.eval(Interval::from_f64(ta.1))
-                        - ea.carrier.eval(Interval::from_f64(ta.0)))
-                    .norm(),
-                    ea.axis(ta, band)
-                );
-                if let Some(x) = axis {
-                    for a in &pa.sheets {
-                        for b in &pb.sheets {
-                            if a.turns || b.turns {
-                                let c = a.normal.cross(b.normal);
-                                println!(
-                                    "   turn {:?} across {:?} facing {:?} m.x {:?} n.x {:?} along {} {}",
-                                    c.dot(x).ends(),
-                                    c.cross(x).norm().ends(),
-                                    a.normal.dot(b.normal).ends(),
-                                    a.normal.dot(x).ends(),
-                                    b.normal.dot(x).ends(),
-                                    a.along,
-                                    b.along
-                                );
-                            }
-                        }
-                    }
-                }
-            }
             return (None, read);
         }
         let axis = axis.or_else(|| ea.axis(ta, band));
@@ -159,13 +125,13 @@ fn probe_run() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let band = Band::linear(tol).unwrap();
-    let mut rng = fuzz::pinned_sweep("probe_run", 0x11);
+    let mut rng = fuzz::pinned_sweep("probe_run", 0x2a);
     let coplanar = envf("COPLANAR", 0.0);
     let lone = envf("LONE", 0.0) > 0.0;
     let most = envf("MOST", 16384.0) as usize;
     let mut tally = std::collections::BTreeMap::<String, usize>::new();
     let mut shown = 0;
-    for case in 0..envf("N", 400.0) as usize {
+    for case in 0..envf("N", 3000.0) as usize {
         let l = eps * rng.log_uniform(envf("L0", 20.0), envf("L1", 1e7));
         let amp = rng.log_uniform(envf("AMP0", 1e-3), envf("AMP1", 1.0));
         // b's lower ray's plane runs on into a's upper: coplanar pose
@@ -323,23 +289,6 @@ fn probe_run() {
             continue;
         }
         let overlaps = least < -(0.002_f64.max(20.0 * slope));
-        if ![13usize, 105, 122, 192, 202, 279, 312, 387].contains(&case) {
-            continue;
-        }
-        for (what, cone, stretch, turn) in [
-            ("as is", 0.125, 16.0, 0.25),
-            ("no turn", 0.125, 16.0, 1e-9),
-            ("wide cone", 0.4, 16.0, 0.25),
-            ("short", 0.125, 4.0, 0.25),
-            ("wide and no turn", 0.4, 16.0, 1e-9),
-            ("all", 0.9, 1.0, 1e-9),
-        ] {
-            *CONE_.lock().unwrap() = cone;
-            *STRETCH_.lock().unwrap() = stretch;
-            *TURN_.lock().unwrap() = turn;
-            let (said, pairs) = prove(&ea, &eb, run, band, most);
-            println!("VARIANT {case} L {:.0} {what}: {said:?} {pairs}", l / eps);
-        }
         let (said, pairs) = prove(&ea, &eb, run, band, most);
         let what = format!(
             "{}{} {}",
@@ -375,5 +324,45 @@ fn probe_run() {
             );
         }
     }
+    println!("RUN {tally:#?}");
+}
+
+thread_local! { static VARS: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default(); }
+fn getv(k: &str) -> Result<String, ()> {
+    VARS.with(|v| v.borrow().get(k).cloned())
+        .or_else(|| std::env::var(k).ok())
+        .ok_or(())
+}
+fn setv(k: &str, v: &str) {
+    VARS.with(|m| m.borrow_mut().insert(k.into(), v.into()));
+}
+#[test]
+fn fuzz_plain() {
+    setv("N", "1200");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_coplanar() {
+    setv("N", "1200");
+    setv("COPLANAR", "1");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_short() {
+    setv("N", "1200");
+    setv("L0", "20");
+    setv("L1", "2000");
+    probe_run();
+    panic!("show");
+}
+#[test]
+fn fuzz_mid() {
+    setv("N", "1200");
+    setv("L0", "100");
+    setv("L1", "100000");
+    setv("AMP1", "0.1");
+    probe_run();
     panic!("show");
 }

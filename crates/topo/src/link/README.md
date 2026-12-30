@@ -436,15 +436,15 @@ where the two pass through one plane: what is left of it there is what they lean
 axis that is held near the run has `tan φ` bounded, and misses no more than the two
 edges' own directions differ by.
 
-**How near** (`Edge::axis`). The axis `x` is one vector for a stretch of one edge,
-whose carrier's slopes over the stretch are all within `sin⁻¹ ⅛ = 7.2°` of it. A
+**How near** (`Edge::axis`). The axis `x` is the chord of a stretch of one edge,
+and the carrier's slopes over the stretch are all within `sin⁻¹ ⅛ = 7.2°` of it. A
 line's or a conic's slope is the edge's. A spline's is certified nowhere, and
 what is certified is its place. So its stretch is at least `16ε` long between its
-ends. The carrier's chord is then within 7.2° of `x`, and any curve within `2ε` of
-the carrier (the other edge, a face's own end) has its own chord over the stretch
-within `sin⁻¹ ¼ = 14.5°` of that. So `φ ≤ 21.7°` and `tan φ < 0.4`, over every
-stretch that ε can tell. A shorter piece is read about the stretch that it was
-halved from. An edge that turns by more within `16ε`, or whose parameter stops, has
+ends. Take any part of the stretch that is as long. The carrier's chord over it is
+within 7.2° of `x`, and any curve within `2ε` of the carrier (the other edge, a
+face's own end) has its own chord there within `sin⁻¹ ¼ = 14.5°` of that. So
+`φ ≤ 21.7°` and `tan φ < 0.4`, over every stretch that ε can tell. A shorter piece
+is read about the stretch that it was halved from. An edge that turns by more within `16ε`, or whose parameter stops, has
 no axis there, and is shown apart from nothing.
 
 **Two pieces that meet agree.** Next to each other they may have two axes, `x` and
