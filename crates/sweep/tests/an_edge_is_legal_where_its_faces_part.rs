@@ -219,3 +219,139 @@ fn a_blade_and_its_slit_stand_where_they_are_thick() {
         }
     }
 }
+
+/// The class kept of the joint between two walls of radius 1, each `0.6`
+/// round, which leave the origin `kink` off tangent; or,
+/// `hollow`, of the same joint with the material on the other side.
+fn class_of_two_walls(kink: f64, hollow: bool) -> EdgeClass {
+    let p = Point2::new;
+    let o = p(0.0, 0.0);
+    // The two walls bulge upward and fall away from the origin on either side
+    // of it, the right one `kink` steeper than the left goes on.
+    let centre = [p(0.0, -1.0), p(-kink.sin(), -kink.cos())];
+    let arc = |centre, sweep| {
+        Segment::Arc(Arc2 {
+            centre,
+            radius: 1.0,
+            sweep,
+        })
+    };
+    let turn: f64 = 0.6;
+    let left = p(-turn.sin(), turn.cos() - 1.0);
+    let right = p(
+        centre[1].x + (kink + turn).sin(),
+        centre[1].y + (kink + turn).cos(),
+    );
+    let line = |x, y| (p(x, y), Segment::Line);
+    let outline = if hollow {
+        vec![
+            (left, arc(centre[0], -turn)),
+            (o, arc(centre[1], -turn)),
+            (right, Segment::Line),
+            line(right.x, 1.0),
+            line(left.x, 1.0),
+        ]
+    } else {
+        vec![
+            (right, arc(centre[1], turn)),
+            (o, arc(centre[0], turn)),
+            (left, Segment::Line),
+            line(left.x, -1.0),
+            line(right.x, -1.0),
+        ]
+    };
+    let body = extruded(ProfileLoop::new(outline)).expect("two walls stand");
+    class_over(&body, (0.0, 0.0))
+}
+
+/// **Walls that bend one way are told by how they bend from each other**: two
+/// of one radius on one ruling do not bend apart at all, so a kink parts them
+/// by its sine times their run, past `30ε` here, where a bend of each added to
+/// the other's would leave `sin²θ/4`, under `10ε`. The same with the material
+/// on either side. Red where the two bends are added anywhere on the way.
+#[test]
+fn a_kink_between_two_walls_of_one_radius_is_a_crease() {
+    let eps = Tol::witness().eps();
+    let most = (4.0 * 5.0 * eps).sqrt();
+    for kink in [60.0 * eps, (60.0 * eps * most).sqrt(), most] {
+        assert_eq!(class_of_two_walls(kink, false), EdgeClass::Crease(Convex));
+        assert_eq!(class_of_two_walls(kink, true), EdgeClass::Crease(Concave));
+    }
+}
+
+/// **A crescent's tips are corners once it is thicker than the band**: two
+/// walls that bend one way meet at its tips and are `12ε` to `1000ε` apart
+/// midway, whichever of them is the sharper by a little or by half.
+#[test]
+fn a_crescents_tips_are_corners_by_its_thickness() {
+    let eps = Tol::witness().eps();
+    for thick in [12.0, 40.0, 1000.0] {
+        for (k1, k2) in [(1.3, 1.0), (10.0, 5.0), (20.0, 19.0), (83.5, 75.4)] {
+            let chord: f64 = (8.0 * thick * eps / (k1 - k2)).sqrt();
+            if chord * k1 > 1.5 {
+                continue;
+            }
+            let bulge = |k: f64| {
+                let r = 1.0 / k;
+                2.0 * (r - (r * r - 0.25 * chord * chord).sqrt()) / chord
+            };
+            let body = swept(&[(0.0, 0.0, bulge(k1)), (chord, 0.0, -bulge(k2))])
+                .unwrap_or_else(|e| panic!("{thick}ε, {k1} {k2}: {e}"));
+            for tip in [0.0, chord] {
+                assert_eq!(
+                    class_over(&body, (tip, 0.0)),
+                    EdgeClass::Crease(Convex),
+                    "{thick}ε, {k1} {k2}"
+                );
+            }
+        }
+    }
+}
+
+/// **A ball cut by a rod that reaches past it by a hair stands**: the section
+/// is one closed loop with a narrow waist, and the faces it bounds run as far
+/// as their widest place, so the edge is a corner all along it. The rod's near
+/// ruling passes `12ε`, `100ε` and a millimetre outside the ball. Red (a
+/// refusal for want of a run) where the loop's middle is read at its waist.
+#[test]
+fn a_ball_cut_by_a_rod_that_passes_it_by_a_hair_stands() {
+    let tol = Tol::witness();
+    let rod = Profile::new(
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0)),
+        vec![bulge_loop(vec![
+            (Point2::new(-0.5, 0.0), 1.0),
+            (Point2::new(0.5, 0.0), 1.0),
+        ])],
+    )
+    .validate(tol)
+    .expect("a disc");
+    let rod = extrude(&rod, Extrusion::straight(4.0, ExtrudeSide::Along), tol)
+        .expect("a rod")
+        .body;
+    for past in [12.0 * tol.eps(), 100.0 * tol.eps(), 1e-3] {
+        let ball = sweep::test_support::ball_poled(
+            1.0,
+            geom_core::Vec3::new(0.5 + past, 0.0, 0.0),
+            geom_core::Vec3::unit_z(),
+            tol,
+        );
+        let ball = sweep::test_support::at_rest(&ball, tol);
+        for (what, cut) in [
+            ("less", topo::subtract(&ball, &rod, tol)),
+            ("and", topo::intersect(&ball, &rod, tol)),
+        ] {
+            let cut = match cut.unwrap_or_else(|e| panic!("{what} {past:e}: {e}")) {
+                topo::BooleanResult::Body(cut) => cut.body,
+                other => panic!("{what} {past:e}: one body: {other:?}"),
+            };
+            let classes: Vec<_> = cut.edges().filter_map(|(e, _)| cut.edge_class(e)).collect();
+            assert!(
+                classes.contains(&EdgeClass::Crease(Convex))
+                    && classes
+                        .iter()
+                        .all(|c| matches!(c, EdgeClass::Crease(Convex) | EdgeClass::Seam)),
+                "{what} {past:e}: {classes:?}"
+            );
+        }
+    }
+}
