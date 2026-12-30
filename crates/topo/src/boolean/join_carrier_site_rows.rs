@@ -12,8 +12,9 @@
 use super::super::{BooleanError, EdgeCarrierSite, HalfGerm, Locus, Operand};
 use super::{IslandClosing, RunTurn, Twins, germ_locus, ring_run_turn};
 use crate::chord_join::SegmentCurve;
+use crate::construction::FaceSurface;
 use crate::test_support_fixtures::{bezier_arc_sheet, spiric_cap};
-use crate::{Body, EdgeKey, FaceKey, FaceSurface, HalfEdgeKey};
+use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey};
 use geom::Surface;
 use geom_brep::SectionPick;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
