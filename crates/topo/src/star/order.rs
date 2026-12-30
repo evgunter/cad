@@ -103,7 +103,19 @@ fn order_sine<T: Decide>(
     match decided {
         Ok(sign) => Ok(Ok(sign)),
         Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag)),
-        Err(diag) => Err(diag),
+        Err(diag) => {
+            {
+                std::eprintln!(
+                    "GERM g={:?} lean={:?} h={:?} lean={:?} n={normal:?} arm={arm:?} {diag:?}\n{}",
+                    g.dir,
+                    g.lean,
+                    h.dir,
+                    h.lean,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
+            Err(diag)
+        }
     }
 }
 
