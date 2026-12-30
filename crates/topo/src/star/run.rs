@@ -74,6 +74,8 @@ pub(super) fn face_run<T: Decide>(
     // The least the ray can run, the least of the meetings every value has,
     // and the farthest of those only some may have.
     let (mut least, mut met, mut farthest) = (None, None, None);
+    // Whether an edge along the ray ends on it, which is no exit of its own.
+    let mut ended = false;
     let keep = |held: &mut Option<T>, t: T, of: fn(T, T) -> T| {
         *held = Some(held.map_or(t, |x| of(x, t)));
     };
@@ -89,6 +91,7 @@ pub(super) fn face_run<T: Decide>(
             Meeting::Ends { along, at } => {
                 if !(one_outline && folded(at)) {
                     keep(&mut least, along, T::min);
+                    ended = true;
                 }
                 continue;
             }
@@ -118,6 +121,10 @@ pub(super) fn face_run<T: Decide>(
     if least.is_none() && one_outline {
         let outline = geom_brep::min_radius_of_curvature(surface, ray.p);
         (least, met) = (Some(outline), Some(outline));
+    }
+    // Past such an end the face may go on to what every value meets.
+    if ended {
+        farthest = farthest.or(met);
     }
     geom_brep::LeverBounds::first_exit(least?, met, farthest)
 }
@@ -212,7 +219,8 @@ enum Meeting<T: Real> {
     NotMet,
     /// The edge runs along the ray from its start, and ends there, `along` off.
     /// The face may end there too, or go on past: it bounds the run from below and
-    /// says nothing of how far it goes at the most.
+    /// says nothing of how far it goes at the most. A run that nothing else bounds
+    /// is not known.
     Ends {
         along: T,
         at: Point3<T>,
@@ -1209,6 +1217,29 @@ mod tests {
         let d = Vec3::new(x, y, T::zero()).normalize();
         let z = Vec3::new(T::zero(), T::zero(), T::one());
         face_run(&p.body, (p.top_face, z), (p.top[k], &[]), d, band())
+    }
+
+    /// **Past an edge that ends on the ray the face can go on**: a cap whose edge
+    /// runs 0.42 along the ray and turns off away from it, and whose far side stands
+    /// square across the ray 1 out. Red where that end is taken for the exit: the run
+    /// is then 0.42 exactly.
+    #[test]
+    fn a_face_goes_on_past_an_edge_that_ends_on_the_ray() {
+        let past = [
+            (0.0, 0.0),
+            (0.42, 0.0),
+            (0.42, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let p: Prism<f64> = prism_z(&past, 0.0, 1.0, Tol::witness());
+        let run = from_corner(&p, 0, (1.0, 0.0)).expect("a far side across it");
+        let (least, most) = (run.below().length(), run.above().length());
+        assert!(
+            (least - 0.42).abs() < 1e-12 && (most - 1.0).abs() < 1e-12,
+            "{run:?}"
+        );
     }
 
     /// **An edge met within the band of the vertex gives no run**: a cap whose
