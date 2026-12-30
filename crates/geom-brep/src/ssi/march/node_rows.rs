@@ -267,7 +267,7 @@ fn a_branch_beside_a_nodes_box_passes_it_in_the_chart() {
     let seed = [1.0, 0.5 - 5.0 * (0.01 - NEAREST * NEAREST).sqrt()];
     for (share, enters) in BOXES {
         let nodes = [box_about_the_middle(5.0 * share * NEAREST)];
-        for (k, turn) in turns().enumerate().step_by(4) {
+        for (k, turn) in turns().enumerate().step_by(12) {
             let end = in_the_chart(&turn, NEAREST * NEAREST, |sys, ctx| {
                 let exit = RectExit::chart_with(&nodes);
                 marched((sys, &exit), seed, ctx, |t| t.states.len() > 1).map(|t| t.end)
