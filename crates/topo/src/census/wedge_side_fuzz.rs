@@ -90,6 +90,8 @@ impl Pose {
         };
         let way = |t: f64| Vec3::new(T::from_f64(t.cos()), T::from_f64(t.sin()), T::zero());
         let wedge = Wedge {
+            at: Point3::new(T::zero(), T::zero(), T::zero()),
+            faces: [None; 2],
             axis: Vec3::new(T::zero(), T::zero(), T::one()),
             own: way(self.turn),
             next: way(0.0),
@@ -100,8 +102,9 @@ impl Pose {
         let ray = WedgeRay {
             dir: way(self.angle),
             run: run(self.ray),
+            face: None,
         };
-        Some(strictly_inside(&wedge, ray, band))
+        Some(strictly_inside(&wedge, ray, &whole_run, band).map_err(WedgeRefusal::Inside))
     }
 
     /// Holds the reader to the exact answer at `T`: past K·ε is inside, no more

@@ -7,14 +7,19 @@ use crate::test_support_fixtures::{
     FaceGeometry, describe_as_intersections, plant_disc_face, prism_ops,
 };
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
 /// Two plates with outlines `first` and `second` in `(y, z)`, 0.5 thick, on
 /// the two sides of `x = 0`; the second leans into the first by `lean` zeros
 /// of the band per unit of `y`, and is made ahead of it where `swapped`.
-fn plates(first: &[(f64, f64)], second: &[(f64, f64)], lean: f64, swapped: bool) -> Body<f64> {
+pub(super) fn plates(
+    first: &[(f64, f64)],
+    second: &[(f64, f64)],
+    lean: f64,
+    swapped: bool,
+) -> Body<f64> {
     let slope = lean * band().zero();
     let mut body = Body::<f64>::new();
     let mut sides = [(first, (-0.5, 0.0), 0.0), (second, (0.0, 0.5), slope)];
@@ -55,14 +60,14 @@ fn up_the_seam(geo: &Geo<f64>) -> Vec<&EdgeGeo<f64>> {
 
 /// What a line reading says of two materials.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Says {
+pub(super) enum Says {
     Rest,
     Crossing,
     InBand,
 }
 
 /// Pass 5's reading of the two plates' edges up the seam.
-fn edges_say(body: &Body<f64>) -> Says {
+pub(super) fn edges_say(body: &Body<f64>) -> Says {
     let geo = snapshot(body);
     let edges = up_the_seam(&geo);
     let [a, b] = edges[..] else {
@@ -192,15 +197,96 @@ fn two_l_plates_with_their_arms_together_cross_at_the_arms_ends() {
     }
 }
 
-/// **A face's run is read whole, and not beside the part of the seam where
-/// the other runs too.** With the arms at the seam's two ends the plates lie
-/// on each other over 0.02 alone, 0.24 zeros deep there, and are read as
-/// crossing at the arms' run
-/// (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`).
+/// **Two L-plates whose arms lie apart are read as deep as they are where they
+/// lie on each other**: with the arms at the seam's two ends that is over 0.02
+/// alone, 0.24 zeros deep, and 600 zeros at the arms' ends are 12 there. Red
+/// where a face is weighed at a height that the other does not reach.
 #[test]
-fn two_l_plates_with_their_arms_apart_are_read_at_the_arms_run() {
-    let body = plates(&ell(true), &ell(false), 12.0, false);
-    assert_eq!(edges_say(&body), Says::Crossing);
+fn two_l_plates_with_their_arms_apart_are_read_where_both_run() {
+    for (deep, says) in [
+        (12.0, Says::Rest),
+        (45.0, Says::Rest),
+        (150.0, Says::InBand),
+        (600.0, Says::Crossing),
+    ] {
+        for swapped in [false, true] {
+            let body = plates(&ell(true), &ell(false), deep, swapped);
+            assert_eq!(edges_say(&body), says, "{deep} zeros, {swapped}");
+        }
+    }
+}
+
+/// **An L beside a wide plate and beside a gallows, on a seam 0.5 tall with arms
+/// 20 long, rests** where it leans in by less than the band over what the two
+/// share, by pass 5 on an edge of both.
+#[test]
+fn an_arm_past_a_short_seam_rests_within_the_band() {
+    let ell = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 0.1),
+        (1.0, 0.1),
+        (1.0, 0.5),
+        (0.0, 0.5),
+    ];
+    let gallows = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.4),
+        (20.0, 0.4),
+        (20.0, 0.5),
+        (0.0, 0.5),
+    ];
+    let wide = upright(0.0, 1.0, 0.5);
+    for other in [&gallows[..], &wide[..]] {
+        for (deep, says) in [
+            (0.3, Says::Rest),
+            (0.9, Says::Rest),
+            (-0.9, Says::Rest),
+            (-90.0, Says::Rest),
+            (5.0, Says::InBand),
+            (11.0, Says::Crossing),
+        ] {
+            for outlines in [[&ell[..], other], [other, &ell[..]]] {
+                for swapped in [false, true] {
+                    let body = plates(outlines[0], outlines[1], deep, swapped);
+                    assert_eq!(edges_say(&body), says, "{deep} zeros, {outlines:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **A round face runs as far as its rim at each height**: a half disc, of radius
+/// 1 with its flat side on the line, beside a strip that runs 2 over part of the
+/// height, shares with it no less than its rim's least there and no more than
+/// its greatest.
+#[test]
+fn a_round_face_runs_to_its_rim_at_each_height() {
+    let outline = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let mut disc = grown(&outline, (-1.0, 0.0), Point3::new);
+    let top = crate::test_support_fixtures::face_facing(&disc, 1.0);
+    let (at, _) = disc
+        .half_edges()
+        .find(|(_, h)| disc.get_loop(h.parent_loop).unwrap().face == top)
+        .unwrap();
+    let round = plant_disc_face(&mut disc, at, Point3::origin(), 0.5, Tol::witness()).face;
+    let line = (Point3::origin(), Vec3::unit_y());
+    let face = crate::wedge_reach::profile(&disc, round, line, Vec3::unit_x()).unwrap();
+    for (low, high) in [(-0.5, 0.5), (0.3, 0.5), (0.45, 0.6), (-0.49, -0.4)] {
+        let strip = |run| crate::wedge_reach::Profile {
+            below: vec![[(low, run), (high, run)]],
+            above: vec![[(low, run), (high, run)]],
+        };
+        let shared = crate::wedge_reach::shared_run(&face, &strip(2.0), band());
+        let nearest = f64::max(low, -high).max(0.0);
+        let exact = (0.25 - nearest * nearest).sqrt();
+        let (below, above) = (shared.below().length(), shared.above().length());
+        assert!(
+            below <= exact + 1e-9 && exact <= above + 1e-9 && above <= 0.5 + 1e-6,
+            "{low} to {high}: {below} to {above}, {exact}"
+        );
+    }
 }
 
 /// A solid 1 tall over `section`, in `(x, y)`.
@@ -393,5 +479,70 @@ fn a_plate_that_leans_into_a_disc_crosses_it() {
         let edge = edges.next().unwrap();
         let sides = edge_in_face_sides(&body, edge, disc, Point3::origin(), band());
         assert_eq!(said(sides), says, "{deep} zeros");
+    }
+}
+
+/// An L-plate up the seam whose arm carries a post `past` the seam's plane into
+/// the other side at the arm's height and leaning by `tilt` per unit up, over
+/// the outline `along`.
+fn ell_with_a_post(along: [(f64, f64); 4], past: f64, tilt: f64) -> Body<f64> {
+    let tol = Tol::witness();
+    let solid = |outline: &[(f64, f64)], from: f64, front: &dyn Fn(f64) -> f64| {
+        let mut body = grown(outline, (from, 0.0), |y, z, x| {
+            Point3::new(if x < 0.0 { x } else { front(z) }, y, z)
+        });
+        describe_as_intersections(&mut body, tol);
+        crate::test_support::finished("a part", body, tol)
+    };
+    let plate = solid(&ell(true), -0.5, &|_| 0.0);
+    let post = solid(&along, -0.4, &|z| past + tilt * (z - 0.01));
+    match crate::union(&plate, &post, tol).unwrap() {
+        crate::BooleanResult::Body(out) => Body::clone(&out.body),
+        crate::BooleanResult::Empty => panic!("a union of two solids"),
+    }
+}
+
+/// zz
+#[test]
+fn zz_what_finds_a_post() {
+    let square = [(0.5, 0.01), (0.9, 0.01), (0.9, 1.0), (0.5, 1.0)];
+    let slanted = [(0.3, 0.01), (0.5, 0.01), (0.95, 1.0), (0.6, 1.0)];
+    let z = band().zero();
+    for (name, along) in [("square", square), ("slanted", slanted)] {
+        for (past, tilt) in [
+            (0.3, 0.0),
+            (0.3, 0.2),
+            (0.0, 0.0),
+            (1e-3, 0.0),
+            (0.0, 1e-3),
+            (0.0, 40.0 * z),
+            (0.0, 4.0 * z),
+            (-0.2, 0.0),
+        ] {
+            for lean in [12.0, 0.0] {
+                let made = std::panic::catch_unwind(|| ell_with_a_post(along, past, tilt));
+                let Ok(mut body) = made else {
+                    eprintln!("{name} past {past} tilt {tilt} lean {lean}: NOT BUILT");
+                    continue;
+                };
+                let mut second = grown(&ell(false), (0.0, 0.5), |y, z, x| {
+                    Point3::new(x - lean * band().zero() * y, y, z)
+                });
+                describe_as_intersections(&mut second, Tol::witness());
+                crate::instance::graft_disjoint(&mut body, &second).unwrap();
+                let edges = std::panic::catch_unwind(|| edges_say(&body)).ok();
+                let none = ContactRecords::default();
+                let found = census_and_certify(&body, &none, band(), Tol::witness(), None);
+                let mut names = std::collections::BTreeMap::new();
+                for e in &found {
+                    let name: String = format!("{e:?}")
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric())
+                        .collect();
+                    *names.entry(name).or_insert(0) += 1;
+                }
+                eprintln!("{name} past {past} tilt {tilt} lean {lean}: {edges:?} {names:?}");
+            }
+        }
     }
 }

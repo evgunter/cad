@@ -209,6 +209,120 @@ pub(crate) fn sheet_run<T: Decide>(
     Some(run)
 }
 
+/// **How far a planar face runs off a line at each height along it**: the
+/// face's outer loop, each stretch of it from one `(height, run)` to another.
+/// At a height the face runs to the farthest of the stretches there, past any
+/// notch or hole that is nearer.
+pub(crate) struct Profile<T> {
+    /// Stretches that the boundary reaches to.
+    pub(crate) below: Vec<[(T, T); 2]>,
+    /// Stretches that it does not pass.
+    pub(crate) above: Vec<[(T, T); 2]>,
+}
+
+/// [`Profile`] of planar `face` about the line through `at` along `axis`, along
+/// `sheet`, both unit, `sheet` as [`sheet_run`] takes it. An edge on a line is
+/// its own stretch. Any other is read a quarter of its span at a time: it
+/// takes every height between the quarter's ends and stands no nearer than its
+/// cover there, and no farther. `None` where an edge has no certified curve or
+/// no cover.
+pub(crate) fn profile<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (at, axis): (Point3<T>, geom_core::Vec3<T>),
+    sheet: geom_core::Vec3<T>,
+) -> Option<Profile<T>> {
+    let place = |q: Point3<T>| ((q - at).dot(axis), (q - at).dot(sheet));
+    let mut profile = Profile {
+        below: Vec::new(),
+        above: Vec::new(),
+    };
+    let (_, members, _) = body.proven_face(face).boundary_by_loop().next()?;
+    for member in members {
+        let BoundaryMember::Edge { edge, .. } = member else {
+            return None;
+        };
+        let curve = edge.certified()?;
+        let (t0, t1) = curve.params();
+        if curve.carrier().as_line().is_some() {
+            let stretch = [t0, t1].map(|t| place(curve.carrier().eval(t)));
+            profile.below.push(stretch);
+            profile.above.push(stretch);
+            continue;
+        }
+        for k in 0..4_u32 {
+            let ends = [k, k + 1].map(|k| T::station(t0, t1, k, 4_u32));
+            let window = geom::cover::ParamWindow::new(ends[0], ends[1]);
+            // cover-reader: two-sided — a quarter of a boundary curve stands between its cover's near and far ends off the line: a looser cover widens the two bounds, and a sign that they do not share is refused
+            let cover = curve.carrier().cover_over(window).ok()?;
+            let ((low, high), (near, far)) =
+                (cover.range_along(at, axis), cover.range_along(at, sheet));
+            profile
+                .below
+                .push(ends.map(|t| (place(curve.carrier().eval(t)).0, near)));
+            profile.above.push([(low, far), (high, far)]);
+        }
+    }
+    Some(profile)
+}
+
+/// **How far two planar faces both run off a line at one height**: at each
+/// height the lesser of their two runs, and the greatest of those. Two sheets a
+/// small angle apart part by that angle times this, wherever along the line
+/// each runs farthest.
+///
+/// Stretches that share no more height than the band's zero are not over each
+/// other, and those that share a height in the band may be: the bound from
+/// above rises from nothing at no height to the whole run at the zero, and the
+/// bound from below from nothing at the zero to the whole run past the band.
+pub(crate) fn shared_run<T: Decide>(
+    a: &Profile<T>,
+    b: &Profile<T>,
+    band: Band,
+) -> geom_brep::LeverBounds<T> {
+    let (zero, past) = (T::from_f64(band.zero()), T::from_f64(band.escalate()));
+    let greatest = |a: &[[(T, T); 2]], b: &[[(T, T); 2]], share: &dyn Fn(T) -> T, slack: T| {
+        let mut run = T::zero();
+        for &x in a {
+            for &y in b {
+                let (tall, lesser) = lesser_run(x, y, zero);
+                run = run.max((lesser + slack) * T::zero().max(share(tall)).min(T::one()));
+            }
+        }
+        geom_core::Lever::of_consumed_extent(run)
+    };
+    geom_brep::LeverBounds::Between {
+        below: greatest(
+            &a.below,
+            &b.below,
+            &|tall| (tall - zero) / (past - zero),
+            T::zero(),
+        ),
+        above: greatest(&a.above, &b.above, &|tall| tall / zero, zero),
+    }
+}
+
+/// How much height two stretches share, and the greatest that the lesser of
+/// their runs is over it: at one end of what they share or where the two
+/// cross, and there short of it by no more than `zero`. A stretch that covers
+/// less height than `zero` has no run at a height, and is read somewhere
+/// between its ends' runs.
+fn lesser_run<T: Decide>(a: [(T, T); 2], b: [(T, T); 2], zero: T) -> (T, T) {
+    let low = |[p, q]: [(T, T); 2]| p.0.min(q.0);
+    let high = |[p, q]: [(T, T); 2]| p.0.max(q.0);
+    let (from, to) = (low(a).max(low(b)), high(a).min(high(b)));
+    let run = |[p, q]: [(T, T); 2], height: T| {
+        let share = (height - p.0).abs() / (q.0 - p.0).abs().max(zero);
+        p.1 + (q.1 - p.1) * share.min(T::one())
+    };
+    let lesser = |height: T| run(a, height).min(run(b, height));
+    let apart = |height: T| (run(a, height) - run(b, height)).abs();
+    let (first, last) = (apart(from), apart(to));
+    let crossing = from + (to - from) * ((first + zero) / (first + last + zero + zero));
+    let greatest = lesser(from).max(lesser(to)).max(lesser(crossing));
+    (to - from, greatest)
+}
+
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
 /// carrier; `None` where the edge carries no certified curve (null
 /// scaffolding, mid-op).

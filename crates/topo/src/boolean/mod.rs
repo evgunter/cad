@@ -1265,6 +1265,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::SheetRun | R::WedgesAlone => {
                 "whether a face of the body runs as far from a straight edge on it as the edge is long"
             }
+            R::SheetInside => {
+                "whether a face of the body goes into the material beside an edge on its own"
+            }
+            R::WallBehind => {
+                "whether a wall of a straight edge lying in a face of the body goes behind that face"
+            }
             R::WallOver => {
                 "which way over a face of the body a wall of a straight edge lying in that face leans"
             }

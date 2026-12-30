@@ -288,6 +288,8 @@ fn two_edges_wedges_record_what_every_member_records() {
         let [next, own] = turns.map(ray);
         let middle = 0.5 * (turns[0].0 + turns[1].0);
         Wedge {
+            at: Point3::origin(),
+            faces: [None; 2],
             axis: Vec3::unit_z(),
             own,
             next,
@@ -306,7 +308,7 @@ fn two_edges_wedges_record_what_every_member_records() {
             pairs,
             |pair, side| Ok(wedge_of(p, &pair[side], length.outside_the_arm())),
             Wedge::probes,
-            |w, v| strictly_inside(w, v, band()),
+            |w, v| strictly_inside(w, v, &whole_run, band()).map_err(WedgeRefusal::Inside),
         )
         .ok()
         .map(|which| which.is_some())

@@ -484,6 +484,10 @@ geom_core::decisions! {
         SheetRun,
         /// Whether a touch along a line is read by its wedges alone.
         WedgesAlone,
+        /// Whether a face's sheet goes into a wedge on its line.
+        SheetInside,
+        /// Whether a wall of an edge in a face goes behind that face.
+        WallBehind,
         /// Which way over a face a wall of an edge in it leans.
         WallOver,
         /// Which side of a wall an edge is on.
@@ -4494,9 +4498,12 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 6] = [
 /// One edge's material wedge on the line: its two face sheets (the
 /// unit directions square to the line into each face), the edge's
 /// direction it turns about, an interior direction, and how far each
-/// sheet runs, which a turn of it is levered at ([`sheet_reach`]).
+/// sheet runs, which a turn of it is levered at ([`sheet_reach`]). It is read
+/// at the point `at`, and `faces` are the plus half's and the minus half's.
 struct Wedge<T: Real> {
+    at: Point3<T>,
     axis: Vec3<T>,
+    faces: [Option<FaceKey>; 2],
     own: Vec3<T>,
     next: Vec3<T>,
     inside: Vec3<T>,
@@ -4505,18 +4512,85 @@ struct Wedge<T: Real> {
 }
 
 /// A unit direction off a line, square to it, and how far what lies that way
-/// runs: a face's sheet, or a direction that is no sheet's.
+/// runs: a planar `face`'s sheet beside a straight edge, or a direction that is
+/// no such sheet's.
 #[derive(Clone, Copy)]
 struct WedgeRay<T: Real> {
     dir: Vec3<T>,
     run: geom_brep::LeverBounds<T>,
+    face: Option<FaceKey>,
 }
 
 impl<T: Real> WedgeRay<T> {
-    /// The sine of the turn from this ray to `other` about `axis`, and the
-    /// run that the two share, over which that turn parts them.
-    fn turn_to(self, other: Self, axis: Vec3<T>) -> (T, geom_brep::LeverBounds<T>) {
-        (axis.dot(self.dir.cross(other.dir)), self.run.min(other.run))
+    /// The sine of the turn from this ray to `other` about `axis`.
+    fn turn_to(self, other: Self, axis: Vec3<T>) -> T {
+        axis.dot(self.dir.cross(other.dir))
+    }
+}
+
+/// How far two rays both run, over which a turn parts them ([`strictly_inside`]).
+type RunBetween<'a, T> = &'a dyn Fn(WedgeRay<T>, WedgeRay<T>) -> geom_brep::LeverBounds<T>;
+
+/// The shorter of two rays' runs, each taken whole.
+fn whole_run<T: Real>(a: WedgeRay<T>, b: WedgeRay<T>) -> geom_brep::LeverBounds<T> {
+    a.run.min(b.run)
+}
+
+/// How far two rays off `w`'s line both run at one height of it
+/// ([`crate::wedge_reach::shared_run`]); [`whole_run`] where one of them is no
+/// planar face's sheet, or a face has no profile.
+fn run_at_one_height<T: Decide>(
+    body: &Body<T>,
+    w: &Wedge<T>,
+    [a, b]: [WedgeRay<T>; 2],
+    band: Band,
+) -> geom_brep::LeverBounds<T> {
+    let profile =
+        |ray: WedgeRay<T>| crate::wedge_reach::profile(body, ray.face?, (w.at, w.axis), ray.dir);
+    match (profile(a), profile(b)) {
+        (Some(x), Some(y)) => whole_run(a, b).min(crate::wedge_reach::shared_run(&x, &y, band)),
+        _ => whole_run(a, b),
+    }
+}
+
+/// **A question of how deep a face goes past another, both off one line**:
+/// asked over the shorter of their whole runs, and where that does not say
+/// that it goes nowhere, over how far both run at one height. The whole runs
+/// are never the shorter, so what goes nowhere over them goes nowhere; how far
+/// a face goes in is told at a height that both have. `deep` reads the
+/// question over the run it is handed, `true` where the face goes in.
+///
+/// # Errors
+///
+/// The second reading's, where neither answers.
+fn deep_at_one_height<T: Decide, E: Copy + Into<AttemptEnd>>(
+    question: CensusRead,
+    at_one_height: RunBetween<'_, T>,
+    deep: impl Fn(RunBetween<'_, T>) -> Result<bool, E>,
+) -> Result<bool, E> {
+    let ended = |ending, report| Ended { ending, report };
+    let read = k_stats::read_in_turn(question, [true, false], |whole| {
+        let read = if whole {
+            deep(&whole_run)
+        } else {
+            deep(at_one_height)
+        };
+        Ok::<_, core::convert::Infallible>(match read {
+            Ok(false) => Ok(Sign::Negative),
+            Ok(true) if whole => Err(ended(AttemptEnd::Unread, None)),
+            Ok(true) => Ok(Sign::Positive),
+            Err(why) => Err(ended(why.into(), Some(why))),
+        })
+    });
+    let unanswered = match read {
+        Ok(Ok(sign)) => return Ok(sign == Sign::Positive),
+        Ok(Err(unanswered)) => unanswered,
+        Err(never) => match never {},
+    };
+    // reader_door: refusal — neither run answered: the refusal is the last reading's
+    match unanswered.into_attempts().pop() {
+        Some((_, Some(why))) => Err(why),
+        _ => unreachable!("the second reading refused with its reason"),
     }
 }
 
@@ -4526,6 +4600,7 @@ impl<T: Real> Wedge<T> {
         WedgeRay {
             dir: self.own,
             run: self.own_run,
+            face: self.faces[0],
         }
     }
 
@@ -4534,6 +4609,7 @@ impl<T: Real> Wedge<T> {
         WedgeRay {
             dir: self.next,
             run: self.next_run,
+            face: self.faces[1],
         }
     }
 
@@ -4543,6 +4619,7 @@ impl<T: Real> Wedge<T> {
         WedgeRay {
             dir,
             run: self.own_run.min(self.next_run),
+            face: None,
         }
     }
 
@@ -4644,7 +4721,7 @@ fn wedges_overlap_at<P, T: Decide>(
             wedge(body, &e, q, band)
         },
         Wedge::probes,
-        |w, v| strictly_inside(w, v, band),
+        |w, v| goes_inside(body, w, v, band),
     )
 }
 
@@ -4856,8 +4933,11 @@ fn wedge<T: Decide>(
         },
     )?;
     let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
+    let sheets_face = |face| (e.straight && is_planar(body, face)).then_some(face);
     Ok(Wedge {
+        at,
         axis: e.dir,
+        faces: [e.f_plus, e.f_minus].map(sheets_face),
         own,
         next,
         inside: shape
@@ -4885,23 +4965,49 @@ fn sheet_reach<T: Decide>(
     (at, sheet): (Point3<T>, UnitVec3<T>),
     length: geom_brep::EdgeReach<T>,
 ) -> geom_brep::LeverBounds<T> {
-    let planar = matches!(
-        body.face(face).and_then(|f| f.surface().ok()),
-        Some(geom::Surface::Plane { .. })
-    );
-    (e.straight && planar)
+    (e.straight && is_planar(body, face))
         .then(|| crate::wedge_reach::sheet_run(body, face, at, sheet.get()))
         .flatten()
         .unwrap_or_else(|| length.outside_the_arm())
+}
+
+/// Whether `face`'s surface is a plane.
+fn is_planar<T: Decide>(body: &Body<T>, face: FaceKey) -> bool {
+    matches!(
+        body.face(face).and_then(|f| f.surface().ok()),
+        Some(geom::Surface::Plane { .. })
+    )
+}
+
+/// Whether `v`, a ray of another solid's, goes strictly inside `w`'s material
+/// ([`strictly_inside`]), at a height that it and the sheet it goes past both
+/// have ([`deep_at_one_height`]). The faces of an L beside another's lie on
+/// each other only at the heights of both arms, or beside both stems.
+///
+/// Where one of the two has ended at a height, the solids may still go into
+/// each other there: past the wall that ends it, which other cells read.
+fn goes_inside<T: Decide>(
+    body: &Body<T>,
+    w: &Wedge<T>,
+    v: WedgeRay<T>,
+    band: Band,
+) -> Result<bool, WedgeRefusal> {
+    deep_at_one_height(
+        CensusRead::SheetInside,
+        &|a, b| run_at_one_height(body, w, [a, b], band),
+        |over| strictly_inside(w, v, over, band),
+    )
+    .map_err(WedgeRefusal::Inside)
 }
 
 /// Whether `v` lies strictly inside `w`'s material
 /// ([`line_wedges`]): the wedge CCW about the edge from its minus
 /// half's sheet to its plus half's.
 ///
-/// Every sign between two directions is weighed over the shorter of their two
-/// runs: past it one of the two has ended, and there is nothing there to part
-/// or to overlap.
+/// Every sign between `v` and a sheet is weighed over how far the two both run,
+/// which `over` says: past it one of the two has ended, and there is nothing
+/// there to part or to overlap. The wedge's own turn is weighed over the
+/// shorter of its two sheets.
 ///
 /// **Which side of a bound `v` is on is asked as a claim**
 /// ([`geom_brep::extent::decide_bound_at_lever`], DESIGN `[verdicts.bound]`):
@@ -4937,11 +5043,12 @@ fn sheet_reach<T: Decide>(
 fn strictly_inside<T: Decide>(
     w: &Wedge<T>,
     v: WedgeRay<T>,
+    over: RunBetween<'_, T>,
     band: Band,
-) -> Result<bool, WedgeRefusal> {
+) -> Result<bool, Escalation<LineWedgeRead>> {
     let (next, own) = (w.next_ray(), w.own_ray());
     let straddle = LINE_WEDGE.straddle();
-    let past = |name: LineWedgeRead, (turn, run): (T, geom_brep::LeverBounds<T>)| {
+    let past = |name: LineWedgeRead, turn: T, run: geom_brep::LeverBounds<T>| {
         geom_brep::extent::decide_bound_at_lever(
             (name, straddle),
             run,
@@ -4958,38 +5065,44 @@ fn strictly_inside<T: Decide>(
     // cosine `-below`.
     let beside = |bound: WedgeRay<T>, below: T| {
         let cosine = bound.dir.dot(v.dir);
-        sign(LINE_WEDGE.straight(), cosine + below, bound.run.min(v.run))
+        sign(LINE_WEDGE.straight(), cosine + below, over(bound, v))
     };
     let (square, half) = (T::zero(), T::from_f64(0.5));
-    let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
-    let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
-    let (turn, run) = next.turn_to(own, w.axis);
-    sign(LINE_WEDGE.turn(), turn, run)
-        .and_then(|turned| match turned {
-            Sign::Positive => match (after, before) {
-                (Ok(false), _) | (_, Ok(false)) => Ok(false),
-                (Ok(true), Ok(true)) => Ok(true),
+    let after = past(
+        LINE_WEDGE.after_leaving(),
+        next.turn_to(v, w.axis),
+        over(next, v),
+    );
+    let before = past(
+        LINE_WEDGE.before_arriving(),
+        v.turn_to(own, w.axis),
+        over(own, v),
+    );
+    let turn = next.turn_to(own, w.axis);
+    sign(LINE_WEDGE.turn(), turn, whole_run(next, own)).and_then(|turned| match turned {
+        Sign::Positive => match (after, before) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), Ok(true)) => Ok(true),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        },
+        Sign::Negative => match (after, before) {
+            (Ok(true), _) | (_, Ok(true)) => Ok(true),
+            (after, before) => match (beside(next, half), beside(own, half)) {
+                (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
+                (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
+                    // Past neither: undecided where one of them is.
+                    after.and(before)
+                }
                 (Err(e), _) | (_, Err(e)) => Err(e),
             },
-            Sign::Negative => match (after, before) {
-                (Ok(true), _) | (_, Ok(true)) => Ok(true),
-                (after, before) => match (beside(next, half), beside(own, half)) {
-                    (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
-                    (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
-                        // Past neither: undecided where one of them is.
-                        after.and(before)
-                    }
-                    (Err(e), _) | (_, Err(e)) => Err(e),
-                },
-            },
-            Sign::Zero => match (beside(next, square), after, before) {
-                (Ok(Sign::Positive | Sign::Zero), after, _) => after,
-                (Ok(Sign::Negative), _, before) => before,
-                (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
-                (Err(e), ..) => Err(e),
-            },
-        })
-        .map_err(WedgeRefusal::Inside)
+        },
+        Sign::Zero => match (beside(next, square), after, before) {
+            (Ok(Sign::Positive | Sign::Zero), after, _) => after,
+            (Ok(Sign::Negative), _, before) => before,
+            (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
+            (Err(e), ..) => Err(e),
+        },
+    })
 }
 
 /// [`strictly_inside`]'s predicate names.
@@ -7099,15 +7212,27 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     // its run that the face runs beside: asked as a claim, as
     // `strictly_inside` asks its sides, since a wall that leaves the face by a
     // gap in band is not behind it.
+    // Over the whole runs, and then at the heights that both have.
     let sides = [w.own_ray(), w.next_ray()].map(|sheet| {
         let slope = sheet.dir.dot(floor);
-        let over = across(sheet.dir).map_or(sheet.run, |face| {
-            geom_brep::extent::wall_run_over_face(sheet.run, face, slope)
+        let beside = across(sheet.dir).map(|run| WedgeRay {
+            dir: sheet.dir,
+            run,
+            face: Some(face),
         });
-        let names = (CensusRead::WallSide, CensusRead::WallSideStraddle);
-        let within = |arm| Margin::levered(slope, arm);
-        geom_brep::extent::decide_bound_at_lever(names, over, within, band)
-            .map(|kept| kept == k_stats::Kept::Fails)
+        deep_at_one_height(
+            CensusRead::WallBehind,
+            &|a, b| run_at_one_height(body, &w, [a, b], band),
+            |both| {
+                let over = beside.map_or(sheet.run, |face| {
+                    geom_brep::extent::wall_run_over_face(sheet.run, both(sheet, face), slope)
+                });
+                let names = (CensusRead::WallSide, CensusRead::WallSideStraddle);
+                let within = |arm| Margin::levered(slope, arm);
+                geom_brep::extent::decide_bound_at_lever(names, over, within, band)
+                    .map(|kept| kept == k_stats::Kept::Fails)
+            },
+        )
     });
     if sides.contains(&Ok(true)) {
         return TouchSides::Crossing;
@@ -7115,11 +7240,15 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     let mut in_band = sides.iter().any(Result::is_err);
     let ray = floor.cross(e.dir.get()).normalize();
     let floors = [ray, -ray].map(|dir| match across(dir) {
-        Some(run) => WedgeRay { dir, run },
+        Some(run) => WedgeRay {
+            dir,
+            run,
+            face: Some(face),
+        },
         None => w.bare(dir),
     });
     for v in floors.into_iter().chain([w.bare(-floor)]) {
-        match strictly_inside(&w, v, band) {
+        match goes_inside(body, &w, v, band) {
             Ok(true) => return TouchSides::Crossing,
             Ok(false) => {}
             Err(_) => in_band = true,
@@ -7192,7 +7321,7 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
         Ok(read) => read,
         Err(why) => return Ok(TouchSides::Unread(why)),
     };
-    let mut unread = match strictly_inside(&w, w.bare(-floor), band) {
+    let mut unread = match strictly_inside(&w, w.bare(-floor), &whole_run, band) {
         Ok(true) => return Ok(TouchSides::Crossing),
         Ok(false) => None,
         Err(_) => Some(TouchUnread::InBand),
@@ -7935,8 +8064,11 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
         }
         let holds = |e, away| {
             wedge(body, &EdgeAt::line(e), p, band)
-                .and_then(|w| strictly_inside(&w, w.bare(away), band))
                 .map_err(|_| AttemptEnd::Unread)
+                .and_then(|w| {
+                    strictly_inside(&w, w.bare(away), &whole_run, band)
+                        .map_err(|_| AttemptEnd::Unread)
+                })
         };
         Ok::<_, AttemptEnd>(!holds(own, n)? && !holds(other, -n)?)
     };
@@ -14048,6 +14180,8 @@ mod segment_fuzz;
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
+#[cfg(test)]
+mod shared_run_fuzz;
 #[cfg(test)]
 mod solids_apart_rows;
 #[cfg(test)]
