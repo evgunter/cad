@@ -2629,10 +2629,8 @@ fn r12113_drive(filters: &[&str]) {
         }
     }
     let run = |(eps, mask): (&str, u8)| {
-        let path = std::env::temp_dir().join(format!(
-            "r12113_{}_{eps}_{mask}.txt",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("r12113_{}_{eps}_{mask}.txt", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
         let mut c = std::process::Command::new(&exe);
         c.args(filters)
@@ -2658,7 +2656,14 @@ fn r12113_drive(filters: &[&str]) {
                 }
             }
         }
-        (eps, mask, start.elapsed().as_secs(), status.code(), ok, failed)
+        (
+            eps,
+            mask,
+            start.elapsed().as_secs(),
+            status.code(),
+            ok,
+            failed,
+        )
     };
     let mut out = Vec::new();
     for pair in runs.chunks(2) {
