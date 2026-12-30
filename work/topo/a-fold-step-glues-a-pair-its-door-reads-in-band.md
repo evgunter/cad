@@ -109,3 +109,5 @@ Moved from `work/contacthold/` to `work/topo/` on 2026-11-25, when CONTACTHOLD c
 ## Closed 2026-12-10
 
 Ratified answer: PR 8544 (`[verdicts.closeness]`, `[coincidence.door]`). Pair verdicts only propose; an act that makes several cells one reads the whole class against the record it keeps. The fold step now mints through that reading (PR 8550, `one_record::mint`). The 8544 designers measured the two scenes here as moving no point past ε (at most 0.96ε). They are therefore not wrong answers; they now build because the class reading holds them, not on the neighbours' records alone. The remaining part, where an operation's later steps read what its earlier steps left rather than the operands, is `one-operation-compounds-its-acts-class-reads` (P1).
+
+- 2026-12-30 — (HONEONE leaning lane, PR 12357) **The door reads the first scene's pair one.** It reads two planes over the two faces before it levers their tilt over the ball round both, and each top here is within `s` of the other's plane. The row is now `a_fold_step_glues_a_pair_its_door_reads_one_over_the_faces`.

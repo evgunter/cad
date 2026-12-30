@@ -353,21 +353,24 @@ fn a_fold_given_two_zeros_whose_ends_stand_in_band_keeps_the_record_that_holds_a
     );
 }
 
-/// **A fold step glues a pair its face-pair door reads in band.** Three
+/// **A fold step glues a pair that its face-pair door reads one, over tops as
+/// long as they are.** Three
 /// blocks in a row along x: the first long (`x ∈ [-10, 1]`) and the
 /// second unit, both topped flat at `z = 1`; the third unit, its top
 /// falling `s = 0.4·ε` across y (`z = 1 − s·y`), so every corner of every
 /// top stands within `s` of every other top's plane, and no vertex reads
 /// off a face. The first two tops are one plane exactly; the second and
 /// third glue on a Zero over their small ball. The accumulation's merged
-/// top against the third top, read by the face-pair door itself, is in
-/// band: the tilt levered over their long ball. The step builds: the
+/// top against the third top, read by the face-pair door itself, is one
+/// carrier too: read over the two faces, and not over their long ball, where
+/// the tilt is in band. The step builds: the
 /// judgement only proposes the pair, and the step's class reading holds
 /// the third top's cells within `s` of the record they land on
 /// (`[verdicts.closeness]`, read at the cells, not levered over a ball).
-/// Red where the step refuses a class its kept record holds.
+/// Red where the step refuses a class its kept record holds, and where the door
+/// levers the tilt over the ball.
 #[test]
-fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
+fn a_fold_step_glues_a_pair_its_door_reads_one_over_the_faces() {
     let s = 0.4 * band().zero();
     let block = |x0: f64, x1: f64, fall: f64| {
         let profile = [(x0, 0.0), (x1, 0.0), (x1, 1.0), (x0, 1.0)];
@@ -432,8 +435,8 @@ fn a_fold_step_glues_a_pair_its_door_reads_in_band_today() {
     let pairwise =
         super::carrier_pair::carrier_pair_decided(acc, acc_tops[0], &blocks[2], k_tops[0], band());
     assert!(
-        matches!(pairwise, Ok(Err(_))),
-        "the pairwise door refuses the merged top against the third top: {pairwise:?}"
+        matches!(pairwise, Ok(Ok(super::PairVerdict::One(_)))),
+        "the pairwise door reads the merged top and the third top one: {pairwise:?}"
     );
     assert!(
         matches!(run.end, crate::NaryEnd::Built),

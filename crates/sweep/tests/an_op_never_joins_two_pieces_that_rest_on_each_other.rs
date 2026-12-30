@@ -1030,11 +1030,14 @@ fn a_block_on_a_long_plate_a_few_tolerances_out_of_true_refuses() {
 }
 
 /// **Two long bars turned about their length are a seat, however far off a
-/// ball round both would put their planes**: no point of either's face is
-/// past one tolerance of the other. The same two with 20 tolerances between
-/// them are joined.
+/// ball round both would put their planes**: where no point of either's face is
+/// past one tolerance of the other the seat is on record, so a cut by the two
+/// opens it as it opens a flush pair's, and a union that joins them refuses by
+/// it. Turned until their edges are 0.96 and 1.6 tolerances off, they rest on
+/// no record and both refuse. The same two with 20 tolerances between them are
+/// joined.
 #[test]
-fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
+fn a_long_bar_turned_a_few_tolerances_on_another_is_a_seat() {
     let e = tol().eps();
     let wide = (-9.0, 9.0);
     let target = finished(brick::<f64>(wide, wide, wide, tol()));
@@ -1067,17 +1070,36 @@ fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
             ("clamped", op(BooleanOp::Union, two, &clamp)),
         ]
     };
-    for k in [15.0, 20.0] {
+    for k in [0.0, 15.0, -15.0, 20.0] {
+        let [(what, cut), (joins, clamped)] = ops(&two(k, 0.0));
+        let out = built(what, cut);
+        assert_eq!(out.shells().count(), 2, "{what}, {k} tolerances");
+        assert_eq!(out.faces().count(), 17, "{what}, {k} tolerances");
+        let left = 18.0_f64.powi(3) - 8.0 * 0.1 - 7.8 * 0.08;
+        assert!((volume(&out) - left).abs() < 1e-6, "{what}, {k} tolerances");
+        let refused = clamped.map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                BooleanError::TouchesItself {
+                    record: Some(_),
+                    ..
+                }
+            ),
+            "{joins}, {k} tolerances: {refused:?}"
+        );
+    }
+    for k in [24.0, 40.0] {
         for (what, answer) in ops(&two(k, 0.0)) {
             let refused = answer.map(|_| ()).unwrap_err();
-            assert!(
-                matches!(
-                    refused.kind(),
-                    BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
-                ),
+            assert_eq!(
+                refused.kind(),
+                BooleanErrorKind::JoinedRestUnread,
                 "{what}, {k} tolerances: {refused}"
             );
         }
+    }
+    for k in [15.0, 20.0] {
         for (what, answer) in ops(&two(k, 20.0)) {
             let out = built(what, answer);
             assert_eq!(out.solids().count(), 1, "{what}, {k} tolerances");
