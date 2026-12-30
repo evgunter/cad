@@ -557,6 +557,14 @@ jobs:
       # `Swatinem/rust-cache` caches for workspace `.`, so the sharing and
       # the caching are the same directory rather than two arrangements.
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      # OPT LEVEL 1, for every build of this job. It builds the kernel twice,
+      # once for the demo roots and once for the workspace's own example, and
+      # at opt 3 that was most of the job and more memory than the runner has
+      # (the second build lost it on 2026-12-30). The level changes no result
+      # (demos/tour/Cargo.toml's `ci-tour`): every file the job writes was the
+      # same at both (work/vigil/log.md, 2026-12-30). `--release` stays in the
+      # commands, so the profile's other settings hold.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
       # The render entry points refuse to run without this sentence and
       # deliberately do NOT sniff for CI (demos/hosted-render-guard.sh), so
       # THIS workflow says in the file which acceptor it is. It is the
