@@ -1760,9 +1760,14 @@ geometry is read (`ModeNotBuilt`). Square to the opening cannot be written.
 Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
 that a square end would have one where that is so. A flat wall that rises from the
 opened face's edge ends in that face's surface too, facing down into the
-cavity. An opening of several faces that share an edge refuses
-(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
-and so do one on a curved surface where a hole's outline runs into an outer
+cavity. Two opened faces refuse where the edge between them goes all the way
+round, as a bar's end and its round side
+(`work/shell/an-end-and-the-round-side-beside-it-do-not-open-together.md`),
+where a wall passes one of them whole and meets the other
+(`work/shell/an-opened-face-that-a-wall-passes-whole-beside-another-opening.md`),
+and where the walls that are left stand apart, as at four faces round a box
+(`work/shell/an-opening-that-leaves-the-walls-in-two-pieces-refuses.md`). So do
+one on a curved surface where a hole's outline runs into an outer
 boundary
 (`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
 and a wall that goes all the way round between two flanges, or beside one
