@@ -69,6 +69,11 @@ pub enum SquareEndBar {
     Slid,
 }
 
+/// Review only: whether the mutant `n` is on.
+pub(super) fn mutant(n: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|on| on == n)
+}
+
 /// How a wall ends beside an opened face.
 #[derive(Clone, Debug)]
 pub(super) enum End<T: Real> {
@@ -112,12 +117,12 @@ impl<T: Real> Ends<T> {
     /// Whether the opened faces can be left where they stand while the hollow
     /// is offset.
     pub(super) fn stays(&self) -> bool {
-        !self.kept_beside
+        !self.kept_beside && !(mutant("deep") && self.any())
     }
 
     /// Whether any wall ends on a strip.
     pub(super) fn any(&self) -> bool {
-        !self.depth.is_empty()
+        !self.depth.is_empty() && !mutant("first")
     }
 
     pub(super) fn depth(&self, face: FaceKey) -> T {
@@ -203,6 +208,9 @@ pub(super) fn clear<T: Real>(
     cleared: Result<(), ShellError<T>>,
     opened: &[FaceKey],
 ) -> Result<(), ShellError<T>> {
+    if mutant("clear") {
+        return Ok(());
+    }
     cleared.map_err(|error| match error {
         ShellError::WallClearance {
             face,
@@ -347,11 +355,24 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
     let middle = reads(mid_param(span.0, span.1));
     // Level with the opened face or above it the end is flat, so which of the
     // two it is is not asked.
-    let below = |(_, starts, foot): (Vec3<T>, T, T)| starts.min(foot);
+    let below = |(_, starts, foot): (Vec3<T>, T, T)| {
+        if mutant("starts") {
+            starts
+        } else {
+            starts.min(foot)
+        }
+    };
     let stands = |below: T| {
         let below = Margin::of(below.max(T::zero()));
         decide(ShellRead::StripStands, below, site.band)
             .map(|sign| sign == Sign::Positive)
+            .or_else(|e| {
+                if mutant("undecided") {
+                    Ok(false)
+                } else {
+                    Err(e)
+                }
+            })
             .map_err(|source| ShellError::SquareEndUndecided {
                 face,
                 wall,
@@ -368,7 +389,11 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         let why = "the foot is at its own depth, whether or not that is the whole thickness";
         let read = one_sided(ShellRead::StripStands, short, site.band, why);
         let whole = read.answers(SizedPass::Zero).is_some();
-        return Ok(Some(if whole { site.thickness } else { middle.2 }));
+        return Ok(Some(if whole && !mutant("whole") {
+            site.thickness
+        } else {
+            middle.2
+        }));
     }
     let edge = || barred(face, wall, SquareEndBar::Edge);
     let along: Vec<_> = (0..=STATIONS)
@@ -463,11 +488,16 @@ fn strip<T: Decide + crate::props::AtRestPolicy>(
             },
         )?;
     let normal = implicit_outward_normal(surface, sense, carrier.eval(at)).vec();
-    let foot = carried(carrier, at, normal, site.thickness)
-        .ok_or_else(|| barred(face, wall, SquareEndBar::Round))?;
+    let far = if mutant("height") {
+        site.thickness * T::from_f64(0.9)
+    } else {
+        site.thickness
+    };
+    let foot =
+        carried(carrier, at, normal, far).ok_or_else(|| barred(face, wall, SquareEndBar::Round))?;
     if let Some(circle) = foot.as_circle() {
         let held = site.sign(ShellRead::FootRound, circle.radius())?;
-        if held != Sign::Positive {
+        if held != Sign::Positive && !mutant("round") {
             return Err(barred(face, wall, SquareEndBar::Round));
         }
     }
@@ -1039,8 +1069,8 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
             };
             match site.sign(ShellRead::DeeperEnd, (b - a).dot(inward.normalize()))? {
                 Sign::Zero => return level(b, reaches),
-                Sign::Positive => true,
-                Sign::Negative => false,
+                Sign::Positive => !mutant("lower"),
+                Sign::Negative => mutant("lower"),
             }
         }
     };
@@ -1078,6 +1108,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
         let past = match site.sign(ShellRead::EndRunsOn, inside)? {
             Sign::Positive => false,
             Sign::Negative => true,
+            Sign::Zero if mutant("runson") => false,
             Sign::Zero => return Err(short(low.of)),
         };
         (outer.eval(t), Some((t, past)))
@@ -1603,9 +1634,13 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
         };
         match surface {
             Surface::Plane { .. } => true,
-            Surface::Cylinder { frame, .. } => on() && zero(off_ruling(frame.axis())),
+            Surface::Cylinder { frame, .. } => {
+                on() && (mutant("ruling") || zero(off_ruling(frame.axis())))
+            }
             // A cone's origin is its apex.
-            Surface::Cone(cone) => on() && zero(off_ruling(middle - cone.apex())),
+            Surface::Cone(cone) => {
+                on() && (mutant("ruling") || zero(off_ruling(middle - cone.apex())))
+            }
             _ => on(),
         }
     });

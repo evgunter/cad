@@ -91,6 +91,11 @@ pub(crate) fn square_end<T: Decide>(
     let outward = ahead.cross(normal);
     let no_kind = || NoSquareEnd::NoKind;
     if edge.carrier.as_line().is_some() {
+        let outward = if std::env::var("MUT").is_ok_and(|on| on == "way") {
+            (outward + normal * T::from_f64(0.05)).normalize()
+        } else {
+            outward
+        };
         return Ok(flat(q, outward, normal));
     }
     let circle = edge.carrier.as_circle().ok_or_else(no_kind)?;
