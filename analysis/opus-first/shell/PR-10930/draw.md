@@ -15,3 +15,4 @@
 - Second pair, R2 reported 2026-12-30T02:32Z (dispatched ~00:58Z). REPORT.md on shell/review-10930-square-r2 at 36b1bb005ef. Transcript: 2026-12-30T00:57:35.107Z 2026-12-30T02:33:11.800Z {'claude-opus-5-6'} [76937, 8461274, 1992390, 86] (output, cache read, cache write, input). Held back from the author and the other reviewer until R1's is in.
 - Second pair, R1 reported 2026-12-30T02:41Z. REPORT.md on shell/review-10930-square-r1 at 54bb2c31fee. Transcript: 2026-12-30T00:57:35.107Z 2026-12-30T02:39:23.436Z {'claude-opus-5-6'} [103900, 9517941, 1789199, 110].
 - Second pair, coding byte: 95, 2026-12-30T02:40:15Z (even: A is R1; odd: A is R2). Reports in second/.
+- Second pair coded 2026-12-30T02:41:42Z by a fresh agent (claude-opus-5-6) from second/A.md and second/B.md alone: 31 findings, 10 bilateral, 12 of A alone (1 MAJOR), 9 of B alone; one tally candidate (A's M1 and M2, one cause).
