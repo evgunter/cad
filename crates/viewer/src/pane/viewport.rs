@@ -2666,8 +2666,8 @@ fn touch(event: &egui::Event) -> Option<input::Touch> {
 /// **In a browser's page** (`in_page`), while a finger is down the drags
 /// and the pinch are the fingers' ([`finger_events`]) and not the
 /// pointer's, and a click is a tap only if one finger made it on the
-/// pane. Elsewhere a touch is only the pointer that the toolkit makes of
-/// it, since a pen arrives as a touch there and drags as a mouse does.
+/// pane. Elsewhere a touch, a finger's or a pen's, is only the pointer that
+/// the toolkit makes of it.
 fn pointer_events(
     response: &egui::Response,
     in_page: bool,

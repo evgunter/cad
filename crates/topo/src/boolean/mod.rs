@@ -200,6 +200,9 @@ fn pierces_refused(
 
 #[cfg(test)]
 mod cone_fuzz;
+mod cut_apart;
+#[cfg(test)]
+mod cut_apart_rows;
 mod descent;
 #[cfg(test)]
 mod describing_rows;
@@ -279,6 +282,7 @@ mod shell_witness;
 mod site;
 mod slit;
 mod solid_pairs;
+pub use cut_apart::CutApartGap;
 pub use slit::EdgeInFaceGap;
 #[cfg(test)]
 mod standing_rows;
@@ -6761,6 +6765,19 @@ pub enum BooleanError {
         /// The edge it lies on both sides of.
         edge: crate::entity::EdgeKey,
     },
+    /// A planar face of the result whose boundary comes to one point twice,
+    /// as a record says, is not divided there, though the boundary may cut
+    /// it apart: a face's boundary bounds one region
+    /// ([`CutApartGap`] says what was not read).
+    ///
+    /// Its standing is the reading's where one was left open; otherwise a
+    /// limit: a division not built (row 2).
+    FaceCutApart {
+        /// The face, in the result's keys.
+        face: FaceKey,
+        /// Why it is not divided.
+        gap: CutApartGap,
+    },
     /// **The result's edges on one line or curve, where two or more lie,
     /// bound material the result gate cannot admit**
     /// ([`crate::census::line_wedges`], [`crate::census::curved_wedges`]):
@@ -7058,6 +7075,8 @@ pub enum BooleanErrorKind {
     CutOutlineUndecided,
     /// [`BooleanError::SlitFaceClosesMidSlit`].
     SlitFaceClosesMidSlit,
+    /// [`BooleanError::FaceCutApart`].
+    FaceCutApart,
     /// [`BooleanError::CoincidentWedges`].
     CoincidentWedges,
 }
@@ -7330,6 +7349,7 @@ impl BooleanError {
             Self::RecordedEdgeUngluedFace { .. } => BooleanErrorKind::RecordedEdgeUngluedFace,
             Self::CutOutlineUndecided { .. } => BooleanErrorKind::CutOutlineUndecided,
             Self::SlitFaceClosesMidSlit { .. } => BooleanErrorKind::SlitFaceClosesMidSlit,
+            Self::FaceCutApart { .. } => BooleanErrorKind::FaceCutApart,
             Self::CoincidentWedges { .. } => BooleanErrorKind::CoincidentWedges,
         }
     }
@@ -7403,6 +7423,17 @@ impl BooleanError {
                 Ok(finding.refusal().unwrap_or(Refusal::Limit))
             }
             Self::ResultInvalid { findings } => findings.refusal(),
+            Self::FaceCutApart { gap, .. } => match gap {
+                CutApartGap::Unread(why) => {
+                    // reads-at: build — the reading is the Boolean's own, of the body it builds
+                    crate::validate::self_meeting_end(why)
+                        .standing(geom_brep::recourse::Reading::Build)
+                }
+                CutApartGap::Island
+                | CutApartGap::TwoFaces
+                | CutApartGap::Unplaced
+                | CutApartGap::Lost => Ok(Refusal::Limit),
+            },
             Self::ShellWitnessExhausted {
                 open: ShellOpen::Witnesses(Some(first)),
                 ..
@@ -8993,6 +9024,47 @@ impl BooleanError {
                  has no side that is the slit's run. {}",
                 geom_core::NOT_YET_ENDING
             ),
+            Self::FaceCutApart { face, gap } => match gap {
+                CutApartGap::Unread(why) => write!(
+                    f,
+                    "the boundary of the result's face {face} meets itself at a point, and \
+                     whether it cuts the face apart there{}{}",
+                    crate::validate::self_meeting_words(why),
+                    // reads-at: build — the reading is the Boolean's own, of the body it builds
+                    ended(
+                        geom_brep::recourse::at_build(at)
+                            .map(|door| crate::validate::self_meeting_end(why).render(door))
+                    )
+                ),
+                CutApartGap::Island => write!(
+                    f,
+                    "a hole of the result's face {face} closes round a part of the face at a \
+                     point where it meets itself, and which side of it is that part is not \
+                     read, so the face is not divided there. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::TwoFaces => write!(
+                    f,
+                    "the boundaries of face {face} of the result and of another of its faces \
+                     each cut their face apart at one point, and the two divisions there are \
+                     not built. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::Unplaced => write!(
+                    f,
+                    "a corner of the result's face {face} rests on an edge of the face, and \
+                     where along the edge is not read, so whether the face is cut apart there \
+                     is not decided. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::Lost => write!(
+                    f,
+                    "an edge that face {face} of an operand bordered is divided where a face \
+                     of the result is cut apart at a point, and which part of the edge the \
+                     operand's face bordered is not read. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+            },
             Self::CoincidentWedges { fault, run } => match fault {
                 WedgeFault::Overlap { .. } => write!(
                     f,
@@ -14974,6 +15046,7 @@ mod tests {
                 BooleanErrorKind::RecordedEdgeUngluedFace => "RecordedEdgeUngluedFace",
                 BooleanErrorKind::CutOutlineUndecided => "CutOutlineUndecided",
                 BooleanErrorKind::SlitFaceClosesMidSlit => "SlitFaceClosesMidSlit",
+                BooleanErrorKind::FaceCutApart => "FaceCutApart",
                 BooleanErrorKind::CoincidentWedges => "CoincidentWedges",
             }
         }
