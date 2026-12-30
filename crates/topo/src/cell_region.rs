@@ -1559,8 +1559,11 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// **No path crosses a singular line.** A sphere's latitudes, a spindle
 /// sheet's tube angles and a spline's domain each end there, and a path's
 /// places are the chart's own. A cone's slants run through the apex onto the
-/// other nappe, so a path whose places lie on both nappes is refused. That
-/// costs a valid body nothing: there the apex is a vertex of the face, a
+/// other nappe, so a path whose places lie on both nappes is refused, a
+/// place's nappe the sign of the cone's radius there and not of its `v`,
+/// which is measured from where the cone is held. A place whose radius is
+/// not told from zero is the apex, to a rounding. The refusal costs a
+/// valid body nothing: there the apex is a vertex of the face, a
 /// stop that such a path meets. So the singular points need no clearing, as
 /// a cell's ball does ([`clear_of_singular`]), and a path may end at one or
 /// pass as near it as the stop's error.
@@ -1585,8 +1588,14 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
         side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
     };
     let [from, to] = path.places;
-    let both_nappes = from.1.min(to.1) < 0.0 && from.1.max(to.1) > 0.0;
-    if surface.kind() == geom::SurfaceKind::Cone && both_nappes || !clear(path) {
+    let both_nappes = surface.cone().is_some_and(|cone| {
+        let radii = path
+            .places
+            .map(|(_, v)| cone.radius_along(Interval::from_certified(v)).ends());
+        let on = |side: fn(geom_core::Ends) -> bool| radii.into_iter().flatten().any(side);
+        on(|radius| radius.hi() < 0.0) && on(|radius| radius.lo() > 0.0)
+    });
+    if both_nappes || !clear(path) {
         return false;
     }
     if holds(to) || from != to && holds(from) {
