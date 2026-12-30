@@ -31,7 +31,8 @@ pairs of the draw below were classed otherwise than over flush solids.
 - **A face that touches itself at the point has a run.** Its other pass's edges
   start at the vertex or run along the corner's divider, and were met at nothing or
   at a rounding. They are passed over by the Boolean's own record that the vertices
-  are one point (`Star::run_past`). Where the face does not hold the divider, or
+  are one point (`Star::run_past`). One that runs along the divider ends on it, and
+  the run then lies between that end and the next exit. Where the face does not hold the divider, or
   the ray is not read, the run is bounded: no less than to the nearest edge that
   does not end at the point, and no more than to the face's farthest point.
 
@@ -73,7 +74,11 @@ were not run again with the runs as they now are. Of the same poses driven over 
 Two solids that lean within the band leave the census open at the middle alone, so
 no box about them certifies either way.
 
-**What is left** is a tie that refuses, at the cases above, and
+These counts are from before the review's fixes, which change a run over a box and
+along another pass's edge, and were not taken again.
+
+**What is left** is a tie that refuses, at the cases above; a plain side that does
+(`a-plain-side-is-refused-where-one-faces-run-is-not-known`); and
 `a-bent-edge-ends-a-face-sooner-than-its-bounded-run-says`.
 
 ## The draw of the first cure (2026-12-26, ε 1e-9)
