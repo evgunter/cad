@@ -2,9 +2,11 @@
 id: a-run-past-a-closed-charts-seam-is-proved-on-the-nets-extension
 kind: issue
 title: The run's proof reads a closed spline wall past its seam on its net's extension
-status: open
+status: closed
 opened: 2026-12-29
-priority: P2
+closed: 2026-12-30
+branch: censusread/run-sheets-past-a-seam
+priority: P1
 cost: E
 ---
 
@@ -19,13 +21,21 @@ is no part of the face. So `keep_apart` parts two sheets, or not, by a normal
 that neither has. `census::ground` read such an edge's direction so too, and
 names the image in the net's domain now (`geom_brep::named_in_domain`).
 
-**No body is known that it passes wrongly, or that reaches it.** It takes two
-edges that run together beside such a wall, one of them through its seam. No
-operation was got to make a touch there: a prism's corner at the rim of
-`topo::test_support::straight_barrel` was refused by the booleans in 12 of 12
-poses.
+**It proves apart walls that cross** (the recheck of PR 11499, 2026-12-30): a C
+whose jaws' upper walls are charts closed in `u`, their keel's image from 0.6 to
+1.24. At `u = 1.112` the net's extension has the walls 0.197 rad apart where they are
+at −0.113, and `keep_apart` answers `Ok` within 65,536 pairs at ε = 1e-6, 1e-9 and
+1.37e-12. No operation is known that makes such a body.
 
 ## Done when
 
 - A piece past the seam is read on the net's domain, and one that lies across the
   seam on both sides of it, with a row that is red on the extension.
+
+## What was done
+
+`geom_brep::window_in_domain` names a piece's box in the chart's domain, on both sides
+of a seam that it meets, and answers none for one past an open end.
+`census::ground` refuses an image past an open end too, and reads how far a point
+stands off its sheet on the net and not on the extension. The rows are
+`census::past_seam_rows`.

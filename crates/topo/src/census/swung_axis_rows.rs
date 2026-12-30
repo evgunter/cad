@@ -30,7 +30,7 @@ type P = Point3<f64>;
 /// Where along the keel, of `0..1`, the walls pass each other.
 const CROSS: [f64; 2] = [0.27, 0.36];
 /// The other jaw's lean by the first's.
-const BETA: f64 = 0.25;
+pub(super) const BETA: f64 = 0.25;
 /// The gap below the keel by the lean.
 const GAP: f64 = 0.02;
 
@@ -111,6 +111,42 @@ impl Jaws {
         Surface::Nurbs(Arc::new(net))
     }
 
+    /// What the proof of the run says within `most` pairs.
+    fn proof(&self, most: usize) -> Result<(), WedgeRefusal> {
+        let keel = (0..5)
+            .map(|i| P::new(self.length() * i as f64 / 4.0, ripple(i), 0.0))
+            .collect();
+        Cee {
+            w: self.w,
+            length: self.length(),
+            keel: Curve3::Nurbs(Arc::new(
+                NurbsCurve3::new(ends(4), keel, vec![1.0; 5]).unwrap(),
+            )),
+            walls: [-1.0, 1.0].map(|side| self.wall(side)),
+            image: (0.0, 1.0),
+        }
+        .proof(most)
+    }
+}
+
+/// **A C whose two jaws rest on each other along a keel**, the upper wall of
+/// each on a chart of its own.
+pub(super) struct Cee {
+    /// The jaws' lean.
+    pub(super) w: f64,
+    /// The keel's length, along +x from the origin.
+    pub(super) length: f64,
+    /// Both keels' carrier, over `0..1`.
+    pub(super) keel: Curve3<f64>,
+    /// The upper walls of the jaws at `y ≤ 0` and `y ≥ 0`: each in the plane
+    /// `x = 0` at its keel's start, `x = length` at its end, and `z = 1` along the
+    /// top, where they are at `y = −2w` and `2·BETA·w`.
+    pub(super) walls: [Surface<f64>; 2],
+    /// The keel's image on each: the row `v = 0`, from here to here in `u`.
+    pub(super) image: (f64, f64),
+}
+
+impl Cee {
     /// The body, and the touches of its two keels.
     fn body(&self) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
         let w = self.w;
@@ -130,7 +166,7 @@ impl Jaws {
         prism_ops(
             &mut body,
             &outline,
-            (0.0, self.length()),
+            (0.0, self.length),
             |y, z, x| P::new(x, y, z),
             FaceGeometry::Certified,
             tol(),
@@ -187,15 +223,9 @@ impl Jaws {
             .into_iter()
             .any(|he| at(body, body.get_half_edge(he).unwrap().start).z > 0.5);
         let (up, down) = if is_up { (f, g) } else { (g, f) };
-        let poles = (0..5)
-            .map(|i| P::new(self.length() * i as f64 / 4.0, ripple(i), 0.0))
-            .collect();
-        let curve = Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(ends(4), poles, vec![1.0; 5]).unwrap(),
-        ));
         let spec = |description| EdgeCurveSpec {
             description,
-            carrier: StatedCurve::new(curve.clone()),
+            carrier: StatedCurve::new(self.keel.clone()),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -219,12 +249,13 @@ impl Jaws {
         } else {
             FaceSense::ALONG
         };
+        let wall = self.walls[usize::from(side > 0.0)].clone();
         body.lifting_rechart_refusals_for_tests(|b| {
-            let chart = Rechart::new(self.wall(side), up, sense);
+            let chart = Rechart::new(wall.clone(), up, sense);
             b.set_face_surfaces_describing(vec![chart], &describing, tol())
         })
         .unwrap();
-        let row = [Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)];
+        let row = [self.image.0, self.image.1].map(|u| Point2::new(u, 0.0));
         let image = NurbsCurve2::new(ends(1), row.to_vec(), vec![1.0; 2]).unwrap();
         let image = geom_brep::Pcurve::General(Arc::new(image));
         let spec = spec(EdgeDescriptionSpec::chart_image(surface(body, up), image));
@@ -232,7 +263,7 @@ impl Jaws {
     }
 
     /// What the proof of the run says within `most` pairs.
-    fn proof(&self, most: usize) -> Result<(), WedgeRefusal> {
+    pub(super) fn proof(&self, most: usize) -> Result<(), WedgeRefusal> {
         let (body, touches) = self.body();
         let records = crate::test_support::records(&body, touches);
         let run = records.edge_edge().next().unwrap();
@@ -245,7 +276,7 @@ impl Jaws {
 
 /// Four times the pairs that the proof ended after about the product of the
 /// normals, and sixteen times what tier 3′ spends.
-const MANY: usize = 65_536;
+pub(super) const MANY: usize = 65_536;
 
 #[test]
 fn walls_that_pass_each_other_where_their_keel_swings_are_not_proved_apart() {

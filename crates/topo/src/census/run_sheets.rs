@@ -24,10 +24,17 @@
 //! stored image is certified against its edge's carrier at one parameter,
 //! over the whole span, to within the band's zero
 //! ([`geom_brep::EnvelopeStatement`]'s `sup |S(P(t)) − C(t)|`). So the normal
-//! stands at most that far from the position it is paired by, and two
-//! sheets at one point of the run at most three times it apart: the run's
-//! own slack and one for each image, inside the reach that pieces are
+//! stands at most that far from the position it is paired by, and once more
+//! where an image passes its chart's open end by a rounding and is cut to it.
+//! Two sheets at one point of the run are at most five times it apart: the
+//! run's own slack and two for each image, inside the reach that pieces are
 //! paired within.
+//!
+//! An image is a path in its chart's cover, and past the seam of a closed chart
+//! it is read on the net that it stands for there. A piece that meets the seam
+//! has the normals of both sides, as one that meets a crease has. Past an open
+//! end the net has only its extension, which is no part of the face, and a piece
+//! there is shown apart from nothing ([`geom_brep::window_in_domain`]).
 //!
 //! **What parts two sheets** is their faces' normals, `m` and `n`, and an axis
 //! `x` near the way that the run goes. A plane square to `x` cuts each face in a
@@ -67,8 +74,9 @@
 //! they are on a run with no spline beside it.
 
 use geom::{Curve3, Surface};
-use geom_brep::{FaceSense, OutwardNormal};
+use geom_brep::{ChartWindow, FaceSense, OutwardNormal};
 use geom_core::scalar_map::Reads as _;
+use geom_core::spline::SpanLocate as _;
 use geom_core::{Band, Bounds as _, CertifiedBounds, Interval, Point3, Real, Vec3};
 
 use super::WedgeRefusal;
@@ -206,7 +214,7 @@ pub(super) fn apart_at(
     (b, tb): (EdgeKey, (f64, f64)),
     (run, band): (Run, Band),
 ) -> Result<bool, TouchUnread> {
-    let (ea, eb) = (Edge::of(body, a)?, Edge::of(body, b)?);
+    let (ea, eb) = (Edge::of(body, a, band)?, Edge::of(body, b, band)?);
     let axis = ea.axis(ta, band).or_else(|| ea.axis(ea.params, band));
     Ok(axis.is_some_and(|x| ea.over(ta).sheets_apart(&eb.over(tb), run, x)))
 }
@@ -240,8 +248,8 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
             most,
         } = self;
         let of = |edge| move |why| WedgeRefusal::Unread(edge, why);
-        let ea = Edge::of(body, a).map_err(of(a))?;
-        let eb = Edge::of(body, b).map_err(of(b))?;
+        let ea = Edge::of(body, a, band).map_err(of(a))?;
+        let eb = Edge::of(body, b, band).map_err(of(b))?;
         // The axis is the first's: one whose slope is certified, if either is.
         let (ea, eb) = if is_fitted(&ea.carrier) {
             (eb, ea)
@@ -286,11 +294,51 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
 /// read as intervals: a spline's on the edge's image, any other's at the
 /// edge's points.
 enum Sheet {
-    Spline(
-        Box<geom::NurbsSurface<Interval>>,
-        Box<geom_brep::Pcurve<Interval>>,
-    ),
+    Spline(Box<OnChart>),
     Analytic(Box<Surface<Interval>>),
+}
+
+/// A spline face's chart, and the edge's image on it.
+struct OnChart {
+    chart: geom::NurbsSurface<Interval>,
+    image: geom_brep::Pcurve<Interval>,
+    /// The box of the image over the whole edge.
+    whole: ChartWindow<Interval>,
+}
+
+impl OnChart {
+    /// The chart's `S_u × S_v` over the piece `t` of the edge. The image is a
+    /// path in the chart's cover, so it is read on the net it stands for there,
+    /// on both sides of a seam that the piece meets
+    /// ([`geom_brep::window_in_domain`]). `None` where the image leaves the
+    /// chart: past an open channel's end the net has only its extension,
+    /// which is no part of the face.
+    fn across(&self, t: Interval, band: Band) -> Option<Vec3<Interval>> {
+        let uv = self.image.eval(t);
+        let w = &self.whole;
+        // The piece's box, and no more of it than the whole edge's holds.
+        let window = ChartWindow {
+            u_min: point(uv.x.ends()?.lo()).max(w.u_min),
+            u_max: point(uv.x.ends()?.hi()).min(w.u_max),
+            v_min: point(uv.y.ends()?.lo()).max(w.v_min),
+            v_max: point(uv.y.ends()?.hi()).min(w.v_max),
+        };
+        geom_brep::window_in_domain(&self.chart, &window, band)?
+            .into_iter()
+            .map(|w| {
+                let u = w.u_min.enclosure_hull(w.u_max);
+                let v = w.v_min.enclosure_hull(w.v_max);
+                let jet = self.chart.ders(u, v);
+                jet.du.cross(jet.dv)
+            })
+            .reduce(|a, b| {
+                Vec3::new(
+                    a.x.enclosure_hull(b.x),
+                    a.y.enclosure_hull(b.y),
+                    a.z.enclosure_hull(b.z),
+                )
+            })
+    }
 }
 
 /// One face beside an edge: its sheet, its sense, and whether its half walks
@@ -309,16 +357,19 @@ impl Side {
 
     /// The face's outward normal, of any length, over the piece `t` of the
     /// edge, whose points lie in `at`. A spline's is not made unit: its
-    /// length turns with the piece, and dividing by it widens the box.
-    fn normal(&self, t: Interval, at: Point3<Interval>) -> Vec3<Interval> {
+    /// length turns with the piece, and dividing by it widens the box. One that
+    /// is not read ([`OnChart::across`]) is no number, and certifies nothing.
+    fn normal(&self, t: Interval, at: Point3<Interval>, band: Band) -> Vec3<Interval> {
         match &self.sheet {
             Sheet::Analytic(surface) => {
                 geom_brep::implicit_outward_normal(surface, self.sense, at).vec()
             }
-            Sheet::Spline(chart, image) => {
-                let uv = image.eval(t);
-                let jet = chart.ders(uv.x, uv.y);
-                OutwardNormal::from_chart(jet.du.cross(jet.dv), self.sense).vec()
+            Sheet::Spline(on) => {
+                let across = on.across(t, band).unwrap_or_else(|| {
+                    let none = point(f64::NAN);
+                    Vec3::new(none, none, none)
+                });
+                OutwardNormal::from_chart(across, self.sense).vec()
             }
         }
     }
@@ -330,13 +381,19 @@ struct Edge {
     carrier: Curve3<Interval>,
     params: (f64, f64),
     sides: [Side; 2],
+    /// The band that an image is read in its chart's cover by.
+    band: Band,
 }
 
 impl Edge {
     /// # Errors
     ///
     /// As [`keep_apart`]'s, but the proof's.
-    fn of<T: CertifiedBounds>(body: &Body<T>, edge: EdgeKey) -> Result<Self, TouchUnread> {
+    fn of<T: CertifiedBounds>(
+        body: &Body<T>,
+        edge: EdgeKey,
+        band: Band,
+    ) -> Result<Self, TouchUnread> {
         let sides = crate::readback::edge_sides(body, edge).map_err(|_| TouchUnread::Corrupt)?;
         let unreadable = TouchUnread::Curved(CurvedUnread::Unreadable);
         let view = body.edge(edge).ok_or(TouchUnread::Corrupt)?;
@@ -353,10 +410,13 @@ impl Edge {
                     let image = body
                         .pcurve(half)
                         .and_then(|row| row.pcurve().read_brackets());
-                    Sheet::Spline(
-                        Box::new(chart.read_brackets()),
-                        Box::new(image.ok_or(unreadable)?),
-                    )
+                    let image = image.ok_or(unreadable)?;
+                    let whole = image.chart_box(point(first.lo()), point(last.hi()));
+                    Sheet::Spline(Box::new(OnChart {
+                        chart: chart.read_brackets(),
+                        image,
+                        whole,
+                    }))
                 }
                 None => Sheet::Analytic(Box::new(surface.read_brackets())),
             };
@@ -374,6 +434,7 @@ impl Edge {
                 side(plus, record.he_plus, true)?,
                 side(minus, record.he_minus, false)?,
             ],
+            band,
         })
     }
 
@@ -382,7 +443,7 @@ impl Edge {
         let t = Interval::from_bounds(lo, hi);
         let at = self.carrier.eval(t);
         let sheets = self.sides.each_ref().map(|side| Sheeted {
-            normal: side.normal(t, at),
+            normal: side.normal(t, at, self.band),
             along: side.along,
             turns: side.turns(),
         });
@@ -461,7 +522,7 @@ impl Piece {
     /// and than the slack two sheets at one point of the run have (module
     /// docs), so that no point of one is a point of the run on the other.
     fn elsewhere(&self, other: &Self, band: Band) -> bool {
-        let reach = band.escalate().max(3.0 * band.zero());
+        let reach = band.escalate().max(5.0 * band.zero());
         let d = other.at - self.at;
         [d.x, d.y, d.z].iter().any(|gap| {
             gap.ends()

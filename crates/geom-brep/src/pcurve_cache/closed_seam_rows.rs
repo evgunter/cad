@@ -941,6 +941,72 @@ fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
     assert!(parts.len() == 4 && turn < 1e-12, "{parts:?}, {turn}");
 }
 
+/// **A window that meets a seam is read on both sides of it**, whichever side
+/// it reaches it from and whichever end of the domain it is on; one short of it
+/// by more than the band is read on its own, moved into the domain. Past an
+/// open end a window is cut to the domain by no more than the band's zero, and
+/// not read by more.
+#[test]
+fn a_window_is_read_on_both_sides_of_a_seam_and_not_past_an_open_end() {
+    let wall = tube();
+    let eps = Tol::witness().eps();
+    let read = |u: (f64, f64), v: (f64, f64)| {
+        let w = crate::ChartWindow {
+            u_min: u.0,
+            u_max: u.1,
+            v_min: v.0,
+            v_max: v.1,
+        };
+        crate::window_in_domain(&wall, &w, band())
+    };
+    let us = |u| {
+        let parts = read(u, (0.0, 1.0)).unwrap();
+        let mut parts: Vec<_> = parts.iter().map(|w| (w.u_min, w.u_max)).collect();
+        parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        parts
+    };
+    let near = 0.01 * eps;
+    for (u, want) in [
+        ((0.25, 0.75), vec![(0.25, 0.75)]),
+        ((1.25, 1.75), vec![(0.25, 0.75)]),
+        ((-0.75, -0.25), vec![(0.25, 0.75)]),
+        // Across it.
+        ((0.75, 1.25), vec![(0.0, 0.25), (0.75, 1.0)]),
+        ((-0.25, 0.25), vec![(0.0, 0.25), (0.75, 1.0)]),
+        // Up to it, and from it.
+        ((0.5, 1.0), vec![(0.0, 0.0), (0.5, 1.0)]),
+        ((1.0, 1.5), vec![(0.0, 0.5), (1.0, 1.0)]),
+        ((0.0, 0.5), vec![(0.0, 0.5), (1.0, 1.0)]),
+        ((-0.5, 0.0), vec![(0.0, 0.0), (0.5, 1.0)]),
+        // Along it.
+        ((1.0, 1.0), vec![(0.0, 0.0), (1.0, 1.0)]),
+        ((0.0, 0.0), vec![(0.0, 0.0), (1.0, 1.0)]),
+        ((2.0, 2.0), vec![(0.0, 0.0), (1.0, 1.0)]),
+        // Short of it in the band.
+        ((0.5, 1.0 - near), vec![(0.0, 0.0), (0.5, 1.0 - near)]),
+    ] {
+        let got = us(u);
+        let same = got.len() == want.len()
+            && got.iter().zip(&want).all(|(a, b)| {
+                (a.0 - b.0).abs() <= 1e-15 + near && (a.1 - b.1).abs() <= 1e-15 + near
+            });
+        assert!(same, "{u:?}: {got:?}, not {want:?}");
+    }
+    let vs = |v| read((0.25, 0.75), v).map(|parts| [parts[0].v_min, parts[0].v_max]);
+    assert_eq!(vs((-near, 1.0 + near)), Some([0.0, 1.0]));
+    assert_eq!(vs((0.5, 1.0 + 100.0 * eps)), None);
+    assert_eq!(vs((-100.0 * eps, 0.5)), None);
+    assert_eq!(vs((f64::NAN, 0.5)), None);
+    for (at, off) in [
+        ((1.25, 0.5), false),
+        ((0.5, 1.0 + near), false),
+        ((0.5, 1.0 + 100.0 * eps), true),
+        ((0.5, -100.0 * eps), true),
+    ] {
+        assert_eq!(crate::off_an_open_end(&wall, at, band()), off, "{at:?}");
+    }
+}
+
 /// **A chain of windows is charged no seam it only reaches the band of**,
 /// and is read there in the copy the rest of it is in; one that lies along
 /// a seam is read in one copy. A window that ends in the band of a seam

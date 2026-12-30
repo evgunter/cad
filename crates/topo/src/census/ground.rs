@@ -20,7 +20,7 @@
 
 use geom_brep::EdgeDescription;
 use geom_core::{
-    Band, Decide, Lever, Point2, Point3, Real, Sign, UnitVec3, Vec2, Vec3, structure_ascends,
+    Band, Decide, Lever, Point2, Point3, Real, Sign, UnitVec3, Vec3, structure_ascends,
 };
 
 use crate::body::Body;
@@ -69,10 +69,8 @@ enum On<'a, T: Real> {
         chart: &'a geom::NurbsSurface<T>,
         /// The edge's image on it, on the edge's own parameter.
         image: &'a geom_brep::Pcurve<T>,
-        /// What names the point's image in the chart's knot domain, where it
-        /// is past a seam: whole periods, added to every image. So the sheet
-        /// is the net about the point, and past the net's end its extension.
-        lap: Vec2<T>,
+        /// The band that an image past a seam is named in the net by.
+        band: Band,
         /// A length no more than the chart's least radius of curvature
         /// anywhere within it of the point.
         arm: T,
@@ -113,10 +111,13 @@ impl<'a, T: Decide> Sheet<'a, T> {
                 geom_brep::implicit_residual(surface, q).abs() * T::from_f64(2.0)
             }
             On::Chart {
-                chart, image, lap, ..
+                chart, image, band, ..
             } => {
-                let uv = image.eval(t) + *lap;
-                (chart.eval(uv.x, uv.y) - q).norm()
+                match on_the_net(chart, image.eval(t), *band) {
+                    Some(uv) => (chart.eval(uv.x, uv.y) - q).norm(),
+                    // No number, which every premise refuses.
+                    None => T::from_f64(f64::NAN),
+                }
             }
         }
     }
@@ -162,8 +163,7 @@ impl<'a, T: geom_brep::ScalarLanes> Sheet<'a, T> {
         (p, t): (Point3<T>, T),
         band: Band,
     ) -> Option<Self> {
-        let on = image.eval(t);
-        let uv = on_the_net(chart, on, band);
+        let uv = on_the_net(chart, image.eval(t), band)?;
         let net = geom::cover::Cover::net(chart.control().to_vec());
         let reach = geom_brep::ExtentBall::of_cover_from(net.as_ref(), p).lever();
         let (normal, _) = geom_brep::chart_point_normal(
@@ -182,7 +182,7 @@ impl<'a, T: geom_brep::ScalarLanes> Sheet<'a, T> {
             on: On::Chart {
                 chart,
                 image,
-                lap: uv - on,
+                band,
                 arm,
             },
         })
@@ -309,10 +309,15 @@ fn turned_to<T: Decide>(along: Heading<T>, (t, far): (T, T)) -> Heading<T> {
 
 /// The chart point `at` by its copy in `chart`'s knot domain, where the chart
 /// closes and an edge's image runs past its seam ([`geom_brep::named_in_domain`]).
-/// The net's extension past its end is no part of the face.
-fn on_the_net<T: Decide>(chart: &geom::NurbsSurface<T>, at: Point2<T>, band: Band) -> Point2<T> {
+/// The net's extension past its end is no part of the face: `None` past the end
+/// of a chart that does not close ([`geom_brep::off_an_open_end`]).
+fn on_the_net<T: Decide>(
+    chart: &geom::NurbsSurface<T>,
+    at: Point2<T>,
+    band: Band,
+) -> Option<Point2<T>> {
     let (u, v) = geom_brep::named_in_domain(chart, (at.x, at.y), band);
-    Point2::new(u, v)
+    (!geom_brep::off_an_open_end(chart, (at.x, at.y), band)).then(|| Point2::new(u, v))
 }
 
 /// **The way that the edge of `image`, over the parameters `ends`, runs at
@@ -336,7 +341,7 @@ fn row_way<T: Decide>(
     use geom_brep::ChartAxis;
     let geom_brep::HeldLine { line, .. } = image.held_line()?;
     let (_, rate) = image.iso_line_form()?;
-    let at = on_the_net(chart, image.eval(t), band);
+    let at = on_the_net(chart, image.eval(t), band)?;
     let way = |at: Point2<T>| {
         let jet = chart.ders(at.x, at.y);
         let (way, _) = (jet.du * rate.x + jet.dv * rate.y)

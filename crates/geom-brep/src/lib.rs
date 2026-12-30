@@ -215,7 +215,7 @@ pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{
     MEASURED_PARTS, by_lap, copy_beside, eval_at_in_cover, eval_in_cover, lap_of, named_in_domain,
-    placed_on_net,
+    off_an_open_end, placed_on_net, window_in_domain,
 };
 pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;

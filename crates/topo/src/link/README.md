@@ -464,6 +464,11 @@ every direction on the way from the one to the other.
 
 At a knot where a chart or a carrier has two slopes, an enclosure up to the
 knot from the left holds the right's too, so the two pieces share one there as well.
+The seam of a closed chart is such a place. An image that runs past it is read on
+the net that it stands for there, and a piece that meets the seam has the normals of
+both its sides. Past an open end a net has only its extension, which is no part of
+the face: a piece there has no normal, and is shown apart from nothing
+(`geom_brep::window_in_domain`).
 
 The axis is of one of the two edges all along the run. The two edges may
 differ in direction over less than `16ε`, and nothing says that an axis of the one

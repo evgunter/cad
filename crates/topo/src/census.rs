@@ -14165,6 +14165,8 @@ mod overlap_row;
 mod own_pairs_rows;
 #[cfg(test)]
 mod parted_by_a_wall_rows;
+#[cfg(test)]
+mod past_seam_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod readers_in_turn_review_rows;
