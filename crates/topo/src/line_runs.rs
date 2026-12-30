@@ -149,6 +149,26 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
         .collect())
 }
 
+/// **What a face reads of a `run` that none of its boundary crosses**: what it
+/// reads of the middle, and where that is not `placed`, of an end `strictly` in
+/// the face or out of it, which answers for the run as the middle would. A run may
+/// be so short that its middle is in the band of a boundary beside it, where an
+/// end stands clear. An end on the boundary says nothing. With neither, the
+/// middle's reading stands, and says why.
+pub(crate) fn uncrossed_run_reads<T: geom_core::Real, R>(
+    run: (T, T),
+    read: impl Fn(T) -> R,
+    placed: impl Fn(&R) -> bool,
+    strictly: impl Fn(&R) -> bool,
+) -> R {
+    let middle = read(geom::mid_param(run.0, run.1));
+    if placed(&middle) {
+        return middle;
+    }
+    let mut ends = [run.0, run.1].into_iter().map(read);
+    ends.find(strictly).unwrap_or(middle)
+}
+
 /// **Where a tangent line runs through two faces' interiors**, or a line
 /// on one face's carrier through that face's ([`line_runs_in_face`]): the
 /// runs of it over `overlap`, between the cuts where any of the faces'
@@ -233,15 +253,17 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default());
     let cuts = ordered_cuts(overlap, found);
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
-    // Where a run's middle is in the band of face `i`'s boundary, beside it, an
-    // end of the run may still stand clear of it, and answers for the run as
-    // the middle would: no boundary crosses it. An end on the boundary says
-    // nothing.
-    let off_the_boundary = |i: usize, run: &[T]| {
-        run.iter().find_map(|&s| {
-            place(i, locus.eval(s), &mut Vec::new())
-                .filter(|at| matches!(at, FaceContainment::In | FaceContainment::Out))
-        })
+    // Where face `i` reads a run: its refusal is the middle's.
+    let run_place = |i: usize, run: &[T], held: &mut Vec<E>| {
+        let read = |s| {
+            let mut unread = Vec::new();
+            place(i, locus.eval(s), &mut unread).ok_or(unread)
+        };
+        let strictly =
+            |end: &Result<_, _>| matches!(end, Ok(FaceContainment::In | FaceContainment::Out));
+        uncrossed_run_reads((run[0], run[1]), read, Result::is_ok, strictly)
+            .map_err(|unread| held.extend(unread))
+            .ok()
     };
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
@@ -281,7 +303,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         let mut settled = false;
         while at.len() < N && !settled {
             let i = at.len();
-            at.push(place(i, p, &mut station).or_else(|| off_the_boundary(i, run)));
+            at.push(run_place(i, run, &mut station));
             settled = settles(i, inside(at[i]), run);
         }
         if settled {

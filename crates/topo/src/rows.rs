@@ -637,8 +637,6 @@ geom_core::decisions! {
         /// How far a wall that leans to one side of the curved face goes
         /// there before it bends back.
         RiderWallDips,
-        /// How far such a wall is across at its reach.
-        RiderWallTurns,
         /// Which side of a closed edge's plane an outline point is
         /// on.
         ClosedDisc,

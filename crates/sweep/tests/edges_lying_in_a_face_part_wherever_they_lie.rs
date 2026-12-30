@@ -675,6 +675,18 @@ fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_the_spheres_cut() {
 /// Red where a vertex on two of a face's corners is taken for a fault.
 #[test]
 fn an_edge_from_a_slits_open_end_builds_in_every_op() {
+    builds_from_the_open_end(&[true, false], &[30.0, 45.0, 60.0]);
+}
+
+/// One pose of [`an_edge_from_a_slits_open_end_builds_in_every_op`].
+#[test]
+fn an_edge_from_a_slits_open_end_builds() {
+    builds_from_the_open_end(&[false], &[45.0]);
+}
+
+/// The slit slab and the wedge in every op, the wedge standing on the slab's top
+/// or hanging below it, each of `angles` off the slit.
+fn builds_from_the_open_end(stand: &[bool], angles: &[f64]) {
     let corners = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
     let body = |r: Result<BooleanResult<f64>, BooleanError>, what: &str| match r {
         Ok(BooleanResult::Body(b)) => {
@@ -697,11 +709,10 @@ fn an_edge_from_a_slits_open_end_builds_in_every_op() {
     );
     let (slit, v) = body(topo::subtract(&slab, &keel, tol()), "the slit");
     let slit = slit.expect("the keel leaves some of the slab");
-    for (stands, section) in [
-        (true, [(0.0, 0.0), (0.2, 0.3), (-0.2, 0.3)]),
-        (false, [(0.0, 0.0), (-0.2, -0.3), (0.2, -0.3)]),
-    ] {
-        for off in [30.0_f64, 45.0, 60.0] {
+    for &stands in stand {
+        let up = if stands { 1.0 } else { -1.0 };
+        let section = [(0.0, 0.0), (0.2 * up, 0.3 * up), (-0.2 * up, 0.3 * up)];
+        for &off in angles {
             let turn = (180.0 + off).to_radians();
             let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
             let place = Affine3 {

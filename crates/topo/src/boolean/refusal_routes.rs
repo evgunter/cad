@@ -5388,7 +5388,6 @@ pub(in crate::boolean) mod tests {
             (R::RiderWallCoplanar, sectors),
             (R::RiderWallBendAcross, sectors),
             (R::RiderWallBendAcrossStraddle, sectors),
-            (R::RiderWallTurns, sectors),
             (R::RiderWallDips, sectors),
             (R::PassAfterLeaving, BooleanDecision::RiderPass),
             (R::PassStraddle, BooleanDecision::RiderPass),

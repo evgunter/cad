@@ -846,6 +846,9 @@ The fourth has one question and one answer, for every reader:
   near the least ε, or at any ε against a torus in the last 3% of the
   band: it still comes back as a crossing or a refusal
   (`work/splice/a-span-on-the-surface-near-the-least-eps-is-certified-by-one-reading-and-not-the-other.md`);
+- a circle's arc on a cone from end to end, a few bands long and a few from
+  its apex: how the cone spreads there is in band, and the pose refuses
+  (`work/splice/an-arc-on-a-cone-a-few-bands-from-its-apex-refuses-its-pose.md`);
 - a boundary that is not read past the root on an end's stretch: the end
   keeps its meeting, and the reading does not refuse
   (`work/splice/a-boundary-not-read-past-a-joined-root-leaves-the-end-its-meeting.md`);

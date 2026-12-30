@@ -147,37 +147,16 @@ fn shared() -> f64 {
 /// the band's gap, and that is no reading of its side of the wall.
 #[test]
 fn a_drafted_edge_that_lies_in_the_wall_builds() {
-    let half = clear().max(0.1);
-    let (a, b) = (cylinder(-half, half), block(-trim()));
-    let volume = |r: Result<topo::BooleanResult<f64>, topo::BooleanError>, what: &str| {
-        let Ok(topo::BooleanResult::Body(out)) = r else {
-            panic!("{what}: builds, got {r:?}");
-        };
-        let pinned = topo::test_support::pinned_resolution(tol());
-        let m = topo::mass_properties(&out.body, tol(), pinned).unwrap();
-        m.enclosure.volume
-    };
-    // The block's section is 1.07 m².
-    let (va, vb) = (core::f64::consts::PI * 2.0 * half, 1.07 * 2.0 * trim());
-    let both = shared();
-    // Within the band the faces may stand anywhere, and the oracle's own rule
-    // is good to 1e-9.
-    let slack = 1e-8 + 10.0 * Band::linear(tol()).unwrap().zero();
-    for (x, y, order) in [(&a, &b, "A, B"), (&b, &a, "B, A")] {
-        for (r, want, op) in [
-            (topo::union(x, y, tol()), va + vb - both, "∪"),
-            (topo::intersect(x, y, tol()), both, "∩"),
-        ] {
-            let got = volume(r, &format!("{order} {op}"));
-            assert!(
-                (got - want).abs() < slack,
-                "{order} {op}: {got} against {want}"
-            );
-        }
+    let lying = Lying::new();
+    let (a, b, both) = (&lying.a, &lying.b, lying.both);
+    let [va, vb] = lying.volumes;
+    for (x, y, order) in [(a, b, "A, B"), (b, a, "B, A")] {
+        let at = |op| format!("{order} {op}");
+        Lying::builds(topo::union(x, y, tol()), va + vb - both, &at("∪"));
+        Lying::builds(topo::intersect(x, y, tol()), both, &at("∩"));
     }
-    let got = volume(topo::subtract(&a, &b, tol()), "A ∖ B");
-    assert!((got - va + both).abs() < slack, "A ∖ B: {got}");
-    let r = topo::subtract(&b, &a, tol());
+    Lying::builds(topo::subtract(a, b, tol()), va - both, "A ∖ B");
+    let r = topo::subtract(b, a, tol());
     assert!(
         matches!(
             r,
@@ -188,4 +167,48 @@ fn a_drafted_edge_that_lies_in_the_wall_builds() {
         ),
         "B ∖ A: {r:?}"
     );
+}
+
+/// One op of [`a_drafted_edge_that_lies_in_the_wall_builds`].
+#[test]
+fn a_drafted_edge_that_lies_in_the_wall_unites() {
+    let lying = Lying::new();
+    let [va, vb] = lying.volumes;
+    let r = topo::union(&lying.a, &lying.b, tol());
+    Lying::builds(r, va + vb - lying.both, "A ∪ B");
+}
+
+/// The cylinder and the block trimmed at both ends, their volumes, and what
+/// they share.
+struct Lying {
+    a: AtRestBody<f64>,
+    b: AtRestBody<f64>,
+    volumes: [f64; 2],
+    both: f64,
+}
+
+impl Lying {
+    fn new() -> Self {
+        let half = clear().max(0.1);
+        Self {
+            a: cylinder(-half, half),
+            b: block(-trim()),
+            // The block's section is 1.07 m².
+            volumes: [core::f64::consts::PI * 2.0 * half, 1.07 * 2.0 * trim()],
+            both: shared(),
+        }
+    }
+
+    /// `r` is a body of volume `want`. Within the band the faces may stand
+    /// anywhere, and the oracle's own rule is good to 1e-9.
+    fn builds(r: Result<topo::BooleanResult<f64>, topo::BooleanError>, want: f64, what: &str) {
+        let Ok(topo::BooleanResult::Body(out)) = r else {
+            panic!("{what}: builds, got {r:?}");
+        };
+        let pinned = topo::test_support::pinned_resolution(tol());
+        let got = topo::mass_properties(&out.body, tol(), pinned).unwrap();
+        let got = got.enclosure.volume;
+        let slack = 1e-8 + 10.0 * Band::linear(tol()).unwrap().zero();
+        assert!((got - want).abs() < slack, "{what}: {got} against {want}");
+    }
 }

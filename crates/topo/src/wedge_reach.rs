@@ -273,7 +273,7 @@ impl<T: geom_core::Real> WallParts<T> {
     }
 
     /// How far the wall is on the lean's side at `r` off the line.
-    pub(crate) fn off(self, r: T) -> T {
+    fn off(self, r: T) -> T {
         r * (self.steep - self.back * r / T::from_f64(2.0))
     }
 

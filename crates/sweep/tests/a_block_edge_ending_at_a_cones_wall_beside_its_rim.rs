@@ -656,17 +656,33 @@ fn cornered(out: f64, [off, slope]: [f64; 2], [down, way]: [f64; 2], tol: Tol) -
 /// last two, whose second crossing is the edge's root on the wall too).
 #[test]
 fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
-    let tol = Tol::witness();
-    let (root, zero) = (tol.eps().sqrt(), Band::linear(tol).unwrap().zero());
-    let mut lost = Vec::new();
-    for (off, slope, way, inside, seam) in [
+    let root = Tol::witness().eps().sqrt();
+    builds_cornered(&[
         (10.0, 0.1, 1.0, 0.0, 0.0),
         (30.0, 0.01, 1.0, 0.0, 0.0),
         (6.0, 0.1, 1.0, 0.05, 0.0),
         (10.0, -0.23, -1.0, 0.05, 0.0),
         (5.634, 0.341, 1.0, 12.4 * 5.634 * root, 1.0),
         (5.634, 0.341, 1.0, 14.0 * 5.634 * root, 0.0),
-    ] {
+    ]);
+}
+
+/// The third pose of [`a_block_cornered_on_a_rim_builds_beside_the_rims_tangent`]:
+/// red where the rim past the corner refuses, and where the second crossing is
+/// another meeting than the corner's.
+#[test]
+fn a_block_cornered_just_inside_a_rim_builds() {
+    builds_cornered(&[(6.0, 0.1, 1.0, 0.05, 0.0)]);
+}
+
+/// The drum and a block cornered on its bottom rim, for each pose: the edge's
+/// angle off the rim's tangent in `√ε`, its slope, which way it goes, how many
+/// zero bands inside the rim the corner is, and where the drum's seam is.
+fn builds_cornered(poses: &[(f64, f64, f64, f64, f64)]) {
+    let tol = Tol::witness();
+    let (root, zero) = (tol.eps().sqrt(), Band::linear(tol).unwrap().zero());
+    let mut lost = Vec::new();
+    for &(off, slope, way, inside, seam) in poses {
         let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), seam);
         let spin = geom_core::test_support::rigid(&spin, tol);
         let drum = finished(
@@ -706,6 +722,25 @@ fn a_block_cornered_on_a_rim_builds_beside_the_rims_tangent() {
 /// two orders that unite `B` and `C` first refuse.
 #[test]
 fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
+    unite_the_three(&[
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 2, 0],
+        [2, 1, 0],
+        [1, 0, 2],
+        [2, 0, 1],
+    ]);
+}
+
+/// The first of the two orders that
+/// [`a_block_beside_a_rim_and_one_across_it_unite_in_every_order`] is red in.
+#[test]
+fn a_block_beside_a_rim_unites_with_one_across_it_first() {
+    unite_the_three(&[[1, 2, 0]]);
+}
+
+/// The drum, `B` and `C` united in each of `orders`, each to one volume.
+fn unite_the_three(orders: &[[usize; 3]]) {
     let tol = Tol::witness();
     let settled = test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9";
     let c = prism_at(
@@ -733,14 +768,7 @@ fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
         finished("the third", c, tol),
     ];
     let mut volumes = Vec::new();
-    for [i, j, k] in [
-        [0, 1, 2],
-        [0, 2, 1],
-        [1, 2, 0],
-        [2, 1, 0],
-        [1, 0, 2],
-        [2, 0, 1],
-    ] {
+    for &[i, j, k] in orders {
         let unite = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::union(a, b, tol) {
             Ok(BooleanResult::Body(got)) => Some(got.body),
             Err(BooleanError::Escalated(_) | BooleanError::CurvedPierceEscalated { .. })
@@ -754,7 +782,7 @@ fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
         let volume = |all| topo::test_support::pinned_volume("the three", all, tol).volume;
         volumes.extend(all.as_ref().map(volume));
     }
-    assert!(volumes.len() == 6 || !settled, "{volumes:?}");
+    assert!(volumes.len() == orders.len() || !settled, "{volumes:?}");
     let apart = volumes
         .iter()
         .flat_map(|v| volumes.first().map(|first| (v - first).abs()))
@@ -773,50 +801,64 @@ fn a_block_beside_a_rim_and_one_across_it_unite_in_every_order() {
 /// where the ring's width is read, which is rounding over its length.
 #[test]
 fn a_ring_in_a_wall_is_measured_and_meshes() {
-    let tol = Tol::witness();
-    let zero = Band::linear(tol).unwrap().zero();
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
     for long in [(3.0 * zero).sqrt(), 300.0 * zero] {
-        let (sin, cos) = 0.7_f64.sin_cos();
-        let on = |a: f64, h: f64| Point3::new(a.cos(), h, a.sin());
-        let (p, q) = (on(0.0, 0.4), on(long * sin, 0.4 + long * cos));
-        let d = (q - p).normalize();
-        let y = d.cross(Vec3::unit_x()).normalize();
-        let x = y.cross(d);
-        let turn = 0.75 * core::f64::consts::PI;
-        let u = x * turn.cos() + y * turn.sin();
-        let stand = Affine3 {
-            linear: Mat3::from_cols(u, d.cross(u), d),
-            translation: p - Point3::origin(),
-        };
-        let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
-            .map(|(x, y)| (Point2::new(x, y), 0.0))
-            .to_vec();
-        let block = topo::transform_rigid(
-            &prism_at(section, 0.0, (q - p).norm(), tol),
-            &geom_core::test_support::rigid(&stand, tol),
-        );
-        let block = finished("the block", block.unwrap(), tol);
-        let BooleanResult::Body(cut) = topo::subtract(&drum(tol), &block, tol).unwrap() else {
-            panic!("the drum is larger than the block");
-        };
-        topo::validate_pseudomanifold(&cut.body, cut.contacts(), tol).expect("tier 3′");
-        let want = core::f64::consts::PI - 0.04 * (q - p).norm();
-        let got = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
-            .unwrap()
-            .met()
-            .unwrap();
-        assert!(
-            (got.volume - want).abs() < 1e-6 * want,
-            "{} not {want}",
-            got.volume
-        );
-        let delta = 5e-3;
-        let mesh = match mesh::tessellate(&cut.body, delta, tol) {
+        let (cut, want, area) = drum_less_a_block_on_a_chord(long);
+        let (delta, tol) = (5e-3, Tol::witness());
+        let mesh = match mesh::tessellate(&cut, delta, tol) {
             Err(mesh::TessellateError::UnresolvedWinding { .. }) if long < 1e-9 => continue,
             mesh => mesh.expect("the ring's wall meshes"),
         };
         mesh::validate::check_mesh(&mesh).expect("the mesh closes");
-        mesh::validate::check_volume(&mesh, want, got.surface_area, delta)
+        mesh::validate::check_volume(&mesh, want, area, delta)
             .expect("the mesh holds the body's volume");
     }
+}
+
+/// The short ring of [`a_ring_in_a_wall_is_measured_and_meshes`], unmeshed.
+#[test]
+fn a_short_ring_in_a_wall_is_measured() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    drum_less_a_block_on_a_chord(300.0 * zero);
+}
+
+/// The drum less a block with an edge on a chord of the wall `long`, measured
+/// and held to tier 3′; its volume, and its area.
+fn drum_less_a_block_on_a_chord(long: f64) -> (AtRestBody<f64>, f64, f64) {
+    let tol = Tol::witness();
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let on = |a: f64, h: f64| Point3::new(a.cos(), h, a.sin());
+    let (p, q) = (on(0.0, 0.4), on(long * sin, 0.4 + long * cos));
+    let d = (q - p).normalize();
+    let y = d.cross(Vec3::unit_x()).normalize();
+    let x = y.cross(d);
+    let turn = 0.75 * core::f64::consts::PI;
+    let u = x * turn.cos() + y * turn.sin();
+    let stand = Affine3 {
+        linear: Mat3::from_cols(u, d.cross(u), d),
+        translation: p - Point3::origin(),
+    };
+    let section = [(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]
+        .map(|(x, y)| (Point2::new(x, y), 0.0))
+        .to_vec();
+    let block = topo::transform_rigid(
+        &prism_at(section, 0.0, (q - p).norm(), tol),
+        &geom_core::test_support::rigid(&stand, tol),
+    );
+    let block = finished("the block", block.unwrap(), tol);
+    let BooleanResult::Body(cut) = topo::subtract(&drum(tol), &block, tol).unwrap() else {
+        panic!("the drum is larger than the block");
+    };
+    topo::validate_pseudomanifold(&cut.body, cut.contacts(), tol).expect("tier 3′");
+    let want = core::f64::consts::PI - 0.04 * (q - p).norm();
+    let got = topo::mass_properties(&cut.body, tol, topo::test_support::resolution(1e-6))
+        .unwrap()
+        .met()
+        .unwrap();
+    assert!(
+        (got.volume - want).abs() < 1e-6 * want,
+        "{} not {want}",
+        got.volume
+    );
+    (cut.body, want, got.surface_area)
 }

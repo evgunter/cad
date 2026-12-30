@@ -596,20 +596,18 @@ fn past_the_zero<T: Decide>(off: T, band: Band) -> Result<Sign, Indeterminate> {
 /// pass leaves open is read by whether the span misses it
 /// ([`Beside::unread_past_misses`]) or where it comes closest
 /// ([`Beside::search`]), and then over the way to the nearest place alone
-/// ([`Beside::unread_to`]): what it does farther on is no part of this answer.
-/// The member that the place is on, or the end, is read clear of them
-/// ([`Beside::misses`]). The cell the place is on is asked last, of the nearest
-/// alone.
+/// ([`Beside::unread_to`]).
 ///
-/// What would leave a piece read against no member is not an answer: a member
-/// still not read, places in no decided order from the end, one in the band's
-/// gap of the nearest, and one that the span is not shown to stay on the surface
-/// to, unless it is decided farther than the nearest. As far as the root that
-/// `run` joins to the end it refuses, since the end has that root only where no
-/// boundary parts the two. **Past the root it leaves the end its meeting**,
-/// which the end has whatever stands there: a boundary that runs beside the span
-/// from the end on, as a rim beside a chord near its tangent, is often not read,
-/// and is no reason to refuse the vertex that is there.
+/// **What is not decided refuses as far as the root** that `run` joins to the
+/// end, since the end has that root only where no boundary parts the two.
+/// **Past the root it leaves the end its meeting**, where every member is read
+/// as far as the root: a boundary that runs beside the span from the end on, as
+/// a rim beside a chord near its tangent, is often not read, and is no reason to
+/// refuse the vertex that is there. `the_ends` is that one question, asked of
+/// where each undecided thing stands: places in no decided order from the end,
+/// one in the band's gap of the nearest, one that the span is not shown to stay
+/// on the surface to, the nearest one's cell, and a member not read on the way
+/// to it.
 ///
 /// # Errors
 ///
@@ -626,7 +624,8 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 ) -> Result<OnTheTrim<T>, BooleanError> {
     let from = Stored::at_end(span, end);
     let from_end = |s: T| (s - from.at()).abs();
-    // Whether a parameter is decided apart from the way to the root.
+    // Whether a parameter is decided apart from the way to the root. With no
+    // root to reach, all of the stretch is past it.
     let carrier = span.carrier();
     let past_root = |s: T| {
         let Some(ToRoot { run: (lo, hi), .. }) = run else {
@@ -649,11 +648,20 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             return Ok(OnTheTrim::Apart);
         };
         let mut found = beside.places();
-        let (unread, owed) = beside.unread_past_misses(past_root)?;
-        // One left open on the whole stretch may be read as far as the root.
-        let owed = match (owed, run.and_then(|to| to.root)) {
+        let (unread, over_it_all) = beside.unread_past_misses(past_root)?;
+        // A member not read as far as the root. One left open on the whole
+        // stretch may be read on the way to the root alone.
+        let owed = match (over_it_all, run.and_then(|to| to.root)) {
             (Some(_), Some(root)) => beside.unread_on_the_way(root, (None, None))?,
             (owed, _) => owed,
+        };
+        let the_ends = |s: T| owed.is_none() && past_root(s);
+        let undecided = |s: T, why| {
+            if the_ends(s) {
+                OnTheTrim::Apart
+            } else {
+                OnTheTrim::Unread(why)
+            }
         };
         let mut searched = Places::none();
         if unread {
@@ -676,23 +684,12 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                 .iter()
                 .all(|b| !a.apart_from(b, band) || nearer(b))
         });
-        // Past the root, what is not decided leaves the end its meeting, where
-        // every member is read as far as the root.
-        let or_the_ends = |s: T, why| {
-            if past_root(s) && owed.is_none() {
-                OnTheTrim::Apart
-            } else {
-                OnTheTrim::Unread(why)
-            }
+        let nearest = match nearest {
+            Some(i) => Some(found.places.swap_remove(i)),
+            None if found.places.is_empty() => None,
+            None if found.places.iter().all(|p| the_ends(p.t)) => return Ok(OnTheTrim::Apart),
+            None => return Ok(OnTheTrim::Unread(TrimWhy::Unread(TrimUnread::Order))),
         };
-        let order = TrimWhy::Unread(TrimUnread::Order);
-        if nearest.is_none()
-            && let Some(first) = found.places.first()
-        {
-            let near = found.places.iter().find(|p| !past_root(p.t));
-            return Ok(or_the_ends(near.unwrap_or(first).t, order));
-        }
-        let nearest = nearest.map(|i| found.places.swap_remove(i));
         // Nor is one in the band's gap of the nearest told apart from it, and
         // the piece from there on would start in the gap of its member.
         let in_gap = nearest.iter().find_map(|n| {
@@ -700,7 +697,7 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
             others.find_map(|b| n.stands_from(b, band).err())
         });
         if let (Some(diag), Some(n)) = (in_gap, &nearest) {
-            return Ok(or_the_ends(n.t, TrimWhy::InBand(diag)));
+            return Ok(undecided(n.t, TrimWhy::InBand(diag)));
         }
         // One left out that is decided farther is no part of the answer.
         let farther = |s| {
@@ -708,11 +705,12 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
                 .as_ref()
                 .is_some_and(|n| before(from_end(n.t), from_end(s)))
         };
-        if let Some(why) = found.left_out(|s| farther(s) || past_root(s)) {
+        if let Some(why) = found.left_out(|s| farther(s) || the_ends(s)) {
             return Ok(OnTheTrim::Unread(why));
         }
-        let left = found.left_out(farther).is_some();
-        let nearest = nearest.filter(|_| !left);
+        if found.left_out(farther).is_some() {
+            return Ok(OnTheTrim::Apart);
+        }
         let Some(place) = nearest else {
             // With no place, a member in the gap where the span comes closest to
             // it is that point's to name.
@@ -725,13 +723,11 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         };
         let at = place.t;
         let place = match beside.placed(place) {
-            Err(e) if e.escalated().is_some() && past_root(at) && owed.is_none() => {
-                return Ok(OnTheTrim::Apart);
-            }
+            Err(e) if e.escalated().is_some() && the_ends(at) => return Ok(OnTheTrim::Apart),
             place => place?,
         };
         match beside.unread_to(&place)? {
-            Some(why) => Ok(or_the_ends(at, open(why))),
+            Some(why) => Ok(undecided(at, open(why))),
             None => beside.stored(place),
         }
     })

@@ -9699,6 +9699,39 @@ mod ruling_scale_rows {
         );
     }
 
+    /// **A chord bends the wall's shape as a rim over its ends at its middle's
+    /// level does.** On a half radian's turn, far more than a chord within the band
+    /// has, whose own term is under it. Red where that term is left out.
+    #[test]
+    fn a_chords_turn_adds_what_a_rims_does() {
+        let axis = Vec3::unit_z();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let (du, rise) = (0.5_f64, 0.7);
+        let ends = (Vec3::unit_x(), Vec3::new(du.cos(), du.sin(), 0.0));
+        let rim = |rise, (start, end): (Vec3<f64>, Vec3<f64>), du| ChartRim {
+            rise,
+            du,
+            start: origin + start,
+            end: origin + end,
+            centre: origin,
+        };
+        let foot = f64::axis_foot([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let shape = |rims, chords| {
+            let chart = CylinderChart {
+                area: 0.0,
+                length: 0.0,
+                rims,
+                chords,
+            };
+            cylinder_shape(axis, 1.0, &foot, &chart, Vec3::new(0.4, 0.1, 0.0))
+        };
+        let below = rim(0.0, (ends.1, ends.0), -du);
+        let as_rim = shape(vec![below, rim(rise, ends, du)], vec![]);
+        let as_chord = shape(vec![below], vec![ChartChord { rise, du, ends }]);
+        assert!((as_rim + rise * (du - du.sin())).abs() < 1e-15, "{as_rim}");
+        assert_eq!(as_chord, as_rim);
+    }
+
     /// A cone generator, and the same shifted `s` along the rim's tangent
     /// so it stands `zero/2` off the cone (`s²·cos α/2ρ`) and misses the
     /// apex by about `s/2`, far past the band; each read along `g` and

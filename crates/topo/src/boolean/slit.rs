@@ -2417,9 +2417,8 @@ fn holding<T: crate::props::AtRestPolicy>(
 }
 
 /// **Whether `f` holds the piece of `carrier` over `over`**, which lies on its
-/// surface and which no boundary of it crosses: its midpoint answers, and where
-/// that is not placed, an end of the piece strictly inside `f`. A piece may be
-/// so short that its midpoint is in the band of the boundary it leaves.
+/// surface and which no boundary of it crosses
+/// ([`crate::line_runs::uncrossed_run_reads`]).
 ///
 /// # Errors
 ///
@@ -2431,20 +2430,17 @@ fn piece_placed<T: geom_brep::ScalarLanes>(
     over: (T, T),
     band: Band,
 ) -> Result<PieceRead, BooleanError> {
-    let read = |s| piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment);
-    let middle = read(geom::mid_param(over.0, over.1));
-    if !matches!(
-        middle,
-        Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. })
-    ) {
-        return middle;
-    }
-    for end in [over.0, over.1] {
-        if matches!(read(end), Ok(PieceRead::In)) {
-            return Ok(PieceRead::In);
-        }
-    }
-    middle
+    crate::line_runs::uncrossed_run_reads(
+        over,
+        |s| piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment),
+        |read| {
+            !matches!(
+                read,
+                Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. })
+            )
+        },
+        |end| matches!(end, Ok(PieceRead::In | PieceRead::NotIn)),
+    )
 }
 
 /// **[`holding`] of an edge whose carrier leaves `f`'s surface**: the merge
@@ -3811,7 +3807,6 @@ impl super::refusal_routes::OneQuestion for SlitRead {
             | Self::RiderWallCoplanar
             | Self::RiderWallBendAcross
             | Self::RiderWallBendAcrossStraddle
-            | Self::RiderWallTurns
             | Self::RiderWallDips => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
@@ -3855,12 +3850,16 @@ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign>
 /// other ([`crate::wedge_reach::WallParts`]). An edge lies in the floor there
 /// too, as far as the band goes, and the wall is on the side that it bends to.
 ///
-/// Only where both are shown (`SlitRead::RiderWallDips`,
-/// `SlitRead::RiderWallTurns`). A wall not shown to stay in the band on the
-/// lean's side is on that side beside the line, as its lean was decided, and
-/// the lune it makes there is refused as narrow in a result that keeps it,
-/// and is no matter in one that does not. A spline has no such bend here, and
-/// its lean answers.
+/// That it stays in the band on the lean's side is what is asked
+/// (`SlitRead::RiderWallDips`), and the turn follows. The lean `θ` was decided at
+/// the reach, so `θ·below ≥ K` in bands (K the escalation, 10). Where `θ·r − β·r²/2`
+/// peaks within one band of the face, `β·below² ≥ K²/2`, and at the reach the wall
+/// is `K²/4 − K` bands or more to the other side.
+///
+/// A wall not shown to stay in the band on the lean's side is on that side beside
+/// the line, as its lean was decided, and the lune it makes there is refused as
+/// narrow in a result that keeps it, and is no matter in one that does not. A
+/// spline has no such bend here, and its lean answers.
 fn turns_back<T: Decide>(
     surfaces: [&geom::Surface<T>; 2],
     p: Point3<T::Value>,
@@ -3873,22 +3872,14 @@ fn turns_back<T: Decide>(
     }
     let [wall, floor] = surfaces.map(geom::Surface::value_view);
     let parts = crate::wedge_reach::WallParts::at([&wall, &floor], p, dirs);
-    let shows = |name, off, by| {
-        let why = "the lean answers, decided at the wall's reach";
-        geom_core::k_stats::one_sided(name, Margin::of(off), band, why).answers(by)
-    };
-    shows(
+    geom_core::k_stats::one_sided(
         SlitRead::RiderWallDips,
-        parts.farthest(below),
-        SizedPass::Zero,
+        Margin::of(parts.farthest(below)),
+        band,
+        "the lean answers, decided at the wall's reach",
     )
+    .answers(SizedPass::Zero)
     .is_some()
-        && shows(
-            SlitRead::RiderWallTurns,
-            -parts.off(below),
-            SizedPass::Positive,
-        )
-        .is_some()
 }
 
 /// **Whether a wall lying on the floor's own sheet along the line goes
