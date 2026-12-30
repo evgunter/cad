@@ -133,7 +133,8 @@ fn up<T: Real>() -> Extrusion<T> {
 /// `9.8ε` at `d = 6ε` and `9ε`, which the profile door does not tell from a
 /// touch, and `10.07ε` at `9.3ε`, which it does. The cusp's walls are then as
 /// thick, so check 4 finds nothing at its edge. What the body refuses for is
-/// that each cap's two arcs are not told apart by their centres.
+/// centres `9.3ε` apart: neither each cap's two arcs nor the two walls are told
+/// from one.
 #[test]
 fn a_cusp_too_thin_is_the_profile_doors_to_refuse() {
     let tol = Tol::witness();
@@ -145,14 +146,15 @@ fn a_cusp_too_thin_is_the_profile_doors_to_refuse() {
     }
     let (v, lifted) = validated(&cusp(9.3));
     let Err(ExtrudeError::NotFinished { findings }) = extrude(&v, up(), tol) else {
-        panic!("the caps' arcs are not told apart");
+        panic!("the two arcs' centres are not told apart");
     };
     assert!(
-        findings
-            .as_slice()
-            .iter()
-            .all(|f| matches!(f, topo::ValidationError::LoopSelfMeetingUndecided { .. })),
-        "nothing is said of the cusp's edge: {findings:?}"
+        findings.as_slice().iter().all(|f| matches!(
+            f,
+            topo::ValidationError::LoopSelfMeetingUndecided { .. }
+                | topo::ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "nothing is said of the cusp's wedge: {findings:?}"
     );
     // A box scalar's body is not finished by the door, which reads its edges.
     extrude(&lifted, up(), tol).unwrap_or_else(|e| panic!("at Interval: the cusp is thick: {e:?}"));
