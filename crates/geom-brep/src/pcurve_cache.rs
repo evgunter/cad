@@ -17067,7 +17067,7 @@ mod incidence {
     };
     use geom_core::{Band, Margin, Sign};
 
-    use geom_core::k_stats::ProofSought;
+    use geom_core::k_stats::{AttemptEnd, ProofSought};
 
     /// The carrier's incidence test on its chart did not show it off the
     /// chart, and over how much of it. Built only by [`incident_read`]. It
@@ -17378,16 +17378,22 @@ mod incidence {
     ///
     /// `None` where no bound is written (a spheroid, whose conics have no
     /// general image either, and a sheet, which reads its span by samples),
-    /// and on a cone where the span is not shown clear of the apex's height.
+    /// and on a cone where the span is not clear of the apex's height.
+    ///
+    /// # Errors
+    ///
+    /// The cone's clearance undecided.
     fn conic_off_chart<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         span: (T, T),
         band: Band,
-    ) -> Option<T> {
+    ) -> Result<Option<T>, AttemptEnd> {
         use super::projected::{Locus, Meters};
         use crate::implicit::{conic_form_sup, range_over_span};
-        let conic = carrier.conic()?;
+        let Some(conic) = carrier.conic() else {
+            return Ok(None);
+        };
         let position = conic.position();
         // The conic's least distance from the axis over the span.
         let near = |origin, axis| {
@@ -17398,16 +17404,16 @@ mod incidence {
             Surface::Plane { frame } => {
                 let height = position.height(frame.origin(), frame.axis());
                 let (lo, hi) = range_over_span(&height, span);
-                return Some(lo.abs().max(hi.abs()));
+                return Ok(Some(lo.abs().max(hi.abs())));
             }
             Surface::Cone(cone) => {
                 let height = position.height(cone.apex(), cone.axis());
                 let (lo, hi) = range_over_span(&height, span);
                 let clear = lo.max(T::zero() - hi);
-                let clears =
-                    geom_core::k_stats::decide(ChartClass::ConeNappe, Margin::of(clear), band);
-                if !matches!(clears, Ok(Sign::Positive)) {
-                    return None;
+                let clears = Margin::of(clear);
+                match geom_core::k_stats::decide(ChartClass::ConeNappe, clears, band)? {
+                    Sign::Positive => {}
+                    Sign::Zero | Sign::Negative => return Ok(None),
                 }
                 (near(cone.apex(), cone.axis_unit()), clear)
             }
@@ -17415,13 +17421,16 @@ mod incidence {
             // The others' conversions hold a floor of their own.
             _ => (T::zero(), T::zero()),
         };
-        let form = conic_form_sup(surface, conic, span)?;
-        let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
+        let form = conic_form_sup(surface, conic, span);
+        let meters = Meters::of(surface, Locus::Carrier, |x| x);
+        let (Some(form), Some(meters)) = (form, meters) else {
+            return Ok(None);
+        };
         // Every lever is positive here: a cone's is at least its axial part,
         // cleared above, and a ring torus's `(ρ + R)² − r²` at least
         // `R² − r²`.
         let Ok::<_, core::convert::Infallible>(metres) = meters.over_at(form, rho, axial, Ok);
-        Some(metres)
+        Ok(Some(metres))
     }
 
     /// **A conic's incidence test**: whether the edge is on the chart, and
@@ -17444,31 +17453,34 @@ mod incidence {
         slack: T,
         band: Band,
     ) -> Result<Incident, PcurveCertifyError> {
-        use geom_core::k_stats::{Answered, AttemptEnd, Ended, read_in_turn_with};
-        let ended = |ending, report| Err(Ended { ending, report });
+        use geom_core::k_stats::{Answered, Ended, read_in_turn_with};
+        // A refusal is decided over the run's whole box, or has no bound at
+        // any member of it.
+        let over_span = || match conic_off_chart(carrier, surface, span, band)? {
+            None => Err(AttemptEnd::Decided),
+            Some(off) => match geom_core::k_stats::decide(name, Margin::of(off + slack), band)? {
+                Sign::Zero | Sign::Negative => Ok(()),
+                Sign::Positive => Err(AttemptEnd::Decided),
+            },
+        };
         let read = read_in_turn_with(name, [Extent::Carrier, Extent::SpanAlone], |extent, _| {
-            // A refusal here is decided over the run's whole box, or has no
-            // bound at any member of it. What the attempt left undecided is
-            // its ending all the same, by the door's own frame.
-            let refused = AttemptEnd::Decided;
             let read = match extent {
-                Extent::Carrier => over_turn().or_else(|report| ended(refused, Some(report))),
-                Extent::SpanAlone => match conic_off_chart(carrier, surface, span, band) {
-                    None => ended(refused, None),
-                    Some(off) => {
-                        match geom_core::k_stats::decide(name, Margin::of(off + slack), band) {
-                            Ok(Sign::Zero | Sign::Negative) => Ok(()),
-                            Ok(Sign::Positive) => ended(refused, None),
-                            Err(cause) => ended(cause.into(), None),
-                        }
-                    }
-                },
+                // What it left undecided is its ending, by the door's own frame.
+                Extent::Carrier => over_turn().map_err(|report| Ended {
+                    ending: AttemptEnd::Decided,
+                    report: Some(Box::new(report)),
+                }),
+                Extent::SpanAlone => over_span().map_err(|ending| Ended {
+                    ending,
+                    report: None,
+                }),
             };
             Ok::<_, core::convert::Infallible>(read.map(|()| Answered::<_, ()>::bare(extent)))
         });
         let Ok(read) = read;
         let attempts = match read {
             Ok(on) => return Ok(Incident(on.answer)),
+            // reader_door: refusal — the edge was not shown on, and what follows picks the refusal that says why
             Err(unanswered) => unanswered.into_attempts(),
         };
         let undecided = attempts.iter().find_map(|(ending, report)| match ending {
@@ -17476,13 +17488,13 @@ mod incidence {
             AttemptEnd::Unsettled | AttemptEnd::Unread | AttemptEnd::Decided => None,
         });
         Err(match undecided {
-            Some((_, Some(report))) => report,
+            Some((_, Some(report))) => *report,
             Some((cause, None)) => super::incidence_escalated(cause),
             None => {
                 let Some((_, Some(report))) = attempts.into_iter().next() else {
                     unreachable!("the turn's reading ends with its refusal")
                 };
-                report
+                *report
             }
         })
     }
