@@ -149,9 +149,14 @@
 //!   GRANTS on non-overlap: two faces whose grown footprints clear are
 //!   never read for clearance, so a bigger footprint sends a pair that
 //!   clears to the wall reading, which REFUSES (`WallClearance`) a pair
-//!   whose planes stand closer than twice the offset. A footprint TIGHTER
-//!   than its face is the unsound direction: it could pass walls that
-//!   cross.
+//!   whose planes stand closer than twice the offset with material
+//!   between them. A footprint TIGHTER than its face is the unsound
+//!   direction: it could pass walls that cross.
+//! - the same gate's reading of air (`lies_outside`, a face's reach along
+//!   the other's normal from the same covers) GRANTS: a face wholly outside
+//!   the other's plane has no material between, and the pair is passed. A
+//!   bigger reach leaves the pair to refuse as material. A reach TIGHTER
+//!   than the face is the unsound direction: it could take material for air.
 //! - `shell`'s moved walls (`moved_walls`, each wall's box from its
 //!   edges' covers, [`edge_cover_linked`](crate::cover::edge_cover_linked)) PRUNE: two walls whose boxes
 //!   are apart are never read for a crossing, and whether two walls

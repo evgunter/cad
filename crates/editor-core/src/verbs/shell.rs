@@ -223,19 +223,19 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::EmptyGroup => R::EmptyGroup,
         R::GroupChartsDiffer { face, other } => R::GroupChartsDiffer { face, other },
         R::PendingSurface { face } => R::PendingSurface { face },
-        // The window as wide as the bracket admits, and the shift as far
+        // The window as wide as the bracket admits, and the slide as far
         // as it admits: the reading under which the window reaches the
         // apex.
         R::ApexWindow {
             face,
             v_min,
             v_max,
-            shift,
+            slide,
         } => R::ApexWindow {
             face,
             v_min: end(v_min, Infimum),
             v_max: end(v_max, Supremum),
-            shift: end(shift, Supremum),
+            slide: end(slide, Supremum),
         },
         // The face's own station span, widened to the bracket that
         // makes the refusal most true: the least corner read at its

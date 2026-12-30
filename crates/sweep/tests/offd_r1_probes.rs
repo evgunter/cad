@@ -775,7 +775,7 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
         let ReplaceFaceError::ApexWindow {
             v_min,
             v_max,
-            shift,
+            slide,
             ..
         } = e
         else {
@@ -790,9 +790,9 @@ fn a_derived_rim_past_the_moved_apex_refuses_the_apex_window() {
             (v_max, -1.0)
         };
         assert!(
-            (near + shift) * sense <= 0.0,
+            (near + slide) * sense <= 0.0,
             "{what}: the derived window's near end reaches the moved apex \
-             (v [{v_min}, {v_max}], shift {shift})"
+             (v [{v_min}, {v_max}], slide {slide})"
         );
         assert_eq!(
             dump(&body),

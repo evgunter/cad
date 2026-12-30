@@ -181,6 +181,8 @@ mod a_dual_body_copies_out_to_its_plain_build;
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_entered_for_its_side_measures_as_the_body_alone.rs"]
 mod a_face_entered_for_its_side_measures_as_the_body_alone;
+#[path = "a_face_is_one_region.rs"]
+mod a_face_is_one_region;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
 mod a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest;
 #[path = "a_face_off_the_tangent_ruling.rs"]
@@ -217,6 +219,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_grown_bands_reach.rs"]
 mod a_grown_bands_reach;
+#[path = "a_grown_fillet_beside_another_piece.rs"]
+mod a_grown_fillet_beside_another_piece;
 #[path = "a_held_locus_compares_every_number.rs"]
 mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
@@ -247,6 +251,8 @@ mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 mod a_line_edges_carrier_ends_at_its_vertices;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
+#[path = "a_loft_set_a_small_gap_off_another_unites_with_it.rs"]
+mod a_loft_set_a_small_gap_off_another_unites_with_it;
 #[path = "a_loft_wall_runs_from_a_side_to_a_corner.rs"]
 mod a_loft_wall_runs_from_a_side_to_a_corner;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
@@ -339,6 +345,8 @@ mod a_plane_through_a_lofts_edges_halves_it;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_pocket_in_a_closed_spline_wall.rs"]
 mod a_pocket_in_a_closed_spline_wall;
+#[path = "a_pocket_in_a_cone_is_filled_again.rs"]
+mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -415,6 +423,8 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
+#[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
+mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
 mod a_round_wall_clear_of_a_leaned_one_combines;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
@@ -447,6 +457,8 @@ mod a_slender_cone_halved_through_its_axis;
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sliver_is_halved_across_before_its_length.rs"]
 mod a_sliver_is_halved_across_before_its_length;
+#[path = "a_slots_air_is_no_wall.rs"]
+mod a_slots_air_is_no_wall;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -901,6 +913,8 @@ mod trimmed_sphere_aims;
 mod tube_rim_touch_rows;
 #[path = "two_crossing_lofts_build.rs"]
 mod two_crossing_lofts_build;
+#[path = "two_leaning_blocks_are_split_as_flush_ones.rs"]
+mod two_leaning_blocks_are_split_as_flush_ones;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]
@@ -994,6 +1008,8 @@ mod band_turn_overrun_oracles;
 mod band_turn_overrun_probe;
 #[path = "band_turn_overrun_verdict.rs"]
 mod band_turn_overrun_verdict;
+#[path = "band_turned_seams.rs"]
+mod band_turned_seams;
 #[path = "bitdump.rs"]
 mod bitdump;
 #[path = "blend1_r1_probes.rs"]
@@ -1960,6 +1976,8 @@ mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
 #[path = "a_half_ball_on_a_turned_rod.rs"]
 mod a_half_ball_on_a_turned_rod;
+#[path = "a_half_torus_is_cut_again_across_its_oval.rs"]
+mod a_half_torus_is_cut_again_across_its_oval;
 #[path = "a_loft_cut_twice_unites_again.rs"]
 mod a_loft_cut_twice_unites_again;
 #[path = "a_mirrored_body_is_its_image.rs"]
@@ -2157,6 +2175,8 @@ mod two_curved_rims_tangent_at_a_vertex_alone;
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
 mod two_like_rods_record_over_a_box_as_their_members_do;
+#[path = "two_lofts_cross_at_a_corner_edge.rs"]
+mod two_lofts_cross_at_a_corner_edge;
 #[path = "two_solids_apart_on_one_carrier_are_joined.rs"]
 mod two_solids_apart_on_one_carrier_are_joined;
 #[path = "two_walls_leaned_one_way_combine.rs"]

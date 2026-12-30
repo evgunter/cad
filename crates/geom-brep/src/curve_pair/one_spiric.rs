@@ -73,9 +73,9 @@ pub(super) fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Opt
 
 /// Why a pair not shown to be one curve leaves nothing where the walk answers
 /// ([`one_sided`]).
-const WALKED: &str = "the walk reads the same spans by the same rule (C5) and finds what the two \
-                      ovals share or refuses for want of it; drawn beside it by \
-                      `a_pair_not_shown_to_be_one_is_the_walks`";
+const WALKED: &str = "the walk reads the same spans by the same rule (C5) and finds where they meet \
+                      or refuses for want of it; whether they are said to be one curve it does \
+                      not ask, and that is left open beside its answer (`OneCurve::members`)";
 
 /// **How two spirics were read for one curve** ([`one_curve`]).
 pub(super) struct OneCurve {
@@ -84,6 +84,9 @@ pub(super) struct OneCurve {
     /// What was left undecided on the way, off the record: a refusal of the
     /// walk's rests on it.
     pub(super) wanting: Wanting,
+    /// Of that, what some member may read as one curve: an answer of the walk's
+    /// that says two rests on it ([`super::Meetings::shared`]).
+    pub(super) members: Wanting,
 }
 
 /// **Whether two spirics are one curve, and which way the second runs**: the
@@ -91,11 +94,14 @@ pub(super) struct OneCurve {
 /// (`PairWalkRead::OneSpiric`). Not shown claims nothing, and is the walk's to
 /// read.
 pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> OneCurve {
-    let mut wanting = Wanting::default();
+    let (mut wanting, mut members) = (Wanting::default(), Wanting::default());
     let sense = [Sense::Same, Sense::Opposite].into_iter().find(|&sense| {
         part(a, b, sense).is_some_and(|part| {
             let read = one_sided(PairWalkRead::OneSpiric, Margin::of(part), band, WALKED);
             wanting.note(&read);
+            if read.undecided().is_some_and(|open| open.may_be_zero()) {
+                members.note(&read);
+            }
             let shown = read.prunes(SizedPass::Zero).is_some();
             if shown {
                 // On the record: the answer rests on it.
@@ -104,7 +110,11 @@ pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> 
             shown
         })
     });
-    OneCurve { sense, wanting }
+    OneCurve {
+        sense,
+        wanting,
+        members,
+    }
 }
 
 /// **The meetings of two spans of one spiric** (module docs), the second run as
