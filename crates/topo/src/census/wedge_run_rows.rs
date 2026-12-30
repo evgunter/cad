@@ -277,11 +277,11 @@ fn a_round_face_runs_to_its_rim_at_each_height() {
     let line = (Point3::origin(), Vec3::unit_y());
     let face = crate::wedge_reach::profile(&disc, round, line, Vec3::unit_x()).unwrap();
     for (low, high) in [(-0.5, 0.5), (0.3, 0.5), (0.45, 0.6), (-0.49, -0.4)] {
-        let strip = |run| crate::wedge_reach::Profile {
+        let strip = |run| geom_brep::extent::RunProfile {
             below: vec![[(low, run), (high, run)]],
             above: vec![[(low, run), (high, run)]],
         };
-        let shared = crate::wedge_reach::shared_run(&face, &strip(2.0), band());
+        let shared = geom_brep::extent::shared_run(&face, &strip(2.0), band());
         let nearest = f64::max(low, -high).max(0.0);
         let exact = (0.25 - nearest * nearest).sqrt();
         let (below, above) = (shared.below().length(), shared.above().length());

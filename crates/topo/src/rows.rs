@@ -689,7 +689,8 @@ pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
 /// so the K stream keeps the two apart. Its `straight` is a direction
 /// against a bound that it may run beside. Its `straddle` records where a
 /// sheet's run is known between two bounds (`wedge_reach::sheet_run`, a face
-/// with a curved edge, and `wedge_reach::shared_run`). Its two bends never record: a line's sheets have none.
+/// with a curved edge, and `geom_brep::extent::shared_run`). Its two bends
+/// never record: a line's sheets have none.
 pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
     after_leaving: LineWedgeRead::AfterLeaving,
     before_arriving: LineWedgeRead::BeforeArriving,

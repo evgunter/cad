@@ -2172,6 +2172,76 @@ pub fn points_run_from<T: Real>(
     Lever::of_consumed_extent(along.fold(T::zero(), T::max))
 }
 
+/// **How far a planar face runs off a line at each height along it**: the
+/// face's outer loop, each stretch of it from one `(height, run)` to another.
+/// At a height the face runs to the farthest of the stretches there, past any
+/// notch or hole that is nearer.
+#[derive(Clone, Debug)]
+pub struct RunProfile<T> {
+    /// Stretches that the boundary reaches to.
+    pub below: Vec<[(T, T); 2]>,
+    /// Stretches that it does not pass.
+    pub above: Vec<[(T, T); 2]>,
+}
+
+/// **How far two planar faces both run off a line at one height**: at each
+/// height the lesser of their two runs, and the greatest of those. Two sheets a
+/// small angle apart part by that angle times this, wherever along the line
+/// each runs farthest.
+///
+/// Stretches that share no more height than the band's zero are not over each
+/// other, and those that share a height in the band may be: the bound from
+/// above rises from nothing at no height to the whole run at the zero, and the
+/// bound from below from nothing at the zero to the whole run past the band.
+#[must_use]
+pub fn shared_run<T: Real>(
+    a: &RunProfile<T>,
+    b: &RunProfile<T>,
+    band: geom_core::Band,
+) -> LeverBounds<T> {
+    let (zero, past) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
+    let greatest = |a: &[[(T, T); 2]], b: &[[(T, T); 2]], share: &dyn Fn(T) -> T, slack: T| {
+        let mut run = T::zero();
+        for &x in a {
+            for &y in b {
+                let (tall, lesser) = lesser_run(x, y, zero);
+                run = run.max((lesser + slack) * T::zero().max(share(tall)).min(T::one()));
+            }
+        }
+        Lever::of_consumed_extent(run)
+    };
+    LeverBounds::Between {
+        below: greatest(
+            &a.below,
+            &b.below,
+            &|tall| (tall - zero) / (past - zero),
+            T::zero(),
+        ),
+        above: greatest(&a.above, &b.above, &|tall| tall / zero, zero),
+    }
+}
+
+/// How much height two stretches share, and the greatest that the lesser of
+/// their runs is over it: at one end of what they share or where the two
+/// cross, and there short of it by no more than `zero`. A stretch that covers
+/// less height than `zero` has no run at a height, and is read somewhere
+/// between its ends' runs.
+fn lesser_run<T: Real>(a: [(T, T); 2], b: [(T, T); 2], zero: T) -> (T, T) {
+    let low = |[p, q]: [(T, T); 2]| p.0.min(q.0);
+    let high = |[p, q]: [(T, T); 2]| p.0.max(q.0);
+    let (from, to) = (low(a).max(low(b)), high(a).min(high(b)));
+    let run = |[p, q]: [(T, T); 2], height: T| {
+        let share = (height - p.0).abs() / (q.0 - p.0).abs().max(zero);
+        p.1 + (q.1 - p.1) * share.min(T::one())
+    };
+    let lesser = |height: T| run(a, height).min(run(b, height));
+    let apart = |height: T| (run(a, height) - run(b, height)).abs();
+    let (first, last) = (apart(from), apart(to));
+    let crossing = from + (to - from) * ((first + zero) / (first + last + zero + zero));
+    let greatest = lesser(from).max(lesser(to)).max(lesser(crossing));
+    (to - from, greatest)
+}
+
 /// **How much of a wall's run stands over or under a flat face**, the wall
 /// leaving a line of the face at `slope`, the sine of its angle off the
 /// face's plane: `face` is how far the face runs along the wall's own

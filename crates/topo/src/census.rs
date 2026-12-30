@@ -4537,7 +4537,7 @@ fn whole_run<T: Real>(a: WedgeRay<T>, b: WedgeRay<T>) -> geom_brep::LeverBounds<
 }
 
 /// How far two rays off `w`'s line both run at one height of it
-/// ([`crate::wedge_reach::shared_run`]); [`whole_run`] where one of them is no
+/// ([`geom_brep::extent::shared_run`]); [`whole_run`] where one of them is no
 /// planar face's sheet, or a face has no profile.
 fn run_at_one_height<T: Decide>(
     body: &Body<T>,
@@ -4548,7 +4548,7 @@ fn run_at_one_height<T: Decide>(
     let profile =
         |ray: WedgeRay<T>| crate::wedge_reach::profile(body, ray.face?, (w.at, w.axis), ray.dir);
     match (profile(a), profile(b)) {
-        (Some(x), Some(y)) => whole_run(a, b).min(crate::wedge_reach::shared_run(&x, &y, band)),
+        (Some(x), Some(y)) => whole_run(a, b).min(geom_brep::extent::shared_run(&x, &y, band)),
         _ => whole_run(a, b),
     }
 }

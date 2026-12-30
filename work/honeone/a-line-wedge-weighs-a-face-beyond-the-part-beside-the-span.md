@@ -39,7 +39,7 @@ arms are beside the shared span, at two different heights.
 At a point of the two sheets the overlap is the angle times its distance from the
 line, so what counts is the farthest point that both faces have at one height:
 the lesser of the two runs at each height, and the greatest of those over the
-heights (`wedge_reach::shared_run`). At a height a face runs to its farthest
+heights (`geom_brep::extent::shared_run`). At a height a face runs to its farthest
 point there, past any notch nearer the line.
 
 - It is asked only where the whole runs do not already say that nothing goes in,

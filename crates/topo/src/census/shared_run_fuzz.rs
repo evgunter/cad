@@ -1,5 +1,5 @@
 //! **How far two faces beside one line run at one height, drawn against the exact
-//! answer** ([`run_at_one_height`], [`crate::wedge_reach::shared_run`]): the
+//! answer** ([`run_at_one_height`], [`geom_brep::extent::shared_run`]): the
 //! outlines' corners say it by a line between two of them.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -120,16 +120,16 @@ fn plates_of_any_outline_are_read_where_both_run() {
     );
 }
 
-/// [`crate::wedge_reach::shared_run`]'s two bounds over outlines at `T`.
+/// [`geom_brep::extent::shared_run`]'s two bounds over outlines at `T`.
 fn shared_bounds<T: Decide>(a: &Runs, b: &Runs) -> (T, T) {
-    use crate::wedge_reach::{Profile, shared_run};
+    use geom_brep::extent::{RunProfile, shared_run};
     let profile = |runs: &Runs| {
         let lift = |&(height, run): &(f64, f64)| (T::from_f64(height), T::from_f64(run));
         let stretches: Vec<_> = runs
             .windows(2)
             .map(|w| [lift(&w[0]), lift(&w[1])])
             .collect();
-        Profile {
+        RunProfile {
             below: stretches.clone(),
             above: stretches,
         }

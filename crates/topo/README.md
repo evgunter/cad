@@ -1460,7 +1460,7 @@ escalates. A yes or no would lose the difference.
   is held to the half of the side that it runs beside, since the two halves may
   run very different lengths. How far two flat faces both run is taken at one
   height along the edge, the greatest over all heights
-  (`wedge_reach::shared_run`): the arms of two L's at the two ends of a seam
+  (`geom_brep::extent::shared_run`): the arms of two L's at the two ends of a seam
   are not over each other however long they are. Where one face has ended at a
   height, what its solid does there is behind another face, which has readings
   of its own.
