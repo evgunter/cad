@@ -30,6 +30,7 @@ use super::role::{
     EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, SplitHalf, StableName, edge_line,
 };
 use super::seam_pair;
+use super::shared_lines::{Cited, SharedLines};
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
 use super::tool_edges::{Kept, Lain, Lies, Meeting, ToolEdges, ToolPoint};
@@ -2570,7 +2571,24 @@ fn name_boolean_edges<T: Decide>(
     for (e, r) in joined_one {
         groups.entry(r).or_default().push(e);
     }
-    let in_sets: BTreeSet<OpSide<EdgeKey>> = joined_sets.keys().flatten().copied().collect();
+    let along = joined_sets
+        .keys()
+        .map(Vec::as_slice)
+        .chain(groups.keys().map(core::slice::from_ref));
+    let shared = SharedLines::read(
+        body,
+        |f| &held_faces[&f].holds,
+        along,
+        |root: &OpSide<EdgeKey>| {
+            let (op, k) = root.of(a, b);
+            let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
+            Ok::<_, NamingError>(Cited {
+                of: root.operand(),
+                name: up.name,
+                tied: up.tied,
+            })
+        },
+    )?;
     let mut out = Vec::with_capacity(seam_groups.len() + groups.len() + joined_sets.len());
     for (set, edges) in joined_sets {
         for r in &set {
@@ -2591,9 +2609,9 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(tied),
+            lone: Lone::unless(shared.along(&set, &edges)),
             edges,
             of: EdgeParent::Set(set),
-            lone: Lone::Whole,
         });
     }
     for ((fa, fb, _), (from_tie, one, edges)) in seam_groups {
@@ -2606,11 +2624,11 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(from_tie),
+            lone: Lone::unless(shared.beside(&edges)),
             edges,
             of: EdgeParent::Seam {
                 one_operand: one.is_some(),
             },
-            lone: Lone::Whole,
         });
     }
     for (root, edges) in groups {
@@ -2642,11 +2660,8 @@ fn name_boolean_edges<T: Decide>(
             }
             _ => false,
         };
-        let lone = if in_sets.contains(&root) || !whole {
-            Lone::Piece
-        } else {
-            Lone::Whole
-        };
+        let along = shared.along(&[root], &edges);
+        let lone = Lone::unless(!whole || along);
         // An edge left whole has no entry where the names pass on: the
         // result holds it under its name. A fold's step keeps one, since
         // the step after it reads the edge by key.
@@ -2656,6 +2671,7 @@ fn name_boolean_edges<T: Decide>(
             for &e in &edges {
                 let to = match lone {
                     Lone::Whole => Stretch::Whole(e),
+                    Lone::Piece if along => Stretch::Shared(e),
                     Lone::Piece => Stretch::Part(e),
                 };
                 descent.push(k, to);
@@ -6028,12 +6044,19 @@ impl EdgePieces {
 }
 
 /// What a lone piece of a parent edge is named for: the parent whole,
-/// or, where a set-named edge holds the rest of the parent, a piece of
-/// it by its ends (the parent is not the piece's cell; N3).
+/// or, where another edge lies along part of it ([`super::shared_lines`])
+/// or some of it is gone, a piece of it by its ends (N2, N3).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Lone {
     Whole,
     Piece,
+}
+
+impl Lone {
+    /// A piece where `parted`, and else the parent whole.
+    pub(super) fn unless(parted: bool) -> Self {
+        if parted { Self::Piece } else { Self::Whole }
+    }
 }
 
 /// Mints each piece as `base` + `Fragment(q)` over its qualifier, the
