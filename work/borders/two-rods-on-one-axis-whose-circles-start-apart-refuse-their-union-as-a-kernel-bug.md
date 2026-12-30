@@ -33,5 +33,12 @@ two walls merged into one leave as a vertex of the body. Not traced.
 The scenes are `review-probes/walls-11252/gen.py` at `eb5f3fede86`, on the
 branch `doors/lists-keep-their-entries-review`.
 
+**Two overlapping cones** on one axis, parts of one cone, refuse in the same
+words at every pair of starts, equal ones too, in both orders. End to end
+they unite. (Review of PR 11252 at `a64650f959d`, main `bcaaa285ac2`.)
+
+**With a third rod**, most orders of rods that overlap and start apart refuse
+as a kernel bug too, and some build.
+
 **Done when** the two rods unite in both orders at any starts, with one
-table, and a third member taken last or first changes nothing in it.
+table, and so do the two cones, and a third member taken last or first changes nothing in it.
