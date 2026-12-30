@@ -650,15 +650,16 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 #[test]
 fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
     // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the pair refuses `Uncertified` at the departure after 40
-    // splits there; at 1e-12 it is told apart
+    // 1.37e-12: the ball and the round of an edge beside it refuse
+    // `Uncertified` at the departure after 40 splits there, across the arc
+    // they share. The flat and the ball are parted whole
     // (`work/embedgate/a-flat-and-a-tiny-corner-ball-refuse-at-the-departure-at-the-least-eps.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[test_utils::least_eps()],
         "a flat and a tiny corner ball are told apart past the depth floor",
         &[
-            "Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(9v11), shared: Vertex(VertexKey(10v1)), arm: Departure, spent: Some(40) })",
+            "Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(13v1), shared: Edge(EdgeKey(31v3)), arm: Departure, spent: Some(40) })",
         ],
         a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor_row,
     );

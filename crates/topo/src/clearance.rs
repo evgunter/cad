@@ -4498,11 +4498,11 @@ where
                         self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
-                    // Two flat faces are asked whole first, once: what parts
-                    // them so is of the faces, and no cell of theirs says more
-                    // ([`injective::flat_walls_part`]).
+                    // Two faces are asked whole first, once: what parts them
+                    // so is of the faces, and no cell of theirs says more
+                    // ([`injective::parted_whole`]).
                     let whole = (!same && pair.depth == 0)
-                        .then(|| injective::flat_walls_part(&px, &py, sh, band))
+                        .then(|| injective::parted_whole(&px, &py, sh, band))
                         .flatten();
                     let read = if let Some(whole) = whole {
                         whole

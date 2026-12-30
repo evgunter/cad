@@ -65,6 +65,9 @@
 //! - **Two flat faces whole** ([`flat_walls_part`]), of a pair that shares one
 //!   edge and no vertex past its ends: one face's edges' ends signed off the
 //!   other's plane, asked once, before either face is cut into cells.
+//! - **A ball and a flat face whole** ([`ball_rests_on_flat`]), of a pair that
+//!   shares one vertex alone and touches there: read off the ball's centre,
+//!   asked in the same place.
 //!
 //! Every other arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -607,7 +610,9 @@ geom_core::decisions! {
         /// metres: how far the two faces' first derivatives off the
         /// separator on the edge, each where it runs against its face's
         /// bend, could carry them past it, each onto its other side, before
-        /// their bends overtake, the two summed. `Zero` is conceded.
+        /// their bends overtake, the two summed. `Zero` is conceded. And the
+        /// depth of a ball past a flat face that it touches at a vertex, with
+        /// how high up the ball that vertex stands ([`ball_rests_on_flat`]).
         EndDepth,
         /// A projected chart is one-to-one.
         ///
@@ -29409,7 +29414,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 
 /// **The departure arm.** The separators, in the order tried (the one
 /// place they are listed), once the two faces are not parted whole
-/// ([`flat_walls_part`], which the walk asks before any cell):
+/// ([`parted_whole`], which the walk asks before any cell):
 /// 1. one face's carrier with the other presented ([`implicit_of`]);
 ///    then, at a vertex the pair shares alone where an edge of one leaves
 ///    it tangent into the other's corner (tier 3's kept edge into a
@@ -31087,21 +31092,88 @@ enum Held {
     Unread,
 }
 
+/// **Two faces parted whole**, by a reading of the two and of no cell of
+/// theirs: the walk asks it once, before it cuts either (`clearance`). Two flat
+/// faces across a crease ([`flat_walls_part`]), and a ball and a flat face that
+/// touch at a vertex ([`ball_rests_on_flat`]). `None` where neither reads the
+/// pair, and its cells are then read.
+pub(crate) fn parted_whole(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+) -> Option<Outcome> {
+    flat_walls_part(x, y, shared, band).or_else(|| {
+        ball_rests_on_flat(x, y, shared, band).then_some(Outcome::Certified { corner: true })
+    })
+}
+
+/// **Whether a ball's face and a flat one that share one vertex `v` alone touch
+/// there and meet nowhere else.**
+///
+/// A ball meets a plane in one circle, about its lowest point's foot. With the
+/// ball `δ` too deep, `r` its radius, that circle's radius is `√(2rδ − δ²)`, so
+/// it is far wider than `δ`: at `δ = ε` and `r` a metre, some `√ε`. No length on
+/// the plane tells the touch from a crossing, then, and the depth does: every
+/// common point of the two surfaces stands on the cap that the plane cuts off,
+/// no higher than `δ` over the ball's lowest point. That is the depth beside a
+/// tangency, which is conceded within ε (`docs/DESIGN.md` `[topology.tiers]`).
+///
+/// **The touch is at `v` where `v` stands on a cap as low.** With `h` how high
+/// the ball stands over its lowest point as far out as `v` is from its axis
+/// across the plane, the sum `δ + h` is decided within ε, once. Then `v` and
+/// every common point are on the ball's cap of height ε about one foot, and
+/// what is conceded is conceded beside `v`. A ball that touches the plane
+/// elsewhere has `v` higher up its side, and is not read.
+///
+/// **Whatever the two faces' trims are**, since the reading is of the two
+/// surfaces and a face is part of its own. An edge of either that comes back
+/// within the band of the other away from `v`, as one can within the cap of a
+/// large ball, is `clearance`'s to refuse: it asks each such part its distance
+/// before any pair is read, and that refusal stands over a certificate here.
+fn ball_rests_on_flat(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band) -> bool {
+    let [v] = shared.vertices[..] else {
+        return false;
+    };
+    if !shared.edges.is_empty() {
+        return false;
+    }
+    let (plane, (c, r)) = match (x.surface, y.surface) {
+        (Surface::Plane { frame: plane }, Surface::Sphere { frame, radius })
+        | (Surface::Sphere { frame, radius }, Surface::Plane { frame: plane }) => {
+            (plane, (frame.origin(), radius.get()))
+        }
+        _ => return false,
+    };
+    let Some(&q) = x.boundary.vertices.get(&v) else {
+        return false;
+    };
+    let n = plane.axis();
+    let (down, to_v) = ((plane.origin() - c).dot(n), q - c);
+    // The vertex is on the plane's side of the centre, and not across the ball.
+    if !(certified_lo(down * to_v.dot(n)) > 0.0) {
+        return false;
+    }
+    let depth = (r - down.abs()).max(at(0.0));
+    // `r − √(r² − s²)`, `s` how far the vertex is from the axis, so that the
+    // radius is not taken from a root all but equal to it.
+    let s2 = to_v.cross(n).norm_squared();
+    let height = s2 / (r + (r * r - s2).sqrt());
+    matches!(
+        decide(InjectiveRead::EndDepth, Margin::of(depth + height), band),
+        Ok(Sign::Zero)
+    )
+}
+
 /// **Two flat faces that share one crease and nothing past its ends, parted
 /// whole**: either face signed off the other's plane at its edges' ends
 /// ([`wall_at_its_ends`]), its side held to tier 3's turn at the edge
 /// ([`held_to_turns`]). `None` where neither is, and the pair's cells are then
 /// read.
 ///
-/// It is of the two faces and of no cell of theirs, so the walk asks it once,
-/// before it cuts either (`clearance`). A pair that shares another vertex holds
-/// it on both planes and is never read so.
-pub(crate) fn flat_walls_part(
-    x: &Piece<'_>,
-    y: &Piece<'_>,
-    shared: &Shared,
-    band: Band,
-) -> Option<Outcome> {
+/// A pair that shares another vertex holds it on both planes and is never read
+/// so.
+fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band) -> Option<Outcome> {
     let &[(ix, iy)] = shared.edges.as_slice() else {
         return None;
     };
@@ -77898,6 +77970,8 @@ mod presentation_rows {
         }
     }
 
+    #[cfg(test)]
+    mod ball_on_flat_rows;
     #[cfg(test)]
     mod closed_line_rows;
     #[cfg(test)]

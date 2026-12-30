@@ -182,3 +182,65 @@ fn a_drafted_cup_with_a_rounded_floor_shells_at_every_size() {
         all_shell([-5.0, 15.0].map(|draft| Cup::sized(long, draft, true)));
     }
 }
+
+/// The embedding question's answer for every face of `body`, and how many
+/// pairs of cells it cut.
+fn asked(body: &AtRestBody<f64>, tol: Tol) -> (topo::clearance::Embedding, usize) {
+    let report = topo::clearance::embedded(
+        &body.geometric(),
+        body.faces().map(|(f, _)| f).collect(),
+        geom_core::Band::linear(tol).unwrap(),
+        topo::clearance::Budgets {
+            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    (report.verdict, report.receipt.splits)
+}
+
+/// **A cup with a rounded floor is embedded**, and the cup that is its cavity:
+/// each corner of the floor is a ball that touches the two walls and the floor
+/// at one vertex each, with no edge in common, and a wall that leans touches
+/// it where its chart has no line.
+#[test]
+fn a_drafted_cup_with_a_rounded_floor_is_embedded() {
+    let tol = Tol::witness();
+    for long in [0.06, 2.0, 60.0] {
+        for draft in [-5.0, 2.0, 15.0] {
+            let cup = Cup::sized(long, draft, true);
+            for cup in [cup, cup.cavity(0.5 * cup.round)] {
+                let (got, splits) = asked(&cup.body(tol), tol);
+                println!("{cup:?}: {splits} splits");
+                assert!(
+                    matches!(got, topo::clearance::Embedding::Embedded),
+                    "{cup:?}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **So is a cube whose flats are narrower than the circle that ε leaves a
+/// ball on a plane**: a cube of balls and rounds of radius 1 between flats a
+/// third as wide as `√(2rε)`, where all four balls about a flat come within ε
+/// of its plane over all of it.
+#[test]
+fn a_ball_whose_neighbours_touch_within_its_own_circle_is_embedded() {
+    let tol = Tol::witness();
+    let flat = (2.0 * tol.eps()).sqrt() / 3.0;
+    let side = 2.0 + flat;
+    let block = finished(
+        "the cube",
+        sweep::test_support::brick::<f64>((0.0, side), (0.0, side), (0.0, side), tol),
+        tol,
+    );
+    let edges: Vec<EdgeKey> = block.edges().map(|(e, _)| e).collect();
+    let round = fillet_edges(&block, &edges, 1.0, tol).expect("every edge rounds");
+    let round = finished("the round cube", topo::Body::clone(&round.body), tol);
+    let (got, splits) = asked(&round, tol);
+    println!("flats {flat:e}: {splits} splits, {got:?}");
+    assert!(
+        matches!(got, topo::clearance::Embedding::Embedded),
+        "{got:?}"
+    );
+}

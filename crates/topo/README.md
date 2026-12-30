@@ -1276,6 +1276,20 @@ surface run on. It is refined until it answers.
   would not help. The budget stops the rest: a touch from one side away
   from both boundaries, and a crossing no deeper than the band.
 
+**Two faces are read whole first, where their surfaces alone part them.**
+That is asked once a pair, before any cell, and answers only where it
+certifies. Today it reads two kinds:
+
+- *Two flat faces that share one edge*: every other end of one's edges is
+  clear of the other's plane, on one side of it.
+- *A ball and a flat face that share one vertex alone*, and touch there. The
+  ball is too deep in the plane by a *depth*, and the vertex stands some way up
+  its side. The sum of the two is within ε, conceded once. The circle in which
+  a ball a little too deep meets the plane says nothing: at a depth of ε it is
+  about √(2rε) in radius, for a ball of radius r, which is far wider than ε. A
+  ball that touches the plane away from the vertex has the vertex higher up its
+  side, and is left to the cells.
+
 **One question may read so many pairs of cells, and only so fine.** The
 pairs are its cap ([failure]), and the only bound on its work. A bound on
 how fine it reads stands beside that: a cell is not split below a share of

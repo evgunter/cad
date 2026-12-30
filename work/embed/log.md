@@ -2637,3 +2637,5 @@ still calls the bar less the ring untraced — the carrier moves it.
 - 2026-12-28 — **EMBEDGATE takes `a-trims-certified-error-is-the-locus-band-not-the-edges-measured-miss`** as well, moved to `work/embedgate`: two of the gate's bodies wait on it.
 
 - 2026-12-29 — **From EMBEDGATE:** two pins at the least ε are gone (PR 12144): the thin-rimmed wedges and the pierced ring read `Embedded` there. The rows that held them say so and stay open for their other witnesses. (EMBEDGATE)
+
+- 2026-12-30 — **From SHELL: `injective.rs` has a second reading of two faces whole.** A ball and a flat face that share one vertex alone and touch there are parted by the ball's depth in the plane, with how high up the ball the vertex stands: `ball_rests_on_flat`. It and `flat_walls_part` are the two cases of `parted_whole`, which `clearance` asks once a pair, before any cell. It is there for the drafted cup with a rounded floor, whose corner balls went to the depth floor against the leaning walls. **Open PRs beside it:** 12061, and 12119, which takes the same pin off `contact_edge_must_carry::a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor`. (SHELL, lane)
