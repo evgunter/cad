@@ -364,6 +364,22 @@ pub struct UsedUp<T> {
     /// How wide it was where the corners pass: the straight distance
     /// across it, square to the side it runs along from there.
     pub width: T,
+    /// Whether the edge that ran out ends on a round wall's seam: the seam
+    /// may be what made the face so narrow there.
+    pub at_a_seam: bool,
+}
+
+impl<T> UsedUp<T> {
+    /// What helps beside a smaller move: nothing, or a turn of the wall whose
+    /// seam ends there.
+    pub(crate) fn or_turn(&self) -> &'static str {
+        if self.at_a_seam {
+            ", or, where a round wall's seam is what makes the face so narrow, turn that wall so \
+             that the seam stands clear"
+        } else {
+            ""
+        }
+    }
 }
 
 impl<T: Real> core::fmt::Display for UsedUp<T> {
@@ -1236,7 +1252,7 @@ pub enum ReplaceFaceError<T: Real> {
 /// cut off would change** ([`crate::cuts::refused_on`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum MayTurnOn {
-    /// Either of these edges, which meet.
+    /// Either of these edges: two that meet, or one that is off its wall.
     Edges([EdgeKey; 2]),
     /// This corner, which has no one place on the moved walls.
     Corner(VertexKey),
@@ -1259,9 +1275,16 @@ impl<T: Real> ReplaceFaceError<T> {
                 MayTurnOn::Corner(vertex)
             }
             Self::MovedCornersPass { edge, cause } => match cause {
-                PassCause::Seam | PassCause::Unnamed => MayTurnOn::EndsOf(edge),
-                PassCause::UsedUp(_) => MayTurnOn::NoCut,
+                // A face with no width left may be the sliver between a seam
+                // and what stands beside it, and its short edge then ends at
+                // the seam.
+                PassCause::Seam | PassCause::Unnamed | PassCause::UsedUp(_) => {
+                    MayTurnOn::EndsOf(edge)
+                }
             },
+            // A seam from another edge's corner, which moves as that edge does
+            // and not as the wall under the seam.
+            Self::TogetherEdgeDisagreement { edge, .. } => MayTurnOn::Edges([edge, edge]),
             Self::MovedEdgeOffRegion { edge, cause } => match cause {
                 MovedEdgeCause::OffItsReading | MovedEdgeCause::CutOpen => MayTurnOn::EndsOf(edge),
                 MovedEdgeCause::TangentDihedral => MayTurnOn::NoCut,
@@ -1327,7 +1350,6 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::TogetherCorner { .. }
             | Self::TogetherChartMixed { .. }
             | Self::TogetherFaceRepeated { .. }
-            | Self::TogetherEdgeDisagreement { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherNotAxial { .. }
             | Self::TogetherAxialCorner { .. }
@@ -1689,7 +1711,8 @@ impl<T: Real> ReplaceFaceError<T> {
             } => write!(
                 f,
                 "the move leaves {face} no width: the faces on either side of it meet across \
-                 it. Recourse: use a smaller offset"
+                 it. Recourse: use a smaller offset{}",
+                face.or_turn()
             ),
             Self::MovedCornersPass { cause, .. } => {
                 f.write_str(
@@ -2781,15 +2804,18 @@ pub(crate) struct StagedMove {
 }
 
 impl StagedMove {
-    /// A move that changed no topology and **asked no question the work
-    /// factor reaches**, which
+    /// A move that **asked no question the work factor reaches**, which
     /// the caller claims by calling this: a door that comes to ask one
-    /// joins its need instead ([`WorkNeed::and`]).
-    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::EdgeJoin>) -> Self {
+    /// joins its need instead ([`WorkNeed::and`]). `moved` is what each cell
+    /// was.
+    pub(crate) fn asking_nothing_of_the_factor(
+        joins: Vec<crate::EdgeJoin>,
+        moved: MovedCells,
+    ) -> Self {
         Self {
             joins,
             need: WorkNeed::ONE,
-            moved: MovedCells::default(),
+            moved,
         }
     }
 }
@@ -2961,8 +2987,21 @@ fn carried<T: Decide>(
     let Some(chart) = moved_of(charts, key) else {
         return Some(Vec3::zero());
     };
+    line_carried(&chart.old_surface, (chart.nappe, chart.d), line, at, band)
+}
+
+/// The translation that offsetting `old` by `d`, on `nappe` and as its mint
+/// takes it, gives `line`, a straight line on it through the point `at`:
+/// `None` where it moves none by one.
+pub(crate) fn line_carried<T: Decide>(
+    old: &Surface<T>,
+    (nappe, d): (Nappe, T),
+    line: &geom::Line<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Option<Vec3<T>> {
     let line = Curve3::Line(*line);
-    transport_curve(&chart.old_surface, chart.nappe, chart.d, &line, at, band)
+    transport_curve(old, nappe, d, &line, at, band)
         .ok()
         .flatten()?
         .1
@@ -3049,30 +3088,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             .surface()
             .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
-        // **The cone's mirror nappe is a consumer obligation, and this is
-        // where this door discharges it.** `geom_brep::ConeOffset`'s
-        // action moves the surface along the OPENING nappe's normal
-        // field, so a mirror-nappe face's surface moves `−d` along its
-        // own chart normal; `d` arrives at this door along the FACE's
-        // chart normal, so the two conventions are opposite below the
-        // apex and the number has to be turned over before it reaches
-        // the mint. The nappe is decided at its one home, from the
-        // face's own corners.
-        //
-        // EVERY face of the group is decided and the answers are agreed
-        // ([`crate::offset_nappe::group_nappe`]), because the door moves
-        // a chart and a chart's faces need not share a nappe.
-        //
-        // Only a cone is asked: every other chart has ONE sheet, on
-        // which the face's own normal and the mint's stored field are
-        // the same direction.
-        //
         // Below this line `d` is the mint's own convention, not the door's.
-        let nappe = match old_surface {
-            Surface::Cone(_) => crate::offset_nappe::group_nappe(body, faces, band)?,
-            _ => Nappe::Opening,
-        };
-        let d = nappe.turn(d);
+        let (nappe, d) = crate::offset_nappe::as_minted(body, faces, d, band)?;
+        let nappe = nappe.unwrap_or(Nappe::Opening);
         let (new_slot, fit_need) = mint_offset(
             face,
             &old_surface,
@@ -3149,7 +3167,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     let (joins, moved) = crate::cuts::move_past_cuts(
         body,
         ("offset_charts_staged", &faces),
-        |_, key, line, at| carried(&charts, key, line, at, band),
+        |_, key, line, at| Ok(carried(&charts, key, line, at, band)),
         |body, taken, join| {
             let Some(taken) = taken else {
                 return move_charts(body, &charts, (band, tol), join);
@@ -7316,12 +7334,13 @@ fn pass_cause<T: Decide>(
     let (a, b) =
         crate::readback::edge_sides_of(body, edge, proven(&body.edges, edge, EntityId::Edge))
             .faces();
+    let at_a_seam = ends_on_a_seam(body, edge);
     let gone = |face| ring_sides(body, face).filter(|ring| is_used_up(ring, &at, band));
     let (face, ring) = match (gone(a), gone(b)) {
         (Some(ring), None) => (a, ring),
         (None, Some(ring)) => (b, ring),
         (None, None) | (Some(_), Some(_)) => {
-            return if ends_on_a_seam(body, edge) {
+            return if at_a_seam {
                 PassCause::Seam
             } else {
                 PassCause::Unnamed
@@ -7343,6 +7362,7 @@ fn pass_cause<T: Decide>(
         face,
         kind: body.proven_face(face).expect_described().kind(),
         width: square_to(&ring[(k + 1) % n]).min(square_to(&ring[(k + n - 1) % n])),
+        at_a_seam,
     })
 }
 
