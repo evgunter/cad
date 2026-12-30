@@ -4295,7 +4295,17 @@ pub(crate) fn march_cone_ruled(
     // The window the sweep was cut by with its ball, where the pose was
     // read over a cover: the march ends there too.
     let window = pose.window();
-    let (branches, tubes, ball) = match (pose.sphere(), window) {
+    let exit_window = if crate::review_mutant() == 6 {
+        None
+    } else {
+        window
+    };
+    let window = if crate::review_mutant() == 7 {
+        None
+    } else {
+        window
+    };
+    let (branches, tubes, ball) = match (pose.sphere(), exit_window) {
         (Some(sphere), None) => {
             let ball = crate::pair_section::side_ball(sphere);
             let exit = march::NodeExit {
@@ -4320,7 +4330,7 @@ pub(crate) fn march_cone_ruled(
             let exit = march::BallExit {
                 center: ball.center(),
                 radius: ball.radius(),
-                window,
+                window: exit_window,
             };
             let exit = march::NodeExit {
                 inner: &exit,

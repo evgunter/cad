@@ -2304,7 +2304,7 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// the curve starts.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b)
+    traced_in_r3(a, b) && !(crate::review_mutant() == 1 && matches!(arm(a, b), Arm::ConeRuled))
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

@@ -255,7 +255,8 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (matches!(reach, Reach::Region(_)) && crate::review_mutant() != 3)
+                .then(|| reach.clone()),
         }
     }
 
@@ -264,7 +265,9 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && crate::review_mutant() != 3)
+                .cloned(),
         }
     }
 
@@ -308,6 +311,9 @@ impl<T: Decide> Over<T> {
         let Some(Reach::Region(cover)) = &self.cover else {
             return true;
         };
+        if crate::review_mutant() == 4 {
+            return true;
+        }
         let near = cover.nearest_from(&geom::cover::Site::Point(p));
         super::SectionChoice::Listing.by_length(near, band) != geom_core::k_stats::Pick::Positive
     }
@@ -353,6 +359,12 @@ impl<T: Decide> Over<T> {
             Some(hi * half)
         } else {
             at_apex(hi).then_some(hi)
+        };
+        let (raw_lo, raw_hi) = cover.range_along(apex, axis);
+        let (lo, hi) = if crate::review_mutant() == 9 && (lo.is_some() || hi.is_some()) {
+            (lo.or(Some(raw_lo)), hi.or(Some(raw_hi)))
+        } else {
+            (lo, hi)
         };
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
@@ -565,7 +577,11 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: if crate::review_mutant() == 5 {
+            None
+        } else {
+            region.window(cone.apex, cone.axis, band)
+        },
     }
 }
 
@@ -766,6 +782,11 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
+        let region = if crate::review_mutant() == 2 {
+            None
+        } else {
+            region
+        };
         Some(Self::decide_read(a, b, Over::cut(ball, region), band))
     }
 
@@ -833,7 +854,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && crate::review_mutant() != 8 {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -2369,6 +2390,106 @@ mod cover_rows {
                 }),
             "the arcs past the window's end, none at the apex: {listed:?}"
         );
+    }
+
+    // REVIEW PROBES (PR 12227, reviewer b r2). Never merged.
+    fn review_with(m: u8, row: fn()) {
+        crate::REVIEW_MUTANT.store(m, core::sync::atomic::Ordering::Relaxed);
+        row();
+    }
+
+    #[test]
+    fn review_m3_window_row() {
+        review_with(3, a_covers_window_along_the_axis_cuts_the_far_nappes_sheet);
+    }
+
+    #[test]
+    fn review_m3_clear_row() {
+        review_with(3, an_apex_the_cover_stands_clear_of_is_not_read);
+    }
+
+    #[test]
+    fn review_m4_clear_row() {
+        review_with(4, an_apex_the_cover_stands_clear_of_is_not_read);
+    }
+
+    #[test]
+    fn review_m5_window_row() {
+        review_with(5, a_covers_window_along_the_axis_cuts_the_far_nappes_sheet);
+    }
+
+    #[test]
+    fn review_m5_clear_row() {
+        review_with(5, an_apex_the_cover_stands_clear_of_is_not_read);
+    }
+
+    /// A caller with a ball alone whose ball stands clear of an apex that
+    /// lies on the partner: does it read the apex's form, as on main?
+    #[test]
+    fn review_a_ball_clear_of_an_apex_on_the_partner_reads_as_main() {
+        let rod = wall(0.5, 0.5, 0.5f64.sqrt());
+        let clear = pose(
+            &Reach::Ball(ExtentBall::fixture(Point3::new(0.0, 0.0, 1.5), 1.0)),
+            &rod,
+        );
+        let window = clear.window().is_some();
+        assert!(
+            matches!(clear.stance(), ConeStance::Touch { .. }),
+            "a ball clear of the apex: {:?}, window {window}",
+            clear.stance()
+        );
+    }
+
+    /// What the window is for covers that end at, just short of and just
+    /// past the apex (reported by panic, to be read off the log).
+    #[test]
+    fn review_windows_by_where_the_cover_ends() {
+        let rod = wall(0.5, 0.5, 0.5f64.sqrt());
+        let esc = band().escalate();
+        let mut seen = Vec::new();
+        for lo in [
+            -1.0,
+            -1e-3,
+            -4.0 * esc,
+            -1.5 * esc,
+            -0.5 * esc,
+            0.0,
+            0.5 * esc,
+            1.5 * esc,
+            4.0 * esc,
+            1e-3,
+            1.0,
+        ] {
+            let cover = face(lo, 2.0, 2.5);
+            let read = ConeRuledPose::decide_over(&cone(), &rod, &Reach::Region(cover), band());
+            let line = match read {
+                Some(Ok(ConeRead::Pose(pose))) => {
+                    let stance = match pose.stance() {
+                        ConeStance::Sheets => "Sheets",
+                        ConeStance::Node { .. } => "Node",
+                        ConeStance::Touch { .. } => "Touch",
+                        ConeStance::Clear => "Clear",
+                    };
+                    let w = pose.window().map(|w| (w.lo, w.hi));
+                    let section = cone_ruled(pose, band());
+                    let listed = match &section {
+                        Ok(s) => match s.components() {
+                            Components::Counted(l) => format!(
+                                "{} listed: {:?}",
+                                l.len(),
+                                l.iter().map(|c| (c.shape, c.witness)).collect::<Vec<_>>()
+                            ),
+                            _ => "uncounted".to_owned(),
+                        },
+                        Err(e) => format!("refused {e:?}"),
+                    };
+                    format!("lo {lo:e} (esc {esc:e}): {stance}, window {w:?}, {listed}")
+                }
+                other => format!("lo {lo:e}: {other:?}"),
+            };
+            seen.push(line);
+        }
+        panic!("REPORT\n{}", seen.join("\n"));
     }
 }
 

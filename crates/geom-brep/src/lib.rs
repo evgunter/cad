@@ -476,3 +476,15 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
 };
+
+/// REVIEW PROBE (PR 12227, reviewer b r2): a mutant switch, 0 on the head's
+/// own code. Never merged.
+#[doc(hidden)]
+pub static REVIEW_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// REVIEW PROBE: the mutant in force.
+#[doc(hidden)]
+#[must_use]
+pub fn review_mutant() -> u8 {
+    REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed)
+}
