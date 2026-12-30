@@ -393,7 +393,14 @@ returns. A curve that no route can image refuses where the body is made.
   general lane, and so does a conic that is on the surface over its edge
   and leaves it past the edge's ends: the edge is on the face, and the
   conic is not the surface's own. A curve that is off the surface is a
-  contradiction in the input, whatever its kind. *Not yet*: a line within the band of a
+  contradiction in the input, whatever its kind. *Not yet*: a conic whose
+  closed form its certificate leaves undecided does not go on to the general
+  lane
+  (`work/sectarms/an-edge-whose-closed-form-refuses-in-band-does-not-take-the-general-lane.md`),
+  and one beside a slim elliptic cylinder, a narrow cone or a thin torus may be
+  undecided though its edge is on the surface
+  (`work/sectarms/an-edge-within-eps-of-a-slim-or-narrow-wall-reads-in-band-by-its-loose-bound.md`);
+  a line within the band of a
   sphere or a torus
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus

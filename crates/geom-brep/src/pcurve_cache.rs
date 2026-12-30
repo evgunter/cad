@@ -8026,17 +8026,22 @@ fn plane_image<T: Real>(
 /// derivatives there: exactly
 /// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
 /// window's `|s|` at their norms, or over the whole turn as the mean's
-/// norm and the pair's exact sup ([`harmonic_sup`]), whichever is the
-/// less. The numbers are taken as computed (`[simple.conditioned]`):
-/// posing them about `m`, from the point the conic stores, keeps their
-/// rounding at the window's scale.
+/// norm and the pair's exact sup ([`harmonic_sup`]), or by the sup of each
+/// component ([`first_degree_sup`]), whichever is the least. The numbers are
+/// taken as computed (`[simple.conditioned]`): posing them about `m`, from the
+/// point the conic stores, keeps their rounding at the window's scale.
 fn first_degree_sup_vec<T: Real>(d: [Vec3<T>; 3], w: T) -> T {
     let half = T::from_f64(0.5);
     let reach = w.min(T::pi() * half).sin();
     let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
     let local = d[0].norm() + d[2].norm() * bend + d[1].norm() * reach;
     let turn = (d[0] + d[2]).norm() + harmonic_sup(d[2], d[1]);
-    local.min(turn)
+    let each = Vec3::new(
+        first_degree_sup(d.map(|v| v.x), w),
+        first_degree_sup(d.map(|v| v.y), w),
+        first_degree_sup(d.map(|v| v.z), w),
+    );
+    local.min(turn).min(each.norm())
 }
 
 /// **Check 4 on a plane for a conic's image** ([`Channel::Along`]): a
@@ -10593,11 +10598,44 @@ fn kepler<T: Real>(beta: T) -> (T, T, T) {
     )
 }
 
-/// **A first-degree trigonometric function's sup over a window**, the
-/// one-dimensional case of [`first_degree_sup_vec`].
-fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
-    let zero = T::zero();
-    first_degree_sup_vec(d.map(|x| Vec3::new(x, zero, zero)), w)
+/// **A first-degree trigonometric function's sup `|D|` over a window** of
+/// half-width `w` about its middle, from its value, first and second
+/// derivatives there: the exact sup, but for the rounding of its own few
+/// operations. It is the larger of the function's top and its negative's.
+///
+/// The top over the turn is the mean and the amplitude. Over a stretch of no
+/// more than half a turn, it is the larger end's value where no peak is
+/// between, and a peak `δ` in from an end stands over it by
+/// `A·(1 − cos δ) = D′·tan(δ/2)`, `D′` the slope at that end. The nearer end is
+/// within half the stretch and has the lesser slope, so the larger end's value
+/// and `min(D′₊(start), −D′₋(end))·tan(h/2)`, `h` that half, is over the peak,
+/// and adds nothing where no peak is between. So the lesser of the two tops is
+/// the exact one in either case, with nothing decided. The window is two such
+/// stretches, one to each side of its middle. The turn's top is charged its
+/// rounding, whose terms are of the amplitude's size and not the window's.
+fn first_degree_sup<T: Real>([value, slope, second]: [T; 3], w: T) -> T {
+    let half = T::from_f64(0.5);
+    let w = w.min(T::pi());
+    let (sin, cos) = w.sin_cos();
+    let bend = (w * half).sin().powi(2) * T::from_f64(2.0);
+    let lift = (w * half * half).tan();
+    let pair = crate::harmonic::harmonic_sup_scalar(second, slope);
+    let top = |value: T, slope: T, second: T| {
+        let rise = |x: T| x.max(T::zero());
+        let side = |slope: T| {
+            let end = value + (second * bend + slope * sin);
+            let falling = T::zero() - (slope * cos + second * sin);
+            value.max(end) + rise(slope).min(rise(falling)) * lift
+        };
+        let over_turn = value + second + pair;
+        let over_turn = over_turn + rounding_charge(value.abs() + second.abs() + pair);
+        side(slope).max(side(T::zero() - slope)).min(over_turn)
+    };
+    let less = |x: T| T::zero() - x;
+    // Over a box the two tops' lower ends may both be under zero, and `|D|` is not.
+    top(value, slope, second)
+        .max(top(less(value), less(slope), less(second)))
+        .max(T::zero())
 }
 
 /// **The focal-section envelope on a cone, read about the vertex**
@@ -14072,33 +14110,42 @@ fn read_shown<T: Decide>(
     if surface.spline_chart().is_some() && mutants::spline_shown_unread() {
         return Ok(None);
     }
-    span_incidence(carrier, span, surface, band).map(|(shown, _)| shown)
+    span_incidence(carrier, span, surface, band).map(|read| read.shown)
 }
 
-/// [`read_incidence`]'s one body: the read's witness ([`read_shown`]), and
-/// where the read is a line's on an analytic chart, the supremum of the
-/// line's distance from the chart over the span with its decision
-/// ([`incidence::incident_read`]).
-#[allow(clippy::type_complexity)] // (the witness, a line's (distance, decision))
+/// What [`span_incidence`] read of a carrier on its chart.
+struct SpanIncidence<T> {
+    /// The read's witness ([`read_shown`]).
+    shown: Option<incidence::Incident>,
+    /// Where the read is a line's on an analytic chart, the supremum of the
+    /// line's distance from the chart over the span, with its decision
+    /// ([`incidence::incident_read`]).
+    line: Option<(T, ProofSought)>,
+}
+
+/// [`read_incidence`]'s one body.
 fn span_incidence<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
     band: Band,
-) -> Result<(Option<incidence::Incident>, Option<(T, ProofSought)>), PcurveCertifyError> {
+) -> Result<SpanIncidence<T>, PcurveCertifyError> {
     if let Curve3::Nurbs(net) = carrier
         && surface.spline_chart().is_none()
     {
         return match net_sampled_incidence(net, Some((t0, t1)), surface, band)? {
             Incidence::Off(margin) => Err(OffChart("the spline carrier does not lie on the chart")
                 .with_margin(OffMargin::Past(margin), surface, carrier)),
-            Incidence::On => Ok((None, None)),
+            Incidence::On => Ok(SpanIncidence {
+                shown: None,
+                line: None,
+            }),
         };
     }
     let place = Placement::over((t0, t1), carrier, surface);
     let (shown, line) = incidence::incident_read(carrier, surface, place, band)?;
     let shown = surface.spline_chart().is_none().then_some(shown);
-    Ok((shown, line))
+    Ok(SpanIncidence { shown, line })
 }
 
 /// **A certificate door, ended by the carrier's incidence read** (D3):
@@ -14273,23 +14320,19 @@ pub fn read_incidence_held<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    let (_, held) = span_incidence(carrier, (t0, t1), surface, band)?;
-    let record = T::certified(Mint(held))?;
+    let read = span_incidence(carrier, (t0, t1), surface, band)?;
+    let record = T::certified(Mint(read.line))?;
     Ok(record)
 }
 
 /// **A bound on how far a conic stands from a plane over `span`**, held where
 /// the scalar certifies: `None` for any other carrier or chart, where the
 /// bound is not finite, and at a point scalar, whose value is a rounded
-/// reading and no bound. The incidence read decides a conic's samples, which
-/// bound nothing between them.
+/// reading and no bound. It is the bound the incidence read decides where a
+/// conic's turn does not show it on the plane ([`conic_height_sup`]); where the
+/// turn does, that read is of samples, which bound nothing between them.
 ///
-/// The conic's height along the plane's normal is a first-degree trigonometric
-/// function, whose sup over the span is a closed form ([`first_degree_sup`]),
-/// and the bound is its enclosure's upper end. Nothing is decided here. The
-/// jet's own rounding bounds ([`geom_core::Rounded`]) are not charged: they are of an
-/// evaluation at a point scalar, and at an enclosure, the one kind of scalar
-/// read here, every operation's rounding is in its ends.
+/// The bound is its enclosure's upper end. Nothing is decided here.
 pub fn conic_off_plane<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -14297,18 +14340,32 @@ pub fn conic_off_plane<T: Decide>(
 ) -> T::Carries<Option<f64>> {
     let read = match (surface, carrier.conic(), T::WITNESS) {
         (Surface::Plane { frame }, Some(conic), geom_core::Witness::Exact) => {
-            let half = T::from_f64(0.5);
-            let height = conic.position().height(frame.origin(), frame.axis());
-            let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| d.value);
-            Some(first_degree_sup(
-                [value, first, second],
-                (t1 - t0).abs() * half,
-            ))
+            Some(conic_height_sup(conic.position(), frame, (t0, t1)))
         }
         _ => None,
     };
     let Ok(bound) = upper_end(read);
     bound
+}
+
+/// **A bound on how far a conic at `position` stands from the plane at `frame`
+/// over the span `(t0, t1)`**, in metres. Its height along the plane's normal
+/// is a first-degree trigonometric function, whose sup over the span is
+/// [`first_degree_sup`]'s; what the height's numbers and the sum were rounded
+/// by is added, so that it bounds the exact height at a point scalar too.
+fn conic_height_sup<T: Real>(
+    position: geom::Position<T>,
+    frame: &geom::Frame<T>,
+    (t0, t1): (T, T),
+) -> T {
+    let half = T::from_f64(0.5);
+    let (middle, w) = ((t0 + t1) * half, (t1 - t0).abs() * half);
+    let [value, first, second, _] = position.height(frame.origin(), frame.axis()).jet_at(middle);
+    let (reach, bend) = (w.min(T::one()), (w.powi(2) * half).min(T::from_f64(2.0)));
+    let over = |[v, f, s]: [T; 3]| v + f * reach + s * bend;
+    let jets = [value, first, second];
+    let rounded = over(jets.map(|d| d.error)) + rounding_charge(over(jets.map(|d| d.value.abs())));
+    first_degree_sup(jets.map(|d| d.value), w) + rounded
 }
 
 /// `x`'s [`UpperEnd`], held where the scalar certifies.
@@ -17257,19 +17314,6 @@ mod incidence {
         }
     }
 
-    /// **The chart's incidence test of `carrier`**: a carrier shown off
-    /// the chart refuses, read off its chart (`IncidenceRead::Off`), one whose test lands in band
-    /// escalates [`PcurveCheck::ChartIncidence`], and only one not shown
-    /// off it is [`Incident`]. A closed conic is read over its turn, and
-    /// where that does not show it on, over the span
-    /// ([`conic_incidence`]); a line is
-    /// sampled over the placement's span, the only part of it the image
-    /// states, and so is every carrier on a spline chart, a bounded patch
-    /// read by its control hulls (`spline_incidence`).
-    ///
-    /// # Errors
-    ///
-    /// As above.
     /// A point as the anchored read takes it: a line through it, whose
     /// origin is the frame's anchor and whose direction nothing reads.
     pub(super) fn point_probe<T: geom_core::Real>(point: geom_core::Point3<T>) -> Curve3<T> {
@@ -17402,9 +17446,7 @@ mod incidence {
         };
         let (rho, axial) = match surface {
             Surface::Plane { frame } => {
-                let height = position.height(frame.origin(), frame.axis());
-                let (lo, hi) = range_over_span(&height, span);
-                return Ok(Some(lo.abs().max(hi.abs())));
+                return Ok(Some(super::conic_height_sup(position, frame, span)));
             }
             Surface::Cone(cone) => {
                 let height = position.height(cone.apex(), cone.axis());
@@ -17444,8 +17486,11 @@ mod incidence {
     /// # Errors
     ///
     /// Where the edge is not shown on the chart: in band where either
-    /// reading is, and otherwise what the turn's reading refused with, which
-    /// is of the conic: a bound past the band shows nothing off.
+    /// reading is, and otherwise by the edge's own samples
+    /// ([`edge_samples`]). A conic off the chart says nothing of an arc of
+    /// it, and nor does a bound past the band. So where a sample of the edge is
+    /// off, the refusal is what the turn's reading refused with, and where none
+    /// is, it is in band. Where the edge has no bound it is the turn's too.
     fn conic_incidence<T: Decide>(
         (name, over_turn): (ChartIncidence, impl Fn() -> Result<(), PcurveCertifyError>),
         (carrier, surface): (&Curve3<T>, &Surface<T>),
@@ -17456,12 +17501,20 @@ mod incidence {
         use geom_core::k_stats::{Answered, Ended, read_in_turn_with};
         // A refusal is decided over the run's whole box, or has no bound at
         // any member of it.
-        let over_span = || match conic_off_chart(carrier, surface, span, band)? {
+        let mut past = None;
+        let mut over_span = || match conic_off_chart(carrier, surface, span, band)? {
             None => Err(AttemptEnd::Decided),
-            Some(off) => match geom_core::k_stats::decide(name, Margin::of(off + slack), band)? {
-                Sign::Zero | Sign::Negative => Ok(()),
-                Sign::Positive => Err(AttemptEnd::Decided),
-            },
+            Some(off) => {
+                let read = geom_core::k_stats::decide_reported(name, Margin::of(off + slack), band)
+                    .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
+                match read.sign {
+                    Sign::Zero | Sign::Negative => Ok(()),
+                    Sign::Positive => {
+                        past = Some(read);
+                        Err(AttemptEnd::Decided)
+                    }
+                }
+            }
         };
         let read = read_in_turn_with(name, [Extent::Carrier, Extent::SpanAlone], |extent, _| {
             let read = match extent {
@@ -17494,17 +17547,53 @@ mod incidence {
                 let Some((_, Some(report))) = attempts.into_iter().next() else {
                     unreachable!("the turn's reading ends with its refusal")
                 };
-                *report
+                let Some(past) = past else {
+                    return Err(*report);
+                };
+                match edge_samples((name, slack, band), (carrier, surface), span)? {
+                    super::Decided {
+                        sign: Sign::Positive,
+                        ..
+                    } => *report,
+                    // The samples are under the edge's distance and the bound is over it.
+                    under => super::incidence_unsettled(
+                        geom_core::k_stats::straddle(name, under, past, band).erased(),
+                    ),
+                }
             }
         })
     }
 
-    /// **The carrier's incidence test on its chart**: `Ok` where it is not
-    /// shown off, with the distance the test decided and its decision
-    /// where the read is a line's on an analytic chart (the supremum of
-    /// its distance from the chart over the span), and `None` for every
-    /// other read, a read already taken (`Placement::shown`) included;
-    /// beside the read's own witness ([`Incident`]).
+    /// The edge's distance from its chart at the samples of its span, decided:
+    /// it is under the edge's own.
+    ///
+    /// # Errors
+    ///
+    /// The samples read in band.
+    fn edge_samples<T: Decide>(
+        (name, slack, band): (ChartIncidence, T, Band),
+        (carrier, surface): (&Curve3<T>, &Surface<T>),
+        span: (T, T),
+    ) -> Result<super::Decided, PcurveCertifyError> {
+        let samples = super::sample_schedule(span);
+        let off = super::charged_distance(surface, samples, |t| carrier.eval(t), slack, band);
+        geom_core::k_stats::decide_reported(name, Margin::of(off), band)
+            .map_err(|e| super::incidence_escalated(e.erased()))
+    }
+
+    /// **The chart's incidence test of `carrier`**: a carrier shown off
+    /// the chart refuses, read off its chart (`IncidenceRead::Off`), one whose
+    /// test lands in band escalates [`PcurveCheck::ChartIncidence`], and only
+    /// one not shown off it is [`Incident`]. A closed conic is read over its
+    /// turn, and where that does not show it on, over the span
+    /// ([`conic_incidence`]); a line is sampled over the placement's span, the
+    /// only part of it the image states, and so is every carrier on a spline
+    /// chart, a bounded patch read by its control hulls (`spline_incidence`).
+    ///
+    /// Beside the witness is the distance the test decided and its decision
+    /// where the read is a line's on an analytic chart (the supremum of its
+    /// distance from the chart over the span), and `None` for every other
+    /// read, a read already taken (`Placement::shown`) included.
     pub(super) fn incident_read<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,

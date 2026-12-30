@@ -358,6 +358,38 @@ fn a_wall_in_band_does_not_hide_a_miss_of_the_plane() {
     }
 }
 
+/// **A partner that does not show the edge off does not end it**: a short arc
+/// in band of the wall, on the flat side of a slim elliptic cylinder and half an
+/// `ε` off it. Its circle is far off that cylinder over the turn, and the bound
+/// of the arc is past the band and shows nothing. The edge ends as the wall
+/// reads it, and not as off its partner.
+#[test]
+fn a_partner_whose_bound_is_loose_does_not_hide_a_wall_in_band() {
+    let out = in_band();
+    let end = 0.1 * eps().sqrt();
+    let flat_side = 0.03125;
+    let slim = Surface::EllipticCylinder {
+        frame: geom::Frame::new(
+            Point3::new(1.0 + out - flat_side - 0.5 * eps(), 0.0, 0.0),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+        section: geom::SectionAxes::fixture(flat_side, 1.0, geom_core::Tol::witness()),
+    };
+    let read = geom_brep::read_incidence(&rim(out), 0.0, end, &slim, band());
+    let read = read.expect_err("the bound is loose");
+    assert!(
+        matches!(IncidenceRead::of(&read), Some(IncidenceRead::Undecided(_))),
+        "{read:?}"
+    );
+    for order in ORDERS {
+        let on_pair = (Form::OnPair, order);
+        let refusal = door::<f64>(on_pair, [slim.clone(), wall()], &rim(out), end)
+            .expect_err("the arc is in band of the wall");
+        ends_as_its_read(&format!("{order:?}"), &refusal, true);
+    }
+}
+
 /// **A net that leaves the wall only past the edge's end is on the wall
 /// where the edge is**, and the lane, which proves over the whole net, says
 /// so of the net.

@@ -114,11 +114,13 @@ which this item's fix has to flip.
 
 ## Closed
 
-Every door asks one read (`geom_brep::read_incidence`). It asks the turn first, whose
+Every door asks one read (`geom_brep::read_incidence`). Of a conic it asks the turn first, whose
 samples every arc of a circle shares, and the edge alone only where the turn does not
 show the conic on the chart; so an arc whose circle is on its face costs what it did.
-The edge is read by a bound over its span and not by samples. Rows:
+The edge is then read by a bound over its span and not by samples, and is off the chart
+only where a sample of it is. Rows:
 `chart_incidence::an_arc_on_its_face_is_read_on_it_by_every_door`, which took the place
 of the two that pinned the difference, and
 `an_edge_on_a_wall_that_its_conic_leaves`. A spheroid has no bound over a span and
-still reads the turn alone.
+still reads the turn alone, and a spindle's sheet reads the span by samples alone
+(`work/spiricarm/a-circle-near-a-spindle-over-its-edge-is-read-as-its-meridian.md`).

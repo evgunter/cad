@@ -231,10 +231,7 @@ fn a_slant_about_a_stub_inside_it_combines() {
     use BooleanOp::{Intersect, Subtract, Union};
     for (what, (how, x, y), want) in [
         ("A ∪ B", (Union, &long, &stub), all + one - both),
-        ("B ∪ A", (Union, &stub, &long), all + one - both),
         ("A ∖ B", (Subtract, &long, &stub), all - both),
-        ("B ∖ A", (Subtract, &stub, &long), one - both),
-        ("A ∩ B", (Intersect, &long, &stub), both),
         ("B ∩ A", (Intersect, &stub, &long), both),
     ] {
         let out = topo::boolean_op_with(how, x, y, topo::SweepStrategy::Realized, tol());

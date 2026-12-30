@@ -17,7 +17,11 @@ At ε 1e-9 two bodies finish with their right volumes and refuse to mesh, `Folde
 - `A ∩ B`, where A is a box with a wall in `x = 0`, kept under `z = −y − 2.4e-7`, and B a
   post of radius 0.5, `z` from 0 to 2.4e-7, that touches the wall from inside.
 
-With B moved 20 ε off the wall, each op of both poses meshes, and so does it at ε 1.37e-12
-with the heights scaled with `√ε`, but for the second pose's `A ∪ B` and `A ∖ B` once B
+A slice need not be so thin: bars 3 and 1.5 m across, one a stub of `±1.9e-6`, that lap by
+0.4 ε fold in their union (#667 of the review of PR 12363).
+
+With B moved 20 ε off the wall, each op of both poses meshed, at these seams. The first
+pose's `A ∖ B` there folds at 6 of 9 choices of the seams in that review's build of it.
+Each op meshes at ε 1.37e-12 too, with the heights scaled with `√ε`, but for the second pose's `A ∪ B` and `A ∖ B` once B
 is off the wall, which refuse `UnresolvedWinding`. The poses are #195 and #109 of the
 random touching posts of `sectarms/nurbs-cone-arm-4`; the triangle was not looked at.

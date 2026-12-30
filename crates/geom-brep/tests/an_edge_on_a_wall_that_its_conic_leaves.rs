@@ -212,19 +212,18 @@ fn an_edge_within_eps_of_a_wall_takes_the_general_image() {
 
 /// **A conic within `ε` of a wall over its edge and far off over its turn is
 /// read by a bound and not by samples**: an arc whose top is between two
-/// samples, just past `ε`, and whose ends are nearly as far under the plane. At
-/// `1e-12` the difference is under the numbers' own rounding.
+/// samples, just past `ε`, and whose ends are nearly as far under the plane. The
+/// circle is a millimetre round, so that its numbers' rounding is under the
+/// difference at every `ε`.
 #[test]
 fn an_arc_past_eps_between_its_samples_is_not_read_on() {
-    if eps() < 1e-9 {
-        return;
-    }
+    let r = 1.0 / 1024.0;
     let plane = Surface::Plane { frame: frame() };
     // The arc falls `1.8ε` from its top to its ends, `1.9ε` to the farther.
-    let half = (3.6 * eps()).sqrt();
+    let half = (3.6 * eps() / r).sqrt();
     let arc = |top: f64| {
-        let centre = Point3::new(0.0, 0.0, top - 1.0);
-        Curve3::circle(centre, Vec3::unit_y(), Size::fixture(1.0), Vec3::unit_z())
+        let centre = Point3::new(0.0, 0.0, top - r);
+        Curve3::circle(centre, Vec3::unit_y(), Size::fixture(r), Vec3::unit_z())
     };
     let read = |top: f64, shift: f64| {
         let (t0, t1) = (-half + shift, half + shift);
@@ -236,4 +235,94 @@ fn an_arc_past_eps_between_its_samples_is_not_read_on() {
         assert_eq!(ended(&read(0.99 * eps(), shift)), "on", "{what}");
         assert_eq!(ended(&read(1.0001 * eps(), shift)), "in band", "{what}");
     }
+}
+
+/// **An arc is on a plane it stays within `ε` of, however long it is and
+/// however its height turns along it**: rims of 1 m, each against a plane leaned
+/// about a level line of its own and set so that the rim stands as far over it
+/// as under. At `0.999ε` each is on the plane, and at `1.001ε` none is. Every
+/// circle is off its plane over the turn.
+#[test]
+fn a_long_arc_on_a_leaned_plane_is_on_it_up_to_eps() {
+    let lift = Interval::from_f64;
+    let wide = |s: &Surface<f64>| s.fixture_at(Stated(&lift));
+    let rim = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    for half in [0.1, 0.3, 0.7, 1.2] {
+        for turned in (0..12).map(|k| f64::from(k) * TAU / 12.0) {
+            // The height leans along `turned`, and `height(t) = cos(t − turned)`.
+            let heights = (0..=4096)
+                .map(|k| ((f64::from(k) / 2048.0 - 1.0) * half - turned).cos())
+                .fold((f64::MAX, f64::MIN), |(lo, hi), h| (lo.min(h), hi.max(h)));
+            let (mean, reach) = (0.5 * (heights.0 + heights.1), 0.5 * (heights.1 - heights.0));
+            for (k, want) in [(0.999, "on"), (1.001, "in band")] {
+                let lean = k * eps() / reach;
+                let along = Vec3::new(turned.cos(), turned.sin(), 0.0);
+                let level = Vec3::unit_z().cross(along);
+                let normal = Vec3::unit_z() - along * lean;
+                let plane = Surface::Plane {
+                    frame: Frame::new(
+                        Point3::new(0.0, 0.0, -mean * lean),
+                        normal * (1.0 / normal.norm()),
+                        level,
+                    ),
+                };
+                let what = format!("half {half}, turned {turned}, {k} ε");
+                let read = read_incidence(&rim, -half, half, &plane, band());
+                assert_eq!(ended(&read), want, "{what}: {read:?}");
+                let held = rim.fixture_at(Stated(lift));
+                let read = read_incidence(&held, lift(-half), lift(half), &wide(&plane), band());
+                assert_eq!(ended(&read), want, "{what}, over intervals: {read:?}");
+                let row = chart_pcurve_over(&rim, -half, half, &plane, band())
+                    .and_then(|uv| PcurveCache::certify(uv, -half, half, &rim, &plane, band()));
+                assert_eq!(row.is_ok(), k < 1.0, "{what}: {:?}", row.err());
+            }
+        }
+    }
+}
+
+/// **An edge not shown on its wall is off it only where a point of it is**: a
+/// slim elliptic wall's metres are its round image's, so the bound of an edge
+/// near its flat side is many times the edge's distance. Half an `ε` off, that
+/// bound is past the band and shows nothing, and the edge is in band. A hundred
+/// off, the edge is.
+#[test]
+fn an_edge_whose_bound_is_loose_is_in_band_and_not_off() {
+    let wall = Surface::EllipticCylinder {
+        frame: frame(),
+        section: geom::SectionAxes::fixture(0.03125, 1.0, Tol::witness()),
+    };
+    let at = Point3::new(0.03125, 0.0, 0.25);
+    for (k, want) in [(0.5, "in band"), (100.0, "off")] {
+        for (which, carrier) in conics(at, Vec3::unit_x(), Vec3::unit_y(), k * eps())
+            .into_iter()
+            .enumerate()
+        {
+            let [t0, t1] = edge(&carrier);
+            let read = read_incidence(&carrier, t0, t1, &wall, band());
+            assert_eq!(ended(&read), want, "conic {which}, {k} ε off: {read:?}");
+        }
+    }
+}
+
+/// **What a chart's anchor is rounded by is charged to the edge**: a plane held
+/// at a point so far off that its place at the edge is not known to `ε`. The
+/// edge is computed on it, and is not shown on it.
+#[test]
+fn an_edge_on_a_plane_held_far_off_is_not_shown_on_it() {
+    let normal = Vec3::new(0.48, 0.6, 0.64);
+    let along = Vec3::new(0.8, 0.0, -0.6);
+    let far = |reach: f64| Surface::Plane {
+        frame: Frame::new(Point3::origin() + along * reach, normal, along),
+    };
+    let carrier = Curve3::circle(Point3::origin() - normal, along, Size::fixture(1.0), normal);
+    let [t0, t1] = edge(&carrier);
+    let read = |plane| read_incidence(&carrier, t0, t1, &plane, band());
+    assert_eq!(ended(&read(far(1.0))), "on");
+    let read = read(far(eps() / f64::EPSILON));
+    assert_eq!(ended(&read), "in band", "{read:?}");
 }

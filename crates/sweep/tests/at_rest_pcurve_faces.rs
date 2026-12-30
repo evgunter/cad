@@ -285,9 +285,7 @@ fn a_stale_wide_row_is_refused_complete_or_half_minted() {
 }
 
 /// A parallel of the torus through `p`, its axis tilted `tilt` off the
-/// torus's own: a covered class whose image derives, but whose
-/// certificate does not decide at a tilt inside the band's escalation
-/// zone.
+/// torus's own.
 fn tilted_parallel_through(p: Point3<f64>, tilt: f64) -> Curve3<f64> {
     let r = (p.x * p.x + p.z * p.z).sqrt();
     Curve3::circle(
@@ -304,17 +302,27 @@ fn certificate_refused(e: &PcurveMintError, want: fn(&PcurveCertifyError) -> boo
     matches!(e, PcurveMintError::Certify { error, .. } if want(error))
 }
 
-/// **A covered strut whose refusal the band cannot decide is named** —
-/// a parallel tilted off the torus's axis. At the corner on the tube's
-/// crest, tilted 2ε its incidence read lands in band (`IncidenceRead::Undecided`),
-/// and tilted ε its closed-form image derives and only its certificate
-/// refuses (an `EnvelopeTerm`). Tier 3 names it, the mint refuses with it, and
-/// the reversed body reads the same. At the other corner, where the
-/// tilt moves the circle along the tube, it stays on the torus while its
-/// class reading lands in band: it takes the general lane, tier 3 reads
-/// it clean and the mint stores its projected row.
+/// How far the arc of `carrier` over `[0, span]` stands off the torus of
+/// [`torus_quarter`], of radii 1 and 0.5 about `y`: read at points along it.
+fn off_the_torus(carrier: &Curve3<f64>, span: f64) -> f64 {
+    let at = |i: u32| carrier.eval(span * f64::from(i) / 256.0);
+    let off = |p: Point3<f64>| ((p.x.hypot(p.z) - 1.0).hypot(p.y) - 0.5).abs();
+    (0..=256).map(|i| off(at(i))).fold(0.0, f64::max)
+}
+
+/// **A parallel's strut tilted off the torus's axis is read by its own arc**,
+/// 0.2 of the circle's turn from the corner. At the corner where the tilt
+/// moves the circle along the tube it stays on the torus. At the one on the
+/// tube's crest the circle leaves it by the tilt, and the arc by a fifth of
+/// that. Where the arc is within `ε` and the circle is not shown to be the
+/// parallel, it takes the general lane: tier 3 reads it clean and the mint
+/// stores its projected row. Past `ε` along the arc its incidence read lands
+/// in band (`IncidenceRead::Undecided`), and tilted by `ε` alone it is read as
+/// the parallel, whose closed-form image only its certificate refuses (an
+/// `EnvelopeTerm`). Tier 3 names either refusal and the mint refuses with it.
+/// The reversed body reads the same throughout.
 #[test]
-fn a_tilted_parallel_strut_refuses_its_certificate() {
+fn a_tilted_parallel_strut_is_read_by_its_own_arc() {
     let (f, _, _) = verdicts(None, None);
     assert!(f.is_empty(), "the bare wall is clean: {f:?}");
     let eps = tol().eps();
@@ -333,40 +341,49 @@ fn a_tilted_parallel_strut_refuses_its_certificate() {
             }
         )
     };
-    for (c, k, want) in [(0, 2.0, envelope), (1, 2.0, incidence), (1, 1.0, envelope)] {
-        let tilt = k * eps;
+    let span = 0.2;
+    for (c, k, refusal) in [
+        (0, 2.0, None),
+        (1, 2.0, None),
+        (1, 8.0, Some(incidence)),
+        (1, 1.0, Some(envelope)),
+    ] {
+        let what = format!("parallel tilted {k} ε at {c}");
         let mut body = torus_quarter();
         let (wall, cycle) = torus_wall(&body);
         let p = start_point(&body, cycle[c]);
-        arc_strut(&mut body, cycle[c], tilted_parallel_through(p, tilt), 0.2);
+        let carrier = tilted_parallel_through(p, k * eps);
+        let off = off_the_torus(&carrier, span);
+        assert_eq!(off <= eps, k < 8.0, "{what}: its arc is {off} off");
+        arc_strut(&mut body, cycle[c], carrier, span);
         let f = validate_pcurves(&body, band());
+        let fr = validate_pcurves(&body.revert().unwrap(), band());
         let mut minted = body.clone();
         let m = topo::mint_pcurves_of(&mut minted, &[wall], tol());
-        if c == 0 {
+        let Some(want) = refusal else {
             assert!(
-                f.is_empty() && m.is_ok(),
-                "parallel tilted {tilt} at {c}: the general lane mints clean: {f:?} / {m:?}"
+                f.is_empty() && fr.is_empty() && m.is_ok(),
+                "{what}: the general lane mints clean: {f:?} / {fr:?} / {m:?}"
             );
             assert!(
                 minted.half_edges().any(|(he, _)| minted
                     .pcurve(he)
                     .is_some_and(|row| matches!(row.pcurve(), Pcurve::Projected(_)))),
-                "parallel tilted {tilt} at {c}: the strut's row is its projected image"
+                "{what}: the strut's row is its projected image"
             );
             continue;
-        }
+        };
         assert!(
             matches!(f.as_slice(), [e] if certificate_refused(e, want)),
-            "parallel tilted {tilt} at {c}: tier 3 names the certificate: {f:?}"
+            "{what}: tier 3 names the refusal: {f:?}"
         );
         assert!(
             matches!(&m, Err(e) if certificate_refused(e, want)),
-            "parallel tilted {tilt} at {c}: the mint refuses with it: {m:?}"
+            "{what}: the mint refuses with it: {m:?}"
         );
-        let fr = validate_pcurves(&body.revert().unwrap(), band());
         assert!(
             matches!(fr.as_slice(), [e] if certificate_refused(e, want)),
-            "parallel tilted {tilt} at {c}: reversed, the same verdict: {fr:?}"
+            "{what}: reversed, the same verdict: {fr:?}"
         );
     }
 }
@@ -733,5 +750,82 @@ fn unquoted(text: &str) -> String {
             format!("{}{}", &text[..at], &text[close + 1..])
         }
         None => text.to_owned(),
+    }
+}
+
+/// An extruded half-moon, an arc of 1 m about the origin over `(-half, half)`
+/// and its chord, its top then leaned about the level line square to `along`
+/// until the arc stands `far` over it and as far under.
+fn half_moon_with_its_top_leaned(
+    half: f64,
+    along: Vec3<f64>,
+    far: f64,
+) -> Result<Body<f64>, topo::EulerOpError> {
+    use topo::construction::{Rechart, Redescription};
+    let (sin, cos) = half.sin_cos();
+    let mut body = sweep::test_support::extruded(
+        profile::SketchPlane::xy_at(Point3::origin()),
+        vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(cos, -sin), (0.5 * half).tan()),
+            (Point2::new(cos, sin), 0.0),
+        ])],
+        0.5,
+        tol(),
+    );
+    let (top, sense, frame) = body
+        .faces()
+        .find_map(|(key, face)| match *body.face_surface(key).unwrap() {
+            Surface::Plane { frame } if frame.origin().z > 0.25 && frame.axis().z > 0.9 => {
+                Some((key, face.sense, frame))
+            }
+            _ => None,
+        })
+        .expect("the half-moon has a top");
+    let reach = |k: u32| {
+        let (s, c) = (half * (f64::from(k) / 1024.0 - 1.0)).sin_cos();
+        c * along.x + s * along.y
+    };
+    let (lo, hi) = (0..=2048)
+        .map(reach)
+        .fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)));
+    let lean = 2.0 * far / (hi - lo);
+    let (mid, up) = (0.5 * (lo + hi), Vec3::unit_z());
+    let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
+    let leaned = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(mid * along.x, mid * along.y, frame.origin().z),
+            unit(up - along * lean),
+            unit(along + up * lean),
+        ),
+    };
+    let charts = vec![Rechart::new(leaned, top, sense)];
+    let carried = Redescription::keeping_curves(body.carried_redescriptions(&charts).unwrap());
+    body.set_face_surfaces_describing(charts, &carried, tol())?;
+    Ok(body)
+}
+
+/// **A flat face's arc is read at rest to `ε`, however long it is**: a body
+/// whose top stands off its rim's arc by less than `ε` is valid. No door makes
+/// one that stands off by more: the arc's own certificate refuses the plane.
+#[test]
+fn a_flat_faces_arc_is_on_it_up_to_eps_at_rest() {
+    for half in [0.1, 0.3, 0.7, 1.2] {
+        for along in (0..6).map(|k| 0.5 * f64::from(k)) {
+            let along = Vec3::new(along.cos(), along.sin(), 0.0);
+            for k in [0.5, 0.8, 0.95, 0.99, 1.05, 3.0] {
+                let what = format!("half {half}, leaned along {along:?}, {k} ε off");
+                match half_moon_with_its_top_leaned(half, along, k * tol().eps()) {
+                    Ok(body) => {
+                        let read = topo::validate::validate_geometric(&body, tol());
+                        assert!(k < 1.0 && read.is_ok(), "{what}: {:?}", read.err());
+                    }
+                    Err(refused) => assert!(
+                        k > 1.0
+                            && matches!(refused, topo::EulerOpError::DescriptionUncertified { .. }),
+                        "{what}: {refused:?}"
+                    ),
+                }
+            }
+        }
     }
 }
