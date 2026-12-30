@@ -243,3 +243,18 @@ A boss on part of a side is certified the same way
 `a_straight_rim_on_both_walls_rows_is_a_certified_shared_row`), but its
 union, past the describer now, stops at the interior-loop guard
 (`CurvedPairUnsupported { site: InteriorLoopGuard }`).
+
+## Shape 2 is answered (2026-12-30)
+
+An end on two or more domain sides at once is read by `ssi/four.rs`,
+`end_on_sides`: a cell about the end, one-sided in every held coordinate, over
+which the section's direction has one sign across each of those sides, all into
+the domain or all out of it. Two solutions on those sides would have to lie
+farther in and less far in than each other at once, so there is one, and the
+mean value places it. This is the departure reading that the 2026-10-31 note
+proposes. Both merged poses are rows
+(`an_end_on_several_sides_is_reached_where_the_section_crosses_them_all`, and the
+corner of both). `EndOnSides` is left where the section runs along one of the
+sides at its end.
+
+Shape 1, a carrier along a boundary row of one wall alone, stays open here.
