@@ -51,12 +51,8 @@ region`, left 1, right 2). It stops at its premise, so it reads no pad. PR 11180
 is a candidate, since it changed how a region is cut, but that is not bisected.
 If the new cut is right, the row needs a fixture whose region leaves one plane.
 
-## A fifth row (SHELL, 2026-12-29)
+## A fifth row, a pinned red that stops elsewhere (SHELL, 2026-12-29)
 
-`a_region_near_its_shells_point_is_read_about_it_bit_for_bit`, a pinned red, stops
-elsewhere than its pin on main at `a17ad7b44c7`, ε 1e-9: the walk's pad is 1.78e-5
-and the one-point reading's 1.18e-5, where the pin has 4.25e-6 and 4.21e-6. The
-other two of the table's rows that were run beside it
-(`a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first` and
-`a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit`)
-read there what the table has for main. Whether it has the same cause is not known.
+`a_region_near_its_shells_point_is_read_about_it_bit_for_bit` is red on main at
+`1e0d0553fc1`, at ε 1e-9: it is pinned to stop on pads of 4.25e-6 and 4.21e-6,
+and stops on 1.78e-5 and 1.18e-5. PR 11180 is a candidate, not bisected.

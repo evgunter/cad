@@ -96,3 +96,52 @@ No reading is terminal, and each margin is between ε and K·ε.
   point, while a ring's run is joined (`join::ring_run_turn`).
 
 Each of the four nodes needs both cured before a leaf over it can certify.
+
+## The pair walk's feet: the argument and the draw (2026-12-29)
+
+Read on main at 831cb8dc2bc, and nothing of it built. `near_runs` (`curve_pair/walk.rs`) halves a span's pieces
+about a point until each is shown clear (`FootClear` positive) or is short enough to stop (`FootPiece` not
+past), and hands on the runs of kept pieces. A piece that is not decided is halved or kept, and never dropped. It
+has three users, which rest on different things.
+
+1. **The seeds of feet** (`feet`, `polished_feet`), which is the lofts' path, rest on nothing undecided. No
+   seed: every piece was decided clear, so at every member. On: read at the foot by its own gap and its place on
+   the span, whichever seed led there. Off: shown by the carrier's own walk over all of it (`on_carrier`),
+   whatever the seed. Which of several feet is taken, a member may do otherwise, and the pair walk that comes after
+   settles every pair of pieces by itself. **This last step is the one to doubt**: show at the site that no
+   foot's answer returns before that walk (an end that is a meeting, a budget spent).
+2. **Whether a part leaves its cut** (`leaves`): "leaves" rests on a piece decided clear, "stays" on every
+   ceiling being short, and the rest escalates by names of its own.
+3. **Where a part comes back to its cut** (`returns`): a member may decide here. Each run gives one answer,
+   and the run at the cut is left out. A kept piece that a member shows clear parts one run in two. A straddling
+   `FootPiece` does the reverse, since a member may stop where the box cuts on.
+
+**The form** that was agreed: `near_runs` records neither, and hands on beside its runs the first reading that a member may
+decide. `returns` puts it on the record, and the other two pass it by, each saying why at its site. The rule is that of
+`Answering::first_over` (PR 12218): over the whole run, a reading that some member may decide is what
+stays, wherever it came, and one that is terminal at every member goes. Take it from there.
+
+**The ring reader first.** `ring_path::meet_refused` turns a `Touch` and an `Unread` into "this path says
+nothing", and an `Unread` need leave no escalation (the walk's budget, a foot that nothing admits). Lost to the
+width of a box, such a refusal has to leave a name (as `Unsettled::lost_over_a_box` does in PR 12205), and one that
+every member shares leaves nothing. It was a guess that this is why the two boxes of
+`a-rod-crossed-by-a-pin-certifies-over-no-box-for-the-pair-walks-foot-readings` said what no member does. They no longer
+show, so it is not tested.
+
+**The draw.**
+
+- *Pairs*: a spline with a line, a circle and a spline, a few with a spiric, set where the answer turns: an end 0
+  to 12 ε off the other curve; a hairpin that passes the point twice, 8 to 12 ε apart above all; a cut spline
+  that comes back to its cut. Boxes of ±1e-3 ε to ±1e3 ε, 25 members each, at three ε. Of the boxes with nothing
+  open, none may have a member that differs. A member that refuses differs, the walk's budget included, and so
+  does a box that refuses where its members answer. **What goes out is compared too**: the number of
+  meetings, and each member's place inside the box's `Members` (PR 12166).
+- *The rod and pin*: that row's 500 boxes. The harness is `chord_join/agreeing_paths_rows.rs` at 2b2a5cb05e3;
+  `IslandReading`'s two fields are one now, `wall: RingWall::of(&surface).unwrap().into_owned()`.
+- *The lofts*: the four documents above. The two names have to be gone and `Carrier` unchanged. The lofts certify
+  nothing until `Carrier` is gone too.
+- *Mutants*: `returns` leaves nothing; the seeds leave everything; the name in `meet_refused` is out.
+
+**Beside it**: PR 12220 takes the readings that `meet` decided off its record and leaves each undecided one. It
+edits `return_in`, `return_steps` and `return_records`, next to `returns`, and none of the three users above.
+Merge it in when it lands.
