@@ -345,3 +345,19 @@ Everything started is finished and merged, and nothing new starts. Started: PR
 11130, PR 11327, and the round cut of a flat rest (`bypiece/round-cut-of-a-rest`).
 **Piece C is not started**, and is the first unit of the next sitting. What it
 should do is in the entry above and in its row.
+
+## 2026-12-30: wound down, and the track handed back
+
+- **PR 11130 and PR 11327 are on main.** The second confirming read of PR 11327
+  asked for code so that a blend says again a touch that the assembly could not
+  read. It got none: the touch is on a cell that the blend did not make, and the
+  assembly's own finding says it in the same document. The row is
+  `a-blend-says-nothing-of-a-touch-that-its-assembly-could-not-record`.
+- **The round cut of a flat rest is written and is not on main.** It has had no
+  review, and the 48 documents have not been run on it. The branch
+  `bypiece/round-cut-of-a-rest` holds its probe scenes alone. The fix was held
+  back at the push and waits for Ev's word, so look on that branch first.
+- **Piece C is not started**, and is the next unit once the round cut is in.
+- A draft's green `gate ok` tests nothing. A push and "ready for review" a few
+  seconds apart can run in the wrong order, and the draft's run then cancels the
+  real one: wait for the draft's run before you mark a PR ready.
