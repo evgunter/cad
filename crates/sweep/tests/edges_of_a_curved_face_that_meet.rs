@@ -569,8 +569,15 @@ fn a_rim_that_changes_sides_over_a_shared_run_refuses() {
 /// passes change sides over the run. Two lobes meet at a corner, and so do two
 /// whose passes go straight on through each other. Each stands along the wall's
 /// parallels and along its meridians, which are lines on a cylinder and a cone.
-/// Red where one key or one vertex is taken for a pinch, or asks nothing, and
-/// where two lines from one vertex are not read.
+///
+/// Of a rim with a third pass between the two, the corners at the place are
+/// refused, and no run: the third runs along one pass with the void between
+/// them and along the other with the face between, which do not go on from each
+/// other.
+///
+/// Red where one key or one vertex is taken for a pinch, or asks nothing, where
+/// two lines from one vertex are not read, and where a run goes on from every
+/// other that ends at its vertex.
 #[test]
 fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
     // The run is along the second coordinate at a half, and the place on it.
@@ -606,11 +613,29 @@ fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
         ]
     };
     let (up, right) = ((0.7, 0.9), (0.9, 0.7));
+    // In thirds, but for the margin.
+    let thirds = [
+        (2, 0),
+        (2, 1),
+        (0, 1),
+        (0, 2),
+        (1, 2),
+        (1, 1),
+        (3, 1),
+        (3, 2),
+        (0, 2),
+        (0, 1),
+        (1, 1),
+        (1, 0),
+    ];
+    let third = |k: i32| 0.2 + 0.2 * f64::from(k);
+    let parted = thirds.map(|(u, s)| (third(u), third(s))).to_vec();
     let figures = [
         ("a neck", (0.5, 0.5), neck([0.2, 0.8]), false),
         ("an eight", (0.5, 0.5), neck([0.8, 0.2]), true),
         ("two lobes", (0.7, 0.7), lobes(right, up), false),
         ("two lobes crossed", (0.7, 0.7), lobes(up, right), true),
+        ("parted", (third(1), third(1)), parted, false),
     ];
     let mut other = Vec::new();
     for wall in round_walls::<f64>() {
@@ -650,7 +675,10 @@ fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
                                 | ValidationError::PinchCornerCrossed { .. }
                         )
                     };
-                    let right = if *crossed {
+                    let pinch = |e: &_| matches!(e, ValidationError::PinchCornerCrossed { .. });
+                    let right = if *figure == "parted" && at != "two keys" {
+                        !found.is_empty() && found.iter().all(pinch)
+                    } else if *crossed {
                         found.iter().any(crosses)
                     } else {
                         found.is_empty()

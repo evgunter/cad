@@ -763,15 +763,6 @@ fn a_run_straight_on_through_one_point_passed_twice() {
         (1.0, 3.0),
         (0.0, 3.0),
     ];
-    let one_vertex = |body: &mut Body<f64>, pair: [VertexKey; 2]| {
-        share_a_point_key(body, pair);
-        for (_, half) in body.half_edges.iter_mut() {
-            if half.start == pair[1] {
-                half.start = pair[0];
-            }
-        }
-        body.vertices.remove(pair[1]);
-    };
     for (name, outline, pair, crossed) in [
         ("neck", &neck[..], [3, 10], false),
         ("jaws", &jaws[..], [5, 12], false),
@@ -798,6 +789,51 @@ fn a_run_straight_on_through_one_point_passed_twice() {
             }
         }
     }
+}
+
+/// Makes the second of `pair` the first, where the two stand at one place.
+fn one_vertex(body: &mut Body<f64>, pair: [VertexKey; 2]) {
+    share_a_point_key(body, pair);
+    for (_, half) in body.half_edges.iter_mut() {
+        if half.start == pair[1] {
+            half.start = pair[0];
+        }
+    }
+    body.vertices.remove(pair[1]);
+}
+
+/// **Runs of two passes of one vertex do not go on from each other.** The loop
+/// passes `(1, 2)`, `(0, 2)` and `(0, 3)` twice, each on one vertex. The runs
+/// there have the void between them in one place and the face in another, and
+/// none crosses: the corners at `(1, 2)` are all that is refused. Red where a run goes on from every other that ends at its
+/// vertex.
+#[test]
+fn runs_of_two_passes_of_one_vertex_are_apart() {
+    let outline = [
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+        (0.0, 3.0),
+        (3.0, 3.0),
+        (3.0, 2.0),
+        (1.0, 2.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+        (0.0, 2.0),
+        (2.0, 2.0),
+    ];
+    let (mut body, v, _) = sheet(&outline, &[]);
+    for [a, b] in [[2, 7], [3, 10], [4, 9]] {
+        one_vertex(&mut body, [v[a], v[b]]);
+    }
+    let (words, touched) = arm(&body);
+    let pinch = |word: &ValidationError| matches!(word, ValidationError::PinchCornerCrossed { .. });
+    assert!(
+        words.len() == 2 && words.iter().all(pinch),
+        "the pinch on each face, and no run: {words:?}"
+    );
+    assert_ne!(runs(&touched), 0, "{touched:?}");
 }
 
 /// **A run whose ends are each read by half is undecided, on the margin that
