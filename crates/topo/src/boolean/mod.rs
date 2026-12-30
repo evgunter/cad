@@ -9948,14 +9948,15 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     // face of each operand, each minted in both (`node::mint_joints`).
     let joint_pairs =
         glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
-    for minted in node::mint_joints(
+    let (joints, unplaced_joints) = node::mint_joints(
         &declared.sections,
         (&mut a, &mut b),
         (a_indexed, b_indexed),
         &joint_pairs,
         band,
         tol,
-    )? {
+    )?;
+    for minted in joints {
         null_edges.extend(minted.edges)?;
         null_pairs.extend(minted.pairs);
         pierce_rings.extend(minted.ring);
@@ -10288,6 +10289,13 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let out = insert::mint_plans(&mut a, &mut b, &plans, &orbits, band)?;
     null_edges.extend(out.edges)?;
     null_pairs.extend(out.pairs);
+    node::refuse_wanted(
+        &declared.sections,
+        (&a, &b),
+        &null_edges.records,
+        unplaced_joints,
+        band,
+    )?;
     let NullEdges {
         records: null_edges,
         copies,
