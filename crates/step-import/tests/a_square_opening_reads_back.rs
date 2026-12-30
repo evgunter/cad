@@ -159,7 +159,8 @@ fn a_square_opening_survives_a_step_file() {
     for (what, body, pick, ends) in rows {
         let open = |body: &AtRestBody<f64>| {
             let faces = pick(body);
-            let opening = Opening::of_list(faces, OpeningMode::Square).expect("an opened face");
+            let opening =
+                Opening::of_list(faces, OpeningMode::SquareToWall).expect("an opened face");
             let made = topo::shell_open(body, 0.2, &opening, tol, WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{what}: {e}"));
             assert_eq!(made.naming.ends.faces.len(), ends, "{what}");

@@ -1766,7 +1766,7 @@ boundary
 (`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
 and a wall that goes all the way round between two flanges, or beside one
 (`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
-The end square to the wall refuses (`NoSquareEnd`), where the mouth narrows,
+The end square to the wall is not built (`NoSquareEnd`), where the mouth narrows,
 
 - along an edge that is neither straight nor a circle that the wall turns
   with (`work/shell/a-square-end-along-an-elliptic-edge-is-not-built.md`);
@@ -1781,7 +1781,7 @@ The end square to the wall refuses (`NoSquareEnd`), where the mouth narrows,
 It refuses too where the body is so shallow that an end would reach the wall
 across from it (`OpeningShallow`,
 `work/shell/a-shallow-tray-with-a-round-edge-does-not-open-square.md`).
-*A square end that the band reads no length away from the flat one is the flat
+*An end square to its wall that the band reads no length away from the flat one is the flat
 one.* Where it does not tell the length between them from none, the opening
 refuses as undecided (`SquareEndUndecided`).
 
@@ -1802,7 +1802,10 @@ them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
-walls that leave none of the opening (`OpeningFilled`), and two walls of which
+walls that leave none of the opening (`OpeningFilled`), a wall with no end square
+to itself behind a chamfer or a round narrower than it is (`NoSquareEnd`,
+`Behind`: the opened face begins less than `t` in from the wall's face, and that
+face less than `t` down from the opened one), and two walls of which
 one's outside just touches the other's inside, since something there is exactly
 `t` away (`OpeningTouched`).
 

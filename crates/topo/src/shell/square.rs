@@ -59,6 +59,10 @@ pub enum SquareEndBar {
     /// The ends of the walls on either side of it meet, and leave nothing of
     /// its own.
     Short,
+    /// The wall reaches the opened face behind a kept one that is narrower
+    /// than the walls are thick, a small chamfer's or round's, and has no edge
+    /// there to end straight in from.
+    Behind,
     /// The wall is on a round no larger than the wall is thick, so its end
     /// closes on the round's axis.
     Round,
@@ -102,6 +106,10 @@ impl SquareEndBar {
                  ends has a curved edge"
             }
             Self::Short => "the ends of the walls on either side of it take its whole length",
+            Self::Behind => {
+                "it reaches the open face behind a chamfer, a round or another face that is \
+                 narrower than the wall, and has no edge there to end at"
+            }
             Self::Round => "it goes round something no wider than the wall is thick",
             Self::BesideOpen => "the open face shares an edge with another open face",
             Self::AtOpenCorner => "the open face touches another open face at a corner",
@@ -125,6 +133,7 @@ impl SquareEndBar {
     /// What the author can change to have the end, where that is known.
     pub(super) fn lever(self) -> Option<&'static str> {
         match self {
+            Self::Behind => Some("shell first, and break that edge after"),
             Self::Short | Self::Round | Self::Thinned | Self::Deep => Some(THINNER_WALL),
             Self::Edge
             | Self::Corner
@@ -365,6 +374,7 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
             let end = match lowest_foot(site, (face, wall), he)? {
                 None => End::Flat,
                 Some(depth) => {
+                    behind_narrow(site, (face, wall), he)?;
                     let strip = strip(site, (face, wall), he)?;
                     let held = ends.depth(face);
                     ends.depth.insert(face, held.max(depth));
@@ -496,6 +506,71 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         return Err(edge());
     }
     Ok(along.iter().map(|at| at.2).reduce(T::max))
+}
+
+/// Refuses where a wall reaches the opened face `face` behind the kept face
+/// `narrow` ([`SquareEndBar::Behind`]). The two share the edge of `he`.
+///
+/// It is the wall of a face that `narrow` ends at on its other side, where the
+/// opened face begins less than the thickness in from that one, and that one
+/// less than the thickness down from the opened face. So a chamfer that is
+/// long one way is a wall like another, as a side that leans is. Each is read at
+/// [`STATIONS`] of its edge, and once is enough. A face that comes to an end of
+/// the opened face's edge is not behind it, but next to it.
+fn behind_narrow<T: Decide + crate::props::AtRestPolicy>(
+    site: &Site<'_, T>,
+    (face, narrow): (FaceKey, FaceKey),
+    he: HeKey,
+) -> Result<(), ShellError<T>> {
+    let body = site.operand;
+    let next_to = [he, mate_of(body, he)].map(|he| faces_round(body, start(body, he)));
+    let points = |he: HeKey| -> Result<Vec<Point3<T>>, ShellError<T>> {
+        let curve = body.stored_curve(edge_of(body, he)).map_err(rim(face))?;
+        let (carrier, span) = (curve.carrier(), curve.params());
+        let at = (0..=STATIONS).map(|k| T::station(span.0, span.1, k, STATIONS));
+        Ok(at.map(|t| carrier.eval(t)).collect())
+    };
+    // How far `p` is inside `of`.
+    let depth = |of: FaceKey, p: Point3<T>| {
+        let view = body.proven_face(of);
+        -(view.record().sense).signed(height(view.expect_described(), p))
+    };
+    // Across a flat face from an outline of it is another edge break, and a hole
+    // in it has the whole face round it. A hole so near is what the end runs into.
+    let flat = matches!(
+        body.proven_face(narrow).expect_described(),
+        Surface::Plane { .. }
+    );
+    let outline = |he| proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop;
+    let ours = outline(mate_of(body, he));
+    for other in body.proven_face(narrow).half_edges() {
+        let wall = body.face_of_linked(mate_of(body, other));
+        if wall == narrow
+            || (flat && outline(other) != ours)
+            || site.opened.contains(&wall)
+            || next_to.iter().any(|faces| faces.contains(&wall))
+        {
+            continue;
+        }
+        let read = |length| {
+            site.sign(ShellRead::WallLeft, length)
+                .map(|sign| sign == Sign::Positive)
+                .map_err(undecided(face, wall, UndecidedEnd::Clear))
+        };
+        let comes_near = |of: FaceKey, he: HeKey| -> Result<bool, ShellError<T>> {
+            for p in points(he)? {
+                let depth = depth(of, p);
+                if read(depth)? && read(site.thickness - depth)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        };
+        if comes_near(wall, he)? && comes_near(face, other)? {
+            return Err(barred(face, wall, SquareEndBar::Behind));
+        }
+    }
+    Ok(())
 }
 
 /// Whether the normal of `surface` keeps one angle to `carrier`'s frame along
@@ -1209,10 +1284,10 @@ fn comes_to<T: Decide>(
 /// deep as the walls' ends go, as what the ends run into there, or as that
 /// depth. `near` is the pair of flat walls that stand too near for it, if any.
 ///
-/// A face that the walls use up says so itself, whatever depth it is read at,
-/// and a cavity that is not to be had with the opened faces where they stand
-/// for another reason than an end is not this one's: the caller asks only where
-/// a wall does not come to the opened face there.
+/// A face that the walls alone use up says so itself, and a cavity that is not
+/// to be had with the opened faces where they stand for another reason than an
+/// end is not this one's: the caller asks only where a wall does not come to
+/// the opened face there.
 pub(super) fn too_deep<T: Decide + crate::props::AtRestPolicy>(
     error: ShellError<T>,
     near: impl FnOnce() -> Option<ShellError<T>>,
@@ -1223,16 +1298,26 @@ pub(super) fn too_deep<T: Decide + crate::props::AtRestPolicy>(
     let ShellError::Face { face, error: cause } = &error else {
         return error;
     };
-    if matches!(
-        **cause,
-        ReplaceFaceError::MovedCornersPass {
-            cause: PassCause::UsedUp(_),
-            ..
-        }
-    ) {
-        return error;
-    }
     let operand = site.operand;
+    if let ReplaceFaceError::MovedCornersPass {
+        edge,
+        cause: PassCause::UsedUp(used),
+        ..
+    } = &**cause
+    {
+        // Wider than the wall, and with a cut opened face at an end of the
+        // edge that ran out: it is that face's depth that took the rest.
+        let (from, to) = crate::query::edge_ends(operand, *edge);
+        let mut round = faces_round(operand, from).into_iter();
+        let mut round = round.by_ref().chain(faces_round(operand, to));
+        let wider = site.sign(ShellRead::EndRunsOn, used.width - site.thickness);
+        return match round.find(|&f| ends.is_cut(f)) {
+            Some(opened) if matches!(wider, Ok(Sign::Positive)) => {
+                barred(opened, beside(site, opened), SquareEndBar::Deep)
+            }
+            _ => error,
+        };
+    }
     if let Some(ShellError::WallClearance { face, other, .. }) = near() {
         for (opened, across) in [(face, other), (other, face)] {
             if !site.opened.contains(&opened) {

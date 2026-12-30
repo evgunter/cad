@@ -44,7 +44,7 @@ use crate::session::SessionOp;
 /// **How the walls end beside a face opened here**, until a person picks
 /// another: the mode that has a place to end at any edge of an opening, a
 /// smooth one too, and is flat where the walls stand upright.
-pub const STARTS_AT: OpeningMode = OpeningMode::Square;
+pub const STARTS_AT: OpeningMode = OpeningMode::SquareToWall;
 
 /// **What the shell tool holds**: the body, the faces it opens, and how
 /// the walls end beside them.
@@ -82,7 +82,7 @@ impl Default for ShellTool {
 pub const fn mode_says(mode: OpeningMode) -> &'static str {
     match mode {
         OpeningMode::Flat => "every rim lies flat in the face that was opened",
-        OpeningMode::Square => "each wall ends straight in from its edge, square to itself",
+        OpeningMode::SquareToWall => "each wall ends straight in from its edge, square to itself",
         OpeningMode::Mitred => "each wall ends on a slope, like a corner of a picture frame",
     }
 }

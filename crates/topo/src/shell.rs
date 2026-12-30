@@ -735,7 +735,7 @@ pub enum ShellError<T: Real> {
         what: &'static str,
     },
     /// **A wall beside an opened face has no square end the kernel builds**,
-    /// with the walls' ends asked for square ([`OpeningMode::Square`]).
+    /// with the walls' ends asked for square ([`OpeningMode::SquareToWall`]).
     NoSquareEnd {
         /// The designated face.
         face: FaceKey,
@@ -746,7 +746,7 @@ pub enum ShellError<T: Real> {
         /// A mode that opens the same faces at this thickness.
         instead: Option<OpeningMode>,
     },
-    /// **How a wall ends square is not decided** ([`OpeningMode::Square`]).
+    /// **How a wall ends square is not decided** ([`OpeningMode::SquareToWall`]).
     SquareEndUndecided {
         /// The designated face.
         face: FaceKey,
@@ -760,7 +760,7 @@ pub enum ShellError<T: Real> {
         instead: Option<OpeningMode>,
     },
     /// **A wall that ends square runs into another wall**
-    /// ([`OpeningMode::Square`]): its end, or the wall just behind it, comes to
+    /// ([`OpeningMode::SquareToWall`]): its end, or the wall just behind it, comes to
     /// the inner side of a wall across from it, or to that wall's own end.
     EndCrosses {
         /// The designated face.
@@ -773,7 +773,7 @@ pub enum ShellError<T: Real> {
         instead: Option<OpeningMode>,
     },
     /// **The body is too shallow at an opening for its walls to end square**
-    /// ([`OpeningMode::Square`]): a wall's end reaches in from the opened face
+    /// ([`OpeningMode::SquareToWall`]): a wall's end reaches in from the opened face
     /// as far as the inner side of the wall across from it, or farther. It is
     /// [`Self::EndCrosses`] where the two faces look away from each other.
     OpeningShallow {
@@ -991,8 +991,8 @@ impl<T: Real> ShellError<T> {
                         f.write_str(", which is open, so it has no place to end flat there")?;
                     }
                 }
-                if *instead == Some(OpeningMode::Square) {
-                    f.write_str(". A square end has one")?;
+                if *instead == Some(OpeningMode::SquareToWall) {
+                    f.write_str(". An end square to the wall has one")?;
                 }
                 let lever = match why {
                     NoFlatEnd::Smooth => {
@@ -1013,7 +1013,7 @@ impl<T: Real> ShellError<T> {
                 if *why == SquareEndBar::Thinned {
                     f.write_str(" would be left thinner than asked behind ")?;
                 } else {
-                    f.write_str(" has no square end that can be built beside ")?;
+                    f.write_str(" has no end square to it that can be built beside ")?;
                 }
                 f.cell(key(face))?;
                 write!(f, ", which is open: {}. ", why.said())?;
@@ -1040,7 +1040,7 @@ impl<T: Real> ShellError<T> {
                     UndecidedEnd::Clear => {
                         f.write_str("whether the wall of ")?;
                         f.cell(key(wall))?;
-                        f.write_str(", or another with a square end beside ")?;
+                        f.write_str(", or another that ends square to itself beside ")?;
                         f.cell(key(face))?;
                         (
                             ", which is open, stays clear of the walls near it",
@@ -1048,7 +1048,7 @@ impl<T: Real> ShellError<T> {
                         )
                     }
                     UndecidedEnd::Corner => {
-                        f.write_str("where the square end of the wall of ")?;
+                        f.write_str("where the end square to the wall of ")?;
                         f.cell(key(wall))?;
                         f.write_str(" beside ")?;
                         f.cell(key(face))?;
@@ -1073,7 +1073,7 @@ impl<T: Real> ShellError<T> {
             } => {
                 f.write_str("the wall of ")?;
                 f.cell(key(wall))?;
-                f.write_str(", which ends square beside ")?;
+                f.write_str(", which ends square to itself beside ")?;
                 f.cell(key(face))?;
                 f.write_str(", which is open, runs into the wall of ")?;
                 f.cell(key(other))?;
@@ -1089,7 +1089,7 @@ impl<T: Real> ShellError<T> {
             } => {
                 f.write_str("the body is too shallow under ")?;
                 f.cell(key(face))?;
-                f.write_str(", which is open, for its walls to end square: ")?;
+                f.write_str(", which is open, for its walls to end square to themselves: ")?;
                 f.cell(key(across))?;
                 write!(
                     f,
@@ -1191,7 +1191,7 @@ impl<T: Real> ShellError<T> {
             Self::OpenFaceChartPartial { .. } => write!(
                 f,
                 "a face was designated open but another face on its chart was not, and walls \
-                 that end flat open a chart whole. Recourse: end the walls square, or \
+                 that end flat open a chart whole. Recourse: end each wall square to itself, or \
                  designate every face of that chart, or none"
             ),
             Self::OpenFaceRimNotExpressible { what, .. } => write!(
@@ -1939,7 +1939,7 @@ pub struct ShellNaming {
     pub source: crate::SourceGeometry,
 }
 
-/// **A wall's square end** ([`OpeningMode::Square`]): one for each edge that
+/// **A wall's square end** ([`OpeningMode::SquareToWall`]): one for each edge that
 /// the wall has with an opened face and does not end flat along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WallEnd {
@@ -2546,7 +2546,7 @@ fn shell_ended<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         tol,
     };
     let ends = match mode {
-        OpeningMode::Square => square::read(&site, &solid_charts)?,
+        OpeningMode::SquareToWall => square::read(&site, &solid_charts)?,
         OpeningMode::Flat | OpeningMode::Mitred => square::Ends::flat(),
     };
     let flat = |face: FaceKey| {
@@ -2688,7 +2688,7 @@ fn shell_ended<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
                 let read = match mode {
                     // The end is a strip there, and what else may bar it is
                     // asked before this.
-                    OpeningMode::Square => {
+                    OpeningMode::SquareToWall => {
                         let ended = no_flat_end(body, (open_faces, thickness), error.clone(), band);
                         comes_to_none.set(comes_to_none.get() || ended.is_ok());
                         Err(error)
@@ -7390,7 +7390,9 @@ fn check_designation<T: Decide>(
     // door's own contract), so a chart cannot stay for one face and go in
     // for another. A wall that ends square wants the two together: it runs
     // smoothly into the opened face there, and stands in from the edge.
-    let partial = open_faces.iter().filter(|_| mode != OpeningMode::Square);
+    let partial = open_faces
+        .iter()
+        .filter(|_| mode != OpeningMode::SquareToWall);
     for &face in partial {
         let key = proven(&body.faces, face, EntityId::Face).surface;
         let group = solid_charts

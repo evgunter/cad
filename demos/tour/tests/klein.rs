@@ -124,7 +124,7 @@ fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
 }
 
 /// The two agree on the bulb, whose walls stand upright at both its ends.
-const MODES: [OpeningMode; 2] = [OpeningMode::Flat, OpeningMode::Square];
+const MODES: [OpeningMode; 2] = [OpeningMode::Flat, OpeningMode::SquareToWall];
 
 /// The solid bulb of flare `flare` shelled by the wall, its flat faces at
 /// the heights `at` opened.

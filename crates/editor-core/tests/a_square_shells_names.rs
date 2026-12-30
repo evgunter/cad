@@ -53,7 +53,7 @@ fn tub(outline: &[(f64, f64)], leans: &[(&[u32], f64)]) -> Tub {
         (doc, target) = fixture::insert(doc, node);
         drafts.push(target);
     }
-    let open = topo::Opening::of([top(prism)], topo::OpeningMode::Square);
+    let open = topo::Opening::of([top(prism)], topo::OpeningMode::SquareToWall);
     let (doc, shell) = fixture::insert(doc, Node::shell(target, len(T), Some(open)));
     Tub { doc, drafts, shell }
 }

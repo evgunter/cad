@@ -3209,7 +3209,7 @@ pub(crate) enum OpeningMode {
     Flat,
     /// Straight in from the edge, square to the wall, or on the opened face
     /// where the wall's inner side meets that first.
-    Square,
+    SquareToWall,
     /// Where the wall meets the opened face moved in as well.
     Mitred,
 }
@@ -3218,7 +3218,7 @@ impl OpeningMode {
     const fn to_kernel(self) -> pncad::topo::OpeningMode {
         match self {
             Self::Flat => pncad::topo::OpeningMode::Flat,
-            Self::Square => pncad::topo::OpeningMode::Square,
+            Self::SquareToWall => pncad::topo::OpeningMode::SquareToWall,
             Self::Mitred => pncad::topo::OpeningMode::Mitred,
         }
     }
@@ -3228,7 +3228,7 @@ impl OpeningMode {
     const fn of_kernel(mode: pncad::topo::OpeningMode) -> Self {
         match mode {
             pncad::topo::OpeningMode::Flat => Self::Flat,
-            pncad::topo::OpeningMode::Square => Self::Square,
+            pncad::topo::OpeningMode::SquareToWall => Self::SquareToWall,
             pncad::topo::OpeningMode::Mitred => Self::Mitred,
         }
     }
@@ -3281,7 +3281,7 @@ impl Opening {
             self.faces(py)?,
             match self.mode() {
                 OpeningMode::Flat => "Flat",
-                OpeningMode::Square => "Square",
+                OpeningMode::SquareToWall => "SquareToWall",
                 OpeningMode::Mitred => "Mitred",
             }
         ))

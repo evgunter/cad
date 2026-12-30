@@ -1263,7 +1263,7 @@ fn an_end_opens_where_a_seam_slides_past_its_corner() {
         let made = opens(&what, &body, &[end], t, want);
         assert_eq!(parts(&made), (1, 1), "{what}");
         // The end's walls stand upright, so the two modes end them alike.
-        let square = topo::Opening::of([end], topo::OpeningMode::Square);
+        let square = topo::Opening::of([end], topo::OpeningMode::SquareToWall);
         let square = topo::shell_open(&body, t * 1e-3, &square, tol, geom_core::WorkAllowance::ONE);
         let square = square.unwrap_or_else(|e| panic!("{what}, square: {e}"));
         assert!(

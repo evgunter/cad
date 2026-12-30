@@ -1,5 +1,5 @@
 //! **Where the walls beside an opening end when they are asked to end
-//! square** (`topo::OpeningMode::Square`): straight in from the edge along
+//! square** (`topo::OpeningMode::SquareToWall`): straight in from the edge along
 //! the kept face's own normals, or on the opened face where the moved face
 //! meets that first.
 //!
@@ -606,7 +606,7 @@ fn a_shallow_tray_with_a_round_edge_refuses() {
                 (w - 2.0 * t) * (h - r - t) + (w - t - r) * q + PI / 4.0 * q * q + (w - t - r) * t;
             opens("the deeper", &body, &[top], t, section * (d - 2.0 * t));
         } else {
-            let said = open(&body, &[top], t, OpeningMode::Square).expect_err("the shallow");
+            let said = open(&body, &[top], t, OpeningMode::SquareToWall).expect_err("the shallow");
             assert!(
                 matches!(said, ShellError::OpeningShallow { .. }),
                 "{said:?}"
@@ -635,7 +635,7 @@ fn a_lean_that_the_band_cannot_read_refuses() {
         let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
         let body = finished("the bar", prism(outline, l, tol), tol);
         let top = facing(&body, Vec3::unit_y());
-        let made = open(&body, &[top], t, OpeningMode::Square);
+        let made = open(&body, &[top], t, OpeningMode::SquareToWall);
         // Ten of the band's zeros are where it reads a length for certain.
         if (1.0..10.0).contains(&units) {
             open(&body, &[top], t, OpeningMode::Flat).expect("flat opens it");
@@ -728,7 +728,7 @@ fn an_opened_body_is_cut_and_shelled_again() {
         ("a tapered cup", tapered, y, [0.0, 1.5, 0.0], true),
     ] {
         let opening = [facing(&body, way)];
-        let made = open(&body, &opening, 0.3, OpeningMode::Square)
+        let made = open(&body, &opening, 0.3, OpeningMode::SquareToWall)
             .unwrap()
             .body;
         let (whole, _) = volume(&made, what);

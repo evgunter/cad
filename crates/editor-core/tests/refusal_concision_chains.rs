@@ -7651,7 +7651,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Smooth,
-                    instead: Some(topo::OpeningMode::Square),
+                    instead: Some(topo::OpeningMode::SquareToWall),
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),

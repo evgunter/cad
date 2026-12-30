@@ -267,11 +267,13 @@ pub mod sphere_recut;
 /// over stored carriers that evaluates no surface, so it routes here.
 pub mod maximal_spheres;
 
+/// Bodies that the `shell` verb opened, and what a row checks of one: body
+/// authoring, and readers of a result's volume and mesh.
+pub mod opened;
 /// The `shell` verb's operands — the vessel, the tube, the hollow box
 /// and the two-void box — and the two role readers a shell row runs
 /// over them. Body authoring plus readers that evaluate no surface, so
 /// it routes here.
-pub mod opened;
 pub mod shell_operands;
 
 /// The torus-walled revolves — the barrel, the teapot's belly and the

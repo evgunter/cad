@@ -96,7 +96,7 @@ struct Mode(OpeningMode);
 const fn token(mode: OpeningMode) -> &'static str {
     match mode {
         OpeningMode::Flat => "flat",
-        OpeningMode::Square => "square",
+        OpeningMode::SquareToWall => "square_to_wall",
         OpeningMode::Mitred => "mitred",
     }
 }

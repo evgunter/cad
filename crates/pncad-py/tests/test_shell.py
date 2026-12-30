@@ -294,7 +294,7 @@ class TestRefusals(unittest.TestCase):
         opening = Opening([top], OpeningMode.Flat)
         self.assertEqual(opening.faces, [top])
         self.assertEqual(opening.mode, OpeningMode.Flat)
-        self.assertNotEqual(opening, Opening([top], OpeningMode.Square))
+        self.assertNotEqual(opening, Opening([top], OpeningMode.SquareToWall))
         with self.assertRaises(TypeError):
             Opening([top])
         with self.assertRaisesRegex(ValueError, "at least one face"):

@@ -9874,7 +9874,7 @@ mod tag {
         /// only by an opened one.
         opening_mode {
             FLAT = 1,
-            SQUARE = 2,
+            SQUARE_TO_WALL = 2,
             MITRED = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
@@ -10644,7 +10644,7 @@ where
             if let Some(opening) = open.opening() {
                 h.write_tag(match opening.mode {
                     topo::OpeningMode::Flat => tag::opening_mode::FLAT,
-                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::SquareToWall => tag::opening_mode::SQUARE_TO_WALL,
                     topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
                 });
             }

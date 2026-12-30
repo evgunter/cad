@@ -114,9 +114,9 @@ fn assert_mass(ev: &Evaluation<f64>, node: RecipeNodeId, pin: MassPin) {
 fn a_mode_written_asks_the_shell_again_and_back_gives_the_same_body() {
     let (doc, _, shell) = scene();
     let flat = run(&doc, None);
-    let square = in_mode(&doc, shell, OpeningMode::Square);
+    let square = in_mode(&doc, shell, OpeningMode::SquareToWall);
     assert_eq!(opened(&doc, shell).mode, OpeningMode::Flat);
-    assert_eq!(opened(&square, shell).mode, OpeningMode::Square);
+    assert_eq!(opened(&square, shell).mode, OpeningMode::SquareToWall);
     assert_eq!(opened(&square, shell).faces, opened(&doc, shell).faces);
     assert!(!square.bit_eq(&doc));
 

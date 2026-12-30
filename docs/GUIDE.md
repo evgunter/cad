@@ -1623,10 +1623,12 @@ those faces becomes a rim, so a box opened at its top is a cup. `None`
 opens nothing, and the hollow is sealed.
 
 - **You say how the walls end.** With `OpeningMode.Flat` every rim lies in
-  the opened face. `Square` ends each wall straight in from its edge. That
+  the opened face. `SquareToWall` ends each wall straight in from its edge. That
   is flat too where the walls stand upright or the mouth widens. Where the
   mouth narrows the end is square to its wall, and there is one where the
-  opened face runs smoothly into the wall, which flat has no end for.
+  opened face runs smoothly into the wall, which flat has no end for. A chamfer
+  or a round at the opening that is narrower than the wall refuses: shell first,
+  and break that edge after.
   `Mitred` will end each wall on a slope, as the corner of a picture frame
   is cut, and refuses for now. No mode is assumed for you.
   `DocEdit.set_shell_open` changes it later.

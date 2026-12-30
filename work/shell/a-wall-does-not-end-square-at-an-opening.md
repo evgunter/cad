@@ -83,7 +83,12 @@ code is `crates/topo/src/shell/square.rs`.
 - **An opened body with uneven walls does not shell again**, since four planes
   meet at a corner of its mouth
   (`an-opened-cup-with-uneven-walls-does-not-shell-again`).
-- What the square end does not build has a row each:
+- **A kept face counts as narrower than the wall where it is so both ways**: the
+  opened face begins less than `t` in from the wall behind it, and that wall less
+  than `t` down from the opened face. A 45° chamfer is so for a leg under `t`, and
+  a round for a radius under `t`. A face long one way is a side that leans, and has
+  an end of its own.
+- What the end square to the wall does not build has a row each:
   `a-square-end-along-an-elliptic-edge-is-not-built`,
   `a-shallow-tray-with-a-round-edge-does-not-open-square` and
   `a-square-end-refuses-where-a-seam-slides-past-a-corner`. Three walls or more

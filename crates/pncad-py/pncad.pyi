@@ -2632,14 +2632,14 @@ class AssertionRelation:
 
 class OpeningMode:
     """How a shell's walls end beside a face it opens. Every `Opening`
-    states one. `Flat` puts every rim in the opened face. `Square` ends
+    states one. `Flat` puts every rim in the opened face. `SquareToWall` ends
     each wall straight in from the edge, square to the wall, or on the
     opened face where the wall's inner side meets that first. `Mitred`
     (where the wall meets the opened face moved in as well) is not built
     today, and refuses at `evaluate`."""
 
     Flat: Final[OpeningMode]
-    Square: Final[OpeningMode]
+    SquareToWall: Final[OpeningMode]
     Mitred: Final[OpeningMode]
 
 class Opening:

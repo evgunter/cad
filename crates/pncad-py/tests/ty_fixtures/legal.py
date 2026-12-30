@@ -369,7 +369,7 @@ chamfered: NodeId = doc.insert(Node.chamfer(upright, Formula.length_in(0.05, m),
 open_faces: list[str] = evaluate(doc).all_faces(upright)[:1]
 hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), Opening(open_faces, OpeningMode.Flat)))
 sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), None))
-doc.apply(DocEdit.set_shell_open(sealed, upright, Opening(open_faces, OpeningMode.Square)))
+doc.apply(DocEdit.set_shell_open(sealed, upright, Opening(open_faces, OpeningMode.SquareToWall)))
 
 # A draft's walls are names, its plane and its pull are poses (read whole
 # or through a role), and its angle is an Angle or a formula.

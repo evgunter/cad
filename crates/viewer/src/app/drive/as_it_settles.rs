@@ -554,7 +554,7 @@ fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
         other => panic!("a shell, got {other:?}"),
     };
     // Nothing was picked, so it is the mode that the tool starts at.
-    assert_eq!(mode(&bench), Some(OpeningMode::Square));
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
     assert!(!matches!(bench.row(shell), RowStatus::Failed { .. }));
     bench.driver.select(shell).expect("selected");
     assert!(asks(&bench), "its own row: {}", bench.driver.dump());
@@ -567,13 +567,13 @@ fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
     assert_eq!(mode(&bench), Some(unbuilt));
     assert!(
         matches!(bench.row(shell), RowStatus::Failed { .. })
-            && bench.says("Recourse: open it flat or square"),
+            && bench.says("Recourse: open it flat or square to the wall"),
         "{}",
         bench.driver.dump()
     );
     bench.driver.click("Undo", 0).expect("undone");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Square));
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
 }
 
 /// **A shell's re-pick asks how the walls end wherever it holds a face**, as
@@ -647,12 +647,15 @@ fn a_shell_re_picked_asks_how_its_walls_end() {
         tool.opening().expect("a shell's").mode
     };
     assert_eq!(held(&bench), OpeningMode::Flat, "the mode it has");
-    bench.driver.click("square", 0).expect("square is built");
+    bench
+        .driver
+        .click("square to the wall", 0)
+        .expect("it is built");
     bench.driver.settle().expect("settles");
-    assert_eq!(held(&bench), OpeningMode::Square);
+    assert_eq!(held(&bench), OpeningMode::SquareToWall);
     bench.driver.click(&commit, 0).expect("the mode is written");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Square));
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
 }
 
 /// **What reads the node being worked out waits, by name**: its box in the

@@ -49,8 +49,8 @@ pub fn opens(
     hollow: f64,
 ) -> Shelled<f64> {
     let tol = Tol::witness();
-    let cup =
-        open(body, faces, t, OpeningMode::Square).unwrap_or_else(|e| panic!("{what}: {e} {e:?}"));
+    let cup = open(body, faces, t, OpeningMode::SquareToWall)
+        .unwrap_or_else(|e| panic!("{what}: {e} {e:?}"));
     assert_eq!(
         topo::validate_geometric(&cup.body, tol),
         Ok(()),
@@ -151,7 +151,7 @@ pub fn integral(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
 
 /// `body` refuses to open square at `faces`, for `why`.
 pub fn refuses(what: &str, body: &AtRestBody<f64>, faces: &[FaceKey], t: f64, why: SquareEndBar) {
-    match open(body, faces, t, OpeningMode::Square) {
+    match open(body, faces, t, OpeningMode::SquareToWall) {
         Err(ShellError::NoSquareEnd { why: said, .. }) => assert_eq!(said, why, "{what}"),
         other => panic!("{what}: {other:?}"),
     }
