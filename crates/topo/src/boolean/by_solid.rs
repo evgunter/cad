@@ -386,7 +386,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                     let landed = crate::contact_records::landings(
                         &[cells],
                         &lineage,
-                        (&[&self.body], None),
+                        (&[&self.body], &[]),
                         &mut confirms,
                         band,
                         T::region_lane(),

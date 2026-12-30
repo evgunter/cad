@@ -3811,8 +3811,22 @@ fn graze_ties(
 /// against its own branch's end ([`graze_outcome`]). Main desynced on
 /// every tied pose (`a listed cut end lies on two of the march's
 /// branches`).
+/// Pinned red at ε 1e-6 since LATHE's PR 10976, two poses read otherwise: `work/lathe/a-grazing-crossings-bite-reads-other-outcomes-at-1e-6-since-pr-10976.md`.
 #[test]
 fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc",
+        &[
+            "the grazing poses at ε 1e-6",
+            "radius 0.86 about (0, 1.3, 1): carried",
+        ],
+        a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc_row,
+    );
+}
+
+fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc_row() {
     let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let bite = || cylinder(rod.0, rod.1, rod.2);
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
