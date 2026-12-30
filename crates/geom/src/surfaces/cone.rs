@@ -189,6 +189,17 @@ impl<T: Real> Cone<T> {
         T::zero() - self.radius() / self.slope.sin()
     }
 
+    /// **The signed slant from the apex of the parallel at `v`**: positive
+    /// on the nappe that opens along the axis, negative on its mirror, and
+    /// the length that a reader of the chart's rows takes from the apex
+    /// wherever the cone is held. It errs by a rounding of the larger of
+    /// `v` and [`Self::apex_v`], so its size is good to a rounding of its
+    /// own but beside a far apex.
+    #[must_use]
+    pub fn slant_from_apex(&self, v: T) -> T {
+        v - self.apex_v()
+    }
+
     /// Where the ruling of the chart's azimuth `radial`, a unit square to
     /// the axis, passes the held circle: `v` runs from there along
     /// `axis·cos α + radial·sin α`.

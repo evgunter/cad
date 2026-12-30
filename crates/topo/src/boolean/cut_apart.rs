@@ -679,16 +679,23 @@ fn join<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
             };
         }
     }
-    let fused = zip::fuse_dividing(
+    let fused = zip::fuse_by_joint(
         body,
         joint,
         keep,
         |what| BooleanError::JoinDesync { what },
         tol,
     )?;
-    made.fused.push((fused.dead, fused.kept))?;
+    // A joint across two cycles divides nothing, so `cycle` stands for each piece.
+    let mut divided = None;
+    let (dead, kept) = fused.homing(|piece| {
+        divided = Some(piece);
+        let cycle = cycle.ok_or_else(desync)?;
+        super::fate::home_whole_rings(body, (face, cycle), piece, (band, tol))
+    })?;
+    made.fused.push((dead, kept))?;
     let settle = |c| match c {
-        Cell::Vertex(v) if v == fused.dead => Cell::Vertex(fused.kept),
+        Cell::Vertex(v) if v == dead => Cell::Vertex(kept),
         c => c,
     };
     let mut carried = ContactRecords::default();
@@ -701,12 +708,11 @@ fn join<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
         }
     }
     *records = carried;
-    if let (Some(piece), Some(cycle)) = (fused.divided, cycle) {
-        super::fate::home_whole_rings(body, (face, cycle), piece, (band, tol))?;
+    if let Some(piece) = divided {
         let pieces = vec![Cell::Face(face), Cell::Face(piece)];
         reread(body, records, (Cell::Face(face), pieces, Vec::new()), band)?;
     }
-    Ok(fused.divided)
+    Ok(divided)
 }
 
 /// A cell a record of the result names that no longer resolves.

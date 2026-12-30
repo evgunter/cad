@@ -3079,10 +3079,6 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         &red.sections,
-        super::spline_known::SplineSettled {
-            coincident: &face_pairs(&red.coincident),
-            landed: &red.mints.landed(),
-        },
         band,
         SectionPath::Crossings,
         Exempt::Glued(&glued),
@@ -3576,7 +3572,6 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
     sections: &super::section_table::SectionTable<T>,
-    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -3584,19 +3579,18 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     if has_lone_vertex(a, fa.face) || has_lone_vertex(b, fb.face) {
         return Ok(Err(SectionRefusal::LoneVertex));
     }
-    let held = (sections, settled);
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
         if clears() {
             return faces();
         }
-        return surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &|| false);
+        return surfaces_verdict((a, fa), (b, fb), sections, band, evented, charts, &|| false);
     }
     let asked = core::cell::OnceCell::new();
     let clears = || *asked.get_or_init(clears);
     let read = geom_core::k_stats::sealed(|| {
-        surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &clears)
+        surfaces_verdict((a, fa), (b, fb), sections, band, evented, charts, &clears)
     });
     // A certified loop is one the two faces hold, so they are not asked.
     if matches!(read.look(), Ok(Err(why)) if *why != SectionRefusal::Loop) && clears() {
@@ -3619,10 +3613,7 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<'_, T>),
     (b, fb): (&Body<T>, &FaceRow<'_, T>),
-    (sections, settled): (
-        &super::section_table::SectionTable<T>,
-        super::spline_known::SplineSettled<'_>,
-    ),
+    sections: &super::section_table::SectionTable<T>,
     band: Band,
     evented: bool,
     charts: &mut ChartCache,
@@ -3667,20 +3658,19 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // of its own. A pair no door lists (an unheld one, a sweep-only
     // door's) keeps the certificate's own classifier
     // (`section_cert::classify_known`).
+    if let Some(e) = sections.uncertified((a, fa.face), (b, fb.face)) {
+        return Err(e.clone());
+    }
     let held = sections
         .held((a, fa.face), (b, fb.face))
         .filter(|_| !plane_cone);
-    // A spline pair is read here, with the rows and corners its faces
-    // share handed in; the glue door's table never holds one
-    // (`glue::section_door`), and one held would be read with none of
-    // them.
-    if held.is_some() && spline(fa.surface) && spline(fb.surface) {
-        return Err(BooleanError::ClassificationInvariant {
-            what: "the section table holds a spline pair, which the guard reads only with its \
-                   shared rows handed in",
-        });
-    }
     let section = match held {
+        // Two spline walls are read whole, with what their faces share
+        // handed in (`SectionReader::hold_splines`), so their components
+        // are listed and no march is asked.
+        Some(held) if spline(fa.surface) && spline(fb.surface) => {
+            of_pair_section(held, band, |_| super::section_cert::Section::Unmarched)
+        }
         // A spline wall against an implicit partner is read off its
         // listing, as an unheld one is: the table's whole reading, which
         // the join carries.
@@ -3700,6 +3690,17 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
             })
         }),
+        // A glue door holds every pair of spline walls whose faces' boxes
+        // meet, and the walk ([`section_pairs`]) asks the same boxes of the
+        // same operands, which no split has touched: the reduction cuts its
+        // own copies. The walk's one door with an empty table reads a
+        // sphere's pairs alone (`sphere_faces_apart`).
+        None if spline(fa.surface) && spline(fb.surface) => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "the section table holds no section for two spline walls whose faces' \
+                       boxes meet",
+            });
+        }
         None => classify_known(
             fa.surface,
             fb.surface,
@@ -3709,12 +3710,6 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             sections.pair_ball((a, fa.face), (b, fb.face)),
             T::ssi_lane(),
             band,
-            super::spline_known::shared(
-                (a, fa.face, fa.surface),
-                (b, fb.face, fb.surface),
-                settled,
-                band,
-            )?,
             clears,
         ),
     };
@@ -3839,11 +3834,6 @@ const WALK_PAIRS: SearchSite = SearchSite::new(
     "the face pairs whose boxes meet, read for the section certificate",
 );
 
-/// The face pairs of `settled`, A's face first.
-fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
-    settled.iter().map(|p| (p.a, p.b)).collect()
-}
-
 /// **The section certificate over pairs of rows**: every `(A row, B
 /// row)` pair of `pairs`, whose certified boxes overlap, which the narrow
 /// phase ([`crate::separating::apart`]) does not part, whose two faces are not
@@ -3866,7 +3856,6 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, b): (&Body<T>, &Body<T>),
     pairs: impl IntoIterator<Item = ([usize; 2], (FaceRow<'r, T>, FaceRow<'r, T>))>,
     sections: &super::section_table::SectionTable<T>,
-    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     charts: &mut ChartCache,
     admit: impl Fn(&FaceRow<'_, T>, &FaceRow<'_, T>) -> bool,
@@ -3937,7 +3926,6 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     (a, fa),
                     (b, fb),
                     sections,
-                    settled,
                     band,
                     evented(fa.face, fb.face),
                     charts,
@@ -4005,7 +3993,6 @@ pub(in crate::boolean) fn section_pairs<T: Decide + Bounds + crate::props::AtRes
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
-    settled: super::spline_known::SplineSettled<'_>,
     band: Band,
     path: SectionPath,
     exempt: Exempt<'_>,
@@ -4022,7 +4009,6 @@ pub(in crate::boolean) fn section_pairs<T: Decide + Bounds + crate::props::AtRes
             .into_iter()
             .map(|(place, (fa, fb))| (place, (FaceRow::of(a, fa), FaceRow::of(b, fb)))),
         sections,
-        settled,
         band,
         &mut ChartCache::default(),
         |fa, fb| path.scope(fa.surface, fb.surface) && !exempt.answers(fa.face, fb.face),
@@ -4129,9 +4115,6 @@ struct Evidence<'r> {
     /// The pairs the reduction settled one carrier, whose refusals are
     /// held for the fallback's shell verdicts ([`OnDeferred`]).
     settled: &'r [super::SettledPair],
-    /// The vertices the reduction split an edge at
-    /// ([`super::Mints::landed`]), for the spline pairs' reading.
-    landed: Vec<super::Landed>,
     /// The pairs the sweep recorded a contact on ([`event_pairs`]):
     /// touches, since no crossing was found. W4 reads them.
     events: &'r BTreeSet<(FaceKey, FaceKey)>,
@@ -4155,7 +4138,6 @@ impl<'r> Evidence<'r> {
                 .collect(),
             touches: &red.point_touches,
             settled: &red.coincident,
-            landed: red.mints.landed(),
             events,
         }
     }
@@ -4235,7 +4217,6 @@ impl Evidence<'static> {
         circles: Vec::new(),
         touches: &[],
         settled: &[],
-        landed: Vec::new(),
         events: &BTreeSet::new(),
     };
 }
@@ -4323,10 +4304,6 @@ fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         a,
         b,
         sections,
-        super::spline_known::SplineSettled {
-            coincident: &face_pairs(evidence.settled),
-            landed: &evidence.landed,
-        },
         band,
         SectionPath::Fallback,
         Exempt::NoCrossings {
@@ -4495,9 +4472,10 @@ pub(in crate::boolean) fn no_crossings_section_report(
 }
 
 /// **The section certificate as if the sweep had found nothing**: every
-/// pair the no-crossings pass would examine, no event, no section table,
-/// with `coincident` the face pairs taken as settled one carrier and glued,
-/// so exempt, and no other. No production path reads this; it is the reading
+/// pair the no-crossings pass would examine, no event, a section table
+/// that holds the pairs of spline walls alone
+/// ([`super::glue::spline_section_door`]), with `coincident` the face pairs
+/// taken as settled one carrier and glued, so exempt, and no other. No production path reads this; it is the reading
 /// a certificate arm's own rows take on a pose the crossing layer would
 /// see, to reach the no-event decision.
 ///
@@ -4512,14 +4490,11 @@ pub(in crate::boolean) fn no_event_section_report(
     tol: Tol,
 ) -> Result<Vec<PairOutcome>, BooleanError> {
     let band = Band::linear(tol)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     section_pairs(
-        &Indexed::fresh(a, band),
-        &Indexed::fresh(b, band),
-        &super::section_table::SectionTable::default(),
-        super::spline_known::SplineSettled {
-            coincident,
-            landed: &[],
-        },
+        a,
+        b,
+        &super::glue::spline_section_door(a, b, coincident, band),
         band,
         SectionPath::Fallback,
         Exempt::Glued(coincident),
@@ -9898,7 +9873,6 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
         operands,
         pairs,
         &super::section_table::SectionTable::default(),
-        super::spline_known::SplineSettled::default(),
         band,
         charts,
         admit,
@@ -12433,7 +12407,6 @@ mod tests {
             &ia,
             &ib,
             &crate::boolean::section_table::SectionTable::default(),
-            crate::boolean::spline_known::SplineSettled::default(),
             band,
             super::SectionPath::Fallback,
             super::Exempt::Nothing,
