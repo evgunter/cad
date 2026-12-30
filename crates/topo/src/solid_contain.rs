@@ -2800,6 +2800,10 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
 /// it read off the point, so it leaves nothing but what building those
 /// faces left undecided ([`QueryFaces::stand`]).
 ///
+/// **On a screw's wall a box may hold a point that a member's reading refuses**
+/// ([`crate::spline_region::members_guess`]), so an answer by one says that a
+/// member may stop elsewhere.
+///
 /// # Errors
 ///
 /// [`point_in_solid_faces`]'s.
@@ -2812,7 +2816,8 @@ pub(crate) fn before_rays<T: Decide + crate::props::AtRestPolicy>(
     q: Point3<T>,
     tol: Tol,
 ) -> Result<Option<SolidContainment>, PointInSolidError> {
-    let pass = || match holds_on_boundary(query, q, tol) {
+    let mut guessed = false;
+    let pass = || match holds_on_boundary(query, q, tol, &mut guessed) {
         Climb::Answered { answer, .. } => answer.map(Some),
         Climb::Undecided(e) => Err(e),
         Climb::Passed => Ok(None),
@@ -2821,6 +2826,9 @@ pub(crate) fn before_rays<T: Decide + crate::props::AtRestPolicy>(
     query.stand();
     if let Some(side) = side {
         geom_core::k_stats::answered(SolidPointRead::Read, side.sign());
+        if guessed {
+            crate::spline_region::leaves_a_foot();
+        }
     }
     Ok(side)
 }
@@ -2832,11 +2840,13 @@ pub(crate) fn before_rays<T: Decide + crate::props::AtRestPolicy>(
 /// holds `q`, each refusal kept by its standing
 /// ([`PointInSolidError::refusal`]). Each face's geometry is built as the
 /// pass reaches it, so a point on an earlier face answers before a later
-/// face is resolved.
+/// face is resolved. `guessed` is whether the face that answers is one on which
+/// the members of a box guess ([`crate::spline_region::members_guess`]).
 fn holds_on_boundary<T: Decide + crate::props::AtRestPolicy>(
     query: &mut QueryFaces<'_, '_, T>,
     q: Point3<T>,
     tol: Tol,
+    guessed: &mut bool,
 ) -> Climb<Result<SolidContainment, PointInSolidError>, PointInSolidError> {
     let (sel, band) = (query.sel, query.band);
     // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
@@ -2849,8 +2859,12 @@ fn holds_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             }
             Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
         };
+        let holds = face_holds(sel.body, face, geo, q, sel.near_boxes(), band);
+        if let (Ok(true), FaceGeo::Spline { surface, .. }) = (&holds, geo) {
+            *guessed = crate::spline_region::members_guess(surface, q.map(value), band);
+        }
         Rung::holds(
-            face_holds(sel.body, face, geo, q, sel.near_boxes(), band),
+            holds,
             SolidContainment::OnBoundary,
             PointInSolidError::refusal,
         )

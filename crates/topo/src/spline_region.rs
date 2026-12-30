@@ -58,10 +58,11 @@
 //! **A guess that the box cannot make** is one more, on a screw's wall: the
 //! wall's rows by the point's height are told from points alone
 //! ([`screw_rows_near`]), so a box about a moving one walks where its members
-//! guess ([`Tried::guessed`]). A member's guess in the trim is another foot, and one
-//! in band of the trim refuses it. So there **In** and **Out** both stay open; off
-//! the carrier no guess is a foot. *Not yet*: a guess that a box makes as its
-//! members do, so that such a box may close
+//! guess ([`members_guess`]). A member's guess in the trim is another foot, and one
+//! in band of the trim refuses it, so **In** stays open there. **Out** does not: a
+//! guess that is a foot lies in a cell that the box kept, and each of those is
+//! outside the trim whole. Off the carrier no guess is a foot. *Not yet*: a guess
+//! that a box makes as its members do, so that such a box may close
 //! (`work/attempts/a-guess-on-a-screws-wall-hands-on-a-foot-of-the-box-read.md`).
 //!
 //! An unsettled reading rests on all that it left open, which goes back on the
@@ -81,8 +82,8 @@ use std::collections::VecDeque;
 use geom::NurbsSurface;
 use geom_brep::screw_stand::screw_rows_near;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, CandidateRead, OpenRuns, Says, SearchSite, Wanting,
-    ask_of_several, one_sided, read_candidate,
+    Answer, Answered, AttemptEnd, CandidateRead, OpenRuns, Says, SearchSite, Wanting, ask,
+    one_sided, read_candidate,
 };
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{GOLDEN_SECTION, SizedPass, one_member};
@@ -487,7 +488,7 @@ impl Answer for Placed {
 /// standing beside it (module docs, "What the reading leaves on the record"),
 /// or the one escalation of a reading that is unsettled.
 fn asked(reading: impl FnOnce() -> Reading) -> Reading {
-    let read = ask_of_several(
+    let read = ask(
         SplineRegionRead::Face,
         || match reading() {
             Reading::In(Foot { uv, margin }) => Ok(Answered::with(Placed::In, (uv, margin))),
@@ -496,7 +497,6 @@ fn asked(reading: impl FnOnce() -> Reading) -> Reading {
             Reading::Unsettled(why) => Err(why),
         },
         |why| why.map_or(AttemptEnd::Unread, AttemptEnd::Undecided),
-        |why| why.map(Indeterminate::a_split_may_decide),
     );
     match read {
         Ok(Answered { answer, value }) => match (answer, value) {
@@ -526,8 +526,24 @@ struct Tried {
     /// Whether a member may find a foot where the box looked no farther, with
     /// no reading to say so.
     unread: bool,
-    /// Whether every member makes a guess ahead of its walk that the box did not.
-    guessed: bool,
+}
+
+/// Says that a member may stop at a foot which the box went past.
+pub(crate) fn leaves_a_foot() {
+    read_candidate(FEET_PASSED, [0, 0], || (CandidateRead::Unread, ()));
+}
+
+/// **Whether `surface` is a screw's wall on which every member of a box guesses
+/// a foot near `q`, and the box cannot** (module docs, "What the reading leaves on
+/// the record"): the wall's rows by `q`'s height are told from points alone.
+pub(crate) fn members_guess<T: Decide>(
+    surface: &geom::Surface<T>,
+    q: Point3<T::Value>,
+    band: Band,
+) -> bool {
+    !one_member::<T::Value>()
+        && surface.screw().is_some()
+        && screw_rows_near(surface, (q, <T::Value as Real>::zero()), band).is_none()
 }
 
 impl Tried {
@@ -542,24 +558,31 @@ impl Tried {
         }
     }
 
-    /// Leaves on the record what `reading` rests on.
-    fn settle(self, reading: &Reading) {
+    /// Leaves on the record what `reading` rests on, and hands it back. A refusal
+    /// is final only where all that was left is: where a narrower box may decide
+    /// another of the readings, the one that it names says so too.
+    ///
+    /// By hand, and not by `k_stats::ask_of_several`: that keeps the escalations of
+    /// what it asks, and a foot passed on no margin leaves none.
+    fn settle(self, reading: Reading) -> Reading {
         match reading {
-            // A guess that is a foot is a point of the carrier.
-            Reading::OffCarrier => {}
-            Reading::Out | Reading::In(_) => {
-                let foot = matches!(reading, Reading::In(_));
-                if foot {
-                    self.feet.rests();
-                }
-                if self.guessed || (foot && self.unread) {
-                    read_candidate(FEET_PASSED, [0, 0], || (CandidateRead::Unread, ()));
+            Reading::Out | Reading::OffCarrier => {}
+            Reading::In(_) => {
+                self.feet.rests();
+                if self.unread {
+                    leaves_a_foot();
                 }
             }
-            Reading::Unsettled(_) => {
-                self.search.then(self.feet).rests();
+            Reading::Unsettled(why) => {
+                let left = self.search.then(self.feet).rests();
+                let open = left.is_some_and(|left| !left.terminal_sliver);
+                return Reading::Unsettled(match why {
+                    Some(why) if open => Some(why.a_split_may_decide()),
+                    why => why,
+                });
             }
         }
+        reading
     }
 }
 
@@ -611,9 +634,7 @@ fn read_by_cells<T: Decide>(
         return Reading::Unsettled(None);
     };
     let mut tried = Tried {
-        guessed: matches!(held, ChartCells::Uncut)
-            && near.is_none()
-            && !one_member::<T::Value>(),
+        unread: near.is_none() && members_guess(surface, q, band),
         ..Tried::default()
     };
     if let Some((lo, hi)) = near {
@@ -707,8 +728,7 @@ fn carrier_walk<T: Decide<Value = T>>(
     place: impl Fn(Rect) -> Side,
 ) -> Reading {
     let reading = walked(chart, cells, q, band, caps, &mut tried, place);
-    tried.settle(&reading);
-    reading
+    tried.settle(reading)
 }
 
 /// [`carrier_walk`], what it left undecided held in `tried`.

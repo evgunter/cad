@@ -41,8 +41,9 @@ const LEVEL: f64 = 10.0;
 
 /// A wall over the unit square of `x` and `y`: level, twisted, curved and
 /// rational, creased, or folded back over itself five tolerances up, so that a
-/// point beside it is near two sheets, of which the trim may hold one. Its heights alone reach [`LEVEL`], which is how
-/// [`moved`] tells them from the rest of its numbers.
+/// point beside it is near two sheets, of which the trim may hold one. Its
+/// heights alone reach [`LEVEL`], which is how [`moved`] tells them from the rest
+/// of its numbers.
 fn wall(which: usize) -> NurbsSurface<f64> {
     let bent = vec![[10.0, 10.1], [10.3, 10.2], [10.1, 10.6]];
     let (ku, heights, weights) = match which {
@@ -92,7 +93,11 @@ fn moved<S: Decide<Value = S>>((which, whole): (usize, bool), p: S) -> NurbsSurf
 }
 
 fn trim<S: Decide<Value = S>>() -> Trim<S> {
-    let [(u0, u1), (v0, v1)] = TRIM;
+    trimmed(TRIM)
+}
+
+/// The rectangle's trim, `u` then `v`.
+fn trimmed<S: Decide<Value = S>>([(u0, u1), (v0, v1)]: [(f64, f64); 2]) -> Trim<S> {
     let at = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
         .map(|(u, v)| [S::from_f64(u), S::from_f64(v), S::from_f64(1.0)]);
     let run = (0..4)
@@ -117,12 +122,20 @@ fn placed<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Opti
 
 /// The walk's reading of `q`, as [`super::read`] asks it.
 fn reading<S: Decide<Value = S>>(moves: (usize, bool), p: S, q: [f64; 3]) -> Reading {
+    walked_in(&moved(moves, p), &trim(), at(q))
+}
+
+/// The reading of `q` on `chart` within `trim`.
+fn walked_in<S: Decide<Value = S>>(
+    chart: &NurbsSurface<S>,
+    trim: &Trim<S>,
+    q: Point3<S>,
+) -> Reading {
     let band = band(Tol::witness());
-    let (chart, trim) = (moved(moves, p), trim::<S>());
-    let cells = bezier_cells(&chart).unwrap();
+    let cells = bezier_cells(chart).unwrap();
     let place = |r| trim.place(&cells, r, band);
     let tried = super::Tried::default();
-    super::asked(|| super::carrier_walk(&chart, &cells, at(q), band, Caps::READ, tried, place))
+    super::asked(|| super::carrier_walk(chart, &cells, q, band, Caps::READ, tried, place))
 }
 
 fn said(reading: &Reading) -> Option<&'static str> {
@@ -354,10 +367,97 @@ fn an_unsettled_box_is_split_by_the_name_it_leaves() {
             !named[0].terminal_sliver,
             "{moves:?}: a smaller box decides"
         );
+        let Reading::Unsettled(Some(told)) = whole else {
+            unreachable!("asserted above")
+        };
+        assert!(!told.terminal_sliver, "{moves:?}: told as it is recorded");
         assert!(log.verdicts.is_empty(), "{:?}", verdicts(&log));
         let (below, _) = over(-30.0, 0.0);
         assert_eq!(said(&below), Some("off"), "{moves:?}");
     }
+}
+
+/// **A cell that the box stops at and a member may quarter once more stays
+/// beside the foot handed on.** A wall creased at its middle, some 240 ε to the
+/// crease and three times that past it, moves by a hair along itself: a cell of
+/// the box is at the band's floor, where a member's is just over it and holds a
+/// foot of its own.
+///
+/// Red where the box says nothing of the cell that it stops at.
+#[test]
+fn a_cell_that_the_box_stops_at_stays_beside_a_foot() {
+    let eps = Tol::witness().eps();
+    let (first, wide) = (240.64, 88.576);
+    // The numbers of the control net by their place in it, from a thousand on.
+    let net = [
+        [0.0, 0.0, 0.0],
+        [0.0, wide, 0.0],
+        [first, 0.0, 0.0],
+        [first, wide, 0.0],
+        [first, 0.0, -3.0 * first],
+        [first, wide, -3.0 * first],
+    ];
+    let named = (0..6).map(|i| {
+        let from = 1000.0 + 3.0 * f64::from(i);
+        Point3::new(from, from + 1.0, from + 2.0)
+    });
+    let named = named.collect();
+    let named = NurbsSurface::new(knots(1, &[0.5]), knots(1, &[]), named, vec![1.0; 6]).unwrap();
+    fn read<S: Decide<Value = S>>(
+        (named, net): (&NurbsSurface<f64>, &[[f64; 3]; 6]),
+        q: [f64; 3],
+        p: S,
+    ) -> Reading {
+        let eps = Tol::witness().eps();
+        let chart = named.fixture_at(|x: f64| {
+            if x < 1000.0 {
+                return S::from_f64(x);
+            }
+            let i = x as usize - 1000;
+            let still = S::from_f64(net[i / 3][i % 3] * eps);
+            if i % 3 == 1 { still + p } else { still }
+        });
+        walked_in(&chart, &trimmed([(0.1, 0.9); 2]), at(q))
+    }
+    let mut parted = 0;
+    for i in 0..10 {
+        let aside = 0.78 + 0.0031 * f64::from(i);
+        let q = [(first + aside) * eps, 256.5 * 0.173 * eps, 0.0];
+        let half = 0.002 * eps;
+        let (boxed, log) = logged(|| read((&named, &net), q, Interval::from_bounds(-half, half)));
+        assert_eq!(said(&boxed), Some("in"), "{aside}");
+        let members = [-half, 0.0, half].map(|p| foot(&read((&named, &net), q, p)));
+        if members.iter().any(|&one| one != foot(&boxed)) {
+            parted += 1;
+            assert!(log.left_open().any(), "{aside}: {boxed:?} over {members:?}");
+        }
+    }
+    println!("{parted} boxes on another foot than a member's");
+    assert!(parted >= 1, "no box parts from a member");
+}
+
+/// **A foot whose place in the trim is not read stays beside one that is handed
+/// on past it.** The point is within the band of the first middle of a level
+/// wall, which stands in band of the trim's edge, and of a later one that stands
+/// clear of it.
+///
+/// Red where the box says nothing of the first.
+#[test]
+fn a_foot_whose_place_is_not_read_stays_beside_a_later_one() {
+    let eps = Tol::witness().eps();
+    fn read<S: Decide<Value = S>>(edge: f64, q: [f64; 3], p: S) -> Reading {
+        let trim = trimmed([(edge, 0.9), (0.3, 0.7)]);
+        walked_in(&moved((0, true), p), &trim, at(q))
+    }
+    let (edge, q) = (0.5 - 9.6 * eps, [0.5 + 0.9 * eps, 0.5, LEVEL]);
+    let half = 1e-3 * eps;
+    let (boxed, log) = logged(|| read(edge, q, Interval::from_bounds(-half, half)));
+    let later = foot(&boxed).expect("a later foot is in the trim");
+    assert!(later.0 > 0.5, "the first middle is not it: {later:?}");
+    assert!(log.left_open().any(), "{boxed:?}");
+    let (own, log) = logged(|| read(edge, q, 0.0_f64));
+    assert_eq!(foot(&own), Some(later));
+    assert!(!log.left_open().any(), "no other member: {log:?}");
 }
 
 /// **A ball shown clear of a moving wall is clear of every member's**
