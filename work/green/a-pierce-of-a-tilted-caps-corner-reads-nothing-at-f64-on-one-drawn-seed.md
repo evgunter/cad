@@ -15,3 +15,10 @@ at ε 1e-12 the edge pierces 1.327e-9 inside the cap (width 1.016e-5, `kind: 3`)
 `Nothing` is the wrong answer of the two, since it drops a pierce.
 
 Not looked into. Done when the pose reads pierced or refuses, and stands as a fixed row.
+
+**A second seed (2026-12-30, the hosted run of PR 12236).**
+`CAD_FUZZ_SEED=0x70cc6898c66f9c38 CAD_FUZZ_EFFORT=1`: at ε 1e-12 the edge pierces 1.798e-8 inside
+the cap (width 2.429e-3, `kind: 2`), `f64` reads `Nothing` and `Interval` refuses. Main at `020e16dd649`
+and that PR's head give the same. The row is on the slow list, and its seed is new in each run, so it can turn
+any PR red that asks for `topo`'s census rows. Until it is mended, replay the seed on main before you look for
+the cause in your own change.
