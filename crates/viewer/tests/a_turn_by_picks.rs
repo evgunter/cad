@@ -235,6 +235,17 @@ impl Scene {
         said.map(|apart| (apart.row, apart.said(IN_MM))).collect()
     }
 
+    /// How far apart the one pair stands that does not meet.
+    fn gap_left(&self, tool: &PlacementEditor) -> f64 {
+        let (doc, ev) = self.session.landed_pair().expect("landed");
+        let proposal = tool.proposal(doc, ev, self.session.tol());
+        let proposal = proposal.expect("a bundle");
+        let [apart] = proposal.apart[..] else {
+            panic!("{:?}", proposal.apart)
+        };
+        apart.distance.expect("a distance")
+    }
+
     /// The plate stood turned by `by` about its own hole, and moved.
     fn turn_plate(&mut self, by: f64) {
         let placement = self.copies[PLATE];
@@ -809,6 +820,17 @@ fn lands_either_way(sides: [f64; 2], kind: VarKind, words: &str) {
         scene.give(&mut tool, picks);
         scene.lands(&mut tool);
         assert_eq!(tool.rows()[1].kind(), kind, "{sides:?}");
+        if kind == VarKind::Direction {
+            // From the middle of the part's side to the plate's.
+            let [plate, part] = sides.map(|by| by.to_radians().sin_cos());
+            let middle = [0.03 - 0.02 * part.0, -0.01 + 0.02 * part.1, 0.0];
+            let off = Point3::from_array(scene.at(middle)) - scene.on_plate([0.03, -0.01, 0.0]);
+            let gap = off.dot(Vec3::new(plate.1, plate.0, 0.0)).abs();
+            assert!(
+                (scene.gap_left(&tool) - gap).abs() < 1e-9,
+                "{sides:?}: {gap}"
+            );
+        }
         let told = scene.told(&tool);
         assert!(
             matches!(&told[..], [(1, said)] if said.contains(words)),
@@ -854,7 +876,11 @@ fn two_faces_that_lean_along_the_axis_are_refused() {
         assert!(!scene.offered(&mut tool), "{sides:?}: it is held");
         assert_eq!(scene.bundle(), before);
         let why = scene.session.way_out(&tool).why.expect("said");
-        assert!(matches!(why.why, Why::OffSquare(_)), "{sides:?}: {why}");
+        let Why::OffSquare([own, met]) = why.why else {
+            panic!("{sides:?}: {why}")
+        };
+        let [plate, part] = sides.map(f64::to_radians);
+        assert!((own - part).abs() < 1e-9 && (met - plate).abs() < 1e-9);
     }
 }
 
@@ -880,6 +906,60 @@ fn a_pair_that_comes_to_lean_says_the_angle_as_it_stands() {
         matches!(&told[..], [(1, said)] if said.contains(&format!("stand {apart:.0}° apart"))),
         "{apart}: {told:?}"
     );
+    // Leaning alike, they are no distance apart that the seat leaves, and say
+    // the angle still.
+    scene.redraw(PLATE, &sided(10.0));
+    let told = scene.told(&scene.editor());
+    assert!(
+        matches!(&told[..], [(1, said)] if said.contains("° apart")),
+        "{told:?}"
+    );
+}
+
+/// **Two round walls drawn in pieces stand as far apart as their axes do**,
+/// and say nothing where they are one: a piece's middle is off its axis.
+#[test]
+fn two_quarter_walls_say_how_far_apart_their_axes_are() {
+    let quartered = |[x, y]: [f64; 2]| {
+        let corners = boxed([-0.02, -0.01], [0.03, 0.03]);
+        let at = corners.iter().map(|&[a, b]| (x + a, y + b));
+        let outline = LoopProgram::polygon(at.collect::<Vec<_>>()).expect("finite corners");
+        let hole = LoopProgram::CircleSplit {
+            centre: [len(x), len(y)],
+            radius: len(HOLE),
+            n: 4,
+            phase: ang(0.0),
+        };
+        Node::Profile(ProfileProgram {
+            loops: vec![outline.into(), hole.into()],
+            ids: Vec::new(),
+            on: None,
+        })
+    };
+    let mut scene = Scene::of([&quartered, &quartered]);
+    let mut tool = scene.editor();
+    let front = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
+    let fronts = vec![front(PART), front(PLATE)];
+    scene.turns(&mut tool, fronts);
+    let apart = |scene: &Scene| scene.at([0.0; 3])[0] - scene.on_plate([0.0; 3]).x;
+    let slid = |scene: &mut Scene, tool: &mut PlacementEditor, by: f64| {
+        let mut values =
+            (scene.bundle().into_iter()).filter_map(|c| Some(c.value()?.coord.clone()));
+        let slide = values.find(Coord::is_slide).expect("a slide is left");
+        tool.type_value(slide, len(by));
+        scene.lands(tool);
+    };
+    let walls = vec![scene.wall(PART), scene.wall(PLATE)];
+    scene.turns(&mut tool, walls);
+    assert_eq!(tool.rows()[1].kind(), VarKind::Direction);
+    slid(&mut scene, &mut tool, 0.01);
+    let off = apart(&scene);
+    assert!(off.abs() > 1e-3, "the premise");
+    let gap = scene.gap_left(&tool);
+    assert!((gap - off.abs()).abs() < 1e-9, "{gap} beside {off}");
+    slid(&mut scene, &mut tool, 0.01 - off);
+    assert!(apart(&scene).abs() < 1e-9, "the premise");
+    assert!(scene.told(&tool).is_empty(), "{:?}", scene.told(&tool));
 }
 
 /// **Two leaning faces that a pivot cannot hold are held by what the refusal

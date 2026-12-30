@@ -650,7 +650,8 @@ pub(super) fn pairs_apart(
     let drawn = pncad::document::SolvedPoses::of(read.0, read.1).relative(draft.door.placement);
     // What two faces or two edges read for the way they look alone leave
     // between them: where the parts put them. Of two that are not parallel it
-    // is asked of the middle of the copy's.
+    // is asked of the middle of the copy's, on its axis where it is read for
+    // one.
     let between = |whole: &Asked, at: usize| {
         let row = &draft.rows[at];
         let as_kind = |kind| {
@@ -663,15 +664,16 @@ pub(super) fn pairs_apart(
         };
         let (pair, of) = (as_kind(VarKind::Plane).map(|pair| (pair, ApartOf::Faces)))
             .or_else(|| Some((as_kind(VarKind::Axis)?, ApartOf::Lines)))?;
-        let own = (middle_of(draft, read, at, MateSide::On).zip(drawn))
-            .and_then(|(own, at)| Some(at.inverse().ok()?.transform_point(own)))
-            .or_else(|| match pair.poses()?.0 {
-                PoseValue::Plane { normal, offset } => {
-                    Some(PoseValue::plane_foot(*normal, *offset))
-                }
-                PoseValue::Axis(line) => Some(line.foot()),
-                _ => None,
-            })?;
+        let middle = (middle_of(draft, read, at, MateSide::On).zip(drawn))
+            .and_then(|(middle, at)| Some(at.inverse().ok()?.transform_point(middle)));
+        // A round wall's middle is off its axis.
+        let own = match pair.poses()?.0 {
+            PoseValue::Plane { normal, offset } => {
+                middle.unwrap_or_else(|| PoseValue::plane_foot(*normal, *offset))
+            }
+            PoseValue::Axis(line) => middle.map_or(line.foot(), |middle| line.foot_of(middle)),
+            _ => return None,
+        };
         Some((whole.leaves_off(&pair, own, read.2), of))
     };
     let mut apart = Vec::new();

@@ -517,7 +517,8 @@ fn a_direction_near_its_axis_ends_the_turn_of_a_copy_it_can_hold() {
         "{fault:?}"
     );
     assert!(
-        fault.to_string().contains("stands further across the axis"),
+        fault.to_string().contains("stands further across the axis")
+            && fault.to_string().contains(" deg off it"),
         "{fault}"
     );
 }
@@ -763,16 +764,21 @@ fn two_turns_in_a_row_are_held_to_the_product_of_their_sines() {
     assert!(far < tol.eps(), "two, far enough together: {far:e}");
     // The line of a flag of such a frame's own `x` is that `x`, however far
     // across it the flag's direction runs.
-    let x_of = |nth: usize, node| {
+    let flag_of_x = |nth: usize, node| {
         let (of, at) = &cells[nth];
         let run = of.corner(1.0, 0.0);
         let low = fixture::axis(cell(node, &at.edge([0.0; 3], [run.0, run.1, 0.0])));
-        let flag = pose(PoseDef::Cut {
+        pose(PoseDef::Cut {
             pose: RoleRead::through(side(nth, node, near, true), PoseRole::X),
             by: RoleRead::through(low, PoseRole::Direction),
-        });
-        RoleRead::through(flag, PoseRole::Line)
+        })
     };
+    let x_of = |nth, node| RoleRead::through(flag_of_x(nth, node), PoseRole::Line);
+    // And the flag's turn, though its direction is square to the axis, is no
+    // better known than the axis.
+    let faced = fixture::mate(flag_of_x(0, body), flag_of_x(1, stood));
+    let faced = written(&doc, copy, vec![faced], vec![(Coord::SLIDE, len(0.0))]);
+    let faced = faced.expect("the door");
     let along = fixture::same(x_of(0, body), x_of(1, stood));
     let free = vec![(Coord::SLIDE, len(0.0)), (Coord::SPIN, ang(0.0))];
     let along = written(&doc, copy, vec![along], free).expect("the door");
@@ -780,6 +786,7 @@ fn two_turns_in_a_row_are_held_to_the_product_of_their_sines() {
     for (what, doc) in [
         ("both sides", both(near, true)),
         ("the line of an axis turned so", along),
+        ("a direction square to such an axis", faced),
         (
             "the copy's",
             placed(side(0, body, near, true), side(1, stood, level, true)),
@@ -792,9 +799,15 @@ fn two_turns_in_a_row_are_held_to_the_product_of_their_sines() {
         let fault = refused(&doc, copy);
         assert!(
             matches!(&fault, MateFault::Unleverable { refusal, .. }
-                if matches!(**refusal, LeverRefusal::AlongItsAxis { across, least: held }
+                if matches!(**refusal, LeverRefusal::AlongItsAxis { across, least: held, turns: 2.. }
                     if across < held)),
             "{what}: {fault:?}"
+        );
+        // It names the earlier turn, and no angle, since none is so small.
+        let said = fault.to_string();
+        assert!(
+            said.contains("the earliest of those turns") && !said.contains(" deg"),
+            "{said}"
         );
     }
 }

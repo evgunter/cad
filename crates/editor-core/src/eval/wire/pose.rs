@@ -346,6 +346,16 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     }
 }
 
+/// How far across an axis what ends a turn runs ([`turned_across`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Across<T> {
+    /// The sine, or the product of the sines of turns read each off the one
+    /// before.
+    pub(crate) sine: T,
+    /// Of how many turns in a row.
+    pub(crate) turns: usize,
+}
+
 /// **How far across its axis each direction runs that ends a turn of
 /// `read`**, the sine of the angle between them ([`CutOf::is_by_a_direction`]):
 /// of each such cut that `read` reaches, but through the axis alone, which
@@ -355,7 +365,7 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ///
 /// Where the axis or the direction is itself read off such a turn, what
 /// rounding left of that is divided again, so it is the product of the two
-/// sines.
+/// sines ([`Across::turns`]).
 ///
 /// # Errors
 ///
@@ -367,7 +377,7 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     read: RoleRead<VarId>,
     env: &VarEnv<T>,
     tol: Tol,
-) -> Result<Vec<T>, NodeErrorKind> {
+) -> Result<Vec<Across<T>>, NodeErrorKind> {
     use crate::pose::PoseRole;
     let Some(def) = doc.var(read.read).and_then(|held| held.def().pose()) else {
         return Ok(Vec::new());
@@ -404,9 +414,12 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             unreachable!("the table takes an axis or a pivot with a direction")
         };
         let sine = axis.get().cross(dir.get()).norm();
-        out.push(sine);
+        out.push(Across { sine, turns: 1 });
         let behind = behind.into_iter().chain(reached(by)?);
-        out.extend(behind.map(|before| before * sine));
+        out.extend(behind.map(|before| Across {
+            sine: before.sine * sine,
+            turns: before.turns + 1,
+        }));
         return Ok(out);
     }
     for (_, &inner, role, _) in def.reads() {

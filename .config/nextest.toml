@@ -4998,6 +4998,7 @@ failure-output = "immediate-final"
 #   6.9 s  viewer::all a_turn_by_picks::an_offset_that_a_turn_drops_is_said
 #   9.5 s  viewer::all a_turn_by_picks::a_leaning_face_opens_by_where_its_middle_stands
 #   8.7 s  viewer::all a_turn_by_picks::two_chamfers_are_read_for_the_way_they_look
+#   23 s  viewer::all a_turn_by_picks::two_quarter_walls_say_how_far_apart_their_axes_are
 #   13 s  viewer::all a_turn_by_picks::a_pair_that_comes_to_lean_says_the_angle_as_it_stands
 #   17 s  viewer::all a_turn_by_picks::two_faces_across_the_axis_are_read_so_from_either_part
 #   21 s  viewer::all a_turn_by_picks::a_face_square_to_the_axis_is_set_on_one_that_leans
@@ -7324,6 +7325,7 @@ not (
   (binary_id(viewer::all) & test(=a_turn_by_picks::an_offset_that_a_turn_drops_is_said)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_leaning_face_opens_by_where_its_middle_stands)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::two_chamfers_are_read_for_the_way_they_look)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_quarter_walls_say_how_far_apart_their_axes_are)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_pair_that_comes_to_lean_says_the_angle_as_it_stands)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::two_faces_across_the_axis_are_read_so_from_either_part)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_face_square_to_the_axis_is_set_on_one_that_leans)) |

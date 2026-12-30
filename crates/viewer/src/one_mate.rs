@@ -366,8 +366,8 @@ pub enum Why {
     /// already holds it against another.
     HeldAlready(MateSide, EntityKind),
     /// An axis and a plane off square on both parts, by this many radians on
-    /// the copy.
-    OffSquare(f64),
+    /// the copy and on what it meets.
+    OffSquare([f64; 2]),
     /// They stand at one angle, and at another distance.
     Elsewhere,
     /// An edge that runs along a face and is none of its own.
@@ -419,12 +419,14 @@ impl core::fmt::Display for Unjoined {
                     Other(first, second)
                 )
             }
-            Why::OffSquare(by) => write!(
+            Why::OffSquare([own, met]) => write!(
                 f,
-                "{both} can't be made one: the edge or axis leans {} off square to the face on \
-                 the copy, and leans on what it meets too. Pick others, or make the faces a \
-                 direction mate, which turns the copy to look their way and leaves it to slide",
-                Degrees(*by)
+                "{both} can't be made one: the edge or axis is square to the face on neither \
+                 part. It leans {} on the copy, and {} on the other. Pick others, or make the \
+                 faces a direction mate, which turns the copy to look their way and leaves it \
+                 to slide",
+                Lean(*own),
+                Lean(*met)
             ),
             Why::Elsewhere => write!(
                 f,
@@ -500,6 +502,19 @@ impl core::fmt::Display for Degrees {
             &said
         };
         write!(f, "{said}°")
+    }
+}
+
+/// How far something leans, one too little to be seen in so many words.
+struct Lean(f64);
+
+impl core::fmt::Display for Lean {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        if self.0.to_degrees() < 1e-4 {
+            f.write_str("by a hair too small to see")
+        } else {
+            write!(f, "{}", Degrees(self.0))
+        }
     }
 }
 
@@ -1093,11 +1108,12 @@ impl Asked {
         Some((angle(own_on.get(), on.get()) - angle(own_to.get(), to.get())).abs())
     }
 
-    /// How far an axis and a plane stand off square, in radians.
-    fn off_square(&self, by: &Self) -> Option<f64> {
-        let (own, _) = self.heads()?;
-        let (on, _) = by.heads()?;
-        Some(lean(own, on))
+    /// How far an axis and a plane stand off square on the copy and on what
+    /// it meets, in radians.
+    fn off_square(&self, by: &Self) -> Option<[f64; 2]> {
+        let (own_on, own_to) = self.heads()?;
+        let (on, to) = by.heads()?;
+        Some([lean(own_on, on), lean(own_to, to)])
     }
 
     /// **How far a pair of this mate stands apart where the mate stands the

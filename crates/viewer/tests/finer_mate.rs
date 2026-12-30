@@ -1991,11 +1991,14 @@ fn an_axis_that_makes_no_pivot_says_how_it_stands() {
         })
         .to_vec();
     let (why, said) = refused(&mut scene, &mut tool, leaning);
-    let Why::OffSquare(by) = why else {
+    let Why::OffSquare([by, _]) = why else {
         panic!("{why:?}")
     };
     assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{by}");
-    assert!(said.contains("off square"), "{said}");
+    assert!(
+        said.contains("square to the face on neither part"),
+        "{said}"
+    );
 
     let mut scene = Scene::blocks();
     let mut tool = scene.mated(&[REST]);

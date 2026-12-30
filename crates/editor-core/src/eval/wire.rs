@@ -1331,7 +1331,7 @@ where
         ] {
             let sines = pose::turned_across(doc, results, seat(side), read, params, tol)
                 .map_err(|kind| unevaluated(side, kind))?;
-            across.extend(sines.into_iter().map(|sine| (mate, sine)));
+            across.extend(sines.into_iter().map(|across| (mate, across)));
         }
         orients.push(m.orient());
         mates.push(crate::mate::solve::ReadMate {
@@ -1396,8 +1396,8 @@ where
     };
     // A datum carries nothing, so nothing is asked of its turn here.
     if let Some(arm) = carried_arm {
-        for (mate, sine) in across {
-            crate::mate::solve::holds_its_turn(sine, arm, b).map_err(|refusal| {
+        for (mate, across) in across {
+            crate::mate::solve::holds_its_turn(across, arm, b).map_err(|refusal| {
                 fault(MateFault::Unleverable {
                     mate,
                     refusal: Box::new(refusal),

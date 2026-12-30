@@ -1288,6 +1288,9 @@ pub enum LeverRefusal {
     AlongItsAxis {
         /// The sine, read for the report.
         across: f64,
+        /// How many turns in a row it is the product of, `1` for a direction
+        /// and an axis read off none.
+        turns: usize,
         /// The least that holds what the turn carries: its arm over the
         /// run's rounding reach.
         least: f64,
@@ -1357,7 +1360,19 @@ impl crate::spoken::Say for LeverRefusal {
                  Recourse: bring what the turn carries nearer its origin, or commit a coarser \
                  tolerance"
             ),
-            Self::AlongItsAxis { across, least } => {
+            // No angle in the document is the product's.
+            Self::AlongItsAxis {
+                turns: turns @ 2.., ..
+            } => write!(
+                f,
+                "its turn is read off a pose that was itself turned so, {turns} turns in a row: \
+                 what rounding leaves of the first is multiplied by those after it, and would \
+                 leave the copy turned wrong by more than the tolerance. Recourse: end the \
+                 earliest of those turns by a face or an edge that stands further across the \
+                 axis it turns about, read this turn off the parts' own faces and edges, or \
+                 commit a coarser tolerance"
+            ),
+            Self::AlongItsAxis { across, least, .. } => {
                 use geom_core::{Dimension, Notation, Tell as _, Told};
                 let degrees = |sine: &f64| {
                     let off =

@@ -1435,9 +1435,9 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
     Arm::over(reach + slid, datum)
 }
 
-/// **A turn ended by a direction that runs `sine` across its axis holds a
-/// copy over `arm`**: the turn is a quotient by `sine`, so a direction's
-/// rounding moves the copy's far points by its lever over `sine`, and the
+/// **A turn ended by a direction that runs `across` its axis holds a copy
+/// over `arm`**: the turn is a quotient by that sine, so a direction's
+/// rounding moves the copy's far points by its lever over the sine, and the
 /// turn is read as no turn where that lever passes the run's rounding reach
 /// (the geom-core README, "Float rounding"), as the least turn is about its
 /// pole.
@@ -1447,10 +1447,11 @@ pub(crate) fn arm_of<'a, T: SolveScalar, A>(
 /// [`super::LeverRefusal::AlongItsAxis`] where it passes, or cannot be
 /// decided shorter.
 pub(crate) fn holds_its_turn<T: SolveScalar>(
-    sine: T,
+    across: crate::eval::Across<T>,
     arm: Arm,
     band: geom_core::Band,
 ) -> Result<(), super::LeverRefusal> {
+    let crate::eval::Across { sine, turns } = across;
     let reach = band.rounding_reach();
     let arm = arm.lever();
     let (least, longest) = (arm.least().length(), arm.longest().length());
@@ -1464,6 +1465,7 @@ pub(crate) fn holds_its_turn<T: SolveScalar>(
         Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => {
             Err(super::LeverRefusal::AlongItsAxis {
                 across: sine.quoted(),
+                turns,
                 least: longest / reach.get(),
             })
         }
