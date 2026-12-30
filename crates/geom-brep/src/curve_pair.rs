@@ -43,7 +43,7 @@
 //! nowhere definitely off the other, and a *meeting* a longest interval
 //! everywhere definitely on it: a point for a crossing or a touch
 //! ([`Meeting`]), a longer interval for a shared run
-//! ([`Meetings::shared`]). Each span's ends are read against the other
+//! ([`Meetings::as_one`]). Each span's ends are read against the other
 //! first. A candidate nearer a found meeting than the band's escalation
 //! width cannot be decided distinct from it, so it is not read again,
 //! and a refusal held at such a point is no refusal of the answer
@@ -272,8 +272,8 @@ pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
 }
 
 /// A meeting at a point, a crossing or a touch: a point of both spans
-/// within the band, and where it sits on each. A shared run, the other kind of meeting,
-/// is [`Meetings::shared`].
+/// within the band, and where it sits on each. A shared run, the other kind of
+/// meeting, is [`Meetings::as_one`].
 ///
 /// **At a scalar that carries a tangent, the point and both parameters
 /// carry the model's**, read from the equations the meeting solves and not
@@ -357,18 +357,23 @@ pub struct Meetings<T: geom_core::Real> {
     /// that together pass a full turn share two runs, and one is named.
     /// Where the spans share no run of the curve
     /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
-    pub shared: Option<Sense>,
+    ///
+    /// Another crate reads it by [`Self::as_one`], with what is beside the run.
+    pub(crate) shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
     /// meeting of its stretch: a candidate nearer a found meeting than
     /// the band's escalation width is not read again, and a stretch
     /// holding two meetings escalates.
     pub points: Vec<Meeting<T>>,
-    /// The meetings beside a shared run: points where the one curve
-    /// crosses or touches itself, one of the two parameters at least
-    /// outside the run. Empty where `shared` is `None` (such meetings are
-    /// `points`), and for a line and a conic, which never meet themselves.
-    /// A reader of `shared` that reads meetings reads these too.
-    pub beside: Box<[Meeting<T>]>,
+    /// The meetings beside a shared run: points where the one span meets
+    /// the other away from the run, one of the two parameters at least
+    /// outside it. One curve crosses or touches itself there, or a spline that
+    /// ran along the other span comes back over it. So two lines, a line and a
+    /// conic, or two conics have none, and a line and a spline can. Empty where
+    /// no run is shared (such meetings are `points`).
+    ///
+    /// Another crate reads it by [`Self::as_one`] or [`Self::every`].
+    pub(crate) beside: Box<[Meeting<T>]>,
     /// **Why the run is not known to be all of their meeting**: the first
     /// of the spans' ends left undecided beside a shared run, where no
     /// meeting listed answers for it. They share the run whichever way
@@ -405,6 +410,33 @@ pub struct Meetings<T: geom_core::Real> {
     /// refusal. The census and the other readers in space do not read it: each takes
     /// a meeting as a point. A reader that moves onto [`InOnePlane`] reads it.
     pub took_in: Box<[(usize, Meeting<T>)]>,
+}
+
+/// **Whether two spans are one curve, and what else they meet at if so**
+/// ([`Meetings::as_one`]).
+///
+/// The two come together because a run is not all of a meeting: a reader
+/// that stops at the run drops the crossings beside it, and nothing refuses.
+/// So the arm hands out both, and a reader that has no use for the second
+/// says so where it takes the first.
+#[derive(Clone, Copy, Debug)]
+pub enum AsOne<'m, T: geom_core::Real> {
+    /// They are two curves.
+    Two,
+    /// They are one curve ([`Meetings::shares_a_run`] says whether they share
+    /// a run of it).
+    One {
+        /// Which way the one runs along the other.
+        sense: Sense,
+        /// Their meetings beside the run.
+        beside: &'m [Meeting<T>],
+    },
+}
+
+impl<'m, T: geom_core::Real> AsOne<'m, T> {
+    fn of(shared: Option<Sense>, beside: &'m [Meeting<T>]) -> Self {
+        shared.map_or(Self::Two, |sense| Self::One { sense, beside })
+    }
 }
 
 /// Why [`meet`] gave no answer.
@@ -669,10 +701,10 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// both spans, or the walk two spans of one spline, whose run's
     /// points `found` then holds. A run of a closed form that is found
     /// never refuses.
-    pub shared: Option<Sense>,
+    pub(crate) shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
     /// the refusal.
-    pub beside: Box<[Meeting<T>]>,
+    pub(crate) beside: Box<[Meeting<T>]>,
 }
 
 impl<T: geom_core::Real> MeetRefusal<T> {
@@ -681,6 +713,34 @@ impl<T: geom_core::Real> MeetRefusal<T> {
     /// is a meeting at neither span's end.
     pub fn meets(&self, is: impl Fn(&Meeting<T>) -> bool) -> bool {
         self.unplaced || self.found.iter().any(is)
+    }
+
+    /// **What was found before the refusal, as an answer is read**: the
+    /// meetings, the run and what is beside it, with the refusal's fault as
+    /// what is left [undecided](Meetings::undecided). What a stretch took in is
+    /// not said ([`Meetings::took_in`]), nor a meeting with no place
+    /// ([`Self::unplaced`]).
+    #[must_use]
+    pub fn so_far(self) -> Meetings<T> {
+        Meetings {
+            shared: self.shared,
+            points: self.found,
+            beside: self.beside,
+            undecided: Some(self.fault),
+            took_in: Box::default(),
+        }
+    }
+
+    /// A refusal with a run read before it, and `beside` that run, for a
+    /// reader's own tests.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn along_a_run_for_tests(fault: MeetFault, sense: Sense, beside: Vec<Meeting<T>>) -> Self {
+        Self {
+            shared: Some(sense),
+            beside: beside.into(),
+            ..Self::from(fault)
+        }
     }
 }
 
@@ -1661,9 +1721,37 @@ fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bo
 }
 
 impl<T: geom_core::Real> Meetings<T> {
+    /// The answer of two spans that have no meeting.
+    #[must_use]
+    pub fn none() -> Self {
+        Self {
+            shared: None,
+            points: Vec::new(),
+            beside: Box::default(),
+            undecided: None,
+            took_in: Box::default(),
+        }
+    }
+
+    /// Whether the spans are one curve, with what they meet at beside it.
+    #[must_use]
+    pub fn as_one(&self) -> AsOne<'_, T> {
+        AsOne::of(self.shared, &self.beside)
+    }
+
+    /// **Every meeting at a point**: [`Self::points`], and those beside a
+    /// shared run after them.
+    pub fn every(&self) -> impl Iterator<Item = &Meeting<T>> {
+        self.points.iter().chain(&self.beside)
+    }
+
     /// **Whether the spans share a run of positive length**: they are read
     /// as one curve, and a meeting lies inside both. Spans of one curve that
     /// share only points (the rest of a rim's circle) meet at ends alone.
+    ///
+    /// Where this is false nothing is beside a run, and [`Self::points`] are
+    /// all. Where it is true they are not: a reader that goes on past it reads
+    /// [`Self::as_one`].
     #[must_use]
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
@@ -1671,7 +1759,7 @@ impl<T: geom_core::Real> Meetings<T> {
 
     /// **Whether the spans have a point in common**, as far as is decided: an
     /// end left open beside a run ([`Self::undecided`]) can be another. That
-    /// they are one curve does not say so ([`Self::shared`]): two arcs of one
+    /// they are one curve does not say so ([`Self::as_one`]): two arcs of one
     /// circle can stand apart. A run has a point of it listed.
     #[must_use]
     pub fn meets(&self) -> bool {
@@ -2933,6 +3021,8 @@ mod fold_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
+#[cfg(test)]
+mod in_step_rows;
 #[cfg(test)]
 mod joint_rows;
 #[cfg(test)]
