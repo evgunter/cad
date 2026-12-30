@@ -162,6 +162,14 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
 /// run there, and a turn in band can read as definite. `None` where an edge
 /// has no certified curve or no cover.
 ///
+/// **For a direction out of the face's plane** it answers how far the face
+/// runs along that direction's foot in the plane, times the cosine between
+/// the two. That is less than the part of the ray that stands over the face,
+/// so by itself it would weigh a lean too lightly. The one reader that asks it
+/// of a wall (`census::edge_in_face_sides`) adds how far the wall rises over
+/// its whole run ([`geom_brep::extent::wall_run_over_face`]), and the sum is
+/// never less than that part, so no overlap is weighed short.
+///
 /// [`WedgeReach`] answers two other questions: its reach is from a point of
 /// the edge, so a face's run along the edge counts, and its run is from the
 /// line whole, on either side of it and from below alone.
