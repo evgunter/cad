@@ -265,10 +265,10 @@ failure-output = "immediate-final"
 #    19 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_pieces_unite_from_the_top_down
 #    20 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_pieces_unite_from_the_middle_up
 #    20 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_pieces_unite_from_the_middle_down
-#    47 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_ends_unite_and_then_the_middle
-#    47 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_ends_unite_top_first_and_then_the_middle
+#    18 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_ends_unite_and_then_the_middle
+#    20 s    sweep::all a_loft_cut_twice_unites_again::a_barrels_ends_unite_top_first_and_then_the_middle
 #    21 s    sweep::all a_loft_cut_twice_unites_again::a_twists_pieces_unite_from_the_bottom_up
-#    46 s    sweep::all a_loft_cut_twice_unites_again::a_twists_ends_unite_and_then_the_middle
+#    18 s    sweep::all a_loft_cut_twice_unites_again::a_twists_ends_unite_and_then_the_middle
 #     5 s    sweep::all a_loft_cut_twice_unites_again::two_ends_half_a_tolerance_apart_are_one_solid
 #     7 s    sweep::all a_loft_cut_twice_unites_again::two_ends_a_few_tolerances_apart_refuse
 #    23 s    sweep::all a_loft_cut_twice_unites_again::two_ends_clear_of_each_other_are_two_solids
