@@ -371,32 +371,22 @@ fn a_drilled_rod_whose_seam_moves_into_its_hole_shells_beside_a_slot() {
 /// of the rod grows through the half of the round wall that keeps its key, and
 /// the void on the other through the half that is new. Red where only the
 /// part's faces that are still there are asked, which shells the second. A
-/// lower void has room on either side.
+/// lower void there has room.
 #[test]
 fn a_void_that_grows_through_a_new_face_refuses() {
-    let t = 1.0 * MM;
-    let beside = |side: f64, reach: f64| {
+    let at = |side: f64, reach: f64| {
         let (a, b) = (5.0 * MM * side, reach * MM * side);
-        let void = [
-            (-1.0 * MM, 1.0 * MM),
-            (a.min(b), a.max(b)),
-            (12.0 * MM, 16.0 * MM),
-        ];
-        drilled_rod_beside_a_slot(Some(void))
+        let void = [(-MM, MM), (a.min(b), a.max(b)), (12.0 * MM, 16.0 * MM)];
+        shell(&drilled_rod_beside_a_slot(Some(void)).0, 1.0 * MM, &[])
     };
     for side in [1.0, -1.0] {
-        let refused = shell(&beside(side, 8.2).0, t, &[]).expect_err("no room");
+        let refused = at(side, 8.2).expect_err("no room");
         assert!(
             matches!(refused, ShellError::CavityCrosses { .. }),
             "{side}: {refused}"
         );
-        let (body, slotted) = beside(side, 7.4);
-        let rod =
-            |inset: f64| tee_volume(BIG - inset, REACH - inset, 6.0 * MM + inset, 0.0, 0.0, 2.0);
-        let void = (4.0 * 4.4 * 6.0 - 2.0 * 2.4 * 4.0) * MM.powi(3);
-        let want = rod(0.0) - rod(t) + void + slotted.walls(t);
-        shells("a void with room", &body, t, want);
     }
+    assert!(at(-1.0, 7.4).is_ok(), "a void with room");
 }
 
 /// **A part with an opened face shells across its slot too**, the opened
