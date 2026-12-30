@@ -13893,6 +13893,8 @@ mod solids_apart_rows;
 #[cfg(test)]
 mod stand_clear_rows;
 #[cfg(test)]
+mod swung_axis_rows;
+#[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
 mod two_edges_fuzz;
@@ -32452,6 +32454,7 @@ mod curved_edge_edge {
     /// either edge.
     fn not_parted_where_they_meet(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey), what: &str) {
         let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
         // The bulge's slope along the edge ([`bulges_beside`]'s net).
         let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
         let runs_up = |e| {
@@ -32479,7 +32482,7 @@ mod curved_edge_edge {
             } else {
                 super::run_sheets::Run::Opposed
             };
-            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), run);
+            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), (run, band));
             assert_eq!(apart, Ok(false), "{what}: the sheets that meet at {low}");
         }
     }
