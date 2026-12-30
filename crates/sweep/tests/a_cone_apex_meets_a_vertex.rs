@@ -233,6 +233,37 @@ fn an_hourglass_touches_at_the_apex_alone() {
     }
 }
 
+/// **One hourglass, either way round**: a 45° cone and its copy turned over
+/// about the apex are the two halves of one double cone, so each one's rulings
+/// and rim lie on the double cone of the other's wall, and are off the wall but
+/// for the apex. They share a point and no volume, and their union is both.
+///
+/// Red where a ruling from the apex into the other half, or a rim on the other
+/// half, is read as an edge lying on the wall.
+#[test]
+fn a_cone_and_its_other_half_share_the_apex_alone() {
+    let body = one_wrap_edge(cone(45.0), true).0;
+    let (down, up) = (
+        finished("c", body.clone(), tol()),
+        moved(&body, turned_over()),
+    );
+    for (what, a, b) in [("down, up", &down, &up), ("up, down", &up, &down)] {
+        let shared = intersect(a, b, tol());
+        assert!(
+            matches!(shared, Ok(BooleanResult::Empty)),
+            "{what}: {shared:?}"
+        );
+        let Ok(BooleanResult::Body(both)) = union(a, b, tol()) else {
+            panic!("{what}: the union builds")
+        };
+        assert_eq!(
+            both.body.faces().count(),
+            4,
+            "{what}: two walls and two bases"
+        );
+    }
+}
+
 /// **A box's corner at the apex**, its faces `x = 0` and `z = 0` holding
 /// the axis and its top `y = 1` through the apex alone, its far faces
 /// clear of the cone: it holds the cone's quadrant, a quarter of the
