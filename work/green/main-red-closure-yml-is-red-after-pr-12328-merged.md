@@ -2,8 +2,10 @@
 id: main-red-closure-yml-is-red-after-pr-12328-merged
 kind: issue
 title: main red: closure.yml is red after PR 12328 merged (geom-brep the_level_tilt_reads_the_nearer_span_from_above)
-status: open
+status: closed
 opened: 2026-12-30
+closed: 2026-12-30
+pr: 12347
 priority: P1
 ---
 

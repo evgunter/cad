@@ -2,10 +2,11 @@
 id: line-wedges-lever-their-signs-by-the-edges-length
 kind: issue
 title: The census's line wedges lever every sign by the edge's length, so a long edge on narrow faces decides an in-band overlap as interference
-status: dispatched
+status: closed
 branch: honeone/wedge-lever
 opened: 2026-10-26
-priority: P1
+closed: 2026-12-29
+priority: P0
 cost: M
 refs: [material-and-convexity-are-read-three-ways, gap-reads-vertex-and-edge-cells]
 ---
@@ -27,3 +28,12 @@ waits on it. Two blocks whose touching sides lean 0.9 ε apart over a width of
 over the edge's length. The principle is settled: Ev answered on PR 9727
 (2026-12-22) that weighing an angle over the narrower face's run follows from
 geometry being correct to within ε.
+
+## Closed
+
+`census::wedge` holds how far each of its two sheets runs, and every sign
+between two directions is read as far as both run (`census::sheet_reach`). The
+example, two bars 1e-3 wide and 1 tall, is among the poses of
+`census::wedge_run_rows`, beside a seam 40 times the faces' width and one a
+hundredth of it: at 0.9 zeros of the band deep they rest, at 1.5 and 9 they are
+undecided, and at 11 they cross.
