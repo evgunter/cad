@@ -488,6 +488,9 @@ impl<T: geom_brep::ScalarLanes> Star<T> {
         passes: impl Fn(FaceKey, &Bound<T>) -> Option<(&'a [VertexKey], bool)>,
         band: Band,
     ) {
+        use crate::rv;
+        use std::sync::atomic::Ordering::Relaxed;
+        if rv::is(rv::NOPAST) { return; }
         for (bound, sector) in self.bounds.iter_mut().zip(&self.sectors) {
             let Some((tied, held)) = (!bound.real())
                 .then(|| passes(sector.face, bound))
@@ -502,10 +505,25 @@ impl<T: geom_brep::ScalarLanes> Star<T> {
             };
             let (face, at) = (sector.face, (self.vertex, tied));
             let along = || face_run(body, (face, normal.vec()), at, bound.dir.get(), band);
-            divider.run = held
-                .then(along)
-                .flatten()
-                .or_else(|| bounded_run(body, face, at, band));
+            rv::PASSED.fetch_add(1, Relaxed);
+            let exact = held.then(along).flatten();
+            divider.run = exact.or_else(|| {
+                rv::BOUNDED.fetch_add(1, Relaxed);
+                let b = bounded_run(body, face, at, band);
+                if b.is_none() { rv::BOUNDEDNONE.fetch_add(1, Relaxed); }
+                b
+            });
+            if rv::is(rv::CHECK) {
+                if let (Some(run), Some((brute, sides))) = (divider.run, super::run::rv_brute(body, face, normal.vec(), self.vertex, bound.dir.get())) {
+                    rv::CHECKED.fetch_add(1, Relaxed);
+                    let f = |x: T| -> f64 { format!("{x:?}").parse().unwrap_or(f64::NAN) };
+                    let below = f(run.below().length());
+                    let above = f(run.above().length());
+                    if sides > 0 && (below > brute * (1.0 + 1e-3) || above < brute * (1.0 - 1e-3)) {
+                        rv::LONG.lock().unwrap().push(format!("{} run [{below:.5}, {above:.5}] brute {brute:.5} on {sides} sides, held {held}", if exact.is_some() { "EXACT" } else { "bounded" }));
+                    }
+                }
+            }
         }
     }
 }

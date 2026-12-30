@@ -126,5 +126,21 @@ rayon = { workspace = true }
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
 [[test]]
+name = "rvself"
+path = "tests/a_boolean_where_a_face_touches_itself.rs"
+
+[[test]]
+name = "rvmine"
+path = "tests/rvmine.rs"
+
+[[test]]
+name = "rvtor"
+path = "tests/rvtor.rs"
+
+[[test]]
+name = "rvdraw"
+path = "tests/rvdraw.rs"
+
+[[test]]
 name = "all"
 path = "tests/all.rs"

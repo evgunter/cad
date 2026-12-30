@@ -213,7 +213,6 @@ impl<T: Decide> Dir<T> {
     }
 
     /// This ray, how far its face runs along it not known.
-    #[cfg(test)]
     pub(super) fn of_unknown_run(self) -> Self {
         Self { run: None, ..self }
     }
@@ -398,7 +397,6 @@ impl<T: Decide> Dir<T> {
 
     /// **A row's direction stated at its length**: the unit along `v`
     /// at the extent `|v|`, exact, as a row hand-states a departure.
-    #[cfg(test)]
     pub(crate) fn row(v: Vec3<T>) -> Self {
         Self::at(
             UnitVec3::along(v),
@@ -409,7 +407,6 @@ impl<T: Decide> Dir<T> {
     /// **A row's line edge** from `apex` along `v`: [`Dir::row`] with the
     /// edge's far vertex `apex + v`, which a reader that needs a real
     /// point takes.
-    #[cfg(test)]
     pub(crate) fn row_line(apex: Point3<T>, v: Vec3<T>) -> Self {
         Self {
             far: Some(apex + v),

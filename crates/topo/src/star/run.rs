@@ -59,7 +59,8 @@ pub(super) fn face_run<T: Decide>(
     };
     let at = body.resolve_vertex_point_key(vertex, Proven);
     let surface = body.proven_face(face).expect_described();
-    let clear = band.escalate_width().at::<T>();
+    if crate::rv::is(crate::rv::FORCE) { return None; }
+    let clear = if crate::rv::is(crate::rv::NOBAND) { zero } else { band.escalate_width().at::<T>() };
     let one_outline = matches!(
         surface,
         Surface::Cylinder { .. }
@@ -149,6 +150,7 @@ pub(super) fn bounded_run<T: geom_brep::ScalarLanes>(
     (vertex, tied): (VertexKey, &[VertexKey]),
     band: Band,
 ) -> Option<geom_brep::LeverBounds<T>> {
+    if crate::rv::is(crate::rv::NOBOUND | crate::rv::FORCE) { return None; }
     let Surface::Plane { .. } = body.proven_face(face).expect_described() else {
         return None;
     };
@@ -1343,4 +1345,50 @@ mod tests {
             }
         }
     }
+}
+
+/// Brute force: the run of a plane face along `d` from the point, by its
+/// sampled boundary, seen at `±1e-7` rad; the lesser of those whose start the
+/// face holds.
+#[allow(warnings, clippy::all)]
+pub(super) fn rv_brute<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>, vertex: VertexKey, d: Vec3<T>) -> Option<(f64, usize)> {
+    let f = |x: T| -> f64 { format!("{x:?}").parse().unwrap_or(f64::NAN) };
+    let Surface::Plane { .. } = body.proven_face(face).expect_described() else { return None };
+    let p = body.resolve_vertex_point(vertex, Proven);
+    let y = n.cross(d);
+    let mut segs: Vec<[(f64, f64); 2]> = Vec::new();
+    for he in body.face(face)?.half_edges() {
+        let half = body.resolve_half_edge(he, Proven);
+        if crate::null::is_placeholder(body, half.edge) { continue; }
+        let edge = body.proven_edge(half.edge);
+        let ends = [edge.record().he_plus, edge.record().he_minus].map(|he| body.half_edges.get(he).map(|h| body.resolve_vertex_point(h.start, Proven)));
+        let xy = |q: Point3<T>| { let q = q - p; (f(q.dot(d)), f(q.dot(y))) };
+        let mut pts = Vec::new();
+        if crate::census::edge_is_line(body, half.edge) {
+            pts.extend(ends.iter().map(|e| xy(e.unwrap())));
+        } else {
+            let c = edge.certified()?;
+            let (a, b) = c.params();
+            let m = 4000;
+            pts.extend((0..=m).map(|k| xy(c.carrier().eval(a + (b - a) * T::from_f64(k as f64 / m as f64)))));
+        }
+        // Within 1e-8 of the point is the point.
+        for q in &mut pts { if q.0.hypot(q.1) < 1e-7 { *q = (0.0, 0.0); } }
+        segs.extend(pts.windows(2).map(|w| [w[0], w[1]]));
+    }
+    let mut least: Option<f64> = None;
+    let mut held = 0;
+    for off in [-1e-6, 1e-6_f64] {
+        // Crossings of the ray turned by `off`.
+        let mut hits: Vec<f64> = segs.iter().filter_map(|&[a, b]| {
+            let r = |q: (f64, f64)| (q.0 * off.cos() + q.1 * off.sin(), q.1 * off.cos() - q.0 * off.sin());
+            let (a, b) = (r(a), r(b));
+            if (a.1 > 0.0) == (b.1 > 0.0) { return None; }
+            let t = a.0 + (b.0 - a.0) * (-a.1 / (b.1 - a.1));
+            (t > 1e-7).then_some(t)
+        }).collect();
+        hits.sort_by(f64::total_cmp);
+        if hits.len() % 2 == 1 { held += 1; least = Some(least.map_or(hits[0], |x: f64| x.min(hits[0]))); }
+    }
+    Some((least.unwrap_or(f64::INFINITY), held))
 }

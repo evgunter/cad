@@ -1449,7 +1449,6 @@ pub(crate) struct Fan<T: Real> {
 /// **A row's ray from `apex` to the point `q`**, a line edge's departure
 /// at its exact reach: how a row hand-states a gathered cone's ray or
 /// probe ([`Dir::row_line`]).
-#[cfg(test)]
 pub(crate) fn point_ray<T: Decide>(apex: Point3<T>, q: Point3<T>) -> Dir<T> {
     Dir::row_line(apex, q - apex)
 }
@@ -3277,7 +3276,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, w.read_at, rd)?;
-        if at_w != Sign::Zero && !w.runs {
+        if (at_w != Sign::Zero || crate::rv::is(crate::rv::REFZERO)) && !w.runs && !crate::rv::is(crate::rv::NOREF) {
+            crate::rv::REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             return Err(Unsettled::RunUnknown);
         }
         let w = if at_w == Sign::Zero {
@@ -9330,6 +9330,8 @@ mod turn_unread_rows {
     }
 }
 
+#[cfg(feature = "test-support")]
+pub(crate) mod rv_boxes;
 #[cfg(test)]
 mod apart_rows;
 #[cfg(test)]

@@ -369,6 +369,7 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
         stars: &mut [Walked<T>],
         band: Band,
     ) -> Result<(), BooleanError> {
+        if std::env::var("RVP").is_ok() { eprintln!("point: {} stars, errs {:?}", stars.len(), stars.iter().filter_map(|(_, s)| s.as_ref().err().map(|e| format!("{e:?}").chars().take(60).collect::<String>())).collect::<Vec<_>>()); }
         if stars.iter().any(|(_, star)| star.is_err()) {
             return Ok(());
         }
@@ -416,6 +417,7 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
         }
         let mut passed = BTreeMap::new();
         for ((operand, face), (normal, passes)) in faces {
+            if std::env::var("RVP").is_ok() { eprintln!("   face {operand:?} {} passes", passes.len()); }
             if passes.len() < 2 {
                 continue;
             }

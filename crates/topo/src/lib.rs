@@ -2447,3 +2447,28 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+#[doc(hidden)]
+#[allow(missing_docs, warnings, clippy::all)]
+pub mod rv {
+    use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+    use std::sync::Mutex;
+    pub static MODE: AtomicU32 = AtomicU32::new(0);
+    pub static ON: std::sync::Once = std::sync::Once::new();
+    pub const NOREF: u32 = 1; pub const NOPAST: u32 = 2; pub const NOBAND: u32 = 4;
+    pub const NOBOUND: u32 = 8; pub const REFZERO: u32 = 16; pub const FORCE: u32 = 32; pub const CHECK: u32 = 64;
+    pub const MAIN: u32 = 1 | 2 | 4;
+    pub fn is(bit: u32) -> bool {
+        ON.call_once(|| if let Ok(v) = std::env::var("RV") { MODE.store(v.parse().unwrap(), Relaxed) });
+        MODE.load(Relaxed) & bit != 0
+    }
+    #[cfg(feature = "test-support")]
+    pub fn boxes() { crate::link::rv_boxes::rv_dihedral() }
+    pub fn set(m: u32) { is(0); MODE.store(m, Relaxed); }
+    pub static REFUSED: AtomicU64 = AtomicU64::new(0);
+    pub static BOUNDED: AtomicU64 = AtomicU64::new(0);
+    pub static BOUNDEDNONE: AtomicU64 = AtomicU64::new(0);
+    pub static PASSED: AtomicU64 = AtomicU64::new(0);
+    pub static CHECKED: AtomicU64 = AtomicU64::new(0);
+    pub static LONG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+}
