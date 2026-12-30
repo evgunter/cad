@@ -286,3 +286,78 @@
   read first.
 - To IMPORTGATE's question of 12-26: nothing of ours was built for it, and the
   place is right.
+
+## 2026-12-29, 09:10Z: PR 11130 in review, PR 11330 on its last run
+
+- **PR 11130 is frozen at `5a97b30c60`** (letter H, dual, a concurrent pair).
+  Both reviewers run on one machine, since the account's limit on running
+  sessions refused two cloud starts.
+- **PR 11327** has its confirming reader on `67440a3ae0`. Its lane merges PR
+  10424 meanwhile: `grown_reach` there refuses for another piece near a grown
+  run, against the ruling of PR 7068, and is mended in that merge. The reader
+  gets that diff alone.
+- **PR 11330**: hosted CI found two faults, a face read past its view and a row
+  whose plate a rounding decided. Both are fixed. Filed from it:
+  `a-draft-in-a-cavity-that-follows-its-walls-costs-their-square` (P3).
+- **PR 12153 merged**: the two band rows at ε 1e-6 were the rows' own faults,
+  and no overlap went unsaid.
+
+## 2026-12-29, 10:20Z: both PRs in review go back to their lanes
+
+- **PR 11130, NOT-MERGEABLE-AS-IS from both reviewers, one MAJOR, the same.**
+  A touch between a solid of A and a solid of B is lost in silence where both
+  cells were kept whole. `MadeCells` takes what two carried cells do to each
+  other as the operand's own, which is true within one operand alone. The class:
+  a premise about one source, used for two. The fix is at that cause. Fix list on
+  `bypiece/fixes-11130`; a confirming read follows.
+- **PR 11327, NOT-MERGEABLE-AS-IS from its confirming reader.** The first
+  round's fix made two regressions, on scenes that main builds: a piece clear of
+  a blended round rim, and two pieces that share an edge alone. One list,
+  `minted`, answered two questions (is the cell new; may the carried touch have
+  landed on it), so a row added for one changed the other. No row held a plain
+  case per band shape; the fix list (`bypiece/fixes-11327-2`) asks for them.
+- **How the topo README's rule on a kept piece that does not read is taken:** it
+  follows from `[topology.records]` ("written by the op that changes their
+  cells") for a cell that the op cut, and for no other. The reader took it for a
+  new decision. If the code needs more, it goes to Ev.
+- PR 11330 merged at 09:24Z.
+
+## 2026-12-29, 20:35Z: fixes in on both PRs; what comes after them
+
+- **PR 11130** at `b30079bd33` and **PR 11327** at `fc0339d0c63` have their
+  fixes, and each has a confirming reader. PR 11316 is on main, so both merge
+  main now.
+- **Piece C takes a run for every solid** of a cut's target and of a meet, and
+  not only for those that overlap: the ruling said plainly, one path for two,
+  and no census of the operand. The alternative was to keep the one run where
+  nothing overlaps; it refuses 16 more of the 768 probe documents, and its
+  census is most of the door's cost.
+- **A flat rest that a round tool cuts refuses** (a round hole through a post
+  and its plate): 48 of the 768. It builds today only by the editor's own
+  distribution, so it comes before piece C, as a unit of its own at P1
+  (`bypiece/round-cut-of-a-rest`), by the lane of PR 11327.
+- The machine of this session slept from 10:15Z to 20:27Z, and the check-in did
+  not wake it. The lanes' reports waited six hours.
+
+## 2026-12-29, 21:20Z: Ev asks to wind down
+
+Everything started is finished and merged, and nothing new starts. Started: PR
+11130, PR 11327, and the round cut of a flat rest (`bypiece/round-cut-of-a-rest`).
+**Piece C is not started**, and is the first unit of the next sitting. What it
+should do is in the entry above and in its row.
+
+## 2026-12-30: wound down, and the track handed back
+
+- **PR 11130 and PR 11327 are on main.** The second confirming read of PR 11327
+  asked for code so that a blend says again a touch that the assembly could not
+  read. It got none: the touch is on a cell that the blend did not make, and the
+  assembly's own finding says it in the same document. The row is
+  `a-blend-says-nothing-of-a-touch-that-its-assembly-could-not-record`.
+- **The round cut of a flat rest is written and is not on main.** It has had no
+  review, and the 48 documents have not been run on it. The branch
+  `bypiece/round-cut-of-a-rest` holds its probe scenes alone. The fix was held
+  back at the push and waits for Ev's word, so look on that branch first.
+- **Piece C is not started**, and is the next unit once the round cut is in.
+- A draft's green `gate ok` tests nothing. A push and "ready for review" a few
+  seconds apart can run in the wrong order, and the draft's run then cancels the
+  real one: wait for the draft's run before you mark a PR ready.

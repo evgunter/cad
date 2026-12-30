@@ -2,8 +2,10 @@
 id: a-rod-and-a-post-that-touches-its-wall-refuse-as-two-tools-in-one-order
 kind: issue
 title: A bored block or ball and a post as wide as its bore refuse as a kernel bug, and so do a rod and such a post as two tools in one order
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-30
+pr: 12314
 priority: P0
 cost: M
 ---
@@ -60,3 +62,25 @@ Raised at `crates/topo/src/boolean/ops.rs:7089`. Not traced.
 
 When both orders give one solid, or both refuse a post that touches the wall as
 what it is.
+
+## Resolution
+
+The post's side touches the bore's wall along a line, and each solid cuts the
+other's face, so the join divides both faces of the recorded contact.
+`place_found` (`crates/topo/src/boolean/ops.rs`) allowed for one divided face.
+Each face now goes to the carry (`landings`) as its own pieces, chords and
+removed parts, and the carry keeps the pairs that meet.
+
+Both orders of the two tools build, and give one volume and one table of names.
+The bored block and the post cut and join wherever the seams stand. Rows:
+`crates/editor-core/tests/a_post_as_wide_as_the_bore_it_crosses.rs`.
+
+What still refuses, or takes names by an order, has rows of its own:
+
+- the common part: `a-post-as-wide-as-a-bore-refuses-to-meet-the-bored-block`;
+- a ball, a rod and a post, joined:
+  `a-ball-a-rod-and-a-post-joined-take-names-by-the-order-of-the-members`;
+- two solids that were each cut before, joined:
+  `two-solids-each-cut-before-refuse-the-names-of-their-join`;
+- one cut by a bore that opens into a cone, and the post:
+  `one-cut-by-a-pocket-and-a-groove-names-by-the-order-of-its-tools`.
