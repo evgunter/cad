@@ -36226,7 +36226,7 @@ mod lone_vertex_rows {
                 top,
                 p,
                 &[Held::Corner(v)],
-                ConeRead::whole(band),
+                super::ConeRead::whole(band),
             )
         };
         assert!(
@@ -36280,7 +36280,7 @@ mod lone_vertex_rows {
             top,
             p,
             &[Held::Edge(edge)],
-            ConeRead::whole(band),
+            super::ConeRead::whole(band),
         )
         .expect("the edge's half-plane");
         let reach = 1.25f64.sqrt();

@@ -745,7 +745,7 @@ pub(crate) mod metric {
         settle_at_arm(
             names,
             arm,
-            |l| Distance::departure(metric::Departure::Rise(u), n, l),
+            |l| Distance::departure(Departure::Rise(u), n, l),
             rd,
         )
         .ok()
