@@ -19,12 +19,15 @@ them those words). A bar 1.2 deep with a chamfer of 1 refuses at a wall of
 0.15, as does a bar whose round runs 0.174 along its bottom at 0.2.
 
 By the same reading a block with a 45° chamfer of leg under 0.586 `t`, or a
-round of radius under `t`, does not shell at all, closed or opened (worked
-out from the offset, not run). If so, that is most small edge breaks.
+round of radius under `t`, does not shell closed. Run at `t` = 0.2: legs of
+0.03, 0.08 and 0.11 refuse and 0.12 shells; rounds of 0.03 to 0.19 refuse and
+0.21 shells. That is most small edge breaks. Opened flat beside such a
+chamfer, the block shells.
 
-The square end asks for it too: a block with a chamfer or round narrower than
-the wall opens to a flat rim and a straight inside, and only this stands in
-its way.
+The square end asks for it too: a block with a round narrower than the wall
+opens to a flat rim and a straight inside, and this stands in its way. A
+chamfer at the mouth need not wait, since the hollow that flat makes holds all
+that the square end needs.
 
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses` is the same fault for
 the pieces of one round wall. Found while weighing how a wall ends behind a

@@ -57,9 +57,15 @@ Measured at `f64` on main, 2026-12-23:
 - **Make the rim's record a list**: for each opened face, the rim and the
   straight side of each wall that reaches it, named by the two faces, and by
   the edge that they share where they share one.
-- **Refuse, typed**: an edge of a curved opened face that gives no such
-  surface, and a face that the wall uses up
-  (`a-face-that-the-wall-uses-up-refuses-the-whole-shell`).
+- **Refuse, typed, at first**: an edge of a curved opened face that gives no
+  such surface; an edge along which the wall changes from leaning in to leaning
+  out (a tube cut on a slant), whose straight side is a crescent; a wall beside
+  two opened faces that share an edge; and a face that the wall uses up
+  (`a-face-that-the-wall-uses-up-refuses-the-whole-shell`), save a chamfer at
+  the mouth.
+- **A volume alone cannot tell the two meanings of square apart**: along one
+  straight edge they are mirror images. A row checks that the rim lies in the
+  opened face.
 - **Count again** the random openings of the log (2026-12-26): main opens
   1622 of 1902, a wall narrows in 863 of those, and the count says how many
   of them this end still opens.

@@ -1698,14 +1698,13 @@ Today there are three:
 
 - **Flat**: its inner side is the moved face, as far as the opened one, which
   has not moved. Every rim lies in the opened face.
-- **Square**: as flat, cut square to the opened face where that leaves less of
-  it. The inner side is the moved face as far as the opened one, or goes
-  straight out, along the opened face's normals, from where the moved face lies
-  `t` below the opened one, whichever leaves the narrower rim. Every rim lies
-  in the opened face here too. The two agree where a wall stands
-  upright, and the rim narrows steadily to nothing as a wall comes to run
-  smoothly into the opening, so nothing jumps. A wall that leans in over the
-  opening is thinner than `t` over its last `t`.
+- **Square**: the inner side ends square to the opened face. It is the moved
+  face as far as the opened one, or goes straight out, along the opened face's
+  normals, from where the moved face lies `t` below the opened one, whichever
+  leaves the narrower rim. Every rim lies in the opened face here too. The two
+  agree where a wall stands upright, and the rim narrows steadily to nothing as
+  a wall comes to run smoothly into the opening, so nothing jumps. A wall that
+  leans in over the opening is thinner than `t` over its last `t`.
 - **Mitred**: on the strip from the edge to where the moved face meets the
   opened one moved in as well.
   That is the closed shell less the opened faces' share of it, and between
@@ -1746,10 +1745,11 @@ boundary
 and a wall that goes all the way round between two flanges, or beside one
 (`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
 At first the square end will refuse where the wall uses up a face, as it does
-a chamfer or a round narrower than itself
-(`work/shell/a-face-that-the-wall-uses-up-refuses-the-whole-shell.md`), and on
-a curved opened face along an edge that neither runs along that face nor turns
-with it.
+a round narrower than itself
+(`work/shell/a-face-that-the-wall-uses-up-refuses-the-whole-shell.md`); along
+an edge where the wall changes from leaning in to leaning out, as at a tube cut
+on a slant; beside two opened faces that share an edge; and on a curved opened
+face along an edge that neither runs along that face nor turns with it.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
