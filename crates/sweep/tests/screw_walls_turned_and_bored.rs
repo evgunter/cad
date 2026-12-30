@@ -14,7 +14,9 @@ use topo::{
     PairRefusalSite,
 };
 
-use super::screw_walls_cut_square::{self as square, Pose, bar_volume, made};
+use super::screw_walls_cut_square::{
+    self as square, Pose, bar_volume, made, pinned_since_one_image,
+};
 use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6_climb, outline, p2, tol};
 
 /// A thread of ISO's section, by the radius of its crest and its pitch, with
@@ -194,6 +196,15 @@ fn joined(what: &str, pose: &Pose, start: (f64, f64), turns: f64, radius: f64, c
 /// strut of the section is kept on the wrong side of the radius.
 #[test]
 fn a_thread_is_turned_bored_and_joined_between_root_and_crest() {
+    pinned_since_one_image(
+        "a thread turned, bored and joined",
+        &[test_utils::least_eps()],
+        a_thread_is_turned_bored_and_joined_between_root_and_crest_row,
+    );
+}
+
+/// The row [`a_thread_is_turned_bored_and_joined_between_root_and_crest`] runs, under its pin.
+fn a_thread_is_turned_bored_and_joined_between_root_and_crest_row() {
     let stands = stands_walls;
     every_body(
         "right",
@@ -650,11 +661,29 @@ fn a_twisted_bar_is_cut_just_off_a_flat_side() {
 
 #[test]
 fn threads_of_coarse_iso_sizes_are_cut() {
+    pinned_since_one_image(
+        "threads of coarse ISO sizes",
+        &[1e-9, test_utils::least_eps()],
+        threads_of_coarse_iso_sizes_are_cut_row,
+    );
+}
+
+/// The row [`threads_of_coarse_iso_sizes_are_cut`] runs, under its pin.
+fn threads_of_coarse_iso_sizes_are_cut_row() {
     sizes_are_cut(&[(3.0, 0.5), (8.0, 1.25), (24.0, 3.0)]);
 }
 
 #[test]
 fn threads_of_fine_iso_sizes_are_cut() {
+    pinned_since_one_image(
+        "threads of fine ISO sizes",
+        &test_utils::pinned_red::every_row(),
+        threads_of_fine_iso_sizes_are_cut_row,
+    );
+}
+
+/// The row [`threads_of_fine_iso_sizes_are_cut`] runs, under its pin.
+fn threads_of_fine_iso_sizes_are_cut_row() {
     sizes_are_cut(&[(8.0, 1.0), (12.0, 1.0), (20.0, 1.5)]);
 }
 
@@ -662,6 +691,15 @@ fn threads_of_fine_iso_sizes_are_cut() {
 /// they hold together agree, either operand first.
 #[test]
 fn a_cylinder_and_a_thread_agree_either_way_round() {
+    pinned_since_one_image(
+        "a cylinder and a thread either way round",
+        &test_utils::pinned_red::every_row(),
+        a_cylinder_and_a_thread_agree_either_way_round_row,
+    );
+}
+
+/// The row [`a_cylinder_and_a_thread_agree_either_way_round`] runs, under its pin.
+fn a_cylinder_and_a_thread_agree_either_way_round_row() {
     let (pose, turns, radius) = (Pose::leaning(), 1.4, 2.75e-3);
     let thread = pose.thread((0.3 * P, 1.0), (0.0, turns * P));
     let bar = pose.bar(radius, (-0.6 * P, (turns + 0.6) * P));
