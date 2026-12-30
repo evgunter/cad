@@ -52,3 +52,8 @@ Both build only where the pair is asked over the face that moves alone. The
 glue's pairs are "each read over both faces and every face that would move"
 (`[topo.one-record.boolean]`, `crates/topo/README.md`), so that is a change of the
 clause and not of this reading.
+
+Where that sentence comes from: PR 6505 (2026-11-12) wrote the clause, as the
+build of DESIGN `[coincidence.door]` in PR 6511, which Ev approved ("this looks
+good!"); PR 9948 gave it today's words. No answer of Ev's to the sentence itself
+was found on either.
