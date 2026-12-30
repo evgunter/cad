@@ -14148,6 +14148,7 @@ fn escalated(errors: &[ValidationError]) -> Vec<geom_core::Predicate> {
 }
 #[cfg(test)]
 mod apex_seam_rows;
+pub(crate) mod cells_at;
 #[cfg(test)]
 mod curved_attempt_rows;
 #[cfg(test)]
@@ -15502,6 +15503,12 @@ impl TouchSite {
     /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
     /// middle of every cell of an edge in a face), as
     /// [`Self::verdict_at`] takes it where the wedge reading does not.
+    ///
+    /// Two crossed edges are one cell of each solid. A rest of the two stands: the
+    /// census looks for every other two cells there as a site of their own, which
+    /// is a search and no proof. Anything else is read again from every cell of
+    /// both ([`cells_at::from_every_cell`]). An edge at a face is read from those
+    /// two alone (`src/link/README.md` says where that falls short).
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15537,18 +15544,39 @@ impl TouchSite {
         let Self::EdgeCross(a, b) = self else {
             return (links().into(), at.get());
         };
+        let q = geo.line_edge(a).zip(geo.line_edge(b));
+        let q = q.map(|(ea, eb)| ee_cross_point(ea, eb));
+        let every_cell = || cells_at::from_every_cell(body, geo, (a, b), q?, band);
         let read = k_stats::read_in_turn_with(
             CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall],
+            [
+                CrossingBy::TwoEdges,
+                CrossingBy::AWall,
+                CrossingBy::EveryCell,
+            ],
             |by, _| {
                 let read = match by {
-                    CrossingBy::Links => links().into(),
+                    CrossingBy::TwoEdges => links().into(),
                     CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+                    // Where the cells say no more, the two edges' band stands.
+                    CrossingBy::EveryCell => {
+                        every_cell().unwrap_or(TouchSides::Unread(TouchUnread::InBand))
+                    }
+                };
+                // No wall parts two edges whose wedges overlap: every cell is
+                // asked at once, and its answer ends the turn.
+                let crossed = matches!((by, &read), (CrossingBy::TwoEdges, TouchSides::Crossing));
+                let read = if crossed {
+                    every_cell().unwrap_or(read)
+                } else {
+                    read
                 };
                 match read {
                     TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
                     TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
-                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand))
+                        if !crossed =>
+                    {
                         Ok(Err(Ended {
                             ending: AttemptEnd::Unsettled,
                             report: why,
@@ -15564,13 +15592,13 @@ impl TouchSite {
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the links' cause is the touch's
+                // reader_door: refusal — no reading answered: the links' cause is the touch's
                 let first = open.into_attempts().into_iter().next();
                 TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
             }
             Err(why) => TouchSides::Unread(why),
         };
-        (sides, at.get())
+        (sides, at.get().or(q))
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -15723,10 +15751,15 @@ impl TouchSite {
 /// ([`TouchSite::touch_verdict_at`]).
 #[derive(Clone, Copy, Debug)]
 enum CrossingBy {
-    /// The two links there.
-    Links,
-    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
+    /// The two edges' own faces ([`TouchSite::links`]). A crossing of them is
+    /// read again from every cell before it stands.
+    TwoEdges,
+    /// Where they are in band, a face's plane that parts the two edges
+    /// ([`parted_by_a_wall`]).
     AWall,
+    /// Where that is too, every cell that the solids have there
+    /// ([`cells_at::from_every_cell`]).
+    EveryCell,
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept
@@ -16041,44 +16074,20 @@ fn gather<T: Real>(
         .map(|&(v, _)| v)
         .filter(|v| on(v) && mine(EntityId::Vertex(*v)))
         .collect();
-    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
-        std::collections::BTreeMap::new();
-    let mut hold = |f: FaceKey, h: Held| {
-        let all = holds.entry(f).or_default();
-        if !all.contains(&h) {
-            all.push(h);
-        }
-    };
-    for &v in &verts {
-        for &f in geo.vertex_faces.get(&v).ok_or(TouchUnread::Corrupt)? {
-            hold(f, Held::Corner(v));
-        }
-    }
+    let mut cells: Vec<crate::Cell> = verts.iter().copied().map(crate::Cell::Vertex).collect();
     for (v, e) in &ties.ve {
         if !on(v) || !mine(EntityId::Edge(*e)) {
             continue;
         }
-        let edge = body.get_edge(*e).ok_or(TouchUnread::Corrupt)?;
-        let halves = [edge.he_plus, edge.he_minus]
-            .map(|he| body.get_half_edge(he).ok_or(TouchUnread::Corrupt));
-        let halves = [halves[0]?, halves[1]?];
-        if halves.iter().any(|h| verts.contains(&h.start)) {
-            continue;
-        }
-        for h in halves {
-            let f = body
-                .get_loop(h.parent_loop)
-                .ok_or(TouchUnread::Corrupt)?
-                .face;
-            hold(f, Held::Edge(*e));
+        let (a, b) = body.edge_vertices(*e).ok_or(TouchUnread::Corrupt)?;
+        if !(verts.contains(&a) || verts.contains(&b)) {
+            cells.push(crate::Cell::Edge(*e));
         }
     }
-    for (v, f) in &ties.vf {
-        if on(v) && mine(EntityId::Face(*f)) {
-            hold(*f, Held::Inside);
-        }
-    }
-    Ok(holds)
+    let inside = ties.vf.iter();
+    let inside = inside.filter(|(v, f)| on(v) && mine(EntityId::Face(*f)));
+    cells.extend(inside.map(|&(_, f)| crate::Cell::Face(f)));
+    cells_at::holds_of(body, geo, &cells)
 }
 
 /// **Every face of a link read into its sectors** by `read`, in turn:
@@ -22314,7 +22323,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
         use crate::cell::Cell::{Edge, Face, Vertex};
         let (body, band) = (self.body, self.band);
-        let there = solid_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
+        let there = cells_at::solid_cells_at(body, census_cell_solid(body, cell)?, q, band).ok()?;
         let own = match cell {
             Face(_) => there.is_empty(),
             Edge(_) | Vertex(_) => there == [cell],
@@ -22372,47 +22381,6 @@ fn share_a_run<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// The edges and vertices of `solid` that `q` lies on, an edge by its
-/// interior; `None` where a reading refused. Of a face,
-/// [`crate::contain::face_cells_at`], which says why there are two.
-fn solid_cells_at<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    solid: crate::SolidKey,
-    q: Point3<T>,
-    band: Band,
-) -> Option<Vec<crate::Cell>> {
-    let mut edges = BTreeSet::new();
-    for f in body.faces_of_solid(solid)? {
-        edges.extend(body.face(f)?.edges().iter().map(|g| g.edge));
-    }
-    let mut vertices = BTreeSet::new();
-    for &e in &edges {
-        let (a, b) = body.edge_vertices(e)?;
-        vertices.extend([a, b]);
-    }
-    let mut undecided: Vec<Indeterminate> = Vec::new();
-    let mut on = BTreeSet::new();
-    for &v in &vertices {
-        let gap = Margin::norm3(crate::link::position(body, v).ok()? - q);
-        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut undecided)?.is_some() {
-            on.insert(v);
-        }
-    }
-    let mut cells: Vec<crate::Cell> = on.iter().copied().map(crate::Cell::Vertex).collect();
-    for e in edges {
-        let (a, b) = body.edge_vertices(e)?;
-        if on.contains(&a) || on.contains(&b) {
-            continue; // at its end, that vertex's
-        }
-        let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
-        let read = vertex_on_edge_reading(body, line.as_ref(), e, q, band);
-        if read.ok()?.is_some() {
-            cells.push(crate::Cell::Edge(e));
-        }
-    }
-    Some(cells)
-}
-
 /// **The faces of `solid` whose boundary holds `q`**: those of every edge
 /// and vertex of it there. A face that only its interior holds `q` by is
 /// not among them. `None` where a reading refused.
@@ -22423,14 +22391,11 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Option<BTreeSet<FaceKey>> {
+    let cells = cells_at::solid_cells_at(body, solid, q, band).ok()?;
     Some(
-        solid_cells_at(body, solid, q, band)?
+        cells
             .into_iter()
-            .flat_map(|cell| match cell {
-                crate::Cell::Vertex(v) => body.faces_of_vertex_linked(v),
-                crate::Cell::Edge(e) => crate::edge_faces(body, e).to_vec(),
-                crate::Cell::Face(f) => vec![f],
-            })
+            .flat_map(|cell| cells_at::faces_of(body, cell))
             .collect(),
     )
 }

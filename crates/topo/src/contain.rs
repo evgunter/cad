@@ -835,9 +835,9 @@ pub(crate) struct CellsAt {
 /// from itself by its values. An edge with an end among the vertices is not
 /// asked: it bounds the face there by that end.
 ///
-/// `census::solid_cells_at` gathers the same of a solid. It stays apart: it is
-/// asked of edges and not of loops, keeps no reason of a refusal, and is
-/// recorded under the census's own reads.
+/// `census::cells_at::solid_cells_at` gathers the same of a solid. It stays
+/// apart: it is asked of edges and not of loops, says why it refuses in the
+/// touch's own words, and is recorded under the census's own reads.
 ///
 /// # Errors
 ///
