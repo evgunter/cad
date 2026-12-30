@@ -1,11 +1,11 @@
 ---
 id: a-shallow-mouth-beside-another-on-a-tight-ring-refuses-where-its-shell-exists
 kind: issue
-title: A bar across a ring with a small hole refuses to shell at most wall thicknesses near the one that closes its shallow mouth
+title: A bar across a ring with a small hole refuses to shell where the inset opens the pocket between them
 status: open
 opened: 2026-12-29
-priority: P1
-cost: M
+priority: P2
+cost: H
 ---
 
 
@@ -36,12 +36,44 @@ A bar of radius 3 with `low` 0 shells at `bite` 0.4, 1.0 and 2.0, up to 0.55,
 and at 2.0 and `t` 0.9 refuses `CornerSection`, `NoRoot`. So it is not one ring
 or one wall. None of these builds a wrong body.
 
-Not traced. The mouths of the two sides stand a few millimetres apart on the
-same two walls, and the moved shallow mouth shrinks as it nears the wall that
-closes it, so its nearest neighbour may be another mouth's loop
-(`offset_derive::continuing_at`). Whether every refused shell exists is read off
-the bar's height over the tube alone, and not off a closed form of the body.
-Measured on main as of PR 11443, with PR 12102 merged in and without PR 12078.
+**Why: the inset joins two loops of the crossing and parts them again
+otherwise.** As drawn, the bar's wall is outside the ring in three pieces: its two
+ends, and a closed pocket in the ring's hole, beside where the bar bites. So the
+walls meet in three loops: the far end's, a long one, and the pocket's. Inset, the
+tube is thinner and the bar narrower, and past some thickness the pocket opens into
+an end. There are two pieces outside then, and inside the ring a band and an island.
+There are three loops still, but the long one and the pocket's have become the
+band's and the island's. The offset keeps every edge and gives it a new curve, so it
+has no way to this shell, and both refusals are of its trying. No loop is taken for
+another.
+
+Known by sampling the bar's inset wall against the inset tube, with no kernel in it,
+and counting the pieces, at 0.01 along the bar and a quarter degree round it:
+
+| `r` | `low` | `bite` | `t` | Pieces outside | The shell |
+|---|---|---|---|---|---|
+| 2 | 0 | 0.4 | 0.1 | 2 | refuses |
+| 2 | 0 | 1.0 | 0.1 | 3 | shells |
+| 2 | 0 | 1.0 | 0.25 | 2 | refuses |
+| 2 | 0 | 2.0 | 0.25 | 3 | shells |
+| 2 | 0 | 2.0 | 0.55, 0.9 | 2 | refuses |
+| 2 | 1.5 | 1.0 | 0.1, 0.25 | 2 | refuses |
+| 2 | −1.5 | 0.4 | 0.1 | 3 | shells |
+| 2 | −1.5 | 1.0 | 0.25 | 3 | shells |
+| 3 | 0 | 2.0 | 0.55 | 3 | shells |
+| 3 | 0 | 2.0 | 0.9 | 2 | refuses |
+
+The parts themselves have three each. A ring and a bar drawn already inset are
+refused by the union too, in each pose of the first eight lines that refuses here
+(`PairRefusalSite::InteriorLoopGuard`: the island crosses no seam), so those have no
+kernel volume to hold a shell to.
+
+**The small half**: a refusal that says so, that the walls' crossing changes its
+shape under this wall and a thinner one keeps it. **The whole** is an offset that
+lays new edges on a wall, which
+`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md` wants too.
+Not measured with whole sections read (PR 12209), which changes which loops are
+seen and not how they join.
 
 ## Done when
 

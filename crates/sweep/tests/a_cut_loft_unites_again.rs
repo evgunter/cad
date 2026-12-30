@@ -74,6 +74,49 @@ fn built(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
     }
 }
 
+/// **The barrel against its own half, cut at `z = 1.3`**, each half: the
+/// barrel united with it is the barrel, the barrel less it is the other
+/// half, and it less the barrel is nothing. With the half first, its
+/// corners land inside the barrel's spline seams, which are split there at
+/// the parameter that placed them (`pieced_arc::OnEdgeAt`). *Red* where a
+/// point on a spline edge has none: the half less the barrel refuses
+/// `PointSplitCarrierUnsupported`.
+///
+/// The union with the half first, and both intersections, refuse where the
+/// cut of the fates asks a spline wall's normal at a point alone
+/// (`topo`'s `fate::normal_at`). Red where one builds: hold it to its volume
+/// then.
+#[test]
+fn a_barrel_less_its_own_half_is_the_other_half() {
+    let tol = Tol::witness();
+    let whole = barrel(tol);
+    let (volume, below) = (barrel_below(2.0), barrel_below(1.3));
+    let far = (-5.0, 5.0);
+    for (cutter, other) in [((1.3, 5.0), volume - below), ((-5.0, 1.3), below)] {
+        let cutter = finished("the cutter", brick::<f64>(far, far, cutter, tol), tol);
+        let half = built(topo::subtract(&whole, &cutter, tol));
+        holds(&half, volume - other, tol);
+        let united = built(topo::union(&whole, &half, tol));
+        assert_eq!(united.faces().count(), 6);
+        holds(&united, volume, tol);
+        let rest = built(topo::subtract(&whole, &half, tol));
+        assert_eq!(rest.faces().count(), 6);
+        holds(&rest, other, tol);
+        let none = topo::subtract(&half, &whole, tol);
+        assert!(matches!(none, Ok(BooleanResult::Empty)), "{none:?}");
+        for (name, refused) in [
+            ("half first", topo::union(&half, &whole, tol)),
+            ("in common", topo::intersect(&half, &whole, tol)),
+            ("in common, turned", topo::intersect(&whole, &half, tol)),
+        ] {
+            assert!(
+                matches!(refused, Err(BooleanError::CurvedBooleanUnsupported { .. })),
+                "{name}: {refused:?}"
+            );
+        }
+    }
+}
+
 /// **The halves of the barrel cut at `z = 0.6` hold its volume, and unite
 /// to the barrel**, in either order: its volume and area, and its 6 faces,
 /// 12 edges and 8 vertices. The walls of the two halves are left on one

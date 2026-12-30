@@ -208,7 +208,10 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
     Ok(crate::replace_face::OffsetOutcome::of(
         source,
-        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+            joins,
+            crate::MovedCells::default(),
+        ),
     ))
 }
 
