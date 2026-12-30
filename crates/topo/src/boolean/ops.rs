@@ -2352,7 +2352,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     let landed = crate::contact_records::landings(
         &cells,
         &lineage,
-        (&[&*body], None),
+        (&[&*body], &[]),
         &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),
@@ -6207,6 +6207,7 @@ fn carried<T: Decide + AtRestPolicy>(
         }
         let mut removed = crate::contact_records::RemovedIn {
             body: clones[s],
+            members: None,
             cells: BTreeMap::new(),
         };
         for (x, row) in cells {
@@ -6230,7 +6231,7 @@ fn carried<T: Decide + AtRestPolicy>(
         let landed = crate::contact_records::landings(
             &pairs,
             &lineage,
-            (&[body], Some(&removed)),
+            (&[body], core::slice::from_ref(&removed)),
             &mut confirms,
             band,
             T::region_lane(),
@@ -8041,6 +8042,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
                     in_clones.insert(cells[1 - i], there((other_side, others))?);
                     removed = Some(crate::contact_records::RemovedIn {
                         body: joint,
+                        members: None,
                         cells: in_clones,
                     });
                     there((ends[i].0, gone))?
@@ -8064,7 +8066,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     let landed = crate::contact_records::landings(
         &[row],
         &lineage,
-        (&[body], removed.as_ref()),
+        (&[body], removed.as_slice()),
         confirms,
         band,
         T::region_lane(),

@@ -4438,9 +4438,15 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         ProjectedChart::Plane => ProjectedChart::Plane,
         ProjectedChart::Cylinder => ProjectedChart::Cylinder,
         ProjectedChart::Sphere => ProjectedChart::Sphere,
-        ProjectedChart::Cone { sin, cos, nappe } => ProjectedChart::Cone {
+        ProjectedChart::Cone {
+            sin,
+            cos,
+            apex_v,
+            nappe,
+        } => ProjectedChart::Cone {
             sin: cross(sin),
             cos: cross(cos),
+            apex_v: cross(apex_v),
             nappe,
         },
         ProjectedChart::Torus { major } => ProjectedChart::Torus {
@@ -9192,8 +9198,9 @@ pub enum Ruling<T: Real> {
     Axis(Vec3<T>),
     /// A cone's generator.
     Generator {
-        /// The cone's apex, which the generator runs through.
-        apex: Point3<T>,
+        /// A point that the generator runs through: its foot on the circle
+        /// the cone is held at ([`geom::Cone::ruling_base`]).
+        through: Point3<T>,
         /// The generator's unit direction.
         g: Vec3<T>,
     },
@@ -9239,8 +9246,8 @@ pub fn ruling_miss<T: Real>(
             };
             Margin::metered(reach, InfSpeed::new(dir.get().cross(axis).norm()))
         }
-        Ruling::Generator { apex, g } => {
-            let off = |t: T| (origin + dir.get() * t - apex).cross(g).norm();
+        Ruling::Generator { through, g } => {
+            let off = |t: T| (origin + dir.get() * t - through).cross(g).norm();
             #[cfg(test)]
             if mutants::ruling_unplaced() {
                 return Margin::of(off(T::zero()) + dir.get().cross(g).norm() * (t1 - t0).abs());
@@ -9250,13 +9257,14 @@ pub fn ruling_miss<T: Real>(
     }
 }
 
-/// A rim's slant: the projection `h·cos α + n·ρ·sin α` of a point at
-/// height `h` and radius `ρ` on the generator through it, `n` the
-/// nappe. On the cone it is the point's `v`; off it, the image misses
-/// the rim by its distance from the cone.
-fn rim_slant<T: Real>(h: T, radius: T, slope: geom::ConeSlope<T>, nappe: Nappe) -> T {
-    let (s_ha, c_ha) = slope.sin_cos();
-    h * c_ha + radius * s_ha * nappe.value()
+/// A rim's slant: the projection `h·cos α + (n·ρ − r)·sin α` of a point
+/// at height `h` over the held point and radius `ρ` on the generator
+/// through it, `n` the nappe and `r` the held radius. On the cone it is
+/// the point's `v`; off it, the image misses the rim by its distance from
+/// the cone.
+fn rim_slant<T: Real>(cone: &geom::Cone<T>, h: T, rho: T, nappe: Nappe) -> T {
+    let (s_ha, c_ha) = cone.slope().sin_cos();
+    h * c_ha + (rho * nappe.value() - cone.radius()) * s_ha
 }
 
 /// `|p − ‖q‖|`, spelled `|p² − q·q| / (p + ‖q‖)` so the numerator is a
@@ -9496,36 +9504,40 @@ fn incidence<T: Decide>(
     let Harmonic3 { c, a, b, l } = form;
     match (surface, derivation) {
         (&Surface::Cone(cone), Derivation::ConeRuling { .. } | Derivation::ConeRim { .. }) => {
-            let (apex, axis, slope) = (cone.apex(), cone.axis(), cone.slope());
-            let (s_ha, c_ha) = slope.sin_cos();
+            let (axis, held) = (cone.axis(), cone.radius());
+            let (s_ha, c_ha) = cone.slope().sin_cos();
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
-            let w = c - apex;
+            let w = c - cone.held_point();
             let (h, w_r) = (w.dot(axis), radial(w));
             match derivation {
                 Derivation::ConeRuling { anchored, nappe } => {
-                    // The image is `apex + ((w + l·t)·ĝ)·ĝ`, so its miss
-                    // is the anchor's and the direction's parts off the
-                    // generator, each read in the frame `(ĝ, N̂, e × q̂)`
-                    // with `N̂ = cos α·q̂ − sin α·e`: a datum `h·e + p·q̂
-                    // + m·(e × q̂)` is `√((p·cos α − h·sin α)² + m²)` off
-                    // it, its parts radial-sized rather than its whole
-                    // length. The reference datum has `m = 0` and `p =
-                    // n·‖q‖`, `n·h = |h|`, so its own is the polynomial
-                    // gap `||h|·sin α − ‖q‖·cos α|`.
+                    // The image is `B + ((w − r·q̂ + l·t)·ĝ)·ĝ`, `B` the
+                    // generator's foot on the held circle and `r` its
+                    // radius, so its miss is the anchor's and the
+                    // direction's parts off the generator, each read in
+                    // the frame `(ĝ, N̂, e × q̂)` with `N̂ = cos α·q̂ −
+                    // sin α·e`: a datum `h·e + p·q̂ + m·(e × q̂)` is
+                    // `√((p·cos α − h·sin α)² + m²)` off it, its parts
+                    // radial-sized rather than its whole length, and the
+                    // anchor's `p` is read less `r`. The reference datum
+                    // has `m = 0` and `p = n·‖q‖`, so its own is the
+                    // polynomial gap `|n·(h·sin α + r·cos α) − ‖q‖·cos α|`,
+                    // `n·(h·sin α + r·cos α)` positive on its nappe.
                     let datum = |x: Vec3<T>| (x.dot(axis), radial(x));
                     let (anchor, direction) = (datum(w), datum(l));
-                    let ((h_ref, r_ref), other) = if anchored {
-                        (anchor, direction)
+                    let zero = T::zero();
+                    let ((h_ref, r_ref), foot, other, other_foot) = if anchored {
+                        (anchor, held, direction, zero)
                     } else {
-                        (direction, anchor)
+                        (direction, zero, anchor, held)
                     };
-                    let rise = h_ref * nappe.value() * s_ha;
+                    let rise = (h_ref * s_ha + foot * c_ha) * nappe.value();
                     let own = norm_gap(rise, rise.powi(2), r_ref * c_ha);
                     let q = r_ref * nappe.value();
                     let q_len = q.norm();
                     let (h_o, r_o) = other;
                     let off = harmonic_sup_scalar(
-                        r_o.dot(q) / q_len * c_ha - h_o * s_ha,
+                        (r_o.dot(q) / q_len - other_foot) * c_ha - h_o * s_ha,
                         r_o.cross(q).norm() / q_len,
                     );
                     let (w_off, l_off) = if anchored { (own, off) } else { (off, own) };
@@ -9534,13 +9546,14 @@ fn incidence<T: Decide>(
                 }
                 Derivation::ConeRim { nappe, beta } => {
                     let r = radial(a).norm();
-                    let v0 = rim_slant(h, r, slope, nappe);
-                    let rho = v0 * nappe.value() * s_ha;
+                    let v0 = rim_slant(&cone, h, r, nappe);
+                    let rho = cone.radius_along(v0) * nappe.value();
                     // The image's height `v0·cos α` less the carrier's,
-                    // `sin α·(n·r·cos α − h·sin α)` with no `h`-sized
+                    // `sin α·((n·r − r₀)·cos α − h·sin α)`, `r₀` the held
+                    // radius, with no `h`-sized
                     // difference; it stands along the axis, normal to
                     // the radial pair.
-                    let lift = s_ha * (r * c_ha * nappe.value() - h * s_ha);
+                    let lift = s_ha * ((r * nappe.value() - held) * c_ha - h * s_ha);
                     terms.add(Centre, w_r.norm());
                     terms.add(Line, l.norm() * reach);
                     class_circle(
@@ -10041,16 +10054,21 @@ fn fidelity<T: Decide>(
     let (q0, qa, qb, ql) = stated_form_of(du, dv);
     let stored_windings = [su.winding(), sv.winding()];
     // The cone's two legs below are not orthogonal, so its channels add
-    // (`FidelityLegs::of`): with `v₁` the nearer slant and `θ` the
-    // azimuth gap, the chord `v₁·(g(u₂) − g(u₁))` and the ruling
-    // `(v₂ − v₁)·g(u₂)` meet with cross term `2·v₁·(v₂ − v₁)·sin²α·(1 −
-    // cos θ)`, which is `≥ 0` when the two slants share a nappe (`v₁`
-    // the nearer, so `v₁·(v₂ − v₁) ≥ 0`).
+    // (`FidelityLegs::of`): with `ρ(v) = r + v·sin α` the signed radius,
+    // `ê(u)` the radial and `θ` the azimuth gap, the chord
+    // `ρ₁·(ê(u₂) − ê(u₁))` along the parallel at `v₁` and the ruling
+    // `(v₂ − v₁)·(cos α·axis + sin α·ê(u₂))` meet with cross term
+    // `2·ρ₁·(v₂ − v₁)·sin α·(1 − cos θ)`. `(v₂ − v₁)·sin α = ρ₂ − ρ₁`,
+    // so it is `≥ 0` when the two radii share a nappe's sign and `ρ₁` is
+    // the lesser.
     terms.1 = FidelityLegs::of(surface);
-    // On a cone, `S(u, v) = apex + v·g(u)` with `|g(u₁) − g(u₂)| = sin α·
-    // chord(u₁ − u₂)`, so `|S(u₁, v₁) − S(u₂, v₂)| ≤ |v₁ − v₂| +
-    // min(|v₁|, |v₂|)·sin α·|u₁ − u₂|`: either image's slant levers the
-    // azimuth, and the nearer one's is enough.
+    // On a cone, `S(u, v) = held + v·cos α·axis + ρ(v)·ê(u)`, so one
+    // parallel's points stand `|ρ(v)|·chord(u₁ − u₂)` apart, one ruling's
+    // `|v₁ − v₂|`, and by way of either parallel `|S(u₁, v₁) − S(u₂, v₂)|
+    // ≤ |v₁ − v₂| + min(|ρ(v₁)|, |ρ(v₂)|)·|u₁ − u₂|`: either image's
+    // radius levers the azimuth, and the lesser is enough. An image's
+    // `|ρ|` is at most `r + sup|v|·sin α`, `r ≥ 0`, so the lever at the
+    // lesser of the two boxes' reaches holds the lesser radius.
     let (arm_u, arm_v) = chart_sup_arms_over(surface, || {
         harmonic_span_box(p0, pa, pb, pl, t0, t1)
             .v_reach()
@@ -10424,14 +10442,14 @@ fn run_focal_section_checks<T: Decide>(
 ///   `||sense| − 1|·|ν|`, `|ν| ≤ E_max + π` (`ν − E` is an `atan2`
 ///   off its cut), and `d1` below by the same factor of its
 ///   coefficient; both are levered by the azimuth arm `L`
-///   (`max(sin α·v_sup, |A|)` on a cone, `R + r` on a torus):
+///   (`max(r + sin α·v_sup, |A|)` on a cone, `R + r` on a torus):
 ///   `L·||sense| − 1|·(E_max + π + 1)`. Two parts of it are required by
 ///   the split and covered by slack elsewhere, so no row isolates them:
 ///   the `+ 1` is `d1`'s share, and `|ν − E| + q·|sin E| < π` over every
 ///   `β` and `E` (its sup tends to `π` as `|β| → 1`), so the azimuth
 ///   term's `π` already holds it; and the cone's `|A|` arm bounds only that share
 ///   (`d1`'s coefficient is `A·q`), while the point itself moves
-///   by `sin α·|v(t)| ≤ sin α·v_sup` per radian.
+///   by `|r + sin α·v(t)| ≤ r + sin α·v_sup` per radian.
 /// - **The focal decomposition.** With `d0 = ρ̂(u0)` and
 ///   `d1 = sense·(n̂ × d0)`, `ρ̂(u0 + σν) = cos ν·d0 + sin ν·d1`, and
 ///   Kepler's identities `cos ν = (cos E − e)/(1 − e·cos E)`,
@@ -10439,7 +10457,7 @@ fn run_focal_section_checks<T: Decide>(
 ///   `A·(1 − e·cos E)·ρ̂(u(t)) = A·((cos E − e)·d0 + q·sin E·d1)`:
 ///   harmonic in `E`, so in `t`. Each instance splits its radial factor
 ///   as `A·(1 − e·cos E)` plus a remainder times the unit `ρ̂(u(t))`:
-///   - *Cone*, `S(u, v) = apex + n̂·cos α·v + ρ̂(u)·sin α·v`: read
+///   - *Cone*, `S(u, v) = c + n̂·cos α·v + ρ̂(u)·(r + sin α·v)`: read
 ///     about the vertex, from the point the section stores, by
 ///     [`focal_cone_vertex_envelope`], which carries the split and its
 ///     terms; it stands in for the coefficient terms below.
@@ -10510,16 +10528,12 @@ fn focal_section_envelope<T: Real>(
                      that is not its height"
                 )
             };
-            let (sin_a, cos_a) = cone.slope().sin_cos();
-            let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
-            focal_cone_vertex_envelope(
-                (curve, slant),
-                (cone.apex(), axis, (sin_a, cos_a)),
-                (d0, d1, t0),
-                beta,
-                span,
-                |a_len| sense_drift(lever(a_len)),
-            )
+            // `|r + v·sin α|`'s sup over `|v| ≤ v_sup`.
+            let radial = cone.radius_along(v_sup);
+            let lever = |a_len: T| radial.max(a_len.abs());
+            focal_cone_vertex_envelope((curve, slant), &cone, (d0, d1, t0), beta, span, |a_len| {
+                sense_drift(lever(a_len))
+            })
         }
         // A Villarceau circle,
         // `H = k + x·cos E + y·sin E`, about the torus centre, against
@@ -10585,27 +10599,29 @@ fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
 /// `A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`, so, exactly,
 /// `S(P(t)) = H(t) + R(t)·ρ̂(u(t))` with
 ///
-/// - `H = apex + n̂·cos α·v(t) + A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`,
-/// - `R = sin α·v(t) − A·(1 − e) + A·e·(cos E − 1)`.
+/// - `H = c + n̂·cos α·v(t) + A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`,
+/// - `R = r + sin α·v(t) − A·(1 − e) + A·e·(cos E − 1)`,
+///
+/// `c` the point the cone is held at and `r` its radius there.
 ///
 /// `H − C` (`C` read from the point the carrier stores,
 /// [`geom::Position::height`]) is a first-degree vector function of
 /// `t` and `R` a scalar one, each bounded over the span about its
 /// middle ([`first_degree_sup_vec`], [`first_degree_sup`]); `cos E − 1`
 /// is read as `−2·sin²(E/2)`, so a short span's is not a difference of
-/// near-equal numbers. The slant `v` is the section's height over
-/// `cos α`, held as the section is (`HeightAlong`).
+/// near-equal numbers. The slant `v` is the section's height over the
+/// held point, over `cos α`, held as the section is (`HeightAlong`).
 ///
 /// The identity holds for every `A`, so the envelope is the less of
 /// two:
 ///
-/// - the image's own, `A = sin α·v_V/(1 − e)` (`v_V` the slant at the
-///   vertex), whose `A·(1 − e)` is the vertex's own radial: near a
+/// - the image's own, `A = (r + sin α·v_V)/(1 − e)` (`v_V` the slant at
+///   the vertex), whose `A·(1 − e)` is the vertex's own radial: near a
 ///   parabola the azimuth turns `≈ E·√(2/(1 − e))` over a short span,
 ///   and the image's `β`, rounded, would otherwise be read once in
 ///   `H − C` and again in `R`;
-/// - the slant's mean over the vertex and its opposite, times `sin α`
-///   (on a section `v = v₀·(1 − e·cos E)`, so the two average `v₀`),
+/// - the radius's mean over the vertex and its opposite (on a section
+///   `r + v·sin α = A·(1 − e·cos E)`, so the two average `A`),
 ///   read with no division, so it holds where the image's `1 − e` is
 ///   no section's: a slant moved at the vertex is then read in `R`
 ///   alone.
@@ -10625,7 +10641,7 @@ fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
 /// `drift` is the sense drift at the azimuth's lever `A`.
 fn focal_cone_vertex_envelope<T: Real>(
     (curve, v): (&Curve3<T>, HeightAlong<T>),
-    (apex, n, (sin_a, cos_a)): (Point3<T>, Vec3<T>, (T, T)),
+    cone: &geom::Cone<T>,
     (d0, d1, t0): (Vec3<T>, Vec3<T>, T),
     beta: T,
     (s0, s1): (T, T),
@@ -10638,7 +10654,9 @@ fn focal_cone_vertex_envelope<T: Real>(
     let half = T::from_f64(0.5);
     let (ecc, root, short) = kepler(beta);
     let v_v = v.at(t0);
-    let vertex = sin_a * v_v;
+    let vertex = cone.radius_along(v_v);
+    let (n, held) = (cone.axis(), cone.held_point());
+    let (sin_a, cos_a) = cone.slope().sin_cos();
     let m = (s0 + s1) * half;
     let w = (s1 - s0).abs() * half;
     let reach = w.min(T::pi() * half).sin();
@@ -10650,7 +10668,7 @@ fn focal_cone_vertex_envelope<T: Real>(
     let sin_e = [sp, cp, T::zero() - sp];
     let vj = v.jet_at(m);
     let position = conic.position();
-    let height = |e: Vec3<T>| position.height(apex, e).jet_at(m);
+    let height = |e: Vec3<T>| position.height(held, e).jet_at(m);
     let (gx, gy, gz) = (
         height(Vec3::unit_x()),
         height(Vec3::unit_y()),
@@ -10677,14 +10695,17 @@ fn focal_cone_vertex_envelope<T: Real>(
         let h =
             |i: usize| n * (cos_a * vj[i].value) + d0 * along(i) + d1 * (big_a * root * sin_e[i]);
         let miss: [Vec3<T>; 3] = core::array::from_fn(|i| h(i) - g(i));
-        let rem = |i: usize| sin_a * vj[i].value - radius(i);
+        let rem = |i: usize| match i {
+            0 => cone.radius_along(vj[0].value) - radius(0),
+            _ => sin_a * vj[i].value - radius(i),
+        };
         first_degree_sup_vec(miss, w)
             + first_degree_sup([rem(0), rem(1), rem(2)], w)
             + through([g_error(0), g_error(1), g_error(2)])
             + drift(big_a)
     };
     let own = vertex / short;
-    let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
+    let mean = cone.radius_along((v_v + v.at(t0 + T::pi())) * half);
     bound(own).min(bound(mean))
 }
 
@@ -11114,11 +11135,11 @@ fn run_spiric_checks_as<T: Decide>(
 /// cannot honour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoChartSup {
-    /// A cone's azimuth stretch is `|v·sin α|`, which grows without
+    /// A cone's azimuth stretch is `|r + v·sin α|`, which grows without
     /// bound down the ruling: no surface-level constant dominates it,
     /// so no `u` component exists to mint. The arm is a function of
     /// the caller's own `v` reach, which is what [`chart_sup_arms_at`]
-    /// supplies (`v_sup·sin α`). The `v` channel still has an exact
+    /// supplies (`r + v_sup·sin α`). The `v` channel still has an exact
     /// answer and [`chart_stretch_sup_v`] is the door for it.
     ConeAzimuthGrowsWithV,
 }
@@ -11136,7 +11157,7 @@ pub enum NoChartSup {
 /// no surface-level azimuth arm and this door answers
 /// [`NoChartSup::ConeAzimuthGrowsWithV`] rather than a number. A cone
 /// caller goes through [`chart_sup_arms_at`], which supplies
-/// `v_sup·sin α` from the row's own box, or through
+/// `r + v_sup·sin α` from the row's own box, or through
 /// [`chart_stretch_sup_v`] for the `v` channel alone, which is exact
 /// on every kind.
 ///
@@ -11390,7 +11411,7 @@ pub fn chart_stretch_sup_v<T: SpanLocate>(surface: &Surface<T>) -> SupSpeed<T> {
 
 /// [`chart_stretch_sup`] over a chart window — the door that can answer
 /// the refusal the surface-level one cannot: the cone's azimuth arm
-/// becomes `v_sup·sin α`, with `v_sup` the window's `|v|` reach
+/// becomes `r + v_sup·sin α`, with `v_sup` the window's `|v|` reach
 /// (dominating the local arm everywhere in the window — the safe
 /// direction); every other kind answers as [`chart_stretch_sup`], a
 /// sup over the whole chart and so over any window of it.
@@ -14643,7 +14664,8 @@ crate::ended_by_write!(IsoFamilyRefusal);
 /// the mint's own structure. The span is the edge's: a sheet's meridian
 /// circle leaves the sheet past its apexes, so only the part an edge holds
 /// is on it, and a line's ruling reading is metered over it. `None` for a
-/// planar chart, a spiric carrier, and an image on no family (a cylinder's
+/// planar chart, a spiric carrier, a spline one whose image is the projected
+/// one, and an image on no family (a cylinder's
 /// oblique section or a line shown off its rulings, a cone's tilted
 /// section or a line shown off its generators, a torus's Villarceau
 /// circle).
@@ -14660,8 +14682,14 @@ pub fn chart_iso_family<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<IsoReading>, IsoFamilyRefusal> {
-    if matches!(carrier, Curve3::Spiric { .. }) {
-        return Ok(None);
+    // A carrier shown none of the chart's classes where the pair has a general
+    // lane takes the general image, on no family. No chart has a class for a
+    // spline, so it is asked of the lane alone.
+    let general = || projected::has_lane(carrier, surface);
+    match carrier {
+        Curve3::Spiric { .. } => return Ok(None),
+        Curve3::Nurbs(_) if general() => return Ok(None),
+        _ => {}
     }
     let place = Placement::over((t0, t1), carrier, surface);
     let mut zero = None;
@@ -14679,13 +14707,11 @@ pub fn chart_iso_family<T: Decide>(
         {
             return Err(IsoFamilyRefusal::Undecided(cause));
         }
-        // A carrier shown none of the chart's classes where the pair has
-        // a general lane (a line off a cylinder's rulings, a circle off a
-        // cone's rims or a torus's circles): its image is the general
-        // one, on no family.
+        // A line off a cylinder's rulings, a circle off a cone's rims or a
+        // torus's circles.
         Err(Underived::General {
             undecided: None, ..
-        }) if projected::has_lane(carrier, surface) => return Ok(None),
+        }) if general() => return Ok(None),
         Err(underived) => return Err(IsoFamilyRefusal::Image(harmonic_refusal(underived))),
     };
     let family = match derivation {
@@ -14849,7 +14875,7 @@ fn derive_class_zero<T: Decide>(
         // wrong pick fail loudly.
         Surface::Cone(cone) => {
             let slope = cone.slope();
-            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
             let shown = incidence::incident_as(carrier, surface, place, band)?;
             let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
@@ -14865,7 +14891,7 @@ fn derive_class_zero<T: Decide>(
                     // `v(t)` is the line's projection on that azimuth's
                     // generator `ĝ`, affine in `t`, so the image misses
                     // the line by its distance from the generator.
-                    let w = origin - apex;
+                    let w = origin - held;
                     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
                     let (h0, hs) = (w.dot(axis), dir.get().dot(axis));
                     // Read off the origin, the nappe names the same image
@@ -14873,7 +14899,7 @@ fn derive_class_zero<T: Decide>(
                     // direction at every point of a ruling through the
                     // apex, so where the parameter starts moves nothing.
                     let (r_ref, h_sign, anchored) =
-                        match decide(ChartClass::ConeNappe, Margin::of(h0), band)
+                        match decide(ChartClass::ConeNappe, Margin::of(cone.above_apex(h0)), band)
                             .map_err(|e| incidence::undecided(shown)(e.erased()))?
                         {
                             Sign::Positive => (radial(w), Nappe::Pos, true),
@@ -14923,9 +14949,10 @@ fn derive_class_zero<T: Decide>(
                     // An anchor on the axis off the apex names no
                     // generator: the only ruling through an axis point is
                     // the apex's, so the line is no ruling.
-                    if r_dir.checked_direction().is_err() {
+                    let Ok((outward, _)) = r_dir.checked_direction() else {
                         return Err(incidence::general_lane(shown, None));
-                    }
+                    };
+                    let through = cone.ruling_base(outward);
                     let g = ruling_generator(axis, slope, r_dir);
                     // Whether the line is that generator (D3's lane
                     // choice): shown, the generator's closed form; in band
@@ -14935,7 +14962,7 @@ fn derive_class_zero<T: Decide>(
                         ruling_miss(
                             &geom::Line { origin, dir },
                             place.span,
-                            Ruling::Generator { apex, g },
+                            Ruling::Generator { through, g },
                         ),
                         band,
                         zero,
@@ -14965,7 +14992,7 @@ fn derive_class_zero<T: Decide>(
                         Pcurve::Harmonic {
                             u: Channel::fixed_angle(alpha),
                             v: Channel::Free {
-                                c: w.dot(g),
+                                c: (origin - through).dot(g),
                                 a: T::zero(),
                                 b: T::zero(),
                                 l: dir.get().dot(g),
@@ -14997,7 +15024,7 @@ fn derive_class_zero<T: Decide>(
                     // the incidence test decides it.
                     let (aa, ba) = (form.a.dot(axis), form.b.dot(axis));
                     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
-                    let w_r = radial(center - apex);
+                    let w_r = radial(center - held);
                     let rim = match class_gate(
                         ChartClass::ConeAxial,
                         Margin::of(harmonic_sup_scalar(aa, ba)),
@@ -15019,15 +15046,15 @@ fn derive_class_zero<T: Decide>(
                         }
                     }
                     let a_r = radial(form.a);
-                    // Slant from the axial height: v·cos α = h. A
-                    // mirror-nappe rim has v < 0 (Seam docs), and its
+                    // A mirror-nappe rim stands under the apex (Seam
+                    // docs), and its
                     // chart azimuth is the SPATIAL azimuth + π
-                    // (radial(u)·v flips sign) — the same nappe rule
+                    // (radial(u)'s factor flips sign) — the same nappe rule
                     // as the ruling arm, decided on the height.
-                    let h = (center - apex).dot(axis);
+                    let h = (center - held).dot(axis);
                     let nappe = match geom_core::k_stats::decide_reported(
                         ChartClass::ConeNappe,
-                        Margin::of(h),
+                        Margin::of(cone.above_apex(h)),
                         band,
                     )
                     .map_err(|e| incidence::undecided(shown)(e.erased()))?
@@ -15068,7 +15095,7 @@ fn derive_class_zero<T: Decide>(
                     // the chart azimuth rate on either nappe (the +π
                     // offset is constant), so β needs no nappe sign.
                     let rho = a_r.norm();
-                    let v0 = rim_slant(h, rho, slope, nappe);
+                    let v0 = rim_slant(&cone, h, rho, nappe);
                     let beta = winding_of(
                         decide(
                             ChartClass::Orientation,
@@ -15116,12 +15143,12 @@ fn derive_class_zero<T: Decide>(
                     // A vector's radial part, as its components along the
                     // chart's two radial axes.
                     let radial = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(cv));
-                    // The section's height above the apex, from the
+                    // The section's height over the held point, from the
                     // point it stores ([`geom::Position::height`]), and
                     // its vertex at `t0`, the anchor of a section
                     // `plane_cone_section` mints.
-                    let height = geom::Conic::position(&conic_k).height(apex, axis);
-                    let w = geom::Conic::point_at(&conic_k, frame.phase) - apex;
+                    let height = geom::Conic::position(&conic_k).height(held, axis);
+                    let w = geom::Conic::point_at(&conic_k, frame.phase) - held;
                     // The incidence test above decided the ellipse's
                     // lowest point past the band off the apex's height,
                     // so every point's height is definite, its vertex's
@@ -15129,7 +15156,7 @@ fn derive_class_zero<T: Decide>(
                     // there, as reaching past it.
                     let ns: T = match decide(
                         ChartClass::ConeNappe,
-                        Margin::of(height.at(frame.phase)),
+                        Margin::of(cone.above_apex(height.at(frame.phase))),
                         band,
                     )
                     .map(Sign::nonzero)
@@ -17818,7 +17845,11 @@ fn cone_conic_incidence<T: Decide>(
     // `lo = c − amp ≥ −c − amp = −hi`; `c < 0`: the mirror), so the
     // sliver reads the same magnitude as the centre's form, posed about
     // the stored point.
-    let (lo, hi) = conic.position().height(cone.apex(), cone.axis()).extremes();
+    let (lo, hi) = conic
+        .position()
+        .height(cone.held_point(), cone.axis())
+        .extremes();
+    let (lo, hi) = (cone.above_apex(lo), cone.above_apex(hi));
     let z_min = lo.max(T::zero() - hi);
     // A pose reading: in the sliver the conic is not shown away from the
     // apex's height, the pose the in-band Zero below names, so it ends in
@@ -19775,7 +19806,7 @@ mod tests {
 
     /// The cone's azimuth lever DOMINATES the local one everywhere the
     /// row lives. `azimuth_lever` at a single `v` is the parallel
-    /// radius there (`|v|·sin alpha`); the arm the checks take is that
+    /// radius there (`|r + v·sin alpha|`); the arm the checks take is that
     /// lever at the `|v|` supremum of the pcurve's box, so it is an
     /// upper bound at every `v` in it — the direction that cannot
     /// under-state a winding or a headroom. Both signs of `v` (both
