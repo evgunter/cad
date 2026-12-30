@@ -22,7 +22,6 @@ the thirds; and a post `p` through the walls. The union in the order
 Main `bcaaa285ac2` builds that order. Of the ten orders that the review ran, main
 builds three and PR 11252 eight, this one not among them.
 
-
 ## Why
 
 It is the refusal of
