@@ -551,7 +551,7 @@ pub(crate) fn loop_self_meetings<
             // has handed on (`crate::tied_vertex`). Two lines from one vertex
             // that the loop passes twice may run along each other on the way
             // through a crossing.
-            if m >= k || (a.straight() && b.straight() && arm.at_one_corner(a, b)) {
+            if m >= k || (a.straight() && b.straight() && a.ends.iter().any(|x| b.ends.iter().any(|y| x.vertex().is_some() && x.vertex() == y.vertex()))) {
                 continue;
             }
             let crossed =
