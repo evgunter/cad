@@ -1,5 +1,5 @@
 #!/bin/bash
-set -x; NEW=163ef58c4378f55bf005d9bf113804484c0593e8; OLD=ea04d42367a6ccf4e91fc08f887e1b2864820ad9; R=$PWD; W=$RUNNER_TEMP/w; mkdir -p $W
+set -x; NEW=1d0d97eb57447e9a90464cb5b42a06ea6c80c32d; OLD=4c6045c414fc342cd33177edc0d196fd270c86ee; R=$PWD; W=$RUNNER_TEMP/w; mkdir -p $W
 export CARGO_INCREMENTAL=0; unset RUSTC_WORKSPACE_WRAPPER
 git fetch -q --depth 1 origin $NEW $OLD
 git worktree add -q --detach $W/new $NEW; git worktree add -q --detach $W/old $OLD
