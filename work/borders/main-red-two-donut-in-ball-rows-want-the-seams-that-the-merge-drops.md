@@ -2,10 +2,12 @@
 id: main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops
 kind: issue
 title: Main red (slow set): The donut in the moved ball has 4 faces since PR 10527, and two slow rows ask for 7
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: E
+branch: borders/donut-in-the-moved-ball
 ---
 
 
@@ -110,3 +112,24 @@ likely cause, by what SECT says of it above. Not bisected.
 **The torus faces' pairs go unasked meanwhile**: the row asks whether each is
 embedded only after this assertion, so no change to the embedding question is
 read against them.
+
+## Closed (2026-12-29)
+
+- **The body of four faces is embedded**, two faces of the donut and two of the
+  ball: `Embedded` whole at 1e-9 on main's reader of 2026-12-25 (`96c18da9ffd`),
+  and at 1e-9 and 1e-6 on main's of today (`1d9d98c7692`). Nothing wrong was
+  shipped.
+- **The number that is no line was one row's own end, and not a second
+  spline's.** `clearance::past_line` was asked about every end, and read what is
+  left of a projected row by the row's box, which is loose by the curve's bend.
+  So it left out about 2e-5 m before the box cleared the line, which is not at
+  the vertex, and the row kept its own end. It now reads the rest as the extent
+  itself is read (`box_of`), and the bounds are the lines to the bit.
+- **A second fault of the same reader**: a row past one line at both its ends
+  was read up to it at neither. Each end is now asked of its own half of the row.
+- The rows ask for four faces. The second asks that a face bounded by a line has
+  the line itself as its bound, which does not follow whether the fit ends past
+  the line or short of it, and takes a half donut for the line `u = 0`. The rows
+  that certainly end past a line are the quick ones beside `past_line`.
+- The pin at 1e-6 is gone, with
+  `the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6`.

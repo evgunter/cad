@@ -1,16 +1,18 @@
 //! **A cone read from STEP splits along a parabola and a hyperbola**, each
 //! half holding its volume and reading back: the arc is written as the spline
-//! it is stored as, and imported on the two faces it parts.
+//! it is stored as, and imported on the two faces it parts. Each half holds
+//! its volume again where its cut face is moved on
+//! (`topo::replace_face_offset`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Band, Point2, Point3, UnitVec3, Vec2, Vec3};
+use geom_core::{Band, Point2, Point3, UnitVec3, Vec2, Vec3, WorkAllowance};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::splitting::{SplitPart, SplitPlane, split};
 
-use crate::a_bent_pipe_round_trips::{round_trip, tol};
+use crate::a_bent_pipe_round_trips::{holds, round_trip, tol};
 
 /// The volume past `x = d(y)` of the frustum whose radius is `(1 + y)/2`
 /// over `y ∈ [0, 1]`, slice by slice.
@@ -61,15 +63,35 @@ fn a_read_cone_splits_along_an_open_conic() {
         let halves = split(&read, &cut, tol()).unwrap_or_else(|e| {
             panic!("{name}: {}", e.render(geom_brep::recourse::Reading::Build))
         });
-        let above = past(|y| at.x + (at.y - y) * phi.cos() / phi.sin());
-        for (side, half, want) in [
-            ("above", &halves.above, above),
-            ("below", &halves.below, whole - above),
+        let past_at = |at: Point3<f64>| past(|y| at.x + (at.y - y) * phi.cos() / phi.sin());
+        let above = past_at(at);
+        let on = 0.05;
+        let further = past_at(at + normal * on);
+        for (side, half, want, moved_want) in [
+            ("above", &halves.above, above, further),
+            ("below", &halves.below, whole - above, whole - further),
         ] {
             let SplitPart::Body(half) = half else {
                 panic!("{name}, {side}: no material");
             };
             let name = format!("{name}, {side}");
+            let mut moved = topo::Body::clone(half);
+            let (face, along) = moved
+                .faces()
+                .find_map(|(key, _)| match moved.face_surface(key) {
+                    Ok(geom::Surface::Plane { frame, .. }) => {
+                        let along = frame.axis().dot(normal);
+                        (along.abs() > 1.0 - 1e-9).then_some((key, along.signum()))
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            topo::replace_face_offset(&mut moved, face, along * on, tol(), WorkAllowance::ONE)
+                .unwrap_or_else(|e| {
+                    panic!("{name}: {}", e.render(geom_brep::recourse::Reading::Build))
+                });
+            let moved = topo::test_support::finished("the moved half", moved, tol());
+            holds(&format!("{name}, moved on"), &moved, moved_want);
             round_trip(&name, half, want);
         }
     }

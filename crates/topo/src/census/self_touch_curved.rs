@@ -1,5 +1,5 @@
 //! **A solid touching itself at a point on a curved face is read over
-//! its faces' tangent cones** ([`super::self_touch_verdict`],
+//! its faces' tangent cones** ([`super::self_link_verdict`],
 //! [`Link::tangent_of`]): a parallelepiped's corner resting on a
 //! half-disc post of its own solid (`crate::tier3_tests::half_disc`, a
 //! cylinder wall, its chord's plane, and planar caps bounded by arcs),
@@ -154,14 +154,12 @@ fn read(body: &Body<f64>, corner: VertexKey, ties: &Ties) -> (TouchUnread, Touch
     let keys = touch_keys(&geo, ties, &[corner]).expect("the corner's keys");
     let at = geo.vmap[&corner];
     let s = census_entity_solid(body, EntityId::Vertex(corner)).unwrap();
-    let planar = match Link::touch_at_point(body, &geo, ties, s, &keys, at, band()) {
+    let holds = gather(body, &geo, ties, s, &keys).expect("the faces at the corner");
+    let planar = match Link::planar_of(body, &geo, &holds, (at, Faces::Pieces), band()) {
         Ok(_) => panic!("a link with a curved face or edge read as planar"),
         Err(why) => why,
     };
-    (
-        planar,
-        self_touch_verdict(body, &geo, ties, s, &keys, at, band()),
-    )
+    (planar, self_link_verdict(body, &geo, &holds, at, band()))
 }
 
 /// What the whole census finds of `body`'s solid crossing itself at
@@ -1727,7 +1725,8 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
         let ties = Ties::default();
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let verdict = self_link_verdict(&body, &geo, &holds, geo.vmap[&corner], band());
         let found: Vec<_> =
             census_and_certify(&body, &Default::default(), band(), Tol::witness(), None)
                 .into_iter()
@@ -1752,6 +1751,74 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
             );
             assert!(found.is_empty(), "turned away: {found:?}");
         }
+    }
+}
+
+/// **At a corner on a chart's crease a spline edge has no direction**
+/// (`census::ground::edge_direction`): the bodies of the row above, with the
+/// two edges that leave the split vertex along the top on splines. The chart
+/// bounds no normal there, on either side of the crease, so the touch is left
+/// open whichever way the parallelepiped goes. *Not yet* read on the edge's
+/// own side of the crease
+/// (`work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md`).
+#[test]
+fn a_spline_edge_at_a_crease_corner_has_no_direction() {
+    let into = [
+        Vec3::new(0.1, 0.3, -0.3),
+        Vec3::new(-0.1, 0.3, -0.3),
+        Vec3::new(0.0, 0.2, -0.5),
+    ];
+    for edges in [into, into.map(|v| -v)] {
+        let (mut body, corner) = crease_corner_and(edges);
+        let geo = snapshot(&body);
+        let at = geo.vmap[&corner];
+        let on_top: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let (u, v) = (geo.vmap[&u], geo.vmap[&v]);
+                let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
+                on(u) && on(v) && (u.equals_exactly(at) || v.equals_exactly(at))
+            })
+            .collect();
+        assert_eq!(on_top.len(), 2, "the two halves of the split edge");
+        for e in on_top {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let knots =
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let points = vec![geo.vmap[&v0], geo.vmap[&v1]];
+            let line = geom::NurbsCurve3::new(knots, points, vec![1.0; 2]).unwrap();
+            let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
+            let flat = |f: &FaceKey| {
+                let face = body.face(*f).unwrap();
+                matches!(face.surface(), Ok(geom::Surface::Plane { .. }))
+            };
+            let side = [f, g].into_iter().find(flat).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(
+                    body.get_face(side).unwrap().surface,
+                ),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    line,
+                ))),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(e, spec, Tol::witness()).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+        let geo = snapshot(&body);
+        let ties = Ties::default();
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let verdict = self_link_verdict(&body, &geo, &holds, at, band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::EdgeDirection)),
+            "{edges:?}"
+        );
     }
 }
 
@@ -1978,7 +2045,8 @@ fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let got = self_link_verdict(&body, &geo, &holds, geo.vmap[&corner], band());
         if rest {
             assert!(matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
         } else {
@@ -2074,7 +2142,8 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let verdict = self_link_verdict(&body, &geo, &holds, geo.vmap[&corner], band());
         assert_eq!(
             verdict,
             TouchVerdict::Unread(TouchUnread::InBand),
@@ -2157,7 +2226,8 @@ fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).unwrap();
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let got = self_link_verdict(&body, &geo, &holds, geo.vmap[&corner], band());
         assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
     }
 }

@@ -4,7 +4,7 @@ kind: issue
 title: Nothing reads whether one band about a general spine runs into a far part of itself
 status: dispatched
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
 branch: canal/far-parts

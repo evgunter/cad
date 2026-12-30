@@ -6,7 +6,7 @@ status: parked
 priority: P1
 cost: M
 opened: 2026-12-24
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
+blocked_on: [a-grown-bands-far-parts-are-not-read-against-each-other]
 ---
 
 ## Witness

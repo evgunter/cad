@@ -2,11 +2,12 @@
 id: re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge
 kind: issue
 title: Re-homing a ring on a spline wall refuses RingIslandUnread where the face a chord walls off holds one of the wall's rim edges
-status: dispatched
+status: closed
 opened: 2026-11-13
-priority: P2
+closed: 2026-12-27
+pr: 11975
+priority: P0
 cost: M
-branch: boxfinish/an-edge-of-a-wall-gives-its-arc
 ---
 
 
@@ -31,6 +32,17 @@ surface (`SplineArc::of_edge`). A rim edge is neither, so the arm
 Pinned by `sweep`
 `a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name`.
 
+An everyday shape meets it: a slab right through a barrel. The closed
+wall `topo::test_support::straight_barrel()`, cut into two faces at
+`u = 0.25` and `0.75` (`barrel_solid`), against the brick
+`[-3, 3] × [-3, 3] × [0.3, 0.6]` refuses in every operation and both
+orders, and so does the bulging wall `barrel(1.0, 0.0)`. Cut at 0.05 and
+0.55 the same solids pass this step and refuse `LeverArm(Seam)`; with PR 10966
+they build.
+The refusal comes up from
+`ChordJoiner::rehome_rings` through `path_ring_side`, `side_by_paths` and
+`IslandReading::of_each_edge` to `run_loop_arcs`.
+
 ## What a fix has to settle
 
 A rim edge of the wall lies on the wall (it is the face's own edge, an
@@ -53,3 +65,19 @@ build it:
 
 The row above passes the join in both runs and is pinned where it
 stops next.
+
+## What reads it
+
+The rim edge's own chart row (`CertifiedArc::of_side`,
+`crates/topo/src/ring_path.rs`), on a carrier of any kind. The two things to
+settle:
+
+- **a path along the rim says nothing**, as it shares a run with a rim arc, and
+  enough others decide: of a sheet halved from side to side every bystander is
+  homed, a thousand ε off a side included, and on a patch down to a wall's rim
+  every pair of points off the rim has a path that decides;
+- **a line is read by the curve-pair table**, which takes any pair of
+  carriers, and by no arm stated for a quadric's piece.
+
+The fork builds every operation, at the closed forms' volumes, in every order
+of the join.

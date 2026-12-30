@@ -109,9 +109,9 @@ struct Door {
 /// ledger row: each must be one ([`home_doors`] refuses a stale entry).
 /// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
 /// `words` say what a site asks; `one_sided`, `passed`, `prove_one_sided`,
-/// `proved`, `reading`, `shown`, `step` and `supersede` take a site's `why`, an argument in words
-/// and no row.
-const NON_ROW_DOORS: [&str; 10] = [
+/// `proved`, `reading`, `shown`, `step`, `stepped` and `supersede` take a site's
+/// `why`, an argument in words and no row.
+const NON_ROW_DOORS: [&str; 11] = [
     "one_sided",
     "identity_pass_set",
     "new",
@@ -121,6 +121,7 @@ const NON_ROW_DOORS: [&str; 10] = [
     "reading",
     "shown",
     "step",
+    "stepped",
     "supersede",
 ];
 

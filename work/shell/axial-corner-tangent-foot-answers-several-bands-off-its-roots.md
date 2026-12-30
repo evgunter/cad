@@ -2,8 +2,9 @@
 id: axial-corner-tangent-foot-answers-several-bands-off-its-roots
 kind: issue
 title: the axial corner's tangent foot answers a corner several zero bands off both roots when the profile curve is wider than the edges' reach
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-28
 priority: P2
 cost: M
 ---
@@ -28,3 +29,10 @@ Found by the review of PR 7227 (`origin/analysis/oneround/unsourced-bits-review`
 **Still open.** A door-built body was not built: a near-tangent axial offset (the moved station plane within `δ ≪ ε` of tangency to a moved profile circle) at a corner whose edges reach less than the profile's radius. Nothing excludes one. If one were built, the question is whether anything downstream reads the foot as a transversal corner, or needs the vertex within less than ε of a particular root. No clause read so far asks either. No suite lands there: no verdict moved at `corner_arms` over the 204 `ci` tests at 1e-9 and 205 at 1e-12 that reach it, and the 22 tour tests.
 
 The lever is not the question: it is the edges' reach, read from both sides.
+
+**Closed 2026-12-28.** No corner is answered at the foot any more. Where the
+line and the circle are within the band of tangency the corner is the old one
+carried, and where the pair still crosses that is the crossing itself, on the
+old corner's side: its distance `s` from the foot goes to
+`s·√((r′ + D′)/(r + D))`. The figure above answers `(11 − δ, 4·10⁻⁶)`, its
+own root (`offset_axial::tests::an_unresolved_pair_answers_the_corner_it_carries`).

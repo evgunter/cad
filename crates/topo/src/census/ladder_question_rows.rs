@@ -282,7 +282,7 @@ fn two_edges_wedges_record_what_every_member_records() {
     fn wedge_of<T: Decide>(
         p: T,
         turns: &Turns,
-        (key, length): (EdgeKey, geom_brep::EdgeReach<T>),
+        (key, run): (EdgeKey, geom_brep::LeverBounds<T>),
     ) -> Wedge<T> {
         let ray = |(at, aside): (f64, Off)| {
             let (sin, cos) = (at * core::f64::consts::FRAC_PI_2).sin_cos();
@@ -297,8 +297,8 @@ fn two_edges_wedges_record_what_every_member_records() {
             own,
             next,
             inside: ray((middle, (0.0, 0.0, 0.0))),
-            length,
-            arm: T::one(),
+            own_run: run,
+            next_run: run,
         }
     }
     fn read<T: AtRestPolicy>(p: T, pairs: &[[Turns; 2]]) -> Option<bool> {
@@ -309,8 +309,8 @@ fn two_edges_wedges_record_what_every_member_records() {
                 .unwrap();
         wedges_overlap(
             pairs,
-            |pair, side| Ok(wedge_of(p, &pair[side], (edge, length))),
-            |w| [w.own, w.next, w.inside],
+            |pair, side| Ok(wedge_of(p, &pair[side], (edge, length.outside_the_arm()))),
+            Wedge::probes,
             |w, v| strictly_inside(w, v, band()),
         )
         .ok()

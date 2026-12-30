@@ -1269,7 +1269,7 @@ fn a_planted_arc_past_a_turn_is_typed_at_rest() {
 /// unit circle over `[0, τ + past]`, described in the split face's chart
 /// and minted at a band coarse enough to read its headroom to a full
 /// turn as zero (a state no door produces).
-fn pillow_with_an_arc_past_a_turn(
+pub(crate) fn pillow_with_an_arc_past_a_turn(
     tol: Tol,
     past: f64,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
@@ -1278,7 +1278,7 @@ fn pillow_with_an_arc_past_a_turn(
 
 /// The chart a planted arc's description names.
 #[derive(Clone, Copy)]
-enum ArcChart {
+pub(crate) enum ArcChart {
     /// The split face's own.
     Face,
     /// The split face's, as a wrap edge: a wrap needs a periodic chart,
@@ -1293,7 +1293,7 @@ enum ArcChart {
 }
 
 /// [`pillow_with_an_arc_past_a_turn`], its description in `named`.
-fn pillow_with_an_arc_past_a_turn_in(
+pub(crate) fn pillow_with_an_arc_past_a_turn_in(
     tol: Tol,
     past: f64,
     named: ArcChart,
@@ -1348,7 +1348,7 @@ fn pillow_with_an_arc_past_a_turn_in(
 }
 
 /// `re_mint` panics as a kernel bug naming `site`.
-fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
+pub(crate) fn panics_as_a_kernel_bug_at(site: KernelSite, re_mint: impl FnOnce()) {
     let message = test_utils::panic_capture::caught(std::panic::AssertUnwindSafe(re_mint))
         .unwrap_or_else(|| panic!("{site}: the re-mint returned rather than panicking"));
     assert!(
@@ -1423,7 +1423,7 @@ fn a_re_based_arc_past_a_turn_is_a_kernel_bug() {
 }
 
 /// The pillow's face that is not `split`'s.
-fn other_face(
+pub(crate) fn other_face(
     body: &crate::Body<f64>,
     split: &crate::construction::MefCreated,
 ) -> crate::entity::FaceKey {
@@ -1437,7 +1437,7 @@ fn other_face(
 /// The planted pillow with its other face's plane turned about the
 /// x axis, so the arc's midpoint (on that axis) reads a transverse
 /// dihedral.
-fn tilted_pillow_with_an_arc_past_a_turn(
+pub(crate) fn tilted_pillow_with_an_arc_past_a_turn(
     tol: Tol,
 ) -> (crate::Body<f64>, crate::construction::MefCreated) {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
@@ -1464,67 +1464,6 @@ fn a_seam_described_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamIntersection, || {
         let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A split's section boundary description restates a stored curved
-/// carrier** (`[failure]`): it panics at the description's call site.
-#[test]
-fn a_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = tilted_pillow_with_an_arc_past_a_turn(tol);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionIntersection, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
-    });
-}
-
-/// **A split's section re-chart restates the edges it strands**
-/// (`[failure]`): a stored arc past a full turn among them panics at the
-/// re-chart's call site.
-#[test]
-fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(
-        onto,
-        split.face,
-        geom_brep::FaceSense::ALONG,
-    )];
-    let stranded = body.stranded_by(&charts).unwrap();
-    let restated =
-        crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
-    assert!(
-        restated.iter().any(|(e, _)| *e == split.edge),
-        "the re-chart strands the planted arc: {restated:?}"
-    );
-    panics_as_a_kernel_bug_at(KernelSite::SectionRechart, || {
-        let _ = crate::splitting::finish::rechart_section(&mut body, charts, &restated, tol);
-    });
-}
-
-/// **A shell's rim re-chart re-keys stored edges** (`[failure]`): a
-/// stored arc past a full turn on the loop panics at the re-chart's
-/// call site.
-#[test]
-fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
-    let other = other_face(&body, &split);
-    let dead = body.get_face(split.face).unwrap().surface;
-    let live = body.get_face(other).unwrap().surface;
-    let outer = body.get_face(split.face).unwrap().outer;
-    panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ = crate::shell::rechart_rekeyed(
-            &mut body,
-            (split.face, outer),
-            (dead, live),
-            geom_brep::FaceSense::ALONG,
-            tol,
-        );
     });
 }
 
@@ -1642,23 +1581,6 @@ fn a_stale_seam_on_an_arc_past_a_turn_is_a_kernel_bug() {
     let band = geom_core::Band::linear(tol).unwrap();
     panics_as_a_kernel_bug_at(KernelSite::SeamAtRest, || {
         let _ = crate::describe::describe_edges(&mut body, [split.edge], &[], band, tol);
-    });
-}
-
-/// **A smooth section boundary edge restates its stored carrier**
-/// (`[failure]`): the pillow's flush faces under-determine the arc,
-/// described in a chart neither wears, so the must-carry rule's
-/// conventional description is written on the stored arc, and panics at
-/// that arm's call site.
-#[test]
-fn a_smooth_section_boundary_on_an_arc_past_a_turn_is_a_kernel_bug() {
-    let tol = Tol::witness();
-    let (mut body, split) =
-        pillow_with_an_arc_past_a_turn_in(tol, 10.0 * tol.k() * tol.eps(), ArcChart::Unworn);
-    let band = geom_core::Band::linear(tol).unwrap();
-    panics_as_a_kernel_bug_at(KernelSite::SectionSmooth, || {
-        let _ =
-            crate::splitting::finish::describe_section_boundary(&mut body, split.face, band, tol);
     });
 }
 
@@ -4264,13 +4186,10 @@ pub(crate) fn half_disc(
 }
 
 /// **Reviewer probes (CONTACTHOLD census review): a line edge crossing
-/// or touching a coplanar conic rim never validates clean.** The
-/// census's edge passes never read a line × conic event
-/// (`census-edge-pass-reads-no-line-conic-crossing`, closed on the
-/// measurement that every verdict on such a configuration refuses).
-/// These rows are that measurement as a guard: each goes red the day
-/// one of these seats validates clean, which is the day the missing
-/// event costs soundness rather than vocabulary. The half-disc post is
+/// or touching a coplanar conic rim validates clean only where a seat on
+/// record holds the crossing.** Pass 5′ reads each such event, and a rim that
+/// crosses an edge is held by the seat of the two faces it bounds; a touch,
+/// and a crossing with no seat on record, refuse. The half-disc post is
 /// `half_disc(0.25, 0.5, (0.3, 0.2, 0.0))`: its cap is the half of the
 /// circle `|(x, y) - (0.3, 0.2)| = 0.25` on `+y`, at `z = 0.5`, so its
 /// rim's apex is `(0.3, 0.45, 0.5)`.
@@ -4328,17 +4247,20 @@ mod line_conic_review {
 
     fn validate(body: &Body<f64>, records: &ContactRecords) -> Vec<ValidationError> {
         crate::validate::validate_pseudomanifold(body, records, Tol::witness())
-            .expect_err("a line × conic seat never validates clean")
+            .expect_err("a line × conic meeting that no seat holds never validates clean")
     }
 
-    /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
-    /// with the (cap, underside) patch, the round wall is, against the side
-    /// of the shelf that its rim crosses.
+    /// The seat: the shelf's `y = 0.30` underside edge crosses the cap's rim
+    /// twice, coplanar. Bare, the seat is a hard finding. With the (cap,
+    /// underside) patch it is clean: the shelf rests on the cap, which holds
+    /// both crossings, and its plane lies between the round wall and the side
+    /// of the shelf that the rim crosses. A shelf sunk into the post is not,
+    /// with that record or without.
     #[test]
-    fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
+    fn a_shelf_edge_crossing_the_rim_in_plane_is_clean_with_its_seat_on_record_alone() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        let bare = validate(&body, &ContactRecords::default());
+        let none = ContactRecords::default();
+        let bare = validate(&body, &none);
         assert!(
             bare.iter().any(|e| matches!(
                 e,
@@ -4350,33 +4272,19 @@ mod line_conic_review {
             )),
             "the shelf rests on the cap: {bare:?}"
         );
-        // The record answers for the seat, and the round wall stays below the
-        // shelf's underside; the shelf's side it meets where its rim crosses.
-        let recorded = validate(&body, &patch(cap, under));
-        let round = |f| {
-            !matches!(
-                body.proven_face(f).surface(),
-                Ok(geom::Surface::Plane { .. })
-            )
-        };
-        assert!(
-            recorded.iter().any(|e| matches!(
-                e,
-                ValidationError::CensusUndecidable {
-                    a: crate::EntityId::Face(a),
-                    b: crate::EntityId::Face(b),
-                    ..
-                } if round(*a) != round(*b) && ![*a, *b].contains(&under)
-            )),
-            "the wall against the shelf stays hard: {recorded:?}"
-        );
+        crate::validate::validate_pseudomanifold(&body, &patch(cap, under), Tol::witness())
+            .expect("the seat on record holds what the two share");
+        let sunk = 0.5 - 30.0 * Tol::witness().eps();
+        let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (sunk, 0.54));
+        for records in [none, patch(cap, under)] {
+            validate(&body, &records);
+        }
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
-    /// rim at its apex only, coplanar, so no cell lies in the cap and no
-    /// pass reads the touch. It refuses all the same (measured: the
-    /// backstop's `CurvedWithinReach` on the wall and the cap against the
-    /// box's faces; with the patch, Door 2's `NonPlanarTrim` as well).
+    /// rim at its apex only, coplanar, so no cell lies in the cap. It refuses:
+    /// the backstop's `CurvedWithinReach` on the wall against the box's faces,
+    /// and, with the patch, the record, since the two share no area.
     #[test]
     fn a_shelf_edge_tangent_to_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (APEX.1, 0.75), (0.5, 0.54));

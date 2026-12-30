@@ -1,10 +1,10 @@
 ---
 id: shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue
 kind: issue
-title: shell_open at two designated faces that share an edge refuses OpenFaceRimNotExpressible, on a box as on the sphere lune
+title: A shell cannot open two faces that share an edge, as the top and the front of a box
 status: open
 opened: 2026-10-06
-priority: P3
+priority: P0
 cost: H
 ---
 
@@ -39,3 +39,4 @@ rims, or a face whose rim ring meets its outer loop along a run. The
 lune row flips when it lands.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+- 2026-12-29 — P3 to P0: a box opened at its top and its front is a normal verb on a normal body. `crates/geom-brep/README.md` O4 says what the body is: the edge between two opened faces bounds no wall, and is gone. PR 10930 opens two faces that lie on one surface and share an edge. The rest is the next unit of that lane, `shell/openings-that-meet`, for flat and square, stacked on that PR.

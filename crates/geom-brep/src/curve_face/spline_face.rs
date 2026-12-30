@@ -12,7 +12,10 @@
 //! with no meter: the box is **clear** where `|F|` over it is decided
 //! past the band, its enclosure the meet of the componentwise one
 //! (`C` over the parameter window minus the chart's box,
-//! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`.
+//! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`,
+//! or the mean-value one read along the one direction `F` stands off in
+//! over the box ([`apart`]), which is what clears a span that runs beside
+//! the chart, or ends beside its corner, a gap thinner than any box.
 //! A box that is not clear is read by the **Krawczyk operator**
 //! ([`crate::krawczyk`]), `J = [C′ | −S_u | −S_v]`: where its image lies
 //! strictly inside `X`, `X` holds exactly one solution and every
@@ -23,8 +26,10 @@
 //! largest box round it on which the test still holds, its **isolating
 //! boxes**: every box inside one is accounted for by its meeting, and
 //! only by it. Any other box is halved along its widest side in metres,
-//! down to a floor; a box there that no isolating box holds is a pass
-//! within the band, a tangency or a meeting on a crease, and the arm
+//! or, where its bend is what keeps it from reading clear, along the side
+//! that bends it most, until its widest is at a floor; a box there that no
+//! isolating box holds is a pass within the band, a tangency or a meeting
+//! on a crease, and the arm
 //! refuses: an in-band reading escalates and never prunes, and the
 //! operator's "no solution here" is no clearance.
 //!
@@ -129,6 +134,8 @@ use crate::krawczyk::{
 use crate::pcurve_cache::spline_net_closes;
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
+
+mod apart;
 
 /// What the walk of a span and a chart counts: [`Budget::past`] those it
 /// starts from is its cap.
@@ -239,6 +246,11 @@ const END_REACH: f64 = 1024.0;
 /// into a wrong one.
 const SECTOR_REACHES: [f64; 4] = [1.0 / 8.0, 1.0 / 64.0, 1.0 / 512.0, 1.0 / 4096.0];
 
+/// The ball about a point in which the walk can read no box clear of it, in
+/// escalation lengths, with room for the angle the span and the chart cross
+/// at: the least an end's sector is tried at.
+const BALL: f64 = 8.0;
+
 /// The growth an isolating box is tried at, largest first, in
 /// escalation lengths mapped through `Y`: each is re-proved by the test
 /// before it is used, so the ladder bounds work and the reach of an
@@ -288,6 +300,21 @@ pub type OffTheFace<'a> = &'a dyn Fn([(f64, f64); 2]) -> bool;
 /// to reach a meeting beside it: the one growth (by its sides) every box
 /// gets, and at the floor four times them, a work bound with no answer
 /// but a refusal resting on it.
+///
+/// A box is also cut where it bends most, and may come to the floor a sliver,
+/// whose own sides reach nothing. So at the floor it is tried again with each
+/// side taken as long, in metres, as its longest ([`Cell::evened`]).
+///
+/// **A grown box is only tried, and what it settles it proves on itself.**
+/// It accounts for `x` where every solution in it is within the band of an end
+/// ([`Pair::holds_an_end`], whose bound is over the whole of the grown box), or
+/// where it holds exactly one solution, which is then listed. Neither is
+/// weaker for the box being larger: a second solution in it, or one farther from
+/// the end than the band, is in the box that the bound and the test read, and
+/// fails them. Nor for where it reaches: it stops at its block's sides, so at
+/// the chart's edge, where the chart is; and what it holds past the span's end,
+/// where the carrier is walked on, is a solution of the carrier, which
+/// [`settle`] places against the end as any other.
 const FLOOR_REACHES: [f64; 2] = [1.0, 4.0];
 
 /// [`FLOOR_REACHES`] for a box across a closed wall's seam. Where the wall
@@ -343,6 +370,19 @@ impl Cell {
         lo.0[k].1 = c;
         hi.0[k].0 = c;
         [lo, hi]
+    }
+
+    /// The box with each side at least `metres` long at the speeds `speeds`,
+    /// about its middle and inside `block`.
+    fn evened(self, metres: f64, speeds: [f64; 3], block: Self) -> Self {
+        Self(core::array::from_fn(|k| {
+            let (lo, hi) = self.0[k];
+            let short = ((metres / speeds[k] - (hi - lo)) / 2.0).max(0.0);
+            (
+                (lo - short).max(block.0[k].0).min(lo),
+                (hi + short).min(block.0[k].1).max(hi),
+            )
+        }))
     }
 
     /// The box grown by `by` of its own sides each way, inside `block`.
@@ -489,6 +529,13 @@ impl ClosedIn {
                     .into_iter()
                     .all(|(a, b)| alike(weights[a], weights[b]))
         }))
+    }
+
+    /// Whether the wall closes in either channel.
+    #[must_use]
+    pub fn any(self) -> bool {
+        let [u, v] = self.0;
+        u || v
     }
 
     /// Whether the wall closes in `channel`.
@@ -853,7 +900,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         match self.met_with_its_image(x) {
             Met::Still(x) => x,
             Met::Shrinking(x) => self.narrow_by_parts(x),
-            Met::Missed => x,
+            Met::Missed => {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
+                x
+            }
         }
     }
 
@@ -903,6 +953,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 Met::Missed => false,
             });
             let Some(all) = parts.iter().copied().reduce(Cell::round) else {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
                 return held;
             };
             idle = if all == held { idle + 1 } else { 0 };
@@ -1142,8 +1193,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let pt = |v: Vec3<f64>| [exact(v.x), exact(v.y), exact(v.z)];
         let v3 = |v: [f64; 3]| Vec3::new(v[0], v[1], v[2]);
         let unit = |v: Vec3<f64>| v.checked_direction().ok().map(|(d, _)| d);
-        for reach in SECTOR_REACHES {
-            let r = rho * reach;
+        // On a span a few bands long a share of it is less than the end's own
+        // ball, so the largest is no less than that.
+        let [widest, narrower @ ..] = SECTOR_REACHES.map(|share| rho * share);
+        let widest = max_bound(widest, BALL * band.escalate());
+        for r in core::iter::once(widest).chain(narrower) {
             let dt = (r / self.speeds[0]).min(domain.0[0].1 - domain.0[0].0);
             let t = if into > 0.0 {
                 (t0, t0 + dt)
@@ -1546,9 +1600,21 @@ fn isolate_asking<T: CertifiedBounds>(
                 "two enclosures of the residual over a box are disjoint",
             ));
         };
+        // How far off zero `F` is over the box: by its axes, and along the
+        // one direction its linear part stands off in ([`apart`]).
+        let mut gap = norm(f);
+        let mut bends = None;
+        if gap.ends().is_none_or(|g| g.lo() <= band.escalate())
+            && let Some(along) = apart::along(x, &jac, fm, band.escalate())
+        {
+            bends = along.cut;
+            if let Some(g) = gap.ends().filter(|g| along.off > g.lo()) {
+                gap = Interval::from_bounds(along.off, max_bound(g.hi(), along.off));
+            }
+        }
         let clear = one_sided(
             SplineFaceRead::PastTheBand,
-            Margin::of(norm(f)),
+            Margin::of(gap),
             band,
             "a proof: a member's box past the band has every part past it, and holds no solution",
         );
@@ -1574,9 +1640,13 @@ fn isolate_asking<T: CertifiedBounds>(
         // seam is no such line, and a box across it holds both sides'
         // partials ([`Cover`]).
         let inner = cut_lines.inside(block);
-        let grown = reaches.iter().filter_map(|&by| {
-            let g = x.grown(by, inner);
-            g.within(inner).then_some(g)
+        let evened = at_floor.then(|| x.evened(length, pair.speeds, inner));
+        let evened = evened.filter(|&even| even != x);
+        let grown = (core::iter::once(x).chain(evened)).flat_map(|from| {
+            reaches.iter().filter_map(move |&by| {
+                let g = from.grown(by, inner);
+                g.within(inner).then_some(g)
+            })
         });
         // And then across a closed wall's seam, where the growth meets one.
         let seam_block = turns.past_the_seams(inner, [&us, &vs]);
@@ -1658,6 +1728,14 @@ fn isolate_asking<T: CertifiedBounds>(
             return Step::Settled;
         }
         if !at_floor {
+            // Where the box's bend holds the reading along its way back, on
+            // the side that bends it most, and past the floor where that
+            // side is the short one: a box a gap thin beside the chart is
+            // clear long before all its sides are at the floor. A side no
+            // longer than the band's zero is no different from a point.
+            let k = bends
+                .filter(|&k| (x.0[k].1 - x.0[k].0) * pair.speeds[k] > band.zero())
+                .unwrap_or(k);
             let [lo, hi] = x.halves(k);
             return Step::HalveWanting([(lo, block), (hi, block)], wanting);
         }
@@ -1783,6 +1861,10 @@ fn held(found: &[Found], ends: &[Cell], x: Cell, turns: Turns) -> bool {
 fn an_ends(ends: &[Cell], x: Cell, turns: Turns) -> bool {
     ends.iter().any(|e| turns.covers(*e, x))
 }
+
+/// A box proved to hold a solution whose image misses it: every solution in
+/// a box is in its image, so one of the two readings is wrong.
+const PROVED_AND_MISSED: &str = "spline face: no part of a proved box holds its solution";
 
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
@@ -1952,4 +2034,10 @@ mod past_end_rows;
 mod off_the_face_rows;
 
 #[cfg(test)]
+mod apart_rows;
+
+#[cfg(test)]
 mod crossing_parameter_rows;
+
+#[cfg(test)]
+mod floor_box_rows;

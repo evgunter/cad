@@ -192,11 +192,7 @@ pub(crate) fn search_start(x: f64, (lo, hi): (f64, f64)) -> f64 {
 /// left as it is: it is on that end's line, and which side of the seam is
 /// read there is its reader's question. One with no count of turns is left
 /// too, and reads as the poison it is.
-pub(crate) fn named_in_domain<T: Decide>(
-    chart: &NurbsSurface<T>,
-    (u, v): (T, T),
-    band: Band,
-) -> (T, T) {
+pub fn named_in_domain<T: Decide>(chart: &NurbsSurface<T>, (u, v): (T, T), band: Band) -> (T, T) {
     let named = |axis, x: T| {
         past(chart, axis, x, band).map_or(x, |p| match p.copy(band) {
             Ok(k) if k != 0 => p.period().moved(x, -k),
@@ -311,7 +307,8 @@ fn split<T: Decide>(
 /// `dihedral_side`'s `one_normal` reads the same chord at one point and
 /// decides whether the seam is smooth there. This is a length to add to other
 /// turns, so it is an angle and not decided, and a side with no normal is
-/// poison in the sum, where `one_normal` refuses it by name.
+/// poison in the sum, where `one_normal` refuses it by name. Along a whole
+/// edge on the seam it is `one_plane_across_seam` there that decides.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {

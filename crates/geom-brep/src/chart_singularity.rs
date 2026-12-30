@@ -89,7 +89,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Sized
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
-use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
+use geom_core::ladder::{Answering, Refusal, Rung, climb, climb_every};
 
 geom_core::decisions! {
     /// Where a chart's singular point lies against a face's boundary, and
@@ -119,6 +119,9 @@ geom_core::decisions! {
         Nappe,
         /// Which of a sheet's two apexes a chart end names.
         SheetApexCopy,
+        /// The point is on the face's side of every loop, asked of the loops
+        /// together.
+        InFace,
     }
 }
 
@@ -585,9 +588,9 @@ pub enum Unread<T> {
 impl<T> Unread<T> {
     /// What this reading is to a ladder ([`Refusal`]), as each variant's
     /// docs state it. Whether a reading is EXEMPT is a consumer's
-    /// question, never this one: tier 3 exempts a pole an unsettled edge
-    /// or an unread walk meets ([`Undecided::of`]), and the import pass
-    /// refuses both.
+    /// question, never this one: tier 3 exempts a point that an unsettled
+    /// edge leaves unplaced ([`Undecided::of`]), and refuses a sheet's apex
+    /// whose walk is unread; the import pass refuses both.
     #[must_use]
     pub const fn refusal(&self) -> Refusal {
         match self {
@@ -1256,7 +1259,17 @@ struct Sides<'a, T: Decide> {
     /// Each loop's chart image, its spurs taken out by the caller.
     loops: &'a [&'a [LoopEdge<T>]],
     band: Band,
-    walks: Vec<Option<Option<LoopWalk<T>>>>,
+    /// Each loop's walk, kept once it is read, for the next point. Only
+    /// [`locate`] asks two points of one of these, and its one caller is the
+    /// STEP import, at `f64`; [`holds`] makes one for each point.
+    ///
+    /// **One left unread is walked again**, a guard for a caller over a box:
+    /// what it left undecided is then on each point's question.
+    ///
+    /// **The two points of a kept walk belong on one record.** What a walk
+    /// that read left open is on the first point's alone, so the second's
+    /// answer on a record of its own may differ from a member's.
+    walks: Vec<Option<LoopWalk<T>>>,
 }
 
 impl<'a, T: Decide> Sides<'a, T> {
@@ -1298,22 +1311,25 @@ impl<'a, T: Decide> Sides<'a, T> {
             }
         }
         let (chart, points, edges, band) = (self.chart, self.points, self.loops[l], self.band);
-        let walk = (*self.walks[l].get_or_insert_with(|| walk_loop(chart, points, edges, band)))
-            .ok_or(Unread::Loop { r#loop: l })?;
+        let kept = &mut self.walks[l];
+        if kept.is_none() {
+            *kept = walk_loop(chart, points, edges, band);
+        }
+        let walk = kept.ok_or(Unread::Loop { r#loop: l })?;
         loop_holds_on_left(&walk, singularity).map_err(side)
     }
 
     /// **Whether the singular point lies on the face's side of every
     /// loop**; a loop that places it on its other side settles it
-    /// outside, whatever any other loop reads.
+    /// outside, whatever any other loop reads ([`climb_every`]). One question,
+    /// [`ChartSingularityRead::InFace`]: which loop left it outside is on no
+    /// record, and its reader goes on from yes or no.
     fn holds(
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
         sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
-        // The ladder ([`climb`]) whose answer is a loop that leaves `x`
-        // outside: any one does, alike ([`Answering::Any`]).
         let bounding: Vec<usize> = (0..self.loops.len())
             .filter(|&l| crate::chart_image::bounds_area(self.loops[l]))
             .collect();
@@ -1322,19 +1338,13 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let outside = climb(Answering::Any, bounding, |l| {
-            match self.left_holds(l, singularity, x) {
-                Ok(left) if left != face_is_left => Rung::Answers(()),
-                Ok(_) => Rung::Passes,
-                Err(why) => why.rung(),
-            }
-        });
-        match outside {
-            Climb::Answered { .. } => Ok(false),
-            Climb::Undecided(why) => Err(why),
-            Climb::Passed => Ok(true),
-        }
+        // any-climb: pin — a_loop_that_leaves_a_pole_outside_answers_past_one_in_band
+        climb_every(
+            ChartSingularityRead::InFace,
+            bounding,
+            |l| Ok(self.left_holds(l, singularity, x)? == face_is_left),
+            |why: &Unread<T>| Ok(why.refusal()),
+        )
     }
 }
 
@@ -1346,7 +1356,7 @@ pub struct LoopWalk<T> {
     winding: i8,
     area: T,
     error: T,
-    nappe_v: T,
+    nappe: T,
 }
 
 impl<T: Real> LoopWalk<T> {
@@ -1434,7 +1444,7 @@ fn points_on_loop<T: Decide>(
 ///   `ρ_min`;
 /// - so its share of the metric area `−∮ g(v) du` is within
 ///   `1.5·sup|g′|·Δv·Δu` of the trapezoid the walk sums (`∂g/∂v` is the
-///   chart's area element: `a² cos v` on the sphere, `sin α · |v|` on a
+///   chart's area element: `a² cos v` on the sphere, `|r + v·sin α|` on a
 ///   cone, and `a(R + a cos v)` on a spindle sheet of signed major
 ///   radius `R`. On the sheet `|v| ≤ v*`, where `R + a cos v` runs from
 ///   `0` at the apexes to `R + a` at `v = 0` for either sign of `R`, so
@@ -1633,11 +1643,11 @@ struct Shape<T: Real> {
 }
 
 #[derive(Clone, Copy)]
-enum ShapeKind<T> {
+enum ShapeKind<T: Real> {
     /// A sphere of its radius.
     Sphere(T),
-    /// A cone of half-angle `α`: `sin α`, `cos α`.
-    Cone(T, T),
+    /// A cone.
+    Cone(geom::Cone<T>),
     /// A spindle sheet of signed major radius `R` and minor radius `r`.
     Sheet(T, T),
     /// No singular point: no walk is read.
@@ -1650,7 +1660,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone(cone) => ShapeKind::Cone(cone.slope().sin(), cone.slope().cos()),
+            ChartArm::Cone(cone) => ShapeKind::Cone(cone),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Spheroid { .. } => return None,
             ChartArm::Plane
@@ -1671,9 +1681,23 @@ impl<T: Decide> Shape<T> {
     fn g(&self, v: T) -> T {
         match self.kind {
             ShapeKind::Sphere(r) => r.powi(2) * v.sin(),
-            ShapeKind::Cone(sin, _) => sin * v.abs() * v * T::from_f64(0.5),
+            // `∫₀ᵛ |r + s·sin α| ds` on the walk's one nappe.
+            ShapeKind::Cone(cone) => {
+                let rho = cone.radius_along(v);
+                let area = (cone.radius() + rho) * v * T::from_f64(0.5);
+                rho.select_le_zero(-area, area)
+            }
             ShapeKind::Sheet(major, minor) => minor * (major * v + minor * v.sin()),
             ShapeKind::Other => T::zero(),
+        }
+    }
+
+    /// The coordinate whose sign is the nappe's at `v`: a cone's signed
+    /// radius, and `v` on a chart with no nappe.
+    fn nappe_at(&self, v: T) -> T {
+        match self.kind {
+            ShapeKind::Cone(cone) => cone.radius_along(v),
+            ShapeKind::Sphere(_) | ShapeKind::Sheet(..) | ShapeKind::Other => v,
         }
     }
 
@@ -1803,7 +1827,7 @@ fn step_bound<T: Decide>(
             };
             let dv = match (along, edges[s.edge].height, shape.kind) {
                 (true, Some(height), ShapeKind::Sphere(_)) => dv.min(height / rho_min),
-                (true, Some(height), ShapeKind::Cone(_, cos)) => dv.min(height / cos),
+                (true, Some(height), ShapeKind::Cone(cone)) => dv.min(height / cone.slope().cos()),
                 _ => dv,
             };
             (turn, dv)
@@ -1823,9 +1847,9 @@ fn step_bound<T: Decide>(
         // `R + r cos v ∈ [0, R + r]` on the sheet's window, for either
         // sign of `R` (the doc above).
         ShapeKind::Sheet(major, minor) => minor * (major + minor),
-        ShapeKind::Cone(sin, _) => {
-            let v = |w: WalkSample<T>| w.uv.map_or(T::zero(), |uv| uv.y.abs());
-            sin * (v(s).max(v(q)) + span)
+        ShapeKind::Cone(cone) => {
+            let rho = |w: WalkSample<T>| w.uv.map_or(T::zero(), |uv| cone.radius_along(uv.y).abs());
+            rho(s).max(rho(q)) + cone.slope().sin() * span
         }
         ShapeKind::Other => T::zero(),
     };
@@ -1842,7 +1866,7 @@ struct WalkSum<T> {
     area: T,
     error: T,
     errors: Vec<T>,
-    nappe_v: T,
+    nappe: T,
 }
 
 impl<T: Real> WalkSum<T> {
@@ -1851,7 +1875,7 @@ impl<T: Real> WalkSum<T> {
             winding: self.winding,
             area: self.area,
             error: self.error,
-            nappe_v: self.nappe_v,
+            nappe: self.nappe,
         }
     }
 }
@@ -1939,7 +1963,7 @@ fn sum_walk<T: Decide>(
         area,
         error,
         errors,
-        nappe_v: v_lo + v_hi,
+        nappe: shape.nappe_at(v_lo) + shape.nappe_at(v_hi),
     })
 }
 
@@ -1982,9 +2006,9 @@ pub fn loop_holds_on_left<T: Decide>(
 }
 
 /// **The nappe a cone loop off the apex runs on**: the sign of its
-/// samples' slant (`ChartSingularityRead::Nappe`). Every step of the walk is
+/// samples' signed radius (`ChartSingularityRead::Nappe`). Every step of the walk is
 /// certified off the axis, so the loop stays on one nappe and every
-/// sample's slant has its sign: an exact order.
+/// sample's has its sign: an exact order.
 ///
 /// # Errors
 ///
@@ -1992,7 +2016,7 @@ pub fn loop_holds_on_left<T: Decide>(
 pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
     decide_nonzero(
         ChartSingularityRead::Nappe,
-        Margin::sign_of(walk.nappe_v),
+        Margin::sign_of(walk.nappe),
         Band::enclosure_sign(),
     )
     .map_err(|_| SideUnread::Straddle)
@@ -2056,6 +2080,61 @@ pub fn side_row<T: Real>(net: &geom::NurbsSurface<T>, side: crate::ssi::ChartSid
     }
 }
 
+/// **The control points of the row beside `side`'s own** whose basis
+/// functions a run along the side from `a` to `b` meets, the run given in
+/// the side's own parameter, either way round. `None` where an end is
+/// poison.
+///
+/// The surface's derivative across the side is, along the run, these
+/// points' less the side's own, each by its basis function and its
+/// weight and all by one positive factor: a clamped net's first span
+/// across the side is not empty. Basis functions and weights are not
+/// negative, so where the side's own row lies in a plane, and these
+/// points stand to one side of it, the surface leaves the plane to that
+/// side all along the run.
+///
+/// An end exactly at a knot asks nothing of the span past it.
+pub fn row_beside<T: geom_core::spline::SpanLocate>(
+    net: &geom::NurbsSurface<T>,
+    side: crate::ssi::ChartSide,
+    (a, b): (T, T),
+) -> Option<Vec<geom_core::Point3<T>>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let (nu, nv) = net.control_counts();
+    let (along, across) = match side.fixed {
+        ChartAxis::U => (net.knot_values_v(), nu),
+        ChartAxis::V => (net.knot_values_u(), nv),
+    };
+    let beside = match side.end {
+        ChartEnd::Low => 1,
+        ChartEnd::High => across.checked_sub(2)?,
+    };
+    let ends = [(a, along.locate(a)?), (b, along.locate(b)?)];
+    let first = ends.iter().map(|(_, (lo, _))| lo.span().index()).min()?;
+    let last = ends.iter().map(|(_, (_, hi))| hi.span().index()).max()?;
+    // Whether both ends lie before span `i` or exactly on the knot that it
+    // opens at: the run then has no more than an end in it, and that end is
+    // in the span before it too.
+    let opens = |i: usize| {
+        ends.iter().all(|&(t, (_, hi))| {
+            hi.span().index() < i || geom_core::is_exact_zero(t - along.values()[i])
+        })
+    };
+    let last = (first..=last)
+        .rev()
+        .find(|&i| along.structure().span_is_nonempty(i) && !(i > first && opens(i)))?;
+    let window = first - along.degree()..=last;
+    Some(
+        window
+            .map(|k| match side.fixed {
+                ChartAxis::U => beside * nv + k,
+                ChartAxis::V => k * nv + beside,
+            })
+            .map(|i| net.control()[i])
+            .collect(),
+    )
+}
+
 /// **A collapsed side of a spline net's rectangle**: the indices of its
 /// row's control points ([`side_row`]) where every one is the row's
 /// first stored point, and `None` where some is not. The one reading of
@@ -2080,6 +2159,77 @@ pub fn spline_collapsed_row<T: Real>(
         .filter_map(|&i| control.get(i).copied())
         .collect();
     (points.len() == row.len() && one_stored_row(&points)).then_some(row)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod row_beside_rows {
+    use super::row_beside;
+    use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+    use geom_core::Point3;
+    use geom_core::spline::KnotVector;
+
+    /// A net of `nu × nv` points, the one at `(iu, iv)` standing at
+    /// `x = iu`, `y = iv`; three quadratic spans along each direction.
+    fn net() -> geom::NurbsSurface<f64> {
+        let knots = || KnotVector::clamped(vec![0., 0., 0., 1., 2., 3., 3., 3.], 2).unwrap();
+        let points = (0..5)
+            .flat_map(|iu| (0..5).map(move |iv| Point3::new(f64::from(iu), f64::from(iv), 0.0)))
+            .collect();
+        geom::NurbsSurface::new(knots(), knots(), points, vec![1.0; 25]).unwrap()
+    }
+
+    /// Which points along the side are asked, and that every one is of the
+    /// row next to the side's own.
+    fn asked(fixed: ChartAxis, end: ChartEnd, run: (f64, f64)) -> Vec<f64> {
+        let row = match end {
+            ChartEnd::Low => 1.0,
+            ChartEnd::High => 3.0,
+        };
+        let points = row_beside(&net(), ChartSide { fixed, end }, run).unwrap();
+        points
+            .iter()
+            .map(|q| {
+                let (across, along) = match fixed {
+                    ChartAxis::U => (q.x, q.y),
+                    ChartAxis::V => (q.y, q.x),
+                };
+                assert_eq!(across, row, "a point of the next row");
+                along
+            })
+            .collect()
+    }
+
+    /// **A run asks the next row's points whose basis functions it meets**,
+    /// on each of the four sides, either way round: all five over the whole
+    /// side, three inside one span, and none of the span past an end at a
+    /// knot. Red where the whole side is asked of a part of it, where the
+    /// side's own row or the wrong axis is read, and where an end at a knot
+    /// asks the span past it.
+    #[test]
+    fn a_run_asks_the_points_its_spans_read() {
+        for fixed in [ChartAxis::U, ChartAxis::V] {
+            for end in [ChartEnd::Low, ChartEnd::High] {
+                for ((a, b), want) in [
+                    ((0.0, 3.0), 0..5),
+                    ((0.2, 0.8), 0..3),
+                    ((0.0, 1.0), 0..3),
+                    ((1.0, 2.0), 1..4),
+                    ((1.0, 2.5), 1..5),
+                    ((2.0, 3.0), 2..5),
+                ] {
+                    let want: Vec<f64> = want.map(f64::from).collect();
+                    assert_eq!(asked(fixed, end, (a, b)), want, "{fixed:?} {end:?} {a} {b}");
+                    assert_eq!(asked(fixed, end, (b, a)), want, "{fixed:?} {end:?} {b} {a}");
+                }
+            }
+        }
+        let side = ChartSide {
+            fixed: ChartAxis::U,
+            end: ChartEnd::Low,
+        };
+        assert!(row_beside(&net(), side, (f64::NAN, 1.0)).is_none());
+    }
 }
 
 /// [`Unread::refusal`], the one ranking of what [`place_on_boundary`]
@@ -2396,6 +2546,137 @@ mod detour_rows {
             "the far apex is on one side: {point:?}"
         );
         assert_eq!(half_cap::<Interval>(), point);
+    }
+}
+
+/// **A cone's loops are walked to one answer wherever the cone is held**,
+/// from its apex and from two circles of its wall.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_cone_rows {
+    use geom::{ChartInverse, Cone, ConeSlope, Curve3, Frame, Radius, Surface};
+    use geom_core::predicate::NonzeroSign;
+    use geom_core::{Band, Point3, Size, Tol, Vec3};
+
+    use super::{Singularity, loop_holds_on_left, nappe, walk_loop};
+    use crate::props::LoopEdge;
+
+    /// A rim of the wall, which winds, and a patch of it an eighth of a turn
+    /// wide and half a metre high, which does not, on each nappe. The rim
+    /// holds the apex on the side its nappe says. The patch does not hold
+    /// it, and its area is the wall's own: `∫∫ ρ du dv`.
+    #[test]
+    fn a_cones_loops_walk_alike_wherever_it_is_held() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let at = |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(at(h), radius, slope)
+            };
+            // The wall's unit circle on the opening nappe is at the origin,
+            // and its mirror image `2/k` under it.
+            for (cone, foot) in [
+                (Cone::at_apex(at(-1.0 / k), slope), 1.0 / k),
+                (circle(0.0), 0.0),
+                (circle(0.5), -0.5),
+            ] {
+                let surface = Surface::Cone(cone);
+                let chart = ChartInverse::of(&surface).unwrap();
+                for (side, sign) in [(NonzeroSign::Positive, 1.0), (NonzeroSign::Negative, -1.0)] {
+                    let base = foot + if sign > 0.0 { 0.0 } else { -2.0 / k };
+                    let v = |h: f64| (base + sign * h) / slope.cos();
+                    let rim = |h: f64| {
+                        let center = cone.held_point() + cone.axis() * (base + sign * h);
+                        let radius = Size::fixture(1.0 + k * h);
+                        Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x() * sign)
+                    };
+                    let whole = [LoopEdge::hand_built(
+                        rim(0.0),
+                        0.0,
+                        core::f64::consts::TAU,
+                        true,
+                        0,
+                        0,
+                    )];
+                    let walk = walk_loop(&chart, &[], &whole, band).unwrap();
+                    assert_eq!(nappe(&walk).unwrap(), side, "k = {k:e}");
+                    assert_eq!(
+                        loop_holds_on_left(&walk, Singularity::Apex).unwrap(),
+                        sign < 0.0,
+                        "k = {k:e}, nappe {sign}: a rim"
+                    );
+                    let ruling = |u: f64| {
+                        let (p, q) = (surface.eval(u, v(0.0)), surface.eval(u, v(0.5)));
+                        (
+                            Curve3::line(p, geom_core::UnitVec3::along(q - p)),
+                            (q - p).norm(),
+                        )
+                    };
+                    let turn = core::f64::consts::FRAC_PI_4;
+                    let ((up, height), (down, _)) = (ruling(turn), ruling(0.0));
+                    let patch = [
+                        LoopEdge::hand_built(rim(0.0), 0.0, turn, true, 0, 1),
+                        LoopEdge::hand_built(up, 0.0, height, true, 1, 2),
+                        LoopEdge::hand_built(rim(0.5), 0.0, turn, false, 2, 3),
+                        LoopEdge::hand_built(down, 0.0, height, false, 3, 0),
+                    ];
+                    let walk = walk_loop(&chart, &[], &patch, band).unwrap();
+                    let area = sign * turn * height * (1.0 + 0.25 * k);
+                    let near = walk.error + 1e-6;
+                    assert!(
+                        (walk.area - area).abs() <= near && walk.error < area.abs(),
+                        "k = {k:e}, nappe {sign}: {} ± {} for {area}",
+                        walk.area,
+                        walk.error
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A loop's area is bounded by the wall's radii, wherever the cone is
+    /// held**: an oblique section, whose steps move in `u` and `v` at once,
+    /// has one bound from the apex and from two circles.
+    #[test]
+    fn an_oblique_loops_bound_is_one_wherever_its_cone_is_held() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let at = |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(at(h), radius, slope)
+            };
+            let normal = geom::stated_direction(Vec3::unit_z() + Vec3::unit_x() * 0.5);
+            let plane = Surface::Plane {
+                frame: Frame::new(Point3::origin(), normal.get(), Vec3::unit_y()),
+            };
+            // The region itself, whose reach from the apex holds the apex's
+            // distance: the cone's opening is read over that.
+            let reach = crate::Reach::Ball(crate::ExtentBall::fixture(Point3::origin(), 4.0));
+            let section = crate::intersect::plane_cone_section(
+                &plane,
+                &Surface::Cone(circle(0.0)),
+                &reach,
+                band,
+            );
+            let Ok(crate::intersect::PlaneConeSection::TiltedEllipse(ellipse)) = section else {
+                panic!("k = {k:e}: an oblique plane cuts an ellipse, {section:?}")
+            };
+            let turn = core::f64::consts::TAU;
+            let whole = [LoopEdge::hand_built(ellipse, 0.0, turn, true, 0, 0)];
+            let bounds =
+                [Cone::at_apex(at(-1.0 / k), slope), circle(0.0), circle(0.5)].map(|cone| {
+                    let chart = ChartInverse::of(&Surface::Cone(cone)).unwrap();
+                    walk_loop(&chart, &[], &whole, band).unwrap().error
+                });
+            assert!(
+                bounds[0] > 1e-6 && bounds.iter().all(|b| (b / bounds[0] - 1.0).abs() < 1e-3),
+                "k = {k:e}: {bounds:?}"
+            );
+        }
     }
 }
 
@@ -3066,3 +3347,7 @@ mod axis_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "pole_question_rows.rs"]
+mod pole_question_rows;

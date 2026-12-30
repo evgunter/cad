@@ -272,6 +272,12 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             undescribed: None,
         }),
     ];
+    v.extend(
+        geom_brep::curve_pair::MeetUnread::of(MeetFault::Unwalked(
+            geom::PieceWalkRefusal::Exhausted,
+        ))
+        .map(ChartRegionError::ArcUnread),
+    );
     v.push(ChartRegionError::ChartDivergence {
         detail: "two descriptions that do not read bit-identical — no one chart holds both",
     });
@@ -759,7 +765,7 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::Row {
             surface: key,
-            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Spheroid),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
@@ -1930,6 +1936,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 smooth: 4,
             },
         },
+        ValidationError::EdgeTurnFolds {
+            edge,
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Pinch,
+        },
+        ValidationError::TurnUndecidedAtRest {
+            vertex,
+            edges: [edge, edge],
+            check: crate::WedgeCheck::MaterialPairing,
+            cause: diag(),
+        },
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {
@@ -2505,9 +2531,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         ));
     }
     // `OrientationUnread::Ray` and `ShellClassifyError::Ray` are sampled
-    // by no row here: `scripts/gates/engine-leaves.sh` reads a `::Ray`
-    // path as the splitting engine's `LoopDecision::Ray`. Each delegates
-    // to `PointInSolidError::refusal`.
+    // by no row here: each delegates to `PointInSolidError::refusal`.
     // A tie's causes, each named by it, so a row can name one cause.
     for (name, cause) in [
         ("Unread", crate::TieRefused::Unread),
@@ -2629,6 +2653,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::ChartVertex { edge },
+        crate::merge_faces::MergeCoplanarError::WholeOutline { edge },
         crate::merge_faces::MergeCoplanarError::CapWithNoVertex { edge },
         crate::merge_faces::MergeCoplanarError::WithheldRunNotWhole { face },
         crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
@@ -3356,6 +3382,8 @@ pub(crate) mod doors {
             M::PairExtentUnread { face },
             M::UnsupportedConfiguration { edge },
             M::PeriodClosure { edge },
+            M::ChartVertex { edge },
+            M::WholeOutline { edge },
             M::CapWithNoVertex { edge },
             M::WithheldRunNotWhole { face },
             M::KeptBoundaryMixed {
