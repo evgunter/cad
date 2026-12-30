@@ -96,7 +96,8 @@ fn stations(body: &Body<f64>, edge: EdgeKey) -> Option<Vec<(Point3<f64>, geom_co
 /// **Every origin that `said` states of `after`'s cells, against `before`.**
 /// Each face is of the old ones that it lies over, and of no other
 /// ([`faces_lie`]). No cell stands farther than `reach` from the one it is said to be; each
-/// face lies on the side of its edges that the old one lay on; a corner said
+/// face lies on the side of its edges that the old one lay on, or, on the same
+/// wall, the face that a cut brought there; a corner said
 /// to start or end a cut does; no two cells are said to be one; and a cut
 /// whose old edge had a sketch record has one, which runs its curve.
 ///
@@ -206,12 +207,20 @@ pub fn origins_stand(
                 if !along {
                     was.reverse();
                 }
-                // A part of a run can lie between other faces than the edges
-                // that made it, once a cut that parts them has moved along it.
+                // An edge keeps its two walls, and of each the face that it
+                // borders can be the next one, once a cut that parts them has
+                // moved past it. A part of a run inside one wall keeps one.
                 let part = matches!(origin, EdgeOrigin::PartOf(_));
+                let wall = |f: FaceKey| before.proven_face(f).record().surface;
+                let two_walls = wall(was[0]) != wall(was[1]);
                 let is = |was: [FaceKey; 2]| {
                     let on = |k: usize| beside[k].is_none_or(|o| o.faces().contains(&was[k]));
-                    (on(0) && on(1)) || (part && (on(0) || on(1)))
+                    let by = |k: usize| {
+                        let of = |&f: &FaceKey| wall(f) == wall(was[k]);
+                        beside[k].is_none_or(|o| o.faces().iter().any(of))
+                    };
+                    let kept = two_walls && by(0) && by(1);
+                    (on(0) && on(1)) || kept || (part && (on(0) || on(1)))
                 };
                 [(is(was), false), (is([was[1], was[0]]), true)]
             })
@@ -235,11 +244,52 @@ pub fn origins_stand(
     Ok(())
 }
 
+/// **What an offset says became of each old face, against what it says each new
+/// one is of.** The two are one map read both ways: the faces that an old one
+/// became are those that are of it, and none where it is used up, whoever has
+/// its key now; and the lineage says that it is removed there, held where one
+/// face is all of it, and divided where several are.
+///
+/// # Errors
+///
+/// The first old face that is not so, in words.
+pub fn fates_stand(
+    before: &Body<f64>,
+    after: &Body<f64>,
+    out: &crate::OffsetOutcome,
+) -> Result<(), String> {
+    use crate::{Cell, lineage::Fate};
+    let lineage = out.lineage();
+    for (old, _) in before.faces() {
+        let of: Vec<FaceKey> = (after.faces().map(|(f, _)| f))
+            .filter(|&f| out.moved.face(f).faces().contains(&old))
+            .collect();
+        let became = out.moved.became(old);
+        if became != of {
+            return Err(format!("{old:?} became {became:?}, and {of:?} are of it"));
+        }
+        let cells: Vec<Cell> = of.iter().map(|&f| Cell::Face(f)).collect();
+        let part = (of.iter()).any(|&f| matches!(out.moved.face(f), FaceOrigin::PartOf(_)));
+        let fate = lineage.fate(Cell::Face(old));
+        let right = match &fate {
+            Fate::Removed => cells.is_empty(),
+            Fate::Held(by) => !part && by.cells() == cells,
+            Fate::Divided(into) => part && into.pieces == cells,
+        };
+        if !right {
+            return Err(format!("{old:?} is {fate:?}, and {of:?} are of it"));
+        }
+    }
+    Ok(())
+}
+
 /// **Every round face of `after` against the old faces it lies over.** A wall
 /// moves square to itself, so a point of one has one place on the old wall:
 /// the old face there is one that it is said to be of, and every old face that
-/// it is said to be of is met so, unless the face lies over none at all. The points stand along the edges of the face,
-/// a little to either side of them, and over all of its wall.
+/// it is said to be of is met so, unless the face lies over none at all. The
+/// points stand along the edges of the face, a little to either side of them,
+/// and over all of its wall. A face on any other surface is held to one of its
+/// origin's kind.
 ///
 /// # Errors
 ///
@@ -273,6 +323,14 @@ fn faces_lie(
         if after.get_face(moved).is_none() {
             continue;
         }
+        let kinds = (before.face_surface(of[0]), after.face_surface(moved));
+        let (Ok(was), Ok(is)) = kinds else {
+            return Err(format!("{moved:?} or {:?} has no surface", of[0]));
+        };
+        if core::mem::discriminant(was) != core::mem::discriminant(is) {
+            return Err(format!("{moved:?} is no {:?}, of another kind", of[0]));
+        }
+        // On a surface that is no cylinder or cone nothing more is read.
         let Some(back) = Back::of(before, after, (of[0], moved)) else {
             continue;
         };

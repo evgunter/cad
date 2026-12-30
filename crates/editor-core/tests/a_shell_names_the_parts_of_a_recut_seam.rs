@@ -521,6 +521,144 @@ fn joined_faces_are_named(open: bool) {
     }
 }
 
+/// **A part of a face that a hole cuts through is told by its edges, some of
+/// which the face never had.** The rod is in 36 arcs, their corners 10° apart
+/// from 8° round, and its hole of 6 mm reaches 36.9° up it. The hole of 7 mm in
+/// the inset walls reaches 51.1°, over arcs that it did not touch, and parts them.
+/// Both parts of such an arc border the hole's one wall. The edges that bound
+/// each are its own, and one of them is where the hole met the arc's neighbour.
+#[test]
+fn a_face_that_a_hole_grows_over_is_parted_into_two_names() {
+    let (r, [rod, cut]) = drilled((36, 8.0), HOLE, &[0.0]);
+    let (_, shell, ev) = shelled(r, (cut, caps(rod)), 0.001, false);
+    let table = ev.table_at(shell).expect("evaluated");
+    let source = ev.table_at(cut).expect("evaluated");
+    let body = body_of(&ev, cut);
+    // The names of the edges round the face called `of`, before the shell.
+    let round = |of: &StableName| -> Vec<StableName> {
+        let Some(Entry::Unique(face)) = source.lookup(of) else {
+            panic!("{of:?} is one face")
+        };
+        let EntityKey::Face(face) = face.key else {
+            panic!("{of:?} is a face")
+        };
+        let edges = source.iter().filter(|(_, entry)| match entry {
+            Entry::Unique(e) => match e.key {
+                EntityKey::Edge(e) => topo::edge_faces(&body, e).contains(&face),
+                _ => false,
+            },
+            _ => false,
+        });
+        edges.map(|(name, _)| name.clone()).collect()
+    };
+    let mut parts: std::collections::BTreeMap<StableName, Vec<Vec<StableName>>> =
+        Default::default();
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node == shell
+            && name.kind == EntityKind::Face
+            && let [
+                RoleSeg::Inner(of),
+                RoleSeg::Fragment(Qualifier::Keeps(lines)),
+            ] = &name.path[..]
+        {
+            let of = parts.entry(of.name().clone()).or_default();
+            of.push(lines.clone());
+        }
+    }
+    assert!(!parts.is_empty());
+    let mut foreign = 0;
+    for (of, kept) in &parts {
+        assert_eq!(kept.len(), 2, "{of:?}");
+        assert_ne!(kept[0], kept[1], "{of:?}");
+        let own = round(of);
+        let twin_of_own = |line: &StableName| match &line.path[..] {
+            // A line is cited without what says which piece of it is meant.
+            [RoleSeg::Inner(edge)] => (own.iter()).any(|e| {
+                let line = edge.name().path.iter();
+                e.node == edge.name().node && line.zip(&e.path).all(|(a, b)| a == b)
+            }),
+            _ => false,
+        };
+        foreign += usize::from(kept.iter().flatten().any(|line| !twin_of_own(line)));
+    }
+    assert!(
+        foreign > 0,
+        "a part has an edge that its face never had: {parts:#?}"
+    );
+}
+
+/// **A corner beside two faces that the inset makes one is named for both.**
+/// The run is in two lengths. The upper is in six arcs with corners at 30°, and
+/// a branch of 5.3 mm on it runs over two of them, so the faces between those at
+/// the branch's two ends are one on the inset walls. A second branch covers the
+/// circle where the lengths meet. The lower length's cut, at 29.2°, ends in that
+/// branch, and on the inset walls, `9·sin 29.2° = 4.39` past its 4.3, runs on to
+/// the circle, where it meets those two faces in one.
+#[test]
+fn a_corner_beside_a_joined_face_is_named_for_both() {
+    let mut r = corpus::Recorder::new();
+    let rod = |r: &mut corpus::Recorder, radius, (n, phase): (u32, f64), long, on| {
+        let round = LoopProgram::CircleSplit {
+            centre: len2([0.0, 0.0]),
+            radius: len(radius),
+            n,
+            phase: ang(phase.to_radians()),
+        };
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![round.into()],
+            ids: Vec::new(),
+            on,
+        }));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(long),
+            slide: editor_core::straight(),
+        })
+    };
+    let half = LONG / 2.0;
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let lower = rod(&mut r, ROD, (2, 29.2), half, None);
+    let on = |r: &corpus::Recorder, up, a, b| DrawnOn {
+        frame: frame_on(
+            &r.doc,
+            &Operand::output(lower, 0),
+            &axes_at([0.0, 0.0, up], a, b),
+            Tol::witness(),
+        ),
+        faces: Vec::new(),
+    };
+    let top = on(&r, half, x, y);
+    let upper = rod(&mut r, ROD, (6, 30.0), half, Some(top));
+    let mut members = vec![lower.into(), upper.into()];
+    for up in [half, half + 0.014] {
+        let out = on(&r, up, y, z);
+        members.push(rod(&mut r, 0.0053, (2, -13.0), half, Some(out)).into());
+    }
+    let run = r.insert(Node::Union {
+        members: Bodies::spelled(members),
+    });
+    let shell = r.insert(Node::shell(Operand::output(run, 0), len(0.001), None));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let table = ev.table_at(shell).expect("evaluated");
+    let mut both = 0;
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node == shell
+            && let [RoleSeg::Crossing { face, .. }] = &name.path[..]
+        {
+            assert!(
+                table.lookup(face.name()).is_some(),
+                "{name:?}: a face of it"
+            );
+            both += usize::from(matches!(face.name().path[..], [RoleSeg::Merged(_)]));
+        }
+    }
+    assert!(both > 0, "a corner is on the face that is two");
+}
+
 /// **A small face that every cut of it is covered at keeps its name.** The
 /// rod is in 18 arcs, its corners at 10° either side of two branches of 4 mm,
 /// and between the branches they bound a small face. A hole beside each of
