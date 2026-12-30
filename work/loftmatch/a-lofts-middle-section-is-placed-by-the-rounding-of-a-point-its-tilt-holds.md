@@ -4,7 +4,7 @@ kind: issue
 title: A loft through three sections places the middle one by the rounding of a control point that the tilt holds still
 status: open
 opened: 2026-12-30
-priority: P1
+priority: P0
 cost: M
 ---
 
@@ -27,12 +27,17 @@ row that moves puts the middle section at `v = 1/2`.
 | two | 0.4196 | 3.296795 | 3.281890 |
 | four | 0.4309 | 3.292817 | 3.281890 |
 
-The first column's parameters were solved from the built net. The volumes are
-the kernel's, and an integral of the skin at those parameters meets them to
-1e-7. So each body is measured rightly, and it passes through its three
-sections, but one circle spelled two ways gives two bodies, neither of them
-the one that Eq. 10.8 means. A rigid motion of the whole loft would be
-expected to move the ratio too (not run).
+The parameters were solved from the built net. The volumes are the kernel's,
+and an integral of the skin at those parameters meets them to 1e-7. So each
+body is measured rightly and passes through its three sections, but one
+circle spelled two ways gives two bodies, neither of them the one that
+Eq. 10.8 means, and 0.5 % of the volume turns on an ulp. Two arcs at 0°, 75°
+and 150° place it at 0.4215: 7.720243, against 7.568522 with 1/2.
+
+**An author meets this with nothing pinned by hand**, which is why it is P0.
+The witness is a plain `loft_body` of three circles, each placed by a
+rotation about one tangent, and no refusal or note says that the middle one
+is not where its chords put it.
 
 **Related.** `loft-parameters-count-a-corner-the-body-pins-as-moving` is the
 same count at a corner, in `loft_parameters` alone.

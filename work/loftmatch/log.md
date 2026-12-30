@@ -232,3 +232,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - 2026-12-29 — **PR 12204's review found two silent misses**, both also on main:
   a box whose members differ in their turns, mended, and a turn that a kink
   takes back, with the author. SECTARMS's seed goes with its next runs.
+- 2026-12-30 — **From SECTARMS: a loft through three sections places the middle one by a rounding** (`a-lofts-middle-section-is-placed-by-the-rounding-of-a-point-its-tilt-holds`, P0, on main). A circle tilted 0°, 30° and 60° about its tangent gets its middle section at 0.4196 with two arcs and at 0.4309 with four, where 0.5 is meant: volumes 3.2968 and 3.2928 against 3.2819. An arc's middle control point lies on the axis, moves by an ulp, and counts as a moving row.
