@@ -1,7 +1,7 @@
 ---
 id: a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours
 kind: issue
-title: A node arc marched in 19,293 samples multiplies the ladders of its certificate, and gives no answer in 110 minutes
+title: A long trace multiplies the ladders of its certificate, and no cap holds them all: one node arc gave no answer in 110 minutes
 status: open
 opened: 2026-12-29
 priority: P1
@@ -63,6 +63,21 @@ Each refuses `UnpairedLooseEnds`, at the node, as
 `a-saddle-cut-by-its-tangent-plane-leaves-its-nodes-four-chord-ends-unpaired`
 says. A body that does reach it makes this P0.
 
-**Done when** the pose answers, or refuses naming its cap, within a minute at
-either ε, and the row runs at both: its early return at the least ε comes out
-with the fix.
+**2026-12-29, the cause and the cure.** The arc was not marched along its line.
+The first step's end is predicted on the node itself, where the section's
+gradient vanishes, and the settle then moved it by its rounding, 0.02 to 0.1 m
+along whichever of the two lines the rounding picked. On two of the four arcs
+that was the other line, with a chord that missed the node's box, so the march
+went on along it. Its polyline turned a corner, which no refinement certifies.
+The 19,293 samples are the sampler's, halving at that corner down to its cap; it
+runs before the refinement's first round.
+
+A march now asks its node boxes of the predicted chord before it settles
+(`ssi::march::Exit::enters`). The pose carries at 1e-9, 1e-6 and 1.37e-12 in 5 to
+6 s, and is back in `a_saddles_node_carries_however_it_is_turned`.
+
+**What is left** is the cap: one on the arc's certificate, all its ladders
+inside. No pose is known that needs it since the cure.
+
+**Done when** a certificate that cannot answer refuses naming its cap, and a row
+holds the time of one that is given a trace with a corner.
