@@ -86,6 +86,12 @@ pub(super) fn face_run<T: Decide>(
         let exits = match meeting {
             Meeting::NotRead => return None,
             Meeting::NotMet => continue,
+            Meeting::Ends { along, at } => {
+                if !(one_outline && folded(at)) {
+                    keep(&mut least, along, T::min);
+                }
+                continue;
+            }
             Meeting::At(exits) => exits,
         };
         for Exit {
@@ -204,6 +210,13 @@ enum Meeting<T: Real> {
     NotRead,
     /// Nowhere, but at the ray's start where the edge leaves it.
     NotMet,
+    /// The edge runs along the ray from its start, and ends there, `along` off.
+    /// The face may end there too, or go on past: it bounds the run from below and
+    /// says nothing of how far it goes at the most.
+    Ends {
+        along: T,
+        at: Point3<T>,
+    },
     At(Vec<Exit<T>>),
 }
 
@@ -274,7 +287,11 @@ impl<T: Decide> Ray<T> {
             return Meeting::NotMet;
         }
         let ends = (tu.min(tv), tu.max(tv));
-        let placed = structure_nonzero(sv - su);
+        // One that lies along the ray within the band leaves it at no one place:
+        // rounding alone would say where.
+        let zero_width = band.zero_width().at::<T>();
+        let lies = [left.abs(), right.abs()].map(|s| structure_ascends(s, zero_width));
+        let placed = structure_nonzero(sv - su) && lies != [true, true];
         let (along, at) = if placed {
             let t = ((tu * sv - tv * su) / (sv - su)).max(ends.0).min(ends.1);
             ((t, t), Some(u + (v - u) * (-su / (sv - su))))
@@ -291,8 +308,7 @@ impl<T: Decide> Ray<T> {
     /// **A line edge from the ray's start to `far`**, met at `far` where that lies
     /// on the ray within the band. The edges after it start there, and rounding can
     /// put them all to one side of the ray: this end then says alone that the face
-    /// may end there. It bounds the run from below, since the face may go on past
-    /// it on the ray's other side. Not met where `far` is clear of the ray, or is no
+    /// may end there ([`Meeting::Ends`]). Not met where `far` is clear of the ray, or is no
     /// farther than the band; not read where neither is so for every value.
     fn leaves_along(&self, far: Point3<T>, band: Band) -> Meeting<T> {
         let (side, along) = self.sees(far);
@@ -300,11 +316,7 @@ impl<T: Decide> Ray<T> {
         if structure_ascends(clear, side.abs()) || structure_ascends(along, clear) {
             Meeting::NotMet
         } else if structure_ascends(side.abs(), zero) && structure_ascends(clear, along) {
-            Meeting::At(vec![Exit {
-                along: (along, along),
-                met: false,
-                at: Some(far),
-            }])
+            Meeting::Ends { along, at: far }
         } else {
             Meeting::NotRead
         }

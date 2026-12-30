@@ -78,7 +78,12 @@ impl<T: Decide> Sector<T, Dir<T>> {
             .fold(length, |held, (spread, holds)| spread.within(held, holds))
     }
 
-    /// Whether how far the sheet runs along each of its rays is known.
+    /// Whether how far the sheet runs along each of its rays is known, and so along
+    /// a reference drawn on it, at every value: **by argument, and not checked**. A
+    /// reference is a weighted sum of a wedge's two rays, or the ray that cuts the
+    /// sheet, and lies on the sheet at each member of a box, though over the box its
+    /// place in the wedge spreads past the wedge's rays. The sheet must be the one
+    /// that `w` is drawn on.
     fn runs_all_known(&self, w: Dir<T>) -> bool {
         let known = |r: Dir<T>| r.run_at(w).is_some();
         !self.wedges.is_empty() && self.wedges.iter().all(|&(a, b)| known(a) && known(b))

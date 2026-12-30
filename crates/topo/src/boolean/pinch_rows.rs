@@ -449,7 +449,8 @@ fn turned_over(s: &BoolSector<f64>) -> BoolSector<f64> {
 /// There the face ends, and it lies across the ray again 2.83 out. Turned 60 ways,
 /// so that rounding puts the edge after it on either side, and with that edge in
 /// one piece and in two. Red where an edge from the point is passed over whole: a
-/// third of the runs then go on to 2.83.
+/// third of the runs then go on to 2.83; and where a piece that lies along the ray
+/// is taken to leave it where rounding says: the run then ends short, 0.61 out.
 #[test]
 fn a_divider_along_another_passs_edge_ends_where_the_face_does() {
     let ends = (0.98_f64).sqrt();
@@ -498,10 +499,9 @@ fn a_divider_along_another_passs_edge_ends_where_the_face_does() {
                 panic!("a run along the edge: {bound:?}");
             };
             let (least, most) = (run.below().length(), run.above().length());
-            // In two pieces the first's end is met first, and the run is short.
-            let short = if broken { 0.18_f64.sqrt() } else { ends };
+            // In two pieces the first's end bounds the run from below, short of it.
             assert!(
-                least < short + 1e-9 && short - 1e-9 < most,
+                least < ends + 1e-9 && ends - 1e-9 < most,
                 "broken {broken}, turn {k}: {least} to {most}"
             );
         }
