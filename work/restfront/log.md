@@ -1135,3 +1135,13 @@ lost. No row on a body holds the count, which is the fix that matters. The revie
 met refusals that are not this PR's and have no row: a split of an everyday loft anywhere
 from 1e-6 to 0.1 above its foot refuses `WedgeEscalated`, with an `Invalid` margin. The
 lane files them. I read the fix pass, with no further review.
+
+## 2026-12-30 06:00Z — PR 11603: the shared-run cure is in, round 4 reads it
+
+Head 9c9b93fba8c holds PR 12231 at bc0d61a4f17, one reader for flat and curved faces,
+each end of a run read about the face's normal there. The arm had main's other hole too
+(two edges from a vertex that the loop passes twice were skipped), closed on every
+surface. 23,754 of 23,757 fast tests at three ε, one red mended since and two main's. The
+same reviewer reads this as new code. Two doubts go to it: a wrap tip's spur along a
+seam is refused as a crossing now, and a spline waist from two fitted curves was refused
+at the finest ε after 342 s. Full slow `topo` is dispatched on this head.
