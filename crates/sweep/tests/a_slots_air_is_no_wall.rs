@@ -242,6 +242,12 @@ fn rod_around_a_coin(r: f64, high: f64) -> AtRestBody<f64> {
     less(&rod, disc(r, -high / 2.0, high))
 }
 
+/// The volume of its walls, each `t` thick.
+fn coin_walls(r: f64, high: f64, t: f64) -> f64 {
+    let hollow = 2.0 * (1.0 - t).powi(3) - (r + t).powi(2) * (high + 2.0 * t);
+    PI * (2.0 - r * r * high - hollow)
+}
+
 /// **Round walls beside the air shell too, where they have room**: a flat
 /// round void in a rod, a groove between two coaxial walls, and a block
 /// with a groove and a drilled hole.
@@ -320,11 +326,7 @@ fn a_second_solids_round_wall_too_near_refuses_beside_the_firsts_slot() {
         matches!(refused, ShellError::CavityCrosses { .. }),
         "{refused}"
     );
-    let walls = |r: f64, high: f64| {
-        let hollow = 2.0 * (1.0 - t).powi(3) - (r + t).powi(2) * (high + 2.0 * t);
-        PI * (2.0 - r * r * high - hollow)
-    };
-    let want = walls(0.6, 0.1) + walls(0.6, 0.35);
+    let want = coin_walls(0.6, 0.1, t) + coin_walls(0.6, 0.35, t);
     shells("two rods with room", &beside_a_slot(0.6, 0.35), t, want);
 }
 
@@ -434,6 +436,55 @@ fn a_round_pocket_beside_a_flanges_foot_shells() {
     }
 }
 
+/// **Two slots corner to corner refuse where their walls run into each other**:
+/// 2.2 mm apart in x and 1.0 in y, so by a wall of more than 1.1 each. No two of
+/// their sides lie over each other, and the block's top is where it shows.
+#[test]
+fn two_slots_corner_to_corner_refuse_a_wall_that_joins_theirs() {
+    let part = block_less(&[
+        [(23.1, 25.0), (21.0, 41.0), (-1.0, 31.0)],
+        [(27.2, 27.5), (12.8, 20.0), (15.0, 31.0)],
+    ]);
+    let body = part.body(Tol::witness());
+    for t in [0.4, 0.6, 1.0] {
+        assert!(part.has_room(t * MM), "FIXTURE: {t}");
+        shells(&format!("by {t}"), &body, t * MM, part.walls(t * MM));
+    }
+    let t = 1.3 * MM;
+    assert!(!part.has_room(t), "FIXTURE");
+    let refused = shell(&body, t, &[])
+        .map(|_| ())
+        .expect_err("the walls join");
+    assert!(
+        matches!(&refused, ShellError::Face { error, .. }
+            if matches!(**error, ReplaceFaceError::MovedEdgesMeet { .. })),
+        "{refused:?}"
+    );
+}
+
+/// **Beside a floor and a foot that part by their faces every solid with a
+/// round wall is asked too**: the cup, and by it a rod whose void is higher
+/// than two walls, with a rim that has room or runs through the wall round it.
+#[test]
+fn a_round_wall_too_near_refuses_beside_a_flanges_foot() {
+    let tol = Tol::witness();
+    let t: f64 = 0.15;
+    let cup = flanged_cup(1.0, 0.99);
+    let beside_a_cup = |r| {
+        let mut two = Body::clone(&cup.body(tol));
+        let other = moved(&rod_around_a_coin(r, 0.35), Vec3::new(10.0, 0.0, 0.0));
+        topo::graft_disjoint(&mut two, &other).expect("two solids");
+        finished("a cup and a rod", two, tol)
+    };
+    let refused = shell(&beside_a_cup(0.9), t, &[]).expect_err("no room");
+    assert!(
+        matches!(refused, ShellError::CavityCrosses { .. }),
+        "{refused}"
+    );
+    let want = cup.walls(t) + coin_walls(0.6, 0.35, t);
+    shells("a cup and a rod with room", &beside_a_cup(0.6), t, want);
+}
+
 /// A block with one to four cuts, each a groove, a slot or a void, of
 /// widths from a fraction of a wall to several.
 fn cut_block(rng: &mut Rng) -> CutBlock {
@@ -486,8 +537,9 @@ fn cut_block(rng: &mut Rng) -> CutBlock {
 /// level with each other, which those of `shell_flat_parts` do not; that sweep
 /// has leaning walls and opened faces, and judges each by its polygons.
 ///
-/// Two refusals are no word on the walls. Two level faces on one surface that
-/// look opposite ways are no shape the shell moves
+/// Three refusals are no word on the walls. One is that a reading fell in the
+/// band. Two level faces on one surface that look opposite ways are no shape
+/// the shell moves
 /// (`work/shell/shell-refuses-a-finished-body-wearing-one-chart-both-ways.md`),
 /// and a corner of four planes would split
 /// (`work/shell/a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell.md`).
@@ -522,14 +574,17 @@ fn cut_blocks_shell_to_the_grids_volume() {
                     holds(&label, &out, part.walls(t));
                 }
                 Err(e) => {
-                    let splits = |e: &ReplaceFaceError<f64>| {
-                        matches!(e, ReplaceFaceError::TogetherCorner { planes: 4.., .. })
-                    };
                     let (kind, excused) = match &e {
                         ShellError::ChartSenseMixed { .. } => ("one surface both ways", true),
-                        ShellError::Face { error, .. } if splits(error) => {
-                            ("a corner splits", true)
-                        }
+                        ShellError::Escalated { .. } => ("in band", true),
+                        ShellError::Face { error, .. } => match &**error {
+                            ReplaceFaceError::TogetherCorner { planes: 4.., .. } => {
+                                ("a corner splits", true)
+                            }
+                            ReplaceFaceError::Escalated { .. } => ("in band", true),
+                            ReplaceFaceError::MovedEdgesMeet { .. } => ("edges meet", false),
+                            _ => ("a face", false),
+                        },
                         ShellError::WallClearance { .. } => ("walls too near", false),
                         _ => ("another", false),
                     };
