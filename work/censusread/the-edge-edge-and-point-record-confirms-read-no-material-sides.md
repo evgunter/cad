@@ -109,7 +109,7 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   with the curved pinch
   (`a_cylinder_and_an_annulus_pinched_along_one_circle`) and an
   in-band pair
-  (`…::two_wedges_a_hair_apart_on_one_line_refuse_undecided`).
+  (`…::two_wedges_in_band_of_each_other_on_one_line_refuse_undecided`).
 - **The title and body above are narrowed** to the lanes left: the
   point and edge–face lanes, a recorded crossing at a point, and the
   vertex records' confirms (found by that PR's sweep).

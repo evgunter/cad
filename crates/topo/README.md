@@ -1430,6 +1430,22 @@ escalates. A yes or no would lose the difference.
   of a cone, beside its own ruling is read as its chord, no farther out
   than its verdict allows, because at the edge's length the arc may have
   bent back.
+  Two directions part by the angle between them times how far both run, so
+  a flat face beside a straight edge is weighed as far as it runs from the
+  edge, however long the edge is (`census::sheet_reach`): two tall blocks
+  whose narrow sides lean within ε as far as they run rest. Whether one goes
+  into the other is a claim ([verdicts.bound]): a gap between them that is in
+  band is a rest, since neither touching nor clear is an overlap, and a lean
+  into the other that is in band is undecided. On a flat side each direction
+  is held to the half of the side that it runs beside, since the two halves may
+  run very different lengths.
+  *Not yet*: a face is weighed at its farthest point from the edge's line,
+  also where that is beside another part of the line than the two share, so
+  an L-shaped face can be read as crossing where it is in band
+  (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`);
+  and a curved face, and both faces of a curved edge, are weighed at the
+  edge's length
+  (`work/honeone/a-line-wedge-weighs-a-curved-sheet-at-the-edges-length.md`).
 - **At a point inside two faces**, on which side of each the other lies
   (`point::Sides`): each clear of the other's material is a rest, and one
   clear and the other not is a crossing. Neither clear is the crescent
