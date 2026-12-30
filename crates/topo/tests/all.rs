@@ -440,6 +440,8 @@ mod stated_general_image_mint;
 mod surgery_carries_records;
 #[path = "the_given_channel_is_the_nary_doors_own.rs"]
 mod the_given_channel_is_the_nary_doors_own;
+#[path = "two_faces_within_the_band_over_themselves_are_one_carrier.rs"]
+mod two_faces_within_the_band_over_themselves_are_one_carrier;
 #[path = "two_long_tops_beside_a_wall.rs"]
 mod two_long_tops_beside_a_wall;
 #[path = "two_solids_whose_material_overlaps.rs"]
