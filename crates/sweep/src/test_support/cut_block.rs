@@ -5,6 +5,10 @@
 //! inside the block drawn in by `t`, and outside every cut grown by `t`.
 //! Each region is a union of the cells between the boxes' own planes, so
 //! its volume is a sum over cells and nothing of the kernel's is in it.
+//!
+//! It is for faces that stand level with each other, and for volumes. Parts
+//! that lean or are opened are drawn and judged in `sweep`'s
+//! `tests/flat_parts`, which reads polygons in place of cells.
 
 use geom_core::Tol;
 use topo::AtRestBody;

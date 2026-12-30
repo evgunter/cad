@@ -4,6 +4,10 @@
 //! two sides of one face cross, whether a hole is outside its face,
 //! whether a side runs through a face it is not on, and whether any point
 //! near them is wound other than none or once.
+//!
+//! These parts lean, and may have a face opened. No two of their faces stand
+//! level but by a feature's own two ends, and only their polygons are judged:
+//! level faces, and volumes, are `sweep::test_support::cut_block`'s.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

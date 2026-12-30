@@ -6,9 +6,6 @@
 //! polygons that come out. A body the shell serves has the oracle's
 //! corners and nothing wrong with it, and where the shell says that a wall
 //! this thick does not fit, the oracle finds what is wrong with the cavity.
-//!
-//! No two faces of these parts stand level but by a feature's own two ends.
-//! Level faces, and volumes, are the cut blocks' (`a_slots_air_is_no_wall`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
