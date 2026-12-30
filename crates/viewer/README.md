@@ -40,9 +40,14 @@ reads, and a test holds this copy to it.
 - **A pinch follows the fingers** where the system reports it as a
   gesture (macOS, iOS, a browser, a touch screen). A system that turns
   it into ctrl and the wheel zooms at the scroll's rate.
-- **On a touch screen the view moves as a map does**, and a tap is a
-  left click. The point under one finger stays under it. Two fingers
-  moved down raise the eye, and the model turns the way they twist.
+- **In a browser's page fingers move the view as they do a map**, and a
+  tap is a left click. The point under one finger stays under it. Two
+  fingers moved down raise the eye, the model turns the way they twist,
+  and a pinch keeps what is between them there, and follows them. A
+  stylus on a tablet's page moves the view as a finger does.
+- **Outside a page the rows for fingers do nothing**, and the
+  **Controls** window leaves them out. A touch is there a left drag, as
+  the system reports a pen in the same way.
 - **Two fingers do nothing until they have clearly begun a motion**,
   which then goes on until one lifts. So a pinch does not tilt or turn
   by the fingers' jitter. A pinch and a twist can go on together, and a

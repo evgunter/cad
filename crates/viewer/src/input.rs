@@ -395,6 +395,12 @@ impl Binding {
         }
     }
 
+    /// Whether the gesture is one of fingers alone, which the viewport
+    /// reads only in a browser's page.
+    pub fn is_touch(&self) -> bool {
+        matches!(self, Self::TouchDrag | Self::TouchTilt | Self::TouchTurn)
+    }
+
     /// What the gesture does.
     pub fn does(&self) -> Action {
         match *self {
@@ -870,6 +876,15 @@ impl TouchThresholds {
     };
 }
 
+/// The viewport that fingers are on, as [`Touches::step`] needs it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TouchView {
+    /// Its middle, in the points that a [`Touch`] is in.
+    pub middle: [f64; 2],
+    /// Physical pixels per point.
+    pub pixels_per_point: f64,
+}
+
 /// What one finger did.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Touch {
@@ -942,7 +957,22 @@ enum Begun {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pair([[f64; 2]; 2]);
 
+impl TouchView {
+    /// The drag of a finger that moved by this many points.
+    fn drag(self, [dx, dy]: [f64; 2]) -> ViewportEvent {
+        ViewportEvent::TouchDrag {
+            delta_px: [dx * self.pixels_per_point, dy * self.pixels_per_point],
+        }
+    }
+}
+
 impl Pair {
+    /// The point between the two.
+    fn middle(self) -> [f64; 2] {
+        let Self([a, b]) = self;
+        [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+    }
+
     /// The distance between the two.
     fn spread(self) -> f64 {
         let Self([a, b]) = self;
@@ -954,6 +984,7 @@ impl Pair {
     fn twist_since(self, before: Self) -> f64 {
         let line = |Self([a, b]): Self| [b[0] - a[0], b[1] - a[1]];
         let ([x, y], [u, v]) = (line(before), line(self));
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         pncad::geom_core::Real::atan2(x * v - y * u, x * u + y * v)
     }
 
@@ -997,11 +1028,21 @@ impl Begun {
 
     /// What two fingers going from `last` to `now` denote, by what has
     /// begun.
-    fn events(self, last: Pair, now: Pair, twist: f64) -> Vec<ViewportEvent> {
+    fn events(self, last: Pair, now: Pair, twist: f64, view: TouchView) -> Vec<ViewportEvent> {
         // Two fingers read at one point have no ratio to the next.
         let (before, after) = (last.spread(), now.spread());
-        let pinch = (before > 0.0 && after > 0.0).then(|| ViewportEvent::Pinch {
-            factor: after / before,
+        // A zoom is about the view's middle. So what was between the
+        // fingers is brought there for it, and then to where they are.
+        let pinch = (before > 0.0 && after > 0.0).then(|| {
+            let ([x, y], [u, v]) = (last.middle(), now.middle());
+            let [p, q] = view.middle;
+            [
+                view.drag([p - x, q - y]),
+                ViewportEvent::Pinch {
+                    factor: after / before,
+                },
+                view.drag([u - p, v - q]),
+            ]
         });
         let turn = ViewportEvent::TouchTurn { radians: twist };
         match self {
@@ -1012,9 +1053,9 @@ impl Begun {
                     down: (a[1] + b[1]) / 2.0,
                 }]
             }
-            Self::Pinch => pinch.into_iter().collect(),
+            Self::Pinch => pinch.into_iter().flatten().collect(),
             Self::Twist => vec![turn],
-            Self::PinchAndTwist => pinch.into_iter().chain([turn]).collect(),
+            Self::PinchAndTwist => pinch.into_iter().flatten().chain([turn]).collect(),
         }
     }
 }
@@ -1026,16 +1067,17 @@ impl Touches {
     }
 
     /// Whether the release of these fingers can be a tap: only one has
-    /// been down since the first came down.
+    /// been down since the first came down, and that one came down on the
+    /// viewport.
     pub fn may_tap(&self) -> bool {
-        !self.several
+        self.ours && !self.several
     }
 
     /// The fingers after one frame's `touches`, and the events that
     /// their motion denotes.
     ///
-    /// `on_viewport` says whether a finger that comes down now comes
-    /// down on the viewport. The first finger's answer holds until all
+    /// `on_viewport` says whether a finger that comes down at a point
+    /// comes down on the viewport. The first finger's answer holds until all
     /// have lifted, so a gesture that began on another pane, or on a
     /// box over the picture, moves nothing.
     ///
@@ -1045,8 +1087,8 @@ impl Touches {
     pub fn step(
         mut self,
         touches: impl IntoIterator<Item = Touch>,
-        on_viewport: bool,
-        pixels_per_point: f64,
+        on_viewport: impl Fn([f64; 2]) -> bool,
+        view: TouchView,
         least: &TouchThresholds,
     ) -> (Self, Vec<ViewportEvent>) {
         let mut events = Vec::new();
@@ -1056,9 +1098,9 @@ impl Touches {
         for Touch { finger, phase, at } in touches {
             match phase {
                 TouchPhase::Down => {
-                    self.settle(pixels_per_point, least, &mut events);
+                    self.settle(view, least, &mut events);
                     if !self.any() {
-                        self.ours = on_viewport;
+                        self.ours = on_viewport(at);
                     }
                     self.fingers.retain(|(id, _)| *id != finger);
                     self.fingers.push((finger, at));
@@ -1071,24 +1113,24 @@ impl Touches {
                     }
                 }
                 TouchPhase::Up => {
-                    self.settle(pixels_per_point, least, &mut events);
+                    self.settle(view, least, &mut events);
                     self.fingers.retain(|(id, _)| *id != finger);
                     self.motion = Motion::starting(&self.fingers);
                 }
             }
         }
-        self.settle(pixels_per_point, least, &mut events);
+        self.settle(view, least, &mut events);
         (self, events)
     }
 
     /// Read the motion up to where the fingers are now.
     fn settle(
         &mut self,
-        pixels_per_point: f64,
+        view: TouchView,
         least: &TouchThresholds,
         events: &mut Vec<ViewportEvent>,
     ) {
-        let (motion, read) = self.motion.next(&self.fingers, pixels_per_point, least);
+        let (motion, read) = self.motion.next(&self.fingers, view, least);
         self.motion = motion;
         if self.ours {
             events.extend(read);
@@ -1116,7 +1158,7 @@ impl Motion {
     fn next(
         self,
         fingers: &[(u64, [f64; 2])],
-        pixels_per_point: f64,
+        view: TouchView,
         least: &TouchThresholds,
     ) -> (Self, Vec<ViewportEvent>) {
         match (self, fingers) {
@@ -1128,9 +1170,7 @@ impl Motion {
                 }
                 // The whole way from where the finger came down, so
                 // that the point it came down on is under it.
-                let event = ViewportEvent::TouchDrag {
-                    delta_px: [dx * pixels_per_point, dy * pixels_per_point],
-                };
+                let event = view.drag([dx, dy]);
                 let next = Self::One {
                     from: at,
                     begun: true,
@@ -1159,7 +1199,7 @@ impl Motion {
                     turned,
                     begun,
                 };
-                (next, begun.events(last, now, twist))
+                (next, begun.events(last, now, twist, view))
             }
             _ => (self, Vec::new()),
         }
@@ -1172,22 +1212,28 @@ mod tests {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::{
-        InputMap, Touch, TouchPhase, TouchThresholds, Touches, ViewportEvent, ViewportSize,
-        fold_events,
+        InputMap, Touch, TouchPhase, TouchThresholds, TouchView, Touches, ViewportEvent,
+        ViewportSize, fold_events,
     };
     use crate::camera::Camera;
 
     type At = [f64; 2];
 
+    /// A viewport of 800x600 points at one pixel per point.
+    const VIEW: TouchView = TouchView {
+        middle: [400.0, 300.0],
+        pixels_per_point: 1.0,
+    };
+
     /// Two fingers side by side.
     const PAIR: [At; 2] = [[300.0, 300.0], [500.0, 300.0]];
 
-    /// One pixel per point, so that the two read alike.
+    /// One frame, every finger of which is on the viewport.
     fn step(touches: Touches, frame: &[(u64, TouchPhase, At)]) -> (Touches, Vec<ViewportEvent>) {
         let frame = frame
             .iter()
             .map(|&(finger, phase, at)| Touch { finger, phase, at });
-        touches.step(frame, true, 1.0, &TouchThresholds::DEFAULT)
+        touches.step(frame, |_| true, VIEW, &TouchThresholds::DEFAULT)
     }
 
     /// Two fingers down at the first of `path`, then a frame for each of
@@ -1253,6 +1299,8 @@ mod tests {
                 ViewportEvent::Pinch { factor } => (pinch * factor, tilt, turn),
                 ViewportEvent::TouchTilt { down } => (pinch, tilt + down, turn),
                 ViewportEvent::TouchTurn { radians } => (pinch, tilt, turn + radians),
+                // A pinch follows the fingers' middle.
+                ViewportEvent::TouchDrag { .. } => (pinch, tilt, turn),
                 other => panic!("two fingers gave {other:?}"),
             })
     }
@@ -1269,8 +1317,11 @@ mod tests {
                     phase,
                     at,
                 }],
-                true,
-                3.0,
+                |_| true,
+                TouchView {
+                    pixels_per_point: 3.0,
+                    ..VIEW
+                },
                 &least,
             )
         };
@@ -1402,9 +1453,56 @@ mod tests {
             phase: TouchPhase::Moved,
             at: [700.0, 300.0],
         };
-        let (touches, _) = Touches::default().step([down(0, PAIR[0])], false, 1.0, &least);
-        let (_, events) = touches.step([down(1, PAIR[1]), moved], true, 1.0, &least);
+        let (touches, _) = Touches::default().step([down(0, PAIR[0])], |_| false, VIEW, &least);
+        assert!(!touches.may_tap(), "its lift is no tap here");
+        let (_, events) = touches.step([down(1, PAIR[1]), moved], |_| true, VIEW, &least);
         assert_eq!(events, vec![]);
+    }
+
+    /// A pinch keeps what is between the fingers between them: a point
+    /// of the target's plane stays under their middle, off the view's
+    /// own and as it moves sideways, and past the closest zoom.
+    #[test]
+    fn a_pinch_is_about_the_fingers_middle_and_follows_it() {
+        let viewport = ViewportSize {
+            width_px: 800.0,
+            height_px: 600.0,
+        };
+        for reach in [1.0, 40.0] {
+            // The fingers' middle goes from (200, 200) to (260, 230).
+            let to = |t: f64| {
+                let half = 5.0 + 100.0 * reach * t;
+                let (x, y) = (200.0 + 60.0 * t, 200.0 + 30.0 * t);
+                [[x - half, y], [x + half, y]]
+            };
+            let (_, events) = two(&towards(to, 40, 0.0));
+            let start = Camera::default();
+            let end = fold_events(&InputMap::DEFAULT, &start, viewport, &events).camera;
+            assert!(end.distance() < start.distance(), "{reach}: no zoom");
+            // The world point of the target's plane at a pixel.
+            let at = |camera: &Camera, [x, y]: At| {
+                let high = 2.0 * camera.distance() * libm::tan(camera.fov_y() / 2.0);
+                let (right, up) = ((x - 400.0) * high / 600.0, (300.0 - y) * high / 600.0);
+                let (r, u, t) = (camera.right(), camera.up(), camera.target());
+                [
+                    t.x + r.x * right + u.x * up,
+                    t.y + r.y * right + u.y * up,
+                    t.z + r.z * right + u.z * up,
+                ]
+            };
+            // What is under the middle is read once the pinch has begun,
+            // at the frame before the first event.
+            let began = (0..=40)
+                .map(|i| to(f64::from(i) / 40.0))
+                .take_while(|[a, b]| b[0] - a[0] - 10.0 < TouchThresholds::DEFAULT.pinch)
+                .last()
+                .expect("the fingers come down");
+            let middle = |[a, b]: [At; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+            let (was, is) = (at(&start, middle(began)), at(&end, middle(to(1.0))));
+            for (was, is) in was.into_iter().zip(is) {
+                assert!((was - is).abs() < 1.0e-9 * start.distance(), "{reach}");
+            }
+        }
     }
 
     /// The picture goes the way the fingers do: a point of the model

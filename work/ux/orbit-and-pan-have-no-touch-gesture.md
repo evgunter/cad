@@ -34,5 +34,6 @@ The four gestures do as above on the web page, the bindings table and its two co
 The four gestures are rows of `InputMap::DEFAULT.bindings`, and
 `input::Touches` decides which has begun. The canvas already had
 `touch-action: none`. What the page does is in `crates/viewer/README.md`,
-"Mouse bindings". Not tried in a browser or on a phone: the tests drive
-the pane with the events that each backend sends.
+"Mouse bindings"; outside a page a touch is the left button, as before.
+Not tried in a browser or on a phone: the tests drive the pane with the
+events that the web backend sends.

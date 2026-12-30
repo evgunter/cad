@@ -2567,8 +2567,8 @@ pub(crate) fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
 /// `factor` is `InputState::zoom_delta()`. Under [`configure_input`] it
 /// carries only real magnifications and no wheel: `Event::Zoom`, which
 /// egui-winit emits for winit's `PinchGesture` (macOS and iOS only) and
-/// the web backend emits for a trackpad's pinch. It is not asked while
-/// a finger is down: a touch screen's pinch is [`finger_events`]'. A platform that synthesises a pinch
+/// the web backend emits for a trackpad's pinch. In a page it
+/// is not asked while a finger is down, whose pinch is [`finger_events`]'. A platform that synthesises a pinch
 /// as a ctrl+wheel instead — which, by this mechanism, is what a
 /// Windows precision touchpad's pinch would reach egui as — arrives as
 /// a wheel and so as a [`ViewportEvent::Scroll`]. The factor is passed
@@ -2580,26 +2580,19 @@ fn pinch_event(factor: f32) -> Option<ViewportEvent> {
     })
 }
 
-/// What a frame's touches are to the pane: the events that the fingers'
-/// motion denotes, and what the pointer that the toolkit makes of the
-/// first finger is not to be read as.
-struct Fingers {
-    events: Vec<ViewportEvent>,
-    /// Whether a finger was down in this frame.
-    any: bool,
-    /// Whether a click that ends in this frame can be a tap.
-    may_tap: bool,
-}
-
 /// Read this frame's touches, and keep where the fingers are for the
-/// next frame.
+/// next frame: the events that their motion denotes, and whether their
+/// lift can be a tap. `None` where no finger was down in this frame.
 ///
 /// **From the touches themselves**, and not from the toolkit's
 /// `multi_touch`, which gives each frame's change and not what it adds
-/// up to, nor from the pointer: every backend makes the first finger a
-/// primary button, and the web one presses it again at the second
-/// finger and lets it go when either lifts.
-fn finger_events(response: &egui::Response, pixels_per_point: f64) -> Fingers {
+/// up to, nor from the pointer: the web backend makes the first finger a
+/// primary button, presses it again at the second finger, and lets it go
+/// when either lifts.
+fn finger_events(
+    response: &egui::Response,
+    pixels_per_point: f64,
+) -> Option<(Vec<ViewportEvent>, bool)> {
     let kept = response.id.with("fingers");
     let (touches, still_down) = response.ctx.input(|i| {
         let touches: Vec<input::Touch> = i.events.iter().filter_map(touch).collect();
@@ -2609,13 +2602,28 @@ fn finger_events(response: &egui::Response, pixels_per_point: f64) -> Fingers {
         .ctx
         .data(|data| data.get_temp(kept))
         .unwrap_or_default();
-    let any = before.any() || !touches.is_empty();
-    let (after, events) = before.step(
-        touches,
-        response.is_pointer_button_down_on(),
+    if !before.any() && touches.is_empty() {
+        return None;
+    }
+    // The pointer alone does not say where a finger came down: a touch
+    // that the browser cancels leaves its button held, and the next
+    // press, wherever it is, still counts as the picture's.
+    let pressed = response.is_pointer_button_down_on() || response.clicked();
+    let on_viewport = |[x, y]: [f64; 2]| {
+        #[allow(clippy::cast_possible_truncation)]
+        let at = egui::pos2(x as f32, y as f32);
+        let layer = response.ctx.layer_id_at(at);
+        pressed
+            && response.rect.contains(at)
+            && layer.is_none_or(|layer| layer == response.layer_id)
+    };
+    let middle = response.rect.center();
+    let view = input::TouchView {
+        middle: [f64::from(middle.x), f64::from(middle.y)],
         pixels_per_point,
-        &input::TouchThresholds::DEFAULT,
-    );
+    };
+    let least = input::TouchThresholds::DEFAULT;
+    let (after, events) = before.step(touches, on_viewport, view, &least);
     let may_tap = after.may_tap();
     // A lift that came while the pane was not drawn was not read.
     let after = if still_down {
@@ -2624,11 +2632,7 @@ fn finger_events(response: &egui::Response, pixels_per_point: f64) -> Fingers {
         input::Touches::default()
     };
     response.ctx.data_mut(|data| data.insert_temp(kept, after));
-    Fingers {
-        events,
-        any,
-        may_tap,
-    }
+    Some((events, may_tap))
 }
 
 /// What a toolkit event says that a finger did, if it is a touch.
@@ -2659,11 +2663,14 @@ fn touch(event: &egui::Event) -> Option<input::Touch> {
 /// over the pane — the wheel's [`scroll_event`] and the
 /// magnification's [`pinch_event`].
 ///
-/// While a finger is down the drags and the pinch are the fingers'
-/// ([`finger_events`]) and not the pointer's, and a click is a tap only
-/// if one finger made it.
+/// **In a browser's page** (`in_page`), while a finger is down the drags
+/// and the pinch are the fingers' ([`finger_events`]) and not the
+/// pointer's, and a click is a tap only if one finger made it on the
+/// pane. Elsewhere a touch is only the pointer that the toolkit makes of
+/// it, since a pen arrives as a touch there and drags as a mouse does.
 fn pointer_events(
     response: &egui::Response,
+    in_page: bool,
     pixels_per_point: f64,
 ) -> (Option<[f64; 2]>, Vec<ViewportEvent>) {
     let rect = response.rect;
@@ -2674,25 +2681,34 @@ fn pointer_events(
         ]
     };
     let cursor_px = response.hover_pos().map(in_px);
+    let fingers = in_page
+        .then(|| finger_events(response, pixels_per_point))
+        .flatten();
+    let touched = fingers.is_some();
     // A lifted finger takes the pointer with it in the frame of the
-    // click, which is still somewhere.
-    let click_px = response.interact_pointer_pos().map(in_px);
+    // tap, which is still somewhere.
+    let click_px = if touched {
+        response.interact_pointer_pos().map(in_px)
+    } else {
+        cursor_px
+    };
     let (shift, alt) = response.ctx.input(|i| viewer_modifiers(i.modifiers));
-    let fingers = finger_events(response, pixels_per_point);
     let mut events = button_events(response, shift, alt, pixels_per_point, click_px);
-    events.retain(|event| match event {
-        ViewportEvent::Drag {
-            button: PointerButton::Primary,
-            ..
-        } => !fingers.any,
-        ViewportEvent::Click { .. } => fingers.may_tap,
-        _ => true,
-    });
-    events.extend(fingers.events);
+    if let Some((moved, may_tap)) = fingers {
+        events.retain(|event| match event {
+            ViewportEvent::Drag {
+                button: PointerButton::Primary,
+                ..
+            } => false,
+            ViewportEvent::Click { .. } => may_tap,
+            _ => true,
+        });
+        events.extend(moved);
+    }
     if response.hovered() {
         response.ctx.input(|i| {
             events.extend(scroll_event(i.smooth_scroll_delta));
-            if !fingers.any {
+            if !touched {
                 events.extend(pinch_event(i.zoom_delta()));
             }
         });
@@ -2797,7 +2813,7 @@ impl ViewerBehavior<'_> {
             return;
         };
 
-        let (cursor_px, mut events) = pointer_events(&response, pixels_per_point);
+        let (cursor_px, mut events) = pointer_events(&response, self.in_page, pixels_per_point);
         match cursor_px {
             Some(pos_px) => {
                 events.push(ViewportEvent::Hover { pos_px });
@@ -4167,6 +4183,10 @@ mod tests {
     /// [`ViewerBehavior::viewport_ui`] does.
     struct Pane {
         ctx: egui::Context,
+        /// Whether the pane is a browser's page's.
+        in_page: bool,
+        /// How much of the screen's left the pane fills, in points.
+        width: f32,
     }
 
     /// Where the probe's pointer aims: the middle of its 800x600
@@ -4182,7 +4202,18 @@ mod tests {
         fn new() -> Self {
             let ctx = egui::Context::default();
             configure_input(&ctx);
-            Self { ctx }
+            Self {
+                ctx,
+                in_page: false,
+                width: 800.0,
+            }
+        }
+
+        fn in_page() -> Self {
+            Self {
+                in_page: true,
+                ..Self::new()
+            }
         }
 
         /// Run one frame and hand back the pointer events the viewport
@@ -4199,9 +4230,11 @@ mod tests {
             let mut read = Vec::new();
             let out = &mut read;
             let mut output = self.ctx.clone().run_ui(input, |ui| {
-                let (_, response) =
-                    ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-                let (_, events) = pointer_events(&response, 1.0);
+                let (_, response) = ui.allocate_exact_size(
+                    egui::vec2(self.width, 600.0),
+                    egui::Sense::click_and_drag(),
+                );
+                let (_, events) = pointer_events(&response, self.in_page, 1.0);
                 *out = events;
             });
             // A frame's texture upload is the caller's to apply; this
@@ -5368,116 +5401,162 @@ mod tests {
         );
     }
 
-    /// Who reports the fingers: each makes a pointer of the first one in
-    /// its own way.
-    #[derive(Clone, Copy, Debug)]
-    enum Backend {
-        /// `eframe`'s web one, which presses the button again at the
-        /// second finger and releases it when either lifts.
-        Web,
-        /// `egui-winit`, which hears the pointer of the first alone.
-        Winit,
-    }
-
-    /// The toolkit events of `finger` doing `phase` at `at`, where the
-    /// first finger is at `first`.
+    /// The events that `eframe`'s web backend makes of `finger` doing
+    /// `phase` at `at`, where the first finger is at `first`: it presses
+    /// the button again at the second finger, releases it when either
+    /// lifts, and says nothing to the pointer of a cancelled touch.
     fn finger(
-        backend: Backend,
         phase: egui::TouchPhase,
         finger: u64,
         at: egui::Pos2,
         first: egui::Pos2,
     ) -> Vec<egui::Event> {
-        let pointer = match phase {
-            egui::TouchPhase::Start => vec![
-                egui::Event::PointerMoved(first),
-                button(egui::PointerButton::Primary, true, first),
-            ],
+        let mut events = match phase {
+            egui::TouchPhase::Start => vec![button(egui::PointerButton::Primary, true, first)],
             egui::TouchPhase::Move => vec![egui::Event::PointerMoved(first)],
-            egui::TouchPhase::End | egui::TouchPhase::Cancel => vec![
+            egui::TouchPhase::End => vec![
                 button(egui::PointerButton::Primary, false, first),
                 egui::Event::PointerGone,
             ],
+            egui::TouchPhase::Cancel => vec![],
         };
-        let touch = egui::Event::Touch {
+        events.push(egui::Event::Touch {
             device_id: egui::TouchDeviceId(0),
             id: egui::TouchId(finger),
             phase,
             pos: at,
             force: None,
-        };
-        match backend {
-            Backend::Winit if finger != 0 => vec![touch],
-            Backend::Web | Backend::Winit => pointer.into_iter().chain([touch]).collect(),
-        }
+        });
+        events
     }
 
-    const BACKENDS: [Backend; 2] = [Backend::Web, Backend::Winit];
-
-    /// **A tap selects, and one finger dragged pans by its whole
-    /// travel** and selects nothing.
+    /// **In a page a tap selects, and one finger dragged pans by its
+    /// whole travel** and selects nothing.
     #[test]
     fn one_finger_taps_and_pans() {
         use egui::TouchPhase::{End, Move, Start};
-        for backend in BACKENDS {
-            let pane = Pane::new();
+        let pane = Pane::in_page();
+        pane.reach();
+        let there = AIM + egui::vec2(40.0, -20.0);
+        assert_eq!(pane.frame(finger(Start, 0, AIM, AIM)), vec![]);
+        assert_eq!(
+            input::pick_stream(&InputMap::DEFAULT, &pane.frame(finger(End, 0, AIM, AIM))),
+            vec![input::PickAction::Select(AIM_PX)],
+            "a tap"
+        );
+        pane.frame(finger(Start, 0, AIM, AIM));
+        assert_eq!(
+            pane.frame(finger(Move, 0, there, there)),
+            vec![ViewportEvent::TouchDrag {
+                delta_px: [40.0, -20.0]
+            }],
+            "a drag"
+        );
+        let lifted = pane.frame(finger(End, 0, there, there));
+        assert_eq!(lifted, vec![], "the lift after a drag");
+    }
+
+    /// **Elsewhere a touch is the pointer that the toolkit makes of it**:
+    /// one finger, or a pen, drags the primary button.
+    #[test]
+    fn outside_a_page_a_touch_drags_the_primary_button() {
+        let pane = Pane::new();
+        pane.reach();
+        pane.frame(finger(egui::TouchPhase::Start, 0, AIM, AIM));
+        let there = AIM + egui::vec2(40.0, 0.0);
+        assert_eq!(
+            pane.frame(finger(egui::TouchPhase::Move, 0, there, there)),
+            vec![ViewportEvent::Drag {
+                button: PointerButton::Primary,
+                shift: false,
+                alt: false,
+                delta_px: [40.0, 0.0],
+            }]
+        );
+    }
+
+    /// **A click whose release comes with the pointer's leaving is none
+    /// for a mouse**, in a page or out of it: the cure is a finger's.
+    #[test]
+    fn a_mouse_that_leaves_as_it_lets_go_clicks_nothing() {
+        for pane in [Pane::new(), Pane::in_page()] {
             pane.reach();
-            let there = AIM + egui::vec2(40.0, -20.0);
-            assert_eq!(pane.frame(finger(backend, Start, 0, AIM, AIM)), vec![]);
-            let lifted = pane.frame(finger(backend, End, 0, AIM, AIM));
-            assert_eq!(
-                input::pick_stream(&InputMap::DEFAULT, &lifted),
-                vec![input::PickAction::Select(AIM_PX)],
-                "{backend:?}: a tap"
-            );
+            pane.frame(vec![button(egui::PointerButton::Primary, true, AIM)]);
+            let left = vec![
+                button(egui::PointerButton::Primary, false, AIM),
+                egui::Event::PointerGone,
+            ];
+            assert_eq!(pane.frame(left), vec![], "in a page: {}", pane.in_page);
+        }
+    }
+
+    /// **After a touch that the browser cancels, a tap or a drag beside
+    /// the pane is not the pane's**, and one on it is.
+    #[test]
+    fn a_touch_beside_the_pane_after_a_cancelled_one_is_not_its_own() {
+        use egui::TouchPhase::{Cancel, End, Move, Start};
+        let pane = Pane {
+            width: 500.0,
+            ..Pane::in_page()
+        };
+        pane.reach();
+        let beside = egui::pos2(700.0, 300.0);
+        let dragged = beside + egui::vec2(0.0, 40.0);
+        for then in [(End, beside), (Move, dragged)] {
+            pane.frame(finger(Start, 0, AIM, AIM));
+            pane.frame(finger(Cancel, 0, AIM, AIM));
             pane.frame(Vec::new());
-            pane.frame(finger(backend, Start, 0, AIM, AIM));
+            pane.frame(finger(Start, 1, beside, beside));
+            let (phase, at) = then;
+            assert_eq!(pane.frame(finger(phase, 1, at, at)), vec![], "{phase:?}");
+            pane.frame(finger(End, 1, at, at));
+            pane.frame(finger(Start, 2, AIM, AIM));
             assert_eq!(
-                pane.frame(finger(backend, Move, 0, there, there)),
-                vec![ViewportEvent::TouchDrag {
-                    delta_px: [40.0, -20.0]
-                }],
-                "{backend:?}: a drag"
-            );
-            assert_eq!(
-                pane.frame(finger(backend, End, 0, there, there)),
-                vec![],
-                "{backend:?}: the lift after a drag"
+                input::pick_stream(&InputMap::DEFAULT, &pane.frame(finger(End, 2, AIM, AIM))),
+                vec![input::PickAction::Select(AIM_PX)],
+                "a tap on the pane, after {phase:?}"
             );
         }
     }
 
-    /// **Two fingers never pan, and the lift of either neither moves nor
-    /// selects**, whichever way the backend makes a pointer of them.
+    /// **Two fingers never drag by the first alone, and the lift of
+    /// either neither moves nor selects.**
     #[test]
-    fn two_fingers_tilt_turn_and_pinch_and_lift_without_a_click() {
+    fn two_fingers_tilt_and_pinch_and_lift_without_a_click() {
         use egui::TouchPhase::{End, Move, Start};
-        let (a, b) = (AIM, AIM + egui::vec2(200.0, 0.0));
-        let down = egui::vec2(0.0, 40.0);
-        let tilted = vec![ViewportEvent::TouchTilt { down: 40.0 }];
-        let spread = vec![ViewportEvent::Pinch { factor: 1.5 }];
-        for backend in BACKENDS {
-            for (to, expected) in [
-                ([a + down, b + down], tilted.clone()),
-                ([a, b + egui::vec2(100.0, 0.0)], spread.clone()),
-                // Two fingers that only touch.
-                ([a, b], vec![]),
-            ] {
-                for order in [[0, 1], [1, 0]] {
-                    let pane = Pane::new();
-                    pane.reach();
-                    pane.frame(finger(backend, Start, 0, a, a));
-                    assert_eq!(pane.frame(finger(backend, Start, 1, b, a)), vec![]);
-                    let mut moves = finger(backend, Move, 0, to[0], to[0]);
-                    moves.extend(finger(backend, Move, 1, to[1], to[0]));
-                    assert_eq!(pane.frame(moves), expected, "{backend:?}: {to:?}");
-                    for (id, at) in order.map(|i| (i, to[usize::from(i == 1)])) {
-                        assert_eq!(
-                            pane.frame(finger(backend, End, id, at, to[0])),
-                            vec![],
-                            "{backend:?}: finger {id} lifts after {expected:?}"
-                        );
-                    }
+        let (a, b) = (AIM - egui::vec2(100.0, 0.0), AIM + egui::vec2(100.0, 0.0));
+        let (down, out) = (egui::vec2(0.0, 40.0), egui::vec2(50.0, 0.0));
+        for (to, expected) in [
+            (
+                [a + down, b + down],
+                vec![ViewportEvent::TouchTilt { down: 40.0 }],
+            ),
+            // About the pane's middle, which a pinch need not move to.
+            (
+                [a - out, b + out],
+                vec![
+                    ViewportEvent::TouchDrag { delta_px: [0.0; 2] },
+                    ViewportEvent::Pinch { factor: 1.5 },
+                    ViewportEvent::TouchDrag { delta_px: [0.0; 2] },
+                ],
+            ),
+            // Two fingers that only touch.
+            ([a, b], vec![]),
+        ] {
+            for order in [[0, 1], [1, 0]] {
+                let pane = Pane::in_page();
+                pane.reach();
+                pane.frame(finger(Start, 0, a, a));
+                assert_eq!(pane.frame(finger(Start, 1, b, a)), vec![]);
+                let mut moves = finger(Move, 0, to[0], to[0]);
+                moves.extend(finger(Move, 1, to[1], to[0]));
+                assert_eq!(pane.frame(moves), expected, "{to:?}");
+                for (id, at) in order.map(|i| (i, to[usize::from(i == 1)])) {
+                    assert_eq!(
+                        pane.frame(finger(End, id, at, to[0])),
+                        vec![],
+                        "finger {id} lifts after {expected:?}"
+                    );
                 }
             }
         }
