@@ -19,6 +19,8 @@ jobs:
         opt: [3, 1]
     env:
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.opt }}
+      # These frames are read here and never committed.
+      CAD_RENDER_LOCAL_OVERRIDE: i-accept-local-render-drift
     steps:
       - uses: actions/checkout@v4
       - name: viewer headless deps (software Vulkan + X + capture)
