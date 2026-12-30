@@ -246,8 +246,10 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Kept, decide, decide_bound_reaching, decide_reported};
-use geom_core::ladder::{Answering, Climb, Kept as KeptReading, Rung, climb, decided};
+use geom_core::k_stats::{Kept, ask_found, decide, decide_bound_reaching, decide_reported};
+use geom_core::ladder::{
+    Answering, Climb, Kept as KeptReading, Refusal, Rung, climb, climb_any_found, decided,
+};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
@@ -281,6 +283,11 @@ geom_core::decisions! {
         ApexWindow,
         /// Two solutions of one corner agree.
         VertexAgreement,
+        /// Some gap of several is past ε, asked of them together.
+        GapPast,
+        /// An edge has an image under both its sides' moves, and they are
+        /// alike.
+        CarriedAlike,
         /// Two moved faces meet at an angle.
         MovedEdgeDihedral,
         /// A moved edge stays inside its reading.
@@ -771,12 +778,20 @@ pub enum ReplaceFaceError<T: Real> {
     /// surface is not carried onto itself by the move, so nothing else
     /// stands in for it.
     ///
+    /// Or, at the axial door, both surfaces moved, and how far their one
+    /// section starts from a cone's apex is in band
+    /// (`SectionError::ApexStandOff`). That is a reading of the pair, over
+    /// all of the edges between them.
+    ///
     /// Standing ([`Self::refusal`]): a closed-form section's size refusal
     /// (`SectionError::Size`) takes its own standing, a limit past the
-    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below;
+    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below; an apex
+    /// in band is kept by its margin;
     /// otherwise a payload that mixes classes: aborts until it is split.
     EdgeSection {
-        /// The edge whose section was refused.
+        /// The edge whose section was refused. Where one section is read
+        /// for a pair, an edge that stands for the pair: read alone it may
+        /// be decided.
         edge: EdgeKey,
         /// The replaced face's new surface kind.
         kind: SurfaceKind,
@@ -1662,6 +1677,28 @@ impl<T: Real> ReplaceFaceError<T> {
                 "two edges move one corner of the face to points {gap} apart, so the \
                  corner has no one place to go. {NOT_YET_ENDING}",
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
+            ),
+            Self::EdgeSection {
+                kind,
+                other_kind,
+                verdict:
+                    crate::offset_derive::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag,
+                    )),
+                ..
+            } => write!(
+                f,
+                "{}",
+                geom_brep::recourse::undecided_at(
+                    diag,
+                    format!(
+                        "how near its apex all the {} face's edges with the {} one start",
+                        other_kind.adjective(),
+                        kind.adjective()
+                    ),
+                    at.map(|at| geom_brep::intersect::APEX_STAND_OFF
+                        .recourse(geom_brep::recourse::RefusedArm::Undecided(diag), at)),
+                )
             ),
             Self::EdgeSection {
                 kind,
@@ -3409,7 +3446,19 @@ fn pose_route<T: Decide>(
     geom_brep::intersect::route_pose(moved, other, reach, band)
 }
 
-/// **An edge's region as a reach**: its cover ([`crate::cover::edge_cover`]
+/// **An edge's region as a reach**: its cover ([`region_cover`]).
+///
+/// # Panics
+///
+/// As [`region_cover`].
+pub(crate) fn region_reach<T: Real>(
+    edge: EdgeKey,
+    cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
+) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+    region_cover(edge, cover).map(geom_brep::Reach::Region)
+}
+
+/// **An edge's region**: its cover ([`crate::cover::edge_cover`]
 /// of an edge with a certified curve, or [`crate::cover::arc_cover`] of
 /// a moved carrier over its span), or the refusal naming `edge`
 /// ([`ReplaceFaceError::EdgeUncovered`]).
@@ -3418,12 +3467,12 @@ fn pose_route<T: Decide>(
 ///
 /// On [`crate::cover::EdgeUncovered::Scaffold`]: every caller reads a
 /// certified curve or a carrier, so scaffolding here is a kernel bug.
-pub(crate) fn region_reach<T: Real>(
+pub(crate) fn region_cover<T: Real>(
     edge: EdgeKey,
     cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
-) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+) -> Result<geom::cover::Cover<T>, ReplaceFaceError<T>> {
     match cover {
-        Ok(cover) => Ok(geom_brep::Reach::Region(cover)),
+        Ok(cover) => Ok(cover),
         Err(crate::cover::EdgeUncovered::Scaffold) => {
             unreachable!("{edge:?}: a certified curve's cover refused as scaffolding")
         }
@@ -4343,7 +4392,27 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
 /// circle. Two translations that agree at one point are one map; a
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
+///
+/// One question, [`ReplaceFaceRead::CarriedAlike`]. The image comes back off
+/// the record, and says no more than that there is one: its reader goes on with
+/// it, or takes the section.
 fn carried_alike<T: Decide>(
+    edge: EdgeKey,
+    old: &Curve3<T>,
+    span: (T, T),
+    sides: (&MovedChart<'_, T>, &MovedChart<'_, T>),
+    band: Band,
+    tol: Tol,
+) -> Result<Transported<T>, ReplaceFaceError<T>> {
+    ask_found(
+        ReplaceFaceRead::CarriedAlike,
+        || image_alike(edge, old, span, sides, band, tol),
+        |e| crate::ray_walk::ending_of(ReplaceFaceError::refusal(e)),
+    )
+}
+
+/// [`carried_alike`]'s reading.
+fn image_alike<T: Decide>(
     edge: EdgeKey,
     old: &Curve3<T>,
     (t0, t1): (T, T),
@@ -4387,7 +4456,7 @@ fn carried_alike<T: Decide>(
     // ([`climb`], [`Answering::Any`]): an escalation on one side is kept,
     // and refuses only where the other side has an image.
     let (mut on_a, mut on_b) = (None, None);
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_side_with_no_image_answers_past_one_in_band
     let unwitnessed = climb(
         Answering::Any,
         [(a, &mut on_a), (b, &mut on_b)],
@@ -5267,9 +5336,10 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
 }
 
 /// **Whether every gap of `gaps` is within ε**, each with how far along
-/// another candidate for it lies ([`within_eps_along`]): any gap decided past ε is the disagreement,
-/// whatever an earlier gap read ([`climb`], [`Answering::Any`]; a gap
-/// in band is kept). `Some` of that gap and its index where one is past
+/// another candidate for it lies ([`within_eps_along`]): any gap decided past
+/// ε is the disagreement, whatever an earlier gap read (a gap in band is
+/// kept). One question, [`ReplaceFaceRead::GapPast`], whose record holds
+/// whether one is. `Some` of that gap and its index where one is past
 /// ε, `None` where every gap is within it.
 ///
 /// **Which gap is reported is a choice among true reports.** The index
@@ -5290,17 +5360,14 @@ fn gaps_apart<T: Decide>(
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
     // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
-    climb(
-        Answering::Any,
+    climb_any_found(
+        ReplaceFaceRead::GapPast,
         gaps.into_iter().enumerate(),
         |(at, (gap, along))| {
-            Rung::of_reading(
-                within_eps_along(gap, along, tol, band)
-                    .map(|within| (!within).then_some((at, gap))),
-            )
+            within_eps_along(gap, along, tol, band).map(|within| (!within).then_some((at, gap)))
         },
+        |&kept| Ok(Refusal::Margin(kept)),
     )
-    .into_reading()
 }
 
 /// **Whether a corner's points are past the range apart**
@@ -11656,3 +11723,7 @@ mod cone_v_range_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "replace_face_question_rows.rs"]
+mod question_rows;
