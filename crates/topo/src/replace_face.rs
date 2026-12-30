@@ -6773,8 +6773,8 @@ impl<T: Real> OverBall<T> {
 /// - **Near the edge**, over the ball `near`. It can cut a loop open, and the
 ///   part is then known as one ([`OverBall::follows`]).
 ///
-/// The whole comes first, unless its ball is more than [`MUCH_WIDER`] times the
-/// edge's own and the move reads such loops near first ([`LongLoops`]). Two
+/// The whole comes first, unless its ball is many times as wide as the edge's
+/// own and the move reads such loops near first ([`LongLoops`]). Two
 /// walls a little out of parallel meet in a loop hundreds of times as long as a
 /// body that keeps only its side, and the march of it all is as many times the
 /// work. The whole is then not read here at all: a move that such a reading does
