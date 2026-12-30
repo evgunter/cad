@@ -501,7 +501,17 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
     let up_the_wall = |n: &&StableName| n.kind == EntityKind::Edge && !ways(n).is_empty();
     let edges: Vec<_> = made.iter().filter(up_the_wall).cloned().collect();
     assert_eq!(edges.len(), 2 * 4 * 4, "the premise");
-    let mut doc = doc;
+    // Paint on one wall that a bar left, whose name has the plate in its way
+    // alone.
+    let on = |n: &&StableName| n.kind == EntityKind::Face && !ways(n).is_empty();
+    let paint = |i, name: &StableName| DocEdit::SetAppearance {
+        body: out(&doc, cut),
+        name: name.clone(),
+        attr: Attr::Color(Rgba8::opaque(i, 2, 3)),
+    };
+    let one = made.iter().find(on).expect("a wall");
+    let one = applied(&doc, &paint(1, one));
+    let mut doc = doc.clone();
     let mut fillets = Vec::new();
     for edge in [&edges[0], &edges[31]] {
         let node = Node::Fillet {
@@ -513,14 +523,8 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
         fillets.push(fillet);
     }
     // And paint on every wall that a bar left, a colour for each to know it by.
-    let on = |n: &&StableName| n.kind == EntityKind::Face && !ways(n).is_empty();
     for (i, name) in (1u8..).zip(made.iter().filter(on)) {
-        let paint = DocEdit::SetAppearance {
-            body: out(&doc, cut),
-            name: name.clone(),
-            attr: Attr::Color(Rgba8::opaque(i, 2, 3)),
-        };
-        doc = applied(&doc, &paint);
+        doc = applied(&doc, &paint(i, name));
     }
     let holds = |what: &str, doc: &ProfileDoc, opts: &EvalOptions| {
         let ev = fixture::run(doc, opts);
@@ -542,9 +546,9 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
         (names(&ev, cut), painted)
     };
     let (before, painted) = holds("the premise", &doc, &EvalOptions::default());
-    let split = |cut: &BTreeSet<RecipeNodeId>| {
+    let split = |doc: &ProfileDoc, cut: &BTreeSet<RecipeNodeId>| {
         editor_core::split(
-            &doc,
+            doc,
             cut,
             editor_core::DocumentId::derive("way-split-part"),
             Tol::witness(),
@@ -552,15 +556,19 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
             &editor_core::Stop::default(),
         )
     };
-    let refused = split(&plate).err();
-    assert!(
-        matches!(
-            refused,
-            Some(editor_core::SplitError::NameStraddlesCut { .. })
-        ),
-        "{refused:?}"
-    );
-    let whole = split(&below).unwrap_or_else(|refused| panic!("{refused}"));
+    // One plate alone is no part to cut out: a kept list reads it, and the way
+    // to it says so.
+    for doc in [&one, &doc] {
+        let refused = split(doc, &plate).err();
+        assert!(
+            matches!(
+                refused,
+                Some(editor_core::SplitError::NameStraddlesCut { .. })
+            ),
+            "{refused:?}"
+        );
+    }
+    let whole = split(&doc, &below).unwrap_or_else(|refused| panic!("{refused}"));
     let mut store = PartStore::new();
     store.insert(whole.part.clone(), Tol::witness());
     let opts = with_resolver(store.clone());
@@ -674,6 +682,17 @@ fn an_intersect_that_reads_one_body_twice_tells_its_operands_apart() {
     let (doc, t) = bar(doc, (0.0, 11.0));
     let both = vec![nth(family, 0), nth(family, 1), read(t)];
     holds("two members", doc, both, 4);
+
+    // With a hole in each plate: a piece of the meet keeps both holes, whose
+    // walls have one name in the two members.
+    let (doc, plate) = block(empty("twice-holed"), (0.0, 12.0), (0.0, 4.0), 0.5);
+    let (doc, plate) = fixture::insert(doc, fixture::stood(plate));
+    let (doc, holed) = with_a_bar(doc, Op::Cut, plate, 2);
+    let (doc, copy) = up(doc, holed, 0.25);
+    let (doc, list) = listed(doc, &[holed, copy]);
+    let (doc, _, family) = fixture::linear(doc, list, [1.0, 0.0, 0.0], 2.0, 2);
+    let both = vec![nth(family, 0), nth(family, 1)];
+    holds("two members with a hole each", doc, both, 4);
 }
 
 /// **A list that reads a member by its index says which member it is**: a bar
