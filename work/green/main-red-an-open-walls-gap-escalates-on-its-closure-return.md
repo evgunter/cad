@@ -2,10 +2,11 @@
 id: main-red-an-open-walls-gap-escalates-on-its-closure-return
 kind: issue
 title: Main red (slow set, the default ε), the open wall's seam row escalates on the march's closure return where it asks the gap read whole
-status: open
+status: closed
 opened: 2026-12-29
 priority: P2
 cost: E
+closed: 2026-12-30
 ---
 
 `geom-brep` `pair_section::spline_implicit::seam_rows::an_open_wall_has_no_joints`
@@ -29,3 +30,9 @@ margin, `3e-9`, is the gap's own `3 ε`. Not traced: which merge turned it.
 
 The gaping wall's section reads whole at the default ε, or the row states
 the escalation as its answer there, and it is green.
+
+## 2026-12-30: green on main
+
+Run alone on main `ea41991d16b` at the default ε, slow set in (hosted
+probe 52797723535), the row passes. Which merge cured it was not traced;
+SECTARMS's log names the joint lane as carrying its cure. Closed.

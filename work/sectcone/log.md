@@ -575,4 +575,5 @@ The two kinds PR 12050 left on the operation's region:
 
 ## 2026-12-30 — PR 12227 merges main with PR 12113 (implementer)
 - Main (`ea41991d16b`) brought PR 12113's plane × cylinder arm. Both arms are kept: every pair traced in ℝ³ now reads its own region, so `reads_its_own_region` answers what `traced_in_r3` does. C3's *Today's means* names both pairs' readings and its *Not yet* keeps only `a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone`; the doc lines in `glue.rs`, `section_table.rs` and `pair_section_over` that said the table left traced kinds out now say every traced pair. Main's own `whole_section_ball` (the cone pairs' `whole_ball`) merged beside `cover_rows` unchanged. Seam notes on HONEJOIN's and SHELL's logs.
+- `work/green/main-red-an-open-walls-gap-escalates-on-its-closure-return.md` closed: its row passes alone on main `ea41991d16b` at the default ε (probe 52797723535).
 (SECTCONE implementer, cone-pairs-own-region)
