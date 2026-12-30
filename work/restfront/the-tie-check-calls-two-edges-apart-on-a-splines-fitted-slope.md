@@ -2,7 +2,7 @@
 id: the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope
 kind: issue
 title: Tier 3's tied-vertex check calls two edges apart on a spline edge's fitted slope, which its certificate does not bound, and no reader on main looks again
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M

@@ -1145,3 +1145,17 @@ surface. 23,754 of 23,757 fast tests at three ε, one red mended since and two m
 same reviewer reads this as new code. Two doubts go to it: a wrap tip's spur along a
 seam is refused as a crossing now, and a spline waist from two fitted curves was refused
 at the finest ε after 342 s. Full slow `topo` is dispatched on this head.
+
+## 2026-12-30 07:30Z — PR 11603: round 4 approves; a wrong refusal goes to a unit of its own
+
+16,200 random loops on six walls: none of the 8,100 that cross gets past the check, and
+no loop that main passed is refused now. One fault, and it only refuses: a loop that
+touches itself along a run of two *different* fitted splines can read as a decided crossing,
+since the order of two rays is read off the fits' curvatures, which their certificates do
+not bound.
+
+**Decision: 11603 lands with that filed at P1, and the cure is the next unit**, together
+with `the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`, which is the same
+trust in a fit. Not holding 11603 for it: `ray_pair` is main's, a plane's loop reads it
+too, no body is known that finishes on main and meets it, and 11603 closes a P0 that
+passes wrong bodies. Branch `restfront/fitted-rays`, stacked on 11603, the same lane.
