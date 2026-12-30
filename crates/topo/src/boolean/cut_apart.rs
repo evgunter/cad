@@ -200,12 +200,16 @@ where
             Place::InEdges(edge, at) => {
                 let split = body.split_edge(edge, at, tol)?;
                 minted.insert(split.vertex);
+                // question-mark: not-a-search — every divided edge is restated, and
+                // one that is not leaves its records unread.
                 let divided = divided_edge(body, records, (edge, &split), read_back, band)?;
                 made.edges.push(divided);
             }
             Place::OnEdge(vertex, edge, at) => {
                 let split = body.split_edge_onto(edge, at, vertex, tol)?;
                 minted.insert(split.vertex);
+                // question-mark: not-a-search — every divided edge is restated, and
+                // one that is not leaves its records unread.
                 let divided = divided_edge(body, records, (edge, &split), read_back, band)?;
                 made.edges.push(divided);
             }
@@ -263,6 +267,8 @@ fn next<T: geom_brep::ScalarLanes>(
             let Some(normal) = plane_normal(body, face) else {
                 continue;
             };
+            // question-mark: not-a-search — every record's place is read before
+            // `divide` ends, so a later one answers nothing for this one.
             if let Some(place) = cut_at(body, (face, normal), kind, band)? {
                 return Ok(Some((face, place)));
             }
@@ -491,6 +497,7 @@ impl<T: geom::StoresFoot> DividedEdge<T> {
             let (v0, v1) = lost.edge_vertices(stretch.edge).ok_or_else(desync)?;
             for (end, v) in ends.iter_mut().zip([v0, v1]) {
                 let point = crate::readback::vertex_point(lost, v).map_err(|_| desync())?;
+                // question-mark: not-a-search — both ends of the stretch are needed.
                 match self.along(point, (face, band))? {
                     Some(along) => *end = along,
                     None => return Ok(None),
