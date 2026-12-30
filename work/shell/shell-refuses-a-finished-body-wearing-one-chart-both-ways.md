@@ -38,11 +38,3 @@ and the open designation's chart-completeness gate
   such walls on one surface, facing opposite ways, so an L opened at an inner
   side, a channel and a T refuse a second shell with this error, closed or
   open. A pocket opened at its floor has a wall's end alone, and shells again.
-
-- 2026-12-30: a plain union wears a chart both ways too, with no import and no
-  first shell. A pocket's floor exactly level with the foot of a flange round
-  it, both faces from one cut each, is such a body, and refuses with this error.
-  Of random blocks with one to four cuts, on levels drawn from a few, 81 of 642
-  shells asked refused so (`crates/sweep/tests/a_slots_air_is_no_wall.rs`,
-  `cut_blocks_shell_to_the_grids_volume`, which excuses it by name). So it is
-  met more often than the P3 it was filed at supposes.

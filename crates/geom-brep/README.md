@@ -1758,7 +1758,7 @@ inside out, a moved face two of whose edges meet away from a corner
 two parallel planar walls with less than `2t` of material between
 them, or a wall no
 further than `t` from the opened face it stands opposite
-(`WallClearance`), two at an angle that would cross (`OffsetsCross`),
+(`WallClearance`, or `WallsLevel` where the two lie in one plane), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
 walls that leave none of the opening (`OpeningFilled`), and two walls of which
 one's outside just touches the other's inside, since something there is exactly

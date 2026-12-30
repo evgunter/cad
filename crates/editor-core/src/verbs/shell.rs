@@ -126,6 +126,15 @@ pub(crate) fn fold_shell_error<T: Real>(
             gap: end(gap, Infimum),
             needed: end(needed, Supremum),
         },
+        E::WallsLevel {
+            face,
+            other,
+            needed,
+        } => E::WallsLevel {
+            face,
+            other,
+            needed: end(needed, Supremum),
+        },
         // The same pessimistic reading: the overlap as long as the
         // bracket admits, the wall as thick.
         E::OffsetsCross {

@@ -20,6 +20,14 @@ there.
 To do it the door would have to mint that edge, as a draft would for
 `a-draft-that-would-split-a-corner-of-four-faces-refuses` (NEWVERBS).
 
-Met once in some 240 shells of the random row
-`cut_blocks_shell_to_the_grids_volume`, which excuses it by name, at
-`CAD_FUZZ_SEED=0xa4f93c0e392f9134 CAD_FUZZ_EFFORT=20`.
+It is the refusal that sound cut blocks meet most. Of 642 shells asked by the
+random row `cut_blocks_shell_to_the_grids_volume`
+(`crates/sweep/tests/a_slots_air_is_no_wall.rs`), 81 refused `ChartSenseMixed`,
+and in every one of 540 such refusals that the review of PR 12362 took apart, a
+corner's moved planes do not concur: the slot comes out at the foot. A floor
+level with a foot on one surface shells where it has no such corner. So
+`shell-refuses-a-finished-body-wearing-one-chart-both-ways` alone would not
+serve them.
+
+The row excuses it by both names, and met `TogetherCorner` itself once in some
+240 shells, at `CAD_FUZZ_SEED=0xa4f93c0e392f9134 CAD_FUZZ_EFFORT=20`.

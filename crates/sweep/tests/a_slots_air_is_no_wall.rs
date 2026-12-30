@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Point2, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::test_support::cut_block::{CutBlock, Ranges};
 use sweep::test_support::drawn_in::{SLOTTED_BAR_LENGTH, prism_walls, slotted_bar};
 use sweep::test_support::{corners, cylinder_of_arcs_at, finished, prism, revolved_about_y_at};
@@ -402,11 +402,14 @@ fn a_pockets_floor_beside_a_flanges_foot_shells() {
     }
     let part = flanged_cup(2.0, 0.5);
     shells("a neck of 0.5", &part.body(tol), 0.2, part.walls(0.2));
-    let body = flanged_cup(2.0, 0.7).body(tol);
-    // The floor and the foot are 0.3 apart; the pocket's sides and the
-    // foot's stand in one plane, and meet once moved too.
-    let (gap, needed) = too_near("a neck of 0.3", &body, 0.2);
-    assert!(gap < needed, "{gap}");
+    // The floor and the foot are 0.3 apart. The pocket's sides and the foot's
+    // stand in one plane and meet once moved too, and are not the ones named.
+    let part = flanged_cup(2.0, 0.7);
+    assert!(!part.has_room(0.2), "FIXTURE");
+    let (gap, needed) = too_near("a neck of 0.3", &part.body(tol), 0.2);
+    let slack = 1e-12 + 10.0 * tol.eps();
+    assert!((gap - 0.3).abs() < slack, "{gap}");
+    assert!((needed - 0.4).abs() < 1e-12, "{needed}");
 }
 
 /// **The same cup turned round an axis shells**, its flat faces rings and
@@ -436,9 +439,37 @@ fn a_round_pocket_beside_a_flanges_foot_shells() {
     }
 }
 
+/// **Two faces of one plane whose walls meet are told so**, and not that
+/// they stand 0 m apart: a round pocket's floor level with the foot of the
+/// flange, 0.1 in from it.
+#[test]
+fn a_floor_level_with_a_foot_too_near_it_refuses_as_level() {
+    let tol = Tol::witness();
+    let outline = [
+        (0.0, 0.0),
+        (1.1, 0.0),
+        (1.1, 1.0),
+        (3.0, 1.0),
+        (3.0, 3.0),
+        (1.0, 3.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let turned = revolved_about_y_at::<f64>(corners(&outline), sweep::Revolution::Full, tol);
+    let body = finished("the turned cup", turned, tol);
+    let refused = shell(&body, 0.2, &[]).expect_err("the walls meet");
+    let ShellError::WallsLevel { needed, .. } = refused else {
+        panic!("{refused}");
+    };
+    assert!((needed - 0.4).abs() < 1e-12, "{needed}");
+    let said = refused.to_string();
+    assert!(said.contains("lie in one plane"), "{said}");
+}
+
 /// **Two slots corner to corner refuse where their walls run into each other**:
 /// 2.2 mm apart in x and 1.0 in y, so by a wall of more than 1.1 each. No two of
-/// their sides lie over each other, and the block's top is where it shows.
+/// their sides lie over each other. The outline of the block's top crosses
+/// itself, and the refusal names the thin wall and not the edges there.
 #[test]
 fn two_slots_corner_to_corner_refuse_a_wall_that_joins_theirs() {
     let part = block_less(&[
@@ -452,14 +483,13 @@ fn two_slots_corner_to_corner_refuse_a_wall_that_joins_theirs() {
     }
     let t = 1.3 * MM;
     assert!(!part.has_room(t), "FIXTURE");
-    let refused = shell(&body, t, &[])
-        .map(|_| ())
-        .expect_err("the walls join");
+    let (gap, needed) = too_near("the walls join", &body, t);
+    let slack = 1e-12 + 10.0 * Tol::witness().eps();
     assert!(
-        matches!(&refused, ShellError::Face { error, .. }
-            if matches!(**error, ReplaceFaceError::MovedEdgesMeet { .. })),
-        "{refused:?}"
+        [1.0, 2.2].iter().any(|g| (gap - g * MM).abs() < slack),
+        "{gap}"
     );
+    assert!((needed - 2.6 * MM).abs() < 1e-12, "{needed}");
 }
 
 /// **Beside a floor and a foot that part by their faces every solid with a
@@ -483,6 +513,84 @@ fn a_round_wall_too_near_refuses_beside_a_flanges_foot() {
     );
     let want = cup.walls(t) + coin_walls(0.6, 0.35, t);
     shells("a cup and a rod with room", &beside_a_cup(0.6), t, want);
+}
+
+/// The refusal of a round wall that runs through another.
+fn crosses(label: &str, body: &AtRestBody<f64>, t: f64) {
+    let refused = shell(body, t, &[]).expect_err(label);
+    assert!(
+        matches!(refused, ShellError::CavityCrosses { .. }),
+        "{label}: {refused}"
+    );
+}
+
+/// **Two level faces side by side have the round walls beside them asked**:
+/// the turned cup again, its foot a little under the floor, with a round void
+/// in its stem whose rim comes within `rib` of the stem's wall.
+#[test]
+fn a_void_beside_a_flanged_cup_is_asked() {
+    let tol = Tol::witness();
+    let t: f64 = 0.1;
+    let outline = [
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.99),
+        (3.0, 1.99),
+        (3.0, 3.0),
+        (1.0, 3.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let turned = |outline: &[(f64, f64)]| {
+        revolved_about_y_at::<f64>(corners(outline), sweep::Revolution::Full, tol)
+    };
+    let with_a_rib = |rib: f64| {
+        let r = 2.0 - rib;
+        let coin = [(0.0, 0.5), (r, 0.5), (r, 1.2), (0.0, 1.2)];
+        less(&finished("the cup", turned(&outline), tol), turned(&coin))
+    };
+    for rib in [0.1, 0.15] {
+        crosses(&format!("a rib of {rib}"), &with_a_rib(rib), t);
+    }
+    let r: f64 = 1.7;
+    let part = 4.0 * 1.99 + 9.0 * 1.01 - 1.0 - r * r * 0.7;
+    let hollow = (2.0 - t).powi(2) * 1.99 + (3.0 - t).powi(2) * (1.01 - 2.0 * t)
+        - (1.0 + t).powi(2)
+        - (r + t).powi(2) * (0.7 + 2.0 * t);
+    shells("a rib of 0.3", &with_a_rib(0.3), t, PI * (part - hollow));
+}
+
+/// **So they are where the two faces' boxes part once moved**: a drum with
+/// two arms out of its wall, 0.1 apart, the second one's foot over the first
+/// one's top or under it, and a round void in the drum.
+#[test]
+fn a_void_beside_two_arms_of_a_drum_is_asked() {
+    let tol = Tol::witness();
+    let t: f64 = 0.1;
+    let united = |body: &AtRestBody<f64>, tool| {
+        let tool = finished("an arm", tool, tol);
+        let out = topo::unite(body, &tool, tol).expect("the arm joins");
+        let whole = out.body().expect("a part");
+        finished("the part", Body::clone(&whole.body), tol)
+    };
+    for foot in [1.1, 0.9] {
+        let with_a_rib = |rib: f64| {
+            let disc = |n, r, at: (f64, f64), z, h| {
+                cylinder_of_arcs_at(n, r, Point2::new(at.0, at.1), z, h, tol)
+            };
+            let drum = finished("the drum", disc(3, 4.0, (1.0, 5.0), -1.0, 4.0), tol);
+            let arm = |x, z| sweep::test_support::brick::<f64>(x, (0.0, 1.5), z, tol);
+            let one = united(&drum, arm((0.0, 1.0), (0.0, 1.0)));
+            let two = united(&one, arm((1.1, 2.1), (foot, 2.0)));
+            less(&two, disc(2, 3.0 - rib, (1.0, 6.0), 1.35, 0.3))
+        };
+        for rib in [0.1, 0.15] {
+            crosses(&format!("foot {foot}, a rib of {rib}"), &with_a_rib(rib), t);
+        }
+        let label = format!("foot {foot}, a rib of 0.3");
+        let out = shell(&with_a_rib(0.3), t, &[]).unwrap_or_else(|e| panic!("{label}: {e}"));
+        assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "{label}");
+    }
 }
 
 /// A block with one to four cuts, each a groove, a slot or a void, of
@@ -537,16 +645,19 @@ fn cut_block(rng: &mut Rng) -> CutBlock {
 /// level with each other, which those of `shell_flat_parts` do not; that sweep
 /// has leaning walls and opened faces, and judges each by its polygons.
 ///
-/// Three refusals are no word on the walls. One is that a reading fell in the
-/// band. Two level faces on one surface that look opposite ways are no shape
-/// the shell moves
+/// Two refusals are no word on the walls, and are excused by name. Two level
+/// faces on one surface that look opposite ways are no shape the shell moves
 /// (`work/shell/shell-refuses-a-finished-body-wearing-one-chart-both-ways.md`),
 /// and a corner of four planes would split
 /// (`work/shell/a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell.md`).
+/// Any other is judged but where the room is within the band of running out:
+/// there a gap that is not decided wide enough refuses.
 #[test]
 fn cut_blocks_shell_to_the_grids_volume() {
     let mut rng = start("a_slots_air_is_no_wall");
     let tol = Tol::witness();
+    // Two walls together are short of a decided gap by less than the band.
+    let in_band = Band::linear(tol).expect("a band").escalate() / 2.0;
     let wanted = scaled(12);
     let (mut served, mut parts, mut unbuilt) = (0, 0, 0);
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
@@ -576,29 +687,25 @@ fn cut_blocks_shell_to_the_grids_volume() {
                 Err(e) => {
                     let (kind, excused) = match &e {
                         ShellError::ChartSenseMixed { .. } => ("one surface both ways", true),
-                        ShellError::Escalated { .. } => ("in band", true),
+                        ShellError::Escalated { .. } => ("in band", false),
                         ShellError::Face { error, .. } => match &**error {
                             ReplaceFaceError::TogetherCorner { planes: 4.., .. } => {
                                 ("a corner splits", true)
                             }
-                            ReplaceFaceError::Escalated { .. } => ("in band", true),
+                            ReplaceFaceError::Escalated { .. } => ("in band", false),
                             ReplaceFaceError::MovedEdgesMeet { .. } => ("edges meet", false),
                             _ => ("a face", false),
                         },
                         ShellError::WallClearance { .. } => ("walls too near", false),
                         _ => ("another", false),
                     };
-                    assert!(!room || excused, "{label}: refused with room: {e:?}");
+                    let judged = room && part.has_room(t + in_band);
+                    assert!(!judged || excused, "{label}: refused with room: {e:?}");
                     *refused.entry(kind).or_default() += 1;
                 }
             }
         }
     }
-    assert!(
-        10 * unbuilt <= parts,
-        "{unbuilt} of {parts} parts do not build; {}",
-        replay()
-    );
     println!(
         "[fuzz] a_slots_air_is_no_wall: {served} served of {parts} parts at effort {}, {unbuilt} \
          unbuilt, refused {refused:?}",

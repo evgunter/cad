@@ -38,10 +38,10 @@ to four cuts, 6 of 548 refusals for walls too near were of this kind.
 point is shown that lies in both. Any other pair is read on the moved cavity by
 its edges: each two of them have to be shown apart, and a corner of each outside
 the other (`crates/topo/src/shell/in_plan.rs`). The moved faces already reach as
-far as the corner solve took them, so nothing is grown. Where a pair passes so,
-every solid of the body with a round wall is asked for its cavity at every
-scalar, as beside a slot.
+far as the corner solve took them, so nothing is grown there. Where a pair
+passes so, every solid of the body with a round wall is asked for its cavity at
+every scalar, as beside a slot.
 
 *Left.* Two faces that only touch in plan, a pocket as wide as the housing over
-it, still refuse. A floor and a foot on one surface refuse for another reason,
-`shell-refuses-a-finished-body-wearing-one-chart-both-ways`.
+it, still refuse. So does a slot that comes out over a foot level with its
+floor, `a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell`.

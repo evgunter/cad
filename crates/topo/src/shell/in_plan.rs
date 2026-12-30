@@ -4,29 +4,43 @@
 //!
 //! Two readings, each of which says one thing or nothing:
 //!
-//! - [`Facing::over`]: some point of the one is shown to lie over the inside of the
-//!   other. It proposes a few points ([`planar_interior_point`]
-//!   and the corners), so two faces it says nothing of may share a place.
-//! - [`Facing::parted`]: no point of the one lies over the other. Two regions share a
-//!   place where their outlines meet, or where one lies inside the other and
-//!   then holds its outline. So it asks that every two edges stand apart, and
-//!   that a corner of each stands outside the other.
+//! - [`Facing::over`]: some point of the one is shown to lie over the inside
+//!   of the other. It proposes a few points ([`planar_interior_point`] and the
+//!   corners), so two faces it says nothing of may share a place.
+//! - [`Facing::parted`]: no point of the one lies over the other. Two regions
+//!   share a place where their outlines meet, or where one lies inside the
+//!   other and then holds its outline. So it asks that every two edges stand
+//!   apart, and that a corner of each stands outside the other. The corners
+//!   are a backstop: no shell is known in which a moved face comes to lie
+//!   inside another whose edges it does not cross. So is the way that a point
+//!   is carried along the normal onto the other's plane, for two planes tilted
+//!   by more than the band.
 //!
 //! Two faces whose outlines touch are neither: a pocket drawn as wide as the
 //! housing over it.
+//!
+//! The census has the same argument for two faces on one plane
+//! ([`crate::census`]'s `in_plane`, and `planar_interiors_meet` for `over`).
+//! There a pair stands to the other's plane, an edge pair is parted in space,
+//! and a curved edge is read by its whole cover. Here the two planes stand
+//! apart, all is read in projection, and curved edges are halved, since a round
+//! floor may come as near a round foot as it likes
+//! (`work/censusread/two-flat-faces-side-by-side-are-read-by-two-copies-of-one-argument.md`).
 
 use std::collections::VecDeque;
 
 use geom::cover::{Cover, ParamWindow};
 use geom_brep::PlaneDesc;
-use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, Wanting, ask_of_several};
+use geom_core::k_stats::{Answered, AttemptEnd, Wanting, ask_of_several};
 use geom_core::ladder::Refusal;
-use geom_core::{Band, Decide, Indeterminate, Point3, Sign, SpanLocate, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Point3, SpanLocate, UnitVec3, Vec3};
 
 use super::ShellRead;
 use crate::body::Body;
+use crate::census::edge_line;
 use crate::contain::{ContainError, FaceContainment, contfp};
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
+use crate::cover::{edge_cover, edge_cover_over, edge_end_point};
+use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::face_normal::face_plane;
 use crate::live::proven;
 use crate::separating::ranges_apart;
@@ -46,15 +60,6 @@ pub(super) struct Facing<'b, T: geom_core::Real> {
     band: Band,
 }
 
-/// How two faces were shown to share no place in plan ([`Facing::parted`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Parted {
-    /// The boxes that hold them do not.
-    ByBoxes,
-    /// They do not, and their boxes do.
-    ByFaces,
-}
-
 /// Why two faces were not shown to part.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NotParted {
@@ -67,10 +72,10 @@ pub(super) enum NotParted {
 /// One edge of a face, or a part of one.
 #[derive(Clone)]
 struct Piece<T: geom_core::Real> {
+    /// Topo's reading of where it is ([`edge_cover`]).
     cover: Cover<T>,
-    /// From its start to its end.
-    chord: Vec3<T>,
-    /// What a curved one is cut on; a straight one is read whole.
+    ends: (Point3<T>, Point3<T>),
+    /// What a curved one is halved on; a straight one is read whole.
     curve: Option<(geom::Curve3<T>, (T, T))>,
 }
 
@@ -87,19 +92,16 @@ struct Outline<T: geom_core::Real> {
 }
 
 impl<T: Decide + SpanLocate> Piece<T> {
-    fn straight(a: Point3<T>, b: Point3<T>) -> Option<Self> {
+    /// `edge` of `body`. `None` where it has no cover.
+    fn of(body: &Body<T>, edge: EdgeKey) -> Option<Self> {
+        let view = body.proven_edge(edge);
+        let at = |he| edge_end_point(body, edge, he, "a half-edge");
+        let curve = view.certified().filter(|_| edge_line(body, edge).is_none());
         Some(Self {
-            cover: Cover::segment(a, b)?,
-            chord: b - a,
-            curve: None,
-        })
-    }
-
-    fn arc(carrier: &geom::Curve3<T>, (t0, t1): (T, T)) -> Option<Self> {
-        Some(Self {
-            cover: carrier.cover_over(ParamWindow::new(t0, t1)).ok()?,
-            chord: carrier.eval(t1) - carrier.eval(t0),
-            curve: Some((carrier.clone(), (t0, t1))),
+            // cover-reader: refuses — an edge's cover is parted from the other face's edges: a looser one asks more of the pair and refuses walls that clear
+            cover: edge_cover(body, edge).ok()?,
+            ends: (at(view.record().he_plus), at(view.record().he_minus)),
+            curve: curve.map(|c| (c.carrier().clone(), c.params())),
         })
     }
 
@@ -109,15 +111,21 @@ impl<T: Decide + SpanLocate> Piece<T> {
             return Some(vec![self.clone()]);
         };
         let mid = geom::mid_param(*t0, *t1);
-        [(*t0, mid), (mid, *t1)]
+        let (half, (start, end)) = (carrier.eval(mid), self.ends);
+        [(*t0, mid, (start, half)), (mid, *t1, (half, end))]
             .into_iter()
-            .map(|window| Self::arc(carrier, window))
+            .map(|(from, to, ends)| {
+                // cover-reader: refuses — as the whole edge's, of its half
+                let cover = edge_cover_over(carrier, ParamWindow::new(from, to), ends).ok()?;
+                let curve = Some((carrier.clone(), (from, to)));
+                Some(Self { cover, ends, curve })
+            })
             .collect()
     }
 
     /// The ways across it and along it, square to `n`.
     fn axes(&self, n: Vec3<T>) -> [UnitVec3<T>; 2] {
-        let across = UnitVec3::along(n.cross(self.chord));
+        let across = UnitVec3::along(n.cross(self.ends.1 - self.ends.0));
         [across, UnitVec3::along(across.get().cross(n))]
     }
 
@@ -131,17 +139,6 @@ impl<T: Decide + SpanLocate> Piece<T> {
                 ranges_apart(along(self), along(other), 0.0, band)
             })
         })
-    }
-}
-
-/// Positive by their boxes, Zero by the faces alone.
-impl Answer for Parted {
-    fn says(self) -> Says {
-        match self {
-            Self::ByBoxes => Sign::Positive,
-            Self::ByFaces => Sign::Zero,
-        }
-        .says()
     }
 }
 
@@ -169,24 +166,19 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
         contfp(self.body, face, onto.normal, q, self.band)
     }
 
-    /// Each edge of the face `i` with the points that it runs between, the
-    /// outer loop's first.
-    fn edges(&self, i: usize) -> Vec<(EdgeKey, [Point3<T>; 2])> {
-        let mut out = Vec::new();
-        for (_, cycle) in self.body.proven_face(self.faces[i]).cycles() {
-            let read = |&he: &HalfEdgeKey| {
+    /// Each edge of the face `i` with the point that it starts at, the outer
+    /// loop's first.
+    fn edges(&self, i: usize) -> Vec<(EdgeKey, Point3<T>)> {
+        let cycles = self.body.proven_face(self.faces[i]).cycles();
+        cycles
+            .flat_map(|(_, cycle)| cycle)
+            .map(|he| {
                 let h = proven(&self.body.half_edges, he, EntityId::HalfEdge);
-                let holder = EntityId::HalfEdge(he);
-                (
-                    h.edge,
-                    self.body.linked_vertex_point(h.start, holder, "start"),
-                )
-            };
-            let starts: Vec<_> = cycle.iter().map(read).collect();
-            let ends = starts.iter().cycle().skip(1);
-            out.extend((starts.iter().zip(ends)).map(|(&(edge, a), &(_, b))| (edge, [a, b])));
-        }
-        out
+                let start =
+                    (self.body).linked_vertex_point(h.start, EntityId::HalfEdge(he), "start");
+                (h.edge, start)
+            })
+            .collect()
     }
 
     /// **Whether some point of the one is shown inside the other** (module
@@ -200,7 +192,7 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
                 (0..2).any(|i| {
                     let offered = planar_interior_point(self.body, self.faces[i], self.band);
                     let middle = offered.ok().and_then(|offered| offered.at);
-                    let corners = self.edges(i).into_iter().map(|(_, [start, _])| start);
+                    let corners = self.edges(i).into_iter().map(|(_, start)| start);
                     (middle.into_iter().chain(corners))
                         .any(|p| matches!(self.placed(i, p), Ok(FaceContainment::In)))
                 })
@@ -212,17 +204,11 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
     /// The outline of the face `i`, its boxes along `axes`. `None` where an
     /// edge has no cover.
     fn outline(&self, i: usize, axes: &[Vec3<T>; 2]) -> Option<Outline<T>> {
-        let ends = self.edges(i);
-        let &(_, [corner, _]) = ends.first()?;
-        let mut edges = Vec::with_capacity(ends.len());
-        for (edge, [a, b]) in ends {
-            let view = self
-                .body
-                .linked_edge(edge, EntityId::Face(self.faces[i]), "edge");
-            let piece = match view.certified().map(|c| (c.carrier(), c.params())) {
-                None | Some((geom::Curve3::Line(_), _)) => Piece::straight(a, b),
-                Some((carrier, window)) => Piece::arc(carrier, window),
-            }?;
+        let bounds = self.edges(i);
+        let &(_, corner) = bounds.first()?;
+        let mut edges = Vec::with_capacity(bounds.len());
+        for (edge, _) in bounds {
+            let piece = Piece::of(self.body, edge)?;
             let reach = axes.map(|axis| piece.cover.range_along(self.planes[0].origin, axis));
             edges.push((piece, reach));
         }
@@ -273,10 +259,10 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
     /// # Errors
     ///
     /// [`NotParted`].
-    pub(super) fn parted(&self) -> Result<Parted, NotParted> {
+    pub(super) fn parted(&self) -> Result<(), NotParted> {
         let answer = ask_of_several(
             ShellRead::FacesPart,
-            || self.shown_parted().map(Answered::<_, ()>::bare),
+            || self.shown_parted().map(|()| Answered::<_, ()>::bare(true)),
             |refused| match refused {
                 NotParted::Undecided(source) => AttemptEnd::Undecided(*source),
                 NotParted::Meet => AttemptEnd::Unsettled,
@@ -286,13 +272,7 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
                 NotParted::Meet => NotParted::Meet,
             },
         );
-        answer.map(|answered| answered.answer)
-    }
-
-    /// Whether the boxes that hold the two part them.
-    pub(super) fn boxes_part(&self) -> bool {
-        let outlines = self.outlines();
-        outlines.is_some_and(|[a, b]| self.apart(&a.reach, &b.reach))
+        answer.map(|_| ())
     }
 
     fn outlines(&self) -> Option<[Outline<T>; 2]> {
@@ -311,10 +291,10 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
         part
     }
 
-    fn shown_parted(&self) -> Result<Parted, NotParted> {
+    fn shown_parted(&self) -> Result<(), NotParted> {
         let [a, b] = self.outlines().ok_or(NotParted::Meet)?;
         if self.apart(&a.reach, &b.reach) {
-            return Ok(Parted::ByBoxes);
+            return Ok(());
         }
         for (x, of_x) in &a.edges {
             if self.apart(of_x, &b.reach) {
@@ -338,6 +318,6 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
                 }
             }
         }
-        Ok(Parted::ByFaces)
+        Ok(())
     }
 }
