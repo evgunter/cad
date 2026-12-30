@@ -344,7 +344,7 @@ pub(crate) fn sliver_text(
              other{station}"
         ),
         _ if wants == Some(WedgeWant::Run) => {
-            format!("how far a face goes from {what}, which the kernel does not yet read there")
+            format!("whether both faces go farther than the tolerance from {what}")
         }
         WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
             format!("whether {what} is a corner or smooth{station}")
@@ -364,8 +364,8 @@ pub(crate) fn sliver_text(
              read"
         ),
         WedgeRung::Span => format!(
-            "whether the faces at {what} meet in one way along all of it: the points it is read at \
-             agree, and between them nothing decides it"
+            "whether the faces at {what} meet in one way between the points of it that are read, \
+             which agree,"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{station}"),
         WedgeRung::Pairing => {

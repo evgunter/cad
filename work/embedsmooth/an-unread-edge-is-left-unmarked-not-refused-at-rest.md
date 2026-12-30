@@ -71,6 +71,12 @@ branch: no body of the fast suites was refused, and in `sweep`'s slow set
 bodies that stand on main were, among them a ball or a rod through a cone's
 apex and a rod across a cone's side.
 
+A cap 12 ε thick is left unmarked too: a ball of radius 0.3 less a rod of
+radius 0.5 whose wall it passes, from inside, by 12 ε. Its thickness is there, but the
+face's run is read as the least that its middle stands off its rim, and at the
+far ends of the oval that leaves 10.4 ε, which nothing carries between the
+stations. At 30 ε it is a corner.
+
 ## 2026-12-26: a plain wrapped loft is a witness
 
 Found by the review of PR 11357, which lets a selection ask which way an
