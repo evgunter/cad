@@ -1366,7 +1366,8 @@ pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
 }
 
 /// The rate of an azimuth chart's `u` at a vertex, in metres per radian:
-/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone
+/// `|r + v·sin α|`, each at
 /// the vertex, but computed from the vertex point rather than from a
 /// stored latitude — and on an elliptic cylinder, which turns about no
 /// axis, the length of the section's semi-diameter conjugate to the one at
@@ -1390,10 +1391,7 @@ fn azimuth_rate_at<T: Real>(
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(center, axis))
         }
-        Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
-            Some(off_axis(apex, axis))
-        }
+        Surface::Cone(cone) => Some(off_axis(cone.held_point(), cone.axis_unit())),
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
