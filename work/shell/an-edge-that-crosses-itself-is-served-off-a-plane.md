@@ -46,3 +46,23 @@ so that the door and the gate stay one reading. A face that is truly curved
 has no one normal, and an edge of it wants the reading on the face's chart, or
 in space as pairs of edges of a curved face are read now
 (`census::meet_off_joints` with no plane).
+
+**Since PR 11603** tier 3 reads an edge against itself on every face, off a
+plane too, by the pair reading in space (`crates/topo/src/loop_crossing.rs`,
+`edge_meets_itself` with no plane). So a finished body no longer holds one, and
+what is left here is the door: `pairs_stand_apart` asks the same reader on a
+plane's faces alone, and an offset that does not finish its body still answers
+`Ok`. The reader takes any face now.
+
+The body above, both ends on nets, was run again at ε = 1e-3 (main
+`ea04d42367a` against PR 11603). The body as it stands passes tier 3 on both.
+
+| moved in by | main: finish, and shell | PR 11603: finish, and shell |
+|---|---|---|
+| 0.1 | Ok, Ok | Ok, Ok |
+| 0.2, 0.22 | Ok, Ok | `LoopSelfMeetingUndecided` |
+| 0.24 | Ok, Ok | `LoopCrossesItself` on both flat ends |
+
+The offset answers `Ok` in every one, on both. At 0.27 and more the wall's own
+offset refuses first. At 0.22 the reading on a plane already decides the same
+edge crossed, and the reading in space leaves it undecided.

@@ -1453,7 +1453,7 @@ pub(crate) fn circle_is_rim<T: Decide>(
 /// it, is a point of the edge like any other.
 ///
 /// An edge can run along the rim for a stretch and be no part of its circle
-/// ([`geom_brep::curve_pair::Meetings::shared`], a spline): the ends of the
+/// ([`geom_brep::curve_pair::Meetings::as_one`], a spline): the ends of the
 /// stretch are its meetings, and the stretch between two of them is a piece
 /// whose midpoint is on the face's boundary, which [`contains`] places
 /// nowhere.
@@ -1472,7 +1472,12 @@ fn crossings<T: geom::StoresFoot>(
     let (met, open) = crate::census::meet_or_apart_unlogged(
         &Span::new(carrier, params),
         &Span::new(&whole, Locus::<T>::period()),
-        Some((&[], Some(rim.axis().get()))),
+        Some(crate::census::Past {
+            ends: &[],
+            on: None,
+            whole: None,
+            asked: crate::census::ApartAsked::WhereOpen,
+        }),
         crate::census::MeetingAsked::Whole,
         band,
     );
@@ -1492,8 +1497,7 @@ fn crossings<T: geom::StoresFoot>(
         Hit::On { .. } => Some(m.point),
         Hit::End(_) => None,
     };
-    let all = met.points.iter().chain(&*met.beside);
-    Ok(Some(all.filter_map(inside).collect()))
+    Ok(Some(met.every().filter_map(inside).collect()))
 }
 
 /// Whether a boundary curve rides `rim`: a circle decided the rim's own.

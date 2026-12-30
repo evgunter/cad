@@ -159,6 +159,8 @@ mod a_curve_off_its_face_at_a_build_is_the_kernels;
 mod a_curved_keel_in_the_plane;
 #[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
 mod a_curved_keel_on_the_floor_builds_its_slit_form;
+#[path = "a_cusp_in_a_curved_wall.rs"]
+mod a_cusp_in_a_curved_wall;
 #[path = "a_cut_beside_a_lofts_seam_splits.rs"]
 mod a_cut_beside_a_lofts_seam_splits;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
@@ -709,6 +711,8 @@ mod curved_trims_build_at_their_volumes;
 mod cylinder_sphere_frame;
 #[path = "degree1_loft_slabs.rs"]
 mod degree1_loft_slabs;
+#[path = "edges_of_a_curved_face_that_meet.rs"]
+mod edges_of_a_curved_face_that_meet;
 #[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
 mod edges_that_run_together_keep_their_sheets_apart;
 #[path = "faces_have_a_least_draft.rs"]

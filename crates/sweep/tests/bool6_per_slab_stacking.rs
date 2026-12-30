@@ -68,7 +68,7 @@ fn arc_spine_loft(curl: f64, stations: usize) -> Result<(), LoftError> {
 /// the way through and the loft builds. Every curl here stays well
 /// inside the spine's own closure at `2π`, so none of these bodies
 /// revisits itself; the family past that point is
-/// [`a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`].
+/// [`a_curl_past_a_full_turn_is_refused_for_walls_that_cross`].
 #[test]
 fn a_planar_arc_spine_lofts_past_pi() {
     for curl in [0.45, 1.0, 2.0, 2.5, 2.8, 3.0, 3.5, 4.0] {
@@ -106,38 +106,19 @@ fn the_remaining_wall_is_per_slab_turn_pi() {
     );
 }
 
-/// **Past a full turn the spine revisits itself — and nothing refuses
+/// **Past a full turn the spine revisits itself, and the finish refuses
 /// it.** The fold is local by ruling, so a body that passes through
-/// itself is not the fold's to see, and no other gate in the kernel
-/// looks either: this row exists so that "curl 9.0 builds" is on
-/// record as what it is rather than as a win.
+/// itself is not the fold's to see: it is tier 3 that finds the walls'
+/// edges crossing, one another's or their own ([`crossed_walls`]).
 ///
-/// What the row measures: two stations three or more apart come closer
-/// together than the section is wide, so the tube passes through its
-/// own wall. What the kernel says about that body: tiers 1, 2 and 3
-/// are all `Ok`. What an index that can see it says,
-/// `LevelIndex::contains` REFUSES to answer — "2 level rings claim
-/// Point3 { x: 0.4529…, y: -0.025, z: 0.0625… } — the body overlaps
-/// itself there and containment is not a function of position" — which
-/// is why this row does not ask it for a verdict.
+/// *Breaks if* the finish lets the crossing by, or if the stations stop
+/// coming closer together than the section is wide.
 ///
 /// Adopted from the BOOL-6 R1 review probes.
 #[test]
-fn a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself() {
-    let tol = Tol::witness();
+fn a_curl_past_a_full_turn_is_refused_for_walls_that_cross() {
     let places = arc_spine_places(9.0, 17);
-    let lofted = arc_spine_lofted(9.0, 17).expect("curl 9.0 over 17 stations builds");
-    assert_eq!(topo::validate(&lofted.body), Ok(()), "tier 1 is silent");
-    assert_eq!(
-        topo::validate_closed(&lofted.body),
-        Ok(()),
-        "tier 2 is silent"
-    );
-    assert_eq!(
-        topo::validate_geometric(&lofted.body, tol),
-        Ok(()),
-        "tier 3 is silent too"
-    );
+    assert!(crossed_walls(&arc_spine_loft(9.0, 17)));
     let mut closest = f64::INFINITY;
     for i in 0..places.len() {
         for j in i + 3..places.len() {
@@ -147,10 +128,16 @@ fn a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself() {
     }
     assert!(
         closest < 0.1,
-        "stations three or more apart come within {closest} — the section is 0.1 \
-         wide, so a spine curled to 9.0 rad at unit radius passes through its own \
-         body, and every tier above said Ok"
+        "stations three or more apart come within {closest}, and the section is 0.1 wide"
     );
+}
+
+/// Whether `out` is the finish refusing a loft whose walls' loops cross
+/// themselves, and for nothing else.
+pub(crate) fn crossed_walls(out: &Result<(), LoftError>) -> bool {
+    matches!(out, Err(LoftError::NotFinished { findings }) if findings.as_slice().iter().all(|f| {
+        matches!(f, topo::ValidationError::LoopCrossesItself { .. })
+    }))
 }
 
 /// **The widened accept side still faces out everywhere.** The

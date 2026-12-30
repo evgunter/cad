@@ -310,6 +310,7 @@ pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
 pub(crate) mod loop_crossing;
+mod loop_edge;
 pub mod loop_points;
 pub(crate) mod loop_side;
 pub(crate) mod loop_winding;
@@ -948,7 +949,7 @@ pub mod test_support {
         barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
         barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_solid_with_a_pocket,
         barrel_solid_wrapped_once, barrel_volume, barrel_weighted, read_from_another_edge,
-        speared_barrel, straight_barrel, weighted, where_the_spear_meets,
+        speared_barrel, straight_barrel, straight_wall, weighted, where_the_spear_meets,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
@@ -965,7 +966,7 @@ pub mod test_support {
         turned_brick, unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
-        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
+        Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum, share_a_point_key,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::{hold_cones_at, restate_geometry, stretched_along};

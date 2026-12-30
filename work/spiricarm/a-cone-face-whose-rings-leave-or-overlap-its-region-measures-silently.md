@@ -104,3 +104,11 @@ Question: does check 9 read a loop that crosses itself on a cone or a sphere? No
 - A reading that is not tied to a plane exists: `census::curved::meet_off_joints` takes any two edges of a body. `replace_face.rs` calls it, and the validator does not.
 
 Whether another check refuses the cone's case at rest is still not known.
+
+## 2026-12-26 (from RESTFRONT): tier 3 reads it
+
+Check 9 reads a curved face's loop against itself, and two of its loops
+against each other, between their vertices as well
+(`crates/topo/src/loop_crossing.rs`, `validate::spans_contact`). A cone wall
+whose window's rim crosses itself, or crosses the wall's seam, or another
+window, refuses (sweep's `edges_of_a_curved_face_that_meet`). So the one case that this row was kept open for is read.

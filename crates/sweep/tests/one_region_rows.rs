@@ -24,15 +24,18 @@ use topo::LeafBody as _;
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
 use topo::{Body, FaceKey, HalfEdgeKey, LoopBoundary, ValidationError};
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
 /// The scalars a row builds at: `f64`, and the certified `Interval`.
-trait Scalar: Decide + AtRestPolicy + SpanLocate + Bounds + core::fmt::Debug {}
+pub(crate) trait Scalar:
+    Decide + AtRestPolicy + SpanLocate + Bounds + core::fmt::Debug
+{
+}
 impl<T: Decide + AtRestPolicy + SpanLocate + Bounds + core::fmt::Debug> Scalar for T {}
 
-fn pt<T: Real>(p: Point3<f64>) -> Point3<T> {
+pub(crate) fn pt<T: Real>(p: Point3<f64>) -> Point3<T> {
     p.map(T::from_f64)
 }
 
@@ -42,7 +45,7 @@ fn vc<T: Real>(v: Vec3<f64>) -> Vec3<T> {
 
 /// The loop `(x, y, bulge)` of the `xy` sketch plane revolved a full turn
 /// about `y`, at `T`.
-fn revolved<T: Scalar>(pts: &[(f64, f64, f64)]) -> Body<T> {
+pub(crate) fn revolved<T: Scalar>(pts: &[(f64, f64, f64)]) -> Body<T> {
     let meridian = bulge_loop(
         pts.iter()
             .map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b)))
@@ -66,17 +69,17 @@ fn revolved<T: Scalar>(pts: &[(f64, f64, f64)]) -> Body<T> {
 }
 
 /// A polygon of the `xy` sketch plane revolved a full turn about `y`.
-fn revolved_polygon(pts: &[(f64, f64)]) -> Body<f64> {
+pub(crate) fn revolved_polygon(pts: &[(f64, f64)]) -> Body<f64> {
     revolved(&pts.iter().map(|&(x, y)| (x, y, 0.0)).collect::<Vec<_>>())
 }
 
 /// The unit ball: the half-disc right of `y` revolved about it.
-fn revolved_disc<T: Scalar>() -> Body<T> {
+pub(crate) fn revolved_disc<T: Scalar>() -> Body<T> {
     revolved(&[(0.0, -1.0, 1.0), (0.0, 1.0, 0.0)])
 }
 
 /// The donut: the unit disc about `(2, 0)` revolved about `y`.
-fn donut<T: Scalar>() -> Body<T> {
+pub(crate) fn donut<T: Scalar>() -> Body<T> {
     revolved(&[(1.0, 0.0, 1.0), (3.0, 0.0, 1.0)])
 }
 
@@ -86,7 +89,7 @@ fn donut<T: Scalar>() -> Body<T> {
 /// middle of the face ([`wall`]), so that on every kind `s` runs along
 /// the meridian one way and the window's corners turn one way.
 #[derive(Clone, Copy)]
-struct Frame {
+pub(crate) struct Frame {
     origin: Point3<f64>,
     axis: Vec3<f64>,
     e1: Vec3<f64>,
@@ -96,7 +99,7 @@ struct Frame {
 }
 
 #[derive(Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Cylinder { radius: f64 },
     Cone { slope: geom::ConeSlope<f64> },
     Sphere { radius: f64 },
@@ -174,14 +177,19 @@ impl Frame {
         }
     }
 
-    fn at(&self, u: f64, s: f64) -> Point3<f64> {
+    pub(crate) fn at(&self, u: f64, s: f64) -> Point3<f64> {
         let (h, rho) = self.parallel(s);
         self.origin + self.axis * h + self.radial(u) * rho
     }
 
     /// The arc of the parallel at `s` from azimuth `u0` to `u1`, run
     /// toward increasing azimuth, or back from `u1` to `u0`, at `T`.
-    fn arc<T: Scalar>(&self, s: f64, (u0, u1): (f64, f64), forward: bool) -> EdgeCurveSpec<T> {
+    pub(crate) fn arc<T: Scalar>(
+        &self,
+        s: f64,
+        (u0, u1): (f64, f64),
+        forward: bool,
+    ) -> EdgeCurveSpec<T> {
         let (h, rho) = self.parallel(s);
         let (axis, u_ref) = if forward {
             (self.axis, self.e1)
@@ -193,24 +201,27 @@ impl Frame {
     }
 
     /// The meridian at azimuth `u` from `s0` to `s1`, at `T`: a ruling, or
-    /// a sphere's great-circle arc, or a torus's tube circle.
-    fn meridian<T: Scalar>(&self, u: f64, (s0, s1): (f64, f64)) -> EdgeCurveSpec<T> {
+    /// a sphere's great-circle arc, or a torus's tube circle, run back
+    /// where `s1` is the lesser.
+    pub(crate) fn meridian<T: Scalar>(&self, u: f64, (s0, s1): (f64, f64)) -> EdgeCurveSpec<T> {
         let (t0, t1) = (s0 + self.shift, s1 + self.shift);
         let r = self.radial(u);
+        let way = if t0 < t1 { 1.0 } else { -1.0 };
+        let (t0, t1) = (t0 * way, t1 * way);
         match self.kind {
             Kind::Cylinder { .. } | Kind::Cone { .. } => {
                 EdgeCurveSpec::line_between(pt(self.at(u, s0)), pt(self.at(u, s1)))
             }
             Kind::Sphere { radius } => circle_arc(
                 self.origin,
-                (-self.axis).cross(r),
+                (-self.axis).cross(r) * way,
                 radius,
                 -self.axis,
                 (t0, t1),
             ),
             Kind::Torus { major, minor } => circle_arc(
                 self.origin + r * major,
-                r.cross(self.axis),
+                r.cross(self.axis) * way,
                 minor,
                 r,
                 (t0, t1),
@@ -249,7 +260,7 @@ fn circle_arc<T: Scalar>(
 /// the face's lowest vertex; a sphere lune's `u = 0` is a quarter turn to
 /// the face's side of its meridian; a torus face's `s = 0` is the middle
 /// of its tube span, a quarter turn to the face's side of its rim.
-fn wall(body: &Body<f64>, kind: fn(&Surface<f64>) -> bool) -> (FaceKey, Frame) {
+pub(crate) fn wall(body: &Body<f64>, kind: fn(&Surface<f64>) -> bool) -> (FaceKey, Frame) {
     let (face, frame) = body
         .faces()
         .find_map(|(k, _)| {
@@ -338,23 +349,23 @@ fn wall(body: &Body<f64>, kind: fn(&Surface<f64>) -> bool) -> (FaceKey, Frame) {
     )
 }
 
-fn is_cylinder(s: &Surface<f64>) -> bool {
+pub(crate) fn is_cylinder(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Cylinder { .. })
 }
 
-fn is_cone(s: &Surface<f64>) -> bool {
+pub(crate) fn is_cone(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Cone(_))
 }
 
-fn is_sphere(s: &Surface<f64>) -> bool {
+pub(crate) fn is_sphere(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Sphere { .. })
 }
 
-fn is_torus(s: &Surface<f64>) -> bool {
+pub(crate) fn is_torus(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Torus { .. })
 }
 
-fn is_sheet(s: &Surface<f64>) -> bool {
+pub(crate) fn is_sheet(s: &Surface<f64>) -> bool {
     matches!(s, Surface::Spindle { .. })
 }
 
@@ -561,7 +572,7 @@ fn grow<T: Scalar>(
 
 /// `face` of the `f64` body `at_f64`, in `body`: the face in the same arena
 /// place, since both were built by the same doors in the same order.
-fn same_face<T: Scalar>(at_f64: &Body<f64>, face: FaceKey, body: &Body<T>) -> FaceKey {
+pub(crate) fn same_face<T: Scalar>(at_f64: &Body<f64>, face: FaceKey, body: &Body<T>) -> FaceKey {
     let k = at_f64.faces().position(|(f, _)| f == face).unwrap();
     body.faces().nth(k).unwrap().0
 }
@@ -821,8 +832,9 @@ fn a_torus_face_reads_its_essential_cycles_as_one_pair() {
 /// a second window whose every corner stands `3ε` off the first one's
 /// corners along both chart directions, so each corner's distance to the
 /// first window's boundary is in the sliver band (between ε and K·ε).
-/// No vertex of either window is placed against the other, and the arm
-/// refuses `CycleSideUndecided` carrying the margin, never a pass.
+/// Whether the two rings meet is refused undecided
+/// (`RingPairContactEscalated`) with the margin, never passed, and no vertex
+/// of either is then placed against the other.
 #[test]
 fn a_cycle_read_in_band_escalates_with_its_margin() {
     let tube = revolved_polygon(&[(1.0, 0.0), (1.0, 2.0), (0.0, 2.0), (0.0, 0.0)]);
@@ -841,10 +853,10 @@ fn a_cycle_read_in_band_escalates_with_its_margin() {
     assert!(
         errors.iter().any(|e| matches!(
             e,
-            ValidationError::CycleSideUndecided { face: f, source, .. }
+            ValidationError::RingPairContactEscalated { face: f, source, .. }
                 if *f == face && !source.margin.is_invalid()
         )),
-        "the region arm escalates on the wall: {errors:?}"
+        "the pair escalates on the wall: {errors:?}"
     );
     assert!(
         !errors
@@ -1123,9 +1135,9 @@ fn torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar() {
 /// **A torus window read in band escalates typed, at `T`**: on the donut's
 /// face, a second window whose every corner stands `3ε` off the first
 /// one's corners along both chart directions (the tube's radius is 1, so
-/// a tube angle is an arc length), so no vertex of either is placed
-/// against the other, and the arm refuses `CycleSideUndecided` carrying
-/// its margin, never a pass. It does not reach the torus door's cosine
+/// a tube angle is an arc length), so whether the two rings meet is refused
+/// undecided (`RingPairContactEscalated`) with its margin, never passed, and
+/// no vertex of either is then placed against the other. It does not reach the torus door's cosine
 /// reading at an arc's span end, which the topo unit row
 /// `a_point_opposite_an_arcs_middle_is_past_its_span` and
 /// `points_of_the_other_half_read_off_a_face_holding_a_window_at_the_certified_scalar`
@@ -1148,10 +1160,10 @@ fn a_torus_window_read_in_band<T: Scalar>(scalar: &str) {
     assert!(
         errors.iter().any(|e| matches!(
             e,
-            ValidationError::CycleSideUndecided { face: f, source, .. }
+            ValidationError::RingPairContactEscalated { face: f, source, .. }
                 if *f == face && !source.margin.is_invalid()
         )),
-        "[{scalar}] the region arm escalates on the face: {errors:?}"
+        "[{scalar}] the pair escalates on the face: {errors:?}"
     );
     assert!(
         !errors

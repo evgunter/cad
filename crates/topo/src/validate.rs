@@ -419,6 +419,7 @@ use slotmap::{Key, SecondaryMap};
 
 use crate::attach::Named;
 use crate::body::{Body, Walk};
+use crate::census::ApartAsked;
 use crate::chart_region::ChartRegionError;
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
@@ -426,6 +427,7 @@ use crate::edge_wedge::EdgeAtRest;
 use crate::face_boxes::Subject;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
+use crate::loop_edge::LoopEdge;
 use crate::null::CurveGeom;
 
 use crate::entity::{
@@ -2443,11 +2445,11 @@ pub enum ValidationError {
         source: Indeterminate,
     },
     /// **Tier 3, check 9 — a face's boundary crosses itself.** Two parts
-    /// of one loop of a planar face meet other than at the vertex joining
-    /// two consecutive edges, and the parts of the face beside them
-    /// overlap, so the face covers part of its surface twice
-    /// ([`crate::loop_crossing`]). A pinch on one point key is
-    /// [`Self::PinchCornerCrossed`].
+    /// of one loop of a face meet other than at the vertex joining two
+    /// consecutive edges, and the parts of the face beside them overlap, so
+    /// the face covers part of its surface twice ([`crate::loop_crossing`]).
+    /// One of them may be a seam, which the face lies on both sides of. A
+    /// pinch on one point key is [`Self::PinchCornerCrossed`].
     LoopCrossesItself {
         /// The face.
         face: FaceKey,
@@ -4094,7 +4096,7 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
             Ok(Refusal::Limit),
         ),
         Why::Tied(cause) => cause.end(),
-        Why::Unsided => geom_brep::recourse::End::Text(
+        Why::Unsided | Why::NoNormal => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the two parts of the boundary clearly stand apart")
                 .into(),
             Ok(Refusal::Limit),
@@ -4113,7 +4115,7 @@ pub(crate) fn moved_onto_itself_end(
     use crate::SelfMeetingUnread as Why;
     let (words, standing) = match why {
         Why::Escalated(source) => (source.ending(lever), Refusal::Margin(*source)),
-        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided => {
+        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided | Why::NoNormal => {
             (format!("Recourse: {lever}"), Refusal::InBand)
         }
     };
@@ -5796,7 +5798,7 @@ pub(crate) fn self_meeting_words(why: &crate::SelfMeetingUnread) -> Cow<'static,
         Why::Tied(_) => " is not decided where two of its parts leave a point along one \
                          direction, by how they curve apart there"
             .into(),
-        Why::Unsided => " could not be read where two of its parts meet".into(),
+        Why::Unsided | Why::NoNormal => " could not be read where two of its parts meet".into(),
     }
 }
 
@@ -7961,7 +7963,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    ([`ValidationError::RingMeetsRing`]) or nested
 ///    ([`ValidationError::RingInsideRing`]), every corner a slice of
 ///    its face where a loop passes one point key twice
-///    ([`ValidationError::PinchCornerCrossed`]), and on a plane no loop
+///    ([`ValidationError::PinchCornerCrossed`]), and no loop
 ///    crossing itself anywhere else
 ///    ([`ValidationError::LoopCrossesItself`], [`crate::loop_crossing`]).
 ///    Whether two loops meet is one question, and the record holds its
@@ -8066,13 +8068,6 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - on a plane, the loops that walk cannot read at a point — a NURBS
 ///     edge on the loop read against, or a `Spiric` edge every ray from
 ///     the point was abandoned on;
-///   - a loop crossing itself away from a shared point key off a plane
-///     (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`);
-///   - check 9's CONTACT half off a plane
-///     (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`;
-///     a spline face's loops are shown apart by the region arm):
-///     a ring that meets its outer loop, or another ring, at a point no
-///     vertex carries is not seen;
 ///   - the curved arm's documented residuals: the rimless sphere band;
 ///     NURBS faces; two seam regions of one torus that share no edge,
 ///     which the cover census does not count together
@@ -11220,143 +11215,23 @@ pub(crate) fn tier3_local_checks_marked<
     }
 
     // ------------------------------------------------------------------
-    // Tier 3, check 9: ring-vs-outer disjointness, then NESTING, then
-    // ring-vs-ring disjointness and nesting, the corners at a pinch, and
-    // on a plane each loop against itself (`crate::loop_crossing`, which
-    // states its places, its instrument and its residue).
-    // A ring is the statement "this face's region has a hole strictly
-    // inside it", and that statement has two halves. A ring that
-    // stands on the outer loop — sharing a vertex position with it,
-    // running along one of its edges, or crossing or touching it at a
-    // point — is not a trim of any region; that is the DISJOINTNESS
-    // half, the arms of `ring_outer_contact`. A ring that is cleanly
-    // disjoint from the outer loop but lies OUTSIDE it is not a hole
-    // either; that is the NESTING half, `ring_nesting`, and it runs on
-    // the pairs the contact arms cleared. Nothing else in this
-    // battery sees either half; `check_9_refuses_a_ring_that_lies_outside_its_outer_loop`
-    // asserts that of checks 6 and 7 rather than arguing it here. It
-    // is the CDT downstream that discovers the body is not
-    // triangulable, which is a consumer reporting a producer's bug.
+    // Tier 3, check 9: a face's loops trim one region. Which arm reads
+    // what, on which surface and carrier, and what none reads is the table
+    // in this crate's README ("Check 9, a face's loops"); each arm's own
+    // docs state its instrument.
     //
-    // Compared by POSITION, not by key: the shape this exists to catch
-    // is minted by a surgery that copies a boundary and re-labels the
+    // Loops are compared by POSITION, not by key: the shape this exists to
+    // catch is minted by a surgery that copies a boundary and re-labels the
     // copy as a ring, so the copy carries fresh vertex and edge keys
     // standing on the original's geometry. Not gated on the volume
     // check — a loop contact is local evidence about one face — while
     // the volume check IS gated on this one at `validate_geometric`,
     // for the reason check 8 above states in full.
     //
-    // **What the five arms match, and WHAT THEY DO NOT** (D4 honesty —
-    // an unstated blind spot is an unverified claim). Five arms,
-    // reporting five `RingContact` shapes (arm 2 names which loop's
-    // vertex it found). Matched: vertex-on-vertex (arm 1,
-    // kind-agnostic, positions only); a vertex of EITHER loop on the
-    // interior of an edge of the other (arm 2, both directions, the
-    // locus and the trim decided together on a line and an arc alike);
-    // edge-along-edge (arm 3), on `Line` and `Circle` carriers; and,
-    // on a PLANAR face, the two loops crossing or touching at a point
-    // that is a vertex of neither — a transversal crossing or a
-    // one-point tangency (circle-circle internal or external,
-    // line-circle): every pair of `Line` and `Circle` edges (arm 4), a
-    // whole circle's arcs among them, has its carriers' meeting points computed
-    // in closed form and each tested against both edges' trims
-    // (`window`: a line's span; an arc's distances to its ends and
-    // apexes, never an angle, which compresses near an end). On a
-    // planar face a pair of edges with any other carrier in it, which
-    // arms 2, 3 and 4 have no closed form for, is read by the reader of two
-    // spans' meetings (arm 5, `spans_meet`), which finds every one of the
-    // shapes above, unless the two are shown to stand apart. Every
-    // margin escalates typed rather than reading as "disjoint", and
-    // only where no gate has already cleared the pair; a reading of arm
-    // 5 that does not finish refuses as `RingContactUnread`.
-    //
-    // NOT matched, enumerated rather than gestured at:
-    //
-    // - **A face on a non-planar surface** in arms 4 and 5. There is no
-    //   plane to meet in, and arms 1-3 run there on `Line` and `Circle`
-    //   edges alone
-    //   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
-    //
-    // The residue is a floor, not a ceiling: what it costs is that a
-    // body carrying one of those shapes validates. The shapes this
-    // check exists for — a surgery re-labelling a copied boundary as a
-    // ring — are all in the matched set. The shell verb's own door
-    // refuses a new ring meeting its host's outer loop ahead of this
-    // check, but not one meeting a ring the host already holds
-    // (`work/shell/shell-glue-precondition-skips-the-hosts-existing-rings.md`).
-    //
-    // **The nesting half**, its instrument and ITS residue, in the
-    // same honesty. The question is, for each vertex of the ring: is
-    // that point inside the region the outer loop bounds? A
-    // definitely-outside vertex is the witness the report names. One
-    // instrument answers it, and it is not minted here:
-    // [`crate::contain::loop_placement`], the face door's (`contfp`)
-    // boundary pass and in-plane parity walk on the outer loop alone,
-    // which read each edge on its own carrier — a line as its segment, a
-    // circle or ellipse arc on its conic inside its window — so its
-    // region IS the loop's region on every outer loop of lines, arcs, or
-    // both, at any vertex count: the polygon, the one circle's disc, the
-    // slot, the D-shaped cap whose arc bows past the chord its vertices
-    // span, the half-disc whose vertices are two. Its boundary rows are
-    // the face door's `bool_contact_*`, and its walk's are the walk's own
-    // (`point_in_loop_*` on a loop of lines, `point_in_arc_loop_*` on an
-    // arc-bearing one), pooled with `contfp` and `solid_contain`'s
-    // in-face walk.
-    //
-    // The queries are the ring's VERTICES, exact whatever curve joins
-    // them, so an arc-bearing RING is decided as readily as a
-    // polygonal one — on the PREMISE that the two loops do not cross,
-    // which the contact arms CHECK on every carrier they read;
-    // `ring_side`'s doc is the premise's one home. The queries lie in the face's plane because check
-    // 5 above certifies that they do (the boundary's incidence read),
-    // which is the walk's stated precondition.
-    //
-    // **What gates the arm is the face's SURFACE**, and nothing about
-    // its outer loop: a face on a non-planar surface is silent — no
-    // plane for the walk to run in — and every planar face is walked.
-    // Where the walk cannot cross an edge it refuses rather than
-    // answering: an outer loop carrying a NURBS edge is read only along
-    // rays that definitely miss a ball holding that edge, a `Spiric`
-    // edge only along rays whose crossings of it its pieces settle, and
-    // a vertex from which no ray does is the walk's typed
-    // `Uncrossable`. A ring the walk placed at no vertex is then
-    // `RingNestingUndecided` — never `Outside`, which would answer
-    // from an instrument whose region may not be the loop's, and never
-    // nested, which would pass what the check could not read.
-    //
-    // Every vertex of the ring is read, so a ring that crosses its
-    // outer loop with a vertex on each side is `RingOutsideOuter` at the
-    // outside one, and one on the outer loop at every vertex is
-    // `RingMeetsOuter` at the edge the walk placed it on. A ring that
-    // crosses its outer loop with no vertex outside, an edge bowing out
-    // between inside vertices, is the contact half's `RingMeetsOuter`
-    // before this arm runs.
-    //
-    // Order, and why it is that order: the nesting arm runs only on a
-    // pair the contact arms cleared. A ring that MEETS its outer loop
-    // is already reported by name and by shape, and asking a
-    // containment question about a point on the boundary would add a
-    // second, vaguer report of the same defect.
-    //
-    // **Two rings, and one loop against itself.** A pinch is one
-    // vertex per cone (Ev, PR 4057), so no face's boundary crosses
-    // between cones there: a figure-eight hole is one ring through two
-    // vertices on one point key, never two rings touching. So the
-    // contact arms run over every pair of rings too (`RingMeetsRing`,
-    // `RingPairContactEscalated`), with the same residue, and on every
-    // pair they clear on a planar face the nesting arm asks whether
-    // either ring lies inside the other (`ring_pair_nesting`:
-    // `RingInsideRing`, `RingPairNestingUndecided`), with the same
-    // instrument, premise and residue as against the outer loop. A
-    // lone-vertex ring is the point it stands at: it is read against
-    // another ring's edges and region, and against another lone vertex
-    // by position (`lone_rings_contact`). A ring that is one whole-turn
-    // circle on one vertex is read as its circle. And where one loop
-    // passes a point key at two or more corners, each corner must be a
-    // slice of the face: its wedge holds none of that loop's other
-    // edges at the point (`pinch_corner_errors`, which states its
-    // residue). Two DIFFERENT loops at one point are the contact arms'
-    // `Vertex` shape already, so the corner arm reads each loop alone.
+    // The nesting arm runs only on a pair the contact arms cleared: a ring
+    // that MEETS its outer loop is reported by name and by shape, and a
+    // containment question about a point on the boundary would add a vaguer
+    // report of the same defect.
     // ------------------------------------------------------------------
     // Tier 3, the tied vertex (`crate::tied_vertex`, which states what
     // it reads and what it does not): every two sides leaving a vertex
@@ -11368,6 +11243,7 @@ pub(crate) fn tier3_local_checks_marked<
     // An edge into a face's corner (`crate::tied_vertex::into_corner_errors`):
     // a side no tie reads, kept with the side it bends to, or refused.
     crate::tied_vertex::into_corner_errors(body, band, facts, &mut errors);
+    let mut parted = crate::loop_crossing::EdgeParts::new();
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -11442,10 +11318,16 @@ pub(crate) fn tier3_local_checks_marked<
             });
         }
         pinch_corner_errors(body, face_key, facts, band, &mut errors);
-        if let Some(plane) = plane {
-            let nrm = plane_outward_normal(face, plane.axis()).vec();
-            loop_crossing_errors(body, (face_key, nrm), facts, band, handed, &mut errors);
-        }
+        let nrm = plane.map(|plane| plane_outward_normal(face, plane.axis()).vec());
+        loop_crossing_errors(
+            body,
+            (face_key, nrm),
+            facts,
+            band,
+            &mut parted,
+            handed,
+            &mut errors,
+        );
     }
     // Check 6's unread turns, now that the touches are found: a slit is
     // the gate's.
@@ -12056,18 +11938,19 @@ fn pinch_corner_errors<T: geom::StoresFoot>(
     }
 }
 
-/// **Check 9's self-meeting arm on one planar face** of outward normal
-/// `nrm` ([`crate::loop_crossing`]): each of its loops read against
-/// itself, one refusal per loop, each touch handed on. A face check 6
-/// refused is not read: an inside-out face's sectors are the complements
-/// of its true ones.
+/// **Check 9's self-meeting arm on one face**, `plane` its outward normal
+/// where its surface is a plane ([`crate::loop_crossing`]): each of its
+/// loops read against itself, one refusal per loop, each touch handed on. A
+/// face check 6 refused is not read: an inside-out face's sectors are the
+/// complements of its true ones.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges (argued beside topo::census in geom-core real.rs)
-fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds>(
+fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &Body<T>,
-    (face_key, nrm): (FaceKey, geom_core::Vec3<T>),
+    (face_key, plane): (FaceKey, Option<geom_core::Vec3<T>>),
     facts: &crate::Tier3Facts<T>,
     band: Band,
+    parted: &mut crate::loop_crossing::EdgeParts<T>,
     handed: &mut crate::rest_facts::Coincidences,
     errors: &mut Vec<ValidationError>,
 ) {
@@ -12086,7 +11969,7 @@ fn loop_crossing_errors<T: geom::StoresFoot + geom_core::Bounds>(
     for (lp, _) in body.proven_face(face_key).cycle_loops() {
         let r#loop = lp.key();
         let (meeting, touches) =
-            crate::loop_crossing::loop_self_meetings(lp, nrm, &ties, &refused, band);
+            crate::loop_crossing::loop_self_meetings(lp, plane, &ties, parted, &refused, band);
         touches.into_iter().for_each(|t| handed.hand_on(t));
         found.extend(meeting.map(|meeting| match meeting {
             crate::loop_crossing::SelfMeeting::Crosses(parts) => {
@@ -12276,6 +12159,11 @@ pub(crate) struct Sector<T: Real> {
 }
 
 impl<T: Real> Sector<T> {
+    /// Whether one of its two sides is of `edge`.
+    pub(crate) fn has_side(&self, edge: EdgeKey) -> bool {
+        self.sides.iter().any(|side| side.edge == edge)
+    }
+
     /// A corner's.
     pub(crate) fn of_corner((vertex, sides): PointCorner<T>) -> Self {
         Self {
@@ -13057,9 +12945,9 @@ fn ring_outer_contact<T: geom::StoresFoot>(
 /// The first contact between `ring` and the outer loop `outer`, in the
 /// five shapes the arms below can decide ([`RingContact`]), both in the
 /// plane with `normal`, whatever face they bound: the split's section
-/// loops are read before their faces wear the section plane. `None` is the
-/// recorded residue of a face with no plane: the edge-pair arm sees
-/// nothing.
+/// loops are read before their faces wear the section plane. With `None`
+/// they are on a face that is no plane, and their edges are read against
+/// each other in space alone ([`spans_contact`]).
 ///
 /// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
 /// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
@@ -13074,8 +12962,8 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     band: Band,
 ) -> RingOuterVerdict {
     // A lone-vertex ring is the point it stands at: arms 1 and 2 read
-    // it as they read a cycle's vertices, and it has no edge for the
-    // rest. A lone-vertex outer loop bounds no region to meet.
+    // it as they read a cycle's vertices, on any surface, and it has no edge
+    // for the rest. A lone-vertex outer loop bounds no region to meet.
     let (Some(ring_vertices), Some(outer_cycle)) =
         (body.loop_vertices(ring), loop_cycle_of(body, outer))
     else {
@@ -13083,14 +12971,18 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     };
     let ring_cycle = loop_cycle_of(body, ring).unwrap_or_default();
     let outer_vertices = body.loop_vertices(outer).unwrap_or_default();
-    whether_loops_meet(|| {
-        strokes_contact(
-            body,
-            (&ring_vertices, &ring_cycle),
-            (&outer_vertices, &outer_cycle),
-            band,
-        )
-        .unwrap_or_else(|| ring_outer_meeting(body, normal, &ring_cycle, &outer_cycle, band))
+    let strokes = || {
+        let (ring, outer) = (
+            (&*ring_vertices, &*ring_cycle),
+            (&*outer_vertices, &*outer_cycle),
+        );
+        strokes_contact(body, ring, outer, band)
+    };
+    whether_loops_meet(|| match normal {
+        Some(normal) => strokes()
+            .unwrap_or_else(|| segments_contact(body, normal, &ring_cycle, &outer_cycle, band)),
+        None if ring_cycle.is_empty() => strokes().unwrap_or(RingOuterVerdict::Disjoint),
+        None => spans_contact(body, &ring_cycle, &outer_cycle, band),
     })
 }
 
@@ -13363,11 +13255,38 @@ fn edge_trim<T: geom::StoresFoot>(
     }
 }
 
-/// Check 9's arms 4 and 5: do `ring` and `outer` meet anywhere arms 1–3
-/// of [`ring_outer_contact_about_as`] do not name?
+/// **Whether two loops of a curved face meet** ([`ring_outer_contact_about_as`]
+/// off a plane): every edge of the one read against every edge of the other, on any
+/// carrier, in space ([`spans_meet`]). Two that share a vertex, a run or a
+/// point of an edge meet there like any others, so nothing is read before it.
+/// Each edge is read once: a seam is in its loop twice.
+fn spans_contact<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ring_cycle: &[HalfEdgeKey],
+    outer_cycle: &[HalfEdgeKey],
+    band: Band,
+) -> RingOuterVerdict {
+    let read = |cycle: &[HalfEdgeKey]| -> Vec<LoopEdge<'_, T>> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut edges: Vec<_> = (cycle.iter())
+            .filter_map(|&he| LoopEdge::of(body, he, band))
+            .collect();
+        edges.retain(|read| seen.insert(read.edge));
+        edges
+    };
+    let (ring_edges, outer_edges) = (read(ring_cycle), read(outer_cycle));
+    let pairs = ring_edges
+        .iter()
+        .flat_map(|r| outer_edges.iter().map(move |o| (r, o)));
+    let first = ApartAsked::First;
+    RingOuterVerdict::of_pairs(pairs.map(|(r, o)| spans_meet(r, o, None, first, band)))
+}
+
+/// **Check 9's arms 4 and 5: whether two loops in the plane with `normal`
+/// meet anywhere that arms 1 to 3 ([`strokes_contact`]) do not name.**
 ///
 /// Run only after arms 1–3 have cleared the pair, and that order is
-/// what lets both arms read a CLOSED edge: once no vertex of either
+/// what lets each arm read a CLOSED edge: once no vertex of either
 /// loop stands on the other loop (arms 1 and 2, both directions), a
 /// point the two loops share is the loops meeting whichever edge's
 /// end it sits at, so a candidate within the band of an edge's
@@ -13381,29 +13300,10 @@ fn edge_trim<T: geom::StoresFoot>(
 ///   ([`spans_meet`]): the two edges' spans read against each other,
 ///   their ends included, since arms 2 and 3 have no closed form there.
 ///
-/// They run in the plane with `normal` (`outer`'s face's, under
-/// [`ring_outer_contact_about_as`]) and are silent without one, check 9's
-/// recorded residue: a non-planar face has no plane to intersect in.
-///
 /// A definite meeting anywhere wins over a pair not decided elsewhere —
 /// the report names the shape it can — and a pair not decided with no
 /// meeting found is [`RingOuterVerdict::Escalated`] or
 /// [`RingOuterVerdict::Unread`], never `Disjoint`.
-fn ring_outer_meeting<T: geom::StoresFoot>(
-    body: &Body<T>,
-    normal: Option<geom_core::Vec3<T>>,
-    ring_cycle: &[HalfEdgeKey],
-    outer_cycle: &[HalfEdgeKey],
-    band: Band,
-) -> RingOuterVerdict {
-    // With no plane, the recorded residue.
-    normal.map_or(RingOuterVerdict::Disjoint, |normal| {
-        segments_contact(body, normal, ring_cycle, outer_cycle, band)
-    })
-}
-
-/// Arms 4 and 5 of [`ring_outer_meeting`]: an edge pair meeting at a
-/// point.
 fn segments_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     normal: geom_core::Vec3<T>,
@@ -13412,15 +13312,18 @@ fn segments_contact<T: geom::StoresFoot>(
     band: Band,
 ) -> RingOuterVerdict {
     // Resolved once: the pair loop below is O(ring × outer).
-    let read = |cycle: &[HalfEdgeKey]| -> Vec<RingEdge<'_, T>> {
-        let edge = |&he| RingEdge::of(body, he, band);
+    let read = |cycle: &[HalfEdgeKey]| -> Vec<(Option<MeetSegment<T>>, LoopEdge<'_, T>)> {
+        let edge = |&he| {
+            let segment = meet_segment(body, he).map(|(_, segment)| segment);
+            Some((segment, LoopEdge::of(body, he, band)?))
+        };
         cycle.iter().filter_map(edge).collect()
     };
     let (ring_edges, outer_edges) = (read(ring_cycle), read(outer_cycle));
     let pairs = ring_edges
         .iter()
         .flat_map(|r| outer_edges.iter().map(move |o| (r, o)));
-    RingOuterVerdict::of_pairs(pairs.map(|(r, o)| match (r.segment, o.segment) {
+    RingOuterVerdict::of_pairs(pairs.map(|((rseg, r), (oseg, o))| match (*rseg, *oseg) {
         (Some(rseg), Some(oseg)) => match segments_meet(rseg, oseg, normal, band) {
             EdgePair::Apart => RingOuterVerdict::Disjoint,
             EdgePair::Meet => RingOuterVerdict::Contact(RingContact::EdgesMeet {
@@ -13429,71 +13332,28 @@ fn segments_contact<T: geom::StoresFoot>(
             }),
             EdgePair::Unsure(source) => RingOuterVerdict::Escalated(source),
         },
-        _ => spans_meet(r, o, normal, band),
+        _ => {
+            let on = &geom_brep::curve_pair::EdgeOnFace::in_plane(normal);
+            spans_meet(r, o, Some([on, on]), ApartAsked::WhereOpen, band)
+        }
     }))
 }
 
-/// One edge of a loop as check 9's arms 4 and 5 read it.
-struct RingEdge<'a, T: Real> {
-    edge: EdgeKey,
-    /// The edge as arm 4 reads it: `None` on a carrier it has no meeting
-    /// point for.
-    segment: Option<MeetSegment<T>>,
-    /// The edge as arm 5 reads it, its ends at its vertices' points.
-    span: geom_brep::curve_pair::Span<'a, T>,
-    /// The vertices at the span's start and stop.
-    ends: [VertexKey; 2],
-}
-
-impl<'a, T: Decide> RingEdge<'a, T> {
-    /// The edge under `he`; `None` on scaffolding, which is check 2's.
-    fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
-        use geom_brep::curve_pair::{Span, SpanEnd};
-        let edge = body.half_edges.get(he)?.edge;
-        let curve = certified_carrier(body, edge)?;
-        let (from, to) = body.edge_vertices(edge)?;
-        let span = Span::new(curve.carrier(), curve.params())
-            .joined(SpanEnd::Start, vertex_point(body, from)?, band)
-            .joined(SpanEnd::Stop, vertex_point(body, to)?, band);
-        Some(Self {
-            edge,
-            segment: meet_segment(body, he).map(|(_, segment)| segment),
-            span,
-            ends: [from, to],
-        })
-    }
-
-    /// The vertex where `hit` is an end of the edge.
-    fn vertex(&self, hit: geom_brep::curve_pair::Hit<T>) -> Option<VertexKey> {
-        use geom_brep::curve_pair::{Hit, SpanEnd};
-        match hit {
-            Hit::End(SpanEnd::Start) => Some(self.ends[0]),
-            Hit::End(SpanEnd::Stop) => Some(self.ends[1]),
-            Hit::On { .. } => None,
-        }
-    }
-}
-
-/// **Check 9's arm 5**: an edge `r` of the ring and an edge `o` of the
-/// outer loop, one of them on a carrier arm 4 has no meeting point for, in
-/// the plane with `normal`, read through the census's door
-/// ([`crate::census::meet_or_apart_unlogged`]), which asks two questions: whether
-/// the two edges meet, and whether they are shown apart
-/// ([`geom_brep::curve_pair::apart_past_ends`]). The reader of meetings gives
-/// out on long edges close beside each other. So two shown apart are
-/// disjoint, whatever that reader found before it gave out, and where
-/// nothing shows them apart a meeting that it found is a contact even though
-/// it gave out.
+/// **An edge `r` of the ring and an edge `o` of the outer loop read against
+/// each other** by the one reading of two loop edges ([`LoopEdge::across`]),
+/// which asks whether the two meet and whether they are shown apart. The
+/// reader of meetings gives out on long edges close beside each other. So
+/// two shown apart are disjoint, whatever that reader found before it gave
+/// out, and where nothing shows them apart a meeting that it found is a
+/// contact even though it gave out.
 fn spans_meet<T: geom::StoresFoot>(
-    r: &RingEdge<'_, T>,
-    o: &RingEdge<'_, T>,
-    normal: geom_core::Vec3<T>,
+    r: &LoopEdge<'_, T>,
+    o: &LoopEdge<'_, T>,
+    on: Option<[&geom_brep::curve_pair::EdgeOnFace<'_, T>; 2]>,
+    asked: ApartAsked,
     band: Band,
 ) -> RingOuterVerdict {
-    // The two share no end: a vertex of two loops is a contact itself.
-    let ends = Some((&[][..], Some(normal)));
-    let asked = crate::census::MeetingAsked::Whether;
-    match crate::census::meet_or_apart_unlogged(&r.span, &o.span, ends, asked, band) {
+    match r.across(o, on, asked, band) {
         (Err(_), None) => RingOuterVerdict::Disjoint,
         (met, _) => met_contact(r, o, met),
     }
@@ -13541,11 +13401,11 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Vec<LoopCrossing<T>>, NoCrossings> {
     use geom_brep::curve_pair::{Hit, MeetingKind};
-    let read = |r#loop: LoopKey| -> Result<Vec<(HalfEdgeKey, RingEdge<'_, T>)>, NoCrossings> {
+    let read = |r#loop: LoopKey| -> Result<Vec<(HalfEdgeKey, LoopEdge<'_, T>)>, NoCrossings> {
         loop_cycle_of(body, r#loop)
             .ok_or(NoCrossings::Unread)?
             .into_iter()
-            .map(|he| Some((he, RingEdge::of(body, he, band)?)))
+            .map(|he| Some((he, LoopEdge::of(body, he, band)?)))
             .collect::<Option<_>>()
             .ok_or(NoCrossings::Unread)
     };
@@ -13566,7 +13426,7 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
                     });
                 }
             };
-            if met.shares_a_run() || !met.beside.is_empty() {
+            if met.shares_a_run() {
                 return Err(NoCrossings::Meet);
             }
             for at in &met.points {
@@ -13588,22 +13448,16 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
 fn met_contact<T: geom::StoresFoot>(
-    r: &RingEdge<'_, T>,
-    o: &RingEdge<'_, T>,
+    r: &LoopEdge<'_, T>,
+    o: &LoopEdge<'_, T>,
     met: Result<geom_brep::curve_pair::Meetings<T>, geom_brep::curve_pair::MeetRefusal<T>>,
 ) -> RingOuterVerdict {
     let (ring_edge, outer_edge) = (r.edge, o.edge);
     let (met, fault, unplaced) = match met {
         Ok(met) => (met, None, false),
         Err(refusal) => {
-            let met = geom_brep::curve_pair::Meetings {
-                shared: refusal.shared,
-                points: refusal.found,
-                beside: refusal.beside,
-                undecided: Some(refusal.fault),
-                took_in: Box::default(),
-            };
-            (met, Some(refusal.fault), refusal.unplaced)
+            let (fault, unplaced) = (refusal.fault, refusal.unplaced);
+            (refusal.so_far(), Some(fault), unplaced)
         }
     };
     if met.shares_a_run() {
@@ -13612,8 +13466,9 @@ fn met_contact<T: geom::StoresFoot>(
             outer_edge,
         });
     }
-    if let Some(at) = met.points.iter().chain(&met.beside).next() {
-        return RingOuterVerdict::Contact(match (r.vertex(at.on_a), o.vertex(at.on_b)) {
+    if let Some(at) = met.every().next() {
+        let vertex = |read: &LoopEdge<'_, T>, hit| read.vertex(hit).map(|(vertex, _)| vertex);
+        return RingOuterVerdict::Contact(match (vertex(r, at.on_a), vertex(o, at.on_b)) {
             (Some(ring_vertex), Some(outer_vertex)) => RingContact::Vertex {
                 ring_vertex,
                 outer_vertex,
@@ -13736,7 +13591,7 @@ enum MeetSegment<T: Real> {
 }
 
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
-/// arm 4 has no meeting point for (arm 5's, or the residue) or an
+/// arm 4 has no meeting point for (arm 5's) or an
 /// edge it cannot resolve.
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
@@ -14130,7 +13985,7 @@ fn meet_at<T: geom::StoresFoot>(
 
 /// Whether `p`, a point on `segment`'s carrier, lies inside its trim —
 /// an end included, since arm 4 runs only once no vertex arm has
-/// spoken ([`ring_outer_meeting`]).
+/// spoken ([`segments_contact`]).
 ///
 /// A line's trim is its two signed spans from its ends, each a length
 /// at unit speed. An arc's is the span's own reading of where a point
@@ -14314,8 +14169,7 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
 /// and the disc-class rows here and in `topo_ring_nesting`.
 ///
 /// **Why a `Disc`-class ring gets no second instrument** — the one
-/// home of this argument; check 9's banner and `docs/KERNEL-VERBS.md`
-/// point here. The shape the premise excludes — a ring arc bowing past
+/// home of this argument; `docs/KERNEL-VERBS.md` points here. The shape the premise excludes — a ring arc bowing past
 /// the outer circle while every ring vertex sits inside — is a
 /// CROSSING, and the only case the two-circle closed form (centre
 /// distance plus ring radius against the outer radius) adds over the
@@ -14386,7 +14240,10 @@ fn ring_side<T: geom_brep::ScalarLanes>(
 
 /// An edge's certified carrier, or `None` on a null or unresolvable
 /// one.
-fn certified_carrier<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<&geom_brep::EdgeCurve<T>> {
+pub(crate) fn certified_carrier<T: Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<&geom_brep::EdgeCurve<T>> {
     body.get_edge(edge)
         .and_then(|e| body.get_curve_geom(e.curve))
         .and_then(CurveGeom::certified)
@@ -14399,7 +14256,10 @@ fn loop_cycle_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Option<Vec<HalfEdg
 }
 
 /// The point a vertex stands at.
-fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core::Point3<T>> {
+pub(crate) fn vertex_point<T: Real>(
+    body: &Body<T>,
+    vertex: VertexKey,
+) -> Option<geom_core::Point3<T>> {
     body.points.get(body.vertices.get(vertex)?.point).copied()
 }
 
@@ -21908,7 +21768,7 @@ mod tests {
             loop_cycle_of(&body, l)
                 .unwrap()
                 .into_iter()
-                .map(|he| RingEdge::of(&body, he, band).unwrap())
+                .map(|he| LoopEdge::of(&body, he, band).unwrap())
                 .find(|e| matches!(e.span.carrier(), geom::Curve3::Ellipse(_)))
                 .unwrap()
         });
@@ -21927,7 +21787,7 @@ mod tests {
     /// and with one, that meeting is.
     #[test]
     fn a_refused_meeting_reading_answers_by_what_it_decided() {
-        use geom_brep::curve_pair::{Hit, MeetFault, MeetRefusal, Meeting, Meetings, SpanEnd};
+        use geom_brep::curve_pair::{Hit, MeetFault, MeetRefusal, Meeting, Sense, SpanEnd};
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let straight = Rim::Straight {
@@ -21937,13 +21797,11 @@ mod tests {
         };
         let (body, _, loops) = ellipse_lamina(straight, Rim::Ellipse { phase: 0.0 }, tol);
         let [o, r] =
-            loops.map(|l| RingEdge::of(&body, loop_cycle_of(&body, l).unwrap()[0], band).unwrap());
-        let refused = |fault, found| MeetRefusal {
-            fault,
-            found,
-            unplaced: false,
-            shared: None,
-            beside: Box::default(),
+            loops.map(|l| LoopEdge::of(&body, loop_cycle_of(&body, l).unwrap()[0], band).unwrap());
+        let refused = |fault, found| {
+            let mut refusal = MeetRefusal::from(fault);
+            refusal.found = found;
+            refusal
         };
         let unsettled = MeetFault::Unwalked(geom::PieceWalkRefusal::Exhausted);
         assert!(matches!(
@@ -21958,44 +21816,26 @@ mod tests {
             kind: geom_brep::curve_pair::MeetingKind::AtEnd,
         };
         // A meeting beside a shared run is one too.
-        let beside = || Box::from([at]);
-        let run = Some(geom_brep::curve_pair::Sense::Same);
+        let beside = || MeetRefusal::along_a_run_for_tests(unsettled, Sense::Same, vec![at]);
         for (name, met) in [
             ("found", Err(refused(unsettled, vec![at]))),
-            (
-                "beside, refused",
-                Err(MeetRefusal {
-                    shared: run,
-                    beside: beside(),
-                    ..refused(unsettled, Vec::new())
-                }),
-            ),
-            (
-                "beside",
-                Ok(Meetings {
-                    shared: run,
-                    points: Vec::new(),
-                    beside: beside(),
-                    undecided: None,
-                    took_in: Box::default(),
-                }),
-            ),
+            ("beside, refused", Err(beside())),
+            ("beside", Ok(beside().so_far())),
         ] {
             let got = met_contact(&r, &o, met);
+            let at = |x: &LoopEdge<'_, f64>| x.ends[1].vertex().map(|(vertex, _)| vertex);
             assert!(
                 matches!(
                     got,
                     RingOuterVerdict::Contact(RingContact::Vertex { ring_vertex, outer_vertex })
-                        if ring_vertex == r.ends[1] && outer_vertex == o.ends[1]
+                        if Some(ring_vertex) == at(&r) && Some(outer_vertex) == at(&o)
                 ),
                 "{name}"
             );
         }
         // One whose place is not held is a contact, inside both edges.
-        let unplaced = MeetRefusal {
-            unplaced: true,
-            ..refused(unsettled, Vec::new())
-        };
+        let mut unplaced = refused(unsettled, Vec::new());
+        unplaced.unplaced = true;
         assert!(matches!(
             met_contact(&r, &o, Err(unplaced)),
             RingOuterVerdict::Contact(RingContact::EdgesMeet { ring_edge, outer_edge })

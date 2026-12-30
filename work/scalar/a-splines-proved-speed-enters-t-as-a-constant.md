@@ -27,7 +27,11 @@ The readers are `crates/geom-brep/src/chart_singularity.rs` (`sampled_near`,
 `a-screw-walls-certified-bounds-enter-as-t` is the same debt for a screw's
 wall.
 
+A spline chart's least radius of curvature along an edge enters the same way
+(`crates/geom-brep/src/curve_pair/on_face.rs`, `least_radius`): it says how
+short a part of the edge is read across at a time.
+
 ## Done when
 
-The two readings take the bound as a bound (`geom_core::SupSpeedEnds`), or
+The three readings take the bound as a bound (`geom_core::SupSpeedEnds`), or
 DL5.2 says why it may enter.

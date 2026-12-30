@@ -2320,7 +2320,7 @@ fn certified_crossings<T: geom::StoresFoot>(
     arrival: bool,
     band: Band,
 ) -> Result<Option<usize>, Indeterminate> {
-    use geom_brep::curve_pair::{Span, meet};
+    use geom_brep::curve_pair::{AsOne, Span, meet};
     // A piece of no length (a path's first, from an end already on the
     // turn's height, parallel or iso curve) crosses nothing: the next
     // piece starts at its point and reads a meeting there as its own
@@ -2334,7 +2334,8 @@ fn certified_crossings<T: geom::StoresFoot>(
         Ok(met) => met,
         Err(refusal) => return meet_refused(refusal.fault),
     };
-    if met.shared.is_some() {
+    // What is beside the run says no more of the path than the run does.
+    if let AsOne::One { .. } = met.as_one() {
         return Ok(None);
     }
     Ok(crossings_of(&met.points, arrival.then_some(stop)))

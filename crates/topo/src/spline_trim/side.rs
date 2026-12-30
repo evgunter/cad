@@ -82,8 +82,9 @@
 //! some places of each loop, half way to the rest of the loops
 //! ([`crate::clear_point::beside`]). That is evidence and no certificate. A
 //! lobe that holds none of those points is not seen, nor is one so narrow
-//! that half way into it is not clear: a lobe 4ε wide beside a wide one
-//! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
+//! that half way into it is not clear: a lobe 4ε wide beside a wide one.
+//! Tier 3 reads the loop against itself ([`crate::loop_crossing`]) and
+//! refuses such a lobe, so none is on a body at rest.
 //!
 //! # What `f64` rounds
 //!

@@ -37,13 +37,10 @@ should have handed the body). Under variant (ii):
 - a row pinning which finding a failing body is told:
   `crates/sweep/tests/self_intersection_proves_injectivity.rs`
   `a_body_that_does_not_pass_is_told_one_finding_or_another_and_never_that_it_holds`
-  (1e-6: the finish now refuses it `VertexOnFace` first);
-- a spine curled past a full turn, pinned to build a body that revisits
-  itself: `crates/sweep/tests/bool6_per_slab_stacking.rs`
-  `a_curl_past_a_full_turn_builds_a_spine_that_revisits_itself`
-  (`:128`), `bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body`,
-  `bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses`
-  (`EdgeEdgeCross` 5v1/4v1). Whether the sweep records that touch or
-  refuses is the sweep's call; the row pins neither.
+  (1e-6: the finish now refuses it `VertexOnFace` first).
+
+A spine curled past a full turn was on this list too (three `bool6` rows).
+Tier 3 refuses it since the edges of a curved face are read against each
+other, and those rows say so.
 
 **2026-12-24 (tracker clean-up):** `finish` will refuse a touch inside one solid by asking the embedding question, not by the census (Ev, PR 9621). So these rows flip with `work/embedgate/the-at-rest-gate-certifies-embedding.md`, and this row rides with it. The refusals they are rewritten to are that question's, not the census findings named above.

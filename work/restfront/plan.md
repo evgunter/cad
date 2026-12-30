@@ -58,13 +58,11 @@ decides and words its refusals).
 
 | pri | item | cost |
 |---|---|---|
-| P1 | `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` | H |
 | P3 | `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt` | M |
 
 ### Order
 
-1. **Check 9's arms off the plane** (P1: meeting, then corner), and the
-   ring-on-a-curved-face wording.
+1. **The ring-on-a-curved-face wording.**
 2. **The two exemptions**: the sampled edge, and the loop the
    chart-singularity walk cannot certify.
 
@@ -124,7 +122,6 @@ The sitting ended because no P0 or P1 remains. It closed five rows:
 
 **What is left (all P3 or unpriced):**
 - `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`: `place_on_boundary`'s sampled-carrier exemption.
-- `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges` (H; P1 now).
 - `the-cone-door-reads-an-apex-generators-crossings-through-a-cut-angle`: it now cites the readings the other doors move onto (`span_at_nearer_end`, `first_harmonic_root_directions`). ROOTS' `an-angle-opposite-its-spans-middle-…` is the same class across the torus and ruled doors.
 - `the-region-arm-is-silent-on-spline-faces-and-off-admits-edges`: it now also lists sphere and cone edges outside the doors' `admits`, which tier 3 exempts since `walk_loop` retired.
 - Two unpriced rows.

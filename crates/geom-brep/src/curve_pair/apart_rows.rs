@@ -1,6 +1,7 @@
 //! **Spans shown apart, and not shown.**
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::curve_pair::on_face::{flat, past_on};
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3};
@@ -33,7 +34,7 @@ fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<
 
 /// Whether the nets show `a` and `b` apart, past the escalation.
 fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
-    let least = least_way(a, b, normal, PAIR_VISITS, band())?;
+    let least = least_way(a, b, Some(normal), PAIR_VISITS, band())?;
     assert!(least > band().escalate(), "{least}");
     Ok(())
 }
@@ -187,7 +188,7 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
+    let door = |a, b| past_on(&flat(), (a, b), &[], band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
@@ -205,6 +206,7 @@ fn an_end_is_read_at_the_vertex_it_is_joined_to() {
     let oval = Curve3::spiric(Point3::origin(), up(), x(), ring, 0.5, band()).unwrap();
     let run = (0.2, 0.5);
     let normal = oval.deriv(run.0).cross(oval.deriv(run.1)).normalize();
+    let flat = crate::curve_pair::EdgeOnFace::in_plane(normal);
     let e = band().zero();
     for (which, t, on) in [(SpanEnd::Start, run.0, -1.0), (SpanEnd::Stop, run.1, 1.0)] {
         // Past the end along the spiric, and square to that.
@@ -227,8 +229,9 @@ fn an_end_is_read_at_the_vertex_it_is_joined_to() {
                         line,
                     )
                 };
-                let door =
-                    |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(normal), band());
+                let door = |a, b| {
+                    crate::curve_pair::apart_past_ends(a, b, &[], Some([&flat, &flat]), band())
+                };
                 let got = [door(&own, &other), door(&other, &own)];
                 assert_eq!(
                     got, [want; 2],
@@ -687,11 +690,5 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
     let whole = (0.0, 8.0);
     let (inner, outer) = (skin(8, 0.0), skin(8, gap));
     let (a, b) = (Span::new(&inner, whole), Span::new(&outer, whole));
-    assert!(crate::curve_pair::apart_past_ends(
-        &a,
-        &b,
-        &[],
-        Some(up()),
-        band()
-    ));
+    assert!(past_on(&flat(), (&a, &b), &[], band()));
 }

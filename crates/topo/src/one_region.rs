@@ -33,7 +33,10 @@
 //!   in no other ring, and names the first that is not shown. Loops not
 //!   shown apart need not cross
 //!   ([`ValidationError::LoopsNotShownApart`]). It says nothing of a loop
-//!   that crosses itself, nor of a face with no ring.
+//!   that crosses itself, which check 9 reads on every face
+//!   ([`crate::loop_crossing`]), nor of a face with no ring. Check 9 reads
+//!   two loops that meet as well, in space, and what it has found is not
+//!   found again here.
 //! - **What is exempt on a spline chart**, the one list of it: a face with
 //!   a ring, one of whose loops winds the chart, has no lift, is open or
 //!   has no edge; one whose chart, or whose loops' images, the trim does
@@ -130,7 +133,21 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         // One cut is read against many cycles, and keeps what it reads of
         // its edges from one to the next.
         let mut cuts = std::collections::BTreeMap::new();
+        let loop_of = |cycle: usize| {
+            let first = *cycles[cycle].0.first()?;
+            Some(body.get_half_edge(first)?.parent_loop)
+        };
         for (i, cut) in readings {
+            // Where one lies is not asked of a pair check 9's contact arms
+            // refused, as on a plane, so a crossing is reported once.
+            let met = |&k: &usize| {
+                loop_of(i)
+                    .zip(loop_of(k))
+                    .is_some_and(|(a, b)| contact_found(found, face, [a, b], f.outer))
+            };
+            if cut.iter().any(met) {
+                continue;
+            }
             let Some(other) = first_edge(body, &cycles[cut[0]].0) else {
                 continue; // unreachable: the walk resolved it
             };

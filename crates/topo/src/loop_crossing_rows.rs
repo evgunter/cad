@@ -17,7 +17,7 @@ use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
-use crate::test_support_fixtures::{plane_every_face, prism};
+use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key};
 use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
 
 fn tol() -> Tol {
@@ -515,6 +515,422 @@ fn a_shared_run() {
     );
 }
 
+/// **A run of a line and a spline is one touch, whichever edge the loop has
+/// first.** The face is a C that closes on itself about the void over
+/// `(0, 0.4)`: its lower jaw's top is the edge from `(0.9, 0.3)` to `(0, 0.3)`,
+/// and its upper jaw's foot is a spline that leaves `(0.4, 0.3)` along that
+/// edge and turns up past its end. Red where the line alone says how the pair's
+/// run is read.
+#[test]
+fn a_run_of_a_line_and_a_spline_in_either_order() {
+    let outline = [
+        (0.9, 0.3),
+        (0.0, 0.3),
+        (0.0, 0.6),
+        (0.4, 0.6),
+        (0.4, 0.3),
+        (1.1, 0.6),
+        (1.1, 0.9),
+        (-0.5, 0.9),
+        (-0.5, -0.3),
+        (0.9, -0.3),
+    ];
+    let path = [outline[4], (1.1, 0.3), outline[5]];
+    for first in [0, 4] {
+        let at = |k: usize| (k + 10 - first) % 10;
+        let mut turned = outline;
+        turned.rotate_left(first);
+        let (mut body, v, e) = sheet(&turned, &[]);
+        let (line, spline) = (e[at(0)], e[at(4)]);
+        set_path(&mut body, spline, &path, 0);
+        let [a, b] = crate::census::ordered(line, spline);
+        let on = |vertex, edge| CensusContact::VertexOnEdge { vertex, edge };
+        touches(
+            &format!("from corner {first}"),
+            &body,
+            &[
+                CensusContact::EdgeEdgeOverlap { a, b },
+                on(v[at(4)], line),
+                on(v[at(0)], spline),
+            ],
+        );
+    }
+}
+
+/// **A run whose two ends ask for different sides is a crossing.** The loop is
+/// a figure of eight whose two passes share the stretch over `(0.4, 0.9)` on
+/// `y = 0.3`, run opposite ways: read alone, each end is a touch, one with the
+/// void between the passes and the other with the face. So with the passes on
+/// lines, with one on a spline, and with either cut into two edges or three
+/// along the run, and from whichever corner the loop starts, so that the run
+/// goes on through its first and last. The C that closes on itself along the
+/// same stretch, cut the same ways, touches. Red where the ends are not read together, and with a
+/// cut where the runs that go on from each other are not.
+#[test]
+fn a_run_whose_ends_ask_for_two_sides_crosses() {
+    let eight = [
+        vec![(0.0, 0.3), (0.0, 0.0), (0.4, 0.0), (0.4, 0.3)],
+        vec![(1.1, 0.3), (1.1, 0.6), (1.5, 0.6), (1.5, -0.5), (0.9, -0.5)],
+    ];
+    let c = [
+        vec![(0.0, 0.3), (0.0, 0.6), (0.4, 0.6), (0.4, 0.3)],
+        vec![
+            (1.1, 0.3),
+            (1.1, 0.9),
+            (-0.5, 0.9),
+            (-0.5, -0.3),
+            (0.9, -0.3),
+        ],
+    ];
+    let cuts = |xs: &[f64]| xs.iter().map(|&x| (x, 0.3)).collect::<Vec<_>>();
+    for (on_one, on_other) in [
+        (vec![], vec![]),
+        (vec![0.7], vec![]),
+        (vec![], vec![0.7]),
+        (vec![0.7], vec![0.6]),
+        (vec![0.7], vec![0.7]),
+        (vec![0.8, 0.5], vec![0.6, 0.7]),
+    ] {
+        for (crossed, [near, far]) in [(true, &eight), (false, &c)] {
+            let [one, other] = [cuts(&on_one), cuts(&on_other)];
+            let outline = [&[(0.9, 0.3)][..], &one, near, &other, far].concat();
+            let n = outline.len();
+            let start = one.len() + near.len();
+            for (spline, first) in [false, true]
+                .into_iter()
+                .flat_map(|spline| (0..n).map(move |first| (spline, first)))
+            {
+                let mut turned = outline.clone();
+                turned.rotate_left(first);
+                let at = |k: usize| (k + n - first) % n;
+                let (mut body, _, e) = sheet(&turned, &[]);
+                if spline {
+                    // The second pass's first piece, a spline on its chord.
+                    let (from, to) = (outline[start], outline[start + 1]);
+                    let mid = ((from.0 + to.0) / 2.0, 0.3);
+                    set_path(&mut body, e[at(start)], &[from, mid, to], 1);
+                }
+                let label =
+                    format!("{crossed} {on_one:?} {on_other:?} spline {spline} from {first}");
+                if crossed {
+                    let along = (0..=one.len()).chain(start..=start + other.len());
+                    let along: Vec<_> = along.map(|k| Cell::Edge(e[at(k)])).collect();
+                    crosses(&label, &body, &along);
+                } else {
+                    let (words, touched) = arm(&body);
+                    assert_eq!(words, vec![], "{label}: a touch is no refusal");
+                    assert_ne!(runs(&touched), 0, "{label}: {touched:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **An edge that runs along another, leaves it and comes back is not
+/// passed**, by a reading of some of its runs alone: the upper jaw of a C rests
+/// on the lower one by one spline that lifts off it once, and then lifts off
+/// again or dips under it. The dip crosses, though each run's outer end is a
+/// touch.
+#[test]
+fn an_edge_that_leaves_a_run_and_comes_back_is_not_passed_over_a_dip() {
+    for (turn, dips) in [(0.4, false), (0.2, true)] {
+        let path = [
+            (0.4, 0.3),
+            (0.8, 0.3),
+            (1.0, 0.4),
+            (1.2, 0.3),
+            (1.6, 0.3),
+            (1.8, turn),
+            (2.0, 0.3),
+            (2.6, 0.3),
+        ];
+        let outline = [
+            (3.0, 0.3),
+            (0.0, 0.3),
+            (0.0, 0.6),
+            (0.4, 0.6),
+            path[0],
+            path[7],
+            (3.2, 0.6),
+            (3.2, 0.9),
+            (-0.5, 0.9),
+            (-0.5, -0.3),
+            (3.0, -0.3),
+        ];
+        for raise in [0, 2] {
+            let (mut body, _, e) = sheet(&outline, &[]);
+            set_path(&mut body, e[4], &path, raise);
+            let (words, _) = arm(&body);
+            let undecided = |w: &_| matches!(w, ValidationError::LoopSelfMeetingUndecided { .. });
+            assert!(
+                !(dips && words.is_empty()) && (dips || words.iter().all(undecided)),
+                "to {turn}, raised {raise}: {words:?}"
+            );
+        }
+    }
+}
+
+/// The runs among `touched`.
+fn runs(touched: &[CensusContact]) -> usize {
+    let run = |t: &&CensusContact| matches!(t, CensusContact::EdgeEdgeOverlap { .. });
+    touched.iter().filter(run).count()
+}
+
+/// **Each run of a loop is read for itself.** An upper jaw rests on a lower one
+/// by two feet, the void between the passes, and at the left a notch from the
+/// top reaches the bottom edge along its whole floor, the face between them.
+/// Three touches, and no crossing. Red where all that a loop's runs ask is put
+/// together.
+#[test]
+fn runs_apart_on_one_loop_ask_nothing_of_each_other() {
+    let outline = [
+        (1.7, 0.3),
+        (0.0, 0.3),
+        (0.0, 0.6),
+        (0.4, 0.6),
+        (0.4, 0.3),
+        (0.7, 0.3),
+        (0.7, 0.6),
+        (1.0, 0.6),
+        (1.0, 0.3),
+        (1.3, 0.3),
+        (1.3, 0.9),
+        (-1.5, 0.9),
+        (-1.5, -0.3),
+        (-2.0, -0.3),
+        (-2.0, 0.9),
+        (-2.5, 0.9),
+        (-2.5, -0.3),
+        (1.7, -0.3),
+    ];
+    let (body, _, _) = sheet(&outline, &[]);
+    let (words, touched) = arm(&body);
+    assert_eq!(words, vec![], "three touches are no refusal");
+    assert_eq!(runs(&touched), 3, "{touched:?}");
+}
+
+/// **A run straight on through one point that the loop passes twice is asked
+/// there like anywhere else**, whether the point is on two keys, on one, or one
+/// vertex. Two blocks on a neck squeezed to nothing touch, the face between the
+/// passes; so do two jaws, closed as far as the notch behind them, the void
+/// between. A loop whose passes change places along the run crosses. Red where
+/// one key is taken for the void between, or asks nothing, and where two lines
+/// from one vertex are not read.
+#[test]
+fn a_run_straight_on_through_one_point_passed_twice() {
+    let neck = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (3.0, 1.0),
+        (3.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (3.0, 2.0),
+        (3.0, 1.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 2.0),
+        (0.0, 2.0),
+    ];
+    let jaws = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 2.0),
+        (0.0, 2.0),
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 1.5),
+        (3.0, 1.5),
+        (3.0, 0.5),
+        (2.0, 0.5),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+    ];
+    let across = [
+        (0.0, 1.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let one_vertex = |body: &mut Body<f64>, pair: [VertexKey; 2]| {
+        share_a_point_key(body, pair);
+        for (_, half) in body.half_edges.iter_mut() {
+            if half.start == pair[1] {
+                half.start = pair[0];
+            }
+        }
+        body.vertices.remove(pair[1]);
+    };
+    for (name, outline, pair, crossed) in [
+        ("neck", &neck[..], [3, 10], false),
+        ("jaws", &jaws[..], [5, 12], false),
+        ("across", &across[..], [1, 8], true),
+    ] {
+        for (at, joined) in [
+            ("two keys", None),
+            ("one key", Some(share_a_point_key as fn(&mut _, _))),
+            ("one vertex", Some(one_vertex)),
+        ] {
+            let (mut body, v, e) = sheet(outline, &[]);
+            if let Some(join) = joined {
+                join(&mut body, pair.map(|k| v[k]));
+            }
+            let label = format!("{name}, {at}");
+            if crossed {
+                let edges = e.iter().copied().map(Cell::Edge);
+                let among: Vec<_> = edges.chain(v.iter().copied().map(Cell::Vertex)).collect();
+                crosses(&label, &body, &among);
+            } else {
+                let (words, touched) = arm(&body);
+                assert_eq!(words, vec![], "{label}: a touch is no refusal");
+                assert_ne!(runs(&touched), 0, "{label}: {touched:?}");
+            }
+        }
+    }
+}
+
+/// **A run whose ends are each read by half is undecided, on the margin that
+/// was in band.** The corners of a loop that touches itself along a run stand
+/// up to 0.3 zeros off, so that on one of the two faces one end shows that the void may stand
+/// between the passes and leaves the face open, and the other the other way
+/// about.
+/// *Red* where a run passes on what no two of its ends agree on.
+#[test]
+fn a_run_with_each_end_half_read_is_undecided() {
+    let eps = tol().eps();
+    let outline = [
+        ((1.0, 0.2931), (0.0, 0.2592)),
+        ((0.0, 0.0951), (0.0, 0.0759)),
+        ((0.0, 0.0702), (1.0, -0.0039)),
+        ((3.0, 0.1878), (1.0, -0.2454)),
+        ((3.0, -0.0492), (3.0, -0.0936)),
+        ((4.0, -0.0132), (3.0, -0.0738)),
+        ((4.0, 0.2370), (1.0, 0.1938)),
+        ((2.0, -0.1842), (1.0, 0.2946)),
+        ((1.0, -0.0360), (1.0, -0.1719)),
+    ]
+    .map(|(x, y)| (x.0 + x.1 * eps, y.0 + y.1 * eps));
+    let (words, _) = arm(&sheet(&outline, &[]).0);
+    assert!(
+        matches!(
+            words[..],
+            [ValidationError::LoopSelfMeetingUndecided {
+                why: SelfMeetingUnread::Escalated(_),
+                ..
+            }]
+        ),
+        "one face's turn is in band: {words:?}"
+    );
+}
+
+/// Puts `edge` on the spline of degree `1 + raise` along the straight pieces of
+/// `path`, a knot at each corner.
+fn set_path(body: &mut Body<f64>, edge: EdgeKey, path: &[(f64, f64)], raise: usize) {
+    let last = f64::from(u32::try_from(path.len() - 1).unwrap());
+    let mut knots = vec![0.0];
+    knots.extend((0..path.len()).map(|k| f64::from(u32::try_from(k).unwrap())));
+    knots.push(last);
+    let mut net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+        path.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+        vec![1.0; path.len()],
+    )
+    .unwrap();
+    if raise > 0 {
+        net = net.elevate_degree(raise).unwrap();
+    }
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let face = body.face_of_half_edge(he).unwrap();
+    let spec = geom_brep::EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::chart(body.get_face(face).unwrap().surface),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(net))),
+        param_start: 0.0,
+        param_end: last,
+    };
+    body.set_edge_curve(edge, spec, tol()).unwrap();
+}
+
+/// **An edge that runs along another and comes back over it crosses it
+/// there.** A spline edge leaves `(0.4, 0.3)` along the edge from `(0.9, 0.3)`
+/// to `(0, 0.3)`, which the loop runs the other way, so the run is a touch. It
+/// goes on past that edge's end and round below, up over the edge at `x = 0.1`
+/// and down again at `0.3`. The loop crosses itself nowhere else. (The void
+/// over the edge is tall, so that the loop winds one way on its chords, which
+/// give its faces' planes, and on the spline.) The arm reads the spline in the
+/// parts that run on, so the crossings are another part's than the run is.
+#[test]
+fn a_run_and_a_crossing_beside_it() {
+    let outline = [
+        (0.4, 0.3),
+        (0.3, 0.0),
+        (0.9, 0.0),
+        (0.9, 0.3),
+        (0.0, 0.3),
+        (0.0, 3.0),
+        (0.4, 3.0),
+    ];
+    let path = [
+        outline[0],
+        (1.1, 0.3),
+        (1.1, -0.5),
+        (0.1, -0.5),
+        (0.1, 0.4),
+        (0.3, 0.4),
+        outline[1],
+    ];
+    for raise in [0, 2] {
+        let (mut body, _, e) = sheet(&outline, &[]);
+        set_path(&mut body, e[0], &path, raise);
+        crosses(
+            &format!("beside the run, raised {raise}"),
+            &body,
+            &[Cell::Edge(e[0]), Cell::Edge(e[3])],
+        );
+    }
+}
+
+/// **Two arcs that run together at both their ends are two runs**, each read
+/// for itself: the loop comes to the unit circle from outside at `0`, goes round
+/// it to `4` and inside, then from inside at `0.5`, a turn on, back round to `3`
+/// and out. It is a spiral, the second arc outside the first over `(3, 4)` and
+/// inside it over `(0, 0.5)`, and crosses itself nowhere. Red where the two runs
+/// are taken for one.
+#[test]
+fn two_arcs_that_run_together_at_both_ends_touch() {
+    let at = |t: f64| (t.cos(), t.sin());
+    let far = 2.0 * PI + 0.5;
+    let outline = [
+        at(0.0),
+        at(4.0),
+        (0.0, -0.3),
+        at(far),
+        at(3.0),
+        (-2.0, 1.0),
+        (-2.0, 3.0),
+        (3.0, 3.0),
+        (3.0, 0.0),
+    ];
+    let arcs = [
+        (0, circle(0.0, 1.0, true, 1.0), (0.0, 4.0)),
+        (3, circle(0.0, 1.0, false, 1.0), (-far, -3.0)),
+    ];
+    let (body, ..) = sheet(&outline, &arcs);
+    let (words, touched) = arm(&body);
+    assert_eq!(words, vec![], "a touch is no refusal");
+    assert_ne!(runs(&touched), 0, "{touched:?}");
+}
+
 /// **A run beside an end left in band is undecided**: two arcs of the unit
 /// circle, the one over `(0, 4)` and the other back from just short of a
 /// turn to `3`, touch along `(3, 4)` and at the circle's start. With the
@@ -763,6 +1179,82 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     crossing(recorded.as_slice());
 }
 
+/// **A loop that crosses itself along a stretch it runs twice refuses**: a
+/// figure of eight with straight edges, whose two passes run one stretch
+/// opposite ways and change sides over it. At either end alone the face or
+/// the void lies apart, as where two passes touch, so the two ends are one
+/// reading. One pass bends at the stretch's ends, or both do, and one may take
+/// the stretch in two edges, whose ends in its middle are no end of it. Two
+/// passes that keep their sides, a face with a waist of no width, touch.
+#[test]
+fn a_loop_that_changes_sides_over_a_shared_run_crosses() {
+    let bent = [
+        (0.0, 1.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (4.0, -2.0),
+        (4.0, 2.0),
+        (2.0, 0.0),
+        (1.0, 0.0),
+        (0.0, -1.0),
+    ];
+    let straight = [
+        (1.0, 1.0),
+        (1.0, 0.0),
+        (2.0, 0.0),
+        (2.0, -2.0),
+        (4.0, -2.0),
+        (4.0, 0.0),
+        (2.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 1.0),
+    ];
+    let mut waist = bent;
+    (waist[0], waist[7]) = (bent[7], bent[0]);
+    // The second pass with a vertex in the stretch's middle.
+    let halved = |outline: &[(f64, f64)]| {
+        let mut halved = outline.to_vec();
+        halved.insert(6, (1.5, 0.0));
+        halved
+    };
+    let (bent_halved, waist_halved) = (halved(&bent), halved(&waist));
+    let read = |outline: &[(f64, f64)]| {
+        let p = prism::<f64>(outline, 1.0, tol());
+        let mut found = crate::validate_geometric(&p.body, tol())
+            .err()
+            .unwrap_or_default();
+        found.retain(|e| {
+            matches!(
+                e,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+            )
+        });
+        found
+    };
+    assert_eq!(read(&waist), vec![], "the waist");
+    assert_eq!(read(&waist_halved), vec![], "the waist, one side halved");
+    let figures = [
+        ("bent", &bent[..]),
+        ("straight", &straight),
+        ("halved", &bent_halved),
+    ];
+    let mut other = figures
+        .map(|(label, outline)| (label, read(outline)))
+        .to_vec();
+    other.retain(|(_, found)| {
+        !matches!(
+            found[..],
+            [
+                ValidationError::LoopCrossesItself { .. },
+                ValidationError::LoopCrossesItself { .. }
+            ]
+        )
+    });
+    assert_eq!(other, vec![], "one crossing per cap");
+}
+
 /// Two arcs that share the corner `V` near `(1.9, -0.35)` and near one
 /// another again at `(0, 1)`, `rise` apart there, and the chord joining
 /// their free ends: the ellipse `x²/4 + y² = 1` counter-clockwise past the
@@ -814,14 +1306,6 @@ fn splined_finger(split: bool) -> (Body<f64>, Vec<VertexKey>, Vec<EdgeKey>) {
     let (mut body, v, e) = sheet(&outline, &[]);
     crate::test_support_fixtures::draw_on_bezier_arc(&mut body, e[0], 0.8, 0.5, tol());
     (body, v, e)
-}
-
-/// Puts the second vertex on the first's point key.
-fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
-    let point = body.get_vertex(keep).unwrap().point;
-    let orphan = body.get_vertex(gone).unwrap().point;
-    body.vertices.get_mut(gone).unwrap().point = point;
-    body.points.remove(orphan);
 }
 
 /// Both faces refuse once, each undecided on two of `among`, for a reason
@@ -1062,7 +1546,7 @@ fn a_corner_beside_a_spline() {
     let [a, b] = [v[1], v[5]];
     let met = CensusContact::VertexVertex { a, b };
     touches("on its vertex", &body, &[met]);
-    one_key(&mut body, [a, b]);
+    share_a_point_key(&mut body, [a, b]);
     touches("on one point key", &body, &[]);
 }
 
@@ -1190,7 +1674,7 @@ fn tangent_sides_at_two_vertices_of_one_place() {
             let (mut body, v, _) = sheet(&outline, &arcs);
             let [a, b] = [v[4], v[8]];
             if one {
-                one_key(&mut body, [a, b]);
+                share_a_point_key(&mut body, [a, b]);
                 touches(&format!("{name}, on one key"), &body, &[]);
             } else if under {
                 crosses("under", &body, &[a, b].map(Cell::Vertex));
@@ -1270,6 +1754,71 @@ fn the_census_finds_each_touch() {
             assert!(found.contains(&touch), "{label}: {touch:?} among {found:?}");
         }
     }
+}
+
+/// **So it does where the stretch is a spline**: the figure of eight of
+/// [`a_loop_that_changes_sides_over_a_shared_run_crosses`] and its waist, the
+/// stretch bowed, one spline edge for each pass.
+#[test]
+fn a_loop_that_changes_sides_over_a_shared_spline_crosses() {
+    let there = [(1.0, 0.0), (1.3, 0.2), (1.7, 0.2), (2.0, 0.0)];
+    let mut back = there;
+    back.reverse();
+    let read = |first: f64| {
+        let outline = [
+            (0.0, first),
+            (1.0, 0.0),
+            (2.0, 0.0),
+            (4.0, -2.0),
+            (4.0, 2.0),
+            (2.0, 0.0),
+            (1.0, 0.0),
+            (0.0, -first),
+        ];
+        splined_sheet::<f64>(&outline, &[(1, there), (5, back)])
+    };
+    assert_eq!(arm(&read(-1.0).0).0, vec![], "the waist");
+    let (body, v, e) = read(1.0);
+    let ends = [v[1], v[2], v[5], v[6]].map(Cell::Vertex);
+    let among = [&ends[..], &[e[1], e[5]].map(Cell::Edge)].concat();
+    crosses("bent", &body, &among);
+}
+
+/// **A corner's cusp between two splines that turn far is read on the whole
+/// edges**: two of one turn that leave a corner along one ray and part by the
+/// eighth power of the way. Each is cut into parts where it has turned, there
+/// still in the band of the other, and a part past the cut shares no end with
+/// it. The same two crossed on the way are not passed.
+#[test]
+fn a_cusp_beside_a_cut_on_a_plane() {
+    let e = Band::linear(tol()).unwrap().escalate();
+    let size = 1e5 * e;
+    let at = |k: usize| {
+        let turn = 0.3 * k as f64;
+        (size * turn.sin(), size * (1.0 - turn.cos()))
+    };
+    let first: Vec<_> = (0..=8).map(at).collect();
+    // The last pole, and the one before it, moved out along the last's radius.
+    let (sin, cos) = 2.4_f64.sin_cos();
+    let sheet = |last: f64, before: f64| {
+        let mut second = first.clone();
+        for (k, by) in [(8, last), (7, before)] {
+            second[k].0 += by * e * sin;
+            second[k].1 -= by * e * cos;
+        }
+        let (mut body, _, edges) = sheet_at::<f64>(&[at(0), at(8), second[8]], &[]);
+        draw(&mut body, edges[0], bezier(&first));
+        second.reverse();
+        draw(&mut body, edges[2], bezier(&second));
+        body
+    };
+    for last in [12.0, 20.0, 40.0] {
+        touches(&format!("{last}"), &sheet(last, 0.0), &[]);
+    }
+    // Under the first for the first six sevenths of the way, by 14 e at most:
+    // the lobe past the crossing is the larger, so the face is not inside out.
+    let (words, _) = arm(&sheet(120.0, -100.0));
+    assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
 }
 
 /// A cubic of the `z = 0` plane over `[0, 1]`, by its poles.
@@ -1633,7 +2182,9 @@ fn a_door_names_the_fault_that_says_most() {
 /// the line across it is not passed.** Beside such a crossing the two run
 /// level too, and the sides read where they do may lie apart
 /// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
-/// not settle there.
+/// not settle there. The offset doors' reading of a moved edge
+/// ([`crate::replace_face::moved_boundary_holds`]) refuses it too, unread or, at
+/// a fine ε, as edges that meet.
 #[test]
 fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
     // `y = (x − 2)³` over `x` from 3.5 down to 1, its poles by the blossom.
@@ -1648,7 +2199,20 @@ fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
         poles[3],
         (-1.0, poles[3].1),
     ];
-    let (words, _) = arm(&splined_sheet::<f64>(&outline, &[(3, poles)]).0);
+    let (body, _, e) = splined_sheet::<f64>(&outline, &[(3, poles)]);
+    // Nor does a door that moved the edge pass it.
+    let band = Band::linear(tol()).unwrap();
+    let moved = crate::replace_face::moved_boundary_holds(&body, [e[3]], band).unwrap_err();
+    assert!(
+        matches!(
+            moved,
+            crate::ReplaceFaceError::MovedEdgesUnread { edge, other, .. }
+                | crate::ReplaceFaceError::MovedEdgesMeet { edge, other, .. }
+                if (edge, other) == (e[3], e[0])
+        ),
+        "{moved:?}"
+    );
+    let (words, _) = arm(&body);
     assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
     assert!(
         words.iter().all(|word| matches!(

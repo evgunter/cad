@@ -3743,21 +3743,10 @@ fn past_ends(
     b: &Span<'_, f64>,
     ends: &[(super::SpanEnd, super::SpanEnd)],
 ) -> bool {
-    past_ends_in(Some(Vec3::unit_z()), a, b, ends)
-}
-
-/// [`past_ends`] of two spans in the plane of normal `plane`, or in none
-/// that is known.
-#[track_caller]
-fn past_ends_in(
-    plane: Option<Vec3<f64>>,
-    a: &Span<'_, f64>,
-    b: &Span<'_, f64>,
-    ends: &[(super::SpanEnd, super::SpanEnd)],
-) -> bool {
+    let flat = super::on_face::flat();
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, plane, band());
-    let back = super::apart_past_ends(b, a, &swapped, plane, band());
+    let past = super::on_face::past_on(&flat, (a, b), ends, band());
+    let back = super::on_face::past_on(&flat, (b, a), &swapped, band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -3873,8 +3862,8 @@ fn two_spans_stand_apart_past_a_shared_end() {
     assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by a cut");
 }
 
-/// **Two spans that part at the end they share stand apart past it in no
-/// plane** ([`super::apart_past_ends`]), on circles from ten escalations up:
+/// **Two spans that part at the end they share stand apart past it with no
+/// face named** ([`super::apart_past_ends`]), on circles from ten escalations up:
 /// a rim and the upright line from its seam, which touches both ends of it,
 /// and two great circles of one sphere that leave one meeting for the
 /// other. They do not where the end is not named, nor where they come
@@ -3890,7 +3879,11 @@ fn two_spans_that_part_at_a_shared_end_need_no_plane() {
     for r in [10.0 * e, 100.0 * e, 1e-3, 1.0] {
         let apart = |a: &Carried, b: &Carried, ends: &[_]| {
             let (a, b) = (Span::new(&a.0, a.1), Span::new(&b.0, b.1));
-            past_ends_in(None, &a, &b, ends)
+            let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
+            let past = super::apart_past_ends(&a, &b, ends, None, band());
+            let back = super::apart_past_ends(&b, &a, &swapped, None, band());
+            assert_eq!(past, back, "alike in either order");
+            past
         };
         let round = |axis: [f64; 3]| circle([0.0; 3], axis, r);
         let rim = round([0.0, 0.0, 1.0]);
@@ -4011,6 +4004,62 @@ fn a_distance_a_sixth_past_the_escalation_is_apart() {
     }
 }
 
+/// The straight span from `from` to `to`.
+fn segment(from: Point3<f64>, to: Point3<f64>) -> Carried {
+    let way = to - from;
+    let along = geom_core::UnitVec3::along(way);
+    (Curve3::line(from, along), (0.0, way.norm()))
+}
+
+/// **A line that rises out of the plane of a rim it leaves is apart from
+/// it past the end they share**, on no one plane, whatever the rim's size:
+/// a seam beside the whole rim of a rod, down to a few ε wide. A line in the
+/// rim's plane that crosses it again is not.
+#[test]
+fn a_seam_is_apart_from_its_rim_past_the_end_they_share() {
+    use super::SpanEnd::{Start, Stop};
+    let whole = [(Start, Start), (Start, Stop)];
+    let read = |r: f64, to: [f64; 3], ends: &[_]| {
+        let rim = flat_circle(0.0, r);
+        let start = Point3::new(r, 0.0, 0.0);
+        let to = Point3::new(to[0], to[1], to[2]);
+        let line = segment(start, to);
+        let (line, rim) = (
+            Span::new(&line.0, line.1),
+            Span::new(&rim, (0.0, 2.0 * core::f64::consts::PI)),
+        );
+        let back: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
+        let said = super::apart_past_ends(&line, &rim, ends, None, band());
+        let swapped = super::apart_past_ends(&rim, &line, &back, None, band());
+        assert_eq!(said, swapped);
+        said
+    };
+    for r in [2.0 * band().zero(), 3.0 * band().escalate(), 0.01, 5.0] {
+        assert!(read(r, [r, 0.0, 1.0], &whole), "{r}: along the axis");
+        assert!(read(r, [r - 1.0, 0.0, 1.0], &whole), "{r}: leaning over it");
+        assert!(!read(r, [-3.0 * r, 0.0, 0.0], &whole), "{r}: across it");
+    }
+}
+
+/// **Two spans on no one plane** are apart by their distance in space, and
+/// not where they meet.
+#[test]
+fn two_spans_in_space_are_read_with_no_plane() {
+    let rim = flat_circle(0.0, 1.0);
+    let read = |off: f64| {
+        let at = Point3::new(1.0 + off, 0.0, -1.0);
+        let post = segment(at, at + Vec3::new(0.0, 0.0, 2.0));
+        let (post, rim) = (Span::new(&post.0, post.1), Span::new(&rim, (-1.0, 1.5)));
+        let said = super::apart_past_ends(&post, &rim, &[], None, band());
+        assert_eq!(said, super::apart_past_ends(&rim, &post, &[], None, band()));
+        said
+    };
+    for off in [2.0 * band().escalate(), 1e-3, 0.5] {
+        assert!(read(off) && read(-off), "{off} off the rim");
+    }
+    assert!(!read(0.0) && !read(0.5 * band().escalate()));
+}
+
 /// **A walk past its budget shows nothing**: two circles about one centre a
 /// fifth past the escalation apart, along a radian of them. A piece clears
 /// there only where it is no longer than `√(8·0.2e)`, some eight thousand to
@@ -4020,12 +4069,11 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
     let gap = 1.2 * band().escalate();
     let (inner, outer) = (flat_circle(0.0, 1.0), flat_circle(0.0, 1.0 + gap));
     let read = |run: f64| {
-        let normal = Vec3::new(0.0, 0.0, 1.0);
         let (a, b) = (
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], Some(normal), band())
+        super::on_face::past_on(&super::on_face::flat(), (&a, &b), &[], band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");
@@ -4113,4 +4161,116 @@ fn a_long_ellipses_end_stands_apart_from_its_chord() {
     let [left, right] = [(-h, 0.0), (0.0, h)].map(|run| Span::new(&end, run));
     let halves = past_ends(&left, &right, &[(Stop, Start)]);
     assert_eq!((with_chord, halves), (true, true));
+}
+
+/// **From which rim on a seam is settled beside it**, on each kind of wall:
+/// the two spans are shown apart past the end they share, or
+/// [`meet`] finds that end alone. A line that rises steeply out of a
+/// conic's plane is settled beside any rim. Every other pair waits until
+/// the rim is as wide as the band's escalation, and a line that lies close
+/// to the rim's plane, a flat cone's, until three times that.
+#[test]
+fn a_seam_is_settled_beside_a_rim_from_a_width_on_each_kind_of_wall() {
+    use super::SpanEnd::{Start, Stop};
+    use core::f64::consts::{FRAC_1_SQRT_2, TAU};
+    let spline = |at: Vec<Point3<f64>>| {
+        let fitted = geom::NurbsCurve3::interpolate(&at, 3).unwrap();
+        (Curve3::Nurbs(std::sync::Arc::new(fitted)), (0.0, 1.0))
+    };
+    // A rim round the axis of radius `r`, waved along it as a rod's is where
+    // it meets another.
+    let waved = |r: f64| {
+        let at = (0..=16).map(|k| {
+            let a = TAU * f64::from(k % 16) / 16.0;
+            Point3::new(r * a.cos(), r * a.sin(), 0.3 * r * (2.0 * a).sin())
+        });
+        spline(at.collect())
+    };
+    let ring = |c: [f64; 3], n: [f64; 3], r: f64| {
+        let [c, n] = [c, n].map(Vec3::from_array);
+        let u = Vec3::new(1.0, 0.0, 0.0);
+        let round = Curve3::circle(Point3::origin() + c, n, geom_core::Size::fixture(r), u);
+        (round, (0.0, TAU))
+    };
+    let (up, back) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    let flat = |r: f64| ring([0.0; 3], up, r);
+    let rise = |r: f64, z: f64, along: [f64; 3]| {
+        let from = Point3::new(r, 0.0, z);
+        segment(from, from + Vec3::from_array(along))
+    };
+    let steep = [FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2];
+    let shallow = [0.985, 0.0, 0.17];
+    let bowed = |r: f64| {
+        let t = |k: i32| f64::from(k) / 6.0;
+        spline(
+            (0..=6)
+                .map(|k| Point3::new(r + 0.1 * t(k) * t(k), 0.0, t(k)))
+                .collect(),
+        )
+    };
+    let tilted = |r: f64| {
+        let across = [-FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2];
+        let rim = ellipse([0.0; 3], across, steep, r / FRAC_1_SQRT_2, r);
+        (rim, (0.0, TAU))
+    };
+    let pole = |r: f64| {
+        let (great, _) = ring([0.0; 3], back, 1.0);
+        (
+            (great, (r.asin(), 1.5)),
+            ring([0.0, 0.0, (1.0 - r * r).sqrt()], up, r),
+        )
+    };
+    let tube = |r: f64| {
+        let (equator, _) = ring([0.0; 3], up, 1.0 + r);
+        ((equator, (0.0, 1.5)), ring([1.0, 0.0, 0.0], back, r))
+    };
+    let cut_tube = |r: f64| {
+        let (u, axis) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let mint = Band::new(1e-11, 1e-10).unwrap();
+        let torus = geom::RingTorus::given(3.0, r, mint).unwrap();
+        let oval = Curve3::spiric(Point3::origin(), axis, u, torus, 0.5, mint).unwrap();
+        let from = oval.eval(0.0) - Point3::origin();
+        let size = geom_core::Size::fixture(from.norm());
+        let equator = Curve3::circle(Point3::origin(), axis, size, from.normalize());
+        ((equator, (0.0, 1.5)), (oval, (0.0, TAU)))
+    };
+    type Pair<'a> = &'a dyn Fn(f64) -> (Carried, Carried);
+    let walls: [(&str, f64, Pair<'_>); 11] = [
+        ("a cylinder, a circle", 1.0, &|r| {
+            (rise(r, 0.0, up), flat(r))
+        }),
+        ("a cylinder, an ellipse", 1.0, &|r| {
+            (rise(r, r, up), tilted(r))
+        }),
+        ("a cylinder, a spline", 10.0, &|r| {
+            (rise(r, 0.0, up), waved(r))
+        }),
+        ("a cone, a circle", 1.0, &|r| (rise(r, 0.0, steep), flat(r))),
+        ("a cone, a spline", 10.0, &|r| {
+            (rise(r, 0.0, steep), waved(r))
+        }),
+        ("a flat cone, a circle", 30.0, &|r| {
+            (rise(r, 0.0, shallow), flat(r))
+        }),
+        ("a sphere, a circle", 10.0, &pole),
+        ("a torus, a circle", 10.0, &tube),
+        ("a torus, a spiric", 10.0, &cut_tube),
+        ("a spline wall, a circle", 10.0, &|r| (bowed(r), flat(r))),
+        ("a spline wall, a spline", 10.0, &|r| (bowed(r), waved(r))),
+    ];
+    let shared = |m: &super::Meeting<f64>| matches!((m.on_a, m.on_b), (Hit::End(_), Hit::End(_)));
+    for (wall, from, pair) in walls {
+        let wide = [
+            1.0, 2.0, 5.0, 10.0, 12.0, 20.0, 30.0, 50.0, 100.0, 300.0, 1e4, 1e6, 1e8,
+        ];
+        for width in wide.into_iter().filter(|&width| width >= from) {
+            let (seam, rim) = pair(width * ZERO);
+            let (a, b) = (Span::new(&seam.0, seam.1), Span::new(&rim.0, rim.1));
+            let ends = [(Start, Start), (Start, Stop)];
+            let settled = super::apart_past_ends(&a, &b, &ends, None, band())
+                || meet(&a, &b, band())
+                    .is_ok_and(|m| m.undecided.is_none() && m.points.iter().all(shared));
+            assert!(settled, "{wall}: a rim of radius {width} eps");
+        }
+    }
 }

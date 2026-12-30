@@ -28,7 +28,7 @@
 use crate::straight_edge::CarrierRead;
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    AsOne, Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
     SpanEnd,
 };
 use geom_core::k_stats::AttemptEnd;
@@ -36,7 +36,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, S
 
 use super::{CensusUnsupportedCause, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, VertexKey};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::validate::EdgeTangentUnread;
 
@@ -781,7 +781,7 @@ fn runs_cover<T: geom::StoresFoot>(
 /// **Whether a meeting [`interiors_meeting`] read is an overlap along one
 /// curve**: a meeting on both interiors of two spans read as one curve,
 /// over both or over the run they share
-/// ([`geom_brep::curve_pair::Meetings::shared`]). A meeting on both interiors of two curves that are not one is a
+/// ([`geom_brep::curve_pair::Meetings::as_one`]). A meeting on both interiors of two curves that are not one is a
 /// crossing or a touch, even where the two leave a vertex alike to second
 /// order: an ellipse and its osculating circle at a point off the
 /// ellipse's vertices meet there three times over and cross once more
@@ -814,39 +814,55 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_or_apart_unlogged(a, b, None, asked, band).0
 }
 
-/// The ends two spans share, each on the one and on the other, and the
-/// normal of a plane that holds both, where one is known.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
+/// What is asked of two spans past the ends they share
+/// ([`meet_or_apart_unlogged`]).
+pub(crate) struct Past<'e, 'a, T: Decide> {
+    /// Each shared end, on the one and on the other.
+    pub(crate) ends: &'e [(SpanEnd, SpanEnd)],
+    /// The two as edges of one face, `None` where the caller's are none: two
+    /// that leave a shared end along one ray are then not shown apart.
+    pub(crate) on: Option<[&'e geom_brep::curve_pair::EdgeOnFace<'a, T>; 2]>,
+    /// Where the two are parts of longer ones: whether those stand apart past
+    /// the ends *they* share, asked where the parts are not shown to. A part
+    /// that a cut ends beside a shared end stands in the other's band there and
+    /// shares no end with it, so the two alone never read apart.
+    pub(crate) whole: Option<&'e dyn Fn() -> bool>,
+    /// When it is asked.
+    pub(crate) asked: ApartAsked,
+}
+
+/// When two spans are asked whether they stand apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ApartAsked {
+    /// Before they are read for a meeting: of a pair on no one plane, most
+    /// of which a line or two boxes part, and the meeting's reading does not.
+    First,
+    /// Only where that reading leaves the question open, or is a walk.
+    WhereOpen,
+}
 
 /// The meetings of two spans that have none.
 pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
-    Meetings {
-        shared: None,
-        points: Vec::new(),
-        beside: Box::default(),
-        undecided: None,
-        took_in: Box::default(),
-    }
+    Meetings::none()
 }
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans are not shown to stand apart past the ends `ends` they
+/// and the two spans are not shown to stand apart past the ends they
 /// share, everywhere where they share none
-/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
-/// `None`). Standing apart answers a question of the pose's:
-/// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
-/// the spans do.
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `past` is
+/// `None`). Standing apart answers a question of the pose's: a fault of the
+/// kernel's own ([`MeetKind::Fault`]) stands open whatever the two do.
 ///
 /// A pair whose method is a walk is asked that first, and where it stands
 /// apart has no meeting: the walk spends its budget on two edges close
 /// beside each other, and names points beside a shared end that are the
 /// corner's.
 ///
-/// The escalations are on the log only
-/// where a fault stands open: a reader whose corner arm reads a shared end
-/// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
-/// about that end alone, so it is no cue to refine.
+/// The escalations are on the log only where a fault stands open: a reader
+/// whose corner arm reads a shared end (tier 3's loop arm,
+/// `crate::loop_crossing`) rests no answer on a refusal about that end
+/// alone, so it is no cue to refine.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
@@ -854,7 +870,7 @@ pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
 pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    ends: Option<SharedEnds<'_, T>>,
+    past: Option<Past<'_, '_, T>>,
     asked: MeetingAsked,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
@@ -862,10 +878,15 @@ pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
-            let apart =
-                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
-            let walked = walked(a, b);
-            if walked && apart() {
+            let apart = || {
+                past.as_ref().is_some_and(|past| {
+                    apart_past_ends(a, b, past.ends, past.on, band)
+                        || past.whole.is_some_and(|apart| apart())
+                })
+            };
+            let asked_first = |past: &Past<'_, '_, T>| past.asked == ApartAsked::First;
+            let first = walked(a, b) || past.as_ref().is_some_and(asked_first);
+            if first && apart() {
                 return (Ok(no_meetings()), None);
             }
             let met = geom_brep::curve_pair::meet(a, b, band);
@@ -874,7 +895,7 @@ pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
                 (Ok(met), MeetingAsked::Whole) => met.undecided,
                 (Ok(_), MeetingAsked::Whether) => None,
             };
-            let open = fault.filter(|&fault| stands_open(fault, || !walked && apart()));
+            let open = fault.filter(|&fault| stands_open(fault, || !first && apart()));
             (met, open)
         },
         |(_, open)| open.is_some(),
@@ -901,16 +922,18 @@ pub(crate) enum OffJoints {
 /// with the other's a crossing, a touch or a shared run. A meeting placed
 /// before a refusal stands. A refusal that placed none is settled where the
 /// two are shown apart but beside the ends they share
-/// ([`meet_or_apart_unlogged`]), `plane` the normal of a plane that holds both
-/// edges, where one is known. An edge with no certified curve or no length has nothing to
-/// cross, and is the validator's to refuse.
-pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
+/// ([`meet_or_apart_unlogged`]). An edge with no certified curve or no length
+/// has nothing to cross, and is the validator's to refuse.
+///
+/// Each is named by its half-edge in the boundary of the one face that both
+/// bound.
+pub(crate) fn meet_off_joints<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     body: &Body<T>,
-    a: EdgeKey,
-    b: EdgeKey,
-    plane: Option<geom_core::Vec3<T>>,
+    sides: [HalfEdgeKey; 2],
     band: Band,
 ) -> OffJoints {
+    let edge = |he| crate::live::proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    let [a, b] = sides.map(edge);
     let [ra, rb] = [a, b].map(|e| read(body, e, band));
     let (ra, rb) = match (ra, rb) {
         (Ok(ra), Ok(rb)) => (ra, rb),
@@ -932,22 +955,23 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
         _ => false,
     };
     let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
-    let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
-        points.iter().chain(beside).any(|m| !joint(m))
-    };
     const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
     let shared: Vec<_> = ENDS
         .into_iter()
         .flat_map(|x| ENDS.map(|y| (x, y)))
         .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
         .collect();
-    let ends = Some((shared.as_slice(), plane));
-    let (met, open) = meet_or_apart_unlogged(&sa, &sb, ends, MeetingAsked::Whether, band);
-    let (points, beside) = match &met {
-        Ok(met) => (&met.points, &met.beside),
-        Err(refusal) => (&refusal.found, &refusal.beside),
+    let on = |he, span| crate::loop_edge::on_face(body, he, span);
+    let on = on(sides[0], &sa).zip(on(sides[1], &sb));
+    let past = Past {
+        ends: &shared,
+        on: on.as_ref().map(|(x, y)| [x, y]),
+        whole: None,
+        asked: ApartAsked::WhereOpen,
     };
-    if off(points, beside) {
+    let (met, open) = meet_or_apart_unlogged(&sa, &sb, Some(past), MeetingAsked::Whether, band);
+    let met = met.unwrap_or_else(MeetRefusal::so_far);
+    if met.every().any(|m| !joint(m)) {
         return OffJoints::Meet;
     }
     match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
@@ -1148,8 +1172,12 @@ fn meetings_of<T: geom::StoresFoot>(
 ) -> Option<(Vec<Interior<T>>, Option<Unlisted>)> {
     // A shared run's points first, then the meetings beside it, which
     // are points and no overlap.
-    let all = |points: &[Meeting<T>], beside: &[Meeting<T>], shared: Option<_>| {
-        let run = points.iter().map(|m| (m, shared.is_some()));
+    let all = |met: &Meetings<T>| {
+        let (one, beside) = match met.as_one() {
+            AsOne::Two => (false, &[][..]),
+            AsOne::One { beside, .. } => (true, beside),
+        };
+        let run = met.points.iter().map(|m| (m, one));
         run.chain(beside.iter().map(|m| (m, false)))
             .filter_map(|(m, overlap)| match (m.on_a, m.on_b) {
                 (Hit::On { t: ta, margin, .. }, Hit::On { t: tb, .. }) => Some(Interior {
@@ -1164,20 +1192,21 @@ fn meetings_of<T: geom::StoresFoot>(
             .collect::<Vec<_>>()
     };
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
-    let refusal = match meet_unlogged(&a, &b, asked, band) {
+    let fault = match meet_unlogged(&a, &b, asked, band) {
         Ok(met) => {
             let left = met.undecided.map(|_| Unlisted::EndBesideRun);
-            return Some((all(&met.points, &met.beside, met.shared), left));
+            return Some((all(&met), left));
         }
         Err(refusal) => {
-            let found = all(&refusal.found, &refusal.beside, refusal.shared);
+            let fault = refusal.fault;
+            let found = all(&refusal.so_far());
             if !found.is_empty() {
-                return Some((found, Some(Unlisted::Refused(refusal.fault))));
+                return Some((found, Some(Unlisted::Refused(fault))));
             }
-            refusal
+            fault
         }
     };
-    refuse_unsettled([ra.edge, rb.edge], refusal.fault, errors);
+    refuse_unsettled([ra.edge, rb.edge], fault, errors);
     None
 }
 

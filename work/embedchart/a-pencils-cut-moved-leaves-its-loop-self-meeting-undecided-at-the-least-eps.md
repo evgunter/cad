@@ -67,3 +67,7 @@ The fix here unpins all three.
 
 All three rows pass at 1.37e-12 on main `aae50539f22`, and are unpinned. The
 loop's meeting is decided there now; which change narrowed it was not traced.
+
+PR 11603 reads as well which side of the one edge the other keeps to, about the
+surface's own normal along it (`crates/geom-brep/src/curve_pair/on_face.rs`), and
+all three rows pass with it too.

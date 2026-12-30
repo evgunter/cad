@@ -11,11 +11,11 @@
 //!   of it.
 //! - **Not nested.** No ring starts inside another.
 //!
-//! What it does not ask is whether one loop crosses itself
-//! (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`).
+//! What it does not ask is whether one loop crosses itself, which tier 3
+//! does ([`crate::loop_crossing`]).
 
 use geom::NurbsSurface;
-use geom_brep::curve_pair::apart::nets::{self, Net, Node, Run, Way};
+use geom_brep::curve_pair::apart::nets::{self, Net, Node, PAIR_VISITS, Run, Way};
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real};
 
@@ -33,11 +33,6 @@ use crate::pcurves::{
     FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
 use crate::validate::decide_positive;
-
-/// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read ([`LoopsApart::decided`]).
-// work-bound: cap — the loops are not shown apart: tier 3 refuses as `ValidationError::LoopsNotShownApart`, and the volume refuses
-const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's
 /// cells: a price on [`PAIR_VISITS`], and no bound of its own.
@@ -255,7 +250,7 @@ impl Meter {
             };
             net.nodes().iter().map(stretch).collect()
         };
-        nets::strip(&stretched(a), &stretched(b), |[u, v]| [-v, u]).min(self.exit)
+        nets::strip(&stretched(a), &stretched(b), |[u, v]| Some([-v, u])).min(self.exit)
     }
 }
 

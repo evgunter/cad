@@ -12,11 +12,11 @@
 //! mix. A spiric has no rational form, and a value with no bracket has no
 //! net: neither is read ([`NotApart::Unread`]).
 //!
-//! **The plane** is where the spans lie, and it chooses which strips are
-//! asked: across a leg of a net, in the plane. The proof does not rest on
-//! it. A strip bounds the way between two pieces in space whatever its
-//! direction, so spans off the plane are shown apart or not shown, and
-//! never shown apart wrongly.
+//! **A normal**, where the caller names one, chooses more of the strips
+//! that are asked: across a leg of a net, square to the normal. The proof
+//! does not rest on it. A strip bounds the way between two pieces in space
+//! whatever its direction, so spans that lie on no one plane are shown
+//! apart or not shown, and never shown apart wrongly.
 
 pub mod nets;
 mod parts;
@@ -26,14 +26,10 @@ use geom_core::interval::Interval;
 use geom_core::{Band, Decide, Point3, SpanLocate, Vec3};
 
 use super::Span;
+pub(super) use nets::PAIR_VISITS;
 use nets::{Net, Node, Run, Way, across, between, search, strip};
 pub use parts::PartsUnread;
 pub(super) use parts::parts;
-
-/// How many pairs of pieces, or of runs of them, one pair of spans may
-/// have read.
-// work-bound: cap — the two spans are not shown apart (`NotApart::NotShown`), and the reader who asked says undecided
-pub(super) const PAIR_VISITS: usize = 1 << 14;
 
 /// Why two spans were not shown apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,8 +43,8 @@ pub(super) enum NotApart {
 }
 
 /// **The least way read between `a` and `b`**, in metres and past the
-/// band's escalation (module docs), `normal` their plane's, in at most `visits`
-/// readings.
+/// band's escalation (module docs), `normal` that of the surface they lie on
+/// somewhere along `a`, in at most `visits` readings.
 ///
 /// # Errors
 ///
@@ -56,23 +52,27 @@ pub(super) enum NotApart {
 pub(super) fn least_way<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    normal: Vec3<T>,
+    normal: Option<Vec3<T>>,
     visits: usize,
     band: Band,
 ) -> Result<f64, NotApart> {
     let [a, b] = [pieces(a), pieces(b)].map(|run| run.ok_or(NotApart::Unread));
     let (a, b) = (a?, b?);
-    let [x, y, z] = [normal.x, normal.y, normal.z].map(|c| {
-        c.structure_ends()
-            .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
+    let normal = normal.map(|normal| {
+        [normal.x, normal.y, normal.z].map(|c| {
+            c.structure_ends()
+                .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
+        })
     });
-    // Across `d` in the plane: `n × d`.
+    // Across `d`, square to the normal: `n × d`.
     let turned = |d: [f64; 3]| {
-        [
-            y * d[2] - z * d[1],
-            z * d[0] - x * d[2],
-            x * d[1] - y * d[0],
-        ]
+        normal.map(|[x, y, z]| {
+            [
+                y * d[2] - z * d[1],
+                z * d[0] - x * d[2],
+                x * d[1] - y * d[0],
+            ]
+        })
     };
     let need = band.escalate();
     let size = |b: &nets::Extents<3>| {
@@ -248,8 +248,9 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
 
 /// **A spline's Bézier pieces over `(t0, t1)`**, one for each knot span
 /// that the run meets, cut from that span's own window
-/// ([`SpanLocate::restrict_windows`]), so a spline of many spans takes as
-/// long as its spans are many. A run whose ends are wider than points is
+/// ([`SpanLocate::restrict_windows`]). The first and the last are found by
+/// bisection, so a short run of a long spline takes as long as the run's own
+/// spans are many. A run whose ends are wider than points is
 /// cut outside them, so its pieces hold it.
 fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Bezier<T>>> {
     let (degree, knots) = (curve.degree(), curve.knot_values());
@@ -263,7 +264,14 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
         b.min(held.last()?.point_value()?),
     );
     let mut pieces = Vec::new();
-    for index in degree..held.len().checked_sub(degree + 1)? {
+    let spans = degree..held.len().checked_sub(degree + 1)?;
+    let before = |x: f64, or_at: bool| {
+        held.partition_point(|knot| {
+            (knot.point_value()).is_some_and(|knot| knot < x || (or_at && knot == x))
+        })
+    };
+    let (first, last) = (before(a, true).saturating_sub(1), before(b, false));
+    for index in first.max(spans.start)..last.min(spans.end) {
         let Some(window) = curve.span(index) else {
             continue;
         };

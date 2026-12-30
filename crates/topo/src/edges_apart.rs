@@ -14,7 +14,8 @@
 //! says "meets" of some that tier 3 leaves undecided, and of one that a
 //! record lets touch itself: tier 3 reads the sides at a meeting and the
 //! record, and a door reads neither. An edge of a face that no plane carries,
-//! a flat one on a spline surface with it, is not read so: tier 3 reads none
+//! a flat one on a spline surface with it, is not read so here, and tier 3
+//! refuses it where the body is finished
 //! (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 //!
 //! **What rests on it.** A corner solve and an edge's section each read one
@@ -115,6 +116,8 @@ impl HowEdgesMeet {
 
 /// How far an edge can reach.
 struct Reach<T: Real> {
+    /// The edge, by its half-edge in the face's boundary.
+    he: HalfEdgeKey,
     edge: EdgeKey,
     cover: Option<Cover<T>>,
     /// The cover's range along each world axis, from one point of the face.
@@ -122,13 +125,14 @@ struct Reach<T: Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> Reach<T> {
-    fn of(body: &Body<T>, edge: EdgeKey, from: Point3<T>) -> Self {
+    fn of(body: &Body<T>, (he, edge): (HalfEdgeKey, EdgeKey), from: Point3<T>) -> Self {
         // cover-reader: prunes — two edges of one face whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
         let cover = crate::cover::edge_cover(body, edge).ok();
         let ranges = cover
             .as_ref()
             .map(|cover| world_axes().map(|axis| cover.range_along(from, axis.get())));
         Self {
+            he,
             edge,
             cover,
             ranges,
@@ -266,12 +270,11 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     // flat one where one is.
     let mut read = BTreeSet::new();
     let mut alone = BTreeSet::new();
-    let faces = faces
+    let (flat, curved): (Vec<_>, Vec<_>) = faces
         .into_iter()
-        .map(|face| (face, crate::face_normal::face_plane(body, face)));
-    let (flat, curved): (Vec<_>, Vec<_>) = faces.partition(|(_, plane)| plane.is_some());
-    for (face, plane) in flat.into_iter().chain(curved) {
-        let normal = plane.map(|plane| plane.normal);
+        .partition(|&face| crate::face_normal::face_plane(body, face).is_some());
+    let flat = flat.into_iter().map(|face| (face, true));
+    for (face, planar) in flat.chain(curved.into_iter().map(|face| (face, false))) {
         let from = anchor(body, Item::Face(face)).unwrap_or_else(Point3::origin);
         // Each edge once, a wrap edge's two sides being one.
         let mut seen = BTreeSet::new();
@@ -283,15 +286,14 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             .filter(|&(_, edge)| seen.insert(edge))
             .collect();
         for &(he, edge) in &bounds {
-            let Some(normal) = normal else { break };
-            if !moved.contains(&edge) {
+            if !planar || !moved.contains(&edge) {
                 continue;
             }
             // One edge bounds two flat faces at most, and is read on the first.
             if !alone.insert(edge) {
                 continue;
             }
-            let how = match edge_meets_itself(body, he, normal, band) {
+            let how = match edge_meets_itself(body, he, band) {
                 // Neither unread one is a door's to refuse: the one is no
                 // boundary, and the other is passed over among its pairs too.
                 ItselfRead::Clear | ItselfRead::OnBothSides | ItselfRead::Uncertified => continue,
@@ -306,15 +308,16 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
         }
         let edges: Vec<Reach<T>> = bounds
             .into_iter()
-            .map(|(_, edge)| Reach::of(body, edge, from))
+            .map(|side| Reach::of(body, side, from))
             .collect();
         for (i, a) in edges.iter().enumerate() {
             for b in &edges[i + 1..] {
-                let (edge, other) = if moved.contains(&a.edge) {
-                    (a.edge, b.edge)
+                let (first, second) = if moved.contains(&a.edge) {
+                    (a, b)
                 } else {
-                    (b.edge, a.edge)
+                    (b, a)
                 };
+                let (edge, other) = (first.edge, second.edge);
                 if !moved.contains(&edge) {
                     continue;
                 }
@@ -325,7 +328,7 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 if apart || !read.insert((edge.min(other), edge.max(other))) {
                     continue;
                 }
-                let how = match meet_off_joints(body, edge, other, normal, band) {
+                let how = match meet_off_joints(body, [first.he, second.he], band) {
                     OffJoints::OnlyJoined => continue,
                     OffJoints::Meet => HowEdgesMeet::Meet(Met::Two([edge, other])),
                     OffJoints::Undecided(source) => HowEdgesMeet::Undecided(source),

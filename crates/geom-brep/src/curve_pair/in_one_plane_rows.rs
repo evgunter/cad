@@ -2775,7 +2775,7 @@ fn legs_that_start_past_each_other_are_not_parted_by_a_line() {
             a.joined(SpanEnd::Stop, vertex, band()),
             b.joined(SpanEnd::Start, vertex, band()),
         );
-        let up = Some(Vec3::unit_z());
+        let up = Vec3::unit_z();
         let got = super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
         assert_eq!(got, parted, "{over:e} over the vertex");
     }
@@ -2811,8 +2811,9 @@ fn two_wide_boxed_legs_are_parted_at_their_corner() {
                 a.joined(SpanEnd::Stop, vertex, band()),
                 b.joined(SpanEnd::Start, vertex, band()),
             );
-            let up = Some(Vec3::unit_z());
-            let got = super::apart_past_ends(&a, &b, &corner, up, band());
+            let up = Vec3::unit_z();
+            let on = super::EdgeOnFace::in_plane(up);
+            let got = super::apart_past_ends(&a, &b, &corner, Some([&on, &on]), band());
             assert_eq!(
                 got, parted,
                 "{degrees} degrees, on boxes {wide:e} each side"
@@ -2844,8 +2845,8 @@ fn a_far_end_is_read_where_it_is_stored() {
         let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
         let [x, y] = along(far);
         let b = b.joined(SpanEnd::Stop, Point3::new(x, y, 0.0), band());
-        let normal = Some(Vec3::unit_z());
-        let got = super::beside::parted_past_ends(&a, &b, &corner, normal, PARTED_VISITS, band());
+        let up = Vec3::unit_z();
+        let got = super::beside::parted_past_ends(&a, &b, &corner, up, PARTED_VISITS, band());
         assert_eq!(got, parted, "stored {far:e} off");
     }
 }
@@ -2861,7 +2862,7 @@ fn two_arcs_just_past_the_escalation_are_read_apart_within_the_cap() {
     let pair = [[0.0, 0.0], [off, 0.0]].map(|centre| Flat::Arc(centre, 4e5 * Z, -1.0, 2.0));
     let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
     let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
-    let up = Some(Vec3::unit_z());
+    let up = Vec3::unit_z();
     for (a, b) in [(&a, &b), (&b, &a)] {
         let read = |visits| super::beside::parted_past_ends(a, b, &[], up, visits, band());
         assert!(read(PARTED_VISITS));
@@ -2902,7 +2903,7 @@ fn a_far_part_is_read_against_the_near_part_of_the_other_leg() {
         for (pair, ends) in [([a, b], ends), ([b, a], &swapped[..])] {
             let placed = pair.map(|flat| flat.placed(&Place::Flat.frame()));
             let [a, b] = [0, 1].map(|k| Span::new(&placed[k].0, placed[k].1));
-            let up = Some(Vec3::unit_z());
+            let up = Vec3::unit_z();
             let got = super::beside::parted_past_ends(&a, &b, ends, up, PARTED_VISITS, band());
             assert!(!got, "{label}: read as their shared ends alone");
         }

@@ -16,7 +16,7 @@ use geom_core::{Interval, ParamSymbol, Point3, Real, Size, Sym, SymBudget, SymRu
 
 use super::beside::{BesideRead, past_ends};
 use super::meet_rows::band;
-use super::{Span, SpanEnd};
+use super::{EdgeOnFace, Span, SpanEnd};
 
 type Boxed = Sym<Interval>;
 
@@ -62,11 +62,27 @@ fn walked((lo, hi): (f64, f64), radius_moves: bool) -> ([bool; 2], usize) {
         let line = Span::new(&line, (zero, length))
             .joined(SpanEnd::Start, from, band())
             .joined(SpanEnd::Stop, joint, band());
-        let plane = Some(Vec3::new(zero, zero, k(1.0)));
+        let plane = geom::Surface::Plane {
+            frame: Frame::new(at(zero, zero), -down, Vec3::new(k(1.0), zero, zero)),
+        };
+        let [on_arc, on_line] =
+            [&arc, &line].map(|s| EdgeOnFace::new(&plane, (s.carrier(), s.params()), None));
         let bracket = Bracket::open();
         let shown = [
-            past_ends(&arc, &line, [true, false], plane, band()),
-            past_ends(&line, &arc, [false, true], plane, band()),
+            past_ends(
+                &arc,
+                &line,
+                [true, false],
+                Some([&on_arc, &on_line]),
+                band(),
+            ),
+            past_ends(
+                &line,
+                &arc,
+                [false, true],
+                Some([&on_line, &on_arc]),
+                band(),
+            ),
         ];
         let log = bracket.finish();
         let of_the_walk = |p| {

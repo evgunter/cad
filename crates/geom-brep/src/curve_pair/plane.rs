@@ -539,10 +539,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 && refusal.beside.is_empty()
                 && !refusal.meets(|m| !at_vertex(m))
         });
-        let parted = || {
-            let up = Some(Vec3::unit_z());
-            parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
-        };
+        let parted = || parted_past_ends(a, b, &self.vertices, Vec3::unit_z(), PARTED_VISITS, band);
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve this does not say";
         if !(open && read_first(why, true, parted)) {
             return read.splice();

@@ -2,7 +2,8 @@
 id: a-curved-faces-loop-that-crosses-itself-passes-tier-3
 kind: issue
 title: tier 3's self-meeting arm reads no loop of a face on a curved surface
-status: open
+status: closed
+closed: 2026-12-28
 opened: 2026-12-23
 priority: P0
 cost: M
@@ -138,3 +139,19 @@ that is shown refuses as one. It reads circles of a sphere. A cylinder's and a
 cone's edges are rulings and plane sections, which planes part alike. What it
 would need there is an arc type for a ruling and an ellipse, and the length
 that its band is asked in.
+
+## Closed (2026-12-28)
+
+The arm reads every face (`crates/topo/src/loop_crossing.rs`): two edges are
+read in space, and the surface gives the normal alone. A seam is read against
+the other edges too, with the face all round it. A crossing refuses
+`LoopCrossesItself` on a cylinder, a cone, a sphere, a torus and a spline
+wall (sweep's `edges_of_a_curved_face_that_meet`,
+`a_body_with_a_ringed_spline_face_is_usable`). With `closing::stay_open`'s
+call out, the triangular prism above is refused at the finish, each of its
+three bands by name. Both loops of the table above are refused by name, on
+every round wall.
+
+Left, each refused undecided and none passed:
+`two-edges-that-leave-a-cones-apex-along-one-ray-are-undecided`,
+`a-loop-that-meets-itself-where-no-normal-is-read-is-undecided`.

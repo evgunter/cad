@@ -18,13 +18,13 @@
 //! escalation from the other span ([`clear_of`]). Else it is cut at a
 //! point that reads clear by the escalation and a [`SPARE`] more, one of
 //! nine shares of it ([`crate::half_angle::SPLITS`]), down to a quarter of
-//! that spare ([`Shares`] holds no cut without its floor). A piece with no such share is a stretch
-//! where the two may stand in the band of each other. Where it runs from an
-//! end the spans share to a point shown past the escalation it is that
-//! end's; anywhere else it is halved, down to pieces so short that one of
-//! them left unread is a place the spans may meet, and they do not stand
-//! apart. So how far the end's stretch runs is read off the two carriers,
-//! and no length is chosen for it.
+//! that spare ([`Shares`] holds no cut without its floor). A piece with no
+//! such share is a stretch where the two may stand in the band of each
+//! other. Where it runs from an end the spans share to a point shown past
+//! the escalation it is that end's; anywhere else it is halved, down to
+//! pieces so short that one of them left unread is a place the spans may
+//! meet, and they do not stand apart. So how far the end's stretch runs is
+//! read off the two carriers, and no length is chosen for it.
 //!
 //! **An end the spans do not share is no corner's.** Each is read past the
 //! escalation first, or nothing is shown: a span that stops within the band
@@ -64,9 +64,10 @@ use core::convert::Infallible;
 use geom::{Curve3, CurveKind};
 use geom_core::bisect::{Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
-use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3, poison};
 
 use super::apart::{NotApart, PAIR_VISITS, PartsUnread, least_way, parts};
+use super::on_face::EdgeOnFace;
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::shares::{Shares, param_at};
@@ -84,6 +85,10 @@ geom_core::decisions! {
         Nets,
         /// Two pieces stand farther apart than a side is asked of them.
         Far,
+        /// A line rises out of the plane of the conic it leaves an end with.
+        Rises,
+        /// The same, as the question its one reading answers.
+        LeavesPlane,
         /// A span runs on past the line between it and the one it leaves
         /// a shared end with.
         Leaves,
@@ -105,33 +110,49 @@ geom_core::decisions! {
 /// down to a quarter of it.
 const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 
+/// How steeply a line leaves a conic's plane where [`leaves_a_plane`] reads
+/// the two: the sine of a third of a right angle.
+const STEEP: geom_core::Lit = geom_core::lit!(0.5);
+
+/// The most a surface's normal turns over a part that a side is measured
+/// from ([`keeps_a_side`]), in radians.
+const TURN: geom_core::Lit = geom_core::lit!(0.125);
+
+/// The two spans as edges of the one face they bound, the first's and the
+/// second's: what says which way is across an edge.
+type OnFace<'e, 'a, T> = [&'e EdgeOnFace<'a, T>; 2];
+
 /// **Whether `a` and `b` stand more than the band's escalation apart but
 /// beside the ends they share** (module docs), `ends` naming each shared
 /// end on `a` and on `b`. `false` where that is not shown: an end that is
 /// not shared or a stretch away from every shared end not read past the
 /// escalation, a stretch from one shared end to another, one whose side is
-/// not kept, or a walk past its budget. `plane` is the normal of a plane that
-/// holds both spans, where one is known: without it, two that leave a shared
-/// end along one tangent are not read there. Of two that share no end it is
-/// only a direction that the slabs between their pieces stand along, any of
-/// which is sound.
+/// not kept, or a walk past its budget.
+///
+/// `on` is the two as edges of one face, which lie on one surface. Which
+/// side of one span the other keeps to ([`keeps_a_side`]) is asked across
+/// the edge within the face, so with `None` two spans that leave a shared end
+/// along one ray are not shown apart. Every other reading measures a
+/// distance in space, whatever surface holds the two.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     ends: &[(SpanEnd, SpanEnd)],
-    plane: Option<Vec3<T>>,
+    on: Option<OnFace<'_, '_, T>>,
     band: Band,
 ) -> bool {
     match ends {
-        [] => stand_apart(a, b, plane, PAIR_VISITS, band),
-        ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, OwnEnds::Certified, band) => true,
-        _ => {
+        [] => stand_apart(a, b, on, PAIR_VISITS, band),
+        ends if leaves_a_plane(a, b, ends, band) => true,
+        ends if parted_by_lines((a, b), ends, on, PAIR_VISITS, OwnEnds::Certified, band) => true,
+        // A walk settles the shared end's stretch by its side alone.
+        _ => on.is_some_and(|[face_a, face_b]| {
             let (on_a, on_b) = shared_ends(ends);
             named_ends_clear(a, b, on_a, band)
                 && named_ends_clear(b, a, on_b, band)
-                && past_ends(a, b, on_a, plane, band)
-                && past_ends(b, a, on_b, plane, band)
-        }
+                && past_ends(a, b, on_a, Some([face_a, face_b]), band)
+                && past_ends(b, a, on_b, Some([face_b, face_a]), band)
+        }),
     }
 }
 
@@ -169,7 +190,8 @@ fn named_ends_clear<T: geom::StoresFoot>(
 /// everywhere else: no walk beside an end, and so no pass over the other span
 /// there, however shallow (module docs, "Nothing crosses inside the end's
 /// stretch"). Two that it shows apart meet at the ends they share and nowhere
-/// else. `visits` is what each reading of two nets may cost.
+/// else. `up` is the plane's normal, and `visits` what each reading of two nets may
+/// cost.
 ///
 /// **An end that is not shared is read first, where its holder has it**: it can stand
 /// up to the zero off its carrier's own, which is all that the lines and nets read. One
@@ -178,38 +200,41 @@ pub(super) fn parted_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     ends: &[(SpanEnd, SpanEnd)],
-    plane: Option<Vec3<T>>,
+    up: Vec3<T>,
     visits: usize,
     band: Band,
 ) -> bool {
+    let on = EdgeOnFace::in_plane(up);
+    let on = Some([&on, &on]);
     if ends.is_empty() {
         let ends_near = |a: &Span<'_, T>, b| {
             let (p, q) = a.end_points();
             [p, q].into_iter().any(|p| in_reach(b, p, band))
         };
-        return !ends_near(a, b) && !ends_near(b, a) && stand_apart(a, b, plane, visits, band);
+        return !ends_near(a, b) && !ends_near(b, a) && stand_apart(a, b, on, visits, band);
     }
     let (on_a, on_b) = shared_ends(ends);
     named_ends_clear(a, b, on_a, band)
         && named_ends_clear(b, a, on_b, band)
-        && parted_by_lines((a, b), ends, plane, visits, OwnEnds::AsRead, band)
+        && parted_by_lines((a, b), ends, on, visits, OwnEnds::AsRead, band)
 }
 
 /// **Whether `a` and `b` stand past the escalation all along**, no end of
 /// theirs shared: by their control nets ([`least_way`]), and by the walk
-/// ([`past_ends`]) where one has none, the spiric above all, or where there
-/// is no plane to stand the strips between the nets in.
+/// ([`past_ends`]) where one has none, the spiric above all.
 fn stand_apart<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    plane: Option<Vec3<T>>,
+    on: Option<OnFace<'_, '_, T>>,
     visits: usize,
     band: Band,
 ) -> bool {
-    let nets = plane.map_or(Err(NotApart::Unread), |normal| {
-        least_way(a, b, normal, visits, band)
+    let up = on.and_then(|[on_a, _]| {
+        let (t0, t1) = a.params();
+        let t = geom::mid_param(t0, t1);
+        on_a.normal(t, a.carrier().eval(t))
     });
-    match nets {
+    match least_way(a, b, up, visits, band) {
         Ok(least) => {
             let nets = || attempt(BesideRead::Nets, Margin::<T>::at_least(least), band);
             matches!(
@@ -223,9 +248,47 @@ fn stand_apart<T: geom::StoresFoot>(
         Err(NotApart::Unread) => {
             named_ends_clear(a, b, [false; 2], band)
                 && named_ends_clear(b, a, [false; 2], band)
-                && past_ends(a, b, [false; 2], plane, band)
+                && past_ends(a, b, [false; 2], on, band)
         }
     }
+}
+
+/// **Whether one of the two is a line that rises steeply out of the plane
+/// of the other, a circle or an ellipse, from the one end of it they
+/// share**: at a sine of [`STEEP`] or more. It meets that plane nowhere
+/// else, and a point of it within the escalation of the plane is within two
+/// of the end. So the two stand in the band of each other only within three
+/// escalations of the end, whatever the conic's size: beside a rim of a few
+/// eps, no net tells a seam from the rim's far side. An end of the conic that
+/// is not shared is read past the band all the same (module docs).
+fn leaves_a_plane<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    ends: &[(SpanEnd, SpanEnd)],
+    band: Band,
+) -> bool {
+    let once =
+        |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| ends.iter().all(|pair| on(pair) == on(&ends[0]));
+    type On = fn(&(SpanEnd, SpanEnd)) -> SpanEnd;
+    let (line, conic, on_conic): (_, _, On) = match (a.carrier(), b.carrier()) {
+        (Curve3::Line(_), _) if once(|pair| pair.0) => (a, b, |pair| pair.1),
+        (_, Curve3::Line(_)) if once(|pair| pair.1) => (b, a, |pair| pair.0),
+        _ => return false,
+    };
+    let axis = match conic.carrier() {
+        Curve3::Circle(circle) => circle.axis(),
+        Curve3::Ellipse(ellipse) => ellipse.axis(),
+        Curve3::Line(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
+            return false;
+        }
+    };
+    let (t0, t1) = line.params();
+    let run = line.carrier().eval(t1) - line.carrier().eval(t0);
+    let rise = || run.dot(axis).abs() - run.norm() * T::lit(STEEP);
+    let shared = [SpanEnd::Start, SpanEnd::Stop]
+        .map(|which| ends.iter().any(|pair| on_conic(pair) == which));
+    named_ends_clear(conic, line, shared, band)
+        && any_past(BesideRead::LeavesPlane, [(BesideRead::Rises, &rise)], band)
 }
 
 /// **What is known of how far a span's own end stands from the vertex it is at**, at every
@@ -252,44 +315,45 @@ enum OwnEnds {
 fn parted_by_lines<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     ends: &[(SpanEnd, SpanEnd)],
-    plane: Option<Vec3<T>>,
+    on: Option<OnFace<'_, '_, T>>,
     visits: usize,
     own_ends: OwnEnds,
     band: Band,
 ) -> bool {
+    const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
     let half = T::from_f64(0.5);
-    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, plane, visits, band);
-    match *ends {
-        [(x, y)] => {
-            let (d, over) = way_apart((a, x), (b, y), own_ends, band);
-            let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
-                return false;
-            };
-            let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
-                return false;
-            };
-            far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
+    let turned = on.map(|[on_a, on_b]| [on_b, on_a]);
+    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, on, visits, band);
+    let b_apart = |b: &Span<'_, T>, a: &Span<'_, T>| stand_apart(b, a, turned, visits, band);
+    let (x, y) = match *ends {
+        [] => return apart(a, b),
+        [pair] => pair,
+        // One span ends at two of the places, or is closed on one: each
+        // half of it has its own end's.
+        [first, ..] => {
+            let of_a = ends.iter().any(|pair| pair.0 != first.0);
+            return ENDS.into_iter().all(|end| {
+                let own = |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| -> Vec<_> {
+                    ends.iter().copied().filter(|p| on(p) == end).collect()
+                };
+                let read =
+                    |a, b, own: Vec<_>| parted_by_lines((a, b), &own, on, visits, own_ends, band);
+                if of_a {
+                    read(&parts_at(a, end, half)[0], b, own(|pair| pair.0))
+                } else {
+                    read(a, &parts_at(b, end, half)[0], own(|pair| pair.1))
+                }
+            });
         }
-        [(x, y), (z, w)] if x != z && y != w => {
-            let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
-            parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, own_ends, band)
-                && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, own_ends, band)
-                && apart(&at_x, &at_w)
-                && apart(&at_z, &at_y)
-        }
-        // One span is closed at the end they share: a half of it has one.
-        [(x, y), (z, w)] if x == z && y != w => {
-            let read = |end| {
-                let [part, _] = parts_at(b, end, half);
-                parted_by_lines((a, &part), &[(x, end)], plane, visits, own_ends, band)
-            };
-            read(y) && read(w)
-        }
-        [(x, y), (z, w)] if x != z && y == w => {
-            parted_by_lines((b, a), &[(y, x), (w, z)], plane, visits, own_ends, band)
-        }
-        _ => false,
-    }
+    };
+    let (d, over) = way_apart((a, x), (b, y), own_ends, band);
+    let Some((near_a, far_a)) = run_beside(a, x, (d, over), band) else {
+        return false;
+    };
+    let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
+        return false;
+    };
+    far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| b_apart(&far, &near_a))
 }
 
 /// `span`'s part beside `end`, `share` of it long in parameter, and the
@@ -446,7 +510,7 @@ pub(super) fn past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     shared: [bool; 2],
-    plane: Option<Vec3<T>>,
+    on: Option<OnFace<'_, '_, T>>,
     band: Band,
 ) -> bool {
     let ends = a.params();
@@ -463,7 +527,7 @@ pub(super) fn past_ends<T: geom::StoresFoot>(
     let walk = bisect([(Shares::WHOLE, shared)], |(shares, held)| {
         let run = shares.of(ends);
         let piece = Piece::new(a, run);
-        if clear_of(&piece, b, plane, band) {
+        if clear_of(&piece, b, on, band) {
             return Step::Settled;
         }
         let cut = |at: f64| {
@@ -479,10 +543,11 @@ pub(super) fn past_ends<T: geom::StoresFoot>(
         match (past, held) {
             (Some(s), _) => cut(s.at),
             (None, [true, false] | [false, true])
-                if plane.is_some_and(|normal| {
-                    [normal, -normal]
+                if on.is_some_and(|[_, on_b]| {
+                    let sides = [Hand::Left, Hand::Right];
+                    sides
                         .into_iter()
-                        .any(|up| keeps_a_side(a, run, b, up, band))
+                        .any(|hand| keeps_a_side(a, run, (b, on_b), hand, band))
                 }) =>
             {
                 Step::Settled
@@ -494,10 +559,19 @@ pub(super) fn past_ends<T: geom::StoresFoot>(
     matches!(walk, Ok(None))
 }
 
+/// A side of an edge within its face, about the normal the surface gives.
+#[derive(Clone, Copy)]
+enum Hand {
+    Left,
+    Right,
+}
+
 /// A run of a span, as its two ends, its middle and what bounds it.
 struct Piece<T: geom::StoresFoot> {
     ends: [Point3<T>; 2],
     middle: Point3<T>,
+    /// The span's parameter at its middle.
+    at: T,
     /// The most metres a point of it lies from its middle.
     reach: T,
     bend: Bend<T>,
@@ -544,9 +618,15 @@ impl<T: geom::StoresFoot> Piece<T> {
         Self {
             ends: [carrier.eval(l), carrier.eval(r)],
             middle: carrier.eval(middle),
+            at: middle,
             reach,
             bend,
         }
+    }
+
+    /// The surface's normal at the piece's middle, `on` its span's edge.
+    fn up(&self, on: &EdgeOnFace<'_, T>) -> Option<Vec3<T>> {
+        on.normal(self.at, self.middle)
     }
 
     /// The unit to the left of the piece's chord about `up`.
@@ -566,35 +646,39 @@ impl<T: geom::StoresFoot> Piece<T> {
     }
 
     /// The most metres `self` stands to one side or the other of `other`
-    /// across a slab run along the chord of `along`. Any slab is sound:
-    /// across it the two are at least as far apart as their nearest ends,
-    /// less what each falls toward the other from its chord
-    /// ([`Bend::fall`]). Where both lie in the plane of normal `plane` the
-    /// slab's normal is read off the chord, since over enclosures a way
-    /// between the two that is shorter than the pieces are long names a
-    /// direction too loosely to measure along. With no plane it is that way,
-    /// squared to the chord.
-    fn across(&self, other: &Self, along: &Self, plane: Option<Vec3<T>>) -> T {
-        let up = plane.map_or_else(
+    /// across a slab run along the chord of `along`, square to the surface at
+    /// its middle, of normal `up` there. Any slab is sound: across it the two
+    /// are at least as far apart as their nearest ends, less what each falls
+    /// toward the other from its chord ([`Bend::fall`]). Its normal is read
+    /// off a chord where `up` is known, and not off the way between the two:
+    /// over enclosures a way shorter than the pieces are long names a
+    /// direction too loosely to measure along. Without `up` there is only
+    /// that way to read, less its part along the chord.
+    fn across(&self, other: &Self, along: &Self, up: Option<Vec3<T>>) -> T {
+        let over = up.map_or_else(
             || {
                 let chord = (along.ends[1] - along.ends[0]).normalize();
                 let way = self.middle - other.middle;
                 (way - chord * way.dot(chord)).normalize()
             },
-            |plane| along.left(plane),
+            |up| along.left(up),
         );
-        self.over(other, up).max(self.over(other, -up))
+        self.over(other, over).max(self.over(other, -over))
     }
 
     /// Whether no point of `self` is within the band of one of `other`:
     /// the balls about their middles are clear, or the two lie on either
     /// side of a slab along the one's chord or the other's.
-    fn clear_of(&self, other: &Self, plane: Option<Vec3<T>>, band: Band) -> bool {
+    fn clear_of(&self, other: &Self, on: Option<OnFace<'_, '_, T>>, band: Band) -> bool {
         let balls = || (self.middle - other.middle).norm() - self.reach - other.reach;
         let gaps: [(_, &dyn Fn() -> T); 3] = [
             (BesideRead::Balls, &balls),
-            (BesideRead::Slab, &|| self.across(other, self, plane)),
-            (BesideRead::Slab, &|| self.across(other, other, plane)),
+            (BesideRead::Slab, &|| {
+                self.across(other, self, on.and_then(|on| self.up(on[0])))
+            }),
+            (BesideRead::Slab, &|| {
+                self.across(other, other, on.and_then(|on| other.up(on[1])))
+            }),
         ];
         any_past(BesideRead::Clear, gaps, band)
     }
@@ -686,36 +770,53 @@ fn halved<T: geom::StoresFoot>((l, r): (T, T)) -> Step<(T, T), ()> {
     Step::Halve([(l, m), (m, r)])
 }
 
-/// **Whether every point of `piece` is past the band from `b`**, the two in
-/// one plane of normal `plane` where one is known, read against parts of `b`
-/// as long as the piece: one too long for the answer is the caller's to cut.
+/// **Whether every point of `piece` is past the band from `b`**, `on` as
+/// [`apart_past_ends`]'s, read against parts of `b` as long as the
+/// piece: one too long for the answer is the caller's to cut.
 fn clear_of<T: geom::StoresFoot>(
     piece: &Piece<T>,
     b: &Span<'_, T>,
-    plane: Option<Vec3<T>>,
+    on: Option<OnFace<'_, '_, T>>,
     band: Band,
 ) -> bool {
-    all_along(b, piece.reach, |part| piece.clear_of(part, plane, band))
+    all_along(b, piece.reach, |part| piece.clear_of(part, on, band))
 }
 
-/// **Whether the run `run` of `a` keeps to one side of `b`**, the one `b`
-/// has on its left about `up`: no point of it is past `b` on the other by
-/// the band's escalation, read against every part of `b` within two
-/// escalations of it. The run starts or ends on `b`, so one that reached
+/// **Whether the run `run` of `a` keeps to the side `hand` of `b` within
+/// the face**: no point of it is past `b` on the other by the band's
+/// escalation and a hundredth of it, read against every part of `b` within
+/// two escalations of it. The run starts or ends on `b`, so one that reached
 /// farther past `b` would first have passed through that reach. A piece no
 /// longer than the escalation that does not read so ends the walk.
+///
+/// **Across `b` within the face** is square to the part of `b` and to the
+/// surface's normal at its middle, one fixed direction for the part. So the
+/// part is no longer than the normal turns [`TURN`] over
+/// ([`EdgeOnFace::least_radius`]): what is past the part by `x` along the
+/// surface is past it by `x·cos(TURN)` or more in that direction. A plane's
+/// normal turns nowhere, and there the hundredth is nothing.
 fn keeps_a_side<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     run: (T, T),
-    b: &Span<'_, T>,
-    up: Vec3<T>,
+    (b, on_b): (&Span<'_, T>, &EdgeOnFace<'_, T>),
+    hand: Hand,
     band: Band,
 ) -> bool {
     let e = band.escalate_width().at::<T>();
     let kept = |piece: &Piece<T>| {
         all_along(b, piece.reach, |part| {
             let far = || (piece.middle - part.middle).norm() - piece.reach - part.reach - e;
-            let side = || piece.over(part, part.left(up)) + e + e;
+            let side = || {
+                let Some(up) = part.up(on_b) else {
+                    return poison();
+                };
+                let up = match hand {
+                    Hand::Left => up,
+                    Hand::Right => -up,
+                };
+                let turned = on_b.least_radius(part.middle, part.reach) * T::lit(TURN) - part.reach;
+                turned.min(piece.over(part, part.left(up)) + e + e)
+            };
             let gaps: [(_, &dyn Fn() -> T); 2] =
                 [(BesideRead::Far, &far), (BesideRead::Side, &side)];
             any_past(BesideRead::Kept, gaps, band)

@@ -239,13 +239,18 @@ fn injective<T: Scalar>(
 /// no pole): construction state that is no body, which is all it can be
 /// asked on. Red the day tier 3 passes it or refuses it another way.
 fn sheet<'b, T: Scalar>(body: &'b Body<T>, finding: &str) -> topo::Geometric<'b, T> {
+    sheet_of_any(body, &[finding])
+}
+
+/// [`sheet`], whose first finding may be any of `findings`.
+fn sheet_of_any<'b, T: Scalar>(body: &'b Body<T>, any: &[&str]) -> topo::Geometric<'b, T> {
     match topo::geometric(body, tol()) {
         Ok(_) => panic!("tier 3 passes this sheet: ask it on its verdict"),
         Err(findings) => {
             let first = format!("{:?}", findings.first());
             assert!(
-                first.contains(finding),
-                "tier 3 refuses this sheet first with {first}, not {finding}"
+                any.iter().any(|finding| first.contains(finding)),
+                "tier 3 refuses this sheet first with {first}, not {any:?}"
             );
         }
     }
@@ -510,7 +515,9 @@ fn top_wall<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> FaceKey {
 /// normal-cone rule would discharge that face against itself at the
 /// root; the monotone arm cannot, since the wall turns through 370°, so
 /// the face splits until its two passes over the overlap are cells that
-/// do not touch, and the distance test finds them coincident.
+/// do not touch, and the distance test finds them coincident. Its long
+/// edges lie over themselves too, which tier 3 refuses first, so it is
+/// asked on fixture facts ([`sheet`]).
 #[test]
 fn a_370_degree_flat_ribbon_reads_violated() {
     fn ribbon<T: Scalar>() -> (BoundReport<Witness>, FaceKey) {
@@ -526,7 +533,8 @@ fn a_370_degree_flat_ribbon_reads_violated() {
             sweep::test_support::sweep_body_construction::<T>(&profile, place, &path, 48, 3, tol())
                 .expect("the ribbon sweeps");
         let wall = top_wall(&swept);
-        (injective(&swept.body, Some(vec![wall]), BUDGET), wall)
+        let facts = sheet(&swept.body, "LoopCrossesItself");
+        (injective_on(&facts, Some(vec![wall]), BUDGET), wall)
     }
     let (report, wall) = ribbon::<f64>();
     same_class("the ribbon", &report, &ribbon::<Interval>().0);
@@ -3453,8 +3461,46 @@ fn decided_at_both(
     interval: &sweep::Lofted<Interval, Body<Interval>>,
     budget: usize,
 ) -> BoundReport<Witness> {
-    let report = injective(&float.body, None, budget);
-    let twin = injective(&interval.body, None, budget);
+    decided_at_both_on(
+        what,
+        (float, &geometric(&float.body)),
+        &geometric(&interval.body),
+        budget,
+    )
+}
+
+/// [`decided_at_both`] of a body tier 3 refuses, as one whose edges meet
+/// where its walls lie over each other, which an edge that lies over itself
+/// may leave undecided at a coarse ε: on fixture facts ([`sheet`]).
+fn a_crossed_loop_decided_at_both(
+    what: &str,
+    float: &sweep::Lofted<f64, Body<f64>>,
+    interval: &sweep::Lofted<Interval, Body<Interval>>,
+    budget: usize,
+) -> BoundReport<Witness> {
+    let either = ["LoopCrossesItself", "LoopSelfMeetingUndecided"];
+    let either = if tol().eps() > geom_core::tolerance::DEFAULT_EPS {
+        &either[..]
+    } else {
+        &either[..1]
+    };
+    decided_at_both_on(
+        what,
+        (float, &sheet_of_any(&float.body, either)),
+        &sheet_of_any(&interval.body, either),
+        budget,
+    )
+}
+
+/// [`decided_at_both`], each body beside the facts it is asked on.
+fn decided_at_both_on(
+    what: &str,
+    (float, facts): (&sweep::Lofted<f64, Body<f64>>, &topo::Geometric<'_, f64>),
+    twin: &topo::Geometric<'_, Interval>,
+    budget: usize,
+) -> BoundReport<Witness> {
+    let report = injective_on(facts, None, budget);
+    let twin = injective_on(twin, None, budget);
     same_class(what, &report, &twin);
     if let BoundVerdict::Violated(w) = &report.verdict {
         println!(
@@ -3498,7 +3544,8 @@ fn an_arc_spine_past_a_full_turn_reads_violated() {
     for (curl, first_pass) in [(9.0, 1.0..=2.0), (13.0, 4.0..=5.0)] {
         let what = format!("the {curl} rad arc spine");
         let lofted = arc_spine::<f64>(curl);
-        let report = decided_at_both(&what, &lofted, &arc_spine::<Interval>(curl), BUDGET);
+        let report =
+            a_crossed_loop_decided_at_both(&what, &lofted, &arc_spine::<Interval>(curl), BUDGET);
         let BoundVerdict::Violated(w) = report.verdict else {
             panic!("{what} overlaps itself: {:?}", report.verdict)
         };
@@ -3562,7 +3609,8 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
             .expect("the closed spine sweeps")
     }
     let lofted = closed::<f64>();
-    let report = decided_at_both("the closed spine", &lofted, &closed::<Interval>(), BUDGET);
+    let report =
+        a_crossed_loop_decided_at_both("the closed spine", &lofted, &closed::<Interval>(), BUDGET);
     let BoundVerdict::Violated(w) = report.verdict else {
         panic!("the closed spine meets itself: {:?}", report.verdict)
     };

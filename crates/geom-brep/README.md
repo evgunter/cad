@@ -675,6 +675,16 @@ it, and answers where they meet.
   and over a box a sound corner near a tangent refuses, where its root comes out
   wider than the band
   ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
+- **Two edges on one curve are one run, whatever nets they are stored
+  on**, decided once by a bound that holds all along the run and by no
+  search. The run's ends are the edges' own ends, each with its foot on the
+  other edge. The two parts between them are brought to one degree and one
+  set of knots, and no point of one is further from the other than the
+  farthest pair of their control points, with what their weights differ by.
+  *Not yet*: that bound pairs the parts parameter by parameter, so it shows
+  a run only where the two parameters keep step, and a straight spline that
+  runs unevenly along a line refuses
+  ([row](../../work/nearcopy/two-edges-on-one-curve-whose-parameters-do-not-keep-step-refuse.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -1777,8 +1787,8 @@ one's outside just touches the other's inside, since something there is exactly
   can cross itself and meet no other: on a face that a plane carries, by
   the reading that tier 3 makes of it (`topo/src/loop_crossing.rs`).
   *Not yet*: on any other face, a flat one on a spline surface among them,
-  such an edge is not read, and **the shell and the offset serve it
-  crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
+  such an edge is not read here, so **the offset serves it crossed**, and
+  tier 3 is what refuses it, where the body is finished (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the

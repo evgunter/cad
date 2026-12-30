@@ -23,6 +23,11 @@ use std::rc::Rc;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Real, SpanLocate};
 
+/// How many pairs of pieces, or of runs of them, [`search`] may read of two
+/// chains, in a chart or in space.
+// work-bound: cap — the two are not shown clear: of two spans the reader who asked says undecided (`NotApart::NotShown`), and of two trim loops tier 3 refuses as `ValidationError::LoopsNotShownApart` and the volume refuses
+pub const PAIR_VISITS: usize = 1 << 16;
+
 /// A box: each coordinate's ends.
 pub type Extents<const N: usize> = [(f64, f64); N];
 
@@ -219,14 +224,16 @@ pub fn across<const N: usize>(a: &Extents<N>, b: &Extents<N>) -> f64 {
 
 /// **A lower bound on the way between the hulls of `a` and `b`**: the
 /// room between them along one direction, of `turned` (the direction
-/// across a leg) of every leg between two points of either, the axes, and
-/// the way between the hulls' middles, the one with the most room at the
-/// points' middles. Zero where none parts them.
+/// across a leg, where the caller knows one) of every leg between two
+/// points of either, the axes, the way between the hulls' middles, and that
+/// way less its part along either hull's chord, which is the direction
+/// across two that run side by side whatever they lie on. The one with the
+/// most room at the points' middles is read. Zero where none parts them.
 #[must_use]
 pub fn strip<const N: usize>(
     a: &[[Interval; N]],
     b: &[[Interval; N]],
-    turned: impl Fn([f64; N]) -> [f64; N],
+    turned: impl Fn([f64; N]) -> Option<[f64; N]>,
 ) -> f64 {
     let middles = |net: &[[Interval; N]]| -> Vec<[f64; N]> {
         let middle = |x: Interval| 0.5 * certified_lo(x) + 0.5 * certified_hi(x);
@@ -243,10 +250,20 @@ pub fn strip<const N: usize>(
         .collect();
     for net in [&am, &bm] {
         for (i, &p) in net.iter().enumerate() {
-            asked.extend(net[..i].iter().map(|&q| turned(less(p, q))));
+            asked.extend(net[..i].iter().filter_map(|&q| turned(less(p, q))));
         }
     }
-    asked.push(less(centre(&bm), centre(&am)));
+    let way = less(centre(&bm), centre(&am));
+    asked.push(way);
+    for net in [&am, &bm] {
+        let (Some(&first), Some(&last)) = (net.first(), net.last()) else {
+            continue;
+        };
+        let chord = less(last, first);
+        let dot = |x: [f64; N], y: [f64; N]| (0..N).map(|c| x[c] * y[c]).sum::<f64>();
+        let along = dot(way, chord) / dot(chord, chord);
+        asked.push(core::array::from_fn(|c| way[c] - along * chord[c]));
+    }
 
     // Which direction, by its room at the middles.
     let mut best: Option<(f64, [f64; N])> = None;
