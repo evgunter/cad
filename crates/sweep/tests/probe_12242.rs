@@ -882,6 +882,20 @@ fn shell(d: &D, t: f64, open: &[L]) {
             })
             .collect();
         let inset = d.inset(&|l| if open.contains(&l) { 0.0 } else { t });
+        if std::env::var("PART").is_ok() {
+            let cuts = seams(&body);
+            for (e, _) in body.edges() {
+                let s = samples(&body, e);
+                let l = labels(&body, &zero, e, wide);
+                let r = |p: Point3<f64>| (p.x.hypot(p.y) * 1e3, az(p), p.z * 1e3);
+                eprintln!(
+                    "   PART {e:?} {l:?} seam {} {:.3?} .. {:.3?}",
+                    cuts.contains(&e),
+                    r(s[0]),
+                    r(s[8])
+                );
+            }
+        }
         let clock = std::time::Instant::now();
         let out = match topo::Opening::of_list(faces, topo::OpeningMode::Flat) {
             Some(opening) => {
@@ -1264,8 +1278,8 @@ fn sweep_seams() {
     for (n, p, s) in [
         ("cylinder in", cyl(0.01, h), key(0.0)),
         ("cylinder out", cyl(0.01, h), out(&key(0.0))),
-        ("step through", step.clone(), small),
-        ("step out", step, across),
+        ("step through", step.clone(), small.clone()),
+        ("step out", step.clone(), across),
         ("cone in", cone.clone(), key(0.0)),
         ("cone out", cone.clone(), out(&key(0.0))),
         (
@@ -1282,6 +1296,22 @@ fn sweep_seams() {
             Slot {
                 span: (-0.012, 0.06),
                 ..key(0.0)
+            },
+        ),
+        (
+            "cone low",
+            cone.clone(),
+            Slot {
+                span: (-0.06, 0.012),
+                ..key(0.0)
+            },
+        ),
+        (
+            "step low",
+            step.clone(),
+            Slot {
+                span: (-0.06, 0.012),
+                ..small.clone()
             },
         ),
         ("chamfer in", cham.clone(), key(0.0)),
