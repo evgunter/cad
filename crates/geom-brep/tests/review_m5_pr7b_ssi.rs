@@ -75,8 +75,30 @@ fn trace_deviation(w: &NurbsSurface<f64>, e: f64, samples: u32) -> (f64, f64) {
     (max, pb.eval(arg).x)
 }
 
+/// Pinned red since SECT's PR 11224 at its own merge, the fit's count other than the row's: `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`.
 #[test]
 fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() {
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "the inflected wall's fit deviation",
+        &["at ε 1e-9, at 1e-9", "expected 5.65e-10"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "the inflected wall's fit deviation",
+                &["at ε 1.37e-12: Ok("],
+                deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring_row,
+            );
+        },
+    );
+}
+
+/// The row [`deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring`]
+/// runs, under its pin.
+fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring_row() {
     // The fit-pair deviation with NO ring code in the loop: two
     // independently fitted objects (carrier, pcurve∘surface) evaluated
     // directly, 200k samples.

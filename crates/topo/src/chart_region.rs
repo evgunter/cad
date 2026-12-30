@@ -3807,8 +3807,8 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   ([`geom::RingTorus`]), so no gate decides them again. The window
 ///   would sharpen it and is deliberately not used — a window-free
 ///   bound cannot be wrong about a branch.
-/// - **Cone** `(v_inf·sin α, 1)` with `v_inf` the window's smallest
-///   `|v|`, which is zero exactly when the window straddles the apex.
+/// - **Cone** `(ρ_inf, 1)` with `ρ_inf` the window's smallest
+///   `|r + v·sin α|`, zero exactly when the window straddles the apex.
 ///   The cone's `v` is a length along the ruling, so its arm is 1.
 /// - **Spline charts** take `geom_brep::chart_stretch_inf`'s
 ///   derivative-net reading and finish the assembly that door
@@ -3894,10 +3894,11 @@ fn certified_arms<T: Decide + Bounds>(
             )
         }
         Surface::Cone(cone) => {
-            // Branch-free `min |v|` over the window, zero exactly when
-            // the window straddles the apex.
-            let v_inf = v_lo.max(T::zero() - v_hi).max(T::zero());
-            (gate(v_inf * cone.slope().sin(), "cone")?, T::one())
+            // Branch-free `min |r + v·sin α|` over the window, zero exactly
+            // when the window straddles the apex.
+            let (lo, hi) = (cone.radius_along(v_lo), cone.radius_along(v_hi));
+            let rho_inf = lo.max(T::zero() - hi).max(T::zero());
+            (gate(rho_inf, "cone")?, T::one())
         }
         Surface::Nurbs(_) | Surface::Approx(_) => {
             let chart = if matches!(*surface, Surface::Nurbs(_)) {
@@ -4153,7 +4154,7 @@ enum LoopSides {
 /// under ε everywhere in the window, where one under ε at the least arm may
 /// be a strip metres wide further out. The arms are a cylinder's radius, an
 /// elliptic one's greatest semi-axis; a
-/// cone's `sin α` at the window's greatest `|v|`; a sphere's radius; a
+/// cone's greatest radius over the window, `|r + v·sin α|`; a sphere's radius; a
 /// torus's and a spindle sheet's `R + r`, and `r` round a torus's tube; a
 /// spline's greatest stretch over its whole chart. The pair's hull is
 /// metred first, so that a pair that fits asks neither face.
@@ -8363,6 +8364,35 @@ mod inf_arms {
             arm_values(certified_arms(&cone(alpha), -1.0, 5.0, band())),
             Err(ChartRegionError::ArmUnbounded { chart: "cone" })
         ));
+    }
+
+    /// **A cone window's arm is one wherever the cone is held**: over the
+    /// same half of the wall, from the apex and from the circle of radius
+    /// one at the wall's foot, down to a slender wall.
+    #[test]
+    fn a_cone_windows_arm_is_one_wherever_the_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let frame =
+                |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let unit = geom::Radius::fixture(1.0, geom_core::Tol::witness());
+            let circle = geom::Cone::at_circle(frame(0.0), unit, slope);
+            let apex = geom::Cone::at_apex(frame(-1.0 / k), slope);
+            for (cone, foot) in [(circle, 0.0), (apex, 1.0 / slope.sin())] {
+                let window = certified_arms(&Surface::Cone(cone), foot - 0.5, foot + 0.5, band());
+                let (arm_u, _) = arm_values(window).unwrap();
+                let want = 1.0 - 0.5 * slope.sin();
+                assert!(
+                    (arm_u - want).abs() <= 1e-14,
+                    "k = {k:e}: {arm_u} for {want}"
+                );
+            }
+            let across = 1.5 / slope.sin();
+            assert!(matches!(
+                arm_values(certified_arms(&Surface::Cone(circle), -across, 0.5, band())),
+                Err(ChartRegionError::ArmUnbounded { chart: "cone" })
+            ));
+        }
     }
 
     /// A ring torus certifies `R − r`, the ring it holds
