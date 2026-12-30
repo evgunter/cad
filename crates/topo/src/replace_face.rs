@@ -7267,7 +7267,11 @@ fn over_wider_regions<T: Decide, S>(
     for pair in left {
         let mut again = Vec::new();
         let mut whole = true;
-        for (i, plan) in plans.iter().enumerate().filter(|(_, p)| p.pair() == pair) {
+        for (i, plan) in plans
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.pair() == pair && landed.contains_key(&p.edge))
+        {
             let mut wider = planned(plan.edge, &pairs)?;
             if let Some(refused) = wider.refused.take() {
                 return Err(refused);
