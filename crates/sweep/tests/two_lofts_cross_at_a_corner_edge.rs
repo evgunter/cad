@@ -11,8 +11,8 @@ use sweep::test_support::{finished, stacked_at};
 use topo::{AtRestBody, BooleanError};
 
 /// The loft through three triangles about `(x, y)`, corner radii 1, 1.3 and 1 at
-/// the heights 0, ½ and 1, a corner at the azimuth `turn`.
-fn triangles((x, y): (f64, f64), turn: f64) -> AtRestBody<f64> {
+/// the heights 0, ½ and 1 above `foot`, a corner at the azimuth `turn`.
+fn triangles((x, y): (f64, f64), foot: f64, turn: f64) -> AtRestBody<f64> {
     let sections = [1.0, 1.3, 1.0].map(|r: f64| {
         let corners = (0..3).map(|k| {
             let (s, c) = (turn + f64::from(k) * TAU / 3.0).sin_cos();
@@ -20,26 +20,32 @@ fn triangles((x, y): (f64, f64), turn: f64) -> AtRestBody<f64> {
         });
         vec![bulge_loop(corners.collect())]
     });
-    let places = stacked_at(&[0.0, 0.5, 1.0]);
+    let places = stacked_at(&[0.0, 0.5, 1.0].map(|z| z + foot));
     let tol = Tol::witness();
     let lofted = sweep::loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol);
     finished("the loft", lofted.unwrap().body.into_body(), tol)
 }
 
-/// **The edge between two crossings is read clear of the walls**, in every
-/// operation: what stops the pair is that the join has no frame for two spline
-/// walls that cross (`work/sectarms/two-crossing-lofts-refuse-every-boolean.md`),
-/// and with one it builds. Each pose was refused `SplineCrossingUnsettled` at one
-/// ε: a box beside the crossing, thin along the wall, was grown by its own sides
-/// and never reached it.
+/// **An edge that ends where it crosses a wall's side is read against the
+/// wall**, in every operation, with the two lofts on one plane and one raised.
+/// What stops the pair is the walls' own section, which has no reading of a
+/// crossing on a side of each at once
+/// (`work/sectarms/two-crossing-lofts-refuse-every-boolean.md`, stop 4). Red at
+/// ε 1e-9 and 1e-6 where a box beside the crossing, thin along the wall, is grown
+/// by its own sides and never reaches it.
 #[test]
-fn an_edge_between_two_crossings_is_read_clear_of_the_walls() {
+fn an_edge_that_ends_on_a_walls_side_is_read_against_the_wall() {
     let tol = Tol::witness();
-    let a = triangles((0.0, 0.0), 0.0);
-    for (height, turn) in [(0.2, 0.9_f64), (0.252, 0.903)] {
-        // The two corner edges cross at this height, and at as far from the top.
-        let r = 1.0 + 1.2 * height * (1.0 - height);
-        let b = triangles((r + r * turn.cos(), r * turn.sin()), PI + turn);
+    let a = triangles((0.0, 0.0), 0.0, 0.0);
+    for (height, foot, turn) in [
+        (0.2, 0.0, 0.9_f64),
+        (0.252, 0.0, 0.903),
+        (0.225, 0.05, 0.86),
+    ] {
+        // The two corner edges cross at this height.
+        let radius = |z: f64| 1.0 + 1.2 * z * (1.0 - z);
+        let (p, q) = (radius(height), radius(height - foot));
+        let b = triangles((p + q * turn.cos(), q * turn.sin()), foot, PI + turn);
         for (what, got) in [
             ("a ∪ b", topo::union(&a, &b, tol)),
             ("b ∪ a", topo::union(&b, &a, tol)),
@@ -47,8 +53,8 @@ fn an_edge_between_two_crossings_is_read_clear_of_the_walls() {
             ("a ∩ b", topo::intersect(&a, &b, tol)),
         ] {
             assert!(
-                matches!(&got, Ok(_) | Err(BooleanError::GermFrameUnsupported { .. })),
-                "at {height}, turned {turn}, {what}: {:?}",
+                matches!(&got, Ok(_) | Err(BooleanError::GermSectionUnbuilt { .. })),
+                "at {height}, {foot} up, turned {turn}, {what}: {:?}",
                 got.err()
             );
         }

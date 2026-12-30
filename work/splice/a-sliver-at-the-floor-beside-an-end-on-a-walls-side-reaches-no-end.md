@@ -36,7 +36,11 @@ the test for one solution, each read over the whole of it.
 Of 768 spans of this shape at each ε (heights 0.028 to 0.448, turns 0 to 0.99
 rad, both walls), 72 that refused now read clear, 30 at 1e-9 and 42 at 1e-6, and
 none that read clear refuses. 14 still refuse, in the poses where the wall runs
-nearly in the edge's own plane or the two crossings nearly meet: a graze.
+nearly in the edge's own plane or the two crossings nearly meet.
 
-What the pair refuses next is a join of two spline walls that cross,
-`two-crossing-lofts-refuse-every-boolean` (PR 11582).
+On bodies, eighty poses with the second loft raised (union and intersection): 28
+refused at this reading, and 11 do. Those run nearly in the wall and seem to cross
+it again: `an-edge-that-runs-nearly-in-a-spline-wall-and-crosses-it-again-refuses`.
+
+What the pair refuses next is the two walls' own section, for a crossing on a side
+of each at once: stop 4 of `two-crossing-lofts-refuse-every-boolean`.
