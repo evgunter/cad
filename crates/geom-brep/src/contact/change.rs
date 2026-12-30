@@ -155,7 +155,7 @@ pub(crate) fn faces_at_end<T: Decide>(
     end: EdgeEnd,
     band: Band,
 ) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match cover(faces, carrier, span, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };
@@ -169,6 +169,11 @@ pub(crate) fn faces_at_end<T: Decide>(
 
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
     Vec3::new(v[0].at(x), v[1].at(x), v[2].at(x))
+}
+
+/// Whether a face is a curved analytic one.
+fn is_round<T: Real>(face: &Surface<T>) -> bool {
+    !matches!(face, Surface::Plane { .. }) && face.spline_chart().is_none()
 }
 
 /// **The cover a crease's changes are read on**: two analytic faces' along
@@ -185,9 +190,7 @@ fn cover<T: Decide>(
     if super::conic_reaches([plus, minus], carrier) {
         return super::conic_cover([plus, minus], carrier, span, true, band);
     }
-    let round =
-        |face: &Surface<T>| !matches!(face, Surface::Plane { .. }) && face.spline_chart().is_none();
-    match (round(plus), round(minus)) {
+    match (is_round(plus), is_round(minus)) {
         (false, true) => round_cover(
             super::wall(plus, image_plus)?,
             (minus, false),
@@ -231,7 +234,8 @@ pub(crate) fn changes_over<T: Decide>(
 #[derive(Clone, Copy)]
 struct Levers<'a, T: Real> {
     arms: ContactArms<'a, T>,
-    /// The two faces, where the cover lies between analytic ones.
+    /// The two faces, where either is round: its own arm is then folded into
+    /// `arms` over each piece.
     faces: Option<AlongFaces<'a, T>>,
 }
 
@@ -302,7 +306,7 @@ fn turns_along<T: Decide>(
     let pair = [faces[0].0, faces[1].0];
     let levers = Levers {
         arms,
-        faces: super::conic_reaches(pair, carrier).then_some(AlongFaces {
+        faces: pair.into_iter().any(is_round).then_some(AlongFaces {
             faces: pair,
             carrier,
             span,

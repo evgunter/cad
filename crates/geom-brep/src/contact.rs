@@ -355,8 +355,8 @@ pub(crate) struct ContactArms<'r, T: Real> {
     pub(crate) touching: crate::ReachBounds<'r, T>,
 }
 
-/// **The analytic faces a cover is read between, along its carrier**:
-/// each face's curvature arm is bounded over each piece's own stretch
+/// **The two faces a cover is read between, along its carrier**, of which
+/// a spline one bounds no arm here: each analytic face's curvature arm is bounded over each piece's own stretch
 /// ([`crate::curvature_arm::arms_along`]), except a cone's along a line.
 /// A line on a cone is a ruling, along which the cone's arm, its parallel
 /// radius `r(t) = |t − t_apex|·|v⊥|`, is affine in the piece's parameter
@@ -377,9 +377,10 @@ impl<T: Decide> AlongFaces<'_, T> {
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
         let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
-        // A cone along a spline carrier is held by the piece itself.
-        let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
-        let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
+        // A piece between two analytic faces holds a cone along a ruling or
+        // a spline carrier itself.
+        let cones_held = !(p.rulings.is_empty() && p.parallels.is_empty());
+        let read = self.over_stretch((a.min(b), a.max(b)), cones_held)?;
         Some(held.fold(read, least_arms))
     }
 
@@ -410,16 +411,16 @@ impl<T: Decide> AlongFaces<'_, T> {
 
     /// The faces' arms over the whole edge ([`Self::over`]).
     fn over_edge(self) -> Option<Bounds<T>> {
-        self.over_stretch(self.span, false)
+        self.over_stretch(self.span, matches!(self.carrier, Curve3::Line(_)))
     }
 
     /// The faces' arms over `piece`, a cone's left out where the caller
-    /// holds it (`cones_held`) or it is a ruling's.
+    /// holds it (`cones_held`).
     fn over_stretch(self, piece: (T, T), cones_held: bool) -> Option<Bounds<T>> {
-        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
-            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
+            .filter(|face| face.spline_chart().is_none())
+            .filter(|face| !(cones_held && matches!(face, Surface::Cone(_))))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's and a spheroid's arm varies along the
                 // carrier; any other face's is one over every stretch,
@@ -3007,6 +3008,15 @@ struct NormalAlong<T> {
     ruling: Option<Ruling<T>>,
 }
 
+/// What a [`gradient_piece`] is formed with.
+#[derive(Clone, Copy)]
+struct PieceForm {
+    /// Whether the carrier is a spline.
+    spline: bool,
+    /// Whether the piece keeps its [`Directions`].
+    turns: bool,
+}
+
 /// The piece's sine from the two gradients' numerators and the carrier's
 /// derivative's: `w = (G₊ × G₋)·d`, over `|G₊|·|G₋|·|d|`; the powers of
 /// `q` cancel. On a line, each cone's arm along the ruling ([`Ruling`]);
@@ -3020,7 +3030,8 @@ fn gradient_piece<T: Decide>(
     origin: u32,
     map: ParamMap<T>,
     [(plus, f1), (minus, f2)]: [(&Surface<T>, Field<T>); 2],
-    (h, spline, turns): (&Homogeneous<T>, bool, bool),
+    h: &Homogeneous<T>,
+    PieceForm { spline, turns }: PieceForm,
     band: Band,
 ) -> Result<Option<Piece<T>>, Indeterminate> {
     let (Some(a1), Some(a2)) = (along(plus, f1, h, band)?, along(minus, f2, h, band)?) else {
@@ -3130,14 +3141,17 @@ fn conic_cover<T: Decide>(
             (plus, field(plus, carrier, band)?),
             (minus, field(minus, carrier, band)?),
         ];
-        let spline = matches!(carrier, Curve3::Nurbs(_));
+        let form = PieceForm {
+            spline: matches!(carrier, Curve3::Nurbs(_)),
+            turns,
+        };
         let Some(cuts) = carrier_pieces(carrier, span, band)? else {
             return Ok(None);
         };
         let pieces = cuts
             .into_iter()
             .zip(0..)
-            .map(|((h, map), j)| gradient_piece(j, map, faces, (&h, spline, turns), band))
+            .map(|((h, map), j)| gradient_piece(j, map, faces, &h, form, band))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(pieces.into_iter().collect())
     };
@@ -4341,6 +4355,28 @@ enum Partner<'a, T: Real> {
     },
 }
 
+/// An edge's curve, and a wall's row along it ([`row_along`]).
+type RowAlong<'a, T> = (EdgeSpans<'a, T>, PosedRow<T>);
+
+/// The curve of an edge over `span`, and the row of `wall` that runs along
+/// it; `None` as [`net_cover`].
+///
+/// # Errors
+///
+/// [`PosedRow::of`]'s.
+fn row_along<'a, T: Decide>(
+    (chart, HeldImage(image)): Wall<'_, T>,
+    carrier: &'a Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Option<Result<RowAlong<'a, T>, Indeterminate>> {
+    let edge = EdgeSpans::of(carrier, span)?;
+    match PosedRow::of(chart, image, span, band)? {
+        Ok(row) => edge.takes(&row.run).then_some(Ok((edge, row))),
+        Err(cause) => Some(Err(cause)),
+    }
+}
+
 /// **The cover of a spline wall's row against a plane** over the edge's
 /// span `(t0, t1)`: on each stretch between the breakpoints of the edge's
 /// curve and of the row, `(N × n)·C′` over `|N|·|C′|`, `N = C′ × D` the
@@ -4357,21 +4393,17 @@ enum Partner<'a, T: Real> {
 /// As [`net_cover`], and where a stretch of the edge is not decided on the
 /// plane.
 pub(crate) fn plane_cover<T: Decide>(
-    (chart, HeldImage(image)): Wall<'_, T>,
+    wall: Wall<'_, T>,
     (normal, origin): (Vec3<T>, geom_core::Point3<T>),
     plane_plus: bool,
     carrier: &Curve3<T>,
     span: (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let edge = EdgeSpans::of(carrier, span)?;
-    let row = match PosedRow::of(chart, image, span, band)? {
-        Ok(row) => row,
+    let (edge, row) = match row_along(wall, carrier, span, band)? {
+        Ok(along) => along,
         Err(cause) => return Some(Err(cause)),
     };
-    if !edge.takes(&row.run) {
-        return None;
-    }
     let partner = Partner::Plane {
         normal,
         origin: Vec3::new(origin.x, origin.y, origin.z),
@@ -4391,20 +4423,16 @@ pub(crate) fn plane_cover<T: Decide>(
 ///
 /// As [`net_cover`], and [`along`]'s.
 fn round_cover<T: Decide>(
-    (chart, HeldImage(image)): Wall<'_, T>,
+    wall: Wall<'_, T>,
     (surface, plus): (&Surface<T>, bool),
     carrier: &Curve3<T>,
     span: (T, T),
     band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
-    let edge = EdgeSpans::of(carrier, span)?;
-    let row = match PosedRow::of(chart, image, span, band)? {
-        Ok(row) => row,
+    let (edge, row) = match row_along(wall, carrier, span, band)? {
+        Ok(along) => along,
         Err(cause) => return Some(Err(cause)),
     };
-    if !edge.takes(&row.run) {
-        return None;
-    }
     let field = match field(surface, carrier, band) {
         Ok(field) => field,
         Err(cause) => return Some(Err(cause)),
@@ -4914,17 +4942,18 @@ impl<T: Decide> Sides<T> {
         let run = bvec_dot(&directions.tangent, &directions.tangent).ok_or_else(unread)?;
         let slowest = run.hull().0.max(T::zero());
         let whole = |normal: &Along<T>| match normal {
-            Along::Plane(n) => (n.map(Bern::constant), None),
+            Along::Plane(n) => Ok((n.map(Bern::constant), None)),
             Along::Chart {
                 normal,
                 distance_weights,
                 ..
-            } => (normal.clone(), Some(distance_weights.clone())),
-            Along::Field(_) => unreachable!("a row's pieces lie between charts and planes"),
+            } => Ok((normal.clone(), Some(distance_weights.clone()))),
+            // A round face's sides are not read off its normal alone.
+            Along::Field(_) => Err(unread()),
         };
         let mut orders = 0;
         let mut divided = |normal: &Along<T>| {
-            let (mut normal, weight) = whole(normal);
+            let (mut normal, weight) = whole(normal)?;
             let Some(weight) = weight else {
                 return Ok((normal, None));
             };
@@ -4968,7 +4997,7 @@ impl<T: Decide> Sides<T> {
         let as_it_is = Self {
             from: piece.start(),
             held: piece.open.is_none(),
-            normals: directions.normals.each_ref().map(whole),
+            normals: [whole(plus)?, whole(minus)?],
             run,
             undivided: None,
         };

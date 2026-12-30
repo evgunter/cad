@@ -188,9 +188,9 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// changes within the band of each other along the edge are none.
     ///
     /// *Not yet*: a face's width is read only where its chart runs along the
-    /// edge in one straight span, as a loft's slab wall does. Any other pair,
-    /// two analytic faces among them, is
-    /// asked at the crease's reach alone
+    /// edge in one straight span, as a loft's slab wall does. Any other spline
+    /// face is asked at the crease's reach alone, and an analytic one at its
+    /// own radius of curvature where that is less
     /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
     ///
     /// The piece at each end is halved on toward the vertex, where a face

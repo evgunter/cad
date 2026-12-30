@@ -3764,6 +3764,187 @@ mod tests {
         }
     }
 
+    /// **Every door of the reader follows a wall beside a round face**, along
+    /// a ruling and round a rim: a wall that leans from inside the face's
+    /// tangent plane to outside it turns once, halfway; the corner turns one
+    /// way beside one end and the other way beside the other; and where the
+    /// edge is cut at the turn, both pieces' faces stand there as the whole
+    /// edge's do.
+    #[test]
+    fn every_door_reads_a_wall_beside_a_round_face() {
+        use crate::{ChangeKind, FaceSense};
+        use geom_core::spline::KnotVector;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let tol = geom_core::Tol::witness();
+        let radius = |r: f64| geom::Radius::fixture(r, tol);
+        let clamped = |ends: usize| {
+            let runs = [0.0, 1.0].map(|k| vec![k; ends + 1]).concat();
+            KnotVector::clamped(runs, ends).unwrap()
+        };
+        // The wall over the row through `row`, stepping off it by `step`.
+        let wall = |row: &[([f64; 3], f64)], step: &dyn Fn(usize) -> [f64; 3]| {
+            let points = row.iter().enumerate().flat_map(|(k, &([x, y, z], _))| {
+                let [dx, dy, dz] = step(k);
+                [Point3::new(x, y, z), Point3::new(x + dx, y + dy, z + dz)]
+            });
+            let weights = row.iter().flat_map(|&(_, w)| [w; 2]).collect();
+            let knots = (clamped(row.len() - 1), clamped(1));
+            let chart = geom::NurbsSurface::new(knots.0, knots.1, points.collect(), weights);
+            Surface::Nurbs(std::sync::Arc::new(chart.unwrap()))
+        };
+        let ask = |told: &str,
+                   edge: &geom::Curve3<f64>,
+                   (from, to): (f64, f64),
+                   wall: &Surface<f64>,
+                   round: &Surface<f64>,
+                   image: &crate::Pcurve<f64>| {
+            for wall_plus in [true, false] {
+                for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+                    let on = |a: f64, b: f64| {
+                        let faces = (face(wall, FaceSense::ALONG), face(round, sense));
+                        let row = Some(image.clone());
+                        if wall_plus {
+                            WedgeWalk::along_edge(faces.0, faces.1, edge, a, b).on_rows(row, None)
+                        } else {
+                            WedgeWalk::along_edge(faces.1, faces.0, edge, a, b).on_rows(None, row)
+                        }
+                    };
+                    let whole = on(from, to);
+                    let changes = whole.changes(reach, band()).expect("a row of the wall");
+                    let changes = changes.expect("it is read");
+                    let [turn] = &changes[..] else {
+                        panic!("{told}: one turn: {changes:?}")
+                    };
+                    let half = 0.5 * (from + to);
+                    assert!((turn.t - half).abs() < 1e-9, "{told}: {}", turn.t);
+                    let ends = [EdgeEnd::Start, EdgeEnd::Finish];
+                    let beside = ends.map(|end| whole.turn_beside(end, reach, band()));
+                    assert!(beside.iter().all(Option::is_some), "{told}: {beside:?}");
+                    assert_ne!(beside[0], beside[1], "{told}");
+                    assert_eq!(beside[1], Some(turn.to), "{told}");
+                    assert_ne!(turn.kind, ChangeKind::Pinch, "{told}");
+                    for (piece, end) in [
+                        (on(from, turn.t), EdgeEnd::Finish),
+                        (on(turn.t, to), EdgeEnd::Start),
+                    ] {
+                        let stands = piece.stands_at(end, reach, band());
+                        assert_eq!(stands, Some(Ok(turn.kind)), "{told}, {end:?}");
+                    }
+                }
+            }
+        };
+
+        // Rulings of three faces along the x axis, each under `z = 0`.
+        let along = |r: f64| {
+            let at = Point3::new(0.0, 0.0, -r);
+            geom::Frame::new(at, Vec3::unit_x(), Vec3::unit_z())
+        };
+        let down = Vec3::new(1.0, 0.0, -1.0);
+        let up = Vec3::new(1.0, 0.0, 1.0);
+        let apex = geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), down, up);
+        let slope = geom::ConeSlope::new(1.0).unwrap();
+        let size = |r: f64| geom_core::Size::fixture(r);
+        let oval = geom::Ellipse::new(along(0.5), size(0.5), size(0.3));
+        let role = geom_core::SizeRole::Computed;
+        let oval =
+            Surface::swept_from_conic(&oval, geom::stated_direction(Vec3::unit_x()), role, band())
+                .unwrap();
+        let tube = Surface::Cylinder {
+            frame: along(0.5),
+            radius: radius(0.5),
+        };
+        let ruling = [([0.0; 3], 1.0), ([1.0, 0.0, 0.0], 1.0)];
+        let leaning = wall(&ruling, &|k| [0.0, 1.0, [-0.5, 0.5][k]]);
+        let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        for (told, round) in [
+            ("a cylinder", tube),
+            ("an elliptic cylinder", oval),
+            ("a cone", Surface::Cone(geom::Cone::at_apex(apex, slope))),
+        ] {
+            ask(told, &line(0.0, 1.0), (0.0, 1.0), &leaning, &round, &row);
+        }
+
+        // A quarter of the unit circle, where three faces run upright.
+        let (from, to) = (0.0, core::f64::consts::FRAC_PI_2);
+        let home = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let rim = geom::Curve3::Circle(geom::Circle::new(home, size(1.0)));
+        let quarter = [
+            ([1.0, 0.0, 0.0], 1.0),
+            ([1.0, 1.0, 0.0], 0.5f64.sqrt()),
+            ([0.0, 1.0, 0.0], 1.0),
+        ];
+        let leaning = wall(&quarter, &|k| {
+            let ([x, y, _], _) = quarter[k];
+            let out = 0.5 * (k as f64 - 1.0);
+            [out * x, out * y, 1.0]
+        });
+        let image = crate::pick_arc_rim(&rim, (from, to - from), &leaning, band());
+        let image = image.expect("it is read").expect("a rim of the wall");
+        for (told, round) in [
+            (
+                "a cylinder's rim",
+                Surface::Cylinder {
+                    frame: home,
+                    radius: radius(1.0),
+                },
+            ),
+            (
+                "a ball's great circle",
+                Surface::Sphere {
+                    frame: home,
+                    radius: radius(1.0),
+                },
+            ),
+            (
+                "a ring's outer circle",
+                Surface::Torus {
+                    frame: home,
+                    ring: geom::RingTorus::new(0.7, 0.3, band()).unwrap(),
+                },
+            ),
+        ] {
+            ask(told, &rim, (from, to), &leaning, &round, &image);
+        }
+    }
+
+    /// **A round face's own radius is a lever beside a wall too**, as it is
+    /// beside another round face: a wall that leans by a hundred bands over a
+    /// tube a thousandth of the crease's reach wide parts from it by a tenth of
+    /// one, and has no turn. Red where the reach alone is asked.
+    #[test]
+    fn a_wall_beside_a_thin_tube_leans_by_the_tubes_own_radius() {
+        let zero = band().zero();
+        let thin = 1e-3;
+        let tube = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -thin), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(thin, geom_core::Tol::witness()),
+        };
+        let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let turns = |bands: f64| {
+            let knots =
+                || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let lean = bands * zero;
+            let control = vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(0.0, 1.0, -lean),
+                Point3::new(1.0, 0.0, 0.0),
+                Point3::new(1.0, 1.0, lean),
+            ];
+            let wall = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]);
+            let wall = Surface::Nurbs(std::sync::Arc::new(wall.unwrap()));
+            let faces = [&wall, &tube].map(|on| face(on, crate::FaceSense::ALONG));
+            let axis = line(0.0, 1.0);
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], &axis, 0.0, 1.0);
+            let walk = walk.on_rows(Some(row.clone()), None);
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+            let read = walk.changes(reach, band()).expect("a row of the wall");
+            read.ok().map(|changes| changes.len())
+        };
+        assert_eq!(turns(100.0), Some(0), "a tenth of the band");
+        assert_eq!(turns(4e3), None, "in the band");
+        assert_eq!(turns(1e5), Some(1), "past it");
+    }
+
     /// **A flat wall lies flat however short its chart's first knot span
     /// is**: a net row a third of ε from the edge, whose span is as short, is
     /// a chart as steep there as any other, with a normal as sound. Red, a
