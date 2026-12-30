@@ -1272,7 +1272,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallOver => {
                 "which way over a face of the body a wall of a straight edge lying in that face leans"
             }
-            R::WallSide => {
+            R::WallSide | R::WallSideStraddle => {
                 "which side of a face of the body a wall of a straight edge lying in that face stands on"
             }
             R::WallParts => {
@@ -1335,8 +1335,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::LineWedgeRead as R;
-        // The line's wedges the result gate reads (`census::line_wedges`),
-        // tier 3's pinch-corner reading under names of its own.
+        // The line's wedges the result gate reads (`census::line_wedges`).
         return Some(match read {
             R::AfterLeaving
             | R::BeforeArriving
@@ -7863,7 +7862,8 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { operand, why, .. } => write!(
                 f,
                 "an edge of the {} operand meets a face of the other, one of the two a \
-                 spline (NURBS), where the Boolean cannot count its crossings: {}. \
+                 spline (NURBS) or the edge a torus's plane section, where the Boolean \
+                 cannot count its crossings: {}. \
                  Recourse: move the \
                  parts so that edge crosses the face cleanly or stays clear of it",
                 operand_word(*operand),
