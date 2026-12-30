@@ -30,9 +30,8 @@
 //!   of the span is the end vertex's at its point, but its arc's stretch
 //!   inside the span is the span's: that stretch is read as an inside
 //!   touch's arc is, and only then is the meeting the vertex's. A touch the
-//!   face may hold carries its point to the lane's touch treatment: on a
-//!   plane it is split there (the graze net), on a curved face it is the
-//!   typed frontier.
+//!   face may hold carries where its point stands to the lane
+//!   ([`touch_stands`]), which splits the edge there.
 //!
 //! ρ is the carrier's reach, the distance from it to its medial axis: a
 //! sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`, and no
@@ -125,8 +124,8 @@ pub(super) enum FaceMeeting<T: Real> {
     },
     /// A touch whose in-band arc's ball the face may hold: at its
     /// parameter and point where it is strictly inside the span, `None`
-    /// at an end of it.
-    TouchOnFace(Option<(T, Point3<T>)>),
+    /// at an end of it, and where that point stands ([`touch_stands`]).
+    TouchOnFace(Option<(T, Point3<T>)>, super::reduce::Placed),
 }
 
 /// **The door a crossing the face reading places is stored through**
@@ -331,7 +330,23 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                     None | Some(core::cmp::Ordering::Less)
                 ) && !window_off_face(y, face, surface, span, inside, band)?
                 {
-                    out.push(FaceMeeting::TouchOnFace(None));
+                    // The arc is about its root, which a span that closes
+                    // on itself holds at either end: the end it is about.
+                    let (from_a, from_b) = (farther(a, arc), farther(b, arc));
+                    let t = if certified_hi(from_a) <= certified_hi(from_b) {
+                        a
+                    } else {
+                        b
+                    };
+                    let stands = touch_stands(
+                        (y, face_is, face),
+                        surface,
+                        span,
+                        (t, carrier.eval(t), arc),
+                        nappe,
+                        band,
+                    )?;
+                    out.push(FaceMeeting::TouchOnFace(None, stands));
                     break;
                 }
                 out.push(FaceMeeting::End);
@@ -345,7 +360,15 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                         // other candidate.
                         Ok(at) => {
                             let (t, p, _) = at.into_parts();
-                            out.push(FaceMeeting::TouchOnFace(Some((t, p))));
+                            let stands = touch_stands(
+                                (y, face_is, face),
+                                surface,
+                                span,
+                                (t, p, arc),
+                                nappe,
+                                band,
+                            )?;
+                            out.push(FaceMeeting::TouchOnFace(Some((t, p)), stands));
                         }
                         Err(why) => return Ok(FaceCrossings::Unstored(why)),
                     }
@@ -1355,6 +1378,58 @@ pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
         FaceContainment::Out => super::reduce::Placed::Out,
         at => super::reduce::Placed::At(at, on),
     })
+}
+
+/// How far `t` is from the farther end of `arc`, in the parameter.
+fn farther<T: Real>(t: T, arc: (T, T)) -> T {
+    (arc.1 - t).max(t - arc.0)
+}
+
+/// **Where a touch that the face may hold stands on it**: at `t` and `p`,
+/// `arc` the parameters whose points the band reads on the surface, `t`
+/// among them.
+///
+/// On a plane it is where `p` stands ([`place_meeting`]). On a curved face
+/// `p` speaks for the whole arc, or nothing does: a touch in the face is one
+/// whose arc no boundary member comes near, and one off it leaves an arc that
+/// the face may hold still. Either is [`super::reduce::Placed::Unplaced`]
+/// where that is not shown. A touch on a member of the boundary is that
+/// member's.
+///
+/// # Errors
+///
+/// [`place_meeting`]'s; a fault in reading the boundary.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
+fn touch_stands<T: geom_brep::ScalarLanes + Bounds>(
+    (y, face_is, face): (&Body<T>, super::Operand, FaceKey),
+    surface: &geom::Surface<T>,
+    span: &Span<'_, T>,
+    (t, p, arc): (T, Point3<T>, (T, T)),
+    nappe: Option<super::reduce::ConeNappe<T>>,
+    band: Band,
+) -> Result<super::reduce::Placed, BooleanError> {
+    use super::reduce::Placed;
+    if matches!(surface, geom::Surface::Plane { .. }) {
+        return place_meeting(y, face_is, face, surface, p, None, band);
+    }
+    let placed = place_meeting(y, face_is, face, surface, p, nappe, band)?;
+    match placed {
+        Placed::At(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_), _)
+        | Placed::NappeGap(_) => return Ok(placed),
+        Placed::Out | Placed::OffNappe | Placed::Unplaced => return Ok(Placed::Unplaced),
+        Placed::At(FaceContainment::In | FaceContainment::Out, _) => {}
+    }
+    let Some(rho) = reach_over(surface, span.carrier(), arc, band) else {
+        return Ok(Placed::Unplaced);
+    };
+    let radius = geom::carrier_speed::speed_sup(span.carrier()).get() * farther(t, arc);
+    match ball_clear_of_boundary(y, face, p, radius, rho, band) {
+        Ok(true) => Ok(placed),
+        Ok(false) => Ok(Placed::Unplaced),
+        Err(e) if e.refusal().is_ok() => Ok(Placed::Unplaced),
+        Err(e) => Err(e),
+    }
 }
 
 /// **The first of `windows` that `held` says the face may hold**, past any

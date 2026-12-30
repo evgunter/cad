@@ -417,8 +417,14 @@ beside the edge, lies on one closed side of the other surface. This is
 the *one-sided cover*:
 
 - **Only a glue proves it**: a rest, a continuation, a tangency, or a
-  junction. A value that reads "tangent" does not. It was decided in the
-  band, and a graze within the band refuses.
+  junction. A value that reads "tangent" does not, since it was decided in
+  the band. So an edge with no cover has an event at its touch: it is cut
+  there, as at a crossing. The cut claims no side of the surface, and the
+  sectors at it read what is material. A touch that is not shown to stand
+  in the face refuses. *Not yet*: a touch whose roots are searched for (of
+  a torus, of a spline wall, and of a circle or an ellipse with a wall that
+  it meets four times) is not certified, and refuses
+  (`work/sectarms/an-edges-touch-of-a-torus-or-a-spline-wall-is-not-certified.md`).
 - **The tangency has to hold a side everywhere**, and not only near the
   touch. That is read per pair of kinds (`tangency_certifies_side`). A
   torus against a cylinder or another torus does not count, since a

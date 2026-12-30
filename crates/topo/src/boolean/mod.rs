@@ -5078,8 +5078,9 @@ pub enum BooleanError {
     /// crossing parameters come from the certified root lanes (the line
     /// quadratics and quartic, and `geom_brep::curve_face::circle_roots`' doors) and
     /// whose landing point the face's region
-    /// places. What this variant reports is the rest: a tangency (not a
-    /// crossing at any order the lanes see), a line parallel to a cone's
+    /// places; and one that touches such a face, where every point of the
+    /// touch's arc in the band is shown in the face. What this variant
+    /// reports is the rest: a touch not shown there, a line parallel to a cone's
     /// generator, an edge or a conic lying on the face's carrier beside a
     /// face not read distinct from it, a root the band cannot place, or a
     /// trim the chart door declines to express (the M5 envelope's

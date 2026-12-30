@@ -2294,12 +2294,13 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // `Lies` was read off the answer above, and a line's or a conic's
         // `Apart`. No other curve's comes: a spline has none against a plane
         // but its pieces' meetings, and a spiric, which may be shown clear of
-        // one, is refused before it is read ([`spline_cross`]). The plane's
-        // reading answers neither an apex nor a frontier (`plane_refused`
+        // one, is refused before it is read ([`spline_cross`]). A touch of a
+        // plane is a `Pierce`. The plane's reading answers neither an apex nor a frontier (`plane_refused`
         // refuses where the face may hold a window).
         Some(
             SpanVerdict::Miss
             | SpanVerdict::LiesOn
+            | SpanVerdict::Touch { .. }
             | SpanVerdict::Unsettled
             | SpanVerdict::BesideTrim(_)
             | SpanVerdict::AtApex,
@@ -5048,7 +5049,12 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // both CONTRADICT the endpoint
                 // rows that routed here, and a contradiction between
                 // two certified predicates keeps the door.
-                SpanVerdict::LiesOn | SpanVerdict::Miss | SpanVerdict::Unsettled => Err(frontier()),
+                // A touch apart from the end that the band puts on the
+                // surface is two meetings where the pose has one.
+                SpanVerdict::LiesOn
+                | SpanVerdict::Miss
+                | SpanVerdict::Touch { .. }
+                | SpanVerdict::Unsettled => Err(frontier()),
                 SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
                 SpanVerdict::AtApex => Err(at_apex()),
                 SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace => {
@@ -5291,15 +5297,19 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 &escalate,
             )? {
-                SpanVerdict::Pierce { t, p, at } => Ok(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    plane: None,
-                    chart: None,
-                    on_edge: None,
-                    node: None,
-                }),
+                // Under a cover the touch is not read here.
+                SpanVerdict::Touch { .. } if covered => Err(frontier()),
+                SpanVerdict::Pierce { t, p, at } | SpanVerdict::Touch { t, p, at } => {
+                    Ok(CurvedEvent::Pierce {
+                        t,
+                        p,
+                        at,
+                        plane: None,
+                        chart: None,
+                        on_edge: None,
+                        node: None,
+                    })
+                }
                 SpanVerdict::NoInterior
                 | SpanVerdict::Elsewhere
                 | SpanVerdict::Miss
@@ -5344,15 +5354,20 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 &covered_escalate,
             )? {
-                SpanVerdict::Pierce { t, p, at } => Ok(CurvedEvent::Pierce {
-                    t,
-                    p,
-                    at,
-                    plane: None,
-                    chart: None,
-                    on_edge: None,
-                    node: None,
-                }),
+                // A covered line's touch is deferred for its fragments,
+                // as a root set the lane cannot certify is (below).
+                SpanVerdict::Touch { .. } if covered => Ok(CurvedEvent::Deferred),
+                SpanVerdict::Pierce { t, p, at } | SpanVerdict::Touch { t, p, at } => {
+                    Ok(CurvedEvent::Pierce {
+                        t,
+                        p,
+                        at,
+                        plane: None,
+                        chart: None,
+                        on_edge: None,
+                        node: None,
+                    })
+                }
                 // No interior root, or no root at all, or roots
                 // and touches read off this face: no event here.
                 SpanVerdict::NoInterior
@@ -7375,6 +7390,14 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
     /// A definite crossing strictly inside the span, which the trim
     /// placed at `at` in this face.
     Pierce { t: T, p: Point3<T>, at: StandsOn },
+    /// A touch of a curved surface strictly inside the span, which the trim
+    /// placed at `at` in this face: the span meets the surface there and
+    /// nowhere else. The edge is cut there, as at a crossing. The cut says
+    /// nothing of which side of the surface the edge is on: the pieces are
+    /// read against the face again, and the sectors at the cut read the
+    /// material. Under a one-sided cover it is the touch that the cover
+    /// allows, which the caller's own rule reads.
+    Touch { t: T, p: Point3<T>, at: StandsOn },
     /// A certified root set (two for a line, or a circle on a sphere;
     /// two or four for a circle on a wall or a torus, a conic on a cone,
     /// or a line on a torus), none of them STRICTLY INSIDE the span on
@@ -7759,6 +7782,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
         // A crossing the trim does not place keeps the door.
         SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
+        SpanVerdict::Touch { .. } => return Err(frontier()),
         _ => {}
     }
     let refused = refusal.is_some();
@@ -8138,11 +8162,12 @@ fn crossing_unstored<V>(
 /// on a plane),
 /// and a cone's nappe the band cannot call is `nappe`'s, the pair's root
 /// decision.
-/// The lanes differ only in the touch treatment (U4 §2.3): a touch strictly
-/// inside the span that the face may hold is, on a plane, placed at its
-/// point and split there like a crossing (the graze net); on a curved face
-/// it is [`SpanVerdict::Unsettled`], the typed frontier. A touch at an end
-/// of the span is that end's on a plane, as a crossing there is.
+/// A touch strictly inside the span that the face holds is split at like a
+/// crossing (the graze net): [`SpanVerdict::Pierce`] on a plane, and
+/// [`SpanVerdict::Touch`] on a curved face, whose lane reads it otherwise
+/// under a cover. One at an end of the span is that end's, as a crossing
+/// there is. On a curved face one that is not placed is
+/// [`SpanVerdict::Unsettled`], the typed frontier.
 ///
 /// # Errors
 ///
@@ -8170,7 +8195,7 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     // `cross`'s whole-span window (`PoseRefusal::Unbuilt`), which the
     // face reading reads off the face like any
     // other window, and which keeps the door where the face may hold it.
-    use super::face_reading::{FaceCrossings, FaceMeeting, face_crossings, place_meeting};
+    use super::face_reading::{FaceCrossings, FaceMeeting, face_crossings};
     let planar = matches!(surface, geom::Surface::Plane { .. });
     let meetings = match face_crossings((y, operand), face, surface, span, answer, &store, band)? {
         FaceCrossings::Lies => return Ok(SpanVerdict::LiesOn),
@@ -8190,31 +8215,27 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     for meeting in meetings {
         match meeting {
             FaceMeeting::End => at_end = true,
-            // A touch at an end on a plane: that end's, as a crossing there
-            // is; the vertex rows read it.
-            FaceMeeting::TouchOnFace(None) if planar => at_end = true,
-            // A touch inside the span on a plane: the graze net, placed at
-            // its point and split there where the face holds it.
-            FaceMeeting::TouchOnFace(Some((t, p))) if planar => {
-                // question-mark: which — each meeting is placed until the first the face holds:
-                // which crossing is the event.
-                match place_meeting(y, operand, face, surface, p, None, band)? {
-                    Placed::At(at, on) => {
-                        let at = StandsOn::landed(at, on, MintedBy::Touch)?;
-                        return Ok(SpanVerdict::Pierce { t, p, at });
-                    }
-                    // On the plane, outside the trim: no event here.
-                    Placed::Out => {}
-                    // The planar door answers a containment or refuses typed.
-                    Placed::OffNappe | Placed::NappeGap(_) | Placed::Unplaced => {
-                        return Err(BooleanError::ClassificationInvariant {
-                            what: "the planar door placed a touch other than in or out of its trim",
-                        });
-                    }
-                }
+            // A touch at an end: that end's, as a crossing there is; the
+            // vertex rows read it.
+            FaceMeeting::TouchOnFace(None, _) if planar => at_end = true,
+            FaceMeeting::TouchOnFace(None, Placed::At(..)) => at_end = true,
+            // A touch inside the span: the graze net, split there where the
+            // face holds it.
+            FaceMeeting::TouchOnFace(Some((t, p)), Placed::At(at, on)) => {
+                let at = StandsOn::landed(at, on, MintedBy::Touch)?;
+                return Ok(if planar {
+                    SpanVerdict::Pierce { t, p, at }
+                } else {
+                    SpanVerdict::Touch { t, p, at }
+                });
             }
-            // A touch the face may hold: the curved face's typed frontier.
-            FaceMeeting::TouchOnFace(_) => return Ok(SpanVerdict::Unsettled),
+            FaceMeeting::TouchOnFace(_, Placed::NappeGap(gap)) => return nappe(gap),
+            // On the plane, outside the trim: no event here.
+            FaceMeeting::TouchOnFace(Some(_), Placed::Out) => {}
+            // A touch the face may hold, not placed on it.
+            FaceMeeting::TouchOnFace(_, Placed::Out | Placed::OffNappe | Placed::Unplaced) => {
+                return Ok(SpanVerdict::Unsettled);
+            }
             FaceMeeting::Inside { t, p, placed } => match placed {
                 Placed::Unplaced => return Ok(SpanVerdict::Unsettled),
                 Placed::NappeGap(gap) => return nappe(gap),
@@ -8669,7 +8690,8 @@ fn straddle_event<T: geom_core::Real>(
                        with no crossing strictly inside it and no window",
             })
         }
-        SpanVerdict::Unsettled => Err(frontier(None)),
+        // A touch keeps to one side of the surface, and these ends do not.
+        SpanVerdict::Touch { .. } | SpanVerdict::Unsettled => Err(frontier(None)),
         SpanVerdict::BesideTrim(trim) => Err(frontier(Some(trim))),
     }
 }

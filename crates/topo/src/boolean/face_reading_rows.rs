@@ -377,7 +377,7 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
     assert!(
-        matches!(got, FaceCrossings::Met { ref meetings, .. } if matches!(meetings.as_slice(), [FaceMeeting::TouchOnFace(_)])),
+        matches!(got, FaceCrossings::Met { ref meetings, .. } if matches!(meetings.as_slice(), [FaceMeeting::TouchOnFace(..)])),
         "the touch is held on the face"
     );
 }
@@ -648,7 +648,7 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
         let held = match got {
             FaceCrossings::Met { meetings, .. } => meetings
                 .iter()
-                .any(|m| matches!(m, FaceMeeting::TouchOnFace(_))),
+                .any(|m| matches!(m, FaceMeeting::TouchOnFace(..))),
             FaceCrossings::Refused(_) | FaceCrossings::BesideTrim(_) => true,
             FaceCrossings::Lies | FaceCrossings::Apart => false,
             FaceCrossings::Unstored(why) => panic!("a closed form is stored: {why:?}"),
@@ -1410,7 +1410,7 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
                         } => format!("{at:?}"),
                         FaceMeeting::Inside { .. } => "not placed in the trim".to_owned(),
                         FaceMeeting::End => "an end".to_owned(),
-                        FaceMeeting::TouchOnFace(_) => "a touch".to_owned(),
+                        FaceMeeting::TouchOnFace(..) => "a touch".to_owned(),
                     })
                     .collect::<Vec<_>>()
             ),
