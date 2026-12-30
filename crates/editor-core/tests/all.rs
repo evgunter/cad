@@ -828,6 +828,8 @@ mod parallel_node_map_interval;
 mod parallel_node_map_probe;
 #[path = "part_depth_bound.rs"]
 mod part_depth_bound;
+#[path = "parts_beside_a_plate_with_an_arc.rs"]
+mod parts_beside_a_plate_with_an_arc;
 #[path = "parts_entered_before_the_map.rs"]
 mod parts_entered_before_the_map;
 #[path = "perf12_census_bvh_diff.rs"]
