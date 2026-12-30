@@ -31151,7 +31151,8 @@ fn ball_rests_on_flat(x: &Piece<'_>, y: &Piece<'_>, shared: &Shared, band: Band)
     let n = plane.axis();
     let (down, to_v) = ((plane.origin() - c).dot(n), q - c);
     // The vertex is on the plane's side of the centre, and not across the ball.
-    if !(certified_lo(down * to_v.dot(n)) > 0.0) {
+    let same_side = certified_lo(down * to_v.dot(n)) > 0.0;
+    if !same_side {
         return false;
     }
     let depth = (r - down.abs()).max(at(0.0));
