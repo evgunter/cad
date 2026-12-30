@@ -47,9 +47,15 @@ struct Loft {
     shape: Shape,
     radii: [f64; 3],
     degree: usize,
+    /// Whether a flat wall keeps its net, for the split's spline arms.
+    nets: bool,
 }
 
 impl Loft {
+    const fn on_nets(self) -> Self {
+        Self { nets: true, ..self }
+    }
+
     fn body(self) -> AtRestBody<f64> {
         let station = |(i, &r): (usize, &f64)| -> Section {
             let square = |half: f64, turn: f64| {
@@ -76,16 +82,25 @@ impl Loft {
             loops
         };
         let sections: Vec<Section> = self.radii.iter().enumerate().map(station).collect();
-        let body = sweep::loft_body::<f64>(
-            &sections,
-            &stacked_at(&[0.0, 1.0, 2.0]),
-            &sweep::LoftMatch::InOrder,
-            self.degree,
-            tol(),
-        )
-        .expect("the loft builds")
-        .body
-        .into_body();
+        let places = stacked_at(&[0.0, 1.0, 2.0]);
+        let built = if self.nets {
+            sweep::test_support::loft_body_on_nets::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
+        } else {
+            sweep::loft_body::<f64>(
+                &sections,
+                &places,
+                &sweep::LoftMatch::InOrder,
+                self.degree,
+                tol(),
+            )
+        };
+        let body = built.expect("the loft builds").body.into_body();
         finished("the loft", body, tol())
     }
 
@@ -265,11 +280,13 @@ const BARREL: Loft = Loft {
     shape: Shape::Square(0.0),
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const FRUSTA: Loft = Loft {
     shape: Shape::Square(0.0),
     radii: BELLY,
     degree: 1,
+    nets: false,
 };
 const PINCHED: Loft = Loft {
     radii: WAIST,
@@ -284,16 +301,19 @@ const ROUND: Loft = Loft {
     shape: Shape::Round,
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const HOLLOW: Loft = Loft {
     shape: Shape::Hollow,
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 const TWISTED: Loft = Loft {
     shape: Shape::Square(0.3),
     radii: BELLY,
     degree: 2,
+    nets: false,
 };
 
 /// The bits of every spline wall's control net, and of every spline edge's
@@ -556,11 +576,13 @@ fn a_barrel_cut_on_a_lean_is_two_halves() {
 /// in, which the plane holds and no chord is minted beside.
 #[test]
 fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
-    for plane in [ACROSS, ALONG] {
-        halves(FRUSTA, plane);
-    }
-    for half in halves(FRUSTA, AT_THE_RING) {
-        assert_eq!(half.faces().count(), 6, "a frustum");
+    for loft in [FRUSTA, FRUSTA.on_nets()] {
+        for plane in [ACROSS, ALONG] {
+            halves(loft, plane);
+        }
+        for half in halves(loft, AT_THE_RING) {
+            assert_eq!(half.faces().count(), 6, "a frustum");
+        }
     }
 }
 
@@ -577,11 +599,13 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
     let at_the_ring = (Point3::new(1.0, 0.0, 0.0), x);
-    halves(NARROWING, at_the_ring);
-    let touched = split(&FRUSTA.body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
-    assert!(touched.above.body().is_none() && touched.below.body().is_some());
-    let [above, below] = halves(PINCHED, at_the_ring);
-    assert_eq!((above.solids().count(), below.solids().count()), (2, 1));
+    for on in [|l: Loft| l, Loft::on_nets] {
+        halves(on(NARROWING), at_the_ring);
+        let touched = split(&on(FRUSTA).body(), (Point3::new(1.4, 0.0, 0.0), x)).unwrap();
+        assert!(touched.above.body().is_none() && touched.below.body().is_some());
+        let [above, below] = halves(on(PINCHED), at_the_ring);
+        assert_eq!((above.solids().count(), below.solids().count()), (2, 1));
+    }
 }
 
 /// **Two pieces that overlap along a spline edge are refused**: the two
@@ -591,7 +615,7 @@ fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
 #[test]
 fn pieces_that_overlap_along_a_spline_edge_are_refused() {
     let at_the_ring = (Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-    let [pieces, _] = halves(PINCHED, at_the_ring);
+    let [pieces, _] = halves(PINCHED.on_nets(), at_the_ring);
     let mut voided = brick::<f64>((0.0, 3.0), (-3.0, 3.0), (-1.0, 3.0), tol());
     let (solid, _) = voided.solids().next().expect("the block's solid");
     let evidence = topo::VoidEvidence {
@@ -631,6 +655,7 @@ fn pieces_that_overlap_along_a_spline_edge_are_refused() {
 #[test]
 fn a_loft_cut_through_a_corner_is_two_halves() {
     halves(FRUSTA, AT_A_CORNER);
+    halves(FRUSTA.on_nets(), AT_A_CORNER);
     halves(BARREL, AT_A_CORNER);
 }
 
@@ -689,16 +714,15 @@ fn a_half_is_cut_again_across_its_cap() {
 /// wall alone. The section passes the point on the wall twice, between
 /// sides that are splines. Each half is held to the clipped sections, the
 /// two to the body they are cut from, and to closed meshes, but for the one
-/// whose wall passes the point twice
+/// whose spline wall passes the point twice. The walls are read as the loft
+/// stores them, planes, and on nets
 /// (`work/tesslane/a-spline-wall-that-passes-one-point-twice-does-not-mesh.md`).
 ///
 /// Red against: a spline side with no direction at a pinch.
 #[test]
 fn a_cut_through_a_notchs_corner_on_a_wall_is_two_halves() {
     let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
-    let notched =
-        topo::subtract(&FRUSTA.body(), &finished("the notch", notch, tol()), tol()).unwrap();
-    let notched = &notched.body().unwrap().body;
+    let notch = finished("the notch", notch, tol());
     let at = Point3::new(1.2, 0.2, 1.5);
     // The clipped sections less what the notch takes off them, by the
     // midpoint rule as they are.
@@ -715,24 +739,28 @@ fn a_cut_through_a_notchs_corner_on_a_wall_is_two_halves() {
             .sum();
         FRUSTA.above((at, n)) - gone
     };
-    for (n, meshes) in [
-        (Vec3::new(0.0, -1.0, 1.0), [true, true]),
-        (Vec3::new(0.2, -1.0, 1.0), [false, true]),
-    ] {
-        let told = format!("the notched frusta, {n:?}");
-        let got = split(notched, (at, n)).unwrap_or_else(|e| panic!("{told}: {e:?}"));
-        let halves = [&got.above, &got.below].map(|part| part.body().expect("a half"));
-        let [a, b] =
-            [(halves[0], n), (halves[1], -n)].map(|(half, n)| measured(half, above(n), &told));
-        for (half, _) in halves.iter().zip(meshes).filter(|(_, meshes)| *meshes) {
-            let mesh = mesh::tessellate(half, 0.02, tol()).expect("the half tessellates");
-            mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
+    for (loft, on_nets) in [(FRUSTA, false), (FRUSTA.on_nets(), true)] {
+        let notched = topo::subtract(&loft.body(), &notch, tol()).unwrap();
+        let notched = &notched.body().unwrap().body;
+        for (n, meshes) in [
+            (Vec3::new(0.0, -1.0, 1.0), [true, true]),
+            (Vec3::new(0.2, -1.0, 1.0), [!on_nets, true]),
+        ] {
+            let told = format!("the notched frusta, on nets {on_nets}, {n:?}");
+            let got = split(notched, (at, n)).unwrap_or_else(|e| panic!("{told}: {e:?}"));
+            let halves = [&got.above, &got.below].map(|part| part.body().expect("a half"));
+            let [a, b] =
+                [(halves[0], n), (halves[1], -n)].map(|(half, n)| measured(half, above(n), &told));
+            for (half, _) in halves.iter().zip(meshes).filter(|(_, meshes)| *meshes) {
+                let mesh = mesh::tessellate(half, 0.02, tol()).expect("the half tessellates");
+                mesh::validate::check_mesh(&mesh).expect("the half's mesh is closed");
+            }
+            let whole = measured(notched, above(n) + above(-n), "the notched frusta");
+            assert!(
+                (a.0 + b.0 - whole.0).abs() <= a.1 + b.1 + whole.1 + 1e-12,
+                "{told}: {a:?} and {b:?} of {whole:?}"
+            );
         }
-        let whole = measured(notched, above(n) + above(-n), "the notched frusta");
-        assert!(
-            (a.0 + b.0 - whole.0).abs() <= a.1 + b.1 + whole.1,
-            "{told}: {a:?} and {b:?} of {whole:?}"
-        );
     }
 }
 

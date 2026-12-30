@@ -3793,12 +3793,42 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
 /// point `rise` over it.
 #[cfg(test)]
 pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
+    top_about(geom_core::Point3::new(0.5, 0.5, 1.0 + rise))
+}
+
+/// [`raised_top`] with its middle control point over `y = −½`, so that the
+/// net leaves the middle of its side on `y = 0` straight up, smooth with a
+/// cube's wall below it.
+#[cfg(test)]
+pub(crate) fn overhung_top(rise: f64) -> geom::NurbsSurface<f64> {
+    top_about(geom_core::Point3::new(0.5, -0.5, 1.0 + rise))
+}
+
+/// [`overhung_top`] with its middle control point `by` back over the cube, so
+/// that the net leaves the middle of its side off straight by about `by`.
+#[cfg(test)]
+pub(crate) fn leaning_top(rise: f64, by: f64) -> geom::NurbsSurface<f64> {
+    top_about(geom_core::Point3::new(0.5, -0.5 + by, 1.0 + rise))
+}
+
+/// [`raised_top`] with its middle control point further over still: the net
+/// leaves its side on `y = 0` over the cube at the ends and past the wall in
+/// the middle, and stands in the wall's plane at a quarter and at three.
+#[cfg(test)]
+pub(crate) fn turning_top(rise: f64) -> geom::NurbsSurface<f64> {
+    top_about(geom_core::Point3::new(0.5, -5.0 / 6.0, 1.0 + rise))
+}
+
+/// A biquadratic net on the unit square's sides at `z = 1`, its middle
+/// control point `middle`.
+#[cfg(test)]
+fn top_about(middle: geom_core::Point3<f64>) -> geom::NurbsSurface<f64> {
     use geom_core::spline::KnotVector;
     let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = (0..9)
         .map(|k| {
-            let z = if k == 4 { 1.0 + rise } else { 1.0 };
-            geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, z)
+            let at = geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, 1.0);
+            if k == 4 { middle } else { at }
         })
         .collect();
     geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap()

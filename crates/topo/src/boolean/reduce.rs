@@ -1254,7 +1254,7 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
             ),
         },
         UnmergedReading::Unread(unread @ ContinuationUnread::Nets(..)) => {
-            unread.merge_refusal().into()
+            unread.merge_refusal(pair.faces).into()
         }
         UnmergedReading::Refused(error) => error.into(),
     })

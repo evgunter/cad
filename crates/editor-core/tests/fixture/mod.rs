@@ -2453,8 +2453,9 @@ pub fn revolve_about(
     }
 }
 
-/// **A box whose side walls are stored as splines**: `outline` lofted straight
-/// up its own `z` by `h`. A body that it cuts a pocket in is left along the
+/// **A solid whose side walls are splines**: `outline` lofted straight up its
+/// own `z` by `h`, to itself turned about its corners' mean (`cos` 0.96, `sin`
+/// 0.28), so that every wall twists and none is a plane. A body that it cuts a pocket in is left along the
 /// pocket's rim by a wall whose normal no point of the rim gives, so a boolean
 /// that has to place a shell by that rim refuses `CoincidentShell`
 /// (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
@@ -2463,8 +2464,19 @@ pub fn spline_walled(
     outline: Vec<(f64, f64)>,
     h: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, first) = insert(doc, Node::Profile(desc(vec![outline.clone()])));
-    let (doc, last) = insert(doc, Node::Profile(desc(vec![outline])));
+    let corners = outline.len() as f64;
+    let mean = outline.iter().fold((0.0, 0.0), |sum, at| {
+        (sum.0 + at.0 / corners, sum.1 + at.1 / corners)
+    });
+    let turned = outline
+        .iter()
+        .map(|at| {
+            let (x, y) = (at.0 - mean.0, at.1 - mean.1);
+            (mean.0 + 0.96 * x - 0.28 * y, mean.1 + 0.28 * x + 0.96 * y)
+        })
+        .collect();
+    let (doc, first) = insert(doc, Node::Profile(desc(vec![outline])));
+    let (doc, last) = insert(doc, Node::Profile(desc(vec![turned])));
     insert(
         doc,
         Node::Loft {

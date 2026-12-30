@@ -466,6 +466,7 @@ impl Blames {
             // walls lie flat where the corner between them turns.
             LoftError::NotFinished { .. }
             | LoftError::TurnUndecided { .. }
+            | LoftError::WallKindUndecided { .. }
             | LoftError::SectionRim { .. }
             | LoftError::ReversedStacking { .. }
             | LoftError::DegenerateStacking { .. }
@@ -477,7 +478,10 @@ impl Blames {
             | LoftError::ClearanceUndecided { .. }
             | LoftError::FarSectionNotForward { .. }
             | LoftError::FarStackingEscalated { .. }
-            | LoftError::StackingEscalated { .. } => Self::Values,
+            | LoftError::StackingEscalated { .. }
+            | LoftError::SliverSeam { .. }
+            | LoftError::SliverRim { .. }
+            | LoftError::MergeUndecided { .. } => Self::Values,
             // Read before the match is.
             LoftError::SectionNotFinite { .. }
             // Raised over the match, as the skin's own is before it: a

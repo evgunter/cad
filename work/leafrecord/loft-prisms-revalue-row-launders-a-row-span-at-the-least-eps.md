@@ -31,10 +31,17 @@ built no shards, so no nightly has read it.
 
 The row is pinned red at the least ε on this stop. At the other two it holds.
 
+**The row is another prism's since PR 11433.** Two walls of `loft_prism` are
+planes there, and the apart move bends them, so it is compared in step, which
+launders nothing at any ε. The laundering shows on a prism whose walls all
+bend, `revalue_corpus::revalue_a_prism_of_curved_walls`, which is pinned red
+at the least ε on the same stop: 603 margins move there under the apart move,
+and one of `RowSpan` re-values away.
+
 ## Done when
 
 The `RowSpan` margin re-values to the moved build's bits at the least ε, or
 the row owes it by name with the sentence that says why, and the wrapper comes
 off.
 
-`CAD_TOLERANCE_EPS=1.37e-12 RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=revalue_corpus::revalue_loft_prism)'`
+`CAD_TOLERANCE_EPS=1.37e-12 RUST_MIN_STACK=8388608 cargo nextest run --profile ci -p editor-core --ignore-default-filter -E 'test(=revalue_corpus::revalue_a_prism_of_curved_walls)'`

@@ -800,7 +800,11 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
         .into_iter()
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
-    let found = compare(name, &cd.doc);
+    held(name, compare(name, &cd.doc), mode, floor, owes);
+}
+
+/// [`holds`], of the comparison `found`.
+fn held(name: &str, found: Found, mode: Move, floor: usize, owes: Owes<'_>) {
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
@@ -1244,68 +1248,79 @@ fn revalue_boss_union() {
     );
 }
 
-/// Apart. **What is left unread is how two edges meet**, asked of the loft's
-/// straight cap edges, two of which are exactly parallel at the nominal, or
-/// have two ends exactly level. The answer is one in both builds, and no
-/// step of the other build is a partner to these:
-///
-/// - Two edges that are parallel at the nominal and tilted by the move, in 6
-///   questions, 30 steps. The nominal reads what they share as a run (the
-///   order of their ends along it, its length, and the gap between the
-///   lines), and the moved build reads where they cross (the spans and the
-///   gap there).
-/// - Two edges that stay parallel, in 2 questions, one step each. Two pairs of
-///   their ends tie in order at the nominal and part under the move, so the
-///   run is measured to another end. The steps after it match.
-///
-/// So this move reads neither the order nor the length in the 6 questions.
-/// [`the_loft_prism_reads_a_shared_run_in_step`] does, where both builds
-/// read a run.
-///
-/// The opaque steps are the crossing of a spline wall and a cap, whose sine
-/// is levered at a certified bound of the wall's curvature, an `f64` that
-/// enters no scalar. Two of the eight take their arm from another candidate
-/// in each build: at the nominal one wall bulges within a plane, bends
-/// nowhere, and leaves the reach as the arm. Moved off that plane it is read
-/// by a bound of its bend, and the arm is a sixth of the reach.
+/// What a loft's prism owes: the crossing of a spline wall and a cap, whose
+/// sine is levered at a certified bound of the wall's curvature, an `f64`
+/// that enters no scalar.
+const A_WALLS_BEND: Owes<'static> = Owes {
+    laundered: &[],
+    flips: &[],
+    after: &[],
+    left: &[(
+        "geom_brep::ContactRead::Crossing",
+        PerRow {
+            at_1e6: 0,
+            at_1e9: 0,
+            at_least: 0,
+        },
+        PerRow {
+            at_1e6: 8,
+            at_1e9: 8,
+            at_least: 8,
+        },
+    )],
+};
+
+/// In step: two of the prism's walls bend within one plane and are stored as
+/// it, which holds while the loft is scaled whole. The apart move bends them
+/// ([`a_flat_wall_bends_under_the_apart_move`]), and
+/// [`revalue_a_prism_of_curved_walls`] reads a loft's under both.
 #[test]
 fn revalue_loft_prism() {
-    let at_every = |count| PerRow {
-        at_1e6: count,
-        at_1e9: count,
-        at_least: count,
+    holds("loft_prism", Move::InStep, 300, A_WALLS_BEND);
+    the_loft_prism_reads_a_shared_run_in_step();
+}
+
+/// **A flat wall that a move bends is another kind of wall, and the loft's
+/// record says so**: the first verdict that differs is a wall's kind.
+#[test]
+fn a_flat_wall_bends_under_the_apart_move() {
+    let doc = corpus::loft_prism::document().doc;
+    assert!(compare_moved(&doc, Move::Apart, Until::End).is_none());
+    let found = compare_moved(&doc, Move::Apart, Until::Parting).expect("a prefix answers");
+    let Some(&(_, Some(nominal), Some(moved))) = found.records.first() else {
+        panic!("the records differ: {found:?}");
     };
+    let kind = sweep::LoftRead::WallKind.erased();
+    assert_eq!(
+        [nominal, moved],
+        [(kind, Sign::Positive), (kind, Sign::Negative)],
+        "{found:?}"
+    );
+}
+
+/// **A loft whose walls all bend re-values under both moves**, to the end.
+#[test]
+fn revalue_a_prism_of_curved_walls() {
+    let doc = corpus::loft_prism::curved_all_round();
+    let holds = |mode| {
+        let found = compare_moved(&doc, mode, Until::End)
+            .unwrap_or_else(|| panic!("{mode:?} takes other decisions"));
+        held("the curved prism", found, mode, 300, A_WALLS_BEND);
+    };
+    holds(Move::InStep);
     // Pinned red at the least ε, where `geom_brep::ContactRead::RowSpan` re-values
     // away from the moved build
     // (`work/leafrecord/loft-prisms-revalue-row-launders-a-row-span-at-the-least-eps.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[test_utils::least_eps()],
-        "loft_prism apart",
+        "the curved prism apart",
         &[
-            "loft_prism: the predicates whose margin re-values away from the p1 build",
+            "the curved prism: the predicates whose margin re-values away from the p1 build",
             "laundered: {\"geom_brep::ContactRead::RowSpan\"}",
         ],
-        || {
-            holds(
-                "loft_prism",
-                Move::Apart,
-                304,
-                Owes {
-                    left: &[
-                        (EDGES_MEET, at_every(32), PerRow::default()),
-                        (
-                            "geom_brep::ContactRead::Crossing",
-                            PerRow::default(),
-                            at_every(8),
-                        ),
-                    ],
-                    ..Owes::default()
-                },
-            );
-        },
+        || holds(Move::Apart),
     );
-    the_loft_prism_reads_a_shared_run_in_step();
 }
 
 /// How two straight edges meet, as a question is named.

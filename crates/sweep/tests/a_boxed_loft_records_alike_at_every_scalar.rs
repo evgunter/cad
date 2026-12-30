@@ -19,7 +19,8 @@ use profile::{Profile, SketchPlane};
 
 /// What a build and its finish decided of the loft of width `w` and
 /// height `h`, the far section's far side `shear` along, with nothing
-/// left undecided and every wall–wall junction one row of both walls.
+/// left undecided. Sheared, one wall is twisted and stays a net, and its two
+/// struts are held on it beside the planes; straight, every wall is a plane.
 fn record<T: Decide + topo::AtRestPolicy>(what: &str, w: T, h: T, shear: f64) -> Recorded {
     let tol = Tol::witness();
     let (zero, one) = (T::zero(), T::one());
@@ -47,7 +48,13 @@ fn record<T: Decide + topo::AtRestPolicy>(what: &str, w: T, h: T, shear: f64) ->
         tol,
     )
     .unwrap_or_else(|e| panic!("{what}: the loft builds: {e}"));
-    assert_eq!(lofted.one_wall_junctions, [], "{what}: held on one wall");
+    let held: Vec<_> = lofted.one_wall_junctions.iter().map(|j| j.1).collect();
+    let twisted = if shear == 0.0 { 0 } else { 2 };
+    assert_eq!(
+        held,
+        vec![sweep::OneWall::BesidePlane; twisted],
+        "{what}: held on one wall"
+    );
     topo::finish(topo::Built::of(lofted.body), tol)
         .unwrap_or_else(|e| panic!("{what}: the loft finishes: {e}"));
     let recorded = bracket.finish();

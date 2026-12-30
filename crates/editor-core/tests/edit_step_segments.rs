@@ -549,25 +549,30 @@ fn a_reversed_loop_from_any_corner_names_the_walls_its_steps_bound() {
 // with each section's OWN naming anchor — answers any section. The rows
 // author sections in both senses, with holes, with the hole first, and
 // with a section 0 whose anchor is not the identity; each fixture is a
-// straight prism, so a wall carries every section's segment at that
+// prism, so a wall carries every section's segment at that
 // segment's plan position.
 
 /// A loft of `sections[i]`'s loops (outer and holes, in the order the
-/// section authors them), section `i` at `z = i` up the first's own z.
+/// section authors them), section `i` at `z = i` up the first's own z. A
+/// middle section is drawn a little aside, so the walls above and below
+/// it lie in no one plane and each is a face of its own.
 fn loft_of_loops(
     id: &str,
     sections: &[Vec<Vec<(f64, f64)>>],
 ) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     let mut doc = ProfileDoc::empty_derived(id, tol());
     let mut ids = Vec::new();
-    for loops in sections {
-        let (d, s) = on_frame(
-            doc,
-            [0.0; 3],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-            loops.clone(),
-        );
+    for (i, loops) in sections.iter().enumerate() {
+        let aside = if i == 0 || i + 1 == sections.len() {
+            0.0
+        } else {
+            0.125
+        };
+        let drawn: Vec<Vec<(f64, f64)>> = loops
+            .iter()
+            .map(|l| l.iter().map(|&(x, y)| (x + aside, y - aside)).collect())
+            .collect();
+        let (d, s) = on_frame(doc, [0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], drawn);
         doc = d;
         ids.push(s);
     }

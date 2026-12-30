@@ -78,6 +78,11 @@ so does a square to a polygon to a circle. The first is pinned by
 which goes red when these seams are read. What leaves them unread was not
 looked at.
 
+Since PR 11433 a loft's flat wall is stored as a plane. All 28 edges of that
+hexagon to octagon loft lie between planes and read convex, the two seams
+among them, and the row is now `a_wrapped_lofts_seams_are_all_read`. A circle
+wrapped to a square keeps its nets, and was not asked again.
+
 ## 2026-12-29: what the refusal breaks on today's main
 
 Counted by SECTARMS in a scratch tree, not on any branch: `1f4e2c39457` (PR

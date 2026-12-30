@@ -8,7 +8,7 @@
 
 use geom_core::{Band, Point2, Point3, Tol};
 use profile::{ProfileLoop, RawLoop, SketchPlane};
-use sweep::test_support::{brick, finished, loft_body_construction};
+use sweep::test_support::{brick, finished, loft_body_on_nets_construction};
 use topo::construction::Construct;
 use topo::{AtRestBody, Body};
 
@@ -19,7 +19,8 @@ fn barrel(w: [f64; 3], tol: Tol) -> Body<f64> {
     loft(w, 2, tol)
 }
 
-/// The square loft of `degree` through half-widths `w` at `z = -1, 0, 1`.
+/// The square loft of `degree` through half-widths `w` at `z = -1, 0, 1`,
+/// every wall held as its net: at degree 1 each is flat.
 fn loft(w: [f64; 3], degree: usize, tol: Tol) -> Body<f64> {
     let square = |s: f64| {
         vec![ProfileLoop::polygon(
@@ -27,7 +28,7 @@ fn loft(w: [f64; 3], degree: usize, tol: Tol) -> Body<f64> {
         )]
     };
     let places = [-1.0, 0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    loft_body_construction::<f64>(
+    loft_body_on_nets_construction::<f64>(
         &w.map(square),
         &places,
         &sweep::LoftMatch::InOrder,

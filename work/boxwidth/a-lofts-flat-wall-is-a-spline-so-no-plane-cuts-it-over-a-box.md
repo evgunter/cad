@@ -2,11 +2,10 @@
 id: a-lofts-flat-wall-is-a-spline-so-no-plane-cuts-it-over-a-box
 kind: issue
 title: A loft's flat wall is stored as a spline, and a plane's section of a spline is not marched over a box, so no cut of a loft and no flush union certifies
-status: parked
+status: open
 opened: 2026-12-25
 priority: P1
 cost: E
-blocked_on: [a-lofts-flat-wall-is-stored-as-a-spline]
 ---
 
 Rows 1 and 4 of `a-loft-certifies-as-it-stands-and-nothing-cut-from-it-or-joined-to-it-does`, which has the harness.
@@ -35,6 +34,9 @@ certifies none of them.
 `work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`, on `sectarms/a-lofts-wall-is-its-kind`. Over a
 box the wall is a plane where the margin on its fourth corner decides so for every member. The curved wall
 is `a-plane-does-not-march-against-a-curved-spline-wall-over-a-box`.
+
+**SECTARMS' change is in**, so the frustum's walls are planes. Its documents of rows 1 and 4 have not been
+driven again on it.
 
 **Done** when the frustum's documents of rows 1 and 4 are driven again on SECTARMS' change, and the row
 says what stops them then.

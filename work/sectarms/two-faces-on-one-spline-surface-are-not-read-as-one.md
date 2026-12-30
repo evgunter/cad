@@ -58,9 +58,9 @@ glued.
   and intersection (seen at `x = 0.1` on the square barrel of half widths 1,
   1.25 and 1, with PRs 10300 and 10351 merged in). PRs 10060 and 10298
   change that guard.
-- Two walls of a degree-1 loft that lie in one plane, where neither net
-  reaches over the other
-  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).
+
+Two walls of a degree-1 loft that lie in one plane are not this row's: the
+loft stores each as that plane, and the merge joins them.
 
 **Met on an egg in two half-turn walls (SPLINEWALL, 2026-12-26, under 3).**
 Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: the two walls share their whole boundary. The body finishes at `f64`

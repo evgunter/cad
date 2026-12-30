@@ -65,6 +65,11 @@ fn loft_at(halves: &[f64], degree: i64) -> (ProfileDoc, Vec<RecipeNodeId>, Recip
     (doc, profiles, loft)
 }
 
+/// Half sides of squares a unit apart whose taper changes at every
+/// section, so no two slabs' walls lie in one plane and each is a face of
+/// its own.
+const UNEVEN: [f64; 4] = [0.5, 0.45, 0.42, 0.35];
+
 /// [`loft_at`] at degree 1.
 fn loft_of(halves: &[f64]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     loft_at(halves, 1)
@@ -155,7 +160,7 @@ fn wall_over(all: &BTreeSet<StableName>, over: &[SectionId]) -> StableName {
 /// ring keyed on its position (dropping the second section shifts both).
 #[test]
 fn an_earlier_section_dropped_or_inserted_renames_no_later_name() {
-    let (doc, p, loft) = loft_of(&[0.5, 0.45, 0.4, 0.35]);
+    let (doc, p, loft) = loft_of(&UNEVEN);
     let ids = section_ids(&doc, loft);
     assert_eq!(ids.len(), 4, "one id per section, the first included");
     let before = names(&doc, loft);
@@ -225,12 +230,21 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
     );
     doc = d;
+    // The middle station stands aside, so no two slabs' walls lie in one
+    // plane.
+    let mut middle = up(square, 1.0);
+    for along in [editor_core::Axis3::X, editor_core::Axis3::Y] {
+        let by = len(0.125);
+        middle
+            .station
+            .push(editor_core::StationMove::Slide { along, by });
+    }
     let (doc, loft) = insert(
         doc,
         Node::Loft {
             first: square.into(),
             first_id: None,
-            then: vec![up(square, 1.0), up(square, 2.0)],
+            then: vec![middle, up(square, 2.0)],
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -259,7 +273,7 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
 /// station's reads would follow; a section keyed on its id does not.
 #[test]
 fn a_retyped_station_renames_nothing() {
-    let (doc, _, loft) = loft_of(&[0.5, 0.45, 0.4]);
+    let (doc, _, loft) = loft_of(&UNEVEN[..3]);
     let before = names(&doc, loft);
     let retyped = doc
         .apply(
@@ -291,6 +305,94 @@ fn a_retyped_station_renames_nothing() {
     assert_eq!(names(&retyped, loft), before, "a retype renames nothing");
 }
 
+/// What `name` answers in `doc` as it evaluates, after `before`.
+fn answers(doc: &ProfileDoc, before: &ProfileDoc, name: &StableName) -> editor_core::Resolution {
+    let [new, prior] = [doc, before].map(|d| fixture::run(d, &EvalOptions::default()));
+    let ctx = |doc, eval| editor_core::RunCtx { doc, eval };
+    fixture::resolve_with_prior_at_mint(ctx(doc, &new), ctx(before, &prior), name)
+}
+
+/// **A reference to a wall that an edit parts or joins is stranded and
+/// offers what it became, and no edit moves it to another face.** Squares
+/// whose half sides fall by one step a unit apart: at even stations each
+/// side is one face over both slabs, `Merged` of the two slab walls. The
+/// middle station raised, the two slabs stand at their own slopes and the
+/// merged wall is no face: a reference to it vanishes, and is offered both
+/// slab walls. A reference to a slab wall vanishes the other way, and is
+/// offered the merged one. The station put back, each answers as it did.
+#[test]
+fn a_reference_to_a_wall_an_edit_parts_is_stranded_with_what_it_became() {
+    use editor_core::{Resolution, ResolveError};
+    let raise = |doc: &ProfileDoc, loft, z| {
+        let edit = DocEdit::SetParam {
+            node: loft,
+            slot: SlotId::StationSlide {
+                section: 1,
+                step: 0,
+            },
+            value: SlotValue::Formula(len(z)),
+            fresh: Vec::new(),
+        };
+        doc.apply(&edit, Tol::witness()).expect("the station").doc
+    };
+    let (steady, _, loft) = loft_of(&[0.5, 0.45, 0.4]);
+    let uneven = raise(&steady, loft, 1.5);
+    let again = raise(&uneven, loft, 1.0);
+    let ids = section_ids(&steady, loft);
+    let whole: Vec<StableName> = names(&steady, loft)
+        .into_iter()
+        .filter(|n| {
+            matches!(n.path.as_slice(), [RoleSeg::Merged(of)]
+                if n.kind == editor_core::EntityKind::Face && of.len() == 2)
+        })
+        .collect();
+    assert_eq!(whole.len(), 4, "four sides, a face each: {whole:?}");
+    let slabs: BTreeSet<StableName> = names(&uneven, loft)
+        .into_iter()
+        .filter(|n| matches!(n.path.as_slice(), [RoleSeg::LoftWall(_)]))
+        .collect();
+    assert_eq!(slabs.len(), 8, "a wall in each slab: {slabs:?}");
+    let stranded = |doc, before, name: &StableName| match answers(doc, before, name) {
+        Resolution::Failed(f) => {
+            assert!(
+                matches!(&f.error, ResolveError::Vanished { name: n, .. } if n == name),
+                "{:?}",
+                f.error
+            );
+            f.offers.into_iter().collect::<BTreeSet<_>>()
+        }
+        other => panic!("{name:?} answers {other:?}"),
+    };
+    let held = |doc, before, name: &StableName| {
+        let got = answers(doc, before, name);
+        assert!(matches!(got, Resolution::Resolved { .. }), "{got:?}");
+    };
+    let mut met = BTreeSet::new();
+    for side in &whole {
+        let [RoleSeg::Merged(of)] = side.path.as_slice() else {
+            unreachable!("filtered")
+        };
+        let of: BTreeSet<StableName> = of.iter().cloned().collect();
+        let over: BTreeSet<_> = of.iter().filter_map(spelled).collect();
+        let both = [vec![ids[0], ids[1]], vec![ids[1], ids[2]]];
+        assert_eq!(over, both.into_iter().collect(), "one wall of each slab");
+        held(&steady, &uneven, side);
+        assert_eq!(stranded(&uneven, &steady, side), of, "parted");
+        held(&again, &uneven, side);
+        for slab in &of {
+            assert!(
+                slabs.contains(slab),
+                "{slab:?} is a wall of the uneven loft"
+            );
+            held(&uneven, &steady, slab);
+            let offers = stranded(&again, &uneven, slab);
+            assert_eq!(offers, BTreeSet::from([side.clone()]), "joined");
+        }
+        met.extend(of);
+    }
+    assert_eq!(met, slabs, "each slab wall is part of one side");
+}
+
 /// **Appending a section at degree 1 keeps the existing walls' names.**
 /// Through two sections a wall spans both, and after the append the
 /// first slab's wall spans the same two. Broken by a wall spelled one
@@ -300,7 +402,7 @@ fn appending_a_section_keeps_the_existing_walls() {
     let (doc, p, loft) = loft_of(&[0.5, 0.45]);
     let (doc, third) = insert(
         doc,
-        Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.4)])),
+        Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, UNEVEN[2])])),
     );
     let before = names(&doc, loft);
     let walls: BTreeSet<StableName> = before
@@ -378,7 +480,7 @@ fn a_section_list_minted_afresh_is_a_new_evaluation_key() {
 /// a whole loft's wall listing its sections.
 #[test]
 fn a_slab_wall_is_said_between_its_sections_and_a_whole_loft_wall_by_none() {
-    let (doc, p, loft) = loft_of(&[0.5, 0.45, 0.4, 0.35]);
+    let (doc, p, loft) = loft_of(&UNEVEN);
     let ids = section_ids(&doc, loft);
     let all = names(&doc, loft);
     let middle = wall_over(&all, &ids[1..3]);
@@ -405,7 +507,7 @@ fn a_slab_wall_is_said_between_its_sections_and_a_whole_loft_wall_by_none() {
     let then = editor_core::test_support::said_text(&doc.spoken_name(&last));
     assert!(then.contains("between sections 3 and 4 "), "{then}");
 
-    let (whole, _, cubic) = loft_at(&[0.5, 0.45, 0.4], 2);
+    let (whole, _, cubic) = loft_at(&UNEVEN[..3], 2);
     let ids = section_ids(&whole, cubic);
     let wall = wall_over(&names(&whole, cubic), &ids);
     for said in [

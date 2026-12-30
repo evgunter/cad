@@ -49,12 +49,12 @@ type FixturePromotionRow = (&'static str, [(u64, PromotedKind); 2], f64);
 /// does not break the corpus row.
 const FOLD_PROMOTIONS: [FixturePromotionRow; 2] = [
     (
-        "nonuniform_loft",
+        "spline-plane-walls/nonuniform_loft",
         [(104, PromotedKind::Plane), (142, PromotedKind::Plane)],
         1e-15,
     ),
     (
-        "swept_elbow",
+        "spline-plane-walls/swept_elbow",
         [(165, PromotedKind::Plane), (228, PromotedKind::Plane)],
         1e-15,
     ),

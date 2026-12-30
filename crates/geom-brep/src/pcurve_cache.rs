@@ -6124,6 +6124,12 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         E::UnsupportedCertificate { what } | E::HermiteCandidate { what } => {
             (None, what, None, FittedEnding::NotYet)
         }
+        E::PartnerInexact => (
+            None,
+            crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT,
+            None,
+            FittedEnding::NotYet,
+        ),
         E::WallImage(stop) => return PcurveCertifyError::WallImage(stop),
         E::CarrierEnclosure(refusal) => return PcurveCertifyError::CarrierEnclosure(refusal),
         E::CarrierDomain(refusal) => return PcurveCertifyError::CarrierDomain(refusal),

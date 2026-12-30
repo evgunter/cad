@@ -12,11 +12,11 @@
 # the body at assembly. Construction, constant for constant:
 # crates/sweep/tests/m7_skin_integral.rs (kernel-side ladder + Pappus
 # convergence) and crates/step-export/tests/m7_swept_elbow.rs (the wire
-# says non-rational, four times).
+# says non-rational).
 #
 # Census 6/12/8 is the sweep's own (extrude's topology with skinned
-# geometry): 2 planar caps + 4 non-rational B_SPLINE_SURFACE_WITH_KNOTS
-# walls (degree 1x3); 8 exact line rims + 4 NURBS wall-wall seams; 4+4
+# geometry): 2 planar caps + 2 planar walls (in the bend's plane) + 2
+# non-rational B_SPLINE_SURFACE_WITH_KNOTS walls (degree 1x3); 8 exact line rims + 4 NURBS wall-wall seams; 4+4
 # corners. OCC keeps it.
 #
 # ---------------------------------------------------------------- V
@@ -36,8 +36,8 @@
 # [sweep.frame]), and a rational quarter arc's parameter is not its arc
 # length, so the cubic through them fits the circular motion about 2.7x
 # worse than stations at their chord lengths did (3.84e-6). The
-# certified enclosure's PAD below is 1.79e-5 mm³ -- its HALF-width,
-# 1.5e-14 relative, more than EIGHT orders tighter than that gap -- so
+# certified enclosure's PAD below is 1.35e-5 mm³ -- its HALF-width,
+# 1.1e-14 relative, more than EIGHT orders tighter than that gap -- so
 # nothing here is being absorbed by a loose pad.
 #
 # EXPECT_VOLUME_MM3 is therefore the kernel's OWN certified midpoint,
@@ -74,8 +74,8 @@ KERNEL_SHELLS=1
 KERNEL_FACES=6
 KERNEL_EDGES=12
 KERNEL_VERTICES=8
-KERNEL_VOLUME_MM3=1178109327.166216
-KERNEL_VOLUME_PAD_MM3=1.5913196686293915E-5
+KERNEL_VOLUME_MM3=1178109327.1662161
+KERNEL_VOLUME_PAD_MM3=1.354472090042691E-5
 EXPECT_SOLIDS=1
 EXPECT_SHELLS=1
 EXPECT_FACES=6

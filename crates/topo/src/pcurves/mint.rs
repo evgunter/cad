@@ -1665,6 +1665,21 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         {
             iso_schedule(PcurveMintRead::LineRim, SeamColumns::none())
         }
+        // A spline on a pair can be a piece of the chart's side, cut where
+        // the corner turns: it runs on the side's own parameter, which the
+        // whole-side columns do not offer. The class reads a partial column.
+        geom_brep::EdgeDescription::OnPair { .. } if matches!(carrier, geom::Curve3::Nurbs(_)) => {
+            let side = |u| Pcurve::IsoLine {
+                line: geom_brep::ChartLine::column(u),
+                at0: T::zero(),
+                rate: T::one(),
+            };
+            let stated = SeamColumns {
+                held: [cu0, cu1].map(side).to_vec(),
+                ..SeamColumns::none()
+            };
+            iso_schedule(PcurveMintRead::SeamColumn, stated)
+        }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
         // two surfaces an `Intersection` does, and another chart's image

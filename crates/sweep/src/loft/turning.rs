@@ -31,8 +31,8 @@ pub(super) struct Stated<T: Real> {
     pub(super) edge: EdgeKey,
     pub(super) place: Place,
     /// The row of both walls the junction is, for its pieces to be stated
-    /// as where it is held on one; `None` where their nets hold none, and
-    /// at a cap.
+    /// as where it is held on one; `None` where their nets hold none,
+    /// beside a plane wall, and at a cap.
     pub(super) row: Option<EdgeDescriptionSpec<T>>,
 }
 
@@ -155,14 +155,15 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
     /// to concave** ([`Construct::part_at_changes`]): the runs of its
     /// seams, joints and rims, and each piece of a parted junction stated
     /// as the row of both walls the whole is, or left on the one wall that
-    /// holds it, with why.
+    /// holds it, with why. Then the merge a loft with a plane wall ends
+    /// with ([`super::closing_merge`]).
     ///
     /// # Errors
     ///
     /// [`MatchError::WallsFold`] where the walls do not lie flat at a
     /// turn, with the matches that may build in its place;
-    /// [`LoftError::TurnUndecided`] where that is in the band; and a cut's
-    /// own refusal.
+    /// [`LoftError::TurnUndecided`] where that is in the band; a cut's own
+    /// refusal; and the merge's.
     fn parted(
         self,
         places: &[SketchPlane<T>],
@@ -174,6 +175,7 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             stated,
             stretches,
             slabs,
+            planar,
         } = self;
         let band = Band::linear(tol).map_err(|e| Unparted::of(LoftError::Band(e)))?;
         let sections = Sections {
@@ -205,12 +207,15 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             let seams = lofted.seam_edges.iter_mut().flatten().chain(joints);
             let own = seams.flatten().filter_map(|seam| match seam {
                 Seam::Edge(run) => Some(run),
-                Seam::Shared(_) | Seam::Pinned => None,
+                Seam::Shared(_) | Seam::Pinned | Seam::Merged => None,
             });
             let rims = lofted.rim_edges.iter_mut().flatten().flatten().flatten();
             own.chain(rims.flatten())
                 .filter(|whole| whole.first() == edge)
                 .for_each(|whole| *whole = run.clone());
+        }
+        if planar {
+            return super::closing_merge(lofted, tol).map_err(Unparted::of);
         }
         Ok(lofted)
     }

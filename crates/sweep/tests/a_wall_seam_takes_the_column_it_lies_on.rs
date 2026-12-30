@@ -288,7 +288,7 @@ fn at_a_dual_a_split_seam_takes_its_stated_column() {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    let mut body = sweep::loft_body::<Dual64>(
+    let mut body = sweep::test_support::loft_body_on_nets::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[profile(), profile()]),
         &sweep::test_support::lift_places::<Dual64>(
             &stacked_at(&[0.0, 1.0]),

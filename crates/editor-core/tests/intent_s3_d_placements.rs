@@ -629,6 +629,132 @@ fn a_sketch_on_a_face_stands_on_the_face_it_names() {
     );
 }
 
+/// **A sketch on a loft's flat wall stands on the wall while it is flat, and
+/// refuses once it bends.** A square lofted straight up, and a boss a quarter
+/// high drawn on one side. The far section slid sideways leans the wall, and
+/// the boss with it. Spun, it twists the wall into a spline, which has no
+/// plane: the sketch refuses saying so, under the name it was drawn on, and
+/// nothing is left standing on the plane that was. Spun back, it stands again.
+#[test]
+fn a_sketch_on_a_lofts_flat_wall_refuses_once_the_wall_bends() {
+    use editor_core::mate::SurfaceKind;
+    use editor_core::pose::PoseReadFault;
+    use editor_core::{Axis3, DocEdit, LoftMatch, NodeErrorKind, SlotId};
+    let doc = ProfileDoc::empty_derived("d", Tol::witness());
+    let square = || Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)]));
+    let (doc, near) = insert(doc, square());
+    let (doc, far) = insert(doc, square());
+    let (doc, loft) = insert(
+        doc,
+        Node::Loft {
+            first: near.into(),
+            then: vec![LoftSection {
+                id: None,
+                profile: far.into(),
+                station: vec![
+                    StationMove::Slide {
+                        along: Axis3::Z,
+                        by: len(1.0),
+                    },
+                    StationMove::Slide {
+                        along: Axis3::X,
+                        by: len(0.0),
+                    },
+                    StationMove::Spin {
+                        about: Axis3::Z,
+                        by: ang(0.0),
+                    },
+                ],
+            }],
+            matching: LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+    );
+    let ev = |doc: &ProfileDoc| fixture::run(doc, &EvalOptions::default());
+    let flat = ev(&doc);
+    let side = editor_core::all_faces(&flat, loft)
+        .into_iter()
+        .find(|f| editor_core::face_frame(&flat, loft, f).is_ok_and(|at| at.axis.x > 0.9))
+        .expect("the wall that faces +x is a plane");
+    let drawn = editor_core::draw_on_face(
+        &doc,
+        Operand::from(loft).into(),
+        side.clone(),
+        fixture::desc(vec![fixture::square(0.0, 0.0, 0.25)]).loops,
+        editor_core::OnFace::nearest(),
+        &EvalOptions::default(),
+        &editor_core::CancelToken::new(),
+        Tol::witness(),
+    )
+    .expect("the profile is drawn");
+    let (doc, boss) = insert(
+        drawn.doc,
+        Node::Extrude {
+            profile: drawn.profile.into(),
+            distance: len(0.25),
+            slide: editor_core::straight(),
+        },
+    );
+    let moved = |doc: &ProfileDoc, slot, value: Formula| {
+        let edit = DocEdit::SetParam {
+            node: loft,
+            slot,
+            value: value.into(),
+            fresh: Vec::new(),
+        };
+        fixture::step(doc.clone(), edit).0
+    };
+    let lean = SlotId::StationSlide {
+        section: 1,
+        step: 1,
+    };
+    let spin = SlotId::StationSpin {
+        section: 1,
+        step: 2,
+    };
+    // The wall over a far section slid by `slid` is `x - slid * z = 1/2`.
+    let stands = |doc: &ProfileDoc, slid: f64| {
+        let corners = vertices(doc, boss);
+        assert_eq!(corners.len(), 8, "a square boss");
+        for (height, count) in [(0.0, 4), (0.25, 4)] {
+            let at = corners
+                .iter()
+                .map(|p| (p[0] - slid * p[2] - 0.5) / slid.hypot(1.0))
+                .filter(|h| (h - height).abs() < 1e-9)
+                .count();
+            assert_eq!(at, count, "{height} off the wall slid {slid}: {corners:?}");
+        }
+    };
+    stands(&doc, 0.0);
+    stands(&moved(&doc, lean, len(0.4)), 0.4);
+
+    let bent = moved(&doc, spin, ang(0.1));
+    let after = ev(&bent);
+    assert_eq!(
+        editor_core::face_carrier_kind(&after, loft, &side),
+        Ok(SurfaceKind::Nurbs),
+        "the wall keeps its name and is a spline"
+    );
+    let error = after.node_error(drawn.profile).expect("the sketch refuses");
+    assert!(
+        matches!(
+            error.kind,
+            NodeErrorKind::PoseRead {
+                fault: PoseReadFault::NotPlanar { .. },
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert!(error.to_string().contains("not a plane"), "{error}");
+    assert!(
+        after.usable(boss).is_err(),
+        "no boss is left on the old plane"
+    );
+    stands(&moved(&bent, spin, ang(0.0)), 0.0);
+}
+
 /// A full revolve about its own y, the bore of a ring: no face of it lies
 /// on its own `xy`.
 fn full_revolve(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {

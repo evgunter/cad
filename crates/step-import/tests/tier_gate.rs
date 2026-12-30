@@ -595,6 +595,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 4, 6, 4),
     ),
     (
+        "tests/fixtures/spline-plane-walls/loft_prism.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/spline-plane-walls/nonuniform_loft.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/spline-plane-walls/swept_elbow.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
         "tests/fixtures/elliptic-wall/bore_oval.stp",
         Pass(1, 1, 8, 18, 12),
     ),

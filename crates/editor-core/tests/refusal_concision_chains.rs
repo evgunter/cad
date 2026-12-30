@@ -863,7 +863,8 @@ mod kernel {
             SectionRim, SectionNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished, CornerRimFlat, TurnUndecided,
+            StackingEscalated, SliverSeam, SliverRim, MergeUndecided, NotFinished, CornerRimFlat,
+            TurnUndecided, WallKindUndecided,
         ];
     }
 
@@ -2630,6 +2631,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::MergeUndecided {
                 refusal: Box::new(topo::MergeCoplanarError::Escalated {
                     decision: topo::MergeDecision::NeighbourCoincidence,
+                    faces: None,
                     diag: diag(),
                 }),
             },
@@ -4711,6 +4713,24 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "WallKindUndecided",
+            E::WallKindUndecided {
+                loop_index: 1,
+                segment: 12,
+                slab: 10,
+                source: Some(diag()),
+            },
+        ),
+        (
+            "WallKindUndecided(no margin)",
+            E::WallKindUndecided {
+                loop_index: 1,
+                segment: 12,
+                slab: 10,
+                source: None,
+            },
+        ),
+        (
             "TurnUndecided",
             E::TurnUndecided {
                 slab: 1,
@@ -4783,6 +4803,42 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             E::StackingEscalated {
                 slab: 1,
                 source: diag(),
+            },
+        ),
+        (
+            "SliverSeam",
+            E::SliverSeam {
+                loop_index: 1,
+                segment: 12,
+                sub_arc: 3,
+                slab: 10,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Wedge,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "SliverRim",
+            E::SliverRim {
+                loop_index: 1,
+                segment: 12,
+                section: 10,
+                escalation: geom_brep::WedgeEscalation::at(
+                    geom_brep::WedgeRung::Wedge,
+                    named(geom_brep::WedgeRead::Wedge.erased()),
+                ),
+            },
+        ),
+        (
+            "MergeUndecided",
+            E::MergeUndecided {
+                site: None,
+                refusal: Box::new(topo::MergeCoplanarError::Escalated {
+                    decision: topo::MergeDecision::NeighbourCoincidence,
+                    faces: None,
+                    diag: diag(),
+                }),
             },
         ),
         (

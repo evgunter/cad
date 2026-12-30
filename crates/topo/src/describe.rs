@@ -151,6 +151,126 @@ fn home_of<T: Decide>(
     (key == stated || same()).then_some(key)
 }
 
+/// What leaves an edge between a spline's face and another with no
+/// statement of the pair at this scalar ([`keeps_its_place`]).
+#[derive(Clone, Copy)]
+enum Unstated<'a> {
+    /// The scalar has no spline lane to read the dihedral by
+    /// ([`crate::props::AtRestPolicy::nurbs_lane`], a dual).
+    NoLane,
+    /// The faces are smooth there. The must-carry rule reads a face by its
+    /// implicit form, which a spline has not, so it demands no tangency.
+    Smooth,
+    /// Whether the faces cross or run on at the witness is undecided.
+    Undecided,
+    /// The attachment gate refused the pair's intersection.
+    Refused(&'a crate::euler::EulerOpError),
+}
+
+/// **Whether `edge` keeps the place it rests at**, where one of its two
+/// faces (`sides`) is a spline's and the other analytic, and the pair cannot
+/// be stated as a crossing or a tangency: the one rule of
+/// [`describe_edges`] for it. The place is one of the two faces' charts, or
+/// the pair of them. Where an edge rests is a lane choice (DESIGN
+/// `[verdicts.consumers]`), so a statement that is not certified loses no
+/// edge that is shown to lie on both faces.
+///
+/// It is shown here, over the whole edge, since a merge can have put another
+/// plane beside the net than the one the edge was built on: on the analytic
+/// face by [`geom_brep::ValueLanes::within_band`], and on the spline by a
+/// certified image, unless that spline's chart is the place. In band
+/// refuses: no description states less, so the merge that would leave the
+/// edge there is the act that refuses.
+///
+/// `false` for an edge that rests at no such place, for one between two
+/// splines ([`inside_one_record`]'s alone), and where the gate's refusal is
+/// of the edge itself and not of how the faces cross.
+fn keeps_its_place<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    existing: Option<&geom_brep::EdgeCurve<T>>,
+    sides: [(
+        crate::entity::HalfEdgeKey,
+        crate::geometry::SurfaceKey,
+        &geom::Surface<T>,
+    ); 2],
+    unstated: Unstated<'_>,
+    band: Band,
+) -> Result<bool, DescribeRefusal> {
+    use crate::euler::EulerOpError::DescriptionUncertified;
+    let is_spline = |s: &geom::Surface<T>| s.spline_chart().is_some();
+    // The curve, and whether its place is a spline's chart.
+    let Some((curve, on_spline)) = existing.and_then(|curve| match curve.description() {
+        geom_brep::EdgeDescription::Chart(c) if !c.wrap => {
+            let home = sides.into_iter().find(|&(_, key, _)| key == c.surface);
+            home.map(|(_, _, surface)| (curve, is_spline(surface)))
+        }
+        geom_brep::EdgeDescription::OnPair { pair }
+            if *pair == geom_brep::SurfacePair::new(sides[0].1, sides[1].1) =>
+        {
+            Some((curve, false))
+        }
+        _ => None,
+    }) else {
+        return Ok(false);
+    };
+    let (net, analytic) = match sides {
+        [net, other] if is_spline(net.2) && !is_spline(other.2) => (net, other.2),
+        [other, net] if is_spline(net.2) && !is_spline(other.2) => (net, other.2),
+        _ => return Ok(false),
+    };
+    let kept = match unstated {
+        Unstated::NoLane | Unstated::Smooth | Unstated::Undecided => true,
+        Unstated::Refused(DescriptionUncertified { error, .. }) => {
+            error.partner_has_width() || error.is_of_the_bound() || error.is_of_the_crossing()
+        }
+        Unstated::Refused(_) => false,
+    };
+    if !kept {
+        return Ok(false);
+    }
+    let off = || DescribeRefusal::failed(edge, EdgeDescribeFailure::Pair);
+    let (t0, t1) = curve.params();
+    match T::within_band(
+        geom_brep::Reader::EdgeOperand,
+        &curve.carrier().value_view(),
+        (t0.without_tangent(), t1.without_tangent()),
+        &analytic.value_view(),
+        band,
+    ) {
+        Ok(geom_brep::BandReading::Within { .. }) => {}
+        Err(geom_brep::BandRefusal::Gap(diag)) => {
+            return Err(DescribeRefusal::off_face(edge, diag));
+        }
+        Ok(geom_brep::BandReading::Off { .. }) | Err(geom_brep::BandRefusal::Limit(_)) => {
+            return Err(off());
+        }
+    }
+    if !on_spline {
+        let (half_edge, _, chart) = net;
+        let image = crate::pcurves::pcurve_of(body, half_edge, band).map_err(|_| off())?;
+        geom_brep::PcurveCache::certify(image, t0, t1, curve.carrier(), chart, band)
+            .map_err(|_| off())?;
+    }
+    Ok(true)
+}
+
+/// [`keeps_its_place`] where the faces read smooth, for its rows.
+#[cfg(test)]
+pub(crate) fn keeps_smooth<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    sides: [(
+        crate::entity::HalfEdgeKey,
+        crate::geometry::SurfaceKey,
+        &geom::Surface<T>,
+    ); 2],
+    band: Band,
+) -> Result<bool, DescribeRefusal> {
+    let existing = body.proven_edge(edge).certified();
+    keeps_its_place(body, edge, existing, sides, Unstated::Smooth, band)
+}
+
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
 /// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
@@ -163,6 +283,9 @@ fn home_of<T: Decide>(
 /// stated as the row the two charts share, where they are two that share
 /// one and the faces run on to opposite sides of it, and refuses typed
 /// elsewhere, as does a seam a corner at one station and smooth at another.
+/// An edge between a spline's face and an analytic one keeps the chart of
+/// either that it rests on, where the pair cannot be stated
+/// ([`keeps_its_place`]).
 /// `skipped` is the merge stage's record of the groups it left unglued.
 /// Every door that mints an edge or keeps one between other faces describes
 /// it here, and words the refusal as its own.
@@ -239,6 +362,16 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
+        let rests = existing.as_ref();
+        let walls = [
+            (sides.plus.half_edge, s1, surf1),
+            (sides.minus.half_edge, s2, surf2),
+        ];
+        if T::nurbs_lane().is_none()
+            && keeps_its_place(body, edge, rests, walls, Unstated::NoLane, band)?
+        {
+            continue;
+        }
         let draft = crate::pcurves::intersection_draft(
             body,
             [sides.plus.half_edge, sides.minus.half_edge],
@@ -280,17 +413,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             )
             .map_err(refused)
         };
-        let walls = [
-            (sides.plus.half_edge, s1, surf1),
-            (sides.minus.half_edge, s2, surf2),
-        ];
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                let Some(row) = undecided_analytic_row() else {
+                if let Some(row) = undecided_analytic_row() {
+                    state_row(&mut pass, row)?;
+                } else if !keeps_its_place(body, edge, rests, walls, Unstated::Undecided, band)? {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
-                };
-                state_row(&mut pass, row)?;
+                }
                 continue;
             }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
@@ -306,14 +436,27 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         match class {
             geom_brep::DihedralClass::Transverse => {
                 let drafted = crate::pcurves::seam_intersection(body, draft, walls, band);
-                pass.describe_intersection(
+                let described = pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
                     drafted,
                     tol,
-                )
-                .map_err(refused)?;
+                );
+                if let Err(e) = described {
+                    let body = &*pass;
+                    let [plus, minus] = [sides.plus, sides.minus]
+                        .map(|side| body.proven_face(side.face).expect_described());
+                    let walls = [
+                        (sides.plus.half_edge, s1, plus),
+                        (sides.minus.half_edge, s2, minus),
+                    ];
+                    if !keeps_its_place(body, edge, rests, walls, Unstated::Refused(&e), band)? {
+                        return Err(refused(e));
+                    }
+                }
             }
+            geom_brep::DihedralClass::Smooth
+                if keeps_its_place(body, edge, rests, walls, Unstated::Smooth, band)? => {}
             geom_brep::DihedralClass::Smooth => {
                 // A row of both spline walls comes before the second order,
                 // which it does not need (`crates/topo/README.md`).

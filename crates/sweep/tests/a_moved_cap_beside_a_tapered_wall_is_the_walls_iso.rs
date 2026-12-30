@@ -62,7 +62,7 @@ fn rims_at(body: &topo::Body<f64>, z: f64) -> (Vec<topo::EdgeKey>, usize) {
 
 #[test]
 fn a_moved_cap_beside_a_tapered_wall_is_the_walls_iso() {
-    let mut body = sweep::loft_body::<f64>(
+    let mut body = sweep::test_support::loft_body_on_nets::<f64>(
         &[arc_section(1.0), arc_section(0.9), arc_section(0.8)],
         &stacked_at(&[0.0, 1.0, 2.0]),
         &sweep::LoftMatch::InOrder,

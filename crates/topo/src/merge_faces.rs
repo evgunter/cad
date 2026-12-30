@@ -806,6 +806,10 @@ pub enum MergeCoplanarError {
     Escalated {
         /// The decision, which the refusal's ending follows from.
         decision: MergeDecision,
+        /// The two faces of a decision about a pair either side of an
+        /// edge, as the merge was handed them. `None` where the decision is
+        /// about a merged face.
+        faces: Option<[FaceKey; 2]>,
         /// Its diagnostics: the margin in band, or the one a rung
         /// decided at zero where zero does not pass.
         diag: Indeterminate,
@@ -978,8 +982,9 @@ pub(crate) enum DescribeRefusal {
         edge: EdgeKey,
         escalation: geom_brep::MustCarryEscalation,
     },
-    /// Its line chord reads within the band of one of its two faces'
-    /// surfaces, and not clearly on it ([`edge_on_faces_reading`]).
+    /// It reads within the band of one of its two faces' surfaces, and not
+    /// clearly on it: its line chord ([`edge_on_faces_reading`]), or the
+    /// curve of an edge that keeps its chart.
     OffFace { edge: EdgeKey, diag: Indeterminate },
     /// Read smooth at its witness, its faces meet at a corner at one
     /// station and smoothly at its neighbour
@@ -1198,6 +1203,23 @@ const CROSS_OR_SMOOTH: &str =
     geom_core::move_recourse!("so the faces at that edge clearly cross or are clearly smooth");
 
 impl MergeCoplanarError {
+    /// The face of the body as it was handed in that a refusal of its
+    /// geometry is about: the one whose record a class was read against, the
+    /// first of a pair that was not decided, or the kept one whose boundary was. `None` where it names none.
+    #[must_use]
+    pub fn face(&self) -> Option<FaceKey> {
+        match self {
+            Self::ClassUnheld { refusal } => Some(refusal.kept),
+            Self::Escalated { faces, .. } => faces.map(|[one, _]| one),
+            Self::KeptBoundaryUndescribed { face, .. }
+            | Self::KeptBoundaryMixed { face, .. }
+            | Self::KeptBoundaryOffFace { face, .. }
+            | Self::KeptBoundaryUndecided { face, .. }
+            | Self::PairExtentUnread { face } => Some(*face),
+            _ => None,
+        }
+    }
+
     /// The door's refusal for `refusal` at one of `boundary`'s edges,
     /// naming the kept face it was walked from.
     pub(crate) fn of_kept_boundary(
@@ -1287,12 +1309,13 @@ pub(crate) enum ContinuationUnread {
 impl ContinuationUnread {
     /// The merge's refusal of the pair: the one map from the
     /// test's refusal to the door's, which check 12 carries too.
-    pub(crate) fn merge_refusal(self) -> MergeCoplanarError {
+    pub(crate) fn merge_refusal(self, faces: [FaceKey; 2]) -> MergeCoplanarError {
         match self {
-            Self::Carrier(error) => carrier_refusal(error),
+            Self::Carrier(error) => carrier_refusal(error, faces),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
-            Self::Nets(_, NetsUndecided::InBand(diag)) => MergeCoplanarError::Escalated {
+            Self::Nets(faces, NetsUndecided::InBand(diag)) => MergeCoplanarError::Escalated {
                 decision: MergeDecision::NeighbourCoincidence,
+                faces: Some(faces),
                 diag,
             },
             Self::Nets(faces, why) => MergeCoplanarError::NeighbourNetsUndecided { faces, why },
@@ -1399,7 +1422,7 @@ impl UnmergedPair {
     pub(crate) fn refusal(&self) -> Option<MergeCoplanarError> {
         match &self.reading {
             UnmergedReading::Glued => None,
-            UnmergedReading::Unread(unread) => Some(unread.clone().merge_refusal()),
+            UnmergedReading::Unread(unread) => Some(unread.clone().merge_refusal(self.faces)),
             UnmergedReading::Refused(error) => Some(error.clone()),
         }
     }
@@ -1490,14 +1513,16 @@ pub(crate) fn unmerged_pairs<'b, T: crate::props::AtRestPolicy>(
 }
 
 /// The merge's refusal of the ladder's `error` on the pair `faces`.
-fn carrier_refusal(error: CarrierEqError) -> MergeCoplanarError {
+fn carrier_refusal(error: CarrierEqError, faces: [FaceKey; 2]) -> MergeCoplanarError {
     match error {
         CarrierEqError::Undecided { coincidence, .. } => MergeCoplanarError::Escalated {
             decision: MergeDecision::NeighbourCoincidence,
+            faces: Some(faces),
             diag: coincidence.reported(),
         },
         CarrierEqError::Escalated { rung, diag } => MergeCoplanarError::Escalated {
             decision: MergeDecision::Neighbours(rung),
+            faces: Some(faces),
             diag,
         },
     }
@@ -1838,7 +1863,7 @@ impl MergeCoplanarError {
                      winds counterclockwise about its outward normal, as tier 3 requires at rest"
                 ),
             },
-            Self::Escalated { decision, diag } => write!(
+            Self::Escalated { decision, diag, .. } => write!(
                 f,
                 "{}",
                 geom_brep::recourse::undecided_at(
@@ -3878,7 +3903,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             entry
         };
         Self::pair_continues(balls, faces, faces.map(resolved))
-            .map_err(|unread| unread.merge_refusal())
+            .map_err(|unread| unread.merge_refusal(faces))
     }
 
     /// [`Body::faces_continue`] on the pair `faces` whose records are
@@ -4719,6 +4744,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             ([], Some(crate::LoopTurnUnread { why, gap: diag }), _) => {
                 return Err(MergeCoplanarError::Escalated {
                     decision: MergeDecision::LoopTurn(why),
+                    faces: None,
                     diag,
                 });
             }
@@ -6796,7 +6822,7 @@ mod tests {
                     [f1, f2].map(|f| body.proven_face(f).record()),
                 )
                 .map(|continued| continued.is_some())
-                .map_err(|u| u.merge_refusal()),
+                .map_err(|u| u.merge_refusal([f1, f2])),
                 Err(MergeCoplanarError::PairExtentUnread { face: bad }),
                 "the carriers of ({f1:?}, {f2:?})"
             );
@@ -7530,6 +7556,7 @@ pub(crate) mod winding_arm_tests {
             let MergeCoplanarError::Escalated {
                 decision: MergeDecision::LoopTurn(crate::LoopTurnWhy::Together([one, other])),
                 diag,
+                ..
             } = &err
             else {
                 panic!("h {h:e}: the turn refuses: {err:?}");
@@ -7679,6 +7706,7 @@ pub(crate) mod winding_arm_tests {
             MergeCoplanarError::Escalated {
                 decision: MergeDecision::LoopTurn(_),
                 diag,
+                ..
             } if diag.margin.kind() == geom_core::MarginKind::Value
         ) && err
             .render(geom_brep::recourse::Reading::Build)

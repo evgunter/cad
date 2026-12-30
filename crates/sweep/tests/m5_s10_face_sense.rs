@@ -569,14 +569,13 @@ fn loop_carriers(body: &Body<f64>, l: topo::LoopKey) -> Vec<geom::Curve3<f64>> {
 /// arm's order:
 ///
 /// - the face's surface is a `Plane` (the arm `continue`s on every
-///   other kind — a predicate that omitted this would drag the spline
-///   walls in the day `loft_body` mints `Line` carriers for straight
-///   rails);
+///   other kind);
 /// - the loop is the outer loop OR one of `face.rings`;
 /// - the loop's boundary is a `Cycle` (an empty ring bounds no area and
 ///   is NOT examined);
-/// - every certified carrier on the cycle is a `Line`, a `Circle` or an
-///   `Ellipse` — a spiric or NURBS carrier puts the loop outside.
+/// - every certified carrier on the cycle is a `Line`, a `Circle`, an
+///   `Ellipse` or a NURBS (a plane wall's seam with a net beside it) — a
+///   spiric carrier puts the loop outside.
 ///
 /// A `(face, loop)` PAIR and not a face, because `LoopRoleInverted`
 /// names both and a face can refuse once per loop.
@@ -595,6 +594,7 @@ fn planar_arm_reaches(body: &Body<f64>) -> Vec<(FaceKey, topo::LoopKey)> {
                         geom::Curve3::Line(_)
                             | geom::Curve3::Circle(..)
                             | geom::Curve3::Ellipse(..)
+                            | geom::Curve3::Nurbs(_)
                     )
                 })
             {
@@ -662,11 +662,12 @@ fn spline_walls(body: &Body<f64>) -> Vec<FaceKey> {
 /// **A whole-body inversion refuses at every face, the planar caps arcs
 /// included.** On the square prism and the arc prism alike, the refusal
 /// set is check 6's and nothing else: `LoopRoleInverted` at exactly the
-/// `(face, loop)` pairs its planar arm examines — the two caps — and
-/// `CurvedSenseInverted` at each of the four spline walls, read off its
-/// loops' signed area in its chart. On the arc prism each examined loop
-/// carries a `Circle`, so the caps' verdict is the arc-exact winding's,
-/// and its walls are rational.
+/// `(face, loop)` pairs its planar arm examines — the two caps, and the
+/// arc prism's three flat walls — and `CurvedSenseInverted` at each spline
+/// wall, read off its loops' signed area in its chart: the square prism's
+/// four, held as nets, and the arc prism's one, which is rational. The arc
+/// prism's cap loops carry a `Circle`, so the caps' verdict is the
+/// arc-exact winding's.
 ///
 /// **How it goes red.** An arm that went back to skipping arc-bearing
 /// loops, or spline walls, leaves a face of the inverted body unrefused.
@@ -676,9 +677,9 @@ fn spline_walls(body: &Body<f64>) -> Vec<FaceKey> {
 #[test]
 fn a_whole_body_sense_inversion_refuses_at_every_cap_and_wall() {
     let tol = Tol::witness();
-    for (name, body) in [
-        ("square prism", crate::common::square_prism()),
-        ("arc prism", crate::common::arc_prism()),
+    for (name, body, planes) in [
+        ("square prism", crate::common::square_prism(), 2),
+        ("arc prism", crate::common::arc_prism(), 5),
     ] {
         assert!(
             topo::validate_geometric(&body, tol).is_ok(),
@@ -687,8 +688,8 @@ fn a_whole_body_sense_inversion_refuses_at_every_cap_and_wall() {
         let examined = planar_arm_reaches(&body);
         assert_eq!(
             examined.len(),
-            2,
-            "check 6's planar arm examines the {name}'s two caps; got {examined:?}"
+            planes,
+            "check 6's planar arm examines the {name}'s caps and plane walls; got {examined:?}"
         );
         let errs = topo::validate_geometric(&sense_inverted_everywhere(&body), tol)
             .expect_err("a whole-body inversion is refused");

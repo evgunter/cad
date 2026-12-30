@@ -97,6 +97,53 @@ fn a_wall_swept_by_two_lines_rests_on_their_being_one_line() {
     }
 }
 
+/// **A loft's wall is a plane only while its sections make it one.** A
+/// square lofted up to the same square through `n` sections, but for one
+/// corner of the last, `y` along one of its sides and off the other: where
+/// that is a variable, the wall it leaves is a plane at this value alone, and
+/// rests on it. As the number 0 every wall is a plane at every value of the
+/// rest.
+#[test]
+fn a_lofts_flat_wall_rests_on_its_sections_making_it_one() {
+    for (y, open) in [(p as fn(&str, f64) -> S, 1), (|_, v| lit(v), 0)] {
+        for (sections, degree) in [(2, 1), (3, 2)] {
+            let got = in_session(|| {
+                let square = |y: S| {
+                    vec![ProfileLoop::polygon([
+                        at(lit(0.0), y),
+                        at(p("w", 1.0), lit(0.0)),
+                        at(p("w", 1.0), p("d", 1.0)),
+                        at(lit(0.0), p("d", 1.0)),
+                    ])]
+                };
+                let mut stack = vec![square(lit(0.0)); sections - 1];
+                stack.push(square(y("y", 0.0)));
+                let places: Vec<SketchPlane<S>> = (0..sections)
+                    .map(|k| {
+                        SketchPlane::xy_at(geom_core::Point3::new(
+                            lit(0.0),
+                            lit(0.0),
+                            S::from_f64(k as f64),
+                        ))
+                    })
+                    .collect();
+                let lofted = sweep::test_support::loft_body_construction::<S>(
+                    &stack,
+                    &places,
+                    &sweep::LoftMatch::InOrder,
+                    degree,
+                    Tol::witness(),
+                )
+                .unwrap();
+                stands_of(&lofted.body, is_plane)
+            });
+            assert_eq!(got.len(), 6, "{sections} sections: every wall a plane");
+            let resting = got.iter().filter(|s| !**s).count();
+            assert_eq!(resting, open, "{sections} sections: {got:?}");
+        }
+    }
+}
+
 /// The meridian of a wall of each kind of revolution, drawn as two
 /// segments that meet at a point, or turn by a bulge, `off` from the one
 /// line or circle they are pieces of. The wall is read on the second

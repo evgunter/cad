@@ -47,9 +47,10 @@ fn spine_degree(stations: usize) -> usize {
     stations.min(4) - 1
 }
 
-/// Lofts the arc-spine family at one curl, keeping the body.
+/// Lofts the arc-spine family at one curl, keeping the body, its two flat
+/// sides held as nets: the rows over it read every wall's chart.
 fn arc_spine_lofted(curl: f64, stations: usize) -> Result<Lofted<f64>, LoftError> {
-    loft_body::<f64>(
+    sweep::test_support::loft_body_on_nets::<f64>(
         &vec![spine_section(); stations],
         &arc_spine_places(curl, stations),
         &sweep::LoftMatch::InOrder,

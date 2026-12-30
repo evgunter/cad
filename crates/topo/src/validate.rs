@@ -4505,7 +4505,7 @@ pub(crate) fn classify_certify(
         }
         | CertifyError::TangentCertificateUnsupported
         | CertifyError::TangentDriftUnargued { .. }
-        | CertifyError::PlaneNurbs(P::Unsupported { .. })
+        | CertifyError::PlaneNurbs(P::Unsupported { .. } | P::PartnerInexact)
         | CertifyError::AnalyticRung3(A::Unsupported { .. }) => KIND,
         // A stored edge reaches no lane by a caller's dispatch, so a
         // wrong-lane refusal at rest is the kernel's own routing.

@@ -237,8 +237,9 @@ fn collapsed_sides(l: &Lofted<f64>) -> usize {
 
 /// **The two-section wedge**: the square turned half a radian about its
 /// edge x = −1. That edge is the hinge both caps hold, so its segment has
-/// no wall, the two walls beside it are triangles with a collapsed side
-/// at the hinge's ends, and the body is a prism on the triangle of side
+/// no wall, the two walls beside it are triangles, planes as every
+/// triangle is (on their nets, each has a collapsed side at a hinge's
+/// end), and the body is a prism on the triangle of side
 /// 2, 2 at the angle: `4 sin(0.5)`.
 #[test]
 fn the_two_section_wedge_builds_as_its_prism() {
@@ -259,10 +260,24 @@ fn the_two_section_wedge_builds_as_its_prism() {
         (&sweep::Seam::Pinned, &sweep::Seam::Pinned),
         "wedge: no strut at the hinge's ends"
     );
+    assert!(
+        l.body
+            .described_surfaces()
+            .all(|(_, s)| matches!(s, geom::Surface::Plane { .. })),
+        "wedge: every face is a plane"
+    );
+    let on_nets = sweep::test_support::loft_body_on_nets::<f64>(
+        &vec![square(); 2],
+        &places(&[Affine3::identity(), hinge(0.5)], Tol::witness()),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .unwrap();
     assert_eq!(
-        collapsed_sides(&l),
+        collapsed_sides(&on_nets),
         2,
-        "wedge: one collapsed side per triangle wall"
+        "wedge on its nets: one collapsed side per triangle wall"
     );
     let want = 4.0 * 0.5_f64.sin();
     holds("wedge, closed form", measured(&l), want, 1e-9);
@@ -276,7 +291,8 @@ fn the_two_section_wedge_builds_as_its_prism() {
 }
 
 /// **One corner pinned in a two-section loft**, turned about the
-/// diagonal through it: two triangle walls beside it, two warped quads.
+/// diagonal through it: two triangle walls beside it, planes with no side
+/// to collapse, and two warped quads on their nets.
 #[test]
 fn one_corner_pinned_in_a_wedge_builds() {
     let ms = [Affine3::identity(), about_corner(0.5)];
@@ -284,8 +300,8 @@ fn one_corner_pinned_in_a_wedge_builds() {
     assert_eq!(census(&l), (7, 11, 6), "one corner: one strut fewer");
     assert_eq!(
         collapsed_sides(&l),
-        2,
-        "one corner: the two walls beside it"
+        0,
+        "one corner: the two walls beside it are planes"
     );
     let want = ruled_volume(&ms);
     holds("one corner", measured(&l), want, 1e-9);
@@ -327,12 +343,13 @@ fn lift(z: f64) -> Affine3<f64> {
 /// **A hinge in one slab, first, middle or last, at v-degree 1**: the
 /// slab that turns the square about its edge y = +1 holds that segment
 /// flat, so its walls beside it are triangles and it has none on the
-/// segment. Each case loses the two corners' struts there, one rim, and
-/// one wall, against the census of the same stack with no hinge: through
-/// three sections (12, 20, 10) becomes (10, 17, 9), through four (16, 28,
-/// 14) becomes (14, 25, 13). In the last slab the hinge's rim is the top
-/// cap's; in the first, the bottom cap's; in the middle, an interior
-/// section's rim, the far rim of the slab below.
+/// segment. Every wall is flat, so the slabs' walls in one plane are one
+/// face: the two sides `x = ±1` run the whole stack, and slabs that only
+/// lift are one box. A hinge in an end slab leaves that box and a wedge,
+/// (10, 15, 7); in the middle slab, the two walls on `y = 1` meet at the
+/// hinge's axis and are one face too, (12, 18, 8). In the last slab the
+/// hinge's rim is the top cap's; in the first, the bottom cap's; in the
+/// middle it is glued away.
 #[test]
 fn a_hinge_in_its_first_middle_or_last_slab_builds() {
     let top = lift(2.0) * about_its_far_edge();
@@ -341,13 +358,13 @@ fn a_hinge_in_its_first_middle_or_last_slab_builds() {
             "first of two slabs",
             vec![Affine3::identity(), about_its_far_edge(), lift(2.0)],
             0,
-            (10, 17, 9),
+            (10, 15, 7),
         ),
         (
             "last of two slabs",
             vec![lift(-2.0), Affine3::identity(), about_its_far_edge()],
             1,
-            (10, 17, 9),
+            (10, 15, 7),
         ),
         (
             "last of three slabs",
@@ -358,13 +375,13 @@ fn a_hinge_in_its_first_middle_or_last_slab_builds() {
                 about_its_far_edge(),
             ],
             2,
-            (14, 25, 13),
+            (10, 15, 7),
         ),
         (
             "middle of three slabs",
             vec![lift(-2.0), Affine3::identity(), about_its_far_edge(), top],
             1,
-            (14, 25, 13),
+            (12, 18, 8),
         ),
     ] {
         let l = build(what, &vec![square(); ms.len()], &ms, 1);
@@ -503,7 +520,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
 
 /// **Tier 3 reads a spline face's collapsed side as it reads a pole**: a
 /// side's point in the face's closure is a vertex of it. The wedge's
-/// wall 0, a triangle collapsed at corner 0, has its collapsed column
+/// wall 0, a triangle collapsed at corner 0 and held as its net, has its collapsed column
 /// moved to the midpoint of its bottom rim, inside that edge: tier 3
 /// refuses the face `ChartSingularityNotAVertex` inside the rim, where
 /// the wedge as built passes.
@@ -512,7 +529,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
     use topo::construction::{Construct, FaceSurface};
     let tol = Tol::witness();
     let ms = [Affine3::identity(), hinge(0.5)];
-    let mut lofted = sweep::test_support::loft_body_construction::<f64>(
+    let mut lofted = sweep::test_support::loft_body_on_nets_construction::<f64>(
         &vec![square(); 2],
         &places(&ms, tol),
         &sweep::LoftMatch::InOrder,
@@ -746,23 +763,27 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     // The hinge stack's (10, 17, 9), and the joint: its vertex in the
     // hinge's slab and in the bulged section, its strut above, the hinge
     // and the top rim each cut in two, and the wall above in two.
-    assert_eq!(census(&l), (12, 20, 10), "census");
+    // The bottom slab's two triangles beside the hinge lie in the planes
+    // of the walls above them, so each pair is one face: two rims fewer.
+    assert_eq!(census(&l), (12, 18, 8), "census");
 }
 
-/// **Each spline wall of the two-section wedge, its bit flipped alone,
-/// is refused at the sense gate by name**: the two warped quads beside
+/// **Each spline wall of the two-section wedge held on its nets, its bit
+/// flipped alone, is refused at the sense gate by name**: the two warped quads beside
 /// the open side, and the two triangle walls with a collapsed side at
 /// the hinge's ends. A triangle wall's loop bounds as definite a chart
 /// area as a quad's.
 #[test]
 fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
     let tol = Tol::witness();
-    let l = build(
-        "wedge",
+    let l = sweep::test_support::loft_body_on_nets::<f64>(
         &vec![square(); 2],
-        &[Affine3::identity(), hinge(0.5)],
+        &places(&[Affine3::identity(), hinge(0.5)], tol),
+        &sweep::LoftMatch::InOrder,
         1,
-    );
+        tol,
+    )
+    .unwrap();
     let walls: Vec<topo::FaceKey> = l
         .body
         .faces()

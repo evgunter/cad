@@ -1757,6 +1757,36 @@ impl<T: Decide> Body<T> {
         )
     }
 
+    /// **[`Body::reask_on`] of the pair an edge rests on**, after a door
+    /// changed its span. Beside a spline face it stays on the pair, unasked:
+    /// the rule reads no such pair ([`geom_brep::must_carry_reads`]), and the
+    /// door that attaches the changed edge proves it on both surfaces again.
+    ///
+    /// # Errors
+    ///
+    /// [`Body::reask_on`]'s.
+    pub(crate) fn reask_rest_on(
+        points: &FacePoints<'_, T>,
+        pair: geom_brep::SurfacePair,
+        faces: [FaceKey; 2],
+        carrier: &geom::Curve3<T>,
+        interval: (T, T),
+        declared: Option<geom_brep::MappedCurve<T>>,
+        band: Band,
+    ) -> Result<EdgeDescriptionSpec<T>, geom_brep::PairRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let spline = |k| {
+            let slot = points.body().surfaces.get(k).map(SurfaceSlot::described);
+            matches!(slot, Some(Ok(s)) if s.spline_chart().is_some())
+        };
+        if pair.keys().into_iter().any(spline) {
+            return Ok(EdgeDescriptionSpec::OnPair { pair, declared });
+        }
+        Self::reask_on(points, pair, faces, carrier, interval, declared, band)
+    }
+
     /// **A chart image `edge` keeps, re-asked the must-carry rule** over
     /// `carrier` on `interval`, between the surfaces of the edge's two
     /// faces, levered at their reach ([`fn@crate::wedge_reach`],

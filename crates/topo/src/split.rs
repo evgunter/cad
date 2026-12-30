@@ -187,7 +187,9 @@ impl<T: Decide> Body<T> {
     /// child rests ([`crate::rest_locus`]). A pair child, and a child
     /// image that is not a wrap, is asked again too
     /// ([`geom_brep::reask_pair`], [`geom_brep::reask_chart`]): its
-    /// stations are not its parent's, and the verdict reads them.
+    /// stations are not its parent's, and the verdict reads them. Beside a
+    /// spline neither is, and each stays where it rests
+    /// ([`Body::reask_rest_on`]).
     ///
     /// The pair's keys are links of the parent's certified description,
     /// so a key that does not resolve is a torn body, not a refusal.
@@ -236,7 +238,7 @@ impl<T: Decide> Body<T> {
                 (pair, witness)
             }
             geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } => {
-                let description = Self::reask_on(
+                let description = Self::reask_rest_on(
                     points,
                     pair,
                     crate::edge_faces(body, edge),

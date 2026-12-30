@@ -58,7 +58,7 @@ fn unparted<T: geom_core::Decide + topo::AtRestPolicy>(b: T) -> Lofted<T, topo::
         SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::one())),
     ];
     let sections = [section(b), section(b)];
-    sweep::test_support::loft_body_unparted::<T>(&sections, &places, 1, Tol::witness())
+    sweep::test_support::loft_body_unparted_by_kind::<T>(&sections, &places, 1, Tol::witness())
         .expect("the arc-sided prism builds")
 }
 
@@ -95,7 +95,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     };
     let built_at_b1 = arc_wall(&loft::<f64>(b1));
     let at_b1 = |s: ParamSymbol| (s == symbol).then_some(b1);
-    let ((weights, corner, struts, build, walks), _) = with_session(budget, || {
+    let ((weights, corner, build, walks), _) = with_session(budget, || {
         // Read off the build alone: the loft then reads each rim's walls
         // along it, to end the rim where they turn, and a rim's image is
         // checked there again.
@@ -143,7 +143,7 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
                 read(&decisions)
             })
             .collect();
-        (weights, corner, walls.len(), read(&decisions), walks)
+        (weights, corner, read(&decisions), walks)
     });
     let want: Vec<Option<u64>> = built_at_b1
         .weights()
@@ -164,9 +164,9 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
         "every Zero of the iso-boundary checks is a symbolic Zero"
     );
     // The build walks each wall's loop once to mint it, as the loop-winding
-    // door does, and certifies each strut's edge. A strut is stated as the
-    // row of both the walls that it parts, so its certificate checks its
-    // image on each: two reads a strut, and no other read twice.
+    // door does, and certifies each strut's edge. The arc's wall is the one
+    // net and the others are planes, so the two struts that it ends on are
+    // each its column, checked on it once, and no other read is taken twice.
     assert!(
         !build.weight_margins.is_empty() && build.weight_margins == walks[1].weight_margins,
         "the weight margin `w − cos(h/2)` is read by the build as by one walk of the arc's \
@@ -177,8 +177,8 @@ fn a_lofted_arc_wall_is_a_function_of_the_sections_bulge() {
     let walked: usize = walks.iter().map(|w| w.zeros).sum();
     assert_eq!(
         build.zeros,
-        walked + 2 * struts,
-        "the build reads each wall's checks in one walk, and two for each of {struts} struts"
+        walked + 2,
+        "the build reads each wall's checks in one walk, and one for each strut of the arc's wall"
     );
 }
 
@@ -841,14 +841,20 @@ fn a_loft_at_a_dual_carries_the_tangent_through_the_solve() {
 /// on its span, adjacent slabs hold their shared section's row bit for
 /// bit, poles and weights, and each row is the section curve's own (the
 /// skin's homogeneous lane held `(P·w)/w` there, which is `P` to
-/// rounding).
+/// rounding). The walls are held as their nets, the flat ones too.
 #[test]
 fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     let sections = [section(0.2), section(0.35), section(0.3), section(0.1)];
     let places = [0.0, 1.0, 3.0, 3.5].map(at_height);
     let tol = Tol::witness();
-    let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
-        .expect("the loft builds");
+    let lofted = sweep::test_support::loft_body_on_nets::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    )
+    .expect("the loft builds");
     let params = sweep::loft_parameters(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
         .expect("the parameters");
     let skinned = sweep::loft_geometry(
@@ -906,7 +912,8 @@ fn a_degree_one_slab_is_the_skinned_wall_on_its_span() {
     }
 }
 
-/// **A dual over an enclosure gets the loft's tangent.** A two-section
+/// **A dual over an enclosure gets the loft's tangent.** Read on the
+/// walls' nets, whose poles are the sections' corners. A two-section
 /// loft whose top [`quad`] has its moving corner at the variable
 /// `h = 1.2`, at `Dual<Interval>`: every wall value's derivative holds
 /// what the `f64` lofts a unit apart differ by (the poles are the
@@ -918,7 +925,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, DualInterval, Interval};
     let at = |h: f64| {
-        loft_body::<f64>(
+        sweep::test_support::loft_body_on_nets::<f64>(
             &[quad(1.2), quad(h)],
             &[0.0, 1.0].map(at_height),
             &sweep::LoftMatch::InOrder,
@@ -928,7 +935,7 @@ fn a_loft_at_a_dual_over_an_interval_carries_the_sections_tangent() {
         .expect("the f64 loft builds")
     };
     let lit = |x: f64| DualInterval::from_f64(x);
-    let lofted = sweep::test_support::loft_body_construction::<DualInterval>(
+    let lofted = sweep::test_support::loft_body_on_nets_construction::<DualInterval>(
         &[
             quad(lit(1.2)),
             quad(Dual::variable(Interval::from_f64(1.2))),
@@ -1169,8 +1176,8 @@ fn a_path_sweep_at_interval_builds_at_every_station_count() {
     }
 }
 
-/// Every value of every wall a loft built, in face order: poles,
-/// weights, then the v knots, each read through `f`.
+/// Every value of every wall a loft built, in face order: a net's poles,
+/// weights, then the v knots, and a plane's frame, each read through `f`.
 fn wall_values<
     T: topo::AtRestPolicy + geom_core::spline::SpanLocate,
     R,
@@ -1201,7 +1208,15 @@ fn wall_values<
                 out.extend(n.held_weights().iter().map(|w| f(*w)));
                 out.extend(n.knot_values_v().values().iter().map(|k| f(*k)));
             }
-            other => panic!("a lofted wall is a NURBS surface, got {other:?}"),
+            // A wall stored as a plane is its frame's values.
+            Surface::Plane { frame } => {
+                let o = frame.origin();
+                out.extend([f(o.x), f(o.y), f(o.z)]);
+                for d in [frame.axis(), frame.u_ref()] {
+                    out.extend([f(d.x), f(d.y), f(d.z)]);
+                }
+            }
+            other => panic!("a lofted wall is a plane or a NURBS surface, got {other:?}"),
         }
     }
     out
@@ -1367,6 +1382,7 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
     // The height moves the poles and nothing of the weights: a weight
     // that carried any derivative at all would make the walls rational
     // in the height.
+    let mut nets = 0;
     for face in swept
         .side_faces
         .iter()
@@ -1376,13 +1392,15 @@ fn a_placement_in_t_stays_a_function_of_its_parameter() {
         .flatten()
     {
         let Surface::Nurbs(n) = swept.body.face_surface(*face).expect("a described face") else {
-            panic!("a swept wall is a NURBS surface");
+            continue;
         };
+        nets += 1;
         assert!(
             n.held_weights().iter().all(|w| w.deriv == 0.0),
             "no swept weight moves with the start frame's height"
         );
     }
+    assert!(nets > 0, "a swept wall is a NURBS surface");
     let step: Vec<f64> = wall_values(&swept_at(h0 + 1.0), |x: f64| x)
         .iter()
         .zip(wall_values(&swept_at(h0), |x: f64| x))
@@ -1516,4 +1534,119 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
             "{q:?} at Dual64: {at_dual:?}"
         );
     }
+}
+
+/// The square of half width `r`, drawn at the scalar.
+fn square_of<T: geom_core::Decide>(r: T) -> Vec<ProfileLoop<T>> {
+    let corners = [(-r, -r), (r, -r), (r, r), (-r, r)];
+    vec![bulge_loop(
+        corners
+            .map(|(x, y)| (Point2::new(x, y), T::zero()))
+            .to_vec(),
+    )]
+}
+
+/// **A plane has a slope along what keeps its wall flat, and none along
+/// what turns it.** Two [`quad`]s, the top one's corner the variable, in a
+/// turned pose, so that every slope is of rounded numbers. The corner turns
+/// the wall `x = 1 .. h`, whose plane is then the wall's at one value alone:
+/// none of its numbers has a slope. It moves along the wall beside it and
+/// not at all on the other two: each of their numbers moves as the `f64`
+/// lofts' do.
+///
+/// Red where a height's rounding takes the slope away, and where a height
+/// that opens leaves it.
+#[test]
+fn a_flat_walls_plane_has_a_slope_only_along_what_keeps_it_flat() {
+    use geom_core::Dual64;
+    let turned = sweep::test_support::turn_about([0.3, -0.2, 0.1], [0.3, -0.6, 1.0], 1.1);
+    let places = sweep::test_support::rigid_places(
+        &[0.0, 1.0]
+            .map(|z| turned * geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, z))),
+        Tol::witness(),
+    );
+    let at = |h: f64| {
+        let made = loft_body::<f64>(
+            &[quad(1.2), quad(h)],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        );
+        wall_values(&made.expect("the f64 loft builds"), |x: f64| x)
+    };
+    let lofted = sweep::test_support::loft_body_construction::<Dual64>(
+        &[quad(Dual64::constant(1.2)), quad(Dual64::variable(1.2))],
+        &sweep::test_support::lift_places(&places, Tol::witness()),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the loft builds at a dual");
+    let got = wall_values(&lofted, |x: Dual64| x.deriv);
+    // Four planes of a frame's nine numbers each.
+    assert_eq!(got.len(), 36);
+    // Off the one value the wall that turns is a net, of more numbers.
+    let step = 1e-4;
+    let (hi, lo) = (at(1.2 + step), at(1.2 - step));
+    let still = |values: &[f64]| [&values[..9], &values[values.len() - 18..]].concat();
+    for (k, d) in got[9..18].iter().enumerate() {
+        assert!(d.is_nan(), "value {k} of the wall that turns: {d}");
+    }
+    for (k, ((d, hi), lo)) in still(&got)
+        .iter()
+        .zip(still(&hi))
+        .zip(still(&lo))
+        .enumerate()
+    {
+        let want = (hi - lo) / (2.0 * step);
+        assert!((d - want).abs() < 1e-9, "value {k}: {d} against {want}");
+    }
+}
+
+/// **Over a box each wall holds the plane that every member stores.** Three
+/// squares of an even taper, the top one's height a box about 2: the two
+/// slabs' walls run on in one plane, and which of them is the broader is
+/// open, so the plane holds what either says. Each of its numbers holds the
+/// loft's at both ends of the box and in its middle.
+///
+/// Over a box that bends the walls there are members of one plane and of
+/// two, and the loft refuses the kind.
+#[test]
+fn a_run_of_walls_over_a_box_holds_every_members_plane() {
+    use geom_core::Interval;
+    let loft_at = |r: [f64; 3], (lo, hi): (f64, f64)| {
+        let lit = Interval::from_f64;
+        sweep::test_support::loft_body_construction::<Interval>(
+            &r.map(|r| square_of(lit(r))),
+            &[lit(0.0), lit(1.0), Interval::from_bounds(lo, hi)].map(at_height),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+    };
+    let member = |r: [f64; 3], z: f64| {
+        loft_body::<f64>(
+            &r.map(square_of),
+            &[0.0, 1.0, z].map(at_height),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("a member builds")
+    };
+    let taper = [1.3, 1.2, 1.1];
+    let (lo, hi) = box_about(2.0);
+    for (r, ends) in [(taper, (lo, hi)), (taper, (2.0, 2.0)), ([1.3; 3], (lo, hi))] {
+        let what = format!("{r:?} over {ends:?}");
+        let boxed = loft_at(r, ends).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        for z in [ends.0, 2.0, ends.1] {
+            assert_encloses(&what, &boxed, &member(r, z));
+        }
+    }
+    let bent = loft_at(taper, (1.99, 2.01)).map(|_| ());
+    assert!(
+        matches!(bent, Err(sweep::LoftError::WallKindUndecided { .. })),
+        "{bent:?}"
+    );
 }

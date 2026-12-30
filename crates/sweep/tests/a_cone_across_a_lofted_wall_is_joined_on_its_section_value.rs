@@ -1,5 +1,6 @@
 //! **A cone across a lofted wall is joined on the pair's section
-//! value.** The loft prism's walls are splines; a cone standing through
+//! value.** The loft prism's two flat walls are stored as planes, and are
+//! read as splines too (`loft_prism_on_nets`); a cone standing through
 //! the prism's floor beside a wall meets the wall in an arc from the
 //! floor's rim back to it, which the join reads as the carried component
 //! the section value lists. Every operation builds, at the volume an
@@ -15,7 +16,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use sweep::test_support::{finished, loft_prism, revolved_about_y};
+use sweep::test_support::{finished, loft_prism, loft_prism_on_nets, revolved_about_y};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// The loft prism's volume in closed form: `4 + 3v(1 − v)` square metres
@@ -92,37 +93,49 @@ fn cone_inside_the_prism(inside: impl Fn(f64) -> f64) -> f64 {
 }
 
 /// **Every operation of the prism and `cone` builds a body tier 3 holds,
-/// at the volume `common`, their common part, gives it**; an empty
-/// difference builds no body, and is the volume 0.
-fn every_operation_builds(
+/// at the volume `common`, their common part, gives it**, the prism's flat
+/// walls stored as planes and as splines; an empty difference builds no
+/// body, and is the volume 0.
+fn every_operation_builds(what: &str, cone: &AtRestBody<f64>, volumes: (f64, f64), t: Tol) {
+    for (walls, prism) in [
+        ("plane walls", loft_prism(t)),
+        ("spline walls", loft_prism_on_nets(t)),
+    ] {
+        let prism = finished("the loft prism", prism, t);
+        every_operation_with(&format!("{what}, {walls}"), &prism, cone, volumes, t);
+    }
+}
+
+/// [`every_operation_builds`] for one `prism`.
+fn every_operation_with(
     what: &str,
+    prism: &AtRestBody<f64>,
     cone: &AtRestBody<f64>,
     (cone_volume, common): (f64, f64),
     t: Tol,
 ) {
-    let prism = finished("the loft prism", loft_prism(t), t);
     type Run = Result<BooleanResult<f64>, BooleanError>;
     type Row<'a> = (&'a str, &'a dyn Fn() -> Run, f64);
     let rows: [Row<'_>; 5] = [
         (
             "prism ∪ cone",
-            &|| topo::union(&prism, cone, t),
+            &|| topo::union(prism, cone, t),
             PRISM_VOLUME + cone_volume - common,
         ),
         (
             "cone ∪ prism",
-            &|| topo::union(cone, &prism, t),
+            &|| topo::union(cone, prism, t),
             PRISM_VOLUME + cone_volume - common,
         ),
-        ("prism ∩ cone", &|| topo::intersect(&prism, cone, t), common),
+        ("prism ∩ cone", &|| topo::intersect(prism, cone, t), common),
         (
             "prism ∖ cone",
-            &|| topo::subtract(&prism, cone, t),
+            &|| topo::subtract(prism, cone, t),
             PRISM_VOLUME - common,
         ),
         (
             "cone ∖ prism",
-            &|| topo::subtract(cone, &prism, t),
+            &|| topo::subtract(cone, prism, t),
             cone_volume - common,
         ),
     ];
@@ -216,8 +229,10 @@ fn a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation() {
         let k = 0.375 * z * (2.0 - z);
         0.9 * k / k.hypot(2.0)
     };
-    every_operation_builds(
+    // The wall is a net in the prism as stored.
+    every_operation_with(
         "the ruled wall",
+        &finished("the loft prism", loft_prism(t), t),
         &standing(1.0, 0.1, t),
         (STANDING, cone_inside_the_prism(inside)),
         t,

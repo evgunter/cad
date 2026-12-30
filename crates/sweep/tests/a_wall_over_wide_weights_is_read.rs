@@ -185,21 +185,57 @@ fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
 
 /// **A plane that crosses a spline wall is not marched at `Interval`**,
 /// whatever the wall's weights: the arched body refuses a cut across, and a
-/// block between two squares, whose walls hold numbers alone, refuses it by
-/// the same name. When one of them builds, ask there that the cut holds its
-/// members.
+/// block between two squares, held in nets whose weights are numbers alone,
+/// refuses it by the same name. When one of them builds, ask there that the
+/// cut holds its members.
 #[test]
 fn a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it() {
-    let cutter = block::<Interval>([(-3.0, 3.0), (-3.0, 3.0), (0.5, 2.0)]);
     let arched = arched([0.4, 0.4].map(Interval::from_f64));
-    let straight = block::<Interval>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0)]);
-    for (what, body) in [("arched", arched), ("straight", straight)] {
-        let cut = topo::subtract(&*body, &*cutter, tol()).map(|_| ());
+    let corners = SQUARE.map(|(x, y)| (x, y, Interval::zero()));
+    let place = |z: f64| {
+        SketchPlane::xy_at(Point3::new(
+            Interval::zero(),
+            Interval::zero(),
+            Interval::from_f64(z),
+        ))
+    };
+    let on_nets = sweep::test_support::loft_body_on_nets::<Interval>(
+        &[section(&corners), section(&corners)],
+        &[place(0.0), place(1.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("a block lofts on nets");
+    let on_nets = <Interval as topo::AtRestPolicy>::take(&Arc::new(on_nets.body), tol())
+        .expect("the block finishes");
+    for (what, body) in [("arched", &*arched), ("netted", &*on_nets)] {
+        let cut = topo::subtract(body, &*upper_half(), tol()).map(|_| ());
         assert!(
             format!("{cut:?}").contains("NoMarch { scalar: \"interval\" }"),
             "the {what} body cut across: {cut:?}"
         );
     }
+}
+
+/// The square that the family's body is over.
+const SQUARE: [(f64, f64); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+
+/// What cuts a body of unit height off at its middle.
+fn upper_half() -> Made<Interval> {
+    block([(-3.0, 3.0), (-3.0, 3.0), (0.5, 2.0)])
+}
+
+/// **A lofted block is cut across at `Interval`**: its walls are planes, and
+/// what is left holds the volume `2 · 2 · ½`.
+#[test]
+fn a_lofted_block_is_cut_across_at_interval() {
+    let straight = block::<Interval>([(-1.0, 1.0), (-1.0, 1.0), (0.0, 1.0)]);
+    let cut = topo::subtract(&*straight, &*upper_half(), tol())
+        .unwrap_or_else(|e| panic!("the block is cut across: {e:?}"));
+    let got = volume(&cut.body().expect("the lower half").body);
+    assert!(got.lo() <= 2.0 && 2.0 <= got.hi(), "{got:?}");
+    assert!(got.hi() - got.lo() <= 1e3 * tol().eps(), "{got:?}");
 }
 
 /// **A block beside the wall and within its control points' reach is the

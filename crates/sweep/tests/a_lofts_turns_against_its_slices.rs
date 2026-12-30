@@ -678,7 +678,9 @@ fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
         };
         let place =
             |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(n(0.0), n(0.0), n(z)));
-        let built = sweep::test_support::loft_body_construction::<T>(
+        // On nets, so that no merge reads the turn's vertex: at the least ε
+        // an enclosure there is wider than ε.
+        let built = sweep::test_support::loft_body_on_nets_construction::<T>(
             &[ring(n(2.0)), ring(c)],
             &[place(0.0), place(1.0)],
             &LoftMatch::InOrder,
@@ -1116,13 +1118,21 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 }
 
 /// A riser over a tread as [`step_that_folds`] has them, the loft `height`
-/// tall: how the strut from the tread's near end reads, where the walls fold
-/// over the last `bands` bands of it. The riser's side is `wide` bands wide
+/// tall, whose walls fold over the last `bands` bands of the strut from the
+/// tread's near end, with its two sections corner for corner. The riser's side is `wide` bands wide
 /// at its point, so it turns through the tread's way fast, and the walls lean
 /// by far more than a band where the strut ends; and the tread is `tread`
 /// wide at its foot, so it is still tens of bands wide where the fold starts.
 /// So neither the lean nor the wall's width leaves the edge whole.
-fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> String {
+///
+/// A wall that is flat is a plane as the loft stores it, and a net
+/// `on_nets`: the tread is, and the riser is not.
+fn folding_at_a_struts_end(
+    on_nets: bool,
+    height: f64,
+    [tread, wide]: [f64; 2],
+    bands: f64,
+) -> (Result<Lofted<f64>, LoftError>, [Vec<P>; 2]) {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let wide = wide * zero;
     // The riser's side runs the tread's way back at `wide * lean / 2` of the
@@ -1144,14 +1154,25 @@ fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> Str
         [1.0, -1.0],
     ];
     let ends: [(usize, &[usize]); 2] = [(5, &[0, 1, 2, 3, 4]), (4, &[0, 0, 1, 2, 3])];
-    let out = loft_body::<f64>(
+    let loft = if on_nets {
+        sweep::test_support::loft_body_on_nets::<f64>
+    } else {
+        loft_body::<f64>
+    };
+    let out = loft(
         &[section(&foot), section(&head)],
         &stacked_at(&[0.0, height]),
         &sweep::test_support::vertex_struts(&[&ends]),
         1,
         Tol::witness(),
     );
-    match out {
+    let [apex, past, far, low] = head;
+    (out, [foot.to_vec(), vec![apex, apex, past, far, low]])
+}
+
+/// How the strut of [`folding_at_a_struts_end`]'s loft reads.
+fn fold_at_a_struts_end(on_nets: bool, height: f64, wide: [f64; 2], bands: f64) -> String {
+    match folding_at_a_struts_end(on_nets, height, wide, bands).0 {
         Ok(built) => {
             let mut seams = built.seam_edges.iter().flatten().flatten();
             let whole = seams.all(|seam| seam.own().is_none_or(|run| !run.is_parted()));
@@ -1167,19 +1188,84 @@ fn fold_at_a_struts_end(height: f64, [tread, wide]: [f64; 2], bands: f64) -> Str
 /// is not decided within the band.
 #[test]
 fn a_fold_within_a_band_of_a_struts_end_is_its_vertexs() {
-    assert_eq!(
-        [0.2, 0.5, 2.0, 30.0].map(|bands| fold_at_a_struts_end(1.0, [100.0, 1e3], bands)),
-        ["whole", "whole", "folds", "folds"]
-    );
+    for on_nets in [false, true] {
+        assert_eq!(
+            [0.2, 0.5, 2.0, 30.0].map(|bands| fold_at_a_struts_end(
+                on_nets,
+                1.0,
+                [100.0, 1e3],
+                bands
+            )),
+            ["whole", "whole", "folds", "folds"],
+            "on nets: {on_nets}"
+        );
+    }
 }
 
-/// **So it is on a strut nearly as long as the session box is wide.** Red at
-/// the least tolerance if the reading stops farther from the vertex than a
-/// band there, as it does at `2^-40` of the strut.
+/// **So it is on a strut nearly as long as the session box is wide**, between
+/// nets. Red at the least tolerance if the reading stops farther from the
+/// vertex than a band there, as it does at `2^-40` of the strut.
 #[test]
 fn a_fold_at_the_end_of_a_long_strut_is_refused() {
     assert_eq!(
-        [30.0, 300.0].map(|bands| fold_at_a_struts_end(900.0, [900.0, 300.0], bands)),
+        [30.0, 300.0].map(|bands| fold_at_a_struts_end(true, 900.0, [900.0, 300.0], bands)),
         ["folds"; 2]
     );
+}
+
+/// **Beside a plane it is refused once the walls pass each other by more
+/// than the band.** They lean `2·bands / (strut·wide)` apart where the strut
+/// ends, and the riser is `wide` bands wide there, so they pass by
+/// `2·bands / strut` of a band at most. The tread's normal is one all along,
+/// so that length is decided. Between nets it is not: the tread's net comes
+/// to a point at the strut's end, with no normal there to bound a lean by.
+/// Red if a plane's edge is not asked for its turns, or is asked for the lean
+/// alone.
+#[test]
+fn a_fold_beside_a_plane_is_told_by_how_far_the_walls_pass() {
+    // The walls pass by 0.07, 0.7 and 67 bands.
+    assert_eq!(
+        [30.0, 300.0, 3e4].map(|bands| fold_at_a_struts_end(false, 900.0, [900.0, 300.0], bands)),
+        ["whole", "whole", "folds"]
+    );
+}
+
+/// **What builds beside the plane there is a sound body.** Its volume is its
+/// slices' and the checks at rest pass it. A slab across the thin end is
+/// refused by name, for a net's edge whose crossing with the slab is not
+/// settled.
+#[test]
+fn a_loft_whose_walls_pass_by_less_than_a_band_stands() {
+    const HEIGHT: f64 = 900.0;
+    let tol = Tol::witness();
+    let side = (-20.0, 20.0);
+    let slab = sweep::test_support::brick::<f64>(side, side, (HEIGHT - 1.0, HEIGHT + 1.0), tol);
+    let slab = sweep::test_support::finished("the slab", slab, tol);
+    for bands in [30.0, 300.0] {
+        let (built, sections) = folding_at_a_struts_end(false, HEIGHT, [900.0, 300.0], bands);
+        let body = built.unwrap_or_else(|e| panic!("{bands}: {e}")).body;
+        // A slice's area is a quadratic in its height.
+        let at = |v: f64| area(&blend(&sections, &[0.0, 1.0], v));
+        let want = HEIGHT * (at(0.0) + 4.0 * at(0.5) + at(1.0)) / 6.0;
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{bands}");
+        let read = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol));
+        let read = read.unwrap_or_else(|e| panic!("{bands}: {e}")).enclosure;
+        // A band over the loft's skin, some 1e7 square metres.
+        let slack = read.volume_pad + 1e7 * tol.eps() + 1e-12 * want;
+        assert!(
+            (read.volume - want).abs() <= slack,
+            "{bands} bands: {} ± {:e} for {want}",
+            read.volume,
+            read.volume_pad
+        );
+        for (what, got) in [
+            ("in the slab", topo::intersect(&body, &slab, tol)),
+            ("less the slab", topo::subtract(&body, &slab, tol)),
+        ] {
+            assert!(
+                matches!(got, Err(topo::BooleanError::SplineCrossingUnsettled { .. })),
+                "{bands} bands, {what}: {got:?}"
+            );
+        }
+    }
 }

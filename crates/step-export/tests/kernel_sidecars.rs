@@ -68,6 +68,14 @@
 //! one, and each new enclosure is a subset of the one it replaced.
 //! `loft_prism`'s midpoint stays on the exact 9e9. The censuses and the
 //! closed-form fixtures' volumes are unchanged.
+//!
+//! **Re-pinned at the same three when a loft's flat wall became a plane**
+//! (SECTARMS). Two of each body's four walls are measured in closed form
+//! and no longer by quadrature, so the pads fall by 1.53x, 1.53x and
+//! 1.16x against main's live reading, which had itself left the pins
+//! (`work/green/main-red-the-cut-cylinder-sidecar-volume-pad-at-817f348.md`,
+//! which holds `cut_cylinder` and `boss_union` still); `swept_elbow`'s
+//! midpoint moves by an ulp or two. The censuses are unchanged.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;

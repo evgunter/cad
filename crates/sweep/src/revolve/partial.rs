@@ -276,16 +276,16 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// # Errors
 ///
 /// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
-/// turn's faces, or the join a vertex, inside the band, or no record of
-/// a run of faces it would leave on one record holds every cell it moves
-/// (`topo::MergeCoplanarError::ClassUnheld`).
+/// turn's faces, a vertex between two edges or an edge of a glued face
+/// inside the band, or no record of a run of faces it would leave on one
+/// record holds every cell it moves.
 ///
 /// # Panics
 ///
 /// Where the merge's lineage sends a face, a wall's rim or a meridian
 /// anywhere but a cell of its own dimension or the one cap: the merge
 /// glues faces, and the join it ends with joins edges across a vertex.
-/// On any other refusal of the merge: the turn's body is tier-2 valid,
+/// On a refusal of the merge that reads no geometry: the turn's body is tier-2 valid,
 /// and its caps are two simple regions of one record either side of
 /// axis edges, which the merge's planar inventory takes.
 fn closing_merge<T: Decide + topo::AtRestPolicy>(
@@ -319,9 +319,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     let outcome = body
         .merge_coplanar_faces(tol)
         .map_err(|refusal| match refusal {
-            topo::MergeCoplanarError::Escalated { .. }
-            | topo::MergeCoplanarError::Join { .. }
-            | topo::MergeCoplanarError::ClassUnheld { .. } => RevolveError::MergeUndecided {
+            refusal if crate::swept::merge_reads(&refusal) => RevolveError::MergeUndecided {
                 refusal: Box::new(refusal),
             },
             refusal => unreachable!(

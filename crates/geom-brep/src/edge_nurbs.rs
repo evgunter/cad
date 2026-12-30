@@ -304,6 +304,13 @@ pub enum PlaneNurbsRefusal {
         /// The refused class, named.
         what: &'static str,
     },
+    /// Limb 3 had no partner to read: the analytic side's numbers have
+    /// width at the certificate's scalar, so its canonical form is a family
+    /// of surfaces ([`SsiError::PartnerInexact`]). No number at a point
+    /// scalar has width, so an `f64` lane never answers it. Limbs 1 and 2
+    /// are read first, so the carrier is on both surfaces, and nothing is
+    /// refused about the edge.
+    PartnerInexact,
     /// The wall's image of the carrier stopped: where on the carrier,
     /// why, and the length the reading turned on
     /// ([`crate::WallImageStop`]).
@@ -709,6 +716,7 @@ impl PlaneNurbsRefusal {
             | Self::ChartSpeed(_)
             | Self::CarrierEnclosure(_)
             | Self::Unsupported { .. }
+            | Self::PartnerInexact
             | Self::WrongLane { .. }
             | Self::Tube(_)
             | Self::OutsideVocabulary => Shows::Refused,
@@ -817,6 +825,7 @@ impl PlaneNurbsRefusal {
             // The SSI door's refusals the lane carries, ended there.
             Self::CarrierEnclosure(r) => Decision::Ssi(SsiError::CarrierEnclosure(*r)),
             Self::Unsupported { what } => Decision::Ssi(SsiError::UnsupportedCertificate { what }),
+            Self::PartnerInexact => Decision::Ssi(SsiError::PartnerInexact),
             // A carrier off its wall is limb 1's decided refusal, as
             // [`Self::Limb`] is; the other stops end as the SSI door ends
             // them.
@@ -981,6 +990,11 @@ impl core::fmt::Display for PlaneNurbsRefusal {
             Self::Unsupported { what } => {
                 write!(f, "outside the spline Intersection lane: {what}")
             }
+            Self::PartnerInexact => write!(
+                f,
+                "outside the spline Intersection lane: {}",
+                crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT
+            ),
             Self::WallImage(stop) => {
                 write!(f, "the wall's image of the edge's carrier stopped: {stop}")
             }
@@ -3840,6 +3854,9 @@ impl AnalyticRung3Refusal {
                 limb.name()
             ),
             SsiError::UnsupportedCertificate { what } => Self::Unsupported { what },
+            SsiError::PartnerInexact => Self::Unsupported {
+                what: crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT,
+            },
             // The tube's structural refusals, ended as the SSI door ends
             // them; any other arm is one this certificate never returns.
             e => TubeRefusal::of(&e).map_or(Self::OutsideVocabulary, Self::Tube),
@@ -4336,6 +4353,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
             }
         }
         SsiError::UnsupportedCertificate { what } => PlaneNurbsRefusal::Unsupported { what },
+        SsiError::PartnerInexact => PlaneNurbsRefusal::PartnerInexact,
         SsiError::WallImage(stop) => PlaneNurbsRefusal::WallImage(stop),
         SsiError::ChartSpeed(r) => PlaneNurbsRefusal::ChartSpeed(r),
         SsiError::CarrierEnclosure(r) => PlaneNurbsRefusal::CarrierEnclosure(r),

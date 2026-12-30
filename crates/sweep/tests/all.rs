@@ -263,8 +263,12 @@ mod a_lofted_lens_blade_certifies_its_sign;
 mod a_lofts_arc_junction_is_one_row_of_both_walls;
 #[path = "a_lofts_chart_ends_read_as_placed.rs"]
 mod a_lofts_chart_ends_read_as_placed;
+#[path = "a_lofts_edges_beside_its_nets_rest.rs"]
+mod a_lofts_edges_beside_its_nets_rest;
 #[path = "a_lofts_finish_is_logged_alike_at_every_scalar.rs"]
 mod a_lofts_finish_is_logged_alike_at_every_scalar;
+#[path = "a_lofts_flat_wall_is_a_plane.rs"]
+mod a_lofts_flat_wall_is_a_plane;
 #[path = "a_lofts_match_decides_its_walls.rs"]
 mod a_lofts_match_decides_its_walls;
 #[path = "a_lofts_turns_against_its_slices.rs"]

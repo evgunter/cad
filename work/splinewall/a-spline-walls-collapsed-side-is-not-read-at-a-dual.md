@@ -63,3 +63,7 @@ one, while the same wall clear of the axis finishes at the dual, so
 the cause is likely this one (not traced). The egg
 has to build at every lane scalar (`the-egg-and-the-elliptic-prism-meet-the-bar`), so
 this row blocks it. Moved here from DUALFINISH by `git mv`.
+
+**A loft stores a flat wall as a plane since SECTARMS' `a-lofts-flat-wall-is-stored-as-a-spline`**, so the
+third loft of the table builds at a dual, and the row pins the refusal on nets. What is left is a wall that
+is a net: a piece of a cone from an arc to a corner, and a twisted wall beside a pinned one.

@@ -76,7 +76,7 @@ fn lofted_wall(k: usize) -> NurbsSurface<f64> {
     let places: Vec<_> = (0..k)
         .map(|j| SketchPlane::xy_at(Point3::new(0.0, 0.0, j as f64)))
         .collect();
-    let lofted = sweep::loft_body::<f64>(
+    let lofted = sweep::test_support::loft_body_on_nets::<f64>(
         &sections,
         &places,
         &sweep::LoftMatch::InOrder,

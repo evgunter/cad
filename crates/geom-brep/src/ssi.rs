@@ -815,6 +815,12 @@ pub enum SsiError {
         /// What is missing, in the caller's terms.
         what: &'static str,
     },
+    /// The chart uniqueness tube's analytic partner has parameters that are
+    /// not exact at the certificate's scalar, so its canonical form is a
+    /// family of surfaces (`ssi::certify`'s `chart_partner_form`). An arm of
+    /// its own, since a caller builds on it: nothing is refused about the
+    /// branch.
+    PartnerInexact,
     /// **A Hermite candidate between two crossings that is no branch to
     /// bank** (`ssi::ends`): a cubic that is not finite, or one whose
     /// wall image does not run from its own crossing's chart point to
@@ -1383,6 +1389,7 @@ impl core::fmt::Display for SsiError {
             Self::UnsupportedCertificate { what } => {
                 write!(f, "ssi: {what}")
             }
+            Self::PartnerInexact => write!(f, "ssi: {}", certify::CHART_TUBE_PARTNER_INEXACT),
             Self::HermiteCandidate { what } => write!(
                 f,
                 "ssi: the Hermite candidate between two crossings is no branch ({what})"
@@ -1953,6 +1960,7 @@ impl SsiError {
             // Nothing the caller changes settles it today.
             Self::FootPointInconclusive { .. }
             | Self::UnsupportedCertificate { .. }
+            | Self::PartnerInexact
             | Self::HermiteCandidate { .. }
             | Self::CarrierEnclosure(_)
             | Self::CarrierDomain(_) => End::NotYet(RefusedArm::SignCertain(None)),
@@ -6248,7 +6256,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 56;
+    const ARMS: usize = 57;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -6311,6 +6319,7 @@ mod ending_tests {
             SsiError::WallImage(_) => 53,
             SsiError::HermiteCandidate { .. } => 54,
             SsiError::SectionSpent(_) => 55,
+            SsiError::PartnerInexact => 56,
         }
     }
 
@@ -6673,6 +6682,7 @@ mod ending_tests {
                     what: super::certify::CHART_TUBE_NEEDS_FORM,
                 },
             ),
+            ("partner inexact", SsiError::PartnerInexact),
             (
                 "unsupported, pcurve",
                 SsiError::UnsupportedCertificate {

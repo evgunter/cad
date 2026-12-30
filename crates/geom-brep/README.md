@@ -1292,12 +1292,10 @@ validates. *Not yet*: the intersection search (C3;
   defined (`crates/sweep/README.md`, "What a loft's wall is" and
   `[sweep.frame]`). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
-  reads off its own inputs, by a margin. *Not yet*: a loft stores every
-  wall as a NURBS, a flat one
-  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
-  cylinder or a cone
-  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
-  included.
+  reads off its own inputs, by a margin: a loft's flat wall is a plane
+  (`crates/sweep/src/loft/wall_kind.rs`). *Not yet*: a loft stores a
+  cylinder or a cone as a NURBS
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`).
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 

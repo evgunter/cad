@@ -324,11 +324,10 @@ fn an_edge_that_comes_back_to_the_plane_is_cut_beside() {
     }
 }
 
-/// **A spline wall that lies in the plane** is no crossing: the Booleans refuse
-/// it by name, where the loft stands on one side of the wall's plane and where
-/// it stands on both. The split leaves the first whole and refuses the second.
-#[test]
-fn a_spline_wall_in_the_plane_refuses_by_name() {
+/// The sections `r` wide with a side on `y = 0` over `z = 0, 1, 2`, their
+/// walls stored as they are or `on_nets`: a loft on one side of that side's
+/// plane, and one on both, a step whose lower half ends at the plane.
+fn along_the_plane(on_nets: bool) -> [(&'static str, AtRestBody<f64>); 2] {
     type Outline = fn(f64) -> Vec<(f64, f64)>;
     let one_side: Outline = |r| vec![(-r, 0.0), (r, 0.0), (r, 1.0), (-r, 1.0)];
     let step: Outline = |r| {
@@ -341,13 +340,32 @@ fn a_spline_wall_in_the_plane_refuses_by_name() {
             (-r, 1.0),
         ]
     };
-    let cut = beside(0.0);
-    for (told, outline) in [("one side", one_side), ("a step", step)] {
-        let section = |r: f64| {
-            let corners = outline(r).into_iter().map(|(x, y)| Point2::new(x, y));
-            RawLoop::polygon(corners)
+    [("one side", one_side), ("a step", step)].map(|(told, outline)| {
+        let sections: Vec<Section> = [1.0, 1.4, 1.0]
+            .map(|r| {
+                let corners = outline(r).into_iter().map(|(x, y)| Point2::new(x, y));
+                vec![RawLoop::polygon(corners)]
+            })
+            .to_vec();
+        let loft = if on_nets {
+            sweep::test_support::loft_body_on_nets::<f64>
+        } else {
+            sweep::loft_body::<f64>
         };
-        let body = loft([1.0, 1.4, 1.0].map(section), 2);
+        let places = stacked_at(&[0.0, 1.0, 2.0]);
+        let built = loft(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol());
+        let body = built.expect("the loft builds").body.into_body();
+        (told, finished(told, body, tol()))
+    })
+}
+
+/// **A spline wall that lies in the plane** is no crossing: the Booleans refuse
+/// it by name, where the loft stands on one side of the wall's plane and where
+/// it stands on both. The split leaves the first whole and refuses the second.
+#[test]
+fn a_spline_wall_in_the_plane_refuses_by_name() {
+    let cut = beside(0.0);
+    for (told, body) in along_the_plane(true) {
         if told == "one side" {
             let got = split(&body, ORIGIN, Y).unwrap();
             assert!(got.above.body().is_some() && got.below.body().is_none());
@@ -365,6 +383,43 @@ fn a_spline_wall_in_the_plane_refuses_by_name() {
                 matches!(got, Err(BooleanError::CurvedBooleanUnsupported { .. })),
                 "{told}: {got:?}"
             );
+        }
+    }
+}
+
+/// **The same wall as the loft stores it, a plane, is cut along**: the split
+/// and the Booleans give each side of it the volume its sections integrate
+/// to, `2∫r` above the plane, and below it `∫r` for the step and nothing for
+/// the loft on one side.
+#[test]
+fn a_plane_wall_in_the_plane_is_cut_along() {
+    const WIDTH: f64 = 2.0 + 0.8 * 2.0 - 0.4 * 8.0 / 3.0;
+    let cut = beside(0.0);
+    let lower = [0.0, WIDTH];
+    for ((told, body), below) in along_the_plane(false).into_iter().zip(lower) {
+        let above = 2.0 * WIDTH;
+        let got = split(&body, ORIGIN, Y).unwrap_or_else(|e| panic!("{told}: {e:?}"));
+        for (part, want) in [(&got.above, above), (&got.below, below)] {
+            match part.body() {
+                Some(part) => held(told, part, want, None),
+                None => assert_eq!(want, 0.0, "{told}: no body"),
+            }
+        }
+        let runs: [(&str, Op, bool, f64); 5] = [
+            ("loft ∩ box", topo::intersect, true, above),
+            ("loft − box", topo::subtract, true, below),
+            ("box − loft", topo::subtract, false, 72.0 - above),
+            ("loft ∪ box", topo::union, true, 72.0 + below),
+            ("box ∪ loft", topo::union, false, 72.0 + below),
+        ];
+        for (name, op, first, want) in runs {
+            let told = format!("{told}, {name}");
+            let (a, b) = if first { (&body, &cut) } else { (&cut, &body) };
+            match op(a, b, tol()) {
+                Ok(BooleanResult::Body(got)) => held(&told, &got.body, want, None),
+                Ok(_) => assert_eq!(want, 0.0, "{told}: no body"),
+                Err(e) => panic!("{told}: {e:?}"),
+            }
         }
     }
 }

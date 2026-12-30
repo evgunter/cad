@@ -175,7 +175,7 @@ fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
 /// connectedness walk's take finishes them.
 fn boxed_placements(w: f64, finishes: bool) {
     use editor_core::analysis::BoxAxis;
-    let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
+    let (doc, loft) = crate::eval10_section_reads_the_nominal::twisted_loft_doc(0.5);
     let (doc, first) = crate::fixture::place(doc, loft);
     let (doc, second) = crate::fixture::place(doc, loft);
     let mut axes = std::collections::BTreeMap::new();

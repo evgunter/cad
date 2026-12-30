@@ -1128,6 +1128,47 @@ pub fn arc_rim_check(check: crate::pcurve_cache::PcurveCheck) -> CertCheck {
 }
 
 impl CertifyError {
+    /// Whether a crossing's certificate refused by how the two surfaces
+    /// cross alone: their angle at a station or along the edge, decided
+    /// zero or in band, or the arc the crossing is shown to be. It says
+    /// nothing of whether the edge lies on them.
+    #[must_use]
+    pub fn is_of_the_crossing(&self) -> bool {
+        match self {
+            Self::NotTransverse { .. }
+            | Self::Escalated {
+                check: CertCheck::Transversality | CertCheck::TransversalityTube,
+                ..
+            } => true,
+            Self::PlaneNurbs(refusal) => refusal.of_tube(),
+            _ => false,
+        }
+    }
+
+    /// Whether a crossing's certificate refused by its bound on the
+    /// carrier's miss alone, in the band. A bound there is no reading of the
+    /// miss: the edge may still be shown to lie on each surface by itself.
+    #[must_use]
+    pub fn is_of_the_bound(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated {
+                check: CertCheck::PlaneNurbsHull,
+                ..
+            }
+        )
+    }
+
+    /// Whether a plane-spline certificate had no form of the analytic side
+    /// to read ([`crate::PlaneNurbsRefusal::PartnerInexact`]).
+    #[must_use]
+    pub fn partner_has_width(&self) -> bool {
+        matches!(
+            self,
+            Self::PlaneNurbs(crate::PlaneNurbsRefusal::PartnerInexact)
+        )
+    }
+
     /// The refusal of a surface key that handed no surface: unresolved
     /// or pending.
     pub fn missed(key: SurfaceKey, miss: SurfaceMiss) -> Self {

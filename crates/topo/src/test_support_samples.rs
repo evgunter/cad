@@ -634,6 +634,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         PlaneNurbsRefusal::Unsupported {
             what: "a rational NURBS surface",
         },
+        PlaneNurbsRefusal::PartnerInexact,
         PlaneNurbsRefusal::WrongLane {
             expected: "a spline chart as the wall",
         },
@@ -1980,6 +1981,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             edge,
             refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
                 decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                faces: None,
                 diag: diag(),
             }),
         },
@@ -3909,6 +3911,7 @@ mod tests {
                         }
                         _ => unreachable!("the kind is the arm"),
                     },
+                    PK::PartnerInexact => SsiError::PartnerInexact.ending(at),
                     PK::WrongLane => match &refusal {
                         P::WrongLane { expected } => SsiError::WrongLane { expected }.ending(at),
                         _ => unreachable!("the kind is the arm"),

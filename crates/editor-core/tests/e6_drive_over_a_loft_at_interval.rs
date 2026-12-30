@@ -194,3 +194,203 @@ fn with_no_box_an_arc_section_and_a_rotated_copy_build() {
         );
     }
 }
+
+/// The loft of `v_degree` through `sections`, a unit apart, each read off
+/// a variable within `half` of `value`, driven at `max_leaves`.
+fn drive_over(
+    (value, half): (f64, f64),
+    sections: &[&dyn Fn(Formula) -> LoopProgram<Formula>],
+    v_degree: i64,
+    max_leaves: usize,
+) -> editor_core::drive::ParamBoxVerdict {
+    let mut r = Recorder::new();
+    let t = VarName::from_static("t");
+    r.push(DocEdit::DeclareVar {
+        name: t.clone(),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(Distribution::Uniform {
+                lo: -half,
+                hi: half,
+            }),
+        }),
+    });
+    let profiles: Vec<_> = sections
+        .iter()
+        .map(|section| {
+            let section = section(Formula::named(t.clone(), Dimension::Length));
+            r.insert(Node::Profile(ProfileProgram {
+                loops: vec![section.into()],
+                ids: Vec::new(),
+                on: None,
+            }))
+        })
+        .collect();
+    let up = |(i, &profile): (usize, &editor_core::RecipeNodeId)| editor_core::LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![editor_core::StationMove::Slide {
+            along: editor_core::Axis3::Z,
+            by: len(if i == 1 { 1.0 } else { 2.0 }),
+        }],
+    };
+    r.insert(Node::Loft {
+        first: profiles[0].into(),
+        then: profiles.iter().enumerate().skip(1).map(up).collect(),
+        matching: editor_core::LoftMatch::InOrder,
+        v_degree: Formula::count(v_degree),
+        first_id: None,
+    });
+    let doc = r.doc;
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    drive(
+        &doc,
+        &analyzed,
+        &DriveConfig {
+            max_leaves,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs")
+}
+
+/// The square `[0, 1]²` with its far corner at `(c, c)`.
+fn square_to(c: Formula) -> LoopProgram<Formula> {
+    quad_to(len(1.0), c)
+}
+
+/// The square `[0, c]²`.
+fn square_of(c: Formula) -> LoopProgram<Formula> {
+    quad_to(c.clone(), c)
+}
+
+/// The quadrilateral from the origin along each axis to `side`, its far
+/// corner at `(c, c)`.
+fn quad_to(side: Formula, c: Formula) -> LoopProgram<Formula> {
+    let to = |x: Formula, y: Formula| {
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, y]))
+    };
+    LoopProgram::Chain(vec![
+        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        to(side.clone(), len(0.0)),
+        to(c.clone(), c),
+        to(len(0.0), side),
+        editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+    ])
+}
+
+/// **No leaf certifies over lofts that are built otherwise.** The unit
+/// square is lofted to itself with one corner at `(c, c)`: at `c = 1` two
+/// more walls are flat, and stored as planes, than at any other. A box
+/// about 1.0001 that holds 1 leaves open what those walls are, there and
+/// nowhere else, so the leaf that holds 1 refuses, as it does with a third
+/// section and smooth walls. A box of no such loft certifies whole, and so
+/// does one whose every member is planes. *Red where* a wall whose flatness a narrower box
+/// may decide takes the net: the first box then certifies in one leaf.
+#[test]
+fn no_leaf_certifies_over_walls_of_two_kinds() {
+    let square = |_: Formula| square_to(len(1.0));
+    let drive = |value, half| drive_over((value, half), &[&square, &square_to], 1, 16);
+    let holds_one = |box_: &editor_core::analysis::ParamBox| {
+        let axis = box_.axes().values().next().expect("the box has an axis");
+        // Offsets from the nominal.
+        let (lo, hi) = axis.span();
+        1.0001 + lo <= 1.0 && 1.0 <= 1.0001 + hi
+    };
+    let smooth = drive_over((1.0001, 1e-3), &[&square, &square_to, &square], 2, 4);
+    for (what, mixed) in [("ruled", drive(1.0001, 1e-3)), ("smooth", smooth)] {
+        let certified = mixed.certified();
+        assert!(
+            !certified.iter().any(|leaf| holds_one(&leaf.box_)),
+            "{what}"
+        );
+        assert!(
+            mixed.refused().iter().any(|leaf| holds_one(&leaf.box_)),
+            "{what}"
+        );
+    }
+    let planes = drive_over((1.0001, 1e-3), &[&square, &square_of], 1, 16);
+    for (what, one_kind) in [("bent", drive(1.25, 1e-3)), ("planes", planes)] {
+        let reasons = one_kind
+            .refused()
+            .iter()
+            .map(|l| l.reason.clone())
+            .collect();
+        assert_certified_in_one_leaf(what, (one_kind.receipt(), reasons));
+    }
+}
+
+/// The v-degree 2 loft through three rectangles `[0, 2] × [0, h]` a unit
+/// apart, of heights 1, the variable `t` within `half` of 1.25, and 1.5:
+/// the wall over the moving side is a plane at the nominal and bends as
+/// `t` leaves it, while the sections' sides stay parallel and in order.
+fn drive_a_middle_section(half: f64) -> (Receipt, Vec<RefusalReason>) {
+    let section = |height: Formula| {
+        let to = |x: f64, y: Formula| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), y]))
+        };
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+            to(2.0, len(0.0)),
+            to(2.0, height.clone()),
+            to(0.0, height),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+        ])
+    };
+    let (low, high) = (
+        |_: Formula| section(len(1.0)),
+        |_: Formula| section(len(1.5)),
+    );
+    let verdict = drive_over((1.25, half), &[&low, &section, &high], 2, 4);
+    let reasons = verdict.refused().iter().map(|l| l.reason.clone()).collect();
+    (verdict.receipt(), reasons)
+}
+
+/// **A loft with a wall that is no plane, under a box it does not read**:
+/// its far section's corner stands aside, so two walls are nets.
+#[test]
+fn a_twisted_polygon_loft_certifies_under_a_box_elsewhere() {
+    let section = std::cell::Cell::new(0);
+    let twisted = || {
+        section.set(section.get() + 1);
+        if section.get() == 1 {
+            return rect(len(1.0));
+        }
+        let to = |x: f64, y: f64| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), len(y)]))
+        };
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+            to(1.0, 0.0),
+            to(1.25, 1.125),
+            to(0.0, 1.0),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+        ])
+    };
+    assert_certified_in_one_leaf("twisted", drive_loft(twisted, [1.0, 0.0, 0.0]));
+}
+
+/// **The form a wall takes is on the record.** Over a box that keeps the
+/// wall flat the loft certifies in one leaf. Over one that bends it, a
+/// leaf past the band builds the net where the nominal built the plane:
+/// that is a turned decision, named ([`sweep::LoftRead::WallKind`]), and
+/// never a leaf that certifies.
+#[test]
+fn a_variable_that_bends_a_flat_wall_turns_its_kind() {
+    let eps = Tol::witness().eps();
+    assert_certified_in_one_leaf("flat", drive_a_middle_section(eps / 16.0));
+    let (receipt, reasons) = drive_a_middle_section(0.1);
+    assert_eq!(receipt.certified, 0, "{receipt:?}");
+    assert!(
+        reasons.iter().any(|reason| matches!(
+            reason,
+            RefusalReason::FlipCrossing { flipped }
+                if format!("{flipped:?}").contains("WallKind")
+        )),
+        "{reasons:?}"
+    );
+}

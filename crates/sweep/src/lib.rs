@@ -161,8 +161,8 @@ pub use extrude::{
     ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, Leaning, SideWall, extrude,
 };
 pub use loft::{
-    LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, Seam, decision_words, loft_body,
-    loft_profiles, sweep_body,
+    LoftError, LoftRead, Lofted, LoopSegment, MergeSite, OneWall, PinnedSite, Seam, decision_words,
+    loft_body, loft_profiles, sweep_body,
 };
 pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
 pub use revolve::tube::{
@@ -230,16 +230,17 @@ mod restatement_census {
     const DOORS: [&str; 1] = ["set_edge_curve"];
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
-    /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), a screw's rims and struts on the rows of the walls
-    /// they bound (`screw.rs`), a blend's contact edge on
-    /// the carrier its surgery builds (`blend/surgery.rs`), and the same edge on
-    /// the same carrier in the body that its carve cut it in, where a straight
-    /// stand-in is stored (`blend/cut_parts.rs`).
+    /// as the column of both walls it parts, its one wall's boundary
+    /// iso, or the column of the net it parts from a plane (`loft.rs`), a
+    /// screw's rims and struts on the rows of the walls they bound
+    /// (`screw.rs`), a blend's contact edge on the carrier its surgery
+    /// builds (`blend/surgery.rs`), and the same edge on the same carrier in
+    /// the body that its carve cut it in, where a straight stand-in is stored
+    /// (`blend/cut_parts.rs`).
     const COMPUTED: [(&str, &str, usize); 4] = [
         ("blend/cut_parts.rs", "set_edge_curve", 1),
         ("blend/surgery.rs", "set_edge_curve", 1),
-        ("loft.rs", "set_edge_curve", 1),
+        ("loft.rs", "set_edge_curve", 2),
         ("screw.rs", "set_edge_curve", 2),
     ];
 

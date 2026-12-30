@@ -3825,16 +3825,14 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 ///
 /// # Errors
 ///
-/// [`SsiError::UnsupportedCertificate`]: [`CHART_TUBE_PARTNER_INEXACT`]
-/// for a widened or domain-violated scalar, [`CHART_TUBE_NEEDS_FORM`] for
-/// a partner with no form.
+/// [`SsiError::PartnerInexact`] for a widened or domain-violated scalar,
+/// [`SsiError::UnsupportedCertificate`] ([`CHART_TUBE_NEEDS_FORM`]) for a
+/// partner with no form.
 pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
     partner: &Surface<T>,
 ) -> Result<super::residual::ImplicitForm, SsiError> {
     let bracket = CertifiedEnclosure::certified_bracket;
-    let inexact = || SsiError::UnsupportedCertificate {
-        what: CHART_TUBE_PARTNER_INEXACT,
-    };
+    let inexact = || SsiError::PartnerInexact;
     let no_form = || SsiError::UnsupportedCertificate {
         what: CHART_TUBE_NEEDS_FORM,
     };
@@ -6688,11 +6686,7 @@ mod tests {
                 };
                 let got = crate::ssi::certify::chart_partner_form(&plane);
                 assert!(
-                    matches!(
-                        got,
-                        Err(SsiError::UnsupportedCertificate { what })
-                            if what == crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT
-                    ),
+                    matches!(got, Err(SsiError::PartnerInexact)),
                     "a domain-violated plane normal [{}, {}] was given a form: the chart \
                      tube would certify uniqueness from a plane equation clamped out of \
                      its own domain",
@@ -6749,11 +6743,7 @@ mod tests {
                 &mut Refused::default(),
             );
             assert!(
-                matches!(
-                    got,
-                    Err(SsiError::UnsupportedCertificate { what })
-                        if what == crate::ssi::certify::CHART_TUBE_PARTNER_INEXACT
-                ),
+                matches!(got, Err(SsiError::PartnerInexact)),
                 "a domain-violated plane normal reached limb 3's rungs: {:?}",
                 got.err()
             );
