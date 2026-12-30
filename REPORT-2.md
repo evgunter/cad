@@ -2,7 +2,7 @@
 
 **Verdict: APPROVE-WITH-FIXES.** The code stands: nothing in the wider rule built something wrong or refused
 what the old head or main builds. The fixes are words: the title table's taper line covers one end of the taper
-only (D1), and a rule about which refusal returns that no row holds and that is wrong half the time (D2).
+only (D1), and a rule about which refusal returns that no row I ran holds and that is wrong half the time (D2).
 Read: the eight non-merge commits, each of the three merges against its automatic merge (`--remerge-diff` empty
 for all three: none was edited by hand), the new title and body. No comments on the PR. Probes and mutants are
 on this branch.
@@ -30,10 +30,10 @@ it. What does not:
 Mend: say "out of its narrow end", add the pose to that row, name both rows in the doc. A stepped shaft with its
 keyway out of the wide end shells, 45 of 45.
 
-**D2 (minor; high). The rule "a first refusal that names a used-up face is kept" is held by no row, and says the
+**D2 (minor; high). The rule "a first refusal that names a used-up face is kept" is held by no row I ran, and says the
 wrong thing as often as the right one.** `cuts.rs`, `let stands = if used_up { first } else { last }`. With
 `last` always (`MUT=usedup-last`) all 12 `shell_keyed_shaft` rows and the 86 of `shell_rounded_box`,
-`verbs_shell` and `sf2b_r2_probes` pass. Of 1110 bodies drawn to use a face up, 16 change words:
+`verbs_shell` and `sf2b_r2_probes` pass (`refusal_concision_chains` and `viewer` not run). Of 1110 bodies drawn to use a face up, 16 change words:
 - 8 are right: a 0.3 mm chamfer, truly used up at every seam;
 - 8 are not: chamfers of 0.8, 1.2 and 1.3 mm, seam 19° (1.3 also at 20°). "A wall this thick leaves the conical
   face, 0.0808 mm across, no width … use a thinner wall". The face is the seam's own sliver; at 25° and at 90°
