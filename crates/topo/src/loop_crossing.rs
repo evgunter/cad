@@ -809,7 +809,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
                 Hit::End(end) => {
                     let end = read.end(end);
                     let corner = (end.vertex()).and_then(|(_, key)| self.corner_of(read.edge, key));
-                    Spot::End(end, corner.copied())
+                    Spot::End(end, corner.copied().filter(|_| false))
                 }
                 Hit::On { .. } => Spot::Inside(read.edge),
             };
