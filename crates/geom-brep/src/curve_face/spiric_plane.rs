@@ -209,7 +209,6 @@ fn on_the_plane<T: Decide>(
         );
         matches!(read, Ok(Sign::Zero))
     };
-    // question-mark: not-a-search — every meeting has to be on the plane.
     if at.iter().all(held) {
         return Ok(at);
     }
