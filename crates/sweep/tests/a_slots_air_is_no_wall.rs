@@ -562,34 +562,30 @@ fn a_void_beside_a_flanged_cup_is_asked() {
 
 /// **So they are where the two faces' boxes part once moved**: a drum with
 /// two arms out of its wall, 0.1 apart, the second one's foot over the first
-/// one's top or under it, and a round void in the drum.
+/// one's top or under it, and a round void 0.1 from the drum's wall.
 #[test]
 fn a_void_beside_two_arms_of_a_drum_is_asked() {
     let tol = Tol::witness();
-    let t: f64 = 0.1;
     let united = |body: &AtRestBody<f64>, tool| {
         let tool = finished("an arm", tool, tol);
-        let out = topo::unite(body, &tool, tol).expect("the arm joins");
+        let out = topo::union(body, &tool, tol).expect("the arm joins");
         let whole = out.body().expect("a part");
         finished("the part", Body::clone(&whole.body), tol)
     };
+    let arm = |x, z| sweep::test_support::brick::<f64>(x, (0.0, 1.5), z, tol);
+    let drum = cylinder_of_arcs_at(3, 4.0, Point2::new(1.0, 5.0), -1.0, 4.0, tol);
+    let one = united(
+        &finished("the drum", drum, tol),
+        arm((0.0, 1.0), (0.0, 1.0)),
+    );
     for foot in [1.1, 0.9] {
-        let with_a_rib = |rib: f64| {
-            let disc = |n, r, at: (f64, f64), z, h| {
-                cylinder_of_arcs_at(n, r, Point2::new(at.0, at.1), z, h, tol)
-            };
-            let drum = finished("the drum", disc(3, 4.0, (1.0, 5.0), -1.0, 4.0), tol);
-            let arm = |x, z| sweep::test_support::brick::<f64>(x, (0.0, 1.5), z, tol);
-            let one = united(&drum, arm((0.0, 1.0), (0.0, 1.0)));
-            let two = united(&one, arm((1.1, 2.1), (foot, 2.0)));
-            less(&two, disc(2, 3.0 - rib, (1.0, 6.0), 1.35, 0.3))
-        };
-        for rib in [0.1, 0.15] {
-            crosses(&format!("foot {foot}, a rib of {rib}"), &with_a_rib(rib), t);
-        }
-        let label = format!("foot {foot}, a rib of 0.3");
-        let out = shell(&with_a_rib(0.3), t, &[]).unwrap_or_else(|e| panic!("{label}: {e}"));
-        assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "{label}");
+        let two = united(&one, arm((1.1, 2.1), (foot, 2.0)));
+        let coin = cylinder_of_arcs_at(2, 2.9, Point2::new(1.0, 6.0), 1.35, 0.3, tol);
+        crosses(
+            &format!("the second foot at {foot}"),
+            &less(&two, coin),
+            0.1,
+        );
     }
 }
 

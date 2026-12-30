@@ -165,9 +165,9 @@ impl CutBlock {
         let [v0, v1, v2, v3] = [0, 1, 2, 3].map(|k| hollow(k * h));
         // What the volume goes by for each corner, each length of edge and
         // each area: its differences, over the powers of `h`.
-        let corners = (v3 - 3 * v2 + 3 * v1 - v0) / (6 * h * h * h);
-        let edges = (v2 - 2 * v1 + v0 - 6 * corners * h * h * h) / (2 * h * h);
-        let areas = (v1 - v0) / h - edges * h - corners * h * h;
+        let corners = (v3 - 3 * v2 + 3 * v1 - v0) / (6 * h.pow(3));
+        let edges = (v2 - 2 * v1 + v0 - 6 * corners * h.pow(3)) / (2 * h.pow(2));
+        let areas = (v1 - v0) / h - edges * h - corners * h.pow(2);
         let t = whole(t);
         hollow(t) == v0 + t * (areas + t * (edges + t * corners))
     }
