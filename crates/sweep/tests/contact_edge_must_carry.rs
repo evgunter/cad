@@ -643,10 +643,9 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// the vertex they share alone**: every face of the die with each edge
 /// rounded at that radius, asked whether it is `Embedded`. A cell that
 /// parts a flat from its corner's octant is a few radii wide, far under the
-/// share of the flat the walk's depth floor stops at. The pair needs about
-/// 240 splits past the floor at an ε of 1e-9 and 576 at 1e-11, the most that any
-/// body certified has been measured to take. Red where the question may take fewer
-/// (`topo::clearance`'s `FINE_SPLITS`).
+/// share of the flat the walk's depth floor stops at, so the two are parted
+/// whole and no cell of theirs is read (`topo::injective`'s
+/// `ball_rests_on_flat`).
 #[test]
 fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
     // Pinned red at the least ε since PR 9580 moved it from 1e-12 to

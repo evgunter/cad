@@ -863,10 +863,12 @@ pub(crate) const FINE_CELL: f64 = 16.0;
 /// Which cells are cut on is the walk's order, so near the bound the order
 /// of the faces may decide whether there is an answer, and never which.
 ///
-/// Over three times the most a certificate was measured to need, 576 at an ε of
-/// 1e-11, and 240 at 1e-9
-/// (`sweep`'s `contact_edge_must_carry`;
-/// `work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
+/// Over three times the most a certificate was measured to need: 576 at an ε of
+/// 1e-11, and 240 at 1e-9, of a flat beside a ball a few bands in radius
+/// (`work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
+/// That pair is parted whole now ([`injective::parted_whole`]) and takes none.
+/// The most that a row takes is more than 128 and at most 200
+/// (`near_run_bodies`' crossing deep past the budget).
 // work-bound: cap — the refusal at the depth budget stands
 const FINE_SPLITS: usize = 2048;
 
