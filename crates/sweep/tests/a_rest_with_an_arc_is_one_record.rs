@@ -1,6 +1,5 @@
 //! Two opposed faces at rest whose outlines hold arcs are found as one
-//! pair, though the region walk reads no arc: a point certified inside both
-//! proves the area they share.
+//! pair, by the area that they share.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
@@ -63,7 +62,8 @@ fn a_join_of_a_round_boss_and_its_plate_records_the_pair_of_faces() {
 /// A recorded pair whose area does not read is refused with the region
 /// door's own refusal, and not as stale: not certified is not apart. The
 /// boss overhangs the plate's edge but for a lens five times the tolerance
-/// deep, too shallow to hold a point clear of both outlines.
+/// deep, whose width is in the band, and which is too shallow to hold a point
+/// clear of both outlines.
 #[test]
 fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     let square: Outline = &[
@@ -93,11 +93,10 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     assert!(
         refused.iter().any(|e| matches!(
             e,
-            topo::ValidationError::CensusUnsupported {
-                subject: topo::CensusSubject::FacePair(a, b),
-                cause: topo::CensusUnsupportedCause::ChartRegion(
-                    topo::ChartRegionError::NonPlanarTrim { .. }
-                ),
+            topo::ValidationError::CensusEscalated {
+                a: topo::EntityId::Face(a),
+                b: topo::EntityId::Face(b),
+                ..
             } if [*a, *b] == [x, y] || [*a, *b] == [y, x]
         )),
         "a lens this shallow is read, so the row has no unread pair: {refused:?}"

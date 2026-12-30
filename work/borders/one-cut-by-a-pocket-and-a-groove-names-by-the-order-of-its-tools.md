@@ -29,6 +29,12 @@ Found and demonstrated by the review of PR 12287. Six of the scenes that it drew
 this, one with a square pocket and a round groove. With the tip at `z = 0.7` or `1.4`,
 below the floor or above it, both orders agree. Main refused them all before that PR.
 
+**A bore that opens into a cone, and a post** (the review of PR 12314): one cut by
+the two, the post as wide as the bore, ties names in one order of the tools and not
+in the other, in 11 answers. Two of them built on main before that PR, and did so
+there. The scenes are drawn by `rc_fuzz` in `review/pr-12314/review_12314.rs`, on the
+branch named below; its report does not say which seeds.
+
 P1: names must not follow the order of the tools
 (`crates/editor-core/src/names/README.md`, N2).
 
