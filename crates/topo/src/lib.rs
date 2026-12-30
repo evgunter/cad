@@ -967,7 +967,6 @@ pub mod test_support {
     };
     pub use crate::test_support_fixtures::{
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum, share_a_point_key,
-        share_a_vertex,
     };
     #[cfg(feature = "test-support")]
     pub use crate::test_support_fixtures::{restate_geometry, stretched_along};

@@ -17,7 +17,7 @@ use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
-use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key, share_a_vertex};
+use crate::test_support_fixtures::{plane_every_face, prism, share_a_point_key};
 use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
 
 fn tol() -> Tol {
@@ -763,6 +763,15 @@ fn a_run_straight_on_through_one_point_passed_twice() {
         (1.0, 3.0),
         (0.0, 3.0),
     ];
+    let one_vertex = |body: &mut Body<f64>, pair: [VertexKey; 2]| {
+        share_a_point_key(body, pair);
+        for (_, half) in body.half_edges.iter_mut() {
+            if half.start == pair[1] {
+                half.start = pair[0];
+            }
+        }
+        body.vertices.remove(pair[1]);
+    };
     for (name, outline, pair, crossed) in [
         ("neck", &neck[..], [3, 10], false),
         ("jaws", &jaws[..], [5, 12], false),
@@ -771,7 +780,7 @@ fn a_run_straight_on_through_one_point_passed_twice() {
         for (at, joined) in [
             ("two keys", None),
             ("one key", Some(share_a_point_key as fn(&mut _, _))),
-            ("one vertex", Some(share_a_vertex)),
+            ("one vertex", Some(one_vertex)),
         ] {
             let (mut body, v, e) = sheet(outline, &[]);
             if let Some(join) = joined {

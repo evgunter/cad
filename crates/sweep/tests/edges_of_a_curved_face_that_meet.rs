@@ -12,8 +12,8 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom::{Conic, Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Band, Point3};
-use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
-use topo::test_support::{share_a_point_key, share_a_vertex};
+use topo::construction::{Construct, FaceSurface, MefSite, MevCreated, MevSite};
+use topo::test_support::share_a_point_key;
 use topo::{Body, FaceKey, LoopBoundary, RingContact, RingPairContact, ValidationError};
 
 use crate::one_region_rows::{
@@ -108,6 +108,20 @@ fn plant_by<T: Scalar>(
     corners: &[(f64, f64)],
     by: impl Fn(&Body<T>, usize, (f64, f64), (f64, f64)) -> EdgeCurveSpec<T>,
 ) {
+    plant_through(body, face, frame, corners, None, by);
+}
+
+/// [`plant_by`], the two corners of `twice` one vertex that the rim passes
+/// twice, the first of them not the walk's first. A plug of its own fills the
+/// lobe between the two.
+fn plant_through<T: Scalar>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    frame: &Frame,
+    corners: &[(f64, f64)],
+    twice: Option<[usize; 2]>,
+    by: impl Fn(&Body<T>, usize, (f64, f64), (f64, f64)) -> EdgeCurveSpec<T>,
+) {
     let outer = body.get_face(face).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
         panic!("the outer loop is a cycle")
@@ -116,8 +130,23 @@ fn plant_by<T: Scalar>(
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let strut = body.mev_line(fan(first), p(0), tol()).unwrap();
     let mut tip = strut.he_minus;
-    let mut walked = Vec::new();
+    let mut walked: Vec<MevCreated> = Vec::new();
+    let mut closed = None;
     for k in 1..corners.len() {
+        if let Some([first, _]) = twice.filter(|&[_, second]| second == k) {
+            // `walked[first]` leaves the vertex.
+            let closing = by(body, k - 1, corners[first], corners[k - 1]);
+            let sites = MefSite::Chords {
+                he1: walked[first].he_plus,
+                he2: tip,
+            };
+            let made = body
+                .mef(sites, closing, FaceSurface::Inherit, tol())
+                .unwrap();
+            tip = made.he_plus;
+            closed = Some(made.edge);
+            continue;
+        }
         let to = by(body, k - 1, corners[k - 1], corners[k]);
         let made = body.mev(fan(tip), p(k), to, tol()).unwrap();
         tip = made.he_minus;
@@ -137,7 +166,8 @@ fn plant_by<T: Scalar>(
         )
         .unwrap();
     body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    for edge in walked.iter().map(|made| made.edge).chain([close.edge]) {
+    let edges = walked.iter().map(|made| made.edge);
+    for edge in edges.chain(closed).chain([close.edge]) {
         body.describe_at_rest(edge, tol()).unwrap();
     }
     topo::mint_pcurves(body, tol()).unwrap();
@@ -563,31 +593,24 @@ fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
         ]
     };
     let lobes = |out: (f64, f64), back: (f64, f64)| {
-        let (low, high) = ((0.2, 0.7), (0.7, 0.2));
-        let far = (0.9, 0.9);
+        let (place, far) = ((0.7, 0.7), (0.9, 0.9));
         vec![
-            low,
-            (0.7, 0.7),
+            (0.2, 0.2),
+            (0.7, 0.2),
+            place,
             out,
             far,
             back,
-            (0.7, 0.7),
-            high,
-            (0.2, 0.2),
+            place,
+            (0.2, 0.7),
         ]
     };
     let (up, right) = ((0.7, 0.9), (0.9, 0.7));
     let figures = [
         ("a neck", (0.5, 0.5), neck([0.2, 0.8]), false),
         ("an eight", (0.5, 0.5), neck([0.8, 0.2]), true),
-        ("two lobes", (0.7, 0.7), lobes(up, right), false),
-        ("two lobes crossed", (0.7, 0.7), lobes(right, up), true),
-    ];
-    type Join = fn(&mut Body<f64>, [topo::VertexKey; 2]);
-    let joins: [(&str, Join); 3] = [
-        ("two keys", |_, _| {}),
-        ("one key", share_a_point_key),
-        ("one vertex", share_a_vertex),
+        ("two lobes", (0.7, 0.7), lobes(right, up), false),
+        ("two lobes crossed", (0.7, 0.7), lobes(up, right), true),
     ];
     let mut other = Vec::new();
     for wall in round_walls::<f64>() {
@@ -601,16 +624,24 @@ fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
                 }
                 let rim = placed(&wall, &rim);
                 let place = placed(&wall, &[over(place)])[0];
-                for (at, join) in joins {
+                let mut passes = (0..rim.len()).filter(|&k| rim[k] == place);
+                let twice = [(); 2].map(|()| passes.next().expect("passed twice"));
+                for at in ["two keys", "one key", "one vertex"] {
                     let mut body = wall.body.clone();
-                    plant(&mut body, wall.face, &wall.frame, &rim);
-                    let p = wall.frame.at(place.0, place.1);
+                    let (face, frame) = (wall.face, &wall.frame);
+                    let once = (at == "one vertex").then_some(twice);
+                    let by = |_: &_, _, a, b| side(frame, a, b);
+                    plant_through(&mut body, face, frame, &rim, once, by);
+                    let p = frame.at(place.0, place.1);
                     let there: Vec<_> = body
                         .vertex_points()
                         .filter(|(_, q)| (*q - p).norm() < 1e-3)
                         .map(|(v, _)| v)
                         .collect();
-                    join(&mut body, there.try_into().expect("one on each pass"));
+                    assert_eq!(there.len(), if once.is_some() { 1 } else { 2 });
+                    if at == "one key" {
+                        share_a_point_key(&mut body, [there[0], there[1]]);
+                    }
                     let found = found_on(&body, wall.face);
                     let crosses = |e: &_| {
                         matches!(
