@@ -798,10 +798,13 @@ fn spun_post(session: &mut DocSession, bench: &asm::Bench) -> RecipeNodeId {
 /// The master entity a family member's pick names, from the `Member`
 /// qualifier its head carries; a pick on no member names it itself.
 fn master_face(pick: &FaceSelection) -> pncad::prelude::StableName {
-    match pick.name.path.first() {
+    let face = match pick.name.path.first() {
         Some(RoleSeg::Member { of, .. }) => (**of).clone(),
         _ => pick.name.clone(),
-    }
+    };
+    // Since PERF PR 11250 an instance marks every name of its copy, so the
+    // master's face is the part's name under that mark.
+    crate::fixture::unmarked(&face).clone()
 }
 
 /// **A ROTATED copy is a target whose rotation is applied once.** A
