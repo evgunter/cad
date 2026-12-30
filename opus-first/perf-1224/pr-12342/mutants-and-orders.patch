@@ -1,0 +1,318 @@
+diff --git a/crates/geom-brep/src/contact.rs b/crates/geom-brep/src/contact.rs
+index 49733ec9ca2..ed9200c700f 100644
+--- a/crates/geom-brep/src/contact.rs
++++ b/crates/geom-brep/src/contact.rs
+@@ -349,7 +349,11 @@ impl<T> Contact<T> {
+         match self {
+             Self::Crossing(Crossed { sign, closes }) => Self::Crossing(Crossed {
+                 sign: sign.flip(),
+-                closes,
++                closes: if crate::edge_wedge::rev_mode() == 10 {
++                    closes.map(|c| CreaseCloses { start: c.end, end: c.start })
++                } else {
++                    closes
++                },
+             }),
+             stays @ (Self::Touching | Self::Mixed { .. } | Self::Crossings { .. }) => stays,
+         }
+diff --git a/crates/geom-brep/src/contact_certificate.rs b/crates/geom-brep/src/contact_certificate.rs
+index 91236c87204..d6201050933 100644
+--- a/crates/geom-brep/src/contact_certificate.rs
++++ b/crates/geom-brep/src/contact_certificate.rs
+@@ -192,6 +192,14 @@ impl<T: Decide> ContactCertificate<T> {
+         }
+     }
+ 
++    pub(crate) fn rev_covers(&self, asked: &ContactSupport<'_, '_, T>) -> bool {
++        self.covers(asked)
++    }
++
++    pub(crate) fn rev_answer(&self) -> ContactRead<T> {
++        self.answer()
++    }
++
+     /// What an asker is handed of this.
+     fn answer(&self) -> ContactRead<T> {
+         Some(Ok(self.0.met.contact()))
+@@ -599,3 +607,206 @@ mod support_rows {
+         assert!(undecided > 0, "the premise: a lean in the band");
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic)]
++mod rev_order {
++    use super::*;
++    use geom::Frame;
++    use geom_core::{Interval, Point3, Size, Tol, Vec3};
++
++    type V = [f64; 3];
++    struct R(u64);
++    impl R {
++        fn u(&mut self) -> f64 {
++            self.0 ^= self.0 << 13;
++            self.0 ^= self.0 >> 7;
++            self.0 ^= self.0 << 17;
++            (self.0 >> 11) as f64 / (1u64 << 53) as f64
++        }
++        fn s(&mut self) -> f64 {
++            2.0 * self.u() - 1.0
++        }
++    }
++    fn norm(v: V) -> V {
++        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
++        v.map(|x| x / n)
++    }
++    fn cross(a: V, b: V) -> V {
++        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
++    }
++    fn mix(e: &[V; 3], o: V, c: V) -> V {
++        core::array::from_fn(|k| o[k] + e[0][k] * c[0] + e[1][k] * c[1] + e[2][k] * c[2])
++    }
++    #[derive(Clone, Copy, Debug)]
++    enum S {
++        Plane,
++        Sphere(f64),
++        Cyl(f64),
++        Cone(f64),
++        Torus(f64, f64),
++        Lemon,
++    }
++    /// kind, origin and axis in the scene's own frame.
++    type F = (S, V, V);
++    fn lift<T: Decide>(e: &[V; 3], o: V, (s, at, ax): F) -> Surface<T> {
++        let v = |v: V| Vec3::new(v[0], v[1], v[2]).map(T::from_f64);
++        let at = mix(e, o, at);
++        let ax = norm(mix(e, [0.0; 3], norm(ax)));
++        let u = norm(cross(ax, if ax[0].abs() < 0.7 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }));
++        let frame = Frame::new(Point3::new(at[0], at[1], at[2]).map(T::from_f64), v(ax), v(u));
++        let r = |r| geom::Radius::fixture(T::from_f64(r), Tol::witness());
++        match s {
++            S::Plane => Surface::Plane { frame },
++            S::Sphere(a) => Surface::Sphere { frame, radius: r(a) },
++            S::Cyl(a) => Surface::Cylinder { frame, radius: r(a) },
++            S::Cone(h) => Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture_half_angle(T::from_f64(h)))),
++            S::Torus(a, b) => Surface::Torus {
++                frame,
++                ring: geom::RingTorus::fixture(T::from_f64(a), T::from_f64(b), Tol::witness()),
++            },
++            S::Lemon => Surface::Spindle {
++                frame,
++                sheet: geom::SpindleSheet::fixture(T::from_f64(-0.5), T::one(), Tol::witness()),
++            },
++        }
++    }
++    #[derive(Clone, Copy, Debug)]
++    enum C {
++        Line(V, V),
++        Circle(V, V, f64),
++        Ellipse(V, V, V, f64, f64),
++    }
++    fn curve<T: Decide>(e: &[V; 3], o: V, c: C) -> Curve3<T> {
++        let v = |v: V| Vec3::new(v[0], v[1], v[2]).map(T::from_f64);
++        let p = |at| {
++            let a = mix(e, o, at);
++            Point3::new(a[0], a[1], a[2]).map(T::from_f64)
++        };
++        let d = |x: V| v(norm(mix(e, [0.0; 3], norm(x))));
++        match c {
++            C::Line(a, x) => Curve3::line(p(a), geom_core::UnitVec3::along(d(x))),
++            C::Circle(a, x, r) => {
++                let ax = norm(mix(e, [0.0; 3], norm(x)));
++                let u = norm(cross(ax, if ax[0].abs() < 0.7 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }));
++                Curve3::circle(p(a), v(ax), Size::fixture(T::from_f64(r)), v(u))
++            }
++            C::Ellipse(a, x, u, s, t) => Curve3::Ellipse(geom::Ellipse::new(
++                Frame::new(p(a), d(x), d(u)),
++                Size::fixture(T::from_f64(s)),
++                Size::fixture(T::from_f64(t)),
++            )),
++        }
++    }
++    fn kind<T: Real>(r: &ContactRead<T>) -> String {
++        match r {
++            None => "none".into(),
++            Some(Err(e)) => format!("open {}", e.predicate),
++            Some(Ok(c)) => format!("{c:?}"),
++        }
++    }
++    fn run<T: Decide>(seeds: u64, tally: &mut std::collections::BTreeMap<String, (u32, String)>) {
++        let mut r = R(0x9E37_79B9_7F4A_7C15);
++        let eps = Tol::witness().eps();
++        let band = Band::linear(Tol::witness()).unwrap();
++        for i in 0..seeds {
++            let a = norm([r.s(), r.s(), r.s()]);
++            let b = norm(cross(a, [r.s(), r.s(), r.s()]));
++            let e = if i % 4 == 0 { [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] } else { [a, b, cross(a, b)] };
++            let o = if i % 4 == 0 { [0.0; 3] } else { [r.s() * 3.0, r.s() * 3.0, r.s() * 3.0] };
++            // a size: far, across the band, or hard at one of its edges.
++            let size = match i % 3 {
++                0 => 0.05 + r.u(),
++                1 => eps * 10f64.powf(2.0 * r.u() - 0.5),
++                _ => eps * [1.0, 10.0][(r.u() * 2.0) as usize] * (1.0 + 1e-6 * r.s()),
++            } * if r.u() < 0.5 { -1.0 } else { 1.0 };
++            let (sn, cs) = size.sin_cos();
++            let z = [0.0, 0.0, 1.0];
++            let x = [1.0, 0.0, 0.0];
++            let zero = [0.0; 3];
++            let reach = 0.25 + r.u();
++            let span = (0.1 * r.u(), 1.0 + r.u());
++            let ab = size.abs().min(0.9);
++            let hh = 0.5;
++            let scenes: Vec<(&str, F, F, C, (f64, f64))> = vec![
++                ("planes", (S::Plane, zero, z), (S::Plane, zero, [0.0, sn, cs]), C::Line(zero, x), span),
++                ("cyl/plane ruling", (S::Cyl(1.0), [0.0, 0.0, 1.0], x), (S::Plane, zero, [0.0, sn, cs]), C::Line(zero, x), span),
++                ("cyl/cyl ruling", (S::Cyl(1.0), [0.0, 0.0, 1.0], x), (S::Cyl(0.7), [0.0, 0.7 * sn, 0.7 * cs], x), C::Line(zero, x), span),
++                ("cone/plane ruling", (S::Cone(hh), zero, z), (S::Plane, zero, [hh.cos() * cs, sn, -hh.sin() * cs]), C::Line(zero, [hh.sin(), 0.0, hh.cos()]), if i % 2 == 0 { (0.0, span.1) } else { (0.3, span.1) }),
++                ("cone/cone ruling", (S::Cone(hh), zero, z), (S::Cone(0.3), if i % 5 < 2 { zero } else { [0.9 * hh.sin(), 0.0, 0.9 * hh.cos()] },
++                    // axis at 0.3 from the ruling, turned by `size` about it
++                    {
++                        let g = [hh.sin(), 0.0, hh.cos()];
++                        let m = [hh.cos(), 0.0, -hh.sin()];
++                        let q = [0.0, 1.0, 0.0];
++                        core::array::from_fn(|k| 0.3f64.cos() * g[k] - 0.3f64.sin() * (cs * m[k] + sn * q[k]))
++                    }), C::Line(zero, [hh.sin(), 0.0, hh.cos()]), if i % 2 == 0 { (if i % 5 < 2 { 0.0 } else { 0.9 }, 2.5) } else if i % 7 == 0 { (0.9 + size, 2.5) } else { (1.0, 2.5) }),
++                ("sphere/plane rim", (S::Sphere(1.0), zero, z), (S::Plane, [0.0, 0.0, (1.0 - ab * ab).sqrt()], z), C::Circle([0.0, 0.0, (1.0 - ab * ab).sqrt()], z, ab.max(1e-3)), span),
++                ("sphere/cyl rim", (S::Sphere(1.0), [0.0, 0.0, size], z), (S::Cyl((1.0 - ab * ab).sqrt()), zero, z), C::Circle(zero, z, (1.0 - ab * ab).sqrt()), span),
++                ("sphere/sphere rim", (S::Sphere(1.0), [0.0, 0.0, size], z), (S::Sphere(1.3), [0.0, 0.0, -0.4 * size], z), C::Circle(zero, z, 1.0), span),
++                ("cone/sphere rim", (S::Cone(hh), zero, z), (S::Sphere(hh.sin() / hh.cos()), [0.0, 0.0, 1.0 / hh.cos() / hh.cos() + size - (hh.tan() * hh.tan() - hh.tan() * hh.tan())], z), C::Circle([0.0, 0.0, 1.0], z, hh.tan()), span),
++                ("torus/cyl rim", (S::Torus(2.0, 0.5), [0.0, 0.0, size], z), (S::Cyl(2.5), zero, z), C::Circle(zero, z, 2.5), span),
++                ("torus/torus rim", (S::Torus(2.0, 0.5), [0.0, 0.0, size], z), (S::Torus(3.0, 0.5), zero, z), C::Circle(zero, z, 2.5), span),
++                ("lemon/plane meridian", (S::Lemon, zero, z), (S::Plane, zero, [cs * 0.0 + sn, 1.0, 0.0]), C::Circle([-0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0), (0.2, 1.2)),
++                ("crossed cyls", (S::Cyl(1.0), zero, z), (S::Cyl(1.0), zero, [0.0, 1.0, 0.0]), C::Ellipse(zero, [0.0, -1.0, 1.0], x, 1.0, 2f64.sqrt()),
++                    match i % 5 { 0 => (0.0, 1.0), 1 => (0.4, core::f64::consts::PI), 2 => (0.0, core::f64::consts::PI), 3 => (-0.5, 0.7), _ => (size, 1.2) }),
++                ("crossed cyls apart", (S::Cyl(1.0), zero, z), (S::Cyl(1.0 + size.abs() * 0.1), zero, [0.0, 1.0, 0.0]), C::Ellipse(zero, [0.0, -1.0, 1.0], x, 1.0, 2f64.sqrt()), (0.0, 1.0)),
++            ];
++            for (what, f, g, c, span) in scenes {
++                let (f, g) = (lift::<T>(&e, o, f), lift::<T>(&e, o, g));
++                let c = curve::<T>(&e, o, c);
++                let ask = |faces| {
++                    let open = geom_core::k_stats::Bracket::open();
++                    let read = ContactCertificate::read(ContactSupport {
++                        faces,
++                        carrier: &c,
++                        span: (T::from_f64(span.0), T::from_f64(span.1)),
++                        reach: ReachBounds::exact(geom_core::test_support::fixture_lever(T::from_f64(reach))),
++                        band,
++                    });
++                    (read.0, open.finish())
++                };
++                let ((one, l1), (two, l2)) = (ask([&f, &g]), ask([&g, &f]));
++                let one = one.map(|r| r.map(Contact::turned));
++                let mut put = |k: String| {
++                    let t = tally.entry(k).or_insert_with(|| (0, String::new()));
++                    t.0 += 1;
++                    if t.0 == 1 {
++                        t.1 = format!("size {size:e} reach {reach} span {span:?}: {one:?} | {two:?}");
++                    }
++                };
++                put(format!("{what} -- all"));
++                put(format!("{what} -- is {}", kind(&one).split_whitespace().take(5).collect::<Vec<_>>().join(" ").split('(').take(3).collect::<Vec<_>>().join("(")));
++                if kind(&one) != kind(&two) {
++                    put(format!("{what} == VERDICT"));
++                } else if format!("{one:?}") != format!("{two:?}") {
++                    put(format!("{what} == refusal's margin"));
++                }
++                let names = |l: &geom_core::k_stats::Recorded| l.verdicts.iter().map(|v| format!("{} {:?}", v.predicate, v.role)).collect::<Vec<_>>();
++                let signs = |l: &geom_core::k_stats::Recorded| l.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>();
++                if names(&l1) != names(&l2) {
++                    put(format!("{what} == log names"));
++                } else if signs(&l1) != signs(&l2) && !matches!(two, Some(Ok(Contact::Crossing(_)))) {
++                    put(format!("{what} == log signs, no crossing"));
++                }
++                if format!("{:?}", l1.escalations) != format!("{:?}", l2.escalations) {
++                    put(format!("{what} == log escalations"));
++                }
++            }
++        }
++    }
++    #[test]
++    fn rev_orders() {
++        for (name, n) in [("f64", 15000), ("Interval", 600)] {
++            let mut t = std::collections::BTreeMap::new();
++            if name == "f64" { run::<f64>(n, &mut t) } else { run::<Interval>(n, &mut t) }
++            println!("##### {name}");
++            for (k, (n, eg)) in t {
++                println!("{n:7} {k}");
++                if k.contains("==") {
++                    println!("          {}", eg.chars().take(700).collect::<String>());
++                }
++            }
++        }
++    }
++}
+diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
+index 6f74d1b3d08..caa8d438bdf 100644
+--- a/crates/geom-brep/src/edge_wedge.rs
++++ b/crates/geom-brep/src/edge_wedge.rs
+@@ -312,6 +312,23 @@ struct EdgeContact<'a, T: Real> {
+     arm_reader: Option<crate::ArmReader<T>>,
+ }
+ 
++/// Reviewer's switch.
++pub static REV_MODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(255);
++/// Afresh, held, held and turned.
++pub static REV_READS: [core::sync::atomic::AtomicU64; 3] =
++    [const { core::sync::atomic::AtomicU64::new(0) }; 3];
++/// The mode.
++pub fn rev_mode() -> u8 {
++    use core::sync::atomic::Ordering::Relaxed;
++    let m = REV_MODE.load(Relaxed);
++    if m != 255 {
++        return m;
++    }
++    let m = std::env::var("REV_MODE").ok().and_then(|m| m.parse().ok()).unwrap_or(0);
++    REV_MODE.store(m, Relaxed);
++    m
++}
++
+ impl<T: Decide> EdgeContact<'_, T> {
+     /// **What the identity means read of the edge**
+     /// ([`crate::contact::contact_held`]), a spline face's arm read off as
+@@ -1359,21 +1376,42 @@ impl<T: Decide> WedgeWalk<'_, T> {
+     ) -> crate::contact_certificate::ContactRead<T> {
+         use crate::contact_certificate::{ContactCertificate, ContactSupport};
+         let faces = [self.plus.surface, self.minus.surface];
++        let mode = rev_mode();
++        if mode == 1 {
++            return self.contact().read(reach, band);
++        }
+         let held = match &self.held {
+-            Some(held) if faces.iter().all(|face| face.spline_chart().is_none()) => held,
++            Some(held) if mode == 8 || faces.iter().all(|face| face.spline_chart().is_none()) => held,
+             _ => return self.contact().read(reach, band),
+         };
+         let kept: Vec<_> = held.contact.iter().collect();
+         let [plus, minus] = faces;
+         let support = ContactSupport {
+-            faces: if held.turned { [minus, plus] } else { faces },
++            faces: if held.turned != (mode == 9) && mode != 7 { [minus, plus] } else { faces },
+             carrier: self.carrier,
+             span: self.span,
+             reach,
+             band,
+         };
+-        let (read, _) = ContactCertificate::read_or_derive(&kept, support);
+-        if held.turned {
++        let kept = if mode == 12 { Vec::new() } else { kept };
++        let hit = kept.iter().any(|c| c.rev_covers(&support));
++        REV_READS[usize::from(hit)].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++        if hit && held.turned {
++            REV_READS[2].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
++        }
++        let (read, _) = match kept.first() {
++            Some(c) if mode == 6 => (c.rev_answer(), None),
++            _ => ContactCertificate::read_or_derive(&kept, support),
++        };
++        let turn = match mode {
++            2 => false,
++            4 => held.turned && !hit,
++            5 => held.turned && hit,
++            9 => !held.turned,
++            11 => true,
++            _ => held.turned,
++        };
++        if turn {
+             read.map(|read| read.map(crate::contact::Contact::turned))
+         } else {
+             read
