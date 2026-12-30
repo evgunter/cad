@@ -1735,3 +1735,41 @@ fn a_rods_seam_a_fraction_of_the_zero_off_a_node_joins_a_mouth_in_either_order()
         assert_eq!(census, Ok(()), "{k} zeros, the rod first {rod_first}");
     }
 }
+
+#[test]
+#[ignore]
+fn review_orders() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    fn vol<B: topo::FinishedBody<Scalar = f64>>(b: &B) -> (f64, f64) {
+        let tol = Tol::witness();
+        let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+        (m.enclosure.volume, m.enclosure.volume_pad)
+    }
+    for a in [0.5_f64.atan(), 0.0] {
+        let mouth = fin(mouth_at(a, OFF));
+        for k in [0.0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.5, 0.7, -0.1, -0.2, -0.3, -0.4, -0.5] {
+            let rod = fin(across(&spin(&rod(-4.0, 4.0), Vec3::new(0.0, 0.0, 1.0), k * zero - phi())));
+            let say = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+                Ok(BooleanResult::Body(j)) => {
+                    let j = j.body;
+                    let c = j.validate_pseudomanifold(j.records(), tol);
+                    format!("vol {:?} F{} E{} V{} census {c:?}", vol(&j), j.faces().count(), j.edges().count(), j.vertices().count())
+                }
+                Ok(_) => "other".into(),
+                Err(e) => format!("ERR {:.200}", format!("{e:?}")),
+            };
+            println!("a {a:.3} k {k}\n   rod first   {}\n   mouth first {}", say(topo::union(&rod, &mouth, tol)), say(topo::union(&mouth, &rod, tol)));
+        }
+    }
+}
+#[test]
+fn review_driver_orders() {
+    for (eps, m) in [("1e-9", ""), ("1e-6", ""), ("1.37e-12", ""), ("1e-9", "main"), ("1e-9", "noseam"), ("1e-9", "tie"), ("1e-9", "straight"), ("1e-9", "reach"), ("1e-9", "whole")] {
+        let mut c = std::process::Command::new(std::env::current_exe().unwrap());
+        c.args(["rim_star_nodes::review_orders", "--exact", "--ignored", "--nocapture"]).env("CAD_TOLERANCE_EPS", eps).env("RIM_MUT", m);
+        let o = c.output().unwrap();
+        println!("=== eps {eps} mutant {m:?}\n{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr).lines().take(5).collect::<Vec<_>>().join("\n"));
+    }
+    panic!("shown");
+}
