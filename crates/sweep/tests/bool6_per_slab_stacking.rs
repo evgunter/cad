@@ -118,7 +118,8 @@ fn the_remaining_wall_is_per_slab_turn_pi() {
 #[test]
 fn a_curl_past_a_full_turn_is_refused_for_walls_that_cross() {
     let places = arc_spine_places(9.0, 17);
-    assert!(crossed_walls(&arc_spine_loft(9.0, 17)));
+    let out = arc_spine_loft(9.0, 17);
+    assert!(crossed_walls(&out), "{out:?}");
     let mut closest = f64::INFINITY;
     for i in 0..places.len() {
         for j in i + 3..places.len() {

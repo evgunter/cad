@@ -21714,18 +21714,18 @@ mod tests {
     /// **A pair of edges the reader gives out on refuses its face, in tier
     /// 3's own words**, for a ring against its outer loop and against
     /// another ring. Each pair is two ellipse arcs that run close beside
-    /// each other, twenty of the band's zeros apart at their nearest: one
+    /// each other, twelve of the band's zeros apart at their nearest: one
     /// ellipse just inside a wider one, and two that cross by a hair. The
-    /// arcs are long against that gap at every ε, ten kilometres and more at
-    /// 1e-6, since shorter ones are shown apart. The first body is honest
+    /// arcs are long against that gap at every ε, some kilometres at 1e-6,
+    /// since shorter ones are shown apart. The first body is honest
     /// (`work/restfront/two-ellipse-arcs-side-by-side-refuse-far-outside-the-band.md`),
     /// so a closer reader passes it and this row needs another pair.
     #[test]
     fn an_edge_pair_the_reader_gives_out_on_refuses_by_name() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
-        let g = 20.0 * zero;
-        let s = (1e10 * zero).max(1.0);
+        let g = 12.0 * zero;
+        let s = (1e9 * zero).max(1.0);
         let corner = |x: f64, y: f64| (Point3::new(s * x, s * y, 0.0), None);
         let wide = Conic::flat((0.0, 0.0), [4.0 * s, 2.0 * s]);
         let inside = Conic::flat((0.0, 0.0), [4.0 * s - g, 2.0 * s - g]);
@@ -21782,7 +21782,7 @@ mod tests {
     /// **Two arcs that are shown apart are disjoint, though the reader of
     /// their meetings gives out on them**: an ellipse arc of a ring twenty
     /// of the band's zeros inside the outer loop's. The arcs are a
-    /// ten-thousandth as long as the give-out row's, so they are shown apart at
+    /// thousandth as long as the give-out row's, so they are shown apart at
     /// every ε. Red where the reader's refusal is the answer.
     #[test]
     fn a_pair_the_reader_gives_out_on_is_disjoint_where_it_is_shown_apart() {

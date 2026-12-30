@@ -6766,6 +6766,23 @@ mod tests {
         let turns: Vec<_> = found.iter().filter_map(turn).collect();
         assert_eq!(turns, [(plane_face, crate::LoopTurnWhy::Thin)]);
         found.retain(|e| turn(e).is_none());
+        // The same two edges end on two vertices once the split has parted
+        // them, so the spline face's loop is asked whether it crosses itself
+        // where they run together. No normal is read on that face, which
+        // leaves it undecided.
+        let along =
+            found.pop_if(|e| matches!(e, crate::ValidationError::LoopSelfMeetingUndecided { .. }));
+        assert!(
+            matches!(
+                along,
+                Some(crate::ValidationError::LoopSelfMeetingUndecided {
+                    face,
+                    why: crate::SelfMeetingUnread::NoNormal,
+                    ..
+                }) if face != plane_face
+            ),
+            "{along:?}"
+        );
         assert_eq!(found, expected);
     }
 
