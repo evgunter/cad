@@ -172,6 +172,33 @@ elif which=='curved':
     UU('half',[h,bx('a',-.5,1.5,-1.5,1.5,0.,1.),bx('b',-.5,1.5,-1.5,1.5,3.,4.),Yd('e',.4,.2,2.)],'cabe',24)
     UU('halfr',[h,bx('a',-.5,1.5,-1.5,1.5,-1.,0.),bx('b',-.5,1.5,-1.5,1.5,4.,5.),Yd('e',.4,.2,2.,2.,2.)],'cabe',24)
     UU('halfe',[h,bx('a',-.5,1.5,-1.5,1.5,-1.,0.),Yd('e',.4,.2,2.,2.,2.)],'cae',6)
+elif which=='pairs':
+    # one cut or meet that itself leaves the divided face: the operand's section comes to a point there
+    for k in range(150):
+        n,R,t=q.choice(POSES); zn_gen.G,zn_gen.T=R,t; S=[];A=[]
+        e=0.
+        left=q.choice(['box','box','rodL','low','two']); 
+        if left=='box': S.append(bx('l',0.,3.,0.,4.,-2.,1.)); A.append('U L l')
+        elif left=='rodL': S.append(cyl('l',2.,2.,1.,-2.,1.,q.choice([0,20,90,180]))); A.append('U L l')
+        elif left=='low': S+=[bx('l',0.,3.,0.,2.,-2.,1.),bx('l2',0.,3.,2.,4.,-2.,.5)]; A.append('U L l l2')
+        else: S+=[bx('l',0.,3.,0.,2.,-2.,1.),bx('l2',0.,3.,2.,4.,-2.,1.)]; A.append('U L l l2')
+        r=q.choice(['tip','tip','rodR','dia'])
+        if r=='tip': S.append(pr('r',[(3.,2.),(6.,q.choice([0.,1.])),(6.,q.choice([4.,3.]))],-2.,1.))
+        elif r=='rodR': S.append(cyl('r',4.,2.,1.,-2.,1.,q.choice([0,20,90,180])))
+        else: S.append(dia('r',4.5,2.,1.5,1.,-2.,1.))
+        A.append('U B L r' if q.random()<.5 else 'U B r L')
+        a=q.choice(['slab','slab','hole','step','wedge','stub','twoslab'])
+        S.append(bx('sa',-1.,7.,-1.,5.,-1.,0.))
+        if a=='slab': A.append('U K sa')
+        elif a=='hole': S.append(cyl('sh',q.choice([1.,3.,4.6]),q.choice([1.,3.]),.3,-3.,2.,30)); A.append('S K sa sh')
+        elif a=='step': S.append(bx('sb',-1.,q.choice([3.,4.,2.]),-1.,5.,0.,.5)); A.append('U K sa sb')
+        elif a=='wedge': S.append(pr('sb',[(3.,2.),(5.,-1.),(1.,-1.)],0.,.4)); A.append('U K sa sb')
+        elif a=='stub': S.append(bx('sb',-1.,7.,-1.,2.,0.,.5)); A.append('U K sa sb')
+        else: S.append(bx('sb',-1.,7.,-1.,2.,-1.,0.)); S[-2]=bx('sa',-1.,7.,2.,5.,-1.,0.); A.append('U K sa sb')
+        # the complement cut by the rest gives the same faces
+        S.append(bx('z',-1.,7.,-1.,5.,-3.,3.)); A.append('S Z z B')
+        A+=['I =Ikb K B','I =Ibk B K','S =Skz K Z','S =Sbk B K','S =Skb K B']
+        scene(f'pair{k}_{left}_{r}_{a}_{n}',S,A)
 elif which=='edit':
     for m,(xs) in {'e':[5.5,5.9,6.,6.2]}.items():
         for x in xs: UU(f'edit_{m}_{x}',[wall(),plate(),pr('t',[(4.,2.),(5.,1.),(x,2.),(5.,3.)],0.,3.)],'wpt')
