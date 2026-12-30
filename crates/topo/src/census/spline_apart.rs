@@ -32,6 +32,10 @@ use crate::validate::decide;
 // caller's reading of the pair stands
 const PLANES: usize = 4;
 
+/// The part of the band's zero width within which an image's run past its
+/// sheet's end is metered at any bound on the sheet's speed ([`Part::of`]).
+const ROUNDING: f64 = 1.0 / 1024.0;
+
 /// The middle of `x`, which only aims a direction; `None` where it has no
 /// ends.
 fn middle(x: Interval) -> Option<f64> {
@@ -90,26 +94,31 @@ impl Part {
         }
         let window = window?;
         // The window's meet with the sheet along one axis, and how far past
-        // the sheet's ends the window runs, in metres.
-        let clip = |(lo, hi): (Interval, Interval), (d0, d1): (Interval, Interval), speed| {
+        // the sheet's ends the window runs, in chart units.
+        let clip = |(lo, hi): (Interval, Interval), (d0, d1): (Interval, Interval)| {
             let (lo, hi) = (lo.ends()?.lo(), hi.ends()?.hi());
             let (d0, d1) = (d0.ends()?.hi(), d1.ends()?.lo());
             let at = |x: f64| Interval::from_bounds(x, x);
             let past = (at(d0) - at(lo)).max(at(hi) - at(d1)).max(Interval::zero());
             let kept = (lo.max(d0), hi.min(d1));
-            (kept.0 <= kept.1).then_some((kept, past * speed))
+            (kept.0 <= kept.1).then_some((kept, past))
         };
-        let (su, sv) = net.stretch_sup();
-        let (u, past_u) = clip(
-            (window.u_min, window.u_max),
-            net.knot_values_u().domain(),
-            su.get(),
-        )?;
-        let (v, past_v) = clip(
-            (window.v_min, window.v_max),
-            net.knot_values_v().domain(),
-            sv.get(),
-        )?;
+        let (u, past_u) = clip((window.u_min, window.u_max), net.knot_values_u().domain())?;
+        let (v, past_v) = clip((window.v_min, window.v_max), net.knot_values_v().domain())?;
+        let zero = band.zero_width().at::<Interval>();
+        let past = |(su, sv): (geom_core::SupSpeed<Interval>, geom_core::SupSpeed<Interval>)| {
+            past_u * su.get() + past_v * sv.get()
+        };
+        // An image runs past the sheet's end by its rounding as a rule, and
+        // then any bound on the speed will do. The sheet's own, which forms
+        // a product a knot cell, is asked where a looser one would show in
+        // the allowance.
+        let rounding = past(net.stretch_sup_of_net());
+        let slight = rounding.ends().zip(zero.ends());
+        let past = match slight {
+            Some((run, zero)) if run.hi() <= zero.lo() * ROUNDING => rounding,
+            _ => past(net.stretch_sup()),
+        };
         let net = net.rect_net(u, v)?;
         let along = |read: fn(&Point3<Interval>) -> Interval| {
             let mids: Vec<f64> = net.iter().map(|p| middle(read(p))).collect::<Option<_>>()?;
@@ -120,7 +129,7 @@ impl Part {
         let centre = Point3::new(along(|p| p.x)?, along(|p| p.y)?, along(|p| p.z)?);
         Some(Self {
             net,
-            allowance: band.zero_width().at::<Interval>() + past_u + past_v,
+            allowance: zero + past,
             edge,
             centre,
         })

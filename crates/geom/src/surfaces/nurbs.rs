@@ -738,6 +738,59 @@ impl<T: Real> NurbsSurface<T> {
         })
     }
 
+    /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the whole domain, read off
+    /// the control net alone**: past [`Self::stretch_sup`]'s by a factor
+    /// that grows with the weights' spread, at one pass over the net where
+    /// that forms a product a cell. For a reader the size of whose bound
+    /// does not matter, so long as it is one.
+    ///
+    /// About a point `c`, `S − c = A/W` with `A = Σ N·w(P − c)`, so
+    /// `S_u = (A_u − (S − c)·W_u)/W`. `S` is in the hull of the control
+    /// points, `W` is at least the least weight, and `A_u` and `W_u` are
+    /// combinations of their derivative nets' entries, none past the
+    /// greatest: hence
+    ///
+    /// ```text
+    /// ‖S_u‖ ≤ (max ‖ΔA_i‖ + max ‖P − c‖ · max |ΔW_i|) / min w
+    /// ```
+    ///
+    /// over the pairs `i` along `u` whose knots differ, the others' share
+    /// of the basis being none. `c` is the first control point. Poison
+    /// along an axis of degree below one.
+    #[must_use]
+    pub fn stretch_sup_of_net(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
+        let (nu, nv) = self.control_counts();
+        let (w, c) = (self.weights.values(), self.control[0]);
+        let from = |k: usize| self.control[k] - c;
+        let reach = (0..nu * nv).fold(T::zero(), |far, k| far.max(from(k).norm()));
+        let least = (w.iter().copied().reduce(T::min)).unwrap_or_else(|| T::from_f64(f64::NAN));
+        // `across` lines of controls along the axis, `line_step` apart, each
+        // of controls `step` apart.
+        let side = |knots: &Knots<T>, step: usize, across: usize, line_step: usize| {
+            let (of, held) = (knots.structure(), knots.values());
+            let p = of.degree();
+            if p == 0 {
+                return T::from_f64(f64::NAN);
+            }
+            let (mut slope, mut weight) = (T::zero(), T::zero());
+            for i in (0..of.control_count() - 1).filter(|i| !of.same_run(i + 1, i + p + 1)) {
+                let scale =
+                    geom_core::spline::span_derivative_scale(p, held[i + 1], held[i + p + 1]);
+                for line in 0..across {
+                    let k = i * step + line * line_step;
+                    let (a, b) = (k, k + step);
+                    slope = slope.max((from(b) * w[b] - from(a) * w[a]).norm() * scale);
+                    weight = weight.max((w[b] - w[a]).abs() * scale);
+                }
+            }
+            (slope + reach * weight) / least
+        };
+        (
+            geom_core::SupSpeed::new(side(&self.knots_u, nv, nv, 1)),
+            geom_core::SupSpeed::new(side(&self.knots_v, 1, nu, nv)),
+        )
+    }
+
     /// A lower bound on `‖S_u‖` (`along_u`) or `‖S_v‖` over the whole
     /// domain, signed: the min over the pieces of
     /// [`geom_core::spline::QuotientPiece::inf_norm`], each piece's
@@ -2078,25 +2131,22 @@ fn read_net(
         let (w, p) = (surface.weights.values()[idx], surface.control[idx]);
         net::homogeneous_about(w, p, origin)
     };
-    let read = |span: Span<'_>, row: &[Interval], ends, along| {
-        let row = span.with_window(row)?;
-        match along {
-            Along::Value => row.restrict(ends),
-            Along::Slope => row.restrict_derivative(ends),
-        }
-        .ok()
-    };
+    // A column's four channels are cut together, on one table of ratios.
     let channels = |span: Span<'_>, cells: &[[Interval; 4]], ends, along| {
-        let mut out: Vec<[Interval; 4]> = Vec::new();
-        for c in 0..4 {
-            let row: Vec<Interval> = cells.iter().map(|h| h[c]).collect();
-            let restricted = read(span, &row, ends, along)?;
-            out.resize(restricted.len(), [Interval::zero(); 4]);
-            for (slot, x) in out.iter_mut().zip(restricted) {
-                slot[c] = x;
-            }
+        let rows: [Vec<Interval>; 4] =
+            core::array::from_fn(|c| cells.iter().map(|h| h[c]).collect());
+        let rows = span.with_channels(rows.each_ref().map(Vec::as_slice))?;
+        let [x, y, z, w] = match along {
+            Along::Value => rows.restrict(ends),
+            Along::Slope => rows.restrict_derivative(ends),
         }
-        Some(out)
+        .ok()?;
+        let xyz = x.into_iter().zip(y).zip(z);
+        Some(
+            xyz.zip(w)
+                .map(|(((x, y), z), w)| [x, y, z, w])
+                .collect::<Vec<_>>(),
+        )
     };
     let along_u = (0..=pv)
         .map(|j| {

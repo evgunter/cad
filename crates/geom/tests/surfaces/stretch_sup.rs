@@ -3,7 +3,9 @@
 //! dyadic pieces) dominates the true `‖S_u‖` and `‖S_v‖`, never reads
 //! above the whole-patch homogeneous recipe ([`recipe_a`], as
 //! `step-import`'s `derivative_sup` spelled it), and never above the
-//! polynomial control-difference bound at unit weights.
+//! polynomial control-difference bound at unit weights. The bound read
+//! off the net alone (`NurbsSurface::stretch_sup_of_net`) dominates them
+//! too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -105,7 +107,8 @@ fn recipe_a(s: &NurbsSurface<f64>) -> (f64, f64) {
 
 /// One row, per direction: the `Interval` door's upper end is at least
 /// the sampled sup's certified floor, the `f64` door lies in the
-/// `Interval` door's bracket, and the bound is at most recipe A.
+/// `Interval` door's bracket, and the bound is at most recipe A. The
+/// bound off the net alone is held to the first two.
 fn check(name: &str, s: &NurbsSurface<f64>) {
     let (mu, mv) = s.stretch_sup();
     let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup();
@@ -124,6 +127,16 @@ fn check(name: &str, s: &NurbsSurface<f64>) {
         assert!(
             m <= a * (1.0 + 1e-12),
             "{name} ({dir}): the quotient bound {m} above recipe A's {a}"
+        );
+    }
+    let (nu, nv) = s.stretch_sup_of_net();
+    let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup_of_net();
+    for (dir, m, mi, floor) in [("u", nu.get(), iu.get(), fu), ("v", nv.get(), iv.get(), fv)] {
+        assert!(
+            mi.hi() >= floor && mi.lo() <= m && m <= mi.hi(),
+            "{name} ({dir}): the net's bound {m} / [{}, {}] under the sampled sup {floor}",
+            mi.lo(),
+            mi.hi()
         );
     }
 }

@@ -154,6 +154,18 @@ impl<const N: usize> SpanChannels<'_, N> {
         span_restrict_rows(self.span, self.rows, ends)
     }
 
+    /// [`SpanRow::restrict_derivative`] of each channel, bit for bit.
+    ///
+    /// # Errors
+    ///
+    /// As [`SpanRow::restrict`].
+    pub fn restrict_derivative(
+        self,
+        ends: (Interval, Interval),
+    ) -> Result<[Vec<Interval>; N], BlossomError> {
+        Ok(SpanCut::of(self.span, ends)?.derivatives(self.rows))
+    }
+
     /// [`SpanRow::restrict`] and [`SpanRow::restrict_derivative`] of each
     /// channel, bit for bit, both on the one table of ratios.
     ///
@@ -877,9 +889,15 @@ mod tests {
                     refs.map(|row| said(alone(row).restrict_derivative(ends).unwrap())),
                     "each derivative alone over {a}..{b}"
                 );
+                assert_eq!(
+                    derived,
+                    together.restrict_derivative(ends).unwrap().map(said),
+                    "the derivatives without their channels over {a}..{b}"
+                );
             }
             let off = (Interval::point(0.8), Interval::point(0.9));
             assert!(together.restrict(off).is_err());
+            assert!(together.restrict_derivative(off).is_err());
             assert!(together.restrict_with_derivative(off).is_err());
             assert!(span.with_channels([refs[0], &refs[1][1..]]).is_none());
         }
