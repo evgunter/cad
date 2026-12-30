@@ -17,7 +17,8 @@ kinds of reading for as long as it lives, and none is bounded by the question:
   `ROOM`): 14,336 of each a row, some 2 MB, and a row for each face an edge is
   on, so 0.8 GB at a hundred fitted edges if every table filled;
 - a spline edge's restrictions (`geom::NurbsCurve3::with_span_memo`): never
-  trimmed;
+  trimmed, but for two of its tables with a room of their own, a piece's ball
+  (1,024) and a window's hull (16);
 - a spline chart's readings (`geom::NurbsSurface::with_rect_memo`): never
   trimmed.
 

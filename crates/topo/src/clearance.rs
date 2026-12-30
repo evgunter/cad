@@ -216,7 +216,7 @@ use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
-    station_on_its_sheet,
+    station_in_chart,
 };
 use crate::census::depth_gap;
 use crate::cover::TurnWindow;
@@ -3204,7 +3204,7 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// The lattice is each cell's three `u` and three `v` stations — the
     /// two ends and the midpoint the split rule cuts at — `u`-major, so
     /// at most nine a side. A station is kept when the door places it
-    /// `In`, `OnEdge` or `OnVertex` ([`station_on_its_sheet`]). The door reads
+    /// `In`, `OnEdge` or `OnVertex` ([`station_on_its_sheet`](crate::cell_region::station_on_its_sheet)). The door reads
     /// at the lane's scalar, so a definite verdict there holds for every
     /// realization it covers, an `f64` rebuild's own chart included.
     ///
@@ -6594,6 +6594,9 @@ struct Window<'b, T: Real> {
     /// window in this engine widens by, the window's own and its
     /// cover's in depth ([`parted_in_depth`]).
     allowance: crate::cover::RowAllowance<T>,
+    /// The face's point door, its loops and region built once in the ask
+    /// ([`crate::contain::FaceReader`]).
+    reader: crate::contain::FaceReader<'b, T>,
     /// The face's poses, built once in the ask, when a cell is first read
     /// in one ([`injective::FacePoses`]).
     poses: injective::FacePoses,
@@ -6644,7 +6647,7 @@ enum Region {
     Whole,
     /// The window is a superset of the face (every analytic carrier,
     /// and a NURBS face that is not its whole patch):
-    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_on_its_sheet`] each
+    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_in_chart`] each
     /// station.
     Trimmed,
 }
@@ -6724,8 +6727,7 @@ impl RegionMemo {
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     cell_region_lifted(
-                        w.body,
-                        w.face,
+                        &w.reader,
                         (
                             stored,
                             w.placed.as_ref().map_or(&w.surface, |p| &p.own),
@@ -6798,7 +6800,7 @@ impl RegionMemo {
                         .lifted
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                    crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
+                    crate::cell_region::witness(&w.reader, (stored, boundary), uv, self.band)
                 }
             },
         };
@@ -6829,20 +6831,14 @@ impl RegionMemo {
                     .lifted
                     .entry((side_b, index))
                     .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                path_on_face(
-                    w.body,
-                    w.face,
-                    (stored, &w.surface, boundary),
-                    path,
-                    self.band,
-                )
+                path_on_face(&w.reader, (stored, &w.surface, boundary), path, self.band)
             }
             (Region::Trimmed, _) => false,
         }
     }
 
     /// Where the face's point door places the station `(u, v)` of
-    /// window `index`, on the sheet it lies on ([`station_on_its_sheet`]).
+    /// window `index`, on the sheet it lies on ([`station_on_its_sheet`](crate::cell_region::station_on_its_sheet)).
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn station<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -6855,7 +6851,7 @@ impl RegionMemo {
         *self
             .stations
             .entry((side_b, index, u.to_bits(), v.to_bits()))
-            .or_insert_with(|| station_on_its_sheet(w.body, w.face, (u, v), self.band))
+            .or_insert_with(|| station_in_chart(&w.reader, (u, v), self.band))
     }
 
     /// How many readings of a face's region the answer rests on: cells
@@ -7415,6 +7411,7 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
     }
     Ok(Window {
         face,
+        reader: crate::contain::FaceReader::keeping(body, face),
         record: f.record().surface,
         cap,
         region,

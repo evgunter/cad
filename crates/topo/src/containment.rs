@@ -1317,9 +1317,30 @@ impl<T: Decide> CarrierLoop<T> {
     where
         T: geom::StoresFoot,
     {
+        Ok(match self.edge_readings(q, rows, band)? {
+            Ok(off) => Ok(OffLoop { lp: self, off }),
+            Err((edge, on)) => Err(OnLoop { lp: self, edge, on }),
+        })
+    }
+
+    /// [`Self::place_off`]'s readings, the loop kept by its holder: every
+    /// edge's, where each places `q` off it, or the first edge it is on and
+    /// where.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::place_off`].
+    pub(crate) fn edge_readings<N: geom_core::decision::Names>(
+        &self,
+        q: Point3<T>,
+        rows: BoundaryRows<N>,
+        band: Band,
+    ) -> Result<Result<Vec<OffEdge>, (usize, OnEdge)>, ReadEscalation>
+    where
+        T: geom::StoresFoot,
+    {
         let n = self.verts.len();
         let mut off = Vec::with_capacity(n);
-        let mut hit = None;
         for (i, edge) in self.edges.iter().enumerate() {
             // question-mark: which — place_off names which edge holds the point (ruled, PR 6553).
             match edge
@@ -1327,16 +1348,22 @@ impl<T: Decide> CarrierLoop<T> {
                 .off()
             {
                 Ok(reading) => off.push(reading),
-                Err(on) => {
-                    hit = Some((i, on));
-                    break;
-                }
+                Err(on) => return Ok(Err((i, on))),
             }
         }
-        Ok(match hit {
-            None => Ok(OffLoop { lp: self, off }),
-            Some((edge, on)) => Err(OnLoop { lp: self, edge, on }),
-        })
+        Ok(Ok(off))
+    }
+
+    /// This loop, its spline edges keeping what they read
+    /// ([`SplineArc::keeping`]).
+    pub(crate) fn keeping(mut self) -> Self {
+        self.edges = (self.edges.into_iter())
+            .map(|edge| match edge {
+                LoopEdge::Spline(arc) => LoopEdge::Spline(arc.keeping()),
+                other => other,
+            })
+            .collect();
+        self
     }
 }
 

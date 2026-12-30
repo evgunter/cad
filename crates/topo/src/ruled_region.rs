@@ -853,6 +853,18 @@ impl<T: Decide> RuledFaceRegion<T> {
             .map_err(|e| RegionRefusal::Escalated(e.erased()))
     }
 
+    /// This region, each edge's own carrier on a stretched wall keeping what
+    /// it reads ([`geom::Curve3::with_span_memo`]): whether a point is on the
+    /// edge is read there.
+    pub(crate) fn keeping_own(mut self) -> Self {
+        if let Some(stretched) = &mut self.stretched {
+            for own in stretched.own.values_mut() {
+                *own = own.with_span_memo();
+            }
+        }
+        self
+    }
+
     /// The surface's frame, as the face's surface stores it: nothing
     /// re-minted.
     fn frame(&self) -> geom::Frame<T> {

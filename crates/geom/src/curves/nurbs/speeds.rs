@@ -13,6 +13,7 @@ use geom_core::SpanLocate;
 use std::sync::{Arc, OnceLock};
 
 use super::{NurbsCurve3, proved_below, spans_met};
+use crate::memo::session_memo;
 
 /// One knot span's speed pieces, read, in piece order: each piece's
 /// [`geom_core::spline::QuotientPiece::sup_norm`] and its
@@ -46,7 +47,7 @@ pub(super) struct SpeedSpans<T> {
 /// bound of every piece it reads. Its spans are the curve's own, so they
 /// ascend and tile the domain.
 #[derive(Clone, Debug)]
-pub struct SpeedsBySpan<T>(Vec<((T, T), T)>);
+pub struct SpeedsBySpan<T>(Arc<[((T, T), T)]>);
 
 impl<T: SpanLocate> SpeedsBySpan<T> {
     /// **A bound on the speed at every parameter between `a` and `b`**, in
@@ -106,9 +107,13 @@ fn proved_past<T: SpanLocate>(x: T, y: T) -> bool {
 impl<T: SpanLocate> NurbsCurve3<T> {
     /// The curve's speed bounds by knot span
     /// ([`Self::span_speed_upper_bounds`]), none where the net states none.
+    /// **Held with the curve**, as every meter of it is ([`session_memo`]): a
+    /// walk asks for them once for each point it is run from.
     #[must_use]
     pub fn speeds_by_span(&self) -> SpeedsBySpan<T> {
-        SpeedsBySpan(self.span_speed_upper_bounds().unwrap_or_default())
+        session_memo(&self.memo.speeds_by_span, || {
+            SpeedsBySpan(self.span_speed_upper_bounds().unwrap_or_default().into())
+        })
     }
 }
 
@@ -327,6 +332,18 @@ mod tests {
                 })
             })
             .fold(T::zero(), |acc, x| acc + x)
+    }
+
+    /// **A curve and its clones hand out one list of speed bounds**, the one
+    /// that its table gives. Red where the list is collected at each ask.
+    #[test]
+    fn a_curves_list_of_speeds_is_collected_once() {
+        let c = long_net(12, true);
+        let list = c.speeds_by_span();
+        assert_eq!(list.0[..], c.span_speed_upper_bounds().unwrap());
+        for of in [&c, &c.clone()] {
+            assert!(std::sync::Arc::ptr_eq(&list.0, &of.speeds_by_span().0));
+        }
     }
 
     /// **A span takes another curve's cell only where all it reads is the

@@ -184,7 +184,7 @@ use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use crate::cover::{ParamWindow, Pieced};
+use crate::cover::{Cover, ParamWindow, Pieced};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
@@ -268,6 +268,8 @@ struct Memo<T: Real> {
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
     /// Each span's speed pieces, read ([`SpeedSpans`]).
     speed_spans: OnceLock<SpeedSpans<T>>,
+    /// [`NurbsCurve3::speeds_by_span`]; a 2-D curve's is never read.
+    speeds_by_span: OnceLock<SpeedsBySpan<T>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -298,6 +300,7 @@ impl<T: Real> Default for Memo<T> {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
             speed_spans: OnceLock::new(),
+            speeds_by_span: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -317,6 +320,7 @@ impl<T: Real> Memo<T> {
             speed,
             speed_sup,
             speed_spans,
+            speeds_by_span,
             accel,
             accel_spans,
             scale,
@@ -333,6 +337,7 @@ impl<T: Real> Memo<T> {
         filled.extend([
             ("speed", speed.get().is_some()),
             ("speed_sup", speed_sup.get().is_some()),
+            ("speeds_by_span", speeds_by_span.get().is_some()),
             ("accel", accel.get().is_some()),
             ("accel_spans", accel_spans.get().is_some()),
             ("scale", scale.get().is_some()),
@@ -344,15 +349,47 @@ impl<T: Real> Memo<T> {
     }
 }
 
+/// **How many ranges' balls a memoised edge keeps** ([`SpanMemo`]): some
+/// hundred kilobytes. The ranges come by halving, the wide ones that every
+/// reader starts from first, so what is left out is read by few.
+// work-bound: unspendable — a range past these is read again at each ask, and answers the same
+const KEPT_BALLS: usize = 1024;
+
+/// **How many windows' hulls a memoised edge keeps** ([`SpanMemo`]). A hull
+/// over a long spline holds much of its net, and a question keeps several
+/// copies of an edge, so they are few: on four solids with spline sections the
+/// time an embedding question takes stops falling here.
+// work-bound: unspendable — a window past these is read again at each ask, and answers the same
+const KEPT_HULLS: usize = 16;
+
 /// What a memoised edge has read, range by range
 /// ([`NurbsCurve3::with_span_memo`]), keyed by `[lo, hi]`'s bits.
-#[derive(Default)]
-pub(crate) struct SpanMemo {
+pub(crate) struct SpanMemo<T: Real> {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
     /// The cover over a window, as its nearest from a point is read.
     covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
+    /// A range's ball ([`NurbsCurve3::kept_ball`]).
+    balls: Table<[u64; 2], SpanBall<T>>,
+    /// A range's pieces, hulled ([`NurbsCurve3::kept_hull`]).
+    hulls: Table<[u64; 2], Option<Cover<T>>>,
 }
+
+impl<T: Real> Default for SpanMemo<T> {
+    fn default() -> Self {
+        Self {
+            enclosures: Table::default(),
+            derivs: Table::default(),
+            covers: Table::default(),
+            balls: Table::default(),
+            hulls: Table::default(),
+        }
+    }
+}
+
+/// **A ball that holds a curve over a parameter range, and a point of the
+/// curve in it**: its centre, its reach, and the point.
+pub type SpanBall<T> = (Point3<T>, T, Point3<T>);
 
 /// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
 /// bits, and whether it is certified.
@@ -506,7 +543,7 @@ macro_rules! nurbs_curve {
                 /// Each range's restricted enclosure and derivative, kept
                 /// where [`NurbsCurve3::with_span_memo`] asked for them;
                 /// `None` keeps nothing.
-                $spans: Option<Arc<SpanMemo>>,
+                $spans: Option<Arc<SpanMemo<T>>>,
             )?
         }
 
@@ -2642,12 +2679,13 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     }
 }
 
-impl NurbsCurve3<Interval> {
+impl<T: Real> NurbsCurve3<T> {
     /// **The same edge, remembering what it restricts**: each range's
-    /// [`Self::span_enclosure`] and [`Self::span_deriv`], and its cover's
-    /// nearest ([`crate::Curve3::nearest_over`]), is computed on its first
-    /// read and served from then on, to this value and its
-    /// clones, keyed by the range's exact bits.
+    /// ball ([`Self::kept_ball`]) and, at [`Interval`],
+    /// [`NurbsCurve3::span_enclosure`], [`NurbsCurve3::span_deriv`] and its
+    /// cover's nearest ([`crate::Curve3::nearest_over`]), is computed on its
+    /// first read and served from then on, to this value and its clones,
+    /// keyed by the range's exact bits.
     ///
     /// **It also keeps what nobody asked for by name**: a knot span that lies
     /// whole in a longer range is kept under its own two knots, once for its
@@ -2655,7 +2693,7 @@ impl NurbsCurve3<Interval> {
     /// entry a span beside the ranges asked.
     ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
-    /// the memo is never trimmed, so call this only on an edge owned by
+    /// nothing in the memo is dropped, so call this only on an edge owned by
     /// one question and dropped with it. Nothing here enforces that.
     #[must_use]
     pub fn with_span_memo(&self) -> Self {
@@ -2668,11 +2706,48 @@ impl NurbsCurve3<Interval> {
     /// How many readings the memo holds, its whole spans' among them, or
     /// `None` where this edge keeps none ([`Self::with_span_memo`]).
     pub fn memo_entries(&self) -> Option<usize> {
-        self.spans
-            .as_deref()
-            .map(|m| m.enclosures.len() + m.derivs.len() + m.covers.len())
+        self.spans.as_deref().map(|m| {
+            let nets = m.enclosures.len() + m.derivs.len() + m.balls.len();
+            nets + m.covers.len() + m.hulls.len()
+        })
     }
 
+    /// `read`'s ball of this edge over the range `lo..hi`, through the memo
+    /// where the edge keeps one ([`Self::with_span_memo`]). `read` is a
+    /// function of this curve and the range alone, and one reading of them:
+    /// the memo tells no two readings apart.
+    pub fn kept_ball(&self, lo: f64, hi: f64, read: impl FnOnce() -> SpanBall<T>) -> SpanBall<T> {
+        let key = [lo.to_bits(), hi.to_bits()];
+        match self.spans.as_deref() {
+            Some(m) => m.balls.get_or_within(KEPT_BALLS, key, read),
+            None => read(),
+        }
+    }
+}
+
+impl<T: SpanLocate> NurbsCurve3<T> {
+    /// `read`'s hull of this edge's pieces over `window`, through the memo
+    /// where the edge keeps one ([`Self::with_span_memo`]) and the window's
+    /// ends are plain numbers ([`SpanLocate::plain_constant`]): an end that
+    /// carries more, a tangent or a symbol or a width, is in no key, and its
+    /// window is read afresh.
+    pub(crate) fn kept_hull(
+        &self,
+        window: ParamWindow<T>,
+        read: impl FnOnce() -> Option<Cover<T>>,
+    ) -> Option<Cover<T>> {
+        let ends = (window.lo.plain_constant()).zip(window.hi.plain_constant());
+        match self.spans.as_deref().zip(ends) {
+            Some((m, (lo, hi))) => {
+                let key = [lo.to_bits(), hi.to_bits()];
+                m.hulls.get_or_within(KEPT_HULLS, key, read)
+            }
+            None => read(),
+        }
+    }
+}
+
+impl NurbsCurve3<Interval> {
     /// **The curve over the parameter range `lo..hi`**, enclosed: the
     /// hull of the dehomogenized control points of each knot span's
     /// piece restricted to the range, which narrows with the range.
@@ -2787,7 +2862,7 @@ impl NurbsCurve3<Interval> {
     fn over_spans<V: Clone>(
         &self,
         (lo, hi): (f64, f64),
-        table: impl Fn(&SpanMemo) -> &Table<[u64; 2], Option<V>>,
+        table: impl Fn(&SpanMemo<Interval>) -> &Table<[u64; 2], Option<V>>,
         read: impl Fn(&SpanPiece<'_>) -> Option<V>,
         hull: impl Fn(V, V) -> V,
     ) -> Option<V> {
@@ -3412,7 +3487,7 @@ mod tests {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        let _ = c.proved_speeds();
+        let _ = (c.proved_speeds(), c.speeds_by_span());
     }
 
     /// A read inside a symbolic session leaves every cell of the memo
@@ -3450,6 +3525,7 @@ mod tests {
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         let _ = (early.held_brackets(), early.proved_speeds());
+        let _ = c.speeds_by_span();
         for of in [&c, &early] {
             for (cell, filled) in of.memo.filled() {
                 assert!(filled, "{cell} is not shared");

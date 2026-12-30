@@ -51,6 +51,23 @@ impl<K: Eq + Hash, V: Clone> Table<K, V> {
         lock().entry(key).or_insert(value).clone()
     }
 
+    /// [`Self::get_or`], a new key kept only while the table holds under
+    /// `most`: past that it is computed at each read.
+    pub(crate) fn get_or_within(&self, most: usize, key: K, compute: impl FnOnce() -> V) -> V {
+        let room = {
+            let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            match held.get(&key) {
+                Some(hit) => return hit.clone(),
+                None => held.len() < most,
+            }
+        };
+        if room {
+            self.get_or(key, compute)
+        } else {
+            compute()
+        }
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
     }

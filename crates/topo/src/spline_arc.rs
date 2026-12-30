@@ -87,6 +87,17 @@ impl<T: Decide> SplineArc<T> {
         })
     }
 
+    /// **This arc, keeping each piece's ball**
+    /// ([`geom::NurbsCurve3::with_span_memo`], whose caller contract this
+    /// shares), for a reader that asks it of many points: every point starts
+    /// from the same pieces.
+    pub(crate) fn keeping(self) -> Self {
+        Self {
+            curve: Arc::new(self.curve.with_span_memo()),
+            ..self
+        }
+    }
+
     /// A piece's Bézier control points.
     fn net(&self, p: &Piece) -> Vec<Point3<T>> {
         let Some(window) = ParamRange::new(p.a, p.b) else {
@@ -156,6 +167,19 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
     /// farthest control point, and the arc's point at the window's
     /// middle.
     fn ball(&self, p: &Piece) -> PieceBall<T> {
+        let (center, reach, on) = self.curve.kept_ball(p.a, p.b, || self.read_ball(p));
+        PieceBall {
+            center,
+            reach,
+            on,
+            at: Some(geom::mid_param(p.a, p.b)),
+        }
+    }
+}
+
+impl<T: Decide> SplineArc<T> {
+    /// [`PiecedArc::ball`], read.
+    fn read_ball(&self, p: &Piece) -> geom::SpanBall<T> {
         let net = self.net(p);
         let m = geom::mid_param(p.a, p.b);
         let (lo, hi) = net
@@ -165,14 +189,9 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
         let reach = net
             .iter()
             .fold(T::zero(), |r, c| r.max((*c - center).norm()));
-        PieceBall {
-            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-            //   place: a spline piece's middle parameter, a point the halving chose
-            center,
-            reach,
-            on: self.curve.eval(T::from_f64(m)),
-            at: Some(m),
-        }
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: a spline piece's middle parameter, a point the halving chose
+        (center, reach, self.curve.eval(T::from_f64(m)))
     }
 }
 

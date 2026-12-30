@@ -17,6 +17,7 @@ use super::{
 use crate::cell_region::{
     BoundaryStop, FacePath, NearPiece, StopError, lift_boundary, path_on_face,
 };
+use crate::contain::FaceReader;
 use crate::spline_region::rows::{rect, ruled, sheet, sheet_round_a_point, square_tube, twisted};
 use crate::test_support_fixtures::exact_segment;
 
@@ -199,7 +200,12 @@ fn a_path_that_may_bow_to_the_trim_or_crosses_a_stop_is_not_in_the_face() {
         let places = [place(0.3, y), place(0.6, y)];
         let mut path = FacePath::between(&lifted, places);
         path.bow = bow;
-        path_on_face(&body, face, (stored, &lifted, &boundary), &path, band())
+        path_on_face(
+            &FaceReader::once(&body, face),
+            (stored, &lifted, &boundary),
+            &path,
+            band(),
+        )
     };
     assert!(on(5.0 * eps, 0.0), "straight, inside");
     assert!(!on(5.0 * eps, 4.5 * eps), "it may bow to the trim");
@@ -207,7 +213,12 @@ fn a_path_that_may_bow_to_the_trim_or_crosses_a_stop_is_not_in_the_face() {
 
     let runs = |stops: &[BoundaryStop], from: (f64, f64), to: (f64, f64)| {
         let path = FacePath::between(&lifted, [place(from.0, from.1), place(to.0, to.1)]);
-        path_on_face(&body, face, (stored, &lifted, stops), &path, band())
+        path_on_face(
+            &FaceReader::once(&body, face),
+            (stored, &lifted, stops),
+            &path,
+            band(),
+        )
     };
     let middle = (0.5, 0.5);
     for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {

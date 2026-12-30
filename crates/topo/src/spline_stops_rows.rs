@@ -15,7 +15,7 @@ use crate::cell_region::{
     BoundaryStop, CellRegion, StopError, cell_region, lift_boundary, station_region, witness,
 };
 use crate::construction::FaceSurface;
-use crate::contain::FaceContainment;
+use crate::contain::{FaceContainment, FaceReader};
 use crate::entity::HalfEdgeKey;
 use crate::euler::MevSite;
 use crate::live::BoundaryMember;
@@ -697,7 +697,7 @@ fn a_station_on_a_crossing_is_placed_on_its_own_sheet() {
     }
     for stops in [&certified, &banded] {
         for (uv, want) in [(own, CellRegion::Inside), (other, CellRegion::Outside)] {
-            let got = witness(&body, face, (stored, stops), uv, band());
+            let got = witness(&FaceReader::once(&body, face), (stored, stops), uv, band());
             assert_eq!(got, want, "{uv:?}");
         }
     }

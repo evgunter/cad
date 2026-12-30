@@ -528,6 +528,43 @@ pub mod test_support {
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
     }
 
+    /// **Each of `points` placed on the curved `face` by a door that keeps
+    /// what it reads, against a door of its own**
+    /// ([`crate::contain::FaceReader`]), and then every point again: how many
+    /// channels of a net the kept door cut in each round, and how many the
+    /// doors of their own did in one
+    /// ([`geom_core::spline::restrictions`]), with each point's answer as text.
+    /// Every point is placed at each of the two `bands` in turn, the first's
+    /// answers told.
+    ///
+    /// # Panics
+    ///
+    /// Where the two doors part on a point, a refusal included.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn kept_door_against_its_own<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        points: &[geom_core::Point3<T>],
+        bands: [geom_core::Band; 2],
+    ) -> ([u64; 3], Vec<String>) {
+        use crate::contain::FaceReader;
+        use geom_core::spline::restrictions::taken_by;
+        let read = |door: &dyn Fn(geom_core::Point3<T>, geom_core::Band) -> _| {
+            let at = |&q| bands.map(|band| door(q, band));
+            taken_by(|| points.iter().map(at).collect::<Vec<_>>())
+        };
+        let own = |q, band| FaceReader::once(body, face).curved_placement(q, band);
+        let kept = FaceReader::keeping(body, face);
+        let kept = |q, band| kept.curved_placement(q, band);
+        let ((alone, want), (first, got), (second, again)) = (read(&own), read(&kept), read(&kept));
+        for (i, q) in points.iter().enumerate() {
+            assert_eq!(got[i], want[i], "{face:?} at {q:?}");
+            assert_eq!(again[i], want[i], "{face:?} at {q:?}, asked again");
+        }
+        let said = want.iter().map(|[at, _]| format!("{at:?}")).collect();
+        ([alone, first, second], said)
+    }
+
     /// **The band the point door is handed for the centre of a cell clear
     /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
     /// where the verdict's is `band`. `None` for a face with no surface.
