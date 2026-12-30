@@ -27,8 +27,24 @@ Over 99 bodies that a review drew, whose cells the move changed, the median was
 10 s and the worst 40 s. All at opt level 1; the last two rows and the 99 on a
 loaded machine, so only the ratios say much.
 
-The time grows with the number of lines and not faster. Two ways to less of it,
-neither tried:
+The time grows faster than the number of arcs, since more arcs are both more
+lines to take off and more sections to march each time. A rod of 10 mm in equal
+arcs with one through hole of 6 mm, by a wall of 1 mm, on a quiet box, one run
+each:
+
+| Arcs | shell | with the cavity gate |
+|---|---|---|
+| 8 | 7 s | 18 s |
+| 16 | 11 s | 30 s |
+| 32 | 33 s | 98 s |
+| 64 | 91 s | 261 s, refuses |
+| 96 | 195 s | 502 s, refuses |
+
+The gate asks whether such a cavity crosses itself, and at 64 and 96 arcs it
+spends its budget of cell pairs without an answer
+(`the-f64-cavity-gate-refuses-thirty-two-valid-shells`).
+
+Two ways to less of the first column, neither tried:
 
 - a move keeps the sections it marched for the next time round. A section is of
   two moved surfaces and the ball it is read over, and taking a cut off changes
