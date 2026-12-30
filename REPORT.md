@@ -87,4 +87,4 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5.
 
 Probes: `crates/step-import/examples/r1_probe.rs` and `r1_side/`; `crates/editor-core/examples/r1_names.rs` (never run); mutants in `r1_mutants.patch`. The final `r1_probe.rs` has a small edit (an `OFFSET` switch) made after the PR-side binaries; it was compiled against main only.
 
-Start 21:32 UTC 2026-12-29, end 01:55 UTC 2026-12-30, over the normal length, mostly in the build queue. Tokens: missing. I opened no other review and nothing on the closed list; the slot's queue showed the file names of another reviewer's batches, and no contents.
+Start 21:32 UTC 2026-12-29, end 01:50 UTC 2026-12-30, over the normal length, mostly in the build queue. Tokens: missing. I opened no other review and nothing on the closed list; the slot's queue showed the file names of another reviewer's batches, and no contents.
