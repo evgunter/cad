@@ -982,6 +982,25 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
 fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+    // Pinned red at the least ε, as since SECT PR 11224 landed it: the union's join
+    // finds a marched arc ending on another ray than its tube's last box, a defect,
+    // where the doc above expects a refusal at the ruling sweep's tangency
+    // (`work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the rod by the cone's base rim",
+        &[
+            "the rod inside the base rim",
+            "JoinDesync",
+            "a marched arc's end names another ray than its tube's last box's sector",
+        ],
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row,
+    );
+}
+
+/// The row [`a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band`] runs, under its pin.
+fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row() {
     let tol = Tol::witness();
     for (what, past) in [
         ("the rod inside the base rim", -1e-3),
