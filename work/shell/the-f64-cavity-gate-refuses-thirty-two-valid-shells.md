@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-12
 priority: P0
 cost: H
-refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+refs: [the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -32,6 +32,22 @@ switch is this unit. When it lands:
 - the mutant "the shell's gate skipped at f64" reds both of those
   rows. The door's own f64 mutant already dies on
   `clearance::wiring_rows::the_verdict_door_answers_at_every_certifying_scalar`.
+
+**What asks already.** Where `wall_clearance` passes two flat walls nearer
+than two walls, with air between them (a narrow slot), every solid of that body
+with a curved face is asked at every scalar. The wall gate refused every such
+body whole, falsely, so asking loses none. `narrow_air` goes with `CavityGate`.
+What is left, on a rod of radius 1 with a flat round void of radius 0.9, by a
+wall of 0.15:
+- the void 0.1 or 0.29 high refuses, and at 0.35 it still shells silently wrong;
+- so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
+  walls that lean by more than one wall across the pair are not read by
+  `wall_clearance`, and the pair reached no gate on main either.
+
+A round void off its rod's axis that runs through the wall is refused only
+after 16 to 27 s in a release build, some for the pair budget
+(`the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor`).
+The switch will meet the same bodies.
 
 **What it will catch.** Two rows that pin main's behaviour turn into
 refusals, and their pins move with the switch:

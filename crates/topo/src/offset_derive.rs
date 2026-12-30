@@ -1995,13 +1995,14 @@ pub fn section_near<T: geom_brep::ScalarLanes>(
 /// it made of it.
 ///
 /// Every escalation of the spline lane is [`CornerVerdict::Undecided`]:
-/// a reading in the band at a tangency (a touch, a carrier within the
-/// band of the plane), an end window beside a root found elsewhere (which
+/// a reading in the band at a tangency (a turn beside the plane, a carrier
+/// within the band of it), an end window beside a root found elsewhere (which
 /// root the corner takes is not read), and the storing door's band
 /// readings of a transverse root (its residual, its bracket's sign, its
 /// slope). None of them is a root the kernel read as the corner's and
 /// admitted, so a reader of a vertex's root takes it as fixing nothing
-/// there. Only the analytic arm's escalation is the outer `Err`.
+/// there. A touch that it proves is [`CornerVerdict::Graze`], which fixes
+/// nothing either. Only the analytic arm's escalation is the outer `Err`.
 ///
 /// # Errors
 ///
@@ -3155,6 +3156,8 @@ pub(crate) fn common_line_shift<T: Decide>(
 ///
 /// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
 /// - a reading in the band escalates (the outer `Err`);
+/// - a touch the table proved is no root: where it lies in the corner's
+///   way, and no window there is unread, it is [`CornerVerdict::Graze`];
 /// - a carrier the pose reads lying in the plane has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
 /// - a window over the whole carrier that the composite reads as
@@ -3217,20 +3220,29 @@ pub(crate) fn plane_spline_root(
         Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
     };
     // A touch is no crossing: the moved plane grazes the edge there, and moves
-    // off it or cuts it twice with any motion. As a stretch not read it stops
-    // only a corner that it lies in the way of.
+    // off it or cuts it twice with any motion. It stops a corner that it lies
+    // in the way of, as a stretch not read does, and is read after those: it
+    // is decided and they are not.
     let mut windows = windows;
+    let grazed: Vec<_> = (found.iter())
+        .filter_map(|m| Some((m.touch()?, m.place.value())))
+        .collect();
     let (found, touches) = crossings_alone(found);
-    let grazed: Vec<_> = touches.iter().map(|touch| touch.window).collect();
     windows.extend(touches);
     // A window read by what it is, where nothing reads past it.
-    let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
-        (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
-        (None, Some(diag)) => Err(diag),
-        (None, None) => Ok(Err(CornerVerdict::Unread { why })),
+    let by_kind = |w: &Undecided<f64, CrossWhy>| {
+        if let Some(&(_, t)) = grazed.iter().find(|(arc, _)| *arc == w.window) {
+            let sine = sine_between(plane, carrier.eval(t), carrier.deriv(t));
+            return Ok(Err(CornerVerdict::Graze { sine }));
+        }
+        match (w.why.fault(), w.why.diag()) {
+            (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+            (None, Some(diag)) => Err(diag),
+            (None, None) => Ok(Err(CornerVerdict::Unread { why: w.why })),
+        }
     };
     if let Some(fault) = windows.iter().find(|w| w.why.fault().is_some()) {
-        return by_kind(fault.why);
+        return by_kind(fault);
     }
     let at_start = |w: &Undecided<f64, CrossWhy>| w.window.0 <= domain.0;
     let at_end = |w: &Undecided<f64, CrossWhy>| w.window.1 >= domain.1;
@@ -3239,10 +3251,12 @@ pub(crate) fn plane_spline_root(
             CrossWhy::Method {
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
-            } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge is not told apart from the moved plane along its whole carrier",
-            })),
-            why => by_kind(why),
+            } if !grazed.iter().any(|(arc, _)| *arc == whole.window) => {
+                Ok(Err(CornerVerdict::Unsupported {
+                    what: "the edge is not told apart from the moved plane along its whole carrier",
+                }))
+            }
+            _ => by_kind(whole),
         };
     }
     let seed = match sought {
@@ -3301,12 +3315,7 @@ pub(crate) fn plane_spline_root(
     };
     let windows: Vec<_> = windows.into_iter().filter(|w| !read_past(w)).collect();
     if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
-        if grazed.contains(&inner.window) {
-            return Ok(Err(CornerVerdict::Unsupported {
-                what: "the moved plane touches the edge without crossing it",
-            }));
-        }
-        return by_kind(inner.why);
+        return by_kind(inner);
     }
     let most = geom_core::work::Allowed::fixed(RETURN_PIECES);
     if let Some((travel, over)) = walk
@@ -3319,7 +3328,7 @@ pub(crate) fn plane_spline_root(
         // A root read beside an end the reading left open: which the
         // corner takes is not read.
         if !roots.is_empty() {
-            return by_kind(end.why);
+            return by_kind(end);
         }
     } else if let Some((_, k)) = nearest {
         let stored = match found.get(k) {

@@ -10485,7 +10485,7 @@ mod spline_corner {
     /// 9200's delta review, against the plane `z = 0`, a quadratic touching
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The touch is one meeting and no
-    /// crossing (`CornerVerdict::Unsupported`), and the crossing table reads
+    /// crossing (`CornerVerdict::Graze`), and the crossing table reads
     /// the others in the band, the one below where it turns
     /// (`geom_brep::CompositeRead::Turn`) and the level one at its end
     /// (`geom_brep::CompositeRead::RootOn`): on a derived section each
@@ -10526,7 +10526,7 @@ mod spline_corner {
                 CornerVerdict::Undecided { source } => {
                     name != "touch" && source.predicate == read.erased()
                 }
-                CornerVerdict::Unsupported { .. } => name == "touch",
+                CornerVerdict::Graze { .. } => name == "touch",
                 _ => false,
             };
             assert!(

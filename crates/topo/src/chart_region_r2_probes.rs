@@ -507,7 +507,7 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     assert!(matches!(got, Err(ChartRegionError::Escalated(_))));
 }
 
-/// The one theoretical false-`Empty`: `polygon_relation(a, b)` answering
+/// The one theoretical false-`Empty`: `outline_relation(a, b)` answering
 /// `None` (every A vertex on B's boundary) falls into the `_` arm and
 /// can reach `Ok(Empty)` via the b-side `Some(Out)`. Attempts to build
 /// a witness — every configuration refuses earlier, at the crossing

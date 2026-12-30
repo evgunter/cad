@@ -95,23 +95,24 @@ fn an_overlap_is_found_past_a_pair_that_touches_or_is_in_band() {
     assert!(read.is_ok(), "{read:?}");
 }
 
-/// **A wedge in band of another's side refuses**: two edges along one curve,
-/// a side of the one turned by a few ε into the other's. Turned the other
-/// way by as much it is in band too, and at half an ε the two sides are one.
-/// Red where a wedge not read passes as a meeting not read does.
+/// **A wedge in band inside another's side refuses**: two edges along one
+/// curve, a side of the one turned by a few ε into the other's. Turned the
+/// other way by as much it leaves a gap, and at half an ε the two sides are
+/// one: neither overlaps (DESIGN `[verdicts.bound]`). Red where a wedge not
+/// read passes as a meeting not read does, and where a gap in band refuses.
 #[test]
 fn a_wedge_in_band_along_one_curve_refuses() {
     let eps = Tol::witness().eps();
-    for down in [4.0 * eps, -4.0 * eps] {
+    let read = gate(&[quarter(HERE), beside(HERE, 4.0 * eps)]);
+    let asked = read.as_ref().err().and_then(BooleanError::escalated);
+    assert!(
+        matches!(asked, Some((BooleanDecision::CoincidentWedges, _))),
+        "{read:?}"
+    );
+    for down in [0.5 * eps, -4.0 * eps] {
         let read = gate(&[quarter(HERE), beside(HERE, down)]);
-        let asked = read.as_ref().err().and_then(BooleanError::escalated);
-        assert!(
-            matches!(asked, Some((BooleanDecision::CoincidentWedges, _))),
-            "{down:e}: {read:?}"
-        );
+        assert!(read.is_ok(), "{down:e}: {read:?}");
     }
-    let read = gate(&[quarter(HERE), beside(HERE, 0.5 * eps)]);
-    assert!(read.is_ok(), "{read:?}");
 }
 
 /// **Two curved edges in band of one curve pass**, and two straight ones
