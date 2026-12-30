@@ -362,6 +362,10 @@ failure-output = "immediate-final"
 #   0.40 s  mesh::all lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim
 #   0.28 s  mesh trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease
 #   0.27 s  editor-core::all a_documents_loft_holds_its_match::a_piece_a_kept_step_drops_strands_its_strut
+# Rows of the files that the cone's readers edit (PR 11948), over the bar for an
+# edited test (the hosted gate, alone, scaled to the median runner):
+#   0.30 s  mesh sizing::tests::spheroid_grid_steps_land_the_worst_triangle_at_delta
+#   0.29 s  geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
 # A disc turned on another, united over a box (the hosted gate, alone, scaled
 # to the median runner):
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
@@ -6844,6 +6848,8 @@ not (
   (binary_id(sweep::all) & (test(=an_axial_offset_reads_a_cone_and_a_cap_once::a_pair_that_its_near_edges_decide_takes_the_hyperbola) | test(=an_axial_offset_reads_a_cone_and_a_cap_once::a_pair_whose_reading_is_in_band_refuses_where_each_edge_reads_alone) | test(=an_axial_offset_reads_a_cone_and_a_cap_once::two_edges_at_different_reaches_of_the_apex_take_one_section))) |
   (binary_id(mesh::all) & (test(=lofted_circle::no_wall_triangle_crosses_the_crease) | test(=lofted_circle::wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim))) |
   (binary_id(mesh) & test(=trimmed::tests::the_lofted_cylinders_quarter_walls_carry_no_crease)) |
+  (binary_id(mesh) & test(=sizing::tests::spheroid_grid_steps_land_the_worst_triangle_at_delta)) |
+  (binary_id(geom-brep) & test(=carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier)) |
   (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::a_piece_a_kept_step_drops_strands_its_strut)) |
   (binary_id(step-import::all) & (test(=rw2_probes::probe_dense_isoarc_residuals_at_joins) | test(=a_rim_on_uneven_weights_that_dips_is_never_sound::a_rim_below_its_corner_is_refused_with_what_the_census_asks_for))) |
   (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
