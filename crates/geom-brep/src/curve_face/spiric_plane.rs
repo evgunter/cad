@@ -225,6 +225,8 @@ fn on_the_plane<T: Decide>(
         } else {
             // From the middle of `t`'s box, over the slope across all of it: the
             // step narrows an enclosure as it moves a value.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+            // the step may start anywhere in the box, and what it comes to is read again.
             let middle = T::from_f64(geom_core::interval::middle_of(t));
             middle - height(middle) / slope(t)
         };
