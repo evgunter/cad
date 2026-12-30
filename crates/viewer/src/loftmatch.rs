@@ -821,6 +821,20 @@ mod tests {
         assert!(draft.stated(None).is_ok());
     }
 
+    /// *Red if* two struts that part only on the section that leaves are
+    /// both written, or one still without a point is taken for either.
+    #[test]
+    fn struts_that_parted_on_the_section_that_leaves_are_written_once() {
+        let mut draft = MatchDraft::default();
+        draft.choose(MatchChoice::Points);
+        for last in [20, 30] {
+            draft.point(0, end(10), 2);
+            draft.point(1, end(last), 2);
+        }
+        draft.section_dropped(1);
+        assert_eq!(drafted(&draft), [[Some(end(10))]]);
+    }
+
     /// **A seam that turns is answered by the loft's heights**, and a
     /// refusal from before the match was read by nothing here.
     ///

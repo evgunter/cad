@@ -3991,6 +3991,75 @@ mod loft_match {
         assert!(has(&driver, &cap));
     }
 
+    /// **A point keeps its place when the other end turns**: one typed off
+    /// its default is where it was after the start turns to a point too.
+    ///
+    /// *Red if* the tool stands each point again as it commits.
+    #[test]
+    fn a_point_that_was_moved_stays_when_the_other_end_turns() {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click_nth(&mut driver, "Point", 1);
+        click(&mut driver, "Commit loft");
+        let made = loft(&driver);
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node: made,
+            slot: pncad::document::SlotId::PointSlide {
+                end: pncad::select::CapEnd::End,
+                step: 2,
+            },
+            text: "35 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        let end = |driver: &Driver| ends(driver)[1].map(|p| [p.x, p.y, p.z]);
+        let was = end(&driver);
+        assert_eq!(was, Some([0.0, 0.0, 0.035]));
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click_nth(&mut driver, "Point", 0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert!(ends(&driver)[0].is_some(), "{}", driver.dump());
+        assert_eq!(end(&driver), was);
+    }
+
+    /// **An outline with a hole says why it ends at no point**, and asks for
+    /// no match, since one outline has none to choose.
+    #[test]
+    #[ignore = "red at 7408d95d8: the commit is withheld by `choose how the sections match`"]
+    fn a_holed_outline_beside_a_point_asks_for_no_match() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03)]);
+        let loops = [rectangle(0.04, 0.03), rectangle(0.01, 0.01)];
+        driver.app.perform_batch(vec![SessionOp::AddProfile {
+            loops: loops.map(Into::into).into(),
+        }]);
+        driver.settle().expect("settles");
+        click(&mut driver, "Clear picks");
+        let holed = driver.session().doc().ids();
+        let holed = holed
+            .into_iter()
+            .position(|id| !made.contains(&id))
+            .expect("the second");
+        pick(&mut driver, "Profile", holed);
+        click_nth(&mut driver, "Point", 1);
+        let shown = driver.dump();
+        assert!(shown.contains("has a hole"), "{shown}");
+        assert!(!shown.contains(crate::pane::loft::CHOOSE), "{shown}");
+    }
+
+    /// **An outline that leaves takes the match with it**: the one that is
+    /// left lofts to the point, whatever was chosen for the two.
+    #[test]
+    #[ignore = "red at 7408d95d8: `Match points` still stands, with no row to change it on"]
+    fn one_outline_left_lofts_to_its_point_whatever_match_was_chosen() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click_nth(&mut driver, "Point", 1);
+        click(&mut driver, "Match points");
+        driver
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: made[1] }]);
+        driver.settle().expect("settles");
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "{}", driver.dump());
+    }
+
     /// **A section drawn again under a committed match**: the loft says
     /// which strut is stranded, and its row opens on the struts it has, the
     /// lost ends named, and writes nothing until they are answered.

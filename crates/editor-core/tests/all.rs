@@ -634,6 +634,8 @@ mod rv_payloadrefs_probes;
 mod a_documents_loft_ends_at_a_point;
 #[path = "a_documents_loft_holds_its_match.rs"]
 mod a_documents_loft_holds_its_match;
+#[path = "a_lofts_point_through_edits.rs"]
+mod a_lofts_point_through_edits;
 #[path = "expr_nesting_bound.rs"]
 mod expr_nesting_bound;
 #[path = "m10_4_r2_probes_interval.rs"]
