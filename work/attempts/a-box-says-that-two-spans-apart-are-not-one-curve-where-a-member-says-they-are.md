@@ -2,8 +2,9 @@
 id: a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are
 kind: issue
 title: A box of two arcs that stand apart says that they are not one curve, where a member says that they are
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 ---
 
@@ -44,3 +45,20 @@ The review drew 6,000 pairs about one curve at each ε (`attempts/review-pair-po
 
 **Done when** each of the three poses is undecided over its box, or says what every
 member does.
+
+## Closed (2026-12-29)
+
+Both sites leave the reading beside the answer where a member may read one curve
+(`one_curve_left_open`, `whether_one_left_open`, `crates/geom-brep/src/curve_pair/pose.rs`).
+The three poses are
+`answer_rows::whether_two_arcs_about_one_centre_are_one_is_left_open_over_a_box`. In a draw
+of 9,994 and 8,221 boxes about one curve in space, and of 7,403 in one plane, none holds a
+member that answers otherwise.
+
+**Two spirics are a third site** (`walk.rs`, `meet`), found by both reviews of PR 12220 and
+cured with it: the walk answered and dropped what `one_spiric::one_curve` had left open. The
+row is `answer_rows::whether_two_spirics_are_one_is_left_open_over_a_box`. Of a spiric against
+itself moved, 4,003 boxes answer with nothing open over the three tolerances, and none holds a
+member that answers otherwise. Undone, 24 of 3,738 did. Two splines are said to be one only
+along a run that they share, which the walk finds or refuses: 944 such boxes, none of which
+parts from its members.

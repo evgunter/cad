@@ -21346,8 +21346,9 @@ fn meeting_witness<T: geom_brep::ScalarLanes>(
                     // where its vertices and midpoints witness: each is a
                     // probe of its own. A crossing is found by the first
                     // meeting alone because `meet` lists the crossings of
-                    // two curves before their touches (held by
-                    // `curve_pair::kind_rows`).
+                    // two curves before their touches
+                    // (`curve_pair::Meeting::said_key`, held by its
+                    // `answer_rows::the_list_is_in_the_order_the_record_says_it`).
                     Some(Some(m)) if matches!(m.kind, MeetingKind::Crossing) => {
                         let pair = [
                             (fa, FaceContainment::OnEdge(ea)),

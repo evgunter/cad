@@ -453,6 +453,8 @@ mod a_slender_cone_halved_through_its_axis;
 mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 #[path = "a_sliver_is_halved_across_before_its_length.rs"]
 mod a_sliver_is_halved_across_before_its_length;
+#[path = "a_slots_air_is_no_wall.rs"]
+mod a_slots_air_is_no_wall;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -1002,6 +1004,8 @@ mod band_turn_overrun_oracles;
 mod band_turn_overrun_probe;
 #[path = "band_turn_overrun_verdict.rs"]
 mod band_turn_overrun_verdict;
+#[path = "band_turned_seams.rs"]
+mod band_turned_seams;
 #[path = "bitdump.rs"]
 mod bitdump;
 #[path = "blend1_r1_probes.rs"]
@@ -1966,6 +1970,8 @@ mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
 #[path = "a_half_ball_on_a_turned_rod.rs"]
 mod a_half_ball_on_a_turned_rod;
+#[path = "a_half_torus_is_cut_again_across_its_oval.rs"]
+mod a_half_torus_is_cut_again_across_its_oval;
 #[path = "a_loft_cut_twice_unites_again.rs"]
 mod a_loft_cut_twice_unites_again;
 #[path = "a_mirrored_body_is_its_image.rs"]
@@ -2163,6 +2169,8 @@ mod two_curved_rims_tangent_at_a_vertex_alone;
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
 mod two_like_rods_record_over_a_box_as_their_members_do;
+#[path = "two_lofts_cross_at_a_corner_edge.rs"]
+mod two_lofts_cross_at_a_corner_edge;
 #[path = "two_solids_apart_on_one_carrier_are_joined.rs"]
 mod two_solids_apart_on_one_carrier_are_joined;
 #[path = "two_walls_leaned_one_way_combine.rs"]
