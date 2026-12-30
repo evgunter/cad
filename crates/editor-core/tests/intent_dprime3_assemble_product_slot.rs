@@ -1285,22 +1285,23 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
     let corner = [[1.0, 1.1], [0.2, 0.3], [0.2, 0.3]];
     let cut = Fused::of_boxes("dprime3-points", &bolt, corner);
     assert_eq!(cut.made_and_shared("at its corner"), [0, 0]);
-    let there = BTreeSet::from(["(1 0.2 0.2)".to_owned()]);
-    let names = cut.one_table("at its corner");
-    assert!(
-        names
-            .iter()
-            .any(|(n, at)| n.kind == EntityKind::Vertex && *at == there && n.node == cut.from),
-        "{names:#?}"
-    );
+    let there = |names: BTreeMap<StableName, BTreeSet<String>>| {
+        let point = BTreeSet::from(["(1 0.2 0.2)".to_owned()]);
+        let on = names.into_iter().filter(|(_, at)| *at == point);
+        on.map(|(name, _)| name).collect::<Vec<_>>()
+    };
+    let own = Fused::placed(&run(&cut.doc, &EvalOptions::default()), cut.from);
+    let own = there(own);
+    assert_eq!(own.len(), 1);
+    assert_eq!(there(cut.one_table("at its corner")), own);
 }
 
 /// **A point on an edge of a part that uniting the parts dropped refuses**,
 /// in both orders. A round post and a round bar of one radius overlap, and
 /// the edges between the halves of the post's wall touch the bar from outside.
-/// The bar's end leaves the wall open, so the halves are one face
-/// and the edge is gone, though the bar covers none of it. The bar moved
-/// across by 0.01 covers one of the two edges and leaves the other clear.
+/// The bar's end leaves the wall open, so the halves are one face and the edge
+/// is gone, though the bar covers none of it. The bar moved across by 0.01
+/// covers one of the two edges and leaves the other clear.
 ///
 /// *Breaks if* an edge that the uniting dropped is read as one that a part
 /// covers: the point is then named as a crossing.
