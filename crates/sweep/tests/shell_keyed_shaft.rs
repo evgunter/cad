@@ -8,7 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use sweep::test_support::keyed_shaft::{OUT, Shaft, Slot, Turned, keyway};
+use sweep::test_support::keyed_shaft::{Keyway, OUT, Shaft, Turned, keyway};
 use topo::{AtRestBody, CutTrouble, ReplaceFaceError, ShellError, Shelled};
 
 use crate::shell_pipe_tee::shells_as_said;
@@ -34,7 +34,7 @@ fn shells_to(
 }
 
 /// Shells a shaft of two arcs with `slots`, its seam at each of `seams`.
-fn shells_at(slots: &[Slot], seams: impl IntoIterator<Item = f64>) {
+fn shells_at(slots: &[Keyway], seams: impl IntoIterator<Item = f64>) {
     for seam in seams {
         shaft_shells(&Shaft {
             arcs: 2,
@@ -77,7 +77,7 @@ fn a_seam_the_inset_moves_into_a_keyway_is_cut_by_it() {
 #[test]
 fn a_keyway_out_of_one_end_shells() {
     for span in [(0.0, OUT), (-OUT, 0.0)] {
-        let slot = Slot {
+        let slot = Keyway {
             span,
             ..keyway(0.0)
         };
@@ -119,13 +119,13 @@ fn seams(body: &topo::Body<f64>) -> usize {
 #[test]
 fn a_flat_or_splined_shaft_has_no_seam_and_shells() {
     let along = (-OUT, OUT);
-    let flat = Slot {
+    let flat = Keyway {
         half: None,
         floor: 0.007,
         turn: 0.0,
         span: along,
     };
-    let spline = Slot {
+    let spline = Keyway {
         half: Some(0.0012),
         floor: 0.008,
         ..flat
@@ -143,7 +143,7 @@ fn a_flat_or_splined_shaft_has_no_seam_and_shells() {
 }
 
 /// Shells `profile` turned with `slot`, its one seam at each of `seams`.
-fn turned_shells(profile: &[(f64, f64)], slot: Slot, seams: impl IntoIterator<Item = f64>) {
+fn turned_shells(profile: &[(f64, f64)], slot: Keyway, seams: impl IntoIterator<Item = f64>) {
     for seam in seams {
         let slots = &[slot];
         let shaft = Turned {
@@ -161,15 +161,15 @@ fn turned_shells(profile: &[(f64, f64)], slot: Slot, seams: impl IntoIterator<It
 }
 
 /// `slot` run out of the shaft's top end.
-fn run_out(slot: Slot) -> Slot {
+fn run_out(slot: Keyway) -> Keyway {
     let span = (slot.span.0, OUT);
-    Slot { span, ..slot }
+    Keyway { span, ..slot }
 }
 
 /// `slot` run out of the shaft's bottom end.
-fn run_in(slot: Slot) -> Slot {
+fn run_in(slot: Keyway) -> Keyway {
     let span = (-OUT, slot.span.1);
-    Slot { span, ..slot }
+    Keyway { span, ..slot }
 }
 
 /// Half a shaft of radius 10 mm, and half of 8.5.
@@ -186,7 +186,7 @@ const TAPERED: [(f64, f64); 2] = [(0.012, -0.03), (0.009, 0.03)];
 /// and at 22.9° on the inset one's, 17.1° and 27.8° on its inner.
 #[test]
 fn a_stepped_shaft_shells_where_the_seam_leaves_a_sliver_of_its_step() {
-    let slot = Slot {
+    let slot = Keyway {
         half: Some(0.0025),
         floor: 0.0055,
         ..keyway(0.0)
@@ -219,11 +219,11 @@ fn a_tapered_shaft_shells_with_its_seam_in_the_keyways_way() {
 /// has its edge at 60°, and a keyway of 3 its side at 17.46°.
 #[test]
 fn a_seam_that_stands_on_the_keyways_side_shells() {
-    let wide = Slot {
+    let wide = Keyway {
         half: Some(0.005),
         ..keyway(0.0)
     };
-    let flat = Slot {
+    let flat = Keyway {
         half: None,
         floor: 0.005,
         ..keyway(0.0)

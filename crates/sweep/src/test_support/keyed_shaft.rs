@@ -14,7 +14,7 @@ use super::{finished, prism_at, revolved_about_y};
 
 /// A slot along a [`Shaft`], open to its wall.
 #[derive(Clone, Copy, Debug)]
-pub struct Slot {
+pub struct Keyway {
     /// Half its width; a flat has none, and takes all past its floor.
     pub half: Option<f64>,
     /// How far its floor stands from the shaft's axis.
@@ -28,8 +28,8 @@ pub struct Slot {
 /// A keyway of half width 3 mm and depth 3.5 mm between two ends, turned
 /// `turn` degrees.
 #[must_use]
-pub const fn keyway(turn: f64) -> Slot {
-    Slot {
+pub const fn keyway(turn: f64) -> Keyway {
+    Keyway {
         half: Some(0.003),
         floor: 0.0065,
         turn,
@@ -40,7 +40,7 @@ pub const fn keyway(turn: f64) -> Slot {
 /// How far a slot that runs out goes past the shaft's end.
 pub const OUT: f64 = 2.0 * REACH;
 
-impl Slot {
+impl Keyway {
     /// The slot with each wall of it moved into the shaft by `t`.
     fn grown(self, t: f64) -> Self {
         Self {
@@ -72,7 +72,7 @@ impl Slot {
 pub struct Shaft<'a> {
     pub arcs: usize,
     pub seam: f64,
-    pub slots: &'a [Slot],
+    pub slots: &'a [Keyway],
 }
 
 impl Shaft<'_> {
@@ -91,7 +91,7 @@ impl Shaft<'_> {
     #[must_use]
     pub fn volume(&self, t: f64) -> f64 {
         let (r, half) = (BIG - t, REACH - t);
-        let taken = |slot: &Slot| {
+        let taken = |slot: &Keyway| {
             let slot = slot.grown(t);
             let long = slot.span.1.min(half) - slot.span.0.max(-half);
             slot.area(r) * long
@@ -103,7 +103,7 @@ impl Shaft<'_> {
 /// `body`, a shaft about `z`, less `slots`, each grown by `t`.
 fn slotted(
     mut body: AtRestBody<f64>,
-    slots: &[Slot],
+    slots: &[Keyway],
     t: f64,
     tol: Tol,
 ) -> Result<AtRestBody<f64>, topo::BooleanError> {
@@ -132,7 +132,7 @@ pub struct Turned<'a> {
     /// top one. Each end is square to the axis.
     pub profile: &'a [(f64, f64)],
     pub seam: f64,
-    pub slots: &'a [Slot],
+    pub slots: &'a [Keyway],
 }
 
 impl Turned<'_> {
@@ -177,11 +177,11 @@ impl Turned<'_> {
     /// each stretch of the profile and of a slot over it.
     #[must_use]
     pub fn volume(&self, t: f64) -> f64 {
-        let slots: Vec<Slot> = self.slots.iter().map(|s| s.grown(t)).collect();
+        let slots: Vec<Keyway> = self.slots.iter().map(|s| s.grown(t)).collect();
         let sum = |(r0, z0): (f64, f64), (r1, z1): (f64, f64)| {
             let r = |z: f64| r0 + (r1 - r0) * (z - z0) / (z1 - z0);
             let whole = PI * (z1 - z0) * (r0.powi(2) + r0 * r1 + r1.powi(2)) / 3.0;
-            let taken = |slot: &Slot| {
+            let taken = |slot: &Keyway| {
                 let (a, b) = (slot.span.0.max(z0), slot.span.1.min(z1));
                 if a < b {
                     simpson(|z| slot.area(r(z)), (a, b))

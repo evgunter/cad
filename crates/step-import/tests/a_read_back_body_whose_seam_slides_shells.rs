@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
-use sweep::test_support::keyed_shaft::{OUT, Shaft, Slot, keyway};
+use sweep::test_support::keyed_shaft::{Keyway, OUT, Shaft, keyway};
 use sweep::test_support::{finished, prism_at};
 use topo::{AtRestBody, Body, BooleanResult};
 
@@ -408,7 +408,7 @@ fn a_read_back_shaft_shells(shaft: &Shaft) {
 /// leaves clear.
 #[test]
 fn a_read_back_keyed_shaft_shells() {
-    let out = Slot {
+    let out = Keyway {
         span: (0.0, OUT),
         ..keyway(0.0)
     };
