@@ -506,7 +506,7 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     let projected::ProjectedChart::Cone {
         sin,
         cos,
-        apex_v,
+        radius,
         nappe,
     } = image.chart
     else {
@@ -516,7 +516,7 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     image.chart = projected::ProjectedChart::Cone {
         sin,
         cos,
-        apex_v,
+        radius,
         nappe,
     };
     let envelope = PcurveCache::certify_projected(image, t0, t1, &carrier, &surface, band(), lane)
@@ -540,7 +540,7 @@ fn a_projected_cone_reads_its_half_angle_drift_at_its_norm() {
     image_i.chart = projected::ProjectedChart::Cone {
         sin: f(sin),
         cos: f(cos),
-        apex_v: f(apex_v),
+        radius: f(radius),
         nappe,
     };
     let lane = Some(crate::FittedLane::<Interval>::certified());

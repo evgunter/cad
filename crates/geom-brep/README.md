@@ -345,6 +345,11 @@ accounting of the whole domain shows that none was missed.
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives
@@ -570,10 +575,8 @@ arcs meet.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
-    and a corner near one of the other's corners and not at it refuses
-    before the guard is asked
-    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
-    or in it
+    and a corner within the band's zero of one of the other's, and not at
+    it, can refuse
     ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
@@ -1795,12 +1798,16 @@ name different components, or two equally near, refuse. A corner where another
 wall crosses an edge stays at a crossing of its own sense, into that wall or
 out of it. A loop's arc between two corners is told by the order of the corners
 round the loop, and, where only two are known, by where the walls face as they
-did at the old arcs' middles. An arc is held inside the region its section was
-read over, and read again over a wider one where it leaves the first. *Not
-yet*: a region that cuts a long thin loop open is not always read again, nor is
-the second always wide enough. A drilled rod whose shell exists then refuses,
-in words that are not so, unless a cut that ends on the loop can come off
-(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+did at the old arcs' middles. Two walls whose
+rulings share no direction meet in a bounded section, and it is read whole, so
+no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
+serve, or there is no such bound, the section is read near the edge. It is read
+there first where the whole is many times as long as the body, as between two
+walls a little out of parallel. That order is one of work alone: a move that
+refuses so is made again with every section read whole first, and no refusal
+rests on the shorter reading. The arc is held inside the region its section was read over, and
+read again over a wider one where it leaves the first. An edge on a loop that was
+read only in part, with an end that is not on that part, refuses and says so.
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls

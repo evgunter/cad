@@ -64,7 +64,7 @@ use crate::evalseam::ThreadEvaluator;
 use crate::frame::{self, RankedVerdict, StartupNotice};
 use crate::gpu::{DEPTH_BITS, ViewportRenderer};
 use crate::idpass::{IdChannel, IdQueryLog};
-use crate::input::InputMap;
+use crate::input::{Binding, InputMap};
 use crate::marks;
 use crate::pane::viewport::Fit;
 use crate::parts::PartChooser;
@@ -3211,7 +3211,8 @@ impl ViewerApp {
     }
 
     /// The controls guide: every gesture the viewport honours and
-    /// what it does.
+    /// what it does. The gestures of fingers are honoured in a browser's
+    /// page alone, and are listed only there.
     ///
     /// **The rows are [`InputMap::bindings`]** — the table
     /// [`InputMap::map`] and [`InputMap::pick`] read, of the map this
@@ -3234,7 +3235,9 @@ impl ViewerApp {
                     .num_columns(2)
                     .striped(true)
                     .show(ui, |ui| {
-                        for binding in self.input.bindings {
+                        let in_page = self.page.is_some();
+                        let read = |row: &&Binding| in_page || !row.is_touch();
+                        for binding in self.input.bindings.iter().filter(read) {
                             ui.label(binding.gesture());
                             ui.label(binding.action());
                             ui.end_row();
@@ -4575,8 +4578,9 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) variables_wanted: &'a mut Option<f32>,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
-    /// Whether the app is a browser's page, whose files are handed over.
-    in_page: bool,
+    /// Whether the app is a browser's page, whose files are handed over
+    /// and whose touches the picture reads as fingers.
+    pub(crate) in_page: bool,
 }
 
 impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
@@ -20505,6 +20509,32 @@ mod properties_pane_tests {
             Vec::<String>::new(),
             "the button closes it: {closed:?}"
         );
+    }
+
+    /// **The guide lists the gestures of fingers in a browser's page and
+    /// not elsewhere**, which is where the viewport reads them.
+    #[test]
+    fn the_guide_lists_fingers_in_a_page_alone() {
+        use crate::app::CONTROLS;
+        use crate::input::InputMap;
+        for in_page in [false, true] {
+            let mut driven = Driven::with(Vec::new());
+            if in_page {
+                driven
+                    .app
+                    .go_through(Some(Box::new(crate::page::RecordedPage::default())));
+            }
+            driven.quiet();
+            driven.click(CONTROLS);
+            let painted = driven.quiet();
+            for row in InputMap::DEFAULT.bindings {
+                assert_eq!(
+                    painted.iter().any(|(run, _)| *run == row.gesture()),
+                    in_page || !row.is_touch(),
+                    "{row:?}, in a page: {in_page}"
+                );
+            }
+        }
     }
 
     /// **An offer an earlier op of its frame outran is dropped, said**

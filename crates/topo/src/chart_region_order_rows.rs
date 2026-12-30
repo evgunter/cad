@@ -315,7 +315,7 @@ fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
     let build = |corners: &[(f64, Interval)], sense, sides| {
         let corner = |&(u, v): &(f64, Interval)| Point2::new(Interval::from_f64(u), v);
         let uv = super::FaceUv {
-            outer: corners.iter().map(corner).collect(),
+            outer: geom_brep::outline::Outline::straight(corners.iter().map(corner).collect()),
             rings: Vec::new(),
             first_row: None,
             sense,
