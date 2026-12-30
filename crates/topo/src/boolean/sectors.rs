@@ -5108,7 +5108,8 @@ pub(super) mod bound_rows {
     /// The oblique rim from the end of its minor axis
     /// (`star::departure::tests::a_curved_bound_is_levered_at_its_reach_from_the_vertex`):
     /// its extent from below 20, its reach from the vertex between `below`
-    /// and `above` (√101 and its cover's 11), under the extent.
+    /// and `above` (√101, and what its reader states: no less than its
+    /// cover's √104), under the extent.
     pub(in crate::boolean) fn rim_bound(below: f64, above: f64) -> BoundSupport<f64> {
         let lever = geom_core::test_support::fixture_lever::<f64>;
         conic_bound(

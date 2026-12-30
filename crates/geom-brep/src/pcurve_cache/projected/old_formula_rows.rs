@@ -103,6 +103,7 @@ fn charts<T: Real>(lift: impl Fn(f64) -> T) -> Vec<ProjectedChart<T>> {
             out.push(ProjectedChart::Cone {
                 sin: lift(a.sin()),
                 cos: lift(a.cos()),
+                apex_v: lift(0.0),
                 nappe,
             });
         }
