@@ -212,18 +212,74 @@ fn census(l: &Lofted<f64>) -> (usize, usize, usize) {
     )
 }
 
+/// **What each stop gives a wall at `v`**: the values there of the splines of
+/// `degree` that are one at a stop's parameter and zero at the others', on the
+/// knots that are the means of `degree` parameters in turn. With one stop more
+/// than the degree they are Lagrange's.
+fn through(params: &[f64], degree: usize, v: f64) -> Vec<f64> {
+    let n = params.len();
+    let mut knots = vec![0.0; degree + 1];
+    knots.extend((1..n - degree).map(|j| {
+        let mean = params[j..j + degree].iter().sum::<f64>();
+        mean / degree as f64
+    }));
+    knots.extend(vec![1.0; degree + 1]);
+    let b_splines = |t: f64| -> Vec<f64> {
+        let last = (degree..n).rev().find(|&i| knots[i] <= t).unwrap();
+        let mut row = vec![0.0; n + degree];
+        row[last] = 1.0;
+        for d in 1..=degree {
+            for i in 0..n + degree - d {
+                let part = |a: usize, b: usize, over: f64| {
+                    let width = knots[b] - knots[a];
+                    if width > 0.0 { over / width } else { 0.0 }
+                };
+                row[i] = part(i, i + d, t - knots[i]) * row[i]
+                    + part(i + 1, i + d + 1, knots[i + d + 1] - t) * row[i + 1];
+            }
+        }
+        row.truncate(n);
+        row
+    };
+    // `x · M = b`, where row `k` of `M` is the splines at stop `k`: by columns,
+    // `Mᵀ x = b`, eliminated.
+    let at_stops: Vec<_> = params.iter().map(|&t| b_splines(t)).collect();
+    let mut rows: Vec<Vec<f64>> = (0..n)
+        .map(|i| at_stops.iter().map(|row| row[i]).collect())
+        .collect();
+    let mut b = b_splines(v);
+    for pivot in 0..n {
+        let best = (pivot..n)
+            .max_by(|&i, &j| rows[i][pivot].abs().total_cmp(&rows[j][pivot].abs()))
+            .unwrap();
+        rows.swap(pivot, best);
+        b.swap(pivot, best);
+        for i in (0..n).filter(|&i| i != pivot) {
+            let share = rows[i][pivot] / rows[pivot][pivot];
+            for j in 0..n {
+                rows[i][j] -= share * rows[pivot][j];
+            }
+            b[i] -= share * b[pivot];
+        }
+    }
+    (0..n).map(|k| b[k] / rows[k][k]).collect()
+}
+
 /// **The volume of the body the page states**, by the divergence theorem
-/// over `Σ L_k(v)·P_k(u)`, the Lagrange basis on `params` for one wall
-/// through every stop (`v_degree` one less than they are), over a grid, and
-/// the caps' fans. Each quad is the mean of its two triangulations.
+/// over `Σ L_k(v)·P_k(u)`, one wall through every stop ([`through`]), over a
+/// grid, and the caps' fans. Each quad is the mean of its two triangulations.
 fn integrated(
     outlines: &[Outline],
     planes: &[SketchPlane<f64>],
     ends: LoftEnds<f64>,
     params: &[f64],
+    degree: usize,
 ) -> f64 {
     const U: usize = 200;
     const V: usize = 200;
+    let basis: Vec<Vec<f64>> = (0..=V)
+        .map(|j| through(params, degree, j as f64 / V as f64))
+        .collect();
     let sub = |p: Point3<f64>| Vec3::new(p.x, p.y, p.z);
     let tri = |a: Vec3<f64>, b: Vec3<f64>, c: Vec3<f64>| a.dot(b.cross(c)) / 6.0;
     let mut volume = 0.0;
@@ -239,15 +295,10 @@ fn integrated(
         };
         let column = |i: usize| -> Vec<Vec3<f64>> {
             let at = stops(i as f64 / U as f64);
-            (0..=V)
-                .map(|j| {
-                    let v = j as f64 / V as f64;
-                    (0..at.len()).fold(Vec3::new(0.0, 0.0, 0.0), |sum, k| {
-                        let basis: f64 = (0..at.len())
-                            .filter(|&m| m != k)
-                            .map(|m| (v - params[m]) / (params[k] - params[m]))
-                            .product();
-                        sum + at[k] * basis
+            (basis.iter())
+                .map(|row| {
+                    (at.iter().zip(row)).fold(Vec3::new(0.0, 0.0, 0.0), |sum, (&p, &share)| {
+                        sum + p * share
                     })
                 })
                 .collect()
@@ -384,7 +435,7 @@ fn a_loft_ends_at_a_point_both_ways() {
             ends,
             2,
         );
-        let want = integrated(&[outline], &stacked_at(&[0.0]), ends, &l.section_params);
+        let want = integrated(&[outline], &stacked_at(&[0.0]), ends, &l.section_params, 2);
         holds(what, &l, ends, want, 1e-4);
         assert_eq!(census(&l), (2, n, n), "{what}, v-degree 2");
     }
@@ -406,7 +457,7 @@ fn a_loft_goes_through_its_outlines_to_the_point() {
         let l = built(what, &outlines, &up.0, up.1, 1);
         holds(what, &l, up.1, frustum(a, b, 2.0) + b / 3.0, 1e-9);
         let l = built(what, &outlines, &up.0, up.1, 2);
-        let want = integrated(&outlines, &up.0, up.1, &l.section_params);
+        let want = integrated(&outlines, &up.0, up.1, &l.section_params, 2);
         holds(what, &l, up.1, want, 1e-4);
 
         let turned: Vec<_> = outlines.iter().rev().cloned().collect();
@@ -419,7 +470,7 @@ fn a_loft_goes_through_its_outlines_to_the_point() {
     let outlines = [circle(1.0, 2), circle(0.9, 2), circle(0.7, 2)];
     let (planes, ends) = (stacked_at(&[0.0, 1.0, 2.0]), to_point((0.5, 0.2, 3.0)));
     let l = built("three circles", &outlines, &planes, ends, 2);
-    let want = integrated(&outlines, &planes, ends, &l.section_params);
+    let want = integrated(&outlines, &planes, ends, &l.section_params, 2);
     holds("three circles", &l, ends, want, 1e-4);
 }
 
@@ -440,7 +491,7 @@ fn a_tilted_outline_lofts_to_a_point() {
     let outlines = [square(1.0), square(0.5)];
     let l = built("tilted", &outlines, &planes, ends, 1);
     // The slab under the tilted square, as the page states it, and the cone.
-    let slab = integrated(&outlines, &planes, LoftEnds::default(), &[0.0, 1.0]);
+    let slab = integrated(&outlines, &planes, LoftEnds::default(), &[0.0, 1.0], 1);
     let over = (at - planes[1].frame().origin()).dot(planes[1].normal().get());
     holds("tilted", &l, ends, slab + over / 3.0, 1e-4);
 }
@@ -686,7 +737,7 @@ fn arcs_of_one_angle_a_rounding_apart_go_on_to_the_point() {
     ];
     let (planes, ends) = (stacked_at(&[0.0, 1.0]), to_point((0.0, 0.0, 2.0)));
     let l = built("quarters", &outlines, &planes, ends, 2);
-    let want = integrated(&outlines, &planes, ends, &l.section_params);
+    let want = integrated(&outlines, &planes, ends, &l.section_params, 2);
     holds("quarters", &l, ends, want, 1e-4);
 }
 
