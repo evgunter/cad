@@ -508,7 +508,8 @@ fn the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime() {
         .collect();
     assert_eq!(tops.len(), 2, "the slit parts the top: {tops:?}");
     let keep = body.get_half_edge(tops[0]).unwrap().start;
-    let joint = body
+    let mut piece = None;
+    let _ = body
         .fuse(
             topo::Joint::Chord {
                 he1: tops[0],
@@ -517,15 +518,18 @@ fn the_keel_as_one_edge_through_the_bore_refuses_at_tier_3_prime() {
             keep,
             tol(),
         )
+        .unwrap()
+        .homing(|made| {
+            // The face has no ring to home.
+            piece = Some(made);
+            Ok::<_, std::convert::Infallible>(())
+        })
         .unwrap();
     // The two-edge face between the keel edges folds into wall b.
-    let gusset = [
-        joint.divided.expect("a joint across one loop divides it"),
-        bore,
-    ]
-    .into_iter()
-    .find(|&f| rings(&body, f)[0].len() == 2)
-    .expect("a two-edge face between the keel edges");
+    let gusset = [piece.expect("a joint across one loop divides it"), bore]
+        .into_iter()
+        .find(|&f| rings(&body, f)[0].len() == 2)
+        .expect("a two-edge face between the keel edges");
     let gusset_outer = body.get_face(gusset).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(gusset_outer).unwrap().boundary else {
         panic!("the two-edge face's loop is a cycle");
