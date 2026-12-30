@@ -508,8 +508,8 @@ geom_core::decisions! {
         PastASeat,
         /// Whether a face beside one that two solids rest on lies behind it.
         BehindASeat,
-        /// How deep the faces at a crossing of two solids' edges reach past
-        /// one of their planes.
+        /// How deep the faces at a touch of two solids reach past one of their
+        /// planes.
         PastAWall,
         /// Whether the plane of one of those faces parts the two solids.
         PartedByAWall,
@@ -7861,84 +7861,127 @@ fn ef_cells_or_refusal<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether the plane of a face at a crossing of two edges parts the two
-/// solids there**: a rest where one of the four faces is a wall whose plane
-/// has its own solid behind it and the other solid in front, to within the
-/// zero band, and unread otherwise. It names no crossing.
+/// **One solid at a touch**, as [`parted_by_a_wall`] reads it.
+enum SideAt<'a, T: Real> {
+    /// The two faces of a straight edge that holds the touch point.
+    Edge(&'a EdgeGeo<T>),
+    /// The faces gathered at a point ([`gather`]).
+    Point(std::collections::BTreeMap<FaceKey, Vec<Held>>),
+}
+
+impl<T: geom_brep::ScalarLanes> SideAt<'_, T> {
+    fn faces(&self) -> Vec<FaceKey> {
+        match self {
+            Self::Edge(e) => vec![e.f_plus, e.f_minus],
+            Self::Point(holds) => holds.keys().copied().collect(),
+        }
+    }
+
+    /// How far the whole of its faces reaches from `p` along `n`, the least and
+    /// the greatest: over a polygon's corners, and over any other face's cover.
+    /// `None` where one has no cover.
+    fn range(
+        &self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        (p, n): (Point3<T>, Vec3<T>),
+        band: Band,
+    ) -> Option<(T, T)> {
+        let of = |f| match planar_face(geo, f) {
+            Some(face) if face.polygon && face.walked.is_ok() => (face.boundary.iter())
+                .map(|v| {
+                    geo.vmap
+                        .get(v)
+                        .map(|&q| (geom::plane_offset(p, n, q), geom::plane_offset(p, n, q)))
+                })
+                .reduce(|a, b| a.zip(b).map(|((l, h), (lo, hi))| (l.min(lo), h.max(hi))))
+                .flatten(),
+            // cover-reader: refuses — the whole of a face at the touch has to keep to its side of a plane: a looser cover reaches farther past it and leaves the touch unread
+            _ => crate::cover::face_range_along(body, f, p, n, band).ok(),
+        };
+        (self.faces().into_iter().map(of))
+            .reduce(|a, b| a.zip(b).map(|((l, h), (lo, hi))| (l.min(lo), h.max(hi))))
+            .flatten()
+    }
+
+    /// Whether the unit direction `n` from `p` is decided out of its material.
+    fn is_left_along(
+        &self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        (p, n): (Point3<T>, Vec3<T>),
+        band: Band,
+    ) -> Result<bool, AttemptEnd> {
+        match self {
+            Self::Edge(e) => wedge(body, &EdgeAt::line(e), p, band)
+                .and_then(|w| strictly_inside(&w, w.bare(n), band))
+                .map(|inside| !inside)
+                .map_err(|_| AttemptEnd::Unread),
+            Self::Point(holds) => {
+                let link = Link::tangent_of(body, geo, holds, p, band);
+                let left = link.map(|link| link.is_left_along(UnitVec3::along(n), band));
+                left.map_err(|_| AttemptEnd::Unread)
+            }
+        }
+    }
+}
+
+/// **Whether the plane of a face at a touch parts the two solids there**, `at`
+/// a point of it: a rest where one of the flat faces at the touch is a wall
+/// whose plane has its own solid behind it and the other solid in front, to
+/// within the zero band, and unread otherwise. It names no crossing.
 ///
 /// Of a wall `f` with outward normal `n`, one length is read: from the lowest
-/// corner of the other edge's two faces to the highest of `f` and the face
-/// beside it, along `n`. A polygon lies in the hull of its corners, so where
-/// that length is zero (or less) no face at the touch reaches further than
-/// that past the plane, on either side of it. In front of that slab there is no
-/// boundary of `f`'s solid at the touch, so `n` out of its wedge says that
-/// all of it is empty of that solid; and behind it the same of the other
-/// solid, with `-n` out of its wedge. So the materials share no more than
-/// the slab, which is the zero band's.
+/// point of the other solid's faces at the touch to the highest of its own
+/// solid's, along `n` ([`SideAt::range`]). Where that length is zero (or less)
+/// no face at the touch reaches further than that past the plane, on either
+/// side of it. In front of that slab there is no boundary of `f`'s solid at the
+/// touch, so `n` out of its material says that all of it is empty of that
+/// solid; and behind it the same of the other solid, with `-n` out of its
+/// material. So the materials share no more than the slab, which is the zero
+/// band's.
 ///
-/// The length is over the whole of each face, and never over a stretch that
-/// a ray is cut to: a wall that leans past the band by its far corner is not
-/// zero, however near the touch the two still look flush. It is what decides
-/// an edge that ends some tens of `ε` from the touch, whose direction carried
-/// a metre on would pass through the other solid ([`Faces::in_turn`]).
+/// **The length is over the whole of every face at the touch**, and never over
+/// a stretch that a ray is cut to: a wall that leans past the band by its far
+/// corner is not zero, however near the touch the two still look flush. It is
+/// what decides an edge that ends some tens of `ε` from the touch, whose
+/// direction carried a metre on would pass through the other solid
+/// ([`Faces::in_turn`]). And it is why neither a ball about the touch nor the
+/// bend of an arc is asked for: a face that comes back past the plane far from
+/// the touch leaves the touch unread.
+///
+/// Whether `n` leaves the material is read off the wedge at a point inside a
+/// straight edge, and at a vertex off the solid's tangent cones
+/// ([`Link::tangent_of`]), which hold a curved face and an arc's corner.
 fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
-    (a, b): (EdgeKey, EdgeKey),
+    (a, b): (&SideAt<'_, T>, &SideAt<'_, T>),
+    p: Point3<T>,
     band: Band,
 ) -> TouchSides {
-    let unread = TouchSides::Unread(TouchUnread::InBand);
-    let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) else {
-        return unread;
-    };
-    let p = ee_cross_point(ea, eb);
-    let walls = [
-        (ea.f_plus, ea, eb),
-        (ea.f_minus, ea, eb),
-        (eb.f_plus, eb, ea),
-        (eb.f_minus, eb, ea),
-    ];
-    let polygons = |e: &EdgeGeo<T>| {
-        let face = |f| planar_face(geo, f).filter(|f| f.polygon && f.walked.is_ok());
-        Some([face(e.f_plus)?, face(e.f_minus)?])
-    };
-    // Whether `wall`, of the edge `own`, parts it from the edge `other`; a
-    // refusal is that wall's, and another may part the two.
-    let parts = |(wall, own, other): (FaceKey, &EdgeGeo<T>, &EdgeGeo<T>)| {
-        let (Some(mine), Some(theirs), Some(n)) = (
-            polygons(own),
-            polygons(other),
-            crate::face_normal::face_outward_normal(body, wall),
-        ) else {
+    let walls = (a.faces().into_iter().map(|wall| (wall, a, b)))
+        .chain(b.faces().into_iter().map(|wall| (wall, b, a)))
+        .filter(|&(wall, ..)| planar_face(geo, wall).is_some());
+    // Whether `wall`, of the solid `own`, parts it from `other`; a refusal is
+    // that wall's, and another may part the two.
+    let parts = |(wall, own, other): (FaceKey, &SideAt<'_, T>, &SideAt<'_, T>)| {
+        let Some(n) = crate::face_normal::face_outward_normal(body, wall) else {
             return Ok(false);
         };
         let n = n.vec();
-        let heights = |faces: [&FaceGeo<T>; 2]| {
-            faces
-                .into_iter()
-                .flat_map(|f| &f.boundary)
-                .map(|v| geo.vmap.get(v).map(|&q| geom::plane_offset(p, n, q)))
-                .collect::<Option<Vec<T>>>()
-        };
-        let (Some(mine), Some(theirs)) = (heights(mine), heights(theirs)) else {
-            return Ok(false);
-        };
-        let (Some(high), Some(low)) = (
-            mine.into_iter().reduce(T::max),
-            theirs.into_iter().reduce(T::min),
-        ) else {
+        let range = |side: &SideAt<'_, T>| side.range(body, geo, (p, n), band);
+        let (Some((_, high)), Some((low, _))) = (range(own), range(other)) else {
             return Ok(false);
         };
         let past = Margin::of(high - low);
         if decide(CensusRead::PastAWall, past, band)? == Sign::Positive {
             return Ok(false);
         }
-        let holds = |e, away| {
-            wedge(body, &EdgeAt::line(e), p, band)
-                .and_then(|w| strictly_inside(&w, w.bare(away), band))
-                .map_err(|_| AttemptEnd::Unread)
-        };
-        Ok::<_, AttemptEnd>(!holds(own, n)? && !holds(other, -n)?)
+        Ok::<_, AttemptEnd>(
+            own.is_left_along(body, geo, (p, n), band)?
+                && other.is_left_along(body, geo, (p, -n), band)?,
+        )
     };
     let read = k_stats::read_in_turn(CensusRead::PartedByAWall, walls, |wall| {
         let parted =
@@ -7947,7 +7990,7 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
     });
     match read {
         Ok(Ok(_)) => TouchSides::Rest(rest_read::RestRead::parted_by_a_wall()),
-        Ok(Err(_)) => unread,
+        Ok(Err(_)) => TouchSides::Unread(TouchUnread::InBand),
         Err(never) => match never {},
     }
 }
@@ -14037,6 +14080,7 @@ mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
+mod round_on_a_plane;
 mod run_sheets;
 mod seat_between;
 mod spline_apart;
@@ -15423,16 +15467,31 @@ impl TouchSite {
                 Err(verdict) => verdict,
             })
         };
-        let Self::EdgeCross(a, b) = self else {
-            return (links().into(), at.get());
-        };
+        if !matches!(self, Self::EdgeCross(..)) {
+            // Where a curved face or edge at the touch has no link, a plane
+            // there may still part the two solids.
+            let read = match links() {
+                TouchVerdict::Unread(why) if why.curved_unread() => {
+                    match self.by_a_wall(body, geo, ties, band) {
+                        Some((rest @ TouchSides::Rest(_), p)) => {
+                            at.set(Some(p));
+                            rest
+                        }
+                        _ => TouchSides::Unread(why),
+                    }
+                }
+                read => read.into(),
+            };
+            return (read, at.get());
+        }
         let read = k_stats::read_in_turn_with(
             CensusRead::CrossedMaterials,
             [CrossingBy::Links, CrossingBy::AWall],
             |by, _| {
                 let read = match by {
                     CrossingBy::Links => links().into(),
-                    CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+                    CrossingBy::AWall => (self.by_a_wall(body, geo, ties, band))
+                        .map_or(TouchSides::Unread(TouchUnread::InBand), |(read, _)| read),
                 };
                 match read {
                     TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
@@ -15443,6 +15502,10 @@ impl TouchSite {
                             report: why,
                         }))
                     }
+                    TouchSides::Unread(why) if why.curved_unread() => Ok(Err(Ended {
+                        ending: AttemptEnd::Unread,
+                        report: why,
+                    })),
                     TouchSides::Unread(why) => Err(why),
                 }
             },
@@ -15460,6 +15523,34 @@ impl TouchSite {
             Err(why) => TouchSides::Unread(why),
         };
         (sides, at.get())
+    }
+
+    /// **The touch read by the plane of a flat face there**
+    /// ([`parted_by_a_wall`]), and where: at the vertex the site names, where
+    /// two straight edges cross, or in the middle of what they share. `None`
+    /// for another site, or where the touch does not read.
+    fn by_a_wall<T: geom_brep::ScalarLanes>(
+        self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        ties: &Ties,
+        band: Band,
+    ) -> Option<(TouchSides, Point3<T>)> {
+        let (a, b, p) = if let Some((keys, p, (sa, sb))) = self.point(body, geo, ties).ok()? {
+            let side = |s| gather(body, geo, ties, s, &keys).ok().map(SideAt::Point);
+            (side(sa)?, side(sb)?, p)
+        } else {
+            let (Self::EdgeCross(a, b) | Self::EdgeEdge(a, b)) = self else {
+                return None;
+            };
+            let (ea, eb) = (geo.line_edge(a)?, geo.line_edge(b)?);
+            let p = match self {
+                Self::EdgeCross(..) => ee_cross_point(ea, eb),
+                _ => span_mid(ea, ee_overlap_span(ea, eb)),
+            };
+            (SideAt::Edge(ea), SideAt::Edge(eb), p)
+        };
+        Some((parted_by_a_wall(body, geo, (&a, &b), p, band), p))
     }
 
     /// **Two solids meeting along a line, read by the wedge reading**
@@ -17421,6 +17512,9 @@ enum PartedBy<'a, T> {
     /// A recorded touch beside the pair: the wall, the planar face it stands
     /// on, and the face read against the two ([`point::clear_beside_touch`]).
     Touch((FaceKey, FaceKey, FaceKey)),
+    /// A wall and a flat face: whatever they share is asked at an edge of the
+    /// wall ([`round_on_a_plane`]), like [`Self::InSight`] read off no gap.
+    AtAnEdge((FaceKey, FaceKey), round_on_a_plane::Lies),
     /// Two flat faces: nothing they share hides from the sweeps
     /// ([`in_plane::arcs_in_sight`]). So the two stand apart, up to what the
     /// sweeps said of the pair: this is the question's own yes, though, like
@@ -17604,10 +17698,10 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // sweeps of cells read all that the two can share
                 // ([`in_plane::arcs_in_sight`]), whatever they share is on
                 // record by its own finding or touch, and there is nothing
-                // left here to refuse. It is the last reading of the second
-                // question. Of a pair that an earlier finding decided to meet
-                // it and a seat's plane are the only ones asked, the seat's
-                // first. Which comes first changes no answer: each shows by
+                // left here to refuse. A wall and a flat face have such a
+                // reading too ([`round_on_a_plane`]). Of a pair that an earlier
+                // finding decided to meet, these and a seat's plane are the only
+                // ones asked. Which comes first changes no answer: each shows by
                 // itself that the sweeps say whatever the pair shares.
                 let on_record = held(a, b);
                 let meets = met.contains(&(a.face, b.face));
@@ -17618,7 +17712,15 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 let seats = std::cell::OnceCell::new();
                 let seats =
                     || seats.get_or_init(|| seat_between::seats(body, declared, a.face, b.face));
-                let clear = (!meets || flat || !on_record.is_empty() || !seats().is_empty())
+                // A wall and a flat face, which may touch and hide nothing too
+                // ([`round_on_a_plane`]).
+                let wall_on_a_plane = match (a.planar, b.planar) {
+                    (false, true) if !b.lone => Some((a.face, b.face)),
+                    (true, false) if !a.lone => Some((b.face, a.face)),
+                    _ => None,
+                };
+                let may_touch = flat || wall_on_a_plane.is_some();
+                let clear = (!meets || may_touch || !on_record.is_empty() || !seats().is_empty())
                     && read_candidate(BACKSTOP_REACHES, [i, j], || {
                         let stands = k_stats::read_in_turn(
                             StandsOnRead::Stands,
@@ -17644,7 +17746,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         }
                         // reader_door: door — the question's own escalation is on the record, and the pair is named below
                         if matches!(stands, Ok(Err(Unanswered::Escalated { .. })))
-                            || (meets && !flat && seats().is_empty())
+                            || (meets && !may_touch && seats().is_empty())
                         {
                             return (CandidateRead::Stands, false);
                         }
@@ -17658,21 +17760,29 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                             .chain(between.flatten())
                             .chain((!meets).then_some(PartedBy::Pair))
                             .chain(touches.filter(|_| !meets))
+                            .chain(wall_on_a_plane.into_iter().flat_map(|pair| {
+                                use round_on_a_plane::Lies::{Square, Tangent};
+                                [Square, Tangent].map(|lies| PartedBy::AtAnEdge(pair, lies))
+                            }))
                             .chain(flat.then_some(PartedBy::InSight));
+                        let shown = |read: Result<(), stands_on::Unshown>| match read {
+                            Ok(()) => Ok(Sign::Positive),
+                            Err(why) => Err(Ended {
+                                ending: why.ending(),
+                                report: (),
+                            }),
+                        };
                         let read = k_stats::read_in_turn(SeparatingRead::Apart, attempts, |by| {
                             let parts = match by {
                                 PartedBy::Axis(along) => gap(along),
                                 PartedBy::Seat(&seat) => {
                                     let walls = [a.face, b.face];
-                                    match seat_between::parts(body, walls, seat, band) {
-                                        Ok(()) => true,
-                                        Err(why) => {
-                                            return Ok(Err(Ended {
-                                                ending: why.ending(),
-                                                report: (),
-                                            }));
-                                        }
-                                    }
+                                    return Ok(shown(seat_between::parts(body, walls, seat, band)));
+                                }
+                                PartedBy::AtAnEdge(pair, lies) => {
+                                    return Ok(shown(round_on_a_plane::asked_at_an_edge(
+                                        body, pair, lies, band,
+                                    )));
                                 }
                                 PartedBy::Pair => {
                                     let parts = faces_stand_apart(x, y, &[], band);

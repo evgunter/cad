@@ -100,6 +100,12 @@ geom_core::decisions! {
         /// How much more a face climbs over its own extent than one at the
         /// least slope that is read.
         Steep,
+        /// How high a cylinder's axis is over a plane that its wall comes
+        /// near.
+        Axis,
+        /// How far a corner of a flat face is past the plane through that
+        /// axis, or off the wall.
+        Corner,
     }
 }
 
@@ -125,16 +131,24 @@ impl Held {
     /// face `seat` as its seats: what is held where every touch of `w`'s
     /// edges and vertices is asked for elsewhere (`super::seat_between`).
     pub(super) fn boundary<T: Real>(body: &Body<T>, w: FaceKey, seat: FaceKey) -> Self {
-        let edges: BTreeSet<_> = (body.proven_face(w).edges().into_iter())
-            .map(|e| e.edge)
-            .collect();
         let shared = super::faces_across(body, w).into_iter();
+        Self {
+            seats: shared.filter(|s| s.1 == seat).map(|s| s.0).collect(),
+            ..Self::whole_boundary(body, w)
+        }
+    }
+
+    /// [`Held::boundary`] with no seat: every edge is measured against the
+    /// plane.
+    pub(super) fn whole_boundary<T: Real>(body: &Body<T>, w: FaceKey) -> Self {
         Self {
             vertices: (body.proven_face(w).boundary())
                 .map(|member| member.vertex())
                 .collect(),
-            seats: shared.filter(|s| s.1 == seat).map(|s| s.0).collect(),
-            edges,
+            seats: BTreeSet::new(),
+            edges: (body.proven_face(w).edges().into_iter())
+                .map(|e| e.edge)
+                .collect(),
         }
     }
 
@@ -197,6 +211,16 @@ impl<T: Decide> Over<T> {
         })
     }
 
+    /// The plane through `origin`, up the unit normal `up`.
+    pub(super) fn new(origin: Point3<T>, up: Vec3<T>) -> Self {
+        Self { origin, up }
+    }
+
+    /// Its unit normal, up.
+    pub(super) fn up(&self) -> Vec3<T> {
+        self.up
+    }
+
     /// The same plane from its other side.
     pub(super) fn reversed(self) -> Self {
         Self {
@@ -205,7 +229,7 @@ impl<T: Decide> Over<T> {
         }
     }
 
-    fn height(&self, p: Point3<T>) -> T {
+    pub(super) fn height(&self, p: Point3<T>) -> T {
         (p - self.origin).dot(self.up)
     }
 
@@ -783,12 +807,27 @@ pub(super) fn climbs<T: geom_brep::ScalarLanes>(
         let (cells, ..) = chart_cells(x, w, (surface, chart), band).ok_or(Unshown::No)?;
         return show(all_climb(cells, over.values(), band));
     }
+    climbs_at((x, w), over, least_slope(band), band)
+}
+
+/// [`climbs`] at no less than the slope `least`. A spline is not read.
+///
+/// # Errors
+///
+/// As [`climbs`].
+pub(super) fn climbs_at<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    least: T,
+    band: Band,
+) -> Shown {
+    let surface = x.proven_face(w).surface().map_err(|_| Unshown::No)?;
     // cover-reader: refuses — the face's extent bounds how far along its axis a wall is on the plane, and is the lever of its slope: a looser cover allows more of the carrier and leaves the pair refused
     let cover = crate::cover::face_cover(x, w, band).map_err(|_| Unshown::No)?;
     let extent = cover.ball().1;
     let near = band.escalate_width().at();
-    let least = slope_near(surface, over, near, |at, a| cover.range_along(at, a));
-    let more = (least.ok_or(Unshown::No)? - least_slope(band)) * extent;
+    let slope = slope_near(surface, over, near, |at, a| cover.range_along(at, a));
+    let more = (slope.ok_or(Unshown::No)? - least) * extent;
     show(decide(StandsOnRead::Steep, Margin::of(more), band)? == Sign::Positive)
 }
 
@@ -884,6 +923,14 @@ fn slope_near<T: Decide>(
 fn least_slope<T: Real>(band: Band) -> T {
     let (zero, escalate): (T, T) = (band.zero_width().at(), band.escalate_width().at());
     count::<T>(4) * zero / (escalate - zero)
+}
+
+/// **The slope at which a run down from a gap of up to `(K − 1)·z` ends within
+/// the band** (`super::round_on_a_plane`): `(K − 1)/K`, which is 64° at the
+/// default `K` of 10.
+pub(super) fn square_slope<T: Real>(band: Band) -> T {
+    let (zero, escalate): (T, T) = (band.zero_width().at(), band.escalate_width().at());
+    (escalate - zero) / escalate
 }
 
 /// [`climbs`] of a spline's `cells`: each is above the band, or climbs along

@@ -3810,6 +3810,21 @@ impl<T: Decide> Link<T, Dir<T>> {
             ..link
         })
     }
+
+    /// **Whether the unit direction `n` is decided out of the material**, by the
+    /// cones' first order, read as far out as a face of the link runs. A link
+    /// with a horn or a lobe, which no sector stands for, and one that does not
+    /// close say nothing.
+    pub(crate) fn is_left_along(&self, n: UnitVec3<T>, band: Band) -> bool {
+        let rd = Reading::plain(band).into();
+        let Some((ray, _)) = (self.cone.sectors.iter()).find_map(|s| s.wedges.first()) else {
+            return false;
+        };
+        self.horns.is_empty()
+            && self.lobes.is_empty()
+            && self.cone.held_closed(rd).is_ok()
+            && self.cone.reads_over(Dir::at(n, ray.arm()), rd) == Some(Material::Out)
+    }
 }
 
 impl<T: Decide> FaceSector<T, Dir<T>> {

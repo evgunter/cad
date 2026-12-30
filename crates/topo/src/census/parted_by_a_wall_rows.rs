@@ -62,7 +62,9 @@ fn read((body, (a, b)): &(Body<f64>, (EdgeKey, EdgeKey))) -> (TouchSides, TouchS
     let geo = snapshot(body);
     let site = TouchSite::EdgeCross(*a, *b);
     (
-        parted_by_a_wall(body, &geo, (*a, *b), band),
+        site.by_a_wall(body, &geo, &Ties::default(), band)
+            .unwrap()
+            .0,
         site.verdict(body, &geo, &Ties::default(), band),
     )
 }
