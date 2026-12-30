@@ -7864,7 +7864,8 @@ fn from_the_apex_into_the_other_half<T: Decide>(
 ) -> bool {
     surface.cone().is_some_and(|cone| {
         decide(ConeNappeRead::Apex, Margin::of(cone.along_ruling(on)), band) == Ok(Sign::Zero)
-    }) && on_a_cones_other_half(surface, off, band) && band.zero() < 0.0
+    }) && on_a_cones_other_half(surface, off, band)
+        && band.zero() < 0.0
 }
 
 /// **A span's event against a face whose carrier it meets at `known` points
