@@ -8,7 +8,7 @@ priority: P2
 cost: M
 ---
 
-A block x -0.5 to 3.5, y 0 to 3, z 0 to 2.8. A post of radius 0.5 about (1, 1.5), z 1.5 to 3. A bar
+A block x -0.5 to 3.5, y 0 to 3, z 0 to 2.8. A post of radius 0.5 about (1, 1.5), z 1 to 3. A bar
 of radius 0.5 along x, axis at y 1.5 and z 2, from x 0.5 to 4.5. The post's wall is two halves,
 and the edges between them, at y = 1 and y = 2, touch the bar from outside at z = 2.
 

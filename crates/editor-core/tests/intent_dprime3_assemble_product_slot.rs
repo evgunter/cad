@@ -1253,7 +1253,8 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
             1,
         ),
         // The two bars' bottom edges lie on one line, over different lengths,
-        // and the post's side takes that line from (1, 2, 2) on.
+        // and the post's side takes that line from (1, 2, 2) on: what is left
+        // of it there is of the longer one.
         (
             "a line of two parts",
             &flush,
@@ -1270,29 +1271,34 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
         let cut = Fused::of_boxes("dprime3-points", parts, from);
         assert_eq!(cut.made_and_shared(what), [made, 0], "{what}");
     }
+    // The same two bars, and a post whose corner touches that line: it is of
+    // both, and outside the post on each side, though the shorter bar's edge
+    // starts past the end of what is left before the point.
+    let part = |[x, y, z]: [[f64; 2]; 3]| (oblong(x, y), z);
+    let post = vec![(1.0, 2.0), (2.0, 1.0), (3.0, 2.0), (2.0, 3.0)];
+    let parts = vec![part(flush[0]), part(flush[1]), (post, [1.0, 3.0])];
+    let from = part([[0.5, 1.5], [1.5, 2.5], [1.5, 2.5]]);
+    let touch = Fused::of_prisms("dprime3-points", parts, from);
+    assert_eq!(touch.made_and_shared("a touched line of two parts"), [1, 0]);
     // At a corner of the block the block's own vertex is there too, and the
-    // cut has that one.
+    // cut has that one, under the block's name for it.
     let corner = [[1.0, 1.1], [0.2, 0.3], [0.2, 0.3]];
     let cut = Fused::of_boxes("dprime3-points", &bolt, corner);
     assert_eq!(cut.made_and_shared("at its corner"), [0, 0]);
-    let of_block = |name: &StableName| {
-        matches!(name.path.as_slice(), [RoleSeg::From { read, .. }]
-            if cut.doc.output(cut.from, 0) == Some(*read))
-    };
     let there = BTreeSet::from(["(1 0.2 0.2)".to_owned()]);
     let names = cut.one_table("at its corner");
     assert!(
         names
             .iter()
-            .any(|(n, at)| n.kind == EntityKind::Vertex && *at == there && of_block(n)),
+            .any(|(n, at)| n.kind == EntityKind::Vertex && *at == there && n.node == cut.from),
         "{names:#?}"
     );
 }
 
 /// **A point on an edge of a part that uniting the parts dropped refuses**,
-/// in both orders. A round post stands on a round bar of its own radius, and
-/// the edges between the halves of its wall touch the bar from outside. Below
-/// the touch the bar's end leaves the wall open, so the halves are one face
+/// in both orders. A round post and a round bar of one radius overlap, and
+/// the edges between the halves of the post's wall touch the bar from outside.
+/// The bar's end leaves the wall open, so the halves are one face
 /// and the edge is gone, though the bar covers none of it. The bar moved
 /// across by 0.01 covers one of the two edges and leaves the other clear.
 ///
@@ -1304,7 +1310,7 @@ fn a_point_on_an_edge_that_uniting_a_cuts_tool_dropped_refuses() {
         let (mut doc, frame) = block(doc("dprime3-dropped"), [0.0; 2], 1.0, 1.0);
         let mut rods = Vec::new();
         for (at, [u, v], length) in [
-            ([1.0, 1.5, 1.5], [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], 1.5),
+            ([1.0, 1.5, 1.0], [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], 2.0),
             (
                 [0.5, 1.5 + across, 2.0],
                 [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
@@ -1336,7 +1342,8 @@ fn a_point_on_an_edge_that_uniting_a_cuts_tool_dropped_refuses() {
     let touch = over(0.0);
     for doc in [&touch.doc, &touch.turned()] {
         let ev = run(doc, &EvalOptions::default());
-        assert!(ev.value(touch.by_union).is_some(), "the way round builds");
+        let error = ev.node_error(touch.by_union);
+        assert!(error.is_none(), "the way round builds: {error:?}");
         let said = ev
             .node_error(touch.cut)
             .expect("it refuses")
@@ -1344,7 +1351,8 @@ fn a_point_on_an_edge_that_uniting_a_cuts_tool_dropped_refuses() {
             .to_string();
         assert!(said.contains("stands where parts"), "{said}");
     }
-    over(0.01).made_and_shared("moved across");
+    let [made, _] = over(0.01).made_and_shared("moved across");
+    assert_eq!(made, 5);
 }
 
 /// **A corner that several parts of a cut's tool share is the `Merged` of

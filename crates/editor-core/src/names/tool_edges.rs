@@ -581,22 +581,37 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         let p = vertex_point(at.body, at.vertex);
         let mut rims: BTreeMap<EdgeKey, [bool; 2]> = BTreeMap::new();
         let mut loose = Vec::new();
+        // The lines are those that the material's edges there are pieces of.
+        // Whether each has a side is read of every edge there that runs along
+        // it, since one can end past a line that it lies on beside another.
+        let mut beside = Vec::new();
         for &e in &at.edges {
-            // Of a line that parts share, each part's edge that comes to the
-            // point is one, also where the material's edge ends past it.
-            let lain = match self.lies_with(e, true)? {
+            let (lies, all) = match self.lies_with(e, true)? {
                 Some((Lies::Untold, _)) | None => return Ok(None),
-                Some((_, all)) => self.at(&all, p)?,
+                Some(read) => read,
+            };
+            let named = match lies {
+                Lies::Within(l) => vec![l],
+                Lies::Along { edges, .. } => self.at(&edges, p)?,
+                Lies::Untold => return Ok(None),
             };
             let m = &self.edges[&e];
             let (start, end) = edge_ends(m.body, m.edge);
             // Before the vertex and after it, along the edge as it is stored.
             let has = [end == at.vertex, start == at.vertex];
-            if lain.is_empty() {
+            if named.is_empty() {
                 loose.push((&m.sides, has));
             }
-            for l in lain {
+            for l in named {
                 add(rims.entry(l.edge).or_default(), has, l.same_way);
+            }
+            for l in self.at(&all, p)? {
+                beside.push((l, has));
+            }
+        }
+        for (l, has) in beside {
+            if let Some(on) = rims.get_mut(&l.edge) {
+                add(on, has, l.same_way);
             }
         }
         let gone = |has: &[bool; 2]| *has != [true; 2];
