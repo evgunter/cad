@@ -74,11 +74,14 @@ struct Piece<T: geom_core::Real> {
     curve: Option<(geom::Curve3<T>, (T, T))>,
 }
 
+/// A box in plan: its range along each of two axes.
+type Extent<T> = [(T, T); 2];
+
 /// An outline as [`Facing::parted`] reads it.
 struct Outline<T: geom_core::Real> {
-    edges: Vec<(Piece<T>, [(T, T); 2])>,
+    edges: Vec<(Piece<T>, Extent<T>)>,
     /// The box of them all.
-    reach: [(T, T); 2],
+    reach: Extent<T>,
     /// A corner of the outer loop.
     corner: Point3<T>,
 }
@@ -300,7 +303,7 @@ impl<'b, T: geom_brep::ScalarLanes> Facing<'b, T> {
         Some([self.outline(0, &axes)?, self.outline(1, &axes)?])
     }
 
-    fn apart(&self, a: &[(T, T); 2], b: &[(T, T); 2]) -> bool {
+    fn apart(&self, a: &Extent<T>, b: &Extent<T>) -> bool {
         let (part, _) = Wanting::reading(
             "boxes apart answer, and with none what they hold is read",
             || (a.iter().zip(b)).any(|(&a, &b)| ranges_apart(a, b, 0.0, self.band)),
