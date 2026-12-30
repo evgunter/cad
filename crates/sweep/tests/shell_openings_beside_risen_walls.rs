@@ -1183,14 +1183,15 @@ fn swept(outline: &[(f64, f64)]) -> f64 {
 
 /// `body` opens at `wall`, which goes all the way round, and the wall ends in
 /// a band at each boundary: which region each lies in, and the heights that
-/// it is between.
+/// it is between, from below. The record has them from the seam's start, which
+/// is at either end.
 fn ends_in_bands(
     what: &str,
     body: &AtRestBody<f64>,
     wall: FaceKey,
     t: f64,
     whole: (f64, usize),
-    bands: [(RimOutline, Span); 2],
+    mut bands: [(RimOutline, Span); 2],
 ) -> Shelled<f64> {
     let (made, _) = stands(what, body, &[wall], t, whole);
     let what = format!("{what} at {t} mm");
@@ -1207,6 +1208,10 @@ fn ends_in_bands(
             .y
             * 1e3
     };
+    let first = made.body.edge_vertices(rim.seam_pieces[0].piece).unwrap().0;
+    if height(first) > (bands[0].1.1 + bands[1].1.0) / 2. {
+        bands.reverse();
+    }
     for (((part, seam), place), (of, (low, high))) in (rim.parts.iter())
         .zip(&rim.seam_pieces)
         .zip([RimPlace::Round, RimPlace::Hole])
@@ -1411,17 +1416,7 @@ fn a_lipped_bore_opens_at_its_wall() {
             (8., 30. + t),
         ];
         let want = swept(&outline) - swept(&hollow);
-        let on = (body.edges()).find(|&(e, _)| {
-            let ends = body.edge_vertices(e).unwrap();
-            ends.0 != ends.1 && boundary(&body, wall).contains(&e)
-        });
-        // The outline goes down the bore, and so does its seam.
-        let (first, _) = body.edge_vertices(on.unwrap().0).unwrap();
-        let up = body.vertex_points().find(|(k, _)| *k == first).unwrap().1.y < 1e-3;
-        let mut bands = [(Opened, (0., t)), (Hollow, (30., 30. + t))];
-        if !up {
-            bands.reverse();
-        }
+        let bands = [(Opened, (0., t)), (Hollow, (30., 30. + t))];
         ends_in_bands("a lipped bore", &body, wall, t, (want, 1), bands);
     }
 }
@@ -1495,36 +1490,76 @@ fn a_flanged_tubes_short_wall_is_filled() {
     ends_in_bands("a short wall", &body, wall, 1., (want, 1), bands);
 }
 
+/// A dome and a cone's tip on a wider disc, and a void of each shape. The wall
+/// goes round a pole, so it ends in one band: the hollow goes on past the
+/// dome's foot into the disc, and round the void it is the opened face that
+/// goes on past the wall's.
 #[test]
-fn zz_dome() {
-    for outline in [
-        vec![
-            (0., 0., 0.),
-            (20., 0., 0.),
-            (20., 5., 0.),
-            (10., 5., (PI / 8.).tan()),
-            (0., 15., 0.),
-        ],
-        vec![
-            (0., 0., 0.),
-            (20., 0., 0.),
-            (20., 5., 0.),
-            (10., 5., 0.),
-            (0., 15., 0.),
-        ],
+fn a_dome_on_a_wider_disc_opens() {
+    let quarter = (PI / 8.).tan();
+    // What each sweeps from `y` over its foot, up to its pole.
+    let round = |y: f64| PI * (100. * (10. - y) - (1000. - y.powi(3)) / 3.);
+    let tip = |y: f64| PI * (10. - y).powi(3) / 3.;
+    let disc = |r: f64, high: f64| PI * r * r * high;
+    let block = [(0., -20.), (40., -20.), (40., 30.), (0., 30.)];
+    for (what, bulge, above) in [
+        ("a dome", quarter, &round as &dyn Fn(f64) -> f64),
+        ("a tip", 0., &tip),
     ] {
+        let outline = [
+            (0., 0., 0.),
+            (20., 0., 0.),
+            (20., 5., 0.),
+            (10., 5., bulge),
+            (0., 15., 0.),
+        ];
         let body = turned_bulged(&outline, Revolution::Full);
-        for (f, _) in body.faces() {
-            let on = body.face_surface(f).unwrap();
-            if matches!(
-                on,
-                geom::Surface::Sphere { .. } | geom::Surface::Cone { .. }
-            ) {
-                match open(&body, &[f], 1.) {
-                    Ok(_) => println!("DOME opens"),
-                    Err(e) => println!("DOME {e}"),
-                }
-            }
+        let void = less(&turned(&block, Revolution::Full), &body);
+        let whole = disc(20., 5.) + above(0.);
+        for t in WALLS {
+            let opened = |body: &AtRestBody<f64>, (want, shells): (f64, usize), of, wall: Span| {
+                let found = body.faces().map(|(face, _)| face).find(|&face| {
+                    let on = body.face_surface(face).unwrap();
+                    matches!(
+                        on,
+                        geom::Surface::Sphere { .. } | geom::Surface::Cone { .. }
+                    )
+                });
+                let face = found.expect("the face at the pole");
+                let (made, _) = stands(what, body, &[face], t, (want, shells));
+                let rim = &made.naming.rims[0];
+                let kinds: Vec<_> = rim.parts.iter().map(|part| (part.of, part.place)).collect();
+                assert_eq!(kinds, [(of, RimPlace::Round)], "{what} at {t} mm");
+                assert!(rim.seam_pieces.is_empty(), "{what} at {t} mm");
+                let ends = boundary(&made.body, rim.parts[0].face);
+                let height = |v| {
+                    made.body
+                        .vertex_points()
+                        .find(|(k, _)| *k == v)
+                        .unwrap()
+                        .1
+                        .y
+                };
+                let at = ends.iter().flat_map(|&edge| {
+                    let (a, b) = made.body.edge_vertices(edge).unwrap();
+                    [height(a) * 1e3, height(b) * 1e3]
+                });
+                let (low, high) = at.fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(y), h.max(y)));
+                assert!(
+                    (low - wall.0).abs() < 1e-9 && (high - wall.1).abs() < 1e-9,
+                    "{what} at {t} mm: a band from {low} to {high}"
+                );
+            };
+            let hollow = disc(20. - t, 5. - 2. * t) + above(-t);
+            opened(&body, (whole - hollow, 1), RimOutline::Hollow, (5. - t, 5.));
+            let outer = disc(40., 50.) - disc(40. - t, 50. - 2. * t);
+            let round = disc(20. + t, 5. + 2. * t) + above(t);
+            opened(
+                &void,
+                (outer + round - whole, 3),
+                RimOutline::Opened,
+                (5., 5. + t),
+            );
         }
     }
 }

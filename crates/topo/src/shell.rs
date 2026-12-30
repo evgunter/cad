@@ -297,7 +297,10 @@
 //!   survives under its key and no face carries a ring. Built through a
 //!   POLE: one face whose seam ends there, its wrap tip (the cap a full
 //!   revolve mints), or two branches whose seams meet there (a cap cut
-//!   along a meridian). Built between two boundaries (one face
+//!   along a meridian). Where a wall rises round such a face, as round a
+//!   dome on a wider disc, the hollow runs on past its boundary, and it is
+//!   the hollow's side that survives and is cut ([`runs_on_from_a_pole`]).
+//!   Built between two boundaries (one face
 //!   walking one seam, the band a full revolve mints): that chart's rim
 //!   is TWO bands, one at each boundary, each a part of the rim
 //!   ([`band_between_boundaries`]). A band lies in the opened face, or,
@@ -1798,7 +1801,8 @@ pub enum RimShell {
     /// The designated chart is on the operand's OUTER shell: the
     /// designated face survives as the rim, its cavity counterpart
     /// dies, and the ring's entities are inward twins (rows verbatim
-    /// from the `inner_*` rows).
+    /// from the `inner_*` rows). Where no part of the rim is the opened
+    /// face's ([`RimPart::of`]), the designated face dies.
     Outer,
     /// The designated chart is on an operand VOID: the counterpart's
     /// twin survives as the rim (it faces the gap), the designated
@@ -2563,11 +2567,20 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // over as a SEAMED BAND rather than a ring — a ring there would
         // be a face whose domain closes with no wrap edge to close it
         // across.
-        let survivor_chart = match side {
-            RimShell::Void => &sources,
-            RimShell::Outer => &group,
+        let (survivor_chart, other_chart) = match side {
+            RimShell::Void => (&sources, &group),
+            RimShell::Outer => (&group, &sources),
         };
         let wraps = wraps_its_period(&out, survivor_chart, band)?;
+        // Through a pole the band is a stretch of the larger region, and it is
+        // that region's side that survives: the smaller one's boundary is on
+        // its seam.
+        let exchanged =
+            wraps && runs_on_from_a_pole(&out, survivor_chart, other_chart, &twins, band)?;
+        let kept = match (side, exchanged) {
+            (RimShell::Outer, false) | (RimShell::Void, true) => RimOutline::Opened,
+            (RimShell::Void, false) | (RimShell::Outer, true) => RimOutline::Hollow,
+        };
         let beside_open = group
             .iter()
             .flat_map(|&face| face_neighbours(body, face))
@@ -2579,8 +2592,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             // two opened faces that share an edge leave no wall along it.
             return Err(ShellError::OpenFacesDisconnect { shell, components });
         }
-        let keeps = |which: RimShell| wraps && side == which;
-        let mouth = if keeps(RimShell::Outer) {
+        let keeps = |which: RimOutline| wraps && kept == which;
+        let mouth = if keeps(RimOutline::Opened) {
             None
         } else {
             Some(canonicalize_chart(
@@ -2591,7 +2604,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &mut naming.dead,
             )?)
         };
-        let counterpart = if keeps(RimShell::Void) {
+        let counterpart = if keeps(RimOutline::Hollow) {
             None
         } else {
             Some(canonicalize_chart(
@@ -2605,9 +2618,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let reduced = |face: Option<FaceKey>, chart: &[FaceKey]| {
             face.map_or_else(|| chart.to_vec(), |face| vec![face])
         };
-        let (host_faces, guest) = match side {
-            RimShell::Void => (reduced(counterpart, &sources), mouth),
-            RimShell::Outer => (reduced(mouth, &group), counterpart),
+        let (host_faces, guest) = match kept {
+            RimOutline::Hollow => (reduced(counterpart, &sources), mouth),
+            RimOutline::Opened => (reduced(mouth, &group), counterpart),
         };
         let Some(guest) = guest else {
             unreachable!("the side that dies in the glue is always reduced to one face")
@@ -2632,10 +2645,6 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 seamed_band(&mut out, &site, band, tol, &mut naming.dead)?;
                 None
             };
-            let of = match side {
-                RimShell::Outer => RimOutline::Opened,
-                RimShell::Void => RimOutline::Hollow,
-            };
             let rows = PartRows {
                 operand: body,
                 twins: &twins,
@@ -2644,7 +2653,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             };
             let (parts, seam_pieces) = match two {
                 None => {
-                    let round = rows.part(&out, &host_faces, of, RimPlace::Round);
+                    let round = rows.part(&out, &host_faces, kept, RimPlace::Round);
                     (vec![round], Vec::new())
                 }
                 Some(TwoBands { bands, seam_pieces }) => {
@@ -3882,6 +3891,50 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// Whether the region that `others` cover runs on past the boundary of the one
+/// that `survivors` do, on a chart that each wraps through a pole: one face
+/// whose one seam ends at its tip, where nothing else does. The hollow does so
+/// under a wall that rises round a dome, and the opened face round a void's.
+///
+/// A corner that is not placed is not past the boundary, and
+/// [`seamed_band`] refuses it.
+///
+/// # Errors
+///
+/// The band's escalation.
+fn runs_on_from_a_pole<T: Decide>(
+    body: &Body<T>,
+    survivors: &[FaceKey],
+    others: &[FaceKey],
+    twins: &TwinIndex,
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    let (&[_], &[other]) = (survivors, others) else {
+        return Ok(false);
+    };
+    let [seam] = interior_edges(body, survivors)[..] else {
+        return Ok(false);
+    };
+    let ends = edge_ends(body, seam);
+    let end = match ends.map(|v| valence(body, v) == 1) {
+        [true, false] => ends[1],
+        [false, true] => ends[0],
+        _ => return Ok(false),
+    };
+    let Some(corner) = guest_corner(body, other, twins, end) else {
+        return Ok(false);
+    };
+    let Some(curve) = body.proven_edge(seam).certified() else {
+        unreachable!("{seam:?} is a seam of a finished wall, which has no null edge")
+    };
+    let corner = body.resolve_vertex_point(corner, crate::live::Proven);
+    let placed = placed_on(curve.carrier(), curve.params(), corner, band)?;
+    Ok(matches!(
+        placed,
+        Some((geom_brep::curve_pair::Place::Past, _))
+    ))
 }
 
 /// The pole of a chart that wraps through one ([`seamed_band`]).

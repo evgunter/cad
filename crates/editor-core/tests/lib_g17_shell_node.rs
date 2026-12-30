@@ -995,6 +995,9 @@ fn a_flange_leaves_the_names_at_a_tubes_other_end() {
     let (same, of_flanged) = opened_round_wall(&flanged);
     assert_eq!(wall, same, "the two walls have one name");
     let (_, of_bobbin) = opened_round_wall(&bobbin);
+    // A cone's tip on a wider disc: one wall's end, on an uncut seam.
+    let tip = [(0.5, 0.5), (0.0, 1.0), (0.0, 0.0), (1.0, 0.0), (1.0, 0.5)];
+    let (_, of_tip) = opened_round_wall(&tip);
 
     let rims = |names: &[StableName]| -> Vec<RoleSeg> {
         let last = names.iter().filter_map(|name| name.path.last().cloned());
@@ -1022,12 +1025,14 @@ fn a_flange_leaves_the_names_at_a_tubes_other_end() {
     assert_eq!((rims(&of_plain).len(), ends(&of_plain)), (2, 0));
     assert_eq!((rims(&of_flanged).len(), ends(&of_flanged)), (1, 1));
     assert_eq!((rims(&of_bobbin).len(), ends(&of_bobbin)), (0, 2));
+    assert_eq!((rims(&of_tip).len(), ends(&of_tip)), (0, 1));
     assert!(rims(&of_plain).contains(&rims(&of_flanged)[0]));
 
     let counts = |names: &[StableName]| (pieces(names, false).len(), pieces(names, true).len());
     assert_eq!(counts(&of_plain), (2, 0));
     assert_eq!(counts(&of_flanged), (1, 1));
     assert_eq!(counts(&of_bobbin), (0, 2));
+    assert_eq!(counts(&of_tip), (0, 0));
     assert!(
         pieces(&of_plain, false).contains(&pieces(&of_flanged, false)[0]),
         "the piece at the plain end: {:?}, of {:?}",
