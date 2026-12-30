@@ -13,25 +13,25 @@ head gives, and run `cargo test -p geom-brep --lib two_certificates --
 
 ## The batteries, against main
 
-"Refused, now right" and "right, now refused" count operations. No operation
-has a wrong volume on either side.
+Main is `d0bc007e210` in every count here. The counts of operations are taken
+from `results.tsv.xz` by `count.py`. "Gained" counts an operation that is right on
+the branch and that main refuses, or never reaches since an operand of it refused;
+"lost" the other way. No operation has a wrong volume on either side.
 
-| | main | ε | operations | refused, now right | right, now refused |
-|---|---|---|---|---|---|
-| a block's edge over a wall's rim | `d0bc007e21` | 1e-9 | 1,280 | 13 | 0 |
-| | | 1e-6 | 1,280 | 6 | 0 |
-| | | 1.37e-12 | 1,280 | 4 | 0 |
-| the same over the wall's own seam | `d0bc007e21` | 1e-9 | 1,536 | 142 | 0 |
-| | | 1e-6 | 1,536 | 63 | 0 |
-| | | 1.37e-12 | 1,536 | 95 | 0 |
-| a bar's ridge by a wedge's corner, two sets and one of cubics | `e1ade67762` | each | 15,000 | 6 | 0 |
+| | ε | operations | gained | lost |
+|---|---|---|---|---|
+| a block's edge over a wall's rim (`rim`) | 1e-9 | 1,280 | 13 | 0 |
+| | 1e-6 | 1,280 | 6 | 0 |
+| | 1.37e-12 | 1,280 | 4 | 0 |
+| the same over the wall's own seam (`seam`) | 1e-9 | 1,536 | 142 | 0 |
+| | 1e-6 | 1,536 | 63 | 0 |
+| | 1.37e-12 | 1,536 | 95 | 0 |
+| five families of ridges by a corner (`ridges`) | each | 19,655 | 0 | 0 |
 
 One more operation over the seam at 1e-6 builds a body whose volume does not
 come out to the resolution asked (`Unmet { Floor }`), as one does on main.
 
-The five families of ridges (`review2/rv3_bars.rs`, on
-`splice/review2-10816-confirm-rows`) move in no operation, at any of the three
-ε: 20,000 operations at 1e-9 and at 1.37e-12, and 8,000 at 1e-6.
+The ridges are `review2/rv3_bars.rs`, on `splice/review2-10816-confirm-rows`.
 
 ## Chains
 
@@ -44,7 +44,7 @@ wall, one upright on its top, one at 2 degrees that ends half a band off. Every
 result is held to a volume from chords of the half-spaces, and the orders of one
 union to each other: they agree to the last figure printed.
 
-| `B` | ε | results | refused, now right | right, now refused |
+| `B` | ε | results | gained | lost |
 |---|---|---|---|---|
 | its edge beside the wall's seam | 1e-9 | 16,236 | 867 | 0 |
 | | 1e-6 | 16,236 | 867 | 0 |
@@ -53,8 +53,7 @@ union to each other: they agree to the last figure printed.
 | | 1e-6 | 14,883 | 3,901 | 0 |
 | | 1.37e-12 | 14,883 | 4,281 | 0 |
 
-"Refused, now right" counts a result that main never reached, since an operand
-of it refused. No refusal of the second set is of a record or its carry.
+No refusal of the second set is of a record or its carry.
 
 ## Near a wall, and at a corner on a rim
 
@@ -70,7 +69,7 @@ flat sides.
 - `corner`: a block with a corner on the bottom rim, an edge of its end face from
   `√ε` to 0.3 rad off the rim's tangent.
 
-Against main `d0bc007e210`, `NEAR_SEED` 7 and 21, 23,000 results of each at each ε:
+`NEAR_SEED` 7 and 21, 23,000 results of each at each ε:
 
 | | gained at 1e-9 | at 1e-6 | at 1.37e-12 | lost | wrong volume |
 |---|---|---|---|---|---|

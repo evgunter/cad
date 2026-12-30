@@ -12,7 +12,9 @@ fn two_certificates() {
     let eps = band().zero();
     let mut seed = 7u64;
     let mut f = |a: f64, b: f64| {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let x = (seed ^ (seed >> 31)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         a + (b - a) * ((x >> 11) as f64 / (1u64 << 53) as f64)
     };
@@ -22,8 +24,14 @@ fn two_certificates() {
         let v = n.cross(u);
         let half = core::f64::consts::FRAC_1_SQRT_2;
         let r = 10f64.powf(f(-2.0, 2.0));
-        let cone = Surface::Cone { frame: frame(), slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4) };
-        let torus = Surface::Torus { frame: frame(), ring: geom::RingTorus::fixture(2.0 * r, 0.7 * r, Tol::witness()) };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let torus = Surface::Torus {
+            frame: frame(),
+            ring: geom::RingTorus::fixture(2.0 * r, 0.7 * r, Tol::witness()),
+        };
         let (surface, p, normal, t0) = match f(0.0, 4.0) as usize {
             0 => (wall(r), o + u * r + n * 0.4, u, v),
             1 => (ball(r), o + u * r, u, v),
@@ -39,20 +47,47 @@ fn two_certificates() {
         } else {
             let rho = r * 10f64.powf(f(-1.0, 1.0));
             let aside = dir.cross(normal).normalize();
-            (Curve3::circle(p + aside * rho, aside.cross(dir), geom_core::Size::fixture(rho), -aside), 1.0 / rho)
+            (
+                Curve3::circle(
+                    p + aside * rho,
+                    aside.cross(dir),
+                    geom_core::Size::fixture(rho),
+                    -aside,
+                ),
+                1.0 / rho,
+            )
         };
         let reach = (eps / slope).min((eps * r * 2.0).sqrt()) * scale;
         let (a, b) = (f(-1.0, 0.3) * reach, f(0.3, 1.0) * reach);
-        let on = |t: f64| super::carrier_distance::foot(&surface, c.eval(t)).is_some_and(|d| d.0.abs() <= eps);
-        if !(on(a) && on(b)) { continue; }
+        let on = |t: f64| {
+            super::carrier_distance::foot(&surface, c.eval(t)).is_some_and(|d| d.least.abs() <= eps)
+        };
+        if !(on(a) && on(b)) {
+            continue;
+        }
         let run = match run_reading(&surface, &c, Run { root: a, end: b }, band()) {
-            RunReading::On => "on", RunReading::Off => "off", RunReading::Unread => "unread",
-            RunReading::EndInGap(_) => "end in gap", RunReading::Uncertified(_) => "uncertified",
+            RunReading::On => "on",
+            RunReading::Off => "off",
+            RunReading::Unread => "unread",
+            RunReading::EndInGap(_) => "end in gap",
+            RunReading::Uncertified(_) => "uncertified",
         };
         let span = Span::new(&c, (a, b));
         let within = super::pose::within_probe(&span, &surface, band());
-        let pose = match super::pose(&span, &surface, band()) { Ok(Pose::Lies(_)) => "lies", Ok(_) => "other", Err(_) => "refused" };
-        *tally.entry(format!("{:?} {:?} run {run}, within {within}, pose {pose}", c.kind(), surface.kind())).or_default() += 1;
+        let pose = match super::pose(&span, &surface, band()) {
+            Ok(Pose::Lies(_)) => "lies",
+            Ok(_) => "other",
+            Err(_) => "refused",
+        };
+        *tally
+            .entry(format!(
+                "{:?} {:?} run {run}, within {within}, pose {pose}",
+                c.kind(),
+                surface.kind()
+            ))
+            .or_default() += 1;
     }
-    for (k, v) in tally { println!("{v:6} {k}"); }
+    for (k, v) in tally {
+        println!("{v:6} {k}");
+    }
 }

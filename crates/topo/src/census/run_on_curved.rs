@@ -21,34 +21,18 @@ use crate::validate::{CensusUnsupportedCause, decide};
 
 /// **The stretches of line edge `e` that curved face `face` holds**: between
 /// two cuts of the edge by the face's boundary, or a cut and the edge's end,
-/// where the edge is on the surface from the one to the other. An edge that
-/// leaves the surface while still over the face touches it or crosses it there,
-/// at whatever slope, and has no such stretch: a record of it is stale.
+/// where the edge is on the surface from the one to the other. It is the rule
+/// for a plane ([`super::rests_in_planar_face`]), but that a curved surface may
+/// leave a straight edge between two points that are both on it, so the way
+/// between is certified too ([`Stored::until`]).
 ///
-/// It is the rule for a plane ([`super::rests_in_planar_face`]), and differs in how
-/// the two ends say that the edge is on the surface between them. On a plane
-/// they do. A curved surface may leave a straight edge between two points that
-/// are both on it, so the way between is certified too ([`Stored::until`]).
+/// An edge that leaves the surface while still over the face touches it or
+/// crosses it there, and has no such stretch: a record of it is stale. A touch is
+/// read at its point ([`super::point::edge_face`]).
 ///
-/// Read about each crossing of the surface that the edge holds, `cross`'s, as
-/// far as the edge may be on it. A touch is read at its point
-/// ([`super::point::edge_face`]). The two ends of a stretch are asked first, and
-/// where it is only of one that passes. A crossing that the edge leaves within
-/// half the band's escalation on either side holds no stretch with a length,
-/// and its boundary is not asked: so for every edge that meets the surface at
-/// more than a slight angle, most of those that the carry asks about.
-///
-/// Where a side of the face is unread, the ends of the stretch that it is unread
-/// over ([`geom_brep::curve_face::Located::undecided_over`]) stand for the cut
-/// that it may make between them. One of them is no cut itself: where it is inside
-/// the face and the edge leaves the surface past it, the edge came in over the side
-/// and leaves again, and that is no stretch from cut to cut. The record goes, and
-/// a touch that is there after all is one that the finish finds with no record.
-///
-/// It is one question on the record. An answer beside readings that the band holds
-/// at every member of a box leaves none of them: every member answers so, and a
-/// smaller box has nothing more to say. Where a smaller box may settle one, they
-/// leave one between them, which says that it may ([`Wanting`]).
+/// It is one question on the record: an answer keeps none of the readings under
+/// it that every member of a box leaves alike, and one that a smaller box may
+/// settle leaves one between them ([`Wanting`]).
 ///
 /// # Errors
 ///
@@ -75,7 +59,9 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     run.splice_where(Result::is_err)
 }
 
-/// [`run_in_curved_face`], with all that it read on the record.
+/// [`run_in_curved_face`], with all that it read on the record: about each
+/// crossing of the surface that the edge holds ([`crossings`]), as far as the
+/// edge may be on it.
 fn stretches<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -92,6 +78,9 @@ fn stretches<T: crate::props::AtRestPolicy>(
         let until = |s: T| from.until(&span, surface, s, band);
         let step = band.escalate_width().at::<T>() * T::from_f64(0.5);
         let within = |s: T| s.max(T::zero()).min(e.len);
+        // Left within half the escalation on either side, as by every edge at more
+        // than a slight angle, the crossing holds no stretch with a length, and the
+        // boundary need not be asked.
         if [from.at() - step, from.at() + step]
             .into_iter()
             .all(|s| until(within(s)) == Between::Leaves)
@@ -161,6 +150,11 @@ fn stretches<T: crate::props::AtRestPolicy>(
                 l.undecided_over(&Span::new(&carrier, near), (a, b), band)
                     .is_some()
             });
+            // An unread side's window bounds the stretch for want of the cut that
+            // the side may make in it, and is no cut itself. Where the window ends
+            // inside the face and the edge leaves the surface past it, the edge came
+            // in over the side and leaves again: no stretch from cut to cut. A touch
+            // that is there after all is one that the finish finds with no record.
             if side_unread {
                 let ends = [
                     (a, loose(i - 1, &mut (0..i - 1).rev())),
