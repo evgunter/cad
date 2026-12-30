@@ -441,8 +441,11 @@ fn face_walk<T: CertifiedBounds>(
         match krawczyk(pair, x, free) {
             Some(Krawczyk::One(root)) => {
                 // A piece the skipped boxes hold in part can have its root
-                // in them, where it is the caller's.
-                if !covered(root, skip, SKIP_CUTS) {
+                // in them, where it is the caller's. The box that isolates
+                // it can be as wide as the piece, so it is narrowed first.
+                let held = skip.iter().any(|s| root.meet(*s).is_some())
+                    && covered(narrow(pair, (root, k)), skip, SKIP_CUTS);
+                if !held {
                     roots.push(root);
                 }
                 return Step::Settled;

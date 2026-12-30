@@ -125,42 +125,50 @@ fn a_branch_that_ends_beside_its_start_keeps_both_ends() {
 
 /// **A branch from one crossing to another is one branch**, wherever within ε
 /// the sides cross, as where two lofts of one height stand on one plane: the
-/// plane over `y ∈ [0, 1]`, and `z = X` over `y ∈ [e, 1 + e]`, meet along
-/// `X = 0`, and both their `v` sides cross there.
+/// plane over `y ∈ [0, 1]`, and a bent wall over `y ∈ [e, 1 + e]`, meet along
+/// `x = 0.4`, and both their `v` sides cross there. The place along the bent
+/// wall runs from its middle to beside its end, where the cell is a fraction
+/// of the pieces that the boundary's walk isolates a root in.
 #[test]
 fn a_branch_between_two_crossings_is_one_branch() {
-    for shift in [0.0, 0.05, 0.5, -0.5] {
-        let e = shift * eps();
-        let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
-        let leaning = height(&[((0, 0), -0.5), ((1, 0), 1.0)]);
-        let leaning = wall(leaning, (-0.1, 1.0), (e, 1.0));
-        let meets = [ChartEnd::Low, ChartEnd::High].map(|end| PairMeet {
-            sides: [ChartSide {
-                fixed: ChartAxis::V,
-                end,
-            }; 2],
-            at: [0.4, 0.5],
-        });
-        for (turned, pair) in [(&plane, &leaning), (&leaning, &plane)]
-            .into_iter()
-            .enumerate()
-        {
-            let meets = meets.map(|m| PairMeet {
-                at: if turned == 1 { [0.5, 0.4] } else { m.at },
-                ..m
-            });
-            let known = AdmittedPair {
-                meets: meets.to_vec(),
-                ..AdmittedPair::default()
+    let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
+    for at in [0.5, 0.9, 0.97, 0.983_392_870_508_825_7, 0.995] {
+        for shift in [0.0, 0.05, 0.5, -0.5] {
+            let e = shift * eps();
+            // z = s + s²/2, s = u − at.
+            let bent = height(&[
+                ((0, 0), 0.5 * at * at - at),
+                ((1, 0), 1.0 - at),
+                ((2, 0), 0.5),
+            ]);
+            let bent = wall(bent, (0.4 - at, 1.0), (e, 1.0));
+            let one = |at| {
+                let meets = [ChartEnd::Low, ChartEnd::High].map(|end| PairMeet {
+                    sides: [ChartSide {
+                        fixed: ChartAxis::V,
+                        end,
+                    }; 2],
+                    at,
+                });
+                AdmittedPair {
+                    meets: meets.to_vec(),
+                    ..AdmittedPair::default()
+                }
             };
-            let crossings = super::section(pair, known.clone()).and_then(|s| s.crossings());
-            let got = read(pair, known);
-            let ends = one_branch(&got)
-                .unwrap_or_else(|| panic!("{shift} {turned}: {crossings:?}, {got:?}"));
-            for y in [e.max(0.0), 1.0 + e.min(0.0)] {
-                let end = Point3::new(0.4, y, 0.0);
-                let near = ends.iter().filter(|p| p.distance(end) <= 0.5 * eps());
-                assert_eq!(near.count(), 1, "{shift} {turned}: {ends:?}");
+            for (turned, got) in [
+                read((&plane, &bent), one([0.4, at])),
+                read((&bent, &plane), one([at, 0.4])),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let ends = one_branch(got)
+                    .unwrap_or_else(|| panic!("{at} {shift} {turned}: one branch, {got:?}"));
+                for y in [e.max(0.0), 1.0 + e.min(0.0)] {
+                    let end = Point3::new(0.4, y, 0.0);
+                    let near = ends.iter().filter(|p| p.distance(end) <= 0.5 * eps());
+                    assert_eq!(near.count(), 1, "{at} {shift} {turned}: {ends:?}");
+                }
             }
         }
     }
