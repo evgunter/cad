@@ -62,8 +62,8 @@ foot is the cell's. Where it is not, cut the cell again. The cells cut
 from it lie clear of the line, all but one, and find the foot inside. The
 one that keeps the line goes down to the floor, where it is answered or
 left unsettled as any cell there is. A foot that truly lies on the crease
-from below has no reader of its own today: no evaluation door in `geom`
-takes the lower piece at a knot.
+from below has no reader of its own today: a projection run reads the
+piece above, though `NurbsSurface::ders_beside` can read a named side.
 
 Done when the wall above answers both feet, and the row
 `a_foot_reached_on_a_crease_hides_none_beside_it` has its twin for a cell

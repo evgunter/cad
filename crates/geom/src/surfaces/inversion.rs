@@ -71,7 +71,8 @@
 //! foot or lies in a patch one was read in, and every patch a floor cell
 //! lies in holds a foot. So no stretch of the surface within the radius
 //! goes unanswered, and an empty answer means no foot is within the
-//! radius. A floor cell Newton does not settle from, in a patch with a
+//! radius, but for one so near it that Newton's rounded copy lies past
+//! it. A floor cell Newton does not settle from, in a patch with a
 //! foot, is not reported: it is that foot's surroundings (a point near a
 //! focal line or a collapsed side of the surface leaves them round its
 //! foot), and it may hold a foot of its own the answer lacks, within the
@@ -480,48 +481,52 @@ fn feet_boxes(
     d2: Hessian,
     (su, sv): ((bool, bool), (bool, bool)),
 ) -> Vec<(Interval, Interval)> {
-    let (s, t) = at;
-    let (gs, gt) = gradient(about, s, t);
-    let det = d2.ss * d2.tt - d2.st.powi(2);
+    let (at_s, at_t) = at;
+    let partials = |s: Interval, t: Interval| gradient(about, s, t);
     let mut boxes = Vec::new();
+    // Clamped in neither direction.
+    let (gs, gt) = partials(at_s, at_t);
+    let det = d2.ss * d2.tt - d2.st.powi(2);
     if let (Some(s), Some(t)) = (
-        in_unit(s - (d2.tt * gs - d2.st * gt) / det),
-        in_unit(t - (d2.ss * gt - d2.st * gs) / det),
+        in_unit(at_s - (d2.tt * gs - d2.st * gt) / det),
+        in_unit(at_t - (d2.ss * gt - d2.st * gs) / det),
     ) {
         boxes.push((s, t));
     }
     // The ends of a direction that are sides, each with whether a partial
-    // there may be a clamped foot's: `f` not falling into the cell.
+    // there can be a clamped foot's: `f` not falling into the cell.
     let ends = |(low, high): (bool, bool)| {
         [(low, 0.0, 1.0), (high, 1.0, -1.0)]
             .into_iter()
             .filter(|end| end.0)
             .map(|(_, end, into)| {
-                let holds =
+                let clamps =
                     move |g: Interval| (point(into) * g).ends().is_none_or(|g| g.hi() >= 0.0);
-                (point(end), holds)
+                (point(end), clamps)
             })
     };
-    for (s, holds) in ends(su) {
-        let (_, gt) = gradient(about, s, t);
-        if let Some(t) = in_unit(t - gt / d2.tt)
-            && holds(gradient(about, s, t).0)
-        {
-            boxes.push((s, t));
-        }
+    // Clamped in one direction, stationary along that side.
+    for (side, clamps) in ends(su) {
+        let along = in_unit(at_t - partials(side, at_t).1 / d2.tt);
+        boxes.extend(
+            along
+                .filter(|&t| clamps(partials(side, t).0))
+                .map(|t| (side, t)),
+        );
     }
-    for (t, holds) in ends(sv) {
-        let (gs, _) = gradient(about, s, t);
-        if let Some(s) = in_unit(s - gs / d2.ss)
-            && holds(gradient(about, s, t).1)
-        {
-            boxes.push((s, t));
-        }
+    for (side, clamps) in ends(sv) {
+        let along = in_unit(at_s - partials(at_s, side).0 / d2.ss);
+        boxes.extend(
+            along
+                .filter(|&s| clamps(partials(s, side).1))
+                .map(|s| (s, side)),
+        );
     }
-    for (s, holds_s) in ends(su) {
-        for (t, holds_t) in ends(sv) {
-            let (gs, gt) = gradient(about, s, t);
-            if holds_s(gs) && holds_t(gt) {
+    // Clamped in both.
+    for (s, clamps_s) in ends(su) {
+        for (t, clamps_t) in ends(sv) {
+            let (gs, gt) = partials(s, t);
+            if clamps_s(gs) && clamps_t(gt) {
                 boxes.push((s, t));
             }
         }
@@ -926,5 +931,54 @@ mod tests {
             Vec::new(),
             "a foot in each patch"
         );
+    }
+
+    /// **A cell's boxes hold its foot, however the foot is clamped.** The
+    /// flat unit square and points above it, over it and past each side
+    /// and corner: with every end a side one box is left, the nearest
+    /// point of the square, and with none only the point over the square
+    /// has one.
+    ///
+    /// Red against: the feet clamped to a side, or to a corner, left out.
+    #[test]
+    fn the_boxes_of_a_cell_hold_its_foot_however_it_is_clamped() {
+        let one = point(1.0);
+        let net: Vec<Vec<Hom>> = [0.0, 1.0]
+            .into_iter()
+            .map(|x| {
+                [0.0, 1.0]
+                    .into_iter()
+                    .map(|y| [point(x), point(y), point(0.0), one])
+                    .collect()
+            })
+            .collect();
+        let at = (point(0.75), point(0.25));
+        for x in [-1.0, 0.3, 2.0] {
+            for y in [-1.0, 0.6, 2.0] {
+                let about = net_about(&net, [point(x), point(y), one]);
+                let feet = |side: (bool, bool)| {
+                    let Proved::One(d2) = proved(&about, side, side) else {
+                        return Vec::new();
+                    };
+                    feet_boxes(&about, at, d2, (side, side))
+                };
+                let foot: (f64, f64) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+                let is = |x: Interval, foot: f64| {
+                    x.ends()
+                        .is_some_and(|x| (x.lo() - foot).abs().max((x.hi() - foot).abs()) <= 1e-12)
+                };
+                let sided = feet((true, true));
+                assert!(
+                    matches!(sided.as_slice(), [(s, t)] if is(*s, foot.0) && is(*t, foot.1)),
+                    "every end a side, at ({x}, {y}): {sided:?}"
+                );
+                let free = feet((false, false));
+                assert_eq!(
+                    free.len(),
+                    usize::from(foot == (x, y)),
+                    "no end a side, at ({x}, {y}): {free:?}"
+                );
+            }
+        }
     }
 }
