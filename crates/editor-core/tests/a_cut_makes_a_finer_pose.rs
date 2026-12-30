@@ -351,7 +351,7 @@ fn a_cut_that_does_not_cross_refuses_with_the_bands_margin() {
     let read = values(&doc, body, &asked);
     let recourse = [
         "cut the plane by one that crosses it",
-        "cut the plane by an axis that crosses it",
+        "cut the plane by an axis that crosses it, or take the axis with the plane's normal",
         "cut the axis by a plane that crosses it",
         "cut the flag by a plane that crosses its line",
         "cut the flag by an axis that is not parallel to its line",
@@ -2030,6 +2030,77 @@ fn what_repeats_an_equation_is_off_the_kinds() {
         for other in [Axis, Direction, Flag, Frame, Pivot, Plane, Point] {
             let apart = matches!((kind, other), (Point, Direction) | (Direction, Point));
             assert_eq!(repeat_an_equation(&[kind, other]), !apart, "{kind} {other}");
+        }
+    }
+}
+
+/// **A pivot of an axis and a plane that do not agree is carried only where
+/// it is as near as the two come.** With the axis square to the plane on one
+/// part, every spin leaves the faces as far apart as the other part leans.
+/// Leaning on both, by however little the leans differ, the spin moves the one
+/// against the other, so no pivot is offered for the pair.
+#[test]
+fn a_pivot_that_lets_a_lean_turn_away_is_not_offered() {
+    let scene = |name: &str, ends: [f64; 2]| {
+        let wedge = |doc, end: f64| {
+            let outline = [(0.0, 0.0), (2.0, 0.0), (end, 1.5), (0.0, 1.5)];
+            prism(doc, &outline, 1.0)
+        };
+        let (doc, plate) = wedge(empty(name), ends[1]);
+        let (doc, stood) = copy_of(doc, plate);
+        let far = editor_core::Placed::unmated(vec![(Coord::slide(TargetAxis::X), len(9.0))]);
+        let (doc, _) = fixture::write_bundle(doc, stood, far.bundle());
+        let (doc, body) = wedge(doc, ends[0]);
+        let (doc, copy) = copy_of(doc, body);
+        let read = |body, on, end: f64| {
+            let at = Cells::of(&doc, body);
+            let run = v([end - 2.0, 1.5, 0.0]) * (1.0 / (end - 2.0).hypot(1.5));
+            let edge = at.edge([2.0, 0.0, 0.0], [run.x, run.y, run.z]);
+            (
+                plane(on, &at.face([0.0; 3], [0.0, -1.0, 0.0])),
+                axis(on, &edge),
+            )
+        };
+        let (own, its) = (read(body, body, ends[0]), read(plate, stood, ends[1]));
+        let pair = [fixture::same(own.0, its.0), fixture::same(own.1, its.1)];
+        (doc, [copy, stood], pair.map(Mating::from))
+    };
+    let lean = |end: f64| ((2.0 - end) / 1.5).atan();
+    for (name, ends) in [
+        ("lean_far", [1.6, 1.7]),
+        ("lean_near", [1.6, 1.6 + 1e-5]),
+        ("lean_swapped", [1.7, 1.6]),
+    ] {
+        let (doc, _, [level, along]) = scene(name, ends);
+        for (held, by) in [(&level, &along), (&along, &level)] {
+            let refused = said_as_one(&doc, held, by).expect_err("a turn is left");
+            assert!(
+                matches!(refused, NoFinerMate::NotSquare),
+                "{name}: {refused:?}"
+            );
+            assert!(refused.one().is_none());
+        }
+    }
+    let down = v([0.0, -1.0, 0.0]);
+    for (name, ends) in [("lean_on", [1.6, 2.0]), ("lean_to", [2.0, 1.6])] {
+        let (doc, [copy, stood], [level, along]) = scene(name, ends);
+        let refused = said_as_one(&doc, &along, &level).expect_err("one leans");
+        let Some(editor_core::mate::Gap::Angle(by)) = refused.apart() else {
+            panic!("{refused:?}")
+        };
+        let off = lean(ends[0]).max(lean(ends[1]));
+        assert!((by - off).abs() < 1e-9, "{by} beside {off}");
+        let one = refused.one().expect("the pivot").clone();
+        for spin in [0.0, 2.0] {
+            let mate = one.clone().oriented(editor_core::Orientation::IDENTITY);
+            let values = vec![(Coord::SPIN, ang(spin))];
+            let placed = written(&doc, copy, vec![mate], values).expect("a pivot mate");
+            let (at, to) = (stands(&placed, copy), stands(&placed, stood));
+            let apart = (at.linear * down).cross(to.linear * down).norm();
+            assert!(
+                (apart - off.sin()).abs() < 1e-9,
+                "{name} at {spin}: {apart}"
+            );
         }
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: an-axis-mate-between-two-rims-opens-by-their-axes
 kind: issue
-title: an axis mate between two rims opens by which way their axes run, so a bolt may land head down
+title: an axis mate between two rims or two round walls opens by which way their axes run, so a bolt may land head down
 status: open
 opened: 2026-12-25
 priority: P3
@@ -35,3 +35,15 @@ after those. It starts at the second row, so the first row always opens by its k
 Where does its kind's sense come from? `MateRow::flip` takes `opens`, then `faces_meet`, then
 `opens_turned(kind)`, which is `same` for an axis. A least turn would be answered per row as
 `opening_senses` answers, through `PlacementProposal::opens`; the first row is the one it would add.
+
+## Met twice more, 2026-12-30
+
+PR 12264's author and its reviewer each set a bolt into a plate in the panel
+by picks alone. Each picked the shank and the hole's wall first, and each saw
+a bolt drawn head first go in head down, inside the plate, where neither its
+head nor its underside can be picked next. `opposed` and a typed slide get it
+out, for whoever knows to look for them. Two walls open as two rims do:
+neither says which end is which.
+
+It is the first act of the commonest assembly, so MSOLVE would rank it P2. The
+ranking is UX's.

@@ -85,9 +85,8 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
-  *Not yet:* the first cut, blend or shell of the instance's copy writes
-  the mark, and the copy itself holds the part's names bare
-  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  *Not yet:* a placement marks nothing
+  (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -130,7 +129,9 @@ faces in one plane with an edge of each on one line.
   rounding moves the copy's far points by its arm over that sine: the
   placement holds that lever to the run's rounding reach
   (`crates/geom-core/README.md`, "Float rounding"), as it does the least
-  turn's, and refuses `Unleverable`. *Not yet*: a datum, or a profile's
+  turn's, and refuses `Unleverable`. A direction or an axis read off a turn
+  that was itself ended so carries that turn's error, so the two are held
+  to the product of their sines. *Not yet*: a datum, or a profile's
   frame, built so is asked only the first
   (`work/coincide/a-meet-decides-a-sine-against-a-length-band.md`).
 - **A flip of the pose cut turns over what it makes**: the pivot's axis, or
@@ -157,8 +158,8 @@ faces in one plane with an edge of each on one line.
   holds both. Else it says why: one of the two would refuse alone, one is
   enough, they
   face opposite ways, they stand to each other otherwise on the copy than
-  on the target, or an axis is not square to its plane, where a pivot
-  leaves a turn that the two fix. Where only the parts' shapes differ, the
+  on the target, or an axis is square to its plane on neither part, where a
+  pivot leaves a turn that the two fix. Where only the parts' shapes differ, the
   refusal carries by how much, and the mate that holds the first all the
   same: a script stops there, and its author takes that mate in one line.
   An edge of the plane's own face cuts it

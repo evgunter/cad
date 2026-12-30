@@ -1463,8 +1463,8 @@ pub(crate) fn holds_its_turn<T: SolveScalar>(
         Ok(geom_core::Sign::Positive) => Ok(()),
         Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => {
             Err(super::LeverRefusal::AlongItsAxis {
-                lever: longest / sine.quoted(),
-                reach: reach.get(),
+                across: sine.quoted(),
+                least: longest / reach.get(),
             })
         }
     }

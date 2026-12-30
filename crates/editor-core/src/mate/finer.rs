@@ -161,9 +161,10 @@ pub enum NoFinerMate {
     },
     /// The two ask the copy to face opposite ways, so no copy holds both.
     Opposite,
-    /// An axis and a plane not square to each other, at one angle on the
-    /// copy and on the target: a pivot leaves a turn
-    /// that the plane mate does not.
+    /// An axis and a plane that is square to it on neither part: a pivot
+    /// leaves a turn that the plane mate does not. Where the plane is square
+    /// to the axis on one part, every turn leaves the two as far apart, and
+    /// the pivot is as near as they come ([`Self::Misfit`]).
     NotSquare,
     /// The two stand to each other otherwise on the copy than on the
     /// target, so no copy holds both.
@@ -307,8 +308,9 @@ impl Say for NoFinerMate {
             ),
             Self::NotSquare => f.write_str(
                 "the axis is not square to the plane, so a pivot mate leaves a turn that the \
-                 plane mate does not. Recourse: write one frame mate, each side the frame \
-                 through the axis and a point off it (`PoseDef.through`)",
+                 plane mate does not. Recourse: take the axis with the plane's normal, which \
+                 ends the turn and leaves the slide, or write one frame mate, each side the \
+                 frame through the axis and a point off it (`PoseDef.through`)",
             ),
             Self::Misfit { kind, apart, .. } => {
                 let stands = match apart {
@@ -554,12 +556,20 @@ impl Asked {
         let over = matches!(apart, Some(Gap::Angle(by)) if by > core::f64::consts::FRAC_PI_2);
         if over || faces(-to) {
             NoFinerMate::Opposite
-        } else if kind == K::Pivot && stand_alike(one, (on, to), band) == Some(true) {
+        } else if kind == K::Pivot && lean(one.0, on, band) && lean(one.1, to, band) {
             NoFinerMate::NotSquare
         } else {
             misfit
         }
     }
+}
+
+/// Whether `dir` runs off `pose`'s own direction by more than the tolerance.
+fn lean(pose: &PoseValue<f64>, dir: UnitVec3<f64>, band: Band) -> bool {
+    one_direction(pose).is_some_and(|own| {
+        let off = own.get().cross(dir.get());
+        UnitVec3::new(off, topo::PoseQueryRead::UnitNorm, band).is_ok()
+    })
 }
 
 /// **How far apart the poses of the mate `pair` stand where the mate `held`
@@ -596,7 +606,7 @@ pub fn stands_apart(
         }));
     }
     let point = |pose: &PoseValue<f64>| at.transform_point(super::solve::pose_origin(pose));
-    Some(Gap::Distance(match pair {
+    let by = match pair {
         (PoseValue::Plane { .. } | PoseValue::Axis(_) | PoseValue::Point { .. }, to) => {
             crate::pose::pose_distance(to, point(pair.0))?.abs()
         }
@@ -604,28 +614,33 @@ pub fn stands_apart(
             (point(pair.0) - *to).norm()
         }
         _ => return None,
-    }))
+    };
+    // What parts them is then no distance.
+    (by > band.zero()).then_some(Gap::Distance(by))
 }
 
 /// **The angle between the lines that two mates' own directions run along**,
-/// on the target, in radians up to a right angle: how far off one looks to
-/// the other. `None` where either does not evaluate, or brings no one
-/// direction together. Measured for a choice of what to write, and decides
-/// nothing.
+/// on the copy and on the target, in radians up to a right angle: how far off
+/// one looks to the other. `None` where either does not evaluate, or brings
+/// no one direction together. Measured for a choice of what to write, and
+/// decides nothing.
 #[must_use]
 pub fn leans(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
     (a, b): (&Mating, &Mating),
     tol: Tol,
-) -> Option<f64> {
+) -> Option<[f64; 2]> {
     let mut minted = doc.clone();
-    let mut head = |mate| {
+    let mut heads = |mate| {
         let asked = Asked::read(&mut minted, ev, mate, tol).ok()?;
-        Some(one_direction(&asked.to)?.get())
+        Some([one_direction(&asked.on)?, one_direction(&asked.to)?])
     };
-    let by = angle(head((Paired::Held, a))?, head((Paired::By, b))?);
-    Some(by.min(core::f64::consts::PI - by))
+    let ([a_on, a_to], [b_on, b_to]) = (heads((Paired::Held, a))?, heads((Paired::By, b))?);
+    Some([(a_on, b_on), (a_to, b_to)].map(|(a, b)| {
+        let by = angle(a.get(), b.get());
+        by.min(core::f64::consts::PI - by)
+    }))
 }
 
 /// The angle between two unit vectors, in radians.

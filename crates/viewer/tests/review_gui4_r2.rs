@@ -117,7 +117,7 @@ fn proposal_sides_agree_with_the_standalone_part_documents() {
     let world = pncad::select::face_frame(
         eval,
         bench.post_b,
-        &asm::in_part(bench.post_b, &bench.post_top),
+        &asm::in_part(bench.post_b, &bench.post_top).marked(),
     )
     .expect("the placed cap has a pose");
     let want = placed.transform_point(post.origin);

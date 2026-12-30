@@ -285,96 +285,103 @@ impl Scene {
     }
 }
 
-/// **A lever set on its hole turns to a ledge by two more clicks**, whichever
-/// ledge and whatever the distances: it stays on its hole, nothing is left,
-/// and its row says how far apart the two stand. A ledge that looks towards
-/// the hole is set against the lever's front, and one that looks away level
-/// with it. Turned, the plate takes the lever along; its ledge moved, the
-/// lever stays and the row says the new gap; and each step is undone alone.
+/// **A lever set on its hole turns to a ledge by two more clicks**, whatever
+/// the distances: it stays on its hole, nothing is left, and its row says how
+/// far apart the two stand. A ledge that looks towards the hole is set against
+/// the lever's front, and one that looks away level with it. Turned, the plate
+/// takes the lever along; its ledge moved, the lever stays and the row says
+/// the new gap; and each step is undone alone.
 #[test]
-fn a_part_on_its_hole_turns_to_a_ledge_by_picks() {
-    for (to, off, facing, gap, rested, spun) in [
-        (REAR, INNER, -1.0, "6 mm", true, false),
-        (FRONT, 0.025, 1.0, "19 mm", false, true),
-    ] {
-        let what = format!("{to:?}, rested first {rested}, spun {spun}");
-        let mut scene = levered();
-        let mut tool = scene.editor();
-        let mut stood = vec![(scene.bundle(), scene.at([0.03, 0.0, 0.0]))];
-        let mut picks = vec![scene.holes(), scene.rest()];
-        if !rested {
-            picks.reverse();
-        }
-        for pair in picks {
-            scene.turns(&mut tool, pair);
-            stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
-        }
-        if spun {
-            // Stood the other way about, it turns to the ledge the same.
-            tool.type_value(Coord::SPIN, ang(2.5));
-            scene.lands(&mut tool);
-            stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
-        }
-        let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, to, off)];
-        scene.turns(&mut tool, flats);
-        let (foot, looks) = scene.off_and_facing(FRONT, to);
-        assert!(foot < 1e-9, "{what}: {foot} off its hole");
-        assert!((looks - facing).abs() < 1e-9, "{what}: {looks}");
-        assert_eq!(scene.left(), 0, "{what}: nothing is left");
-        let row = tool.rows().len() - 1;
-        let [(at, said)] = &scene.told(&tool)[..] else {
-            panic!("{what}: {:?}", scene.told(&tool))
-        };
-        assert_eq!(*at, row);
-        assert!(
-            said.contains(&format!("stand {gap} apart")) && said.contains("which way"),
-            "{what}: {said}"
-        );
-        assert_eq!(tool.rows()[row].kind(), VarKind::Direction, "{what}");
-        assert_eq!(tool.rows()[row].flip(), facing < 0.0, "{what}");
+fn a_part_on_its_hole_turns_against_a_ledge_by_picks() {
+    turned_to_a_ledge(REAR, INNER, "6 mm", "12 mm");
+}
 
-        if spun {
-            // One press turns it about, on its hole.
-            tool.set_sense(row, facing > 0.0);
-            scene.lands(&mut tool);
-            let (foot, looks) = scene.off_and_facing(FRONT, to);
-            assert!(
-                foot < 1e-9 && (looks + facing).abs() < 1e-9,
-                "{what}: flipped"
-            );
-            scene.undone();
-        }
-        scene.turn_plate(0.7);
+/// [`a_part_on_its_hole_turns_against_a_ledge_by_picks`], level with one.
+#[test]
+fn a_part_on_its_hole_turns_level_with_a_ledge_by_picks() {
+    turned_to_a_ledge(FRONT, 0.025, "19 mm", "25 mm");
+}
+
+/// The lever turned to the ledge that looks `to`, `off` from the hole: the gap
+/// its row says, and the one once the ledge has moved 6 mm away.
+fn turned_to_a_ledge(to: Dir, off: f64, gap: &str, moved_gap: &str) {
+    let level = to == FRONT;
+    let facing = if level { 1.0 } else { -1.0 };
+    let what = format!("{to:?}");
+    let mut scene = levered();
+    let mut tool = scene.editor();
+    let mut stood = vec![(scene.bundle(), scene.at([0.03, 0.0, 0.0]))];
+    let mut picks = vec![scene.holes(), scene.rest()];
+    if level {
+        picks.reverse();
+    }
+    for pair in picks {
+        scene.turns(&mut tool, pair);
+        stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
+    }
+    if level {
+        // Stood the other way about, it turns to the ledge the same.
+        tool.type_value(Coord::SPIN, ang(2.5));
+        scene.lands(&mut tool);
+        stood.push((scene.bundle(), scene.at([0.03, 0.0, 0.0])));
+    }
+    let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, to, off)];
+    scene.turns(&mut tool, flats);
+    let (foot, looks) = scene.off_and_facing(FRONT, to);
+    assert!(foot < 1e-9, "{what}: {foot} off its hole");
+    assert!((looks - facing).abs() < 1e-9, "{what}: {looks}");
+    assert_eq!(scene.left(), 0, "{what}: nothing is left");
+    let row = tool.rows().len() - 1;
+    let [(at, said)] = &scene.told(&tool)[..] else {
+        panic!("{what}: {:?}", scene.told(&tool))
+    };
+    assert_eq!(*at, row);
+    assert!(
+        said.contains(&format!("stand {gap} apart")) && said.contains("which way"),
+        "{what}: {said}"
+    );
+    assert_eq!(tool.rows()[row].kind(), VarKind::Direction, "{what}");
+    assert_eq!(tool.rows()[row].flip(), facing < 0.0, "{what}");
+
+    if level {
+        // One press turns it about, on its hole.
+        tool.set_sense(row, facing > 0.0);
+        scene.lands(&mut tool);
         let (foot, looks) = scene.off_and_facing(FRONT, to);
         assert!(
-            foot < 1e-9 && (looks - facing).abs() < 1e-9,
-            "{what}: it follows"
+            foot < 1e-9 && (looks + facing).abs() < 1e-9,
+            "{what}: flipped"
         );
         scene.undone();
-        let mut moved = ledged();
-        if to == REAR {
-            (moved[2][1], moved[3][1]) = (-0.018, -0.018);
-        } else {
-            (moved[0][1], moved[1][1]) = (-0.031, -0.031);
-        }
-        let was = scene.at([0.03, 0.0, 0.0]);
-        scene.redraw(PLATE, &moved);
-        let near = |a: [f64; 3], b: [f64; 3]| {
-            (Point3::from_array(a) - Point3::from_array(b)).norm() < 1e-9
-        };
-        assert!(near(scene.at([0.03, 0.0, 0.0]), was), "{what}: it stays");
-        let told = scene.told(&scene.editor());
-        let gap = if to == REAR { "12 mm" } else { "25 mm" };
-        assert!(
-            told[0].1.contains(&format!("stand {gap} apart")),
-            "{what}: {told:?}"
-        );
+    }
+    scene.turn_plate(0.7);
+    let (foot, looks) = scene.off_and_facing(FRONT, to);
+    assert!(
+        foot < 1e-9 && (looks - facing).abs() < 1e-9,
+        "{what}: it follows"
+    );
+    scene.undone();
+    let mut moved = ledged();
+    if to == REAR {
+        (moved[2][1], moved[3][1]) = (-0.018, -0.018);
+    } else {
+        (moved[0][1], moved[1][1]) = (-0.031, -0.031);
+    }
+    let was = scene.at([0.03, 0.0, 0.0]);
+    scene.redraw(PLATE, &moved);
+    let near =
+        |a: [f64; 3], b: [f64; 3]| (Point3::from_array(a) - Point3::from_array(b)).norm() < 1e-9;
+    assert!(near(scene.at([0.03, 0.0, 0.0]), was), "{what}: it stays");
+    let told = scene.told(&scene.editor());
+    assert!(
+        told[0].1.contains(&format!("stand {moved_gap} apart")),
+        "{what}: {told:?}"
+    );
+    scene.undone();
+    for (bundle, at) in stood.iter().rev() {
         scene.undone();
-        for (bundle, at) in stood.iter().rev() {
-            scene.undone();
-            assert_eq!(&scene.bundle(), bundle, "{what}");
-            assert!(near(scene.at([0.03, 0.0, 0.0]), *at), "{what}: undone");
-        }
+        assert_eq!(&scene.bundle(), bundle, "{what}");
+        assert!(near(scene.at([0.03, 0.0, 0.0]), *at), "{what}: undone");
     }
 }
 
@@ -398,7 +405,7 @@ fn the_turns_pair_goes_alone_and_a_later_draft_unplaces_nothing() {
     let told = scene.told(&scene.editor());
     assert!(
         told.iter()
-            .any(|(row, said)| *row == 2 && said.contains("5.71° apart")),
+            .any(|(row, said)| *row == 2 && said.contains("stand 5.71° and")),
         "{told:?}"
     );
     let (_, looks) = scene.off_and_facing(X, X);
@@ -506,10 +513,23 @@ fn a_d_shaped_shaft_turns_to_fit_however_it_was_drawn() {
     }
 }
 
-/// **A face through the axis, and an edge, take the nearer turn**, since
-/// neither way fits better.
+/// **A face through the axis takes the nearer turn**, since neither way fits
+/// better.
 #[test]
-fn a_face_through_the_axis_and_an_edge_take_the_nearer_turn() {
+fn a_face_through_the_axis_takes_the_nearer_turn() {
+    turned_the_nearer_way(false, &[0.4, 2.8]);
+}
+
+/// **Two edges beside a pivot take the nearer turn too**, and their row says
+/// how far apart they stand.
+#[test]
+fn two_edges_take_the_nearer_turn_and_say_their_distance() {
+    turned_the_nearer_way(true, &[2.8]);
+}
+
+/// A part spun on its hole by each of `spins`, and turned by two edges or two
+/// faces, the copy's face through its hole.
+fn turned_the_nearer_way(edges: bool, spins: &[f64]) {
     // A part whose front runs through its hole's middle, beside the hole.
     let stepped = vec![
         [-0.02, -0.01],
@@ -519,7 +539,7 @@ fn a_face_through_the_axis_and_an_edge_take_the_nearer_turn() {
         [0.03, 0.02],
         [-0.02, 0.02],
     ];
-    for (edges, spun) in [(false, 0.4), (false, 2.8), (true, 0.4), (true, 2.8)] {
+    for &spun in spins {
         let what = format!("edges {edges}, spun {spun}");
         let mut scene = Scene::of([
             &holed(ledged(), vec![[0.0, 0.0]]),
@@ -547,7 +567,14 @@ fn a_face_through_the_axis_and_an_edge_take_the_nearer_turn() {
             "{what}: {was} to {now}"
         );
         let told = scene.told(&tool);
-        assert_eq!(told.len(), usize::from(!edges), "{what}: {told:?}");
+        // The front runs through the hole, and the edge 10 mm from it, on its
+        // far side; the plate's are 25 mm before it.
+        let gap = if edges { "35 mm" } else { "25 mm" };
+        assert!(
+            matches!(&told[..], [(1, said)]
+                if said.contains(&format!("stand {gap} apart")) && said.contains("which way")),
+            "{what}: {told:?}"
+        );
     }
 }
 
@@ -672,6 +699,227 @@ fn flats_held_first_give_way_to_an_axis_by_one_press() {
     );
     scene.undone();
     assert_eq!(scene.bundle(), before);
+
+    // The row that picks fill is the one it was, where it has moved to.
+    let mut tool = scene.editor();
+    let walls = vec![scene.wall(PART), scene.wall(PLATE)];
+    scene.give(&mut tool, walls);
+    let keys = |tool: &PlacementEditor| tool.rows().iter().map(|r| r.key()).collect::<Vec<_>>();
+    let [first, second] = keys(&tool)[..] else {
+        panic!("two rows")
+    };
+    tool.focus(1);
+    tool.hold_first(1);
+    assert_eq!((keys(&tool), tool.active()), (vec![second, first], Some(0)));
+}
+
+/// What the bundle of `tool`'s draft lets go of, as the panel says it.
+fn lets_go(scene: &Scene, tool: &PlacementEditor) -> Vec<(&'static str, Formula)> {
+    let (doc, ev) = scene.session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, scene.session.tol());
+    let proposal = proposal.expect("a bundle");
+    let gone = proposal.lets_go(doc).into_iter();
+    gone.map(|(what, by)| (what, by.clone())).collect()
+}
+
+/// **An offset goes with the plane it stood off, and the panel says so**: two
+/// faces read for the way they look hold no distance, whether they are the
+/// pair before, now held second, or a new pair whose offset was typed first.
+#[test]
+fn an_offset_that_a_turn_drops_is_said() {
+    let by = len(0.005);
+    let flats = |scene: &Scene| {
+        vec![
+            scene.flat(PART, FRONT, 0.006),
+            scene.flat(PLATE, REAR, INNER),
+        ]
+    };
+    let mut scene = levered();
+    let mut tool = scene.editor();
+    let picks = flats(&scene);
+    scene.turns(&mut tool, picks);
+    tool.set_offset(0, Some(by.clone()));
+    scene.lands(&mut tool);
+    let stood_off = scene.bundle();
+    let walls = vec![scene.wall(PART), scene.wall(PLATE)];
+    scene.give(&mut tool, walls);
+    assert!(!scene.offered(&mut tool), "it is held");
+    let one = scene.session.way_out(&tool).one.expect("a press");
+    one.put(&mut tool);
+    assert_eq!(lets_go(&scene, &tool), [("offset", by.clone())]);
+    scene.lands(&mut tool);
+    scene.undone();
+    assert_eq!(scene.bundle(), stood_off, "undo gives it back");
+
+    let mut scene = levered();
+    let mut tool = scene.editor();
+    for pair in [scene.holes(), scene.rest()] {
+        scene.turns(&mut tool, pair);
+    }
+    tool.add_mate(VarKind::Plane);
+    tool.set_offset(2, Some(by.clone()));
+    let picks = flats(&scene);
+    scene.give(&mut tool, picks);
+    assert_eq!(lets_go(&scene, &tool), [("offset", by)]);
+}
+
+/// An outline with a straight front along `x`, and a side from the front's
+/// far end that looks `by` degrees off `x`, 40 mm long.
+fn sided(by: f64) -> Vec<[f64; 2]> {
+    let (s, c) = by.to_radians().sin_cos();
+    vec![
+        [-0.02, -0.01],
+        [0.03, -0.01],
+        [0.03 - 0.04 * s, -0.01 + 0.04 * c],
+        [-0.02, 0.03],
+    ]
+}
+
+/// Two parts drawn as [`sided`] by `[plate, part]`, the part's front edge on
+/// the plate's, and the picks of their two sides.
+fn by_their_sides(sides: [f64; 2]) -> (Scene, PlacementEditor, Vec<MatePick>) {
+    let [plate, part] = sides.map(|by| holed(sided(by), vec![[0.0; 2]]));
+    let mut scene = Scene::of([&plate, &part]);
+    let mut tool = scene.editor();
+    let front = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
+    let fronts = vec![front(PART), front(PLATE)];
+    scene.turns(&mut tool, fronts);
+    let side = |body: usize| {
+        let (s, c) = sides[body].to_radians().sin_cos();
+        let [(name, _)] = &scene.flats(body, [c, s, 0.0])[..] else {
+            panic!("one side of {body}")
+        };
+        viewer::session::FaceSelection {
+            name: name.clone(),
+            node: scene.copies[body],
+            body: 0,
+        }
+        .into()
+    };
+    let picks = vec![side(PART), side(PLATE)];
+    (scene, tool, picks)
+}
+
+/// The part's side set by [`by_their_sides`] beside the plate's lands as `kind`
+/// and its row says `words`, each way round of `sides`.
+fn lands_either_way(sides: [f64; 2], kind: VarKind, words: &str) {
+    let [a, b] = sides;
+    for sides in [[a, b], [b, a]] {
+        let (mut scene, mut tool, picks) = by_their_sides(sides);
+        scene.give(&mut tool, picks);
+        scene.lands(&mut tool);
+        assert_eq!(tool.rows()[1].kind(), kind, "{sides:?}");
+        let told = scene.told(&tool);
+        assert!(
+            matches!(&told[..], [(1, said)] if said.contains(words)),
+            "{sides:?}: {told:?}"
+        );
+        if a == b {
+            return;
+        }
+    }
+}
+
+/// **A face square to the axis is set on it, and its row says how far the
+/// other part's leans**, whichever of the two is the copy's.
+#[test]
+fn a_face_square_to_the_axis_is_set_on_one_that_leans() {
+    lands_either_way([0.0, 3.0], VarKind::Plane, "stand 3° apart");
+}
+
+/// **Two faces that look across the axis say which way the copy faces**, by
+/// both parts' angles together, so that which of them is the copy changes
+/// nothing; and their row says the angle and the distance that are left.
+#[test]
+fn two_faces_across_the_axis_are_read_so_from_either_part() {
+    lands_either_way([44.0, 48.0], VarKind::Direction, "stand 4° and");
+}
+
+/// [`two_faces_across_the_axis_are_read_so_from_either_part`], at a chamfer's
+/// 45° on both.
+#[test]
+fn two_chamfers_are_read_for_the_way_they_look() {
+    lands_either_way([45.0, 45.0], VarKind::Direction, "mm apart");
+}
+
+/// **Two faces that look along the axis and lean on both parts are refused**,
+/// however little their leans differ: a pivot would let the one turn against
+/// the other.
+#[test]
+fn two_faces_that_lean_along_the_axis_are_refused() {
+    for sides in [[10.0, 13.0], [10.0, 10.00001]] {
+        let (mut scene, mut tool, picks) = by_their_sides(sides);
+        let before = scene.bundle();
+        scene.give(&mut tool, picks);
+        assert!(!scene.offered(&mut tool), "{sides:?}: it is held");
+        assert_eq!(scene.bundle(), before);
+        let why = scene.session.way_out(&tool).why.expect("said");
+        assert!(matches!(why.why, Why::OffSquare(_)), "{sides:?}: {why}");
+    }
+}
+
+/// **A pair that comes to lean on both parts says the angle where the copy
+/// stands**: the plate's side, square to the axis, is drawn anew leaning as
+/// the part's does, and the two then stand as far apart as the copy is turned.
+#[test]
+fn a_pair_that_comes_to_lean_says_the_angle_as_it_stands() {
+    let (mut scene, mut tool, picks) = by_their_sides([0.0, 10.0]);
+    scene.turns(&mut tool, picks);
+    tool.type_value(Coord::SPIN, ang(core::f64::consts::PI));
+    scene.lands(&mut tool);
+    scene.redraw(PLATE, &sided(13.0));
+    let told = scene.told(&scene.editor());
+    let looks = |at: Affine3<f64>, by: f64| {
+        let (s, c) = by.to_radians().sin_cos();
+        at.linear * Vec3::new(c, s, 0.0)
+    };
+    let apart = looks(scene.stands(), 10.0).dot(looks(scene.plate(), 13.0));
+    let apart = apart.acos().to_degrees();
+    assert!((apart - 23.0).abs() < 1e-6 || (apart - 3.0).abs() < 1e-6);
+    assert!(
+        matches!(&told[..], [(1, said)] if said.contains(&format!("stand {apart:.0}° apart"))),
+        "{apart}: {told:?}"
+    );
+}
+
+/// **Two leaning faces that a pivot cannot hold are held by what the refusal
+/// says to do**: as a direction mate they turn the copy, and picked once more,
+/// as planes, they meet, with nothing left.
+#[test]
+fn two_leaning_faces_are_turned_and_then_brought_together() {
+    let (mut scene, mut tool, picks) = by_their_sides([10.0, 10.0]);
+    scene.give(&mut tool, picks.clone());
+    assert!(!scene.offered(&mut tool), "it is held");
+    let why = scene.session.way_out(&tool).why.expect("said").to_string();
+    assert!(why.contains("direction mate"), "{why}");
+    let landed = scene.session.landed_pair();
+    tool.choose_kind(1, VarKind::Direction, landed);
+    scene.lands(&mut tool);
+    assert_eq!(scene.left(), 1, "the slide");
+    // A new row is of the kind that was chosen last.
+    tool.add_mate(VarKind::Plane);
+    scene.give(&mut tool, picks);
+    scene.lands(&mut tool);
+    assert_eq!((scene.left(), tool.rows().len()), (0, 3));
+    let (sin, cos) = 10.0_f64.to_radians().sin_cos();
+    let own = scene.at([0.03, -0.01, 0.0]);
+    let off = Point3::from_array(own) - scene.on_plate([0.03, -0.01, 0.0]);
+    assert!(off.dot(Vec3::new(cos, sin, 0.0)).abs() < 1e-9, "{off:?}");
+}
+
+/// **A leaning face is before or behind the axis as its middle is**, and not
+/// as the axis's own nearest point to the part's origin is: this part's side
+/// crosses the line of its front beyond the front's end, and all of the side
+/// is past there.
+#[test]
+fn a_leaning_face_opens_by_where_its_middle_stands() {
+    // Each side starts on the front's line; the plate's leans back over the
+    // front, and the part's away from it.
+    let (mut scene, mut tool, picks) = by_their_sides([60.0, -60.0]);
+    scene.give(&mut tool, picks);
+    scene.lands(&mut tool);
+    assert_eq!(tool.rows()[1].kind(), VarKind::Direction);
+    assert!(tool.rows()[1].flip(), "against each other");
 }
 
 #[path = "rv_12264.rs"]

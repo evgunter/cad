@@ -1954,7 +1954,8 @@ impl crate::Say for PoseConstruction {
             Self::Cut { cut } => match cut {
                 CutOf::PlaneByAxis => {
                     "the axis runs along the plane, so it cuts it at no one point. Recourse: cut \
-                     the plane by an axis that crosses it"
+                     the plane by an axis that crosses it, or take the axis with the plane's \
+                     normal, which ends the turn about it"
                 }
                 CutOf::AxisByPlane => {
                     "the axis runs along the plane, so the plane cuts it at no one point. \

@@ -62,7 +62,7 @@ Each run alone at the ε the nightly failed it, locally.
 |---|---|---|
 | `a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way` | all three | `Escalated` on `Coincidence(VertexOnCoveredFace, Spent(Junction))`, margin twice the corner's offset |
 | `a_bored_triangle_through_a_ball_is_one_solid_in_every_order` | 1e-6 | `CurvedSectorSideUnsupported`, margin 2.11e-7 in `[1e-6, 1e-5]` |
-| `an_upright_edge_through_the_corner_meets_it_where_it_is_still_there` | default, 1e-6 | `RingIslandUnread` on a NURBS face, at `Kept { x: 9, z: 9 }` |
+| `an_upright_edge_through_the_corner_meets_it_where_it_is_still_there` | default, 1e-6 | `RingIslandUnread` on a NURBS face, at `Kept { x: 9, z: 9 }`. Builds with PR 11975, its pin out in PR 11582 |
 | `a_clipped_belly_thins_to_nothing` | least | `DescriptionUncertified`, `ResidualExceeded` at `EndpointStart`, 1.37e-8 wide |
 | `the_lens_holds_in_every_pose` | all three | `Escalated` on `SelfCheck(RingWinding)`, margin `Invalid` |
 | `a_rod_tipped_off_parallel_over_a_long_wall_is_read_as_skew` | 1e-6 | the union builds a body, where a refusal is wanted (tipped 2e-6, half-length 50) |

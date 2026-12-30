@@ -325,6 +325,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::Band(e) => band_error_tag(e),
         R::Family { .. } => "family",
         R::NoMember { .. } => "no_member",
+        R::Unmarked { .. } => "unmarked",
         _ => unmirrored_select_tag(UnmirroredSelect::Refusal),
     }
 }
@@ -1780,6 +1781,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::Escalated => "escalated",
         BooleanErrorKind::PoisonedCarrierDatum => "poisoned_carrier_datum",
         BooleanErrorKind::TangencyUnsupported => "tangency_unsupported",
+        BooleanErrorKind::TouchEndsBesideEdge => "touch_ends_beside_edge",
         BooleanErrorKind::RimCuspArmUnbuilt => "rim_cusp_arm_unbuilt",
         BooleanErrorKind::RimOverlapArmUnbuilt => "rim_overlap_arm_unbuilt",
         BooleanErrorKind::HeldPierceUnbuilt => "held_pierce_unbuilt",
@@ -1845,7 +1847,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
-        BooleanErrorKind::LineWedges => "line_wedges",
+        BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }
 

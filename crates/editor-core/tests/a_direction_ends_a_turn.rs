@@ -517,7 +517,7 @@ fn a_direction_near_its_axis_ends_the_turn_of_a_copy_it_can_hold() {
         "{fault:?}"
     );
     assert!(
-        fault.to_string().contains("runs further across the axis"),
+        fault.to_string().contains("stands further across the axis"),
         "{fault}"
     );
 }
@@ -613,4 +613,188 @@ fn a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given() {
     let nearest = hole - side * (hole.dot(side) - far);
     let at = stood.origin() - Point3::origin();
     assert!(close(at, nearest), "{at:?} beside {nearest:?}");
+}
+
+/// **A direction turned over beneath a flag leaves the flag's line alone**,
+/// inside a pose that a copy carries too: the line is the axis, which reads no
+/// flip of the direction, so a mate of it is taken and slides the same way.
+#[test]
+fn a_direction_turned_over_leaves_the_axis_it_was_taken_with() {
+    let scene = Scene::new("carried", LEVER, PLATE, 0.4);
+    let (plate, arm) = &scene.plate;
+    let cells = Cells::of(&scene.doc, *plate);
+    let [on, _] = scene.reads();
+    let hole = || fixture::axis(cell(*plate, &cells.edge([0.0, 0.0, 1.0], UP)));
+    let ahead = facing(plane(*plate, &cells.face(arm.on_side(), arm.side())));
+    let turned = pose(PoseDef::Flip {
+        pose: ahead.clone(),
+    });
+    let at = [ahead, turned.into()].map(|by| {
+        let line = RoleRead::through(cut_by(hole(), by), PoseRole::Line);
+        let to = pose(PoseDef::Carried {
+            copy: Operand::output(scene.stood, 0),
+            pose: line,
+        });
+        let mate = fixture::same(on.axis(0.0), to);
+        let values = vec![(Coord::SLIDE, len(0.3)), (Coord::SPIN, ang(0.2))];
+        let doc = written(&scene.doc, scene.copy, vec![mate], values).expect("the line's sense");
+        stands(&doc, scene.copy)
+    });
+    let [plain, over] = at;
+    assert!(
+        close(plain.translation, over.translation),
+        "{plain:?} {over:?}"
+    );
+    assert!(close(plain.linear.c0, over.linear.c0), "{plain:?} {over:?}");
+}
+
+/// A block with no edge along its own axes: its foot turned by `turn` in its
+/// plane, and its uprights leaning.
+struct Askew {
+    turn: f64,
+}
+
+impl Askew {
+    fn corner(&self, x: f64, y: f64) -> (f64, f64) {
+        let (s, c) = self.turn.sin_cos();
+        (x * c - y * s, x * s + y * c)
+    }
+
+    fn up(&self) -> [f64; 3] {
+        let (x, y) = self.corner(0.35, -0.2);
+        [x, y, 0.9]
+    }
+
+    fn insert(&self, doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+        let feet = [(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)];
+        let outline: Vec<_> = feet.iter().map(|&(x, y)| self.corner(x, y)).collect();
+        let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline])));
+        let [x, y, z] = self.up();
+        fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(z),
+                slide: [len(x), len(y)],
+            },
+        )
+    }
+}
+
+/// **A turn read off a turn is divided by both sines**: a direction ends a
+/// turn a little off one axis, and the pose it makes ends a second as little
+/// off another. Each alone is far enough across for the copy, and the two in a
+/// row are held to their product: refused where that is too little, from
+/// either side of the mate, and where they are not, on the copy's twin to the
+/// tolerance. The axes lie along none of the parts' own, where rounding
+/// would leave the error out.
+#[test]
+fn two_turns_in_a_row_are_held_to_the_product_of_their_sines() {
+    let tol = Tol::witness();
+    let (mine, its) = (Askew { turn: 0.7311 }, Askew { turn: 0.2093 });
+    let (doc, plate) = its.insert(empty("in_a_row"));
+    let (doc, stood) = copy_of(doc, plate);
+    let bundle = editor_core::Placed::unmated(vec![
+        (Coord::spin(TargetAxis::Z), ang(1.1)),
+        (Coord::spin(TargetAxis::Y), ang(-0.6)),
+    ]);
+    let (doc, _) = fixture::write_bundle(doc, stood, bundle.bundle());
+    let (doc, body) = mine.insert(doc);
+    let (doc, copy) = copy_of(doc, body);
+    let cells = [(&mine, body), (&its, plate)].map(|(of, body)| (of, Cells::of(&doc, body)));
+    // The pin at the foot's corner about the front's normal, leaned `by`
+    // about the front's low edge; and what ends its turn, by how many turns
+    // `by` off an axis: the front's own normal, or a normal that was itself
+    // the way an upright leaned by as much looks from the upright.
+    let side = |nth: usize, node, by: f64, twice: bool| {
+        let (of, at) = &cells[nth];
+        let (run, up) = (of.corner(1.0, 0.0), of.up());
+        let along = [run.0, run.1, 0.0];
+        let out = v(along).cross(v(up));
+        let out = out * (1.0 / out.norm());
+        let front = at.face([0.0; 3], [out.x, out.y, out.z]);
+        let low = || fixture::axis(cell(node, &at.edge([0.0; 3], along)));
+        let long = v(up).norm();
+        let upright = || fixture::axis(cell(node, &at.edge([0.0; 3], up.map(|c| c / long))));
+        let leaned = |pose: RoleRead<Operand>| {
+            self::pose(PoseDef::Spin {
+                pose,
+                about: low().into(),
+                by: ang(by),
+            })
+        };
+        let pin = leaned(pivot_at(node, &front, &at.vertex([0.0; 3])).into());
+        let looks = facing(plane(node, &front));
+        if !twice {
+            return cut_by(pin, looks);
+        }
+        let near = leaned(RoleRead::through(upright(), PoseRole::Direction));
+        let flag = cut_by(upright(), near.into());
+        let read = pose(PoseDef::Slide {
+            pose: RoleRead::through(flag, PoseRole::Plane),
+            along: looks,
+            by: len(0.0),
+        });
+        cut_by(pin, facing(read))
+    };
+    let placed =
+        |on, to| written(&doc, copy, vec![fixture::mate(on, to)], Vec::new()).expect("the door");
+    let both = |by, twice| placed(side(0, body, by, twice), side(1, stood, by, twice));
+    // The copy is about five metres across.
+    let least = 5.0 / tol.rounding_reach().get();
+    let floor = tol.k() * tol.eps();
+    let near = (0.3 * least.sqrt()).max(1.5 * floor);
+    assert!(near > 4.0 * least, "one alone is far enough");
+    assert!(near * near < least / 3.0, "and two are not");
+
+    let off = |doc: &ProfileDoc| {
+        let (at, to) = (stands(doc, copy), stands(doc, stood));
+        let feet = [(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)];
+        feet.into_iter()
+            .map(|(x, y)| {
+                let corner = |of: &Askew| p([of.corner(x, y).0, of.corner(x, y).1, 0.0]);
+                (at.transform_point(corner(&mine)) - to.transform_point(corner(&its))).norm()
+            })
+            .fold(0.0, f64::max)
+    };
+    let one = off(&both(near, false));
+    assert!(one < tol.eps(), "one near its axis: {one:e}");
+    let far = off(&both(20.0 * near, true));
+    assert!(far < tol.eps(), "two, far enough together: {far:e}");
+    // The line of a flag of such a frame's own `x` is that `x`, however far
+    // across it the flag's direction runs.
+    let x_of = |nth: usize, node| {
+        let (of, at) = &cells[nth];
+        let run = of.corner(1.0, 0.0);
+        let low = fixture::axis(cell(node, &at.edge([0.0; 3], [run.0, run.1, 0.0])));
+        let flag = pose(PoseDef::Cut {
+            pose: RoleRead::through(side(nth, node, near, true), PoseRole::X),
+            by: RoleRead::through(low, PoseRole::Direction),
+        });
+        RoleRead::through(flag, PoseRole::Line)
+    };
+    let along = fixture::same(x_of(0, body), x_of(1, stood));
+    let free = vec![(Coord::SLIDE, len(0.0)), (Coord::SPIN, ang(0.0))];
+    let along = written(&doc, copy, vec![along], free).expect("the door");
+    let level = 1.0;
+    for (what, doc) in [
+        ("both sides", both(near, true)),
+        ("the line of an axis turned so", along),
+        (
+            "the copy's",
+            placed(side(0, body, near, true), side(1, stood, level, true)),
+        ),
+        (
+            "the target's",
+            placed(side(0, body, level, true), side(1, stood, near, true)),
+        ),
+    ] {
+        let fault = refused(&doc, copy);
+        assert!(
+            matches!(&fault, MateFault::Unleverable { refusal, .. }
+                if matches!(**refusal, LeverRefusal::AlongItsAxis { across, least: held }
+                    if across < held)),
+            "{what}: {fault:?}"
+        );
+    }
 }

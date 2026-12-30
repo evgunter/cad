@@ -353,6 +353,10 @@ pub(crate) fn datum_charts<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// carries something by the turn asks whether it is large enough for what
 /// it carries ([`crate::mate::solve::holds_its_turn`]).
 ///
+/// Where the axis or the direction is itself read off such a turn, what
+/// rounding left of that is divided again, so it is the product of the two
+/// sines.
+///
 /// # Errors
 ///
 /// As [`eval_pose`], of a read that has evaluated.
@@ -374,11 +378,13 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             crate::mate::side_kind(doc, *pose).zip(crate::mate::side_kind(doc, *by))
         && crate::pose::cut_of(kinds.0, kinds.1).is_some_and(CutOf::is_by_a_direction)
     {
+        let reached = |read: &RoleRead<VarId>| turned_across(doc, results, slot, *read, env, tol);
+        let behind = reached(pose)?;
         if matches!(
             read.role,
             Some(PoseRole::Line | PoseRole::Z | PoseRole::Origin)
         ) {
-            return Ok(out);
+            return Ok(behind);
         }
         let evaluated = |read: &RoleRead<VarId>| {
             let admits =
@@ -388,15 +394,20 @@ pub(crate) fn turned_across<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             )
         };
         let held = evaluated(pose)?;
-        let by = evaluated(by)?.read_into(&held.frame, band(tol)?)?;
+        let by_value = evaluated(by)?.read_into(&held.frame, band(tol)?)?;
         let axis = match held.value {
             PoseValue::Axis(line) => line.dir(),
             PoseValue::Pivot { dir, .. } => dir,
             _ => unreachable!("the table takes an axis or a pivot with a direction"),
         };
-        if let PoseValue::Direction { dir } = by {
-            out.push(axis.get().cross(dir.get()).norm());
-        }
+        let PoseValue::Direction { dir } = by_value else {
+            unreachable!("the table takes an axis or a pivot with a direction")
+        };
+        let sine = axis.get().cross(dir.get()).norm();
+        out.push(sine);
+        let behind = behind.into_iter().chain(reached(by)?);
+        out.extend(behind.map(|before| before * sine));
+        return Ok(out);
     }
     for (_, &inner, role, _) in def.reads() {
         let inner = RoleRead { read: inner, role };

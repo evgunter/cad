@@ -6,7 +6,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use super::*;
-use crate::one_mate::{ApartOf, SaysSecond, facing, joined, joined_as_written};
+use crate::one_mate::{ApartOf, Joined, SaysSecond, facing, joined, joined_as_written};
+use editor_core::mate::Gap;
 use pncad::document::pose::{PoseDef, PoseValue};
 use pncad::geom_core::RigidMotion;
 use pncad::geom_core::linalg::{Point3, Vec3};
@@ -179,7 +180,7 @@ impl Writer<'_, '_> {
                 joined_as_written(doc, &held, &next)
             } else {
                 let joined = joined(self.read, &held, &next).ok().flatten();
-                joined.map(|joined| joined.one)
+                joined.map(|joined| self.made(at, joined))
             };
             one = Some(made.unwrap_or_else(|| {
                 stray.push(next);
@@ -195,6 +196,16 @@ impl Writer<'_, '_> {
         }
         self.out.mates.extend(one.into_iter().chain(stray));
         Ok(())
+    }
+
+    /// The one mate of `joined`, whose second is row `at`'s: read for the way
+    /// it looks alone, the row's offset goes.
+    fn made(&mut self, at: usize, joined: Joined) -> ProposedMate {
+        if joined.says == SaysSecond::Facing {
+            let offset = self.draft.rows[at].offset().cloned();
+            self.out.offsets_gone.extend(offset);
+        }
+        joined.one
     }
 
     /// **Row `at`, which is no pair of a mate yet**: joined to the first mate
@@ -227,7 +238,7 @@ impl Writer<'_, '_> {
             if let Some(nth) = beside
                 && let Ok(Some(made)) = joined(self.read, &self.out.mates[nth], &next)
             {
-                self.out.mates[nth] = made.one;
+                self.out.mates[nth] = self.made(at, made);
                 if let Some(turned) = way {
                     self.open(at, turned);
                 }
@@ -322,7 +333,7 @@ impl Writer<'_, '_> {
             };
             // Read level with the face's middle, since one that leans stands
             // further from the axis at one end.
-            let middle = self.middle_of(at, side).map_or(line.foot(), own);
+            let middle = middle_of(self.draft, self.read, at, side).map_or(line.foot(), own);
             let off = -pose::pose_distance(face, line.foot_of(middle))?;
             (off.abs() > self.read.2.eps()).then_some(off > 0.0)
         };
@@ -330,20 +341,6 @@ impl Writer<'_, '_> {
         let met = ahead(axis_to, to, MateSide::To, &|end| end)?;
         // `to` is as the mate equates it, turned where the row reads so.
         Some((own != met) != self.draft.rows[at].flip())
-    }
-
-    /// The mean of the corners of the face that row `row` reads on `side`,
-    /// where it is drawn.
-    fn middle_of(&self, row: usize, side: MateSide) -> Option<Point3<f64>> {
-        let (on, face) = self.face_of(row, side)?;
-        let edges = pncad::select::boundary_corners(self.read.1, on, &[], &face).ok()?;
-        let ends: Vec<_> = (edges.iter())
-            .flat_map(|edge| edge.ends.iter().map(|(_, end)| *end - Point3::origin()))
-            .collect();
-        let sum = ends
-            .iter()
-            .fold(Vec3::new(0.0, 0.0, 0.0), |sum, end| sum + *end);
-        (!ends.is_empty()).then(|| Point3::origin() + sum * (1.0 / ends.len() as f64))
     }
 
     /// **Whether the two faces of row `at`, brought level beside `mate`, put
@@ -428,38 +425,12 @@ impl Writer<'_, '_> {
         self.asked(one.one.mate)?.stands().compose(from).ok()
     }
 
-    /// The face that row `row` reads on `side`, by a named plane's name too,
-    /// and where it is drawn.
-    fn face_of(&self, row: usize, side: MateSide) -> Option<(pncad::select::At, StableName)> {
-        let (doc, ev, _) = self.read;
-        let held = self.draft.rows[row].side(side).seat(MateSeat::One)?;
-        let named = match held {
-            SeatHold::Written(read, SeatReads::Var(_), given) => {
-                let mut behind = face_pose(&read.read).clone();
-                while let Operand::Var(var) = behind {
-                    behind = match doc.defining_operand(var) {
-                        // A variable that nothing defines reads no face.
-                        Operand::Var(same) if same == var => return None,
-                        by => face_pose(&by).clone(),
-                    };
-                }
-                let own = DrawnBody::new(self.draft.door.placement, 0);
-                let behind = RoleRead::plain(behind);
-                let reads = SeatReads::of(doc, &behind, (side == MateSide::On).then_some(own));
-                Some(SeatHold::Written(behind, reads, *given))
-            }
-            _ => None,
-        };
-        let (face, on) = named.as_ref().unwrap_or(held).drawn()?;
-        Some((crate::marks::named_at(ev, on)?, face.clone()))
-    }
-
     /// Whether the two faces of row `row` share area once the copy goes by
     /// `motion` ([`pncad::select::faces_share_area`]).
     fn share_area(&self, row: usize, motion: RigidMotion<f64>) -> Option<bool> {
         let (_, ev, tol) = self.read;
-        let (on, own) = self.face_of(row, MateSide::On)?;
-        let (to, met) = self.face_of(row, MateSide::To)?;
+        let (on, own) = face_of(self.draft, self.read, row, MateSide::On)?;
+        let (to, met) = face_of(self.draft, self.read, row, MateSide::To)?;
         pncad::select::faces_share_area(ev, (on, &own), (to, &met), &motion, tol).ok()?
     }
 
@@ -470,7 +441,7 @@ impl Writer<'_, '_> {
         let up = |row| Some(self.asked(self.mate(row).ok()?.mate)?.heads()?.1.get());
         let line = up(held)?.cross(up(at)?);
         let middle = |side, stands: &dyn Fn(Point3<f64>) -> Point3<f64>| {
-            let (on, face) = self.face_of(held, side)?;
+            let (on, face) = face_of(self.draft, self.read, held, side)?;
             let edges = pncad::select::boundary_corners(self.read.1, on, &[], &face).ok()?;
             let ends = edges.iter().flat_map(|edge| &edge.ends);
             let along = ends.map(|(_, end)| (stands(*end) - Point3::origin()).dot(line));
@@ -541,6 +512,55 @@ impl Writer<'_, '_> {
         let along = axis.heads()?.1.get().dot(plane.heads()?.1.get());
         Some((along > 0.0) != head.flip())
     }
+}
+
+/// The face or the edge that row `row` reads on `side`, by a named plane's name too,
+/// and where it is drawn.
+fn face_of(
+    draft: &DraftInputs,
+    (doc, ev, _): Landed<'_>,
+    row: usize,
+    side: MateSide,
+) -> Option<(pncad::select::At, StableName)> {
+    let held = draft.rows[row].side(side).seat(MateSeat::One)?;
+    let named = match held {
+        SeatHold::Written(read, SeatReads::Var(_), given) => {
+            let mut behind = face_pose(&read.read).clone();
+            while let Operand::Var(var) = behind {
+                behind = match doc.defining_operand(var) {
+                    // A variable that nothing defines reads no face.
+                    Operand::Var(same) if same == var => return None,
+                    by => face_pose(&by).clone(),
+                };
+            }
+            let own = DrawnBody::new(draft.door.placement, 0);
+            let behind = RoleRead::plain(behind);
+            let reads = SeatReads::of(doc, &behind, (side == MateSide::On).then_some(own));
+            Some(SeatHold::Written(behind, reads, *given))
+        }
+        _ => None,
+    };
+    let (face, on) = named.as_ref().unwrap_or(held).drawn()?;
+    Some((crate::marks::named_at(ev, on)?, face.clone()))
+}
+
+/// The mean of the corners of the face, or of the ends of the edge, that row
+/// `row` reads on `side`, where it is drawn.
+fn middle_of(
+    draft: &DraftInputs,
+    read: Landed<'_>,
+    row: usize,
+    side: MateSide,
+) -> Option<Point3<f64>> {
+    let (on, face) = face_of(draft, read, row, side)?;
+    let edges = pncad::select::boundary_corners(read.1, on, &[], &face).ok()?;
+    let ends: Vec<_> = (edges.iter())
+        .flat_map(|edge| edge.ends.iter().map(|(_, end)| *end - Point3::origin()))
+        .collect();
+    let sum = ends
+        .iter()
+        .fold(Vec3::new(0.0, 0.0, 0.0), |sum, end| sum + *end);
+    (!ends.is_empty()).then(|| Point3::origin() + sum * (1.0 / ends.len() as f64))
 }
 
 /// `by` the other way: a number as the number, in its unit, and any other
@@ -626,34 +646,77 @@ pub(super) fn pairs_apart(
         };
         draft.asked(read, points)
     };
+    // Where the copy is drawn, which its own entities are read at.
+    let drawn = pncad::document::SolvedPoses::of(read.0, read.1).relative(draft.door.placement);
+    // What two faces or two edges read for the way they look alone leave
+    // between them: where the parts put them. Of two that are not parallel it
+    // is asked of the middle of the copy's.
+    let between = |whole: &Asked, at: usize| {
+        let row = &draft.rows[at];
+        let as_kind = |kind| {
+            let read_so = MateRow {
+                kind,
+                offset: None,
+                ..row.clone()
+            };
+            asked(&read_so, at)
+        };
+        let (pair, of) = (as_kind(VarKind::Plane).map(|pair| (pair, ApartOf::Faces)))
+            .or_else(|| Some((as_kind(VarKind::Axis)?, ApartOf::Lines)))?;
+        let own = (middle_of(draft, read, at, MateSide::On).zip(drawn))
+            .and_then(|(own, at)| Some(at.inverse().ok()?.transform_point(own)))
+            .or_else(|| match pair.poses()?.0 {
+                PoseValue::Plane { normal, offset } => {
+                    Some(PoseValue::plane_foot(*normal, *offset))
+                }
+                PoseValue::Axis(line) => Some(line.foot()),
+                _ => None,
+            })?;
+        Some((whole.leaves_off(&pair, own, read.2), of))
+    };
     let mut apart = Vec::new();
     for mate in mates {
         let Some(whole) = draft.asked(read, mate.mate.clone()) else {
             continue;
         };
-        if let &[row] = &mate.rows[..] {
-            let by = points(&mate.mate).and_then(|pair| whole.leaves_apart(&pair, false, read.2));
-            let of = ApartOf::Points;
-            apart.extend(by.map(|by| Apart { row, by, of }));
-            continue;
-        }
-        for &at in &mate.rows[1..] {
+        let (rows, single) = match &mate.rows[..] {
+            &[row] => (vec![row], true),
+            rows => (rows[1..].to_vec(), false),
+        };
+        for at in rows {
             let row = &draft.rows[at];
-            let by = asked(row, at)
-                .and_then(|pair| whole.leaves_apart(&pair, row.sense_follows(), read.2));
-            // Faces read for the way they look stand where the parts put them.
-            let as_planes = || {
-                let planes = MateRow {
-                    kind: VarKind::Plane,
-                    offset: None,
-                    ..row.clone()
-                };
-                let faces = asked(&planes, at).filter(|_| row.kind == VarKind::Direction)?;
-                whole.leaves_faces_apart(&faces, read.2)
+            let pair = if single {
+                points(&mate.mate)
+            } else {
+                asked(row, at)
             };
-            let found =
-                (by.map(|by| (by, ApartOf::Pair))).or_else(|| Some((as_planes()?, ApartOf::Faces)));
-            apart.extend(found.map(|(by, of)| Apart { row: at, by, of }));
+            let either = !single && row.sense_follows();
+            let gap = pair.and_then(|pair| whole.leaves_apart(&pair, either, drawn, read.2));
+            let (angle, mut distance) = match gap {
+                Some(Gap::Angle(by)) => (Some(by), None),
+                Some(Gap::Distance(by)) => (None, Some(by)),
+                None => (None, None),
+            };
+            let mut of = if single {
+                ApartOf::Points
+            } else {
+                ApartOf::Pair
+            };
+            if !single
+                && row.kind == VarKind::Direction
+                && let Some((by, looks)) = between(&whole, at)
+            {
+                distance = by;
+                of = looks;
+            }
+            if angle.is_some() || distance.is_some() {
+                apart.push(Apart {
+                    row: at,
+                    angle,
+                    distance,
+                    of,
+                });
+            }
         }
     }
     apart

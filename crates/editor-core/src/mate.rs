@@ -1282,12 +1282,15 @@ pub enum LeverRefusal {
     /// **A direction that ends a turn runs too nearly along its axis for
     /// what the turn carries** (`crate::pose::CutOf::is_by_a_direction`):
     /// the arm over the sine of the angle between them is longer than the
-    /// run's rounding can hold, or cannot be decided shorter.
+    /// run's rounding can hold, or cannot be decided shorter. Of a direction
+    /// or an axis read off such a turn before it, the sine is the product of
+    /// the two.
     AlongItsAxis {
-        /// That lever, in metres, read for the report.
-        lever: f64,
-        /// The run's rounding reach, in metres.
-        reach: f64,
+        /// The sine, read for the report.
+        across: f64,
+        /// The least that holds what the turn carries: its arm over the
+        /// run's rounding reach.
+        least: f64,
     },
 }
 
@@ -1354,14 +1357,27 @@ impl crate::spoken::Say for LeverRefusal {
                  Recourse: bring what the turn carries nearer its origin, or commit a coarser \
                  tolerance"
             ),
-            Self::AlongItsAxis { lever, reach } => write!(
-                f,
-                "the direction that ends its turn runs so nearly along its axis that the turn is \
-                 not known to the tolerance at the copy's far points: its lever there, {lever} m, \
-                 passes, or cannot be decided within, the run's rounding reach, {reach} m. \
-                 Recourse: read a direction that runs further across the axis, or commit a \
-                 coarser tolerance"
-            ),
+            Self::AlongItsAxis { across, least } => {
+                use geom_core::{Dimension, Notation, Tell as _, Told};
+                let degrees = |sine: &f64| {
+                    let off =
+                        Told::computed(&geom_core::Real::asin(sine.min(1.0)), Dimension::Angle);
+                    off.told_in(Notation {
+                        angle: geom_core::quantity::DEG,
+                        ..Notation::CANONICAL
+                    })
+                    .to_string()
+                };
+                write!(
+                    f,
+                    "what is to end its turn about its axis runs almost along that axis, {} off \
+                     it, so rounding would leave the copy turned wrong by more than the \
+                     tolerance: a copy of this size needs {} or more. Recourse: read a face or an \
+                     edge that stands further across the axis, or commit a coarser tolerance",
+                    degrees(across),
+                    degrees(least)
+                )
+            }
         }
     }
 }
