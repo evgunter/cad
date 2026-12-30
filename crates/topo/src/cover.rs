@@ -1187,20 +1187,24 @@ pub(crate) fn boundary_support_below<T: Decide>(
     from: Point3<T>,
     e: Vec3<T>,
 ) -> Option<T> {
-    body.face(face)?
+    let curves = body
+        .face(face)?
         .boundary()
         .filter_map(|member| match member {
             BoundaryMember::Edge { edge, .. } => edge.certified(),
             BoundaryMember::Isolated { .. } => None,
-        })
-        .flat_map(|curve| {
-            let (t0, t1) = curve.params();
-            [0_u32, 1, 2, 3, 4].map(|k| {
-                let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
-                (at - from).dot(e)
-            })
-        })
+        });
+    curves
+        .flat_map(quarters)
+        .map(|at| (at - from).dot(e))
         .reduce(T::max)
+}
+
+/// The points of an edge at the quarters of its span, its two ends first and
+/// last: what a run of the edge is read from below over.
+pub(crate) fn quarters<T: Decide>(curve: &geom_brep::EdgeCurve<T>) -> [Point3<T>; 5] {
+    let (t0, t1) = curve.params();
+    [0_u32, 1, 2, 3, 4].map(|k| curve.carrier().eval(T::station(t0, t1, k, 4_u32)))
 }
 
 /// **The farthest `face` stands from `at`**: its cover's far distance
