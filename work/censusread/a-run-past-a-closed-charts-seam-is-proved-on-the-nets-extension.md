@@ -5,6 +5,7 @@ title: The run's proof reads a closed spline wall past its seam on its net's ext
 status: closed
 opened: 2026-12-29
 closed: 2026-12-30
+pr: 12377
 branch: censusread/run-sheets-past-a-seam
 priority: P1
 cost: E
