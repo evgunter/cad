@@ -92,6 +92,23 @@ nightly's alarm fires when the day's median passes 20.
   the lint job's clippy and rustdoc steps from the tree's own `ci.yml`, timed on
   this box; `cargo_timings.py <target> <n>` reads a `--timings` report.
 
+- `kshard.sh <tree> <target> <log>`: the build of `test (kernel)` from the tree,
+  timed (2026-12-29). It and the scripts below read `/root/work/kshard.env`:
+  copy `tools/kshard.env` there. `monostat.sh` counts what a crate's library
+  generates code for, and `abtopo.sh` times `topo`'s library in two trees in turn.
+
+### The nightly, test by test (stopwatch, hosted runner)
+
+`tools/nightly_tests.py <dir> <night a> <night b> <eps>` compares each test's
+seconds in two nightly suites (since 2026-12-29). Download the job logs of both
+runs with `gh api repos/evgunter/cad/actions/jobs/<id>/logs` first and name them
+as the script says. Do this every day: a test that goes from 3 seconds to 3
+minutes shows here and in no benchmark row.
+
+`tools/one.sh <bin> <test> <secs>` runs one test alone from a built test binary,
+from the crate's own folder, and `tools/fastset.py <tree> <target> <out>` runs
+the fast set from binaries built already (listed in `<target>.bins`).
+
 ### Finding where a cost is
 
 `tools/cgdiff.py <profile a> <profile b> yes 30` lists the functions whose
@@ -99,3 +116,7 @@ inclusive instructions grew most between two callgrind profiles (`no` for
 self cost); `tools/cgself.py <profile> 30` lists one profile's own.
 A profile is `valgrind --tool=callgrind --callgrind-out-file=<out>
 <scn> validate 20` with `RAYON_NUM_THREADS=1`.
+
+`tools/samp.sh` samples the stacks of one running test with gdb, and
+`tools/cells.sh` counts the cells each point inversion reads (both hold paths of
+this box; edit them first).
