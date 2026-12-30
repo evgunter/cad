@@ -1687,6 +1687,8 @@ failure-output = "immediate-final"
 # A spline seam on a round wall, cut (this box, dev, each alone):
 #    2.0 s  geom-brep pcurve_cache::respanned_image_rows::each_piece_of_a_split_spline_edge_certifies::on_every_round_wall_over_boxes
 #    0.5 s  geom-brep pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views
+#    8    s  sweep::all a_pocket_in_a_cone_is_filled_again::a_pocket_in_a_cones_side_takes_its_piece_back
+#    6    s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_split_seam_joins_back
 #    5.2 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands
 #    1.4 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam
 #    1.1 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again
@@ -6656,6 +6658,7 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::respanned_image_rows::a_loops_pieces_are_placed_on_their_own_views)) |
   (binary_id(sweep::all) & (test(=a_wall_over_wide_weights_is_read::a_volume_under_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_void_beside_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_volume_at_a_symbol_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_block_apart_from_a_wall_of_wide_weights_holds_its_members) | test(=a_wall_over_wide_weights_is_read::a_block_within_the_control_points_reach_is_left_to_the_march) | test(=a_wall_over_wide_weights_is_read::a_cut_through_a_spline_wall_refuses_at_interval_for_no_weight_of_it) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_its_collapsed_sides_at_interval) | test(=a_wall_against_itself_at_its_collapsed_side::a_lunes_wall_is_embedded_at_interval_as_built_and_far_out))) |
   (binary_id(editor-core::all) & (test(=e6_drive_over_a_loft_at_interval::a_loft_of_arcs_over_their_own_box_certifies))) |
+  (binary_id(sweep::all) & (test(=a_spline_seam_on_a_round_wall_is_cut::a_split_seam_joins_back) | test(=a_pocket_in_a_cone_is_filled_again::a_pocket_in_a_cones_side_takes_its_piece_back))) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_slab_cuts_a_turning_seam_wherever_it_stands)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_block_along_the_pin_cuts_its_turning_seam)) |
   (binary_id(sweep::all) & test(=a_spline_seam_on_a_round_wall_is_cut::a_cut_seams_pieces_are_cut_again)) |
