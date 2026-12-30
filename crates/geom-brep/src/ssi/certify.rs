@@ -2714,8 +2714,9 @@ const SEAT_STEPS: u32 = 16;
 /// pose to the next, and the pair is then read in the one frame or the other.
 /// Any frame is sound: the axes are enclosures of one orthonormal frame, and
 /// their rounding is in every box. But that a section certifies at every turn
-/// is measured and not proved: down to 0.0031 rad for one that is near tangent
-/// at one end, and to 0.02 rad for one that is so at both.
+/// is measured and not proved: at a tolerance of 1e-9, down to 0.0031 rad for
+/// one that is near tangent at one end, and to 0.02 rad for one that is so at
+/// both.
 struct SeatedPair {
     net: NurbsCurve3<Interval>,
     pair: [Surface<Interval>; 2],
@@ -2774,6 +2775,7 @@ impl SeatedPair {
 /// **Limb 3 of an analytic pair**: the ladder over [`probe_tube_analytic`],
 /// between the node cubes read once ([`cube_ends`]). `slab` and `ends` are in
 /// the frame `net` and the pair are.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's ladder, over whichever frame it is handed
 fn spatial_tube<S: Decide + Bounds + CertifiedEnclosure, T: Decide>(
     net: &NurbsCurve3<S>,
     pair: (&Surface<S>, &Surface<S>),

@@ -27,6 +27,11 @@ fixtures). The angle is the one that the two rims cross at.
 **Nearer still**, one end, the pair's own frame alone, 78 seams (26 poses): at
 0.0031 rad all certify, at 0.001 one does, at 0.0003 none.
 
+**At ε 2e-12** it stops sooner: a seam near tangent at one end at 0.01 rad still
+refuses at a turn, its enclosure 6e-5 wide on either side of nought, and the
+plate of 0.0031 rad refuses its fillet in place. At 1e-6 the margin lands in the
+band. Neither was counted.
+
 A user meets it as a fillet round a corner within a fifth of a degree of
 straight, or of a plate rounded all the way through its thickness at a corner
 within half a degree: it builds in place and a turn of the part can lose it, or

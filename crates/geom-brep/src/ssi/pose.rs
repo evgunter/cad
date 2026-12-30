@@ -393,6 +393,10 @@ fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f6
 
 /// **`surface` written in `seat`**, its radii kept; `None` for a surface of
 /// no frame.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the surface's own frame, read whole in an enclosed orthonormal one: each axis is an enclosure of the axis it was, and nothing is squared"
+)]
 pub(super) fn seated(
     surface: &Surface<Interval>,
     seat: &super::enclose::Seat,

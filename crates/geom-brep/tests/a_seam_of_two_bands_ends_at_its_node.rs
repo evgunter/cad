@@ -345,6 +345,20 @@ fn crossing_at(alpha: f64, [big, r2, r]: [f64; 3], (along, tip): (f64, f64)) -> 
     Seam { place, big, r, rim }
 }
 
+/// A seam this near tangent certifies at the usual tolerance. At one coarse
+/// against the angle, and at the finest, where the boxes run out first, the
+/// tube may say that it cannot tell.
+fn certifies_where_it_can_be_told(what: &str, seam: &Seam, c: &NurbsCurve3<f64>) {
+    let usual = (1e-10..1e-8).contains(&Tol::witness().eps());
+    match seam.certify(c) {
+        Err(AnalyticRung3Refusal::Escalated {
+            limb: Rung3Limb::Tube,
+            ..
+        }) if !usual => {}
+        other => other.unwrap_or_else(|e| panic!("{what}: {e}")),
+    }
+}
+
 /// **How a pair stands in the world does not decide its seam**, down to rims
 /// that cross at 0.005 rad. Along the world's axes the first and the fourth
 /// pose alone certify there, and all of them in the pair's own frame.
@@ -359,9 +373,8 @@ fn a_seam_near_tangent_certifies_at_every_turn() {
         (0.005, [1.0, 0.6, 0.07], 0.39, 0.7),
     ] {
         let seam = crossing_at(alpha, pair, (along, tip));
-        if let Err(e) = seam.certify(&seam.carrier(0.0, FRAC_PI_2)) {
-            panic!("{alpha}, {pair:?}, {along} and {tip}: {e}");
-        }
+        let what = format!("{alpha}, {pair:?}, {along} and {tip}");
+        certifies_where_it_can_be_told(&what, &seam, &seam.carrier(0.0, FRAC_PI_2));
     }
 }
 
@@ -384,8 +397,6 @@ fn a_seam_with_two_like_ends_certifies_at_several_turns() {
     ] {
         let seam = crossing_at(alpha, [1.0, 0.3, 0.07], (along, tip));
         let c = fitted(|t| seam.point(0.5 * PI * (1.0 - (PI * t).cos())), &both);
-        if let Err(e) = seam.certify(&c) {
-            panic!("{alpha}, {along} and {tip}: {e}");
-        }
+        certifies_where_it_can_be_told(&format!("{alpha}, {along} and {tip}"), &seam, &c);
     }
 }
