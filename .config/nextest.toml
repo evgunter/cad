@@ -189,6 +189,7 @@ failure-output = "immediate-final"
 #   1.22 s  sweep::all a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
 # Leaning blocks assembled and split across, seven poses (hosted gate, alone):
 #   0.27 s  sweep::all two_leaning_blocks_are_split_as_flush_ones::two_leaning_blocks_are_split_as_flush_ones
+#   4.4 s  topo census::wedge_run_rows::a_lean_is_weighed_over_the_narrower_faces_run
 # A torus cut in two by a plane and united again, both orders (same box, five
 # of its seven cuts, the other two a fifth more; 141 s at the least ε, 14 s at
 # 1e-6), and a pipe cut through its bend (another box, opt 0):
@@ -8433,7 +8434,8 @@ not (
   (binary_id(sweep::all) & (test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_its_walls_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_beside_an_edge_read_in_one_piece_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_crease_and_a_flat_turn_cut_by_hand_are_no_fold) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_where_a_wall_pinches_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_beside_its_fold_is_refused_at_rest) | test(=a_fold_that_is_cut_is_refused_at_rest::a_strut_cut_well_past_its_fold_is_refused_for_the_turn_inside_it) | test(=a_fold_that_is_cut_is_refused_at_rest::a_flat_turn_inside_an_edge_with_no_class_stands) | test(=a_fold_that_is_cut_is_refused_at_rest::a_fold_is_told_beside_an_undecided_turn_of_its_edge) | test(=a_fold_that_is_cut_is_refused_at_rest::a_turn_near_a_pinch_is_undecided_at_rest))) |
   (binary_id(sweep::all) & (test(=an_edge_holds_how_its_faces_meet::a_finish_and_a_cut_read_held_contacts_at_interval) | test(=an_edge_holds_how_its_faces_meet::a_cut_reads_no_standing_rims_contact_again) | test(=an_edge_holds_how_its_faces_meet::a_moved_plates_result_holds_its_contacts))) |
   (binary_id(sweep::all) & (test(=a_held_locus_compares_every_number::a_loop_whose_openings_moved_reads_no_held_locus))) |
-  (binary_id(sweep::all) & (test(=two_leaning_blocks_are_split_as_flush_ones::two_leaning_blocks_are_split_as_flush_ones)))
+  (binary_id(sweep::all) & (test(=two_leaning_blocks_are_split_as_flush_ones::two_leaning_blocks_are_split_as_flush_ones))) |
+  (binary_id(topo) & (test(=census::wedge_run_rows::a_lean_is_weighed_over_the_narrower_faces_run)))
 )
 """
 
