@@ -36,3 +36,17 @@ at the default ε and 1e-6. Both pass at `4aa4b173b6d` and fail at `33a3f5633c1`
 held on `work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`.
 Both are pinned at the least ε, citing this row, from
 `work/green/main-red-a-crossings-lobes-end-off-their-tubes-ray-at-the-least-epsilon.md`.
+
+## The cone rows' place in the code (SECTARMS, 2026-12-29)
+
+It is the settling inside a node's cube (`ssi::march::NodeExit::enter`), and not the
+step into it, which another fix cures
+(`work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`).
+The settling halves a sample's distance to the node down to 64 ε and asks of each
+sample its distance alone, not its direction. Traced over the crossing rows, samples
+stand within 0.1° of their arc down to 1e-6 m from the node, 6° off at 5e-8 m and up
+to 50° off at 1e-8 m. The arc is off, and the ray is not. The fix is being built.
+
+The sliver is pinned on
+`work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`:
+it stops at an earlier wall, which certifies.
