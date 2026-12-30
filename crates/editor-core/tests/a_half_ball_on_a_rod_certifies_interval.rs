@@ -145,3 +145,173 @@ fn a_half_ball_on_a_rod_certifies_in_one_leaf() {
 fn a_half_ball_on_a_turned_rod_certifies_in_one_leaf() {
     certifies_in_one_leaf(Some(0.4));
 }
+
+/// The solid that `steps` sweep about the world's y axis over the turn from
+/// `from`, `by` round.
+fn swept(
+    doc: ProfileDoc,
+    world: &Operand,
+    (from, by): (f64, f64),
+    steps: Vec<ProgramStep<Formula>>,
+) -> (ProfileDoc, BodyRead<Formula>) {
+    let frame = Operand::Pose(Box::new(PoseDef::Spin {
+        pose: RoleRead::plain(world.clone()),
+        about: RoleRead::through(world.clone(), PoseRole::Y),
+        by: ang(from),
+    }));
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps).into()],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame,
+                faces: Vec::new(),
+            }),
+        }),
+    );
+    let still = [len(0.0), len(0.0)];
+    let line = Pose2Def::moved(SketchAxis::Y, still, Formula::zero(Dimension::Angle));
+    let (doc, solid) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: line.into(),
+            angle: ang(by),
+        },
+    );
+    (doc, BodyRead::plain(Operand::output(solid, 0)))
+}
+
+/// A rod cut to three heights round its turn: a little past the rim (where the
+/// bell falls off the wall by some two ε), at it and well under it. On it a part
+/// turn of a bell whose top `h` is uniform within `half` of 2.
+fn bell_on_a_stepped_rod(half: f64) -> ProfileDoc {
+    let tau = core::f64::consts::TAU;
+    let name = VarName::from_static("h");
+    let doc = ProfileDoc::empty_derived("a_bell_on_a_stepped_rod", Tol::witness());
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name.clone(),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 2.0,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -half,
+                    hi: half,
+                }),
+            }),
+        },
+    );
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let world = Operand::Var(doc.output(datum, 0).expect("a datum defines its frame"));
+    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
+    let round = |r: f64, (low, high): (f64, f64)| {
+        vec![
+            ProgramStep::Start(len2([0.0, low])),
+            line(len2([r, low])),
+            line(len2([r, high])),
+            line(len2([0.0, high])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]
+    };
+    let (mut doc, rod) = swept(
+        doc,
+        &world,
+        (0.0, tau),
+        round(1.0, (-1.0, 1.33 * Tol::witness().eps().sqrt())),
+    );
+    let mut cuts = Vec::new();
+    for (from, by, low) in [
+        (0.0, 0.9, 0.0),
+        (0.0, 0.3, -0.2),
+        (2.3 - tau, tau - 2.3, -0.2),
+    ] {
+        let (next, cut) = swept(doc, &world, (from, by), round(3.0, (low, 2.0)));
+        doc = next;
+        cuts.push(cut);
+    }
+    let tool = editor_core::Bodies::spelled(cuts);
+    let (doc, rod) = insert(doc, Node::Subtract { from: rod, tool });
+    let top = || Formula::named(name.clone(), Dimension::Length);
+    let (doc, bell) = swept(
+        doc,
+        &world,
+        (0.0, 0.7),
+        vec![
+            ProgramStep::Start(len2([0.0, 0.0])),
+            line(len2([1.0, 0.0])),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([1.5, 0.5])),
+                b: scl(-(core::f64::consts::PI / 8.0).tan()),
+            }),
+            line([len(1.5), top()]),
+            line([len(0.0), top()]),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ],
+    );
+    let rod = BodyRead::plain(Operand::output(rod, 0));
+    let members = editor_core::Bodies::spelled(vec![rod, bell]);
+    insert(doc, Node::Union { members }).0
+}
+
+/// `doc` built over the box of its `h` within `half`: every node builds, and
+/// none leaves a reading of how two edges lie (`geom_brep::EdgePairPose`) open.
+fn the_edge_pairs_leave_nothing(doc: &ProfileDoc, half: f64) {
+    use editor_core::analysis::{BoxAxis, ParamBox};
+    let h = VarName::from_static("h");
+    let h = doc.resolve_var(&h.into()).expect("the bell's top");
+    let axis = BoxAxis::Varying {
+        lo: -half,
+        hi: half,
+    };
+    let boxed = ParamBox::from_axes([(h, axis)].into_iter().collect());
+    let options = editor_core::EvalOptions {
+        param_box: Some(std::sync::Arc::new(boxed)),
+        ..Default::default()
+    };
+    crate::fixture::in_session(|| {
+        let cancel = editor_core::CancelToken::new();
+        let tol = Tol::witness();
+        let built: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
+            editor_core::test_support::evaluate(doc, None, &cancel, &options, tol);
+        for (node, stand) in built.stands() {
+            let error = built.node_error(node).map(|e| e.kind.to_string());
+            assert_eq!(error, None, "±{half:e}");
+            let Ok(stand) = stand else { continue };
+            for left in stand.escalations().iter() {
+                let name = left.predicate().to_string();
+                assert!(!name.contains("EdgePairPose"), "±{half:e}: {left:?}");
+            }
+        }
+    });
+}
+
+/// **A bell on a stepped rod, each of its solids drawn on a turned frame, leaves
+/// nothing open of how two of its edges lie**, over a box of its top. A step of the
+/// rod is a line some micrometres long that stands on a rim, so its direction is as
+/// wide as its ends' rounding over that length. Red where such a pair is asked
+/// whether it stands apart, though its ends met.
+///
+/// *Not yet*: the document does not certify. A reading of a cone that the two share
+/// is open at every ε
+/// (`work/attempts/a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers.md`).
+fn a_bells_edge_pairs_are_read(half: f64) {
+    let read = move || the_edge_pairs_leave_nothing(&bell_on_a_stepped_rod(half), half);
+    // An unoptimised build's frames are deep.
+    let thread = std::thread::Builder::new().stack_size(64 << 20);
+    thread.spawn(read).unwrap().join().unwrap();
+}
+
+#[test]
+fn a_bell_on_a_stepped_rod_leaves_no_edge_pair_open() {
+    a_bells_edge_pairs_are_read(1e-9);
+}
+
+#[test]
+fn a_bell_on_a_stepped_rod_leaves_no_edge_pair_open_over_a_wide_box() {
+    a_bells_edge_pairs_are_read(1e-6);
+}

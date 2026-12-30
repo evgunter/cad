@@ -534,9 +534,8 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 /// - A line and an ellipse (semi-axes 2 and 1, in `z = 0`): a line
 ///   through `(0, 0, h)` at `θ` out of the plane along the major axis,
 ///   covering the ellipse's extent (overlap `4·cos θ`, height at the
-///   middle `h·cos²θ`, rate `sin θ`), over 5 angles. The router's own
-///   answer is read there: the spans' own bounds
-///   (`EdgePairPose::SpanClear`) may part a pair below `h*`.
+///   middle `h·cos²θ`, rate `sin θ`), over 5 angles. The spans' own
+///   bounds answer the same question, and part none of these below `h*`.
 ///
 /// Below `h*` by half a step no scalar's router reads the pair apart, and
 /// from half a step above every scalar's does. Red where the rate is taken below its
