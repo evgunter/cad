@@ -2137,8 +2137,15 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 .collect()
         })
         .collect::<Result<Vec<Vec<Vec<Option<Surface<T>>>>>, LoftError>>()?;
-    for (kinds, nets) in kinds.iter_mut().zip(&walls) {
-        wall_kind::share_planes(kinds, nets, band);
+    for (li, (kinds, nets)) in kinds.iter_mut().zip(&walls).enumerate() {
+        wall_kind::share_planes(kinds, nets, band).map_err(
+            |((segment, slab), wall_kind::KindOpen(source))| LoftError::WallKindUndecided {
+                loop_index: li,
+                segment,
+                slab,
+                source,
+            },
+        )?;
     }
     let planar = |li: usize, q: usize, s: usize| kinds[li][q][s].is_some();
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {

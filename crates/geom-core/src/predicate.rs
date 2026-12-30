@@ -5416,6 +5416,24 @@ pub trait Decide: SpanLocate {
         let _ = gap;
         self
     }
+
+    /// **This gap, its slope an exact zero where that is only the rounding
+    /// of how fast `moves` moves**: a dual's derivative in each slot where it
+    /// is within `2⁻³⁰` of `moves`' own there, and `self` anywhere else.
+    ///
+    /// [`Decide::slope_resting_on`] asks for a gap that is still, and a gap
+    /// that is still in the model has a computed slope of some units in the
+    /// last place of its operands' slopes. `moves` is a number that the gap
+    /// is measured from, a length as it is. A form's slope is off the
+    /// model's by no more than its gap's, so one kept this way is right to
+    /// that same part of the motion.
+    ///
+    /// At every scalar with no derivative this is `self`.
+    #[must_use]
+    fn still_beside(self, moves: Self) -> Self {
+        let _ = moves;
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the

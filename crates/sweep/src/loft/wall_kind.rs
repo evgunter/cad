@@ -52,7 +52,8 @@
 //! rounding over that breadth, so two such planes, each true of its own wall,
 //! can part by more than the band across the broader. Whether the walls are
 //! one is therefore asked of the thin one's points, which are good to their
-//! rounding, and the plane is the broadest wall's.
+//! rounding, and the plane is the broadest wall's. A box that leaves open
+//! whether a wall runs on refuses, as one that leaves open its kind does.
 //!
 //! **The plane's numbers carry every Zero that chose it** ([`Rests`]): it is
 //! the wall's only while those heights are zero, which the frame itself says
@@ -69,7 +70,7 @@ use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Point3, RigidMotion, Sign,
     SpanLocate as _, Vec3,
 };
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
@@ -154,7 +155,7 @@ fn plane_or_net<T: Decide>(
     }
     match the_plane(lines, band) {
         Ok(plane) => Ok(Some(Surface::Plane {
-            frame: rests.mark(geom::Frame::of_motion(&plane)),
+            frame: rests.mark(geom::Frame::of_motion(&plane), net.control()),
         })),
         Err(e) => unreachable!("the reading that answered minted this plane: {e:?}"),
     }
@@ -228,8 +229,9 @@ fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>,
 /// A proof over the plane's numbers answers for all of them. A slope of the
 /// numbers is known only along a parameter that opens none of the heights:
 /// where a point leaves the plane the wall is a net, whose locus no plane
-/// moves as. A fold that opens leaves the wall in its plane, so it takes no
-/// slope away.
+/// moves as. A height whose slope is the rounding of how fast the points
+/// that it is read from move opens none ([`Decide::still_beside`]). A fold
+/// that opens leaves the wall in its plane, so it takes no slope away.
 struct Rests<T> {
     zeros: Vec<MarginDiag>,
     heights: Vec<T>,
@@ -245,11 +247,16 @@ impl<T> Default for Rests<T> {
 }
 
 impl<T: Decide> Rests<T> {
-    fn mark(self, frame: geom::Frame<T>) -> geom::Frame<T> {
+    /// `frame` marked with all of it, the heights read from `points`.
+    fn mark(self, frame: geom::Frame<T>, points: &[Point3<T>]) -> geom::Frame<T> {
         let marked = self.zeros.into_iter().fold(frame, |f, z| resting_on(&f, z));
-        self.heights
-            .into_iter()
-            .fold(marked, |f, gap| slope_resting_on(&f, gap))
+        self.heights.into_iter().fold(marked, |f, gap| {
+            let gap = points
+                .iter()
+                .flat_map(|p| [p.x, p.y, p.z])
+                .fold(gap, Decide::still_beside);
+            slope_resting_on(&f, gap)
+        })
     }
 
     /// Whether `height` over the plane is none.
@@ -276,22 +283,27 @@ impl<T: Decide> Rests<T> {
 /// ([`LoftRead::WallRunsOn`]). `kinds` and `nets` are the loop's, by segment
 /// and slab.
 ///
-/// The broadest wall keeps its plane, and every wall reached from it, up,
-/// down or along the loop, through walls that take that plane is read
-/// against the plane itself, never against the wall it was reached by: so
-/// nothing adds up along a run. A wall takes the plane where none of its
-/// points stands off it and it faces along it. The broadest of what is left
-/// goes next. A wall read in the band, or left open over a box, keeps its
-/// own plane, which is true of it whichever way that would have gone, and
-/// the closing merge asks of the two.
+/// Every wall reached from the broadest, up, down or along the loop, through
+/// walls that run on in its plane is read against that plane, never against
+/// the wall it was reached by: so nothing adds up along a run. A wall runs on
+/// where none of its points stands off the plane and it faces along it. The
+/// broadest of what is left goes next. A wall read in the band keeps its own
+/// plane, and the closing merge asks of the two.
 ///
-/// Which wall is broadest is a choice and no decision: it is read off the
-/// middle of an enclosure, the lower of two equal.
+/// **Over a box each wall stores what every member's does.** Which wall is
+/// broadest is a choice between planes that are one, so it is selected and
+/// not decided ([`broadest_plane`]). Where a narrower box may decide that a
+/// wall runs on, some members store the run's plane and others the wall's
+/// own, and the kind is open.
+///
+/// # Errors
+///
+/// The segment and slab of the wall that a box leaves open.
 pub(super) fn share_planes<T: Decide>(
     kinds: &mut [Vec<Option<Surface<T>>>],
     nets: &[Vec<Arc<NurbsSurface<T>>>],
     band: Band,
-) {
+) -> Result<(), ((usize, usize), KindOpen)> {
     let breadth = |q: usize, s: usize| {
         let ([nu, nv], net) = (<[usize; 2]>::from(nets[q][s].control_counts()), &nets[q][s]);
         let at = |i: usize, j: usize| net.control()[i * nv + j];
@@ -299,24 +311,26 @@ pub(super) fn share_planes<T: Decide>(
         let falling = at(0, nv - 1) - at(nu - 1, 0);
         rising.cross(falling).norm() / (rising.norm() + falling.norm())
     };
-    let is_plane = |kind: &Option<Surface<T>>| matches!(kind, Some(Surface::Plane { .. }));
     let mut left: Vec<(f64, usize, usize)> = Vec::new();
+    // The walls that no run has yet taken, each with its own plane's frame.
+    let mut own: BTreeMap<(usize, usize), geom::Frame<T>> = BTreeMap::new();
     for (q, column) in kinds.iter().enumerate() {
-        for s in (0..column.len()).filter(|&s| is_plane(&column[s])) {
-            let size = breadth(q, s).without_tangent().middle();
-            left.push((size.unwrap_or(0.0), s, q));
+        for (s, kind) in column.iter().enumerate() {
+            if let Some(Surface::Plane { frame }) = kind {
+                let size = breadth(q, s).without_tangent().middle();
+                left.push((size.unwrap_or(0.0), s, q));
+                own.insert((s, q), *frame);
+            }
         }
     }
     left.sort_by(|a, b| b.0.total_cmp(&a.0).then((a.1, a.2).cmp(&(b.1, b.2))));
-    let mut own: BTreeSet<(usize, usize)> = left.iter().map(|&(_, s, q)| (q, s)).collect();
     let around = kinds.len();
     for (_, s, q) in left {
-        if !own.remove(&(q, s)) {
+        let Some(frame) = own.remove(&(s, q)) else {
             continue;
-        }
-        let Some(Surface::Plane { frame }) = kinds[q][s].clone() else {
-            unreachable!("a wall left to read is a plane")
         };
+        let from = nets[q][s].control();
+        let mut run = BTreeMap::from([((s, q), (frame, Rests::default()))]);
         let mut reached = vec![(q, s)];
         while let Some((q, s)) = reached.pop() {
             let beside = [
@@ -326,39 +340,89 @@ pub(super) fn share_planes<T: Decide>(
                 ((q + around - 1) % around, s),
             ];
             for (q, s) in beside {
-                if !own.contains(&(q, s)) {
+                let Some(&stood) = own.get(&(s, q)) else {
                     continue;
-                }
-                let Some(Surface::Plane { frame: stood }) = &kinds[q][s] else {
-                    unreachable!("a wall left to read is a plane")
                 };
                 let facing = stood.axis().dot(frame.axis()) * breadth(q, s);
-                if let Some(rests) = runs_on(&frame, nets[q][s].control(), facing, band) {
-                    kinds[q][s] = Some(Surface::Plane {
-                        frame: rests.mark(frame.clone()),
-                    });
-                    own.remove(&(q, s));
+                let read = runs_on(&frame, nets[q][s].control(), facing, band);
+                if let Some(rests) = read.map_err(|open| ((q, s), open))? {
+                    own.remove(&(s, q));
+                    run.insert((s, q), (stood, rests));
                     reached.push((q, s));
                 }
             }
         }
+        if run.len() == 1 {
+            continue;
+        }
+        let one = broadest_plane(
+            run.iter()
+                .map(|(&(s, q), &(frame, _))| (breadth(q, s), frame)),
+        );
+        for ((s, q), (_, rests)) in run {
+            let points = [from, nets[q][s].control()].concat();
+            kinds[q][s] = Some(Surface::Plane {
+                frame: rests.mark(one, &points),
+            });
+        }
     }
+    Ok(())
+}
+
+/// **The plane of the broadest of `walls`**, the first of several, charted
+/// as the first wall is: its origin that wall's own dropped onto the plane,
+/// its `u` that wall's turned into it.
+///
+/// The normal and the height are selected ([`Real::select_le_zero`]): one
+/// member's are the broadest wall's, and a box over which more than one may
+/// be broadest holds what each says, which differs by little since the
+/// planes are one. The walls' charts may stand and turn anywhere in it, so
+/// the chart is one that no selection moves.
+///
+/// [`Real::select_le_zero`]: geom_core::Real::select_le_zero
+fn broadest_plane<T: Decide>(
+    mut walls: impl Iterator<Item = (T, geom::Frame<T>)>,
+) -> geom::Frame<T> {
+    let Some((mut breadth, first)) = walls.next() else {
+        unreachable!("a run holds the wall it is read from")
+    };
+    let height = |f: &geom::Frame<T>| (f.origin() - first.origin()).dot(f.axis());
+    let (mut normal, mut up) = (first.axis(), T::zero());
+    for (size, frame) in walls {
+        let more = size - breadth;
+        breadth = more.select_le_zero(breadth, size);
+        normal = Vec3::select(more, normal, frame.axis());
+        up = more.select_le_zero(up, height(&frame));
+    }
+    geom::Frame::new(first.origin() + normal * up, normal, first.u_ref())
 }
 
 /// Whether the wall of control points `points` lies in the plane of `frame`
 /// and faces along it (`facing`, the cosine at its own breadth), with what
-/// that rests on; `None` where it does not or is not decided to.
+/// that rests on; `None` where it does not, or lies in the band.
+///
+/// # Errors
+///
+/// Where a narrower box may decide it.
 fn runs_on<T: Decide>(
     frame: &geom::Frame<T>,
     points: &[Point3<T>],
     facing: T,
     band: Band,
-) -> Option<Rests<T>> {
+) -> Result<Option<Rests<T>>, KindOpen> {
     let mut rests = Rests::default();
     let read: Result<_, core::convert::Infallible> =
-        read_in_turn_after(LoftRead::WallRunsOn, [true, false], |joins, _| {
+        read_in_turn_after(LoftRead::WallRunsOn, [true, false], |joins, earlier| {
             if !joins {
-                return Ok(Ok(Sign::Negative));
+                let open = earlier.any(|ending, ()| is_open(ending));
+                return Ok(if open {
+                    Err(Ended {
+                        ending: AttemptEnd::Unsettled,
+                        report: (),
+                    })
+                } else {
+                    Ok(Sign::Negative)
+                });
             }
             let mut readings = Readings::default();
             for &p in points {
@@ -372,7 +436,12 @@ fn runs_on<T: Decide>(
                 .map_err(|ending| Ended { ending, report: () }))
         });
     let Ok(read) = read;
-    matches!(read, Ok(Sign::Positive)).then_some(rests)
+    match read {
+        Ok(Sign::Positive) => Ok(Some(rests)),
+        Ok(_) => Ok(None),
+        Err(Unanswered::Escalated { escalation, .. }) => Err(KindOpen(Some(escalation))),
+        Err(Unanswered::Unrecorded { .. }) => Err(KindOpen(None)),
+    }
 }
 
 /// **Every reading that a plane needs, as one answer**: a decided no among

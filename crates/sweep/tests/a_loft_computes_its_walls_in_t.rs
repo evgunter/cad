@@ -1535,3 +1535,118 @@ fn a_dual_lofts_point_containment_is_its_base_builds() {
         );
     }
 }
+
+/// The square of half width `r`, drawn at the scalar.
+fn square_of<T: geom_core::Decide>(r: T) -> Vec<ProfileLoop<T>> {
+    let corners = [(-r, -r), (r, -r), (r, r), (-r, r)];
+    vec![bulge_loop(
+        corners
+            .map(|(x, y)| (Point2::new(x, y), T::zero()))
+            .to_vec(),
+    )]
+}
+
+/// **A plane has a slope along what keeps its wall flat, and none along
+/// what turns it.** Two [`quad`]s, the top one's corner the variable, in a
+/// turned pose, so that every slope is of rounded numbers. The corner turns
+/// the wall `x = 1 .. h`, whose plane is then the wall's at one value alone:
+/// none of its numbers has a slope. It moves along the wall beside it and
+/// not at all on the other two: each of their numbers moves as the `f64`
+/// lofts' do.
+///
+/// Red where a height's rounding takes the slope away, and where a height
+/// that opens leaves it.
+#[test]
+fn a_flat_walls_plane_has_a_slope_only_along_what_keeps_it_flat() {
+    use geom_core::Dual64;
+    let turned = sweep::test_support::turn_about([0.3, -0.2, 0.1], [0.3, -0.6, 1.0], 1.1);
+    let places = sweep::test_support::rigid_places(
+        &[0.0, 1.0]
+            .map(|z| turned * geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, z))),
+        Tol::witness(),
+    );
+    let at = |h: f64| {
+        let made = loft_body::<f64>(
+            &[quad(1.2), quad(h)],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        );
+        wall_values(&made.expect("the f64 loft builds"), |x: f64| x)
+    };
+    let lofted = sweep::test_support::loft_body_construction::<Dual64>(
+        &[quad(Dual64::constant(1.2)), quad(Dual64::variable(1.2))],
+        &sweep::test_support::lift_places(&places, Tol::witness()),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the loft builds at a dual");
+    let got = wall_values(&lofted, |x: Dual64| x.deriv);
+    // Four planes of a frame's nine numbers each.
+    assert_eq!(got.len(), 36);
+    // Off the one value the wall that turns is a net, of more numbers.
+    let step = 1e-4;
+    let (hi, lo) = (at(1.2 + step), at(1.2 - step));
+    let still = |values: &[f64]| [&values[..9], &values[values.len() - 18..]].concat();
+    for (k, d) in got[9..18].iter().enumerate() {
+        assert!(d.is_nan(), "value {k} of the wall that turns: {d}");
+    }
+    for (k, ((d, hi), lo)) in still(&got)
+        .iter()
+        .zip(still(&hi))
+        .zip(still(&lo))
+        .enumerate()
+    {
+        let want = (hi - lo) / (2.0 * step);
+        assert!((d - want).abs() < 1e-9, "value {k}: {d} against {want}");
+    }
+}
+
+/// **Over a box each wall holds the plane that every member stores.** Three
+/// squares of an even taper, the top one's height a box about 2: the two
+/// slabs' walls run on in one plane, and which of them is the broader is
+/// open, so the plane holds what either says. Each of its numbers holds the
+/// loft's at both ends of the box and in its middle.
+///
+/// Over a box that bends the walls there are members of one plane and of
+/// two, and the loft refuses the kind.
+#[test]
+fn a_run_of_walls_over_a_box_holds_every_members_plane() {
+    use geom_core::Interval;
+    let loft_at = |r: [f64; 3], (lo, hi): (f64, f64)| {
+        let lit = Interval::from_f64;
+        sweep::test_support::loft_body_construction::<Interval>(
+            &r.map(|r| square_of(lit(r))),
+            &[lit(0.0), lit(1.0), Interval::from_bounds(lo, hi)].map(at_height),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+    };
+    let member = |r: [f64; 3], z: f64| {
+        loft_body::<f64>(
+            &r.map(square_of),
+            &[0.0, 1.0, z].map(at_height),
+            &sweep::LoftMatch::InOrder,
+            1,
+            Tol::witness(),
+        )
+        .expect("a member builds")
+    };
+    let taper = [1.3, 1.2, 1.1];
+    let (lo, hi) = box_about(2.0);
+    for (r, ends) in [(taper, (lo, hi)), (taper, (2.0, 2.0)), ([1.3; 3], (lo, hi))] {
+        let what = format!("{r:?} over {ends:?}");
+        let boxed = loft_at(r, ends).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        for z in [ends.0, 2.0, ends.1] {
+            assert_encloses(&what, &boxed, &member(r, z));
+        }
+    }
+    let bent = loft_at(taper, (1.99, 2.01)).map(|_| ());
+    assert!(
+        matches!(bent, Err(sweep::LoftError::WallKindUndecided { .. })),
+        "{bent:?}"
+    );
+}

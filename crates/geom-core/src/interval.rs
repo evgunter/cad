@@ -2070,6 +2070,21 @@ impl KinkJacobian for Interval {
         }
     }
 
+    /// The point zero where both are certified and bounded and `self` lies
+    /// within rounding of `moves`' greatest magnitude.
+    fn still_beside(self, moves: Self) -> Self {
+        let most = |x: Self| x.0.lo().abs().max(x.0.hi().abs());
+        if self.is_certified()
+            && moves.is_certified()
+            && most(moves).is_finite()
+            && most(self) <= crate::dual::STILL * most(moves)
+        {
+            Self(DInterval::point(0.0))
+        } else {
+            self
+        }
+    }
+
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied
     /// as an exact negation of each slot's product — no extra rounding),
     /// decoration capped by `sign`'s; a `sign` enclosure **containing

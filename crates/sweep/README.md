@@ -406,6 +406,18 @@ kind is asked for there.
   box is narrower (`LoftError::WallKindUndecided`): a net there would
   certify members that store a plane. A reading that no split decides, in
   the band at every member, keeps the net.
+- **Walls that run on in one plane store one plane**, the broadest wall's: a
+  wall that is thin one way states its own normal only as well as its
+  corners' rounding over that breadth. Each is read by its points against
+  that plane, and never against its neighbour's, so nothing adds up along a
+  run. Which wall is broadest is selected and not decided, so a box that
+  leaves it open holds what every member stores. A box that leaves open
+  whether a wall runs on refuses its kind.
+- **A plane's numbers have a slope along what keeps its wall flat, and none
+  along what bends it**: where a point leaves the plane the wall is a net,
+  which no plane moves as (`Decide::slope_resting_on`). A height whose slope
+  is only the rounding of how fast the wall's points move bends nothing
+  (`Decide::still_beside`).
 - **The loft ends with the merge**, as a partial revolve does. So slabs of
   one plane are one face, and their seams on one line one edge, and a
   strut that cuts a flat side leaves no seam there. The loft

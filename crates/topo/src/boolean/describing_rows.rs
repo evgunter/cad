@@ -610,18 +610,7 @@ fn an_edge_on_the_planes_chart_is_held_to_the_net() {
         crate::test_support_fixtures::turning_top(0.3),
     ];
     let up = |net: &geom::NurbsSurface<f64>, off: f64| {
-        let control = net.control().iter();
-        let moved = control
-            .map(|&p| p + geom_core::Vec3::new(0.0, 0.0, off))
-            .collect();
-        let (ku, kv) = (net.knots_u_f64_interim(), net.knots_v_f64_interim());
-        geom::NurbsSurface::new(
-            ku.clone(),
-            kv.clone(),
-            moved,
-            vec![1.0; net.control().len()],
-        )
-        .unwrap()
+        net.map_points(|p| p + geom_core::Vec3::new(0.0, 0.0, off))
     };
     let asked = [
         (0.0, true),

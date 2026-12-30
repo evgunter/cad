@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 
 use geom_core::scalar_map::slope_resting_on;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Arc2, Band, Decide, Dual, Dual64, DualInterval, Interval, Point2, Real, Slots, TangentSlot, Tol,
 };
@@ -87,4 +88,44 @@ fn a_records_every_number_answers() {
         assert_eq!(n.value.to_bits(), was.value.to_bits());
     }
     assert_eq!(2.5_f64.slope_resting_on(1.0), 2.5);
+}
+
+/// A gap that is still but for the rounding of what it is measured from is
+/// still, slot by slot; one that opens a millionth as fast is not, and a
+/// gap beside a number that is itself still, or unknown, stays as it is.
+#[test]
+fn a_gaps_slope_is_read_against_what_it_is_measured_from() {
+    for (gap, moves, still) in [
+        (3e-17, 1.0, true),
+        (-3e-17, -1.0, true),
+        (3e-14, 1e3, true),
+        (1e-6, 1.0, false),
+        (3e-17, 0.0, false),
+        (3e-17, f64::NAN, false),
+        (3e-17, f64::INFINITY, false),
+        (f64::NAN, 1.0, false),
+    ] {
+        let read = Dual64::new(1e-12, gap).still_beside(Dual64::new(5.0, moves));
+        assert_eq!(read.value.to_bits(), 1e-12_f64.to_bits());
+        assert_eq!(read.deriv == 0.0, still, "{gap} beside {moves}");
+        if !still {
+            assert_eq!(read.deriv.to_bits(), gap.to_bits(), "{gap} beside {moves}");
+        }
+    }
+    let two = |a: f64, b: f64| {
+        let slot = |k| Dual::<f64, Slots<f64, 4>>::seeded(0.0, TangentSlot(k)).unwrap();
+        let times = |x: f64| Dual::<f64, Slots<f64, 4>>::from_f64(x);
+        slot(0) * times(a) + slot(1) * times(b)
+    };
+    let read = two(1e-17, 1e-17).still_beside(two(1.0, 0.0));
+    let slot = |k| read.slot(TangentSlot(k)).unwrap();
+    assert_eq!((slot(0), slot(1)), (0.0, 1e-17));
+    // An enclosure by the most that either can be.
+    for (hi, moves, still) in [(1e-16, 1.0, true), (1e-6, 1.0, false), (1e-16, 0.0, false)] {
+        let of = |lo, hi| DualInterval::new(Interval::from_f64(0.0), Interval::from_bounds(lo, hi));
+        let read = of(-hi, hi).still_beside(of(0.0, moves));
+        let point = (read.deriv.lo(), read.deriv.hi()) == (0.0, 0.0);
+        assert_eq!(point, still, "±{hi} beside {moves}");
+    }
+    assert_eq!(2.5_f64.still_beside(1.0), 2.5);
 }

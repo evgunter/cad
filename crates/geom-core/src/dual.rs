@@ -626,7 +626,16 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// still, with its decoration trusted; one that merely holds zero is
     /// not.
     fn known_while_still(self, gap: Self) -> Self;
+
+    /// `self`, a slot of a gap, as an exact zero where the most it can be
+    /// is within rounding ([`STILL`]) of the most the slot `moves` can be,
+    /// and as it is anywhere else ([`Decide::still_beside`]).
+    fn still_beside(self, moves: Self) -> Self;
 }
+
+/// How much of a motion's slope a gap's may be and be its rounding: `2⁻³⁰`,
+/// past what a construction's rounding reaches.
+pub(crate) const STILL: f64 = 1.0 / (1_u64 << 30) as f64;
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
 /// Raw comparison is allowed inside scalar implementations (Q1) — this is
@@ -649,6 +658,14 @@ impl KinkJacobian for f64 {
 
     fn known_while_still(self, gap: Self) -> Self {
         if gap == 0.0 { self } else { f64::NAN }
+    }
+
+    fn still_beside(self, moves: Self) -> Self {
+        if moves.is_finite() && self.abs() <= STILL * moves.abs() {
+            0.0
+        } else {
+            self
+        }
     }
 
     type Settle = ();
@@ -1637,6 +1654,15 @@ where
         Self {
             value: self.value,
             deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
+    }
+
+    /// Each slot of the tangent an exact zero where it is within rounding
+    /// of `moves`' own ([`KinkJacobian::still_beside`]).
+    fn still_beside(self, moves: Self) -> Self {
+        Self {
+            value: self.value,
+            deriv: (self.deriv).zip(moves.deriv, KinkJacobian::still_beside),
         }
     }
 }
