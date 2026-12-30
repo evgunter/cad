@@ -14,7 +14,7 @@ use geom_brep::EdgeCurveSpec;
 use geom_core::{Band, Point3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevCreated, MevSite};
 use topo::test_support::share_a_point_key;
-use topo::{Body, FaceKey, LoopBoundary, RingContact, RingPairContact, ValidationError};
+use topo::{Body, Cell, FaceKey, LoopBoundary, RingContact, RingPairContact, ValidationError};
 
 use crate::one_region_rows::{
     Frame, Scalar, donut, is_cone, is_cylinder, is_sphere, is_torus, pt, revolved, revolved_disc,
@@ -675,9 +675,15 @@ fn a_rim_that_comes_twice_to_one_place_touches_or_crosses_there() {
                                 | ValidationError::PinchCornerCrossed { .. }
                         )
                     };
-                    let pinch = |e: &_| matches!(e, ValidationError::PinchCornerCrossed { .. });
-                    let right = if *figure == "parted" && at != "two keys" {
-                        !found.is_empty() && found.iter().all(pinch)
+                    let vertices = |e: &_| match e {
+                        ValidationError::PinchCornerCrossed { .. } => true,
+                        ValidationError::LoopCrossesItself { parts, .. } => {
+                            matches!(parts, [Cell::Vertex(_), Cell::Vertex(_)])
+                        }
+                        _ => false,
+                    };
+                    let right = if *figure == "parted" {
+                        !found.is_empty() && found.iter().all(vertices)
                     } else if *crossed {
                         found.iter().any(crosses)
                     } else {
