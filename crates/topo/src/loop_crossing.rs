@@ -560,7 +560,10 @@ impl Squeezed {
 /// Where one of two edges stands at an end of their run.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Spot {
-    End(ReadEnd),
+    /// With the two edges of the corner that the loop turns there, which one
+    /// vertex does not say where the loop passes it twice. `None` at a cut,
+    /// and where the edge has both its ends there.
+    End(ReadEnd, Option<[EdgeKey; 2]>),
     Inside(EdgeKey),
 }
 
@@ -852,7 +855,14 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         });
         let chain = |ends: Vec<[Hit<T>; 2]>| {
             let spot = |read: &Read<'_, T>, hit| match hit {
-                Hit::End(end) => Spot::End(read.end(end)),
+                Hit::End(end) => {
+                    let end = read.end(end);
+                    let corner = (end.vertex()).and_then(|(_, key)| self.corner_of(read.edge, key));
+                    Spot::End(
+                        end,
+                        corner.map(|corner| corner.sides.each_ref().map(|s| s.edge)),
+                    )
+                }
                 Hit::On { .. } => Spot::Inside(read.edge),
             };
             Chain {
