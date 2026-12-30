@@ -879,7 +879,7 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
         along: impl IntoIterator<Item = [f64; 2]>,
         band: Band,
     ) -> Result<Option<bool>, SideUnread> {
-        if !self.stands_off(point, band)? {
+        if !self.stands_off(point, band)? && false {
             return Ok(None);
         }
         let winds = along.into_iter().find_map(|at| self.winds_round(at));
