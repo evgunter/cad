@@ -32,7 +32,7 @@ and meets the front.
   is all rim, and with that one opened face alone the kernel refuses as
   `OpeningFilled`.
 
-Square has one answer under either reading, since the end runs straight in from
+The end square to the wall has one answer under either reading, since the end runs straight in from
 the wall's own edge.
 
 ## Owed
@@ -42,7 +42,9 @@ the walls are moved in: "a wall this thick leaves the flat face, 0.0014142136 m
 across, no width: the walls on either side of it meet across it. Recourse: use a
 thinner wall" (`MovedEdgesMeet`, naming the chamfer). That is so of the hollow's
 face behind the chamfer, and does not say that the front is open beside it. Once
-square is built, the words can offer it.
+the end square to the wall is built, the words can offer it. The row is
+`a_chamfer_opens_with_the_front_where_it_is_wider_than_the_wall`
+(`crates/sweep/tests/shell_openings_that_meet.rs`).
 
 A chamfer wider than the wall opens beside the front, and one of any width opens
 with both the front and the left. At 3 mm the first is 16,550 mm3, which is

@@ -10,8 +10,9 @@
 use core::f64::consts::PI;
 use geom_core::{Interval, Point2, Real, Tol};
 use sweep::Revolution;
+use sweep::blend::{chamfer_edges, fillet_edges};
 use sweep::test_support::{finished, prism, revolved_about_y};
-use topo::{AtRestBody, FaceKey, Opening, OpeningMode, ShellError};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey, Opening, OpeningMode, ShellError};
 
 use crate::shell_openings_beside_risen_walls::{
     bar, block, bulged, face, less, open, opens, opens_in, rod, with,
@@ -189,6 +190,97 @@ fn round_walls_stand_round_openings_that_meet() {
     assert_eq!(flats.len(), 2);
     let want = PI / 3.0 * (r.powi(3) - (r - t).powi(3));
     opens("a quarter of a ball", &ball, &flats, t, want);
+}
+
+/// The box of 60 x 40 x 30, and its upright edge at the origin.
+fn box_and_edge() -> (AtRestBody<f64>, EdgeKey) {
+    let body = block((0.0, 60.0), (0.0, 40.0), (0.0, 30.0));
+    let on_the_axis = |&edge: &EdgeKey| {
+        let curve = body.edge(edge).unwrap().certified().unwrap();
+        let ends = <[f64; 2]>::from(curve.params()).map(|t| curve.carrier().eval(t));
+        ends.iter().all(|p| p.x.hypot(p.y) < 1e-9)
+    };
+    let edge = body.edges().map(|(edge, _)| edge).find(on_the_axis);
+    let edge = edge.expect("an upright edge at the origin");
+    (body, edge)
+}
+
+/// **A box with an edge rounded opens at two faces that meet**: its top and the
+/// side across from the round, and its top and the side behind. The hollow's
+/// round is the wall's thickness smaller.
+#[test]
+fn a_rounded_box_opens_at_its_top_and_a_side() {
+    let tol = Tol::witness();
+    let (sharp, edge) = box_and_edge();
+    let round = fillet_edges(&sharp, &[edge], 5e-3, tol).expect("the edge rounds");
+    let body = finished("the rounded box", Body::clone(&round.body), tol);
+    let t = 2.0;
+    let gone = |r: f64| (1.0 - PI / 4.0) * r * r;
+    let whole = (60.0 * 40.0 - gone(5.0)) * 30.0;
+    let top = face(&body, [30.0, 20.0, 30.0], [0.0, 0.0, 1.0]);
+    let across = face(&body, [60.0, 20.0, 15.0], [1.0, 0.0, 0.0]);
+    let behind = face(&body, [30.0, 40.0, 15.0], [0.0, 1.0, 0.0]);
+    for (what, side, flat) in [
+        ("the side across", across, 58.0 * 36.0),
+        ("the side behind", behind, 56.0 * 38.0),
+    ] {
+        let want = whole - (flat - gone(5.0 - t)) * (30.0 - t);
+        opens(what, &body, &[top, side], t, want);
+        opens(what, &body, &[side, top], t, want);
+    }
+}
+
+/// **An opened chamfer that the wall beside it passes whole refuses**, the
+/// front beside it opened too, and one wider than the wall opens. With both its
+/// neighbours opened no wall passes it, and any width opens.
+#[test]
+fn a_chamfer_opens_with_the_front_where_it_is_wider_than_the_wall() {
+    let (tol, t) = (Tol::witness(), 2.0);
+    let (sharp, edge) = box_and_edge();
+    let built = |c: f64| {
+        let cut = chamfer_edges(&sharp, &[edge], c * 1e-3, tol).expect("the edge is cut");
+        let body = finished("the chamfered box", Body::clone(&cut.body), tol);
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        let faces = [
+            face(&body, [c / 2.0, c / 2.0, 15.0], [half, half, 0.0]),
+            face(&body, [30.0, 0.0, 15.0], [0.0, 1.0, 0.0]),
+            face(&body, [0.0, 20.0, 15.0], [1.0, 0.0, 0.0]),
+        ];
+        (body, faces, (60.0 * 40.0 - c * c / 2.0) * 30.0)
+    };
+    for c in [1.0, 1.9] {
+        let (body, [chamfer, front, _], _) = built(c);
+        for list in [[chamfer, front], [front, chamfer]] {
+            let refused = open(&body, &list, t).expect_err("a wall passes the chamfer");
+            assert!(
+                matches!(refused, ShellError::Face { face, .. } if face == chamfer)
+                    && refused.to_string().contains("no width"),
+                "{c}: {refused}"
+            );
+        }
+    }
+    for c in [1.0, 2.1, 3.0, 5.0] {
+        let (body, [chamfer, front, left], whole) = built(c);
+        // The hollow in plan, its corner cut by the chamfer's own line.
+        let both = 58.0 * 38.0 - c * c / 2.0;
+        opens(
+            "with both",
+            &body,
+            &[chamfer, front, left],
+            t,
+            whole - both * 26.0,
+        );
+        if c > t {
+            let one = 56.0 * 38.0 - (c - t).powi(2) / 2.0;
+            opens(
+                "with the front",
+                &body,
+                &[front, chamfer],
+                t,
+                whole - one * 26.0,
+            );
+        }
+    }
 }
 
 /// A plate with a boss nearer to its low edge than the wall is thick, opened at
