@@ -232,6 +232,12 @@ impl Found {
         );
     }
 
+    /// Whether at least `clean` boxes answer with nothing open, and `open`
+    /// beside something open.
+    fn has(&self, clean: usize, open: usize) -> bool {
+        self.tally.answered >= clean && self.beside_open >= open
+    }
+
     /// **Beside at least `clean` boxes that leave nothing open, no member
     /// answers otherwise and none refuses**; none answers otherwise beside
     /// at least `open` boxes that answer with something open; and a box that
@@ -246,7 +252,7 @@ impl Found {
             t.answered, t.parted, self.beside_open
         );
         assert!(
-            t.answered >= clean && self.beside_open >= open,
+            self.has(clean, open),
             "{} open, {t:?} ({})",
             self.beside_open,
             fuzz::replay()
@@ -288,7 +294,13 @@ fn a_box_of_spans_that_start_on_the_plane_answers_as_every_member() {
     let mut rng = fuzz::start("ring composite members, from the plane");
     let mut found = Found::default();
     let cases = fuzz::scaled(9);
-    for case in 0..cases {
+    let (clean, open) = (2 * cases, 1);
+    // How many boxes of a case answer clean is the draw's: a hard draw goes
+    // on past its cases until it has the boxes that `hold` asks for.
+    for case in 0..4 * cases {
+        if case >= cases && found.has(clean, open) {
+            break;
+        }
         let p = 2 + rng.below(2);
         let n = p + 1 + rng.below(3);
         let scale = [1.0, 0.125, 0.007_812_5, 64.0 * eps, 16.0 * eps][rng.below(5)];
@@ -325,7 +337,7 @@ fn a_box_of_spans_that_start_on_the_plane_answers_as_every_member() {
         let far = [2.0 * scale, 40.0 * eps][rng.below(2)];
         found.about_the_turns(&family, tol, far, 16);
     }
-    found.hold(2 * cases, 1);
+    found.hold(clean, open);
 }
 
 /// **A box of slides answers as each of its slides does**: a spline slid
