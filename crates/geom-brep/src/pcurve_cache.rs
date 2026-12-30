@@ -10616,14 +10616,18 @@ fn kepler<T: Real>(beta: T) -> (T, T, T) {
 /// and `min(D′₊(start), −D′₋(end))·tan(h/2)`, `h` that half, is over the peak,
 /// and adds nothing where no peak is between. So the lesser of the two tops is
 /// the exact one in either case, with nothing decided. The window is two such
-/// stretches, one to each side of its middle. The turn's top is charged its
-/// rounding, whose terms are of the amplitude's size and not the window's.
+/// stretches, one to each side of its middle.
+///
+/// The mean and the amplitude `A` are the middle's value, less and with terms of
+/// `A`'s size, and near a peak of a large conic those cancel. So the turn's top
+/// is written `value + 2·max(second, 0) + slope²/(A + |second|)`, the same
+/// number with no difference in it.
 fn first_degree_sup<T: Real>([value, slope, second]: [T; 3], w: T) -> T {
     let half = T::from_f64(0.5);
     let w = w.min(T::pi());
     let (sin, cos) = w.sin_cos();
     let bend = (w * half).sin().powi(2) * T::from_f64(2.0);
-    let lift = (w * half * half).tan();
+    let lift = (w * T::from_f64(0.25)).tan();
     let pair = crate::harmonic::harmonic_sup_scalar(second, slope);
     let top = |value: T, slope: T, second: T| {
         let rise = |x: T| x.max(T::zero());
@@ -10632,8 +10636,8 @@ fn first_degree_sup<T: Real>([value, slope, second]: [T; 3], w: T) -> T {
             let falling = T::zero() - (slope * cos + second * sin);
             value.max(end) + rise(slope).min(rise(falling)) * lift
         };
-        let over_turn = value + second + pair;
-        let over_turn = over_turn + rounding_charge(value.abs() + second.abs() + pair);
+        let shared = (pair + second.abs()).max(T::from_f64(f64::MIN_POSITIVE));
+        let over_turn = value + rise(second) * T::from_f64(2.0) + slope.powi(2) / shared;
         side(slope).max(side(T::zero() - slope)).min(over_turn)
     };
     let less = |x: T| T::zero() - x;
@@ -14356,8 +14360,7 @@ pub fn conic_off_plane<T: Decide>(
 /// **A bound on how far a conic at `position` stands from the plane at `frame`
 /// over the span `(t0, t1)`**, in metres. Its height along the plane's normal
 /// is a first-degree trigonometric function, whose sup over the span is
-/// [`first_degree_sup`]'s; what the height's numbers and the sum were rounded
-/// by is added, so that it bounds the exact height at a point scalar too.
+/// [`first_degree_sup`]'s.
 fn conic_height_sup<T: Real>(
     position: geom::Position<T>,
     frame: &geom::Frame<T>,
@@ -14365,12 +14368,9 @@ fn conic_height_sup<T: Real>(
 ) -> T {
     let half = T::from_f64(0.5);
     let (middle, w) = ((t0 + t1) * half, (t1 - t0).abs() * half);
-    let [value, first, second, _] = position.height(frame.origin(), frame.axis()).jet_at(middle);
-    let (reach, bend) = (w.min(T::one()), (w.powi(2) * half).min(T::from_f64(2.0)));
-    let over = |[v, f, s]: [T; 3]| v + f * reach + s * bend;
-    let jets = [value, first, second];
-    let rounded = over(jets.map(|d| d.error)) + rounding_charge(over(jets.map(|d| d.value.abs())));
-    first_degree_sup(jets.map(|d| d.value), w) + rounded
+    let height = position.height(frame.origin(), frame.axis());
+    let [value, first, second, _] = height.jet_at(middle).map(|d| d.value);
+    first_degree_sup([value, first, second], w)
 }
 
 /// `x`'s [`UpperEnd`], held where the scalar certifies.
