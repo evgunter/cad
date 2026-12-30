@@ -48,7 +48,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::moved_cells::{MovedCells, NewCorner, Trace};
-use crate::replace_face::{MayTurnOn, PassCause, ReplaceFaceError};
+use crate::replace_face::{MayTurnOn, MovedEdgeCause, PassCause, ReplaceFaceError};
 use crate::validate::WedgeSide;
 use crate::wedge_reach::edge_faces;
 
@@ -1158,9 +1158,18 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     let mut lines: Vec<CutLine<T>> = Vec::new();
     // The lines that left a corner behind, laid as they were for another.
     let mut spent: Vec<CutLine<T>> = Vec::new();
-    // What the first of them refused, which a turn of the wall helps, as it
-    // need not help what is refused with another in its place.
-    let mut unjoined: Option<ReplaceFaceError<T>> = None;
+    // The refusal that stands, whatever another turn refuses: a loop followed
+    // in part, which is so with its cuts off too; or what the first of the
+    // spent lines refused, which a turn of the wall helps, as it need not help
+    // what is refused with another in its place.
+    let in_part = matches!(
+        first,
+        ReplaceFaceError::MovedEdgeOffRegion {
+            cause: MovedEdgeCause::CutOpen,
+            ..
+        }
+    );
+    let mut stands = in_part.then(|| first.clone());
     // Each time round takes a line off that was not off before, and a body
     // has finitely many.
     loop {
@@ -1180,8 +1189,8 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             // is named all the same: whether the drawing made it narrow or a
             // cut did, its refusal says what helps
             // ([`UsedUp::at_a_seam`](crate::replace_face::UsedUp::at_a_seam)).
-            let stands = if used_up { first } else { last };
-            return Err(unjoined.unwrap_or(stands));
+            let named = if used_up { first } else { last };
+            return Err(stands.unwrap_or(named));
         };
         lines.push(line);
         match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
@@ -1194,12 +1203,12 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                 } = *refused;
                 if let Some(corner) = left {
                     spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
-                    unjoined.get_or_insert(refusal.clone());
+                    stands.get_or_insert(refusal.clone());
                 }
                 (last, cut) = (refusal, on);
             }
             Err(NotMoved::Cuts(Unlaid::Refused(refusal))) => {
-                return Err(unjoined.unwrap_or(refusal));
+                return Err(stands.unwrap_or(refusal));
             }
             // The wall does not keep its faces, and what the move refused on
             // before any cut came off says so.
