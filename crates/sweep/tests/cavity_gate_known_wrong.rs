@@ -340,7 +340,6 @@ fn blind_hole_down_a_ball() {
     }
 }
 
-
 /// A plate `n` by `n` holes, so of `6 + n²` faces and more.
 fn plate(n: usize) -> AtRestBody<f64> {
     let side = 4.0 * n as f64;
@@ -356,7 +355,13 @@ fn plate(n: usize) -> AtRestBody<f64> {
 fn plate_of_holes() {
     let sizes = std::env::var("PLATE").unwrap_or("1 2 4".into());
     for n in sizes.split(' ').map(|n| n.parse().unwrap()) {
-        ask(&format!("plate of {n} by {n} holes"), "sound", &plate(n), 0.2, &[]);
+        ask(
+            &format!("plate of {n} by {n} holes"),
+            "sound",
+            &plate(n),
+            0.2,
+            &[],
+        );
     }
 }
 
@@ -381,7 +386,12 @@ fn a_recut_seam_at_the_box_lane() {
         );
         let hole: Body<Interval> = revolved_about_y_at(
             [(0.0, -0.02), (0.006, -0.02), (0.006, 0.02), (0.0, 0.02)]
-                .map(|(x, y)| (Point2::new(x, y).map(Interval::from_f64), Interval::from_f64(0.0)))
+                .map(|(x, y)| {
+                    (
+                        Point2::new(x, y).map(Interval::from_f64),
+                        Interval::from_f64(0.0),
+                    )
+                })
                 .to_vec(),
             Revolution::Full,
             tol(),
@@ -444,7 +454,10 @@ fn cross_holes_that_grow_together() {
             let hole = rod_cut_at(r, (from, 0.06), &cuts);
             let hole = turned(&hole, Vec3::new(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2);
             let hole = moved(&hole, Vec3::new(0.0, off, z));
-            body = cut(&body, turned(&hole, Vec3::new(0.0, 0.0, 1.0), turn.to_radians()));
+            body = cut(
+                &body,
+                turned(&hole, Vec3::new(0.0, 0.0, 1.0), turn.to_radians()),
+            );
         }
         body
     };
@@ -452,7 +465,13 @@ fn cross_holes_that_grow_together() {
     ask("h12", crosses, &of(&seven, &[a, b]), 0.001, &[]);
     ask("z22_2", crosses, &of(&seven, &[a, b, c]), 0.001, &[]);
     ask("clear", crosses, &of(&[95.0, 275.0], &[a, b]), 0.001, &[]);
-    ask("clear, a thinner wall", "sound", &of(&[95.0, 275.0], &[a, b]), 0.0005, &[]);
+    ask(
+        "clear, a thinner wall",
+        "sound",
+        &of(&[95.0, 275.0], &[a, b]),
+        0.0005,
+        &[],
+    );
     ask("z8_1", crosses, &of(&four, &z8), 0.001, &[]);
 }
 
