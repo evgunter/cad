@@ -27,7 +27,7 @@ With `x` dropped for both slopes, all of `one_sheet::rows` stay green, and the p
 
 **4. Walls that wind twice or more are `Spent`.** `one_sheet.rs:56`. sure. DEMONSTRATED on the proof. One of the four walls of a round bar along a coil (3 by 25 net, rational by cubic) is `Spent` at 2, 4, 6, 8 and 10 turns, and shown at 1, 3 and 5. The whole round wall on one net is `Spent` from 2 turns. A roll of 16 turns is `Spent` and one of 24 is shown. The body names only the roll. On main, the one cut of a 2-turn round spring that I tried refuses its unions for another reason, so no lost union is shown.
 
-**5. The time limit is not what the comment and the body say.** `one_sheet.rs:52-56`: "about three seconds on the slowest net tried". sure. DEMONSTRATED. Work counts coefficients and not the degree. A 20 by 12 rational net took 2.1 s at degree 3, 3.5 at 5, 6.6 at 7 and 9.3 at 9, each ending `Spent`. An 8 by 8 cubic net took 6.1 s. It is bounded, and nothing keeps the answer between the judgement, the fold step and a cut-in's re-entry, so an operation can pay it several times (by reading).
+**5. The time limit is not what the comment and the body say.** `one_sheet.rs:52-56`: "about three seconds on the slowest net tried". sure. DEMONSTRATED. Work counts coefficients and not the degree. A 20 by 12 rational net took 2.1 s at degree 3, 3.5 at 5, 6.6 at 7 and 9.3 at 9, each ending `Spent`. An 8 by 8 cubic net at 100 times its size took 6.1 s. It is bounded, and nothing keeps the answer between the judgement, the fold step and a cut-in's re-entry, so an operation can pay it several times (by reading).
 
 **6. `ComesNear` is said of surfaces of which it is false.** `boolean/mod.rs:7781`. sure. DEMONSTRATED. Besides finding 1:
 - a crease that turns more than about 81° (the 1.3 at `one_sheet.rs:257`; 80° is shown, 82° is not);
@@ -41,12 +41,12 @@ The importer refuses a face that a crease crosses, so I have no Boolean for the 
 
 ## NOTE
 
-**9.** These single mutants also leave `one_sheet::rows` green: `x` not asked of the `u` slopes, or of the `v` slopes; lean 0, and halved; the partner's zero not charged in the gap; the second piece over a `v` seam not read; `window` a row short; the sides' weights unread; the turn guard off; `rect_slopes` read over half the rectangle; `parted` trusting its guess; wide cells parted however they turn. Eight others go red. I showed a false clearance for none of the single ones, so some may be redundant. sure of the greens. DEMONSTRATED.
+**9.** These single mutants also leave `one_sheet::rows` green: `x` not asked of the `u` slopes, or of the `v` slopes; lean 0, and halved; the partner's zero not charged in the gap; the second piece over a `v` seam not read; `window` a row short; the sides' weights unread; the turn guard off; `rect_slopes` read over half the rectangle; `parted` trusting its guess; wide cells parted however they turn. The nine others go red. I showed a false clearance for none of the single ones, so some may be redundant. sure of the greens. DEMONSTRATED.
 
 ## The nine claims
 
 1. **Sound: held, as far as I looked.** Lemma derived: with `S_u·w, S_v·w, S_u·x > 0 > S_v·x`, a step with both parts one way climbs `w` and an opposite one climbs `x`; the lean cone is convex, so coefficients suffice. The ratios are convex combinations over positive weights. A full-multiplicity knot can only crease, since a gap is refused at construction. Cleared nets: 133 random ones with weights to e^±4, none with a double point found. Never cleared: loops down to 1e-12, legs at or under 1e-8, Moebius bands of 1 and 3 half turns, corner touches, flat folds, weights to 1e6 a row. My search for the edge of clearing found too few edges to count.
-2. **Pose: held. Size: broken** (2). **Parametrisation: broken** for end weights off by a factor (6). Turning, moving by 1e3 and 1e6, swapping u and v, reversing and affine knots changed no answer among the shapes that finished; two (a skewed square, a thin sheet) were cut off by time.
+2. **Pose: held. Size: broken** (2). **Parametrisation: broken** for end weights off by a factor (6). Turning, moving by 1e3 and 1e6, swapping u and v, reversing and affine knots changed no answer among the 15 shapes that finished; three (a steep rough sheet, a skewed square, a thin sheet) were cut off by time, the first after its turns and moves.
 3. **Terminates: held. The stated cost: broken** (5). The operations' whole time against main was not compared as such.
 4. **Every way in: held for the Boolean, by reading**: `decided_glue` is the one door, and folds in five orders refuse. `Interval` was read, not run. Splits glue nothing, by reading. The merge is beside the gate (8).
 5. **Nothing else lost: broken** (1).
@@ -71,6 +71,6 @@ Questions exercised: Q1 to Q7; Q8 for `one_sheet.rs`, `glue.rs` and the slope co
 
 ## Ran, and not
 
-Ran: release builds of this head and of main cd1be3b16e with the same probes; the proof alone in a small crate, with 22 mutants on the unit's rows and 12 on my nets; the pose and its folds at 1e-6, 1e-9 and 1.37e-12; every spline wall of the tree's STEP files asked (29 files; only the two crossed legs and the two domes are not shown); a U prism against areas from shapely, 12 of 12 right.
+Ran: release builds of this head and of main cd1be3b16e with the same probes; the proof alone in a small crate, with 23 mutants on the unit's rows and 12 on my nets; the pose and its folds at 1e-6, 1e-9 and 1.37e-12; every spline wall of the tree's STEP files asked (29 files; only the two crossed legs and the two domes are not shown); a U prism against areas from shapely, 12 of 12 right.
 
-Not run: the unit's own step-import rows, the crates' test sets, clippy and the gates; `Interval` Booleans; the body's four comparison tables and its 58 pairs; torn-off prisms of a loop, a lap, a teardrop and a crease, which the importer refuses; SECTARMS's lapped net. The 2-turn square spring was stopped before its unions on both builds. The dish probe panicked at every size on this head, and at 400 m on main, and I did not trace why.
+Not run: the unit's own step-import rows, the crates' test sets, clippy and the gates; `Interval` Booleans; the body's four comparison tables and its 58 pairs; torn-off prisms of a loop, a lap, a teardrop and a crease, which the importer refuses; SECTARMS's lapped net. The 2-turn square spring was stopped before its unions on both builds. My dish probe turned its own box out of the session box and stopped, so it says nothing.
