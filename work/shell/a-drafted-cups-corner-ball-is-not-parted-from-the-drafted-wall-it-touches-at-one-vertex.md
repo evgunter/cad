@@ -2,9 +2,9 @@
 id: a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex
 kind: issue
 title: A drafted cup's rounded floor refuses the embedding question: a corner's ball and a drafted wall that it touches at the one vertex they share walk to the depth floor
-status: open
+status: dispatched
 opened: 2026-12-30
-priority: P2
+priority: P0
 cost: M
 ---
 
