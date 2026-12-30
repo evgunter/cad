@@ -87,6 +87,8 @@ fn scene(name: &str, lines: &[String]) {
                 solid(doc, &mut minted, chain(&pts), (w[0] == "ext").then(|| f(11)), &at(2))
             }
             "I" => { let m = members(2); let (d, n) = insert(doc, Node::Intersect { members: m }); minted.push(n); (d, n) }
+            // A id parts.. : an assembly of the parts, a cut's tool or a body
+            "A" => { let m = members(2); let (d, n) = insert(doc, Node::Assemble { members: m }); minted.push(n); (d, n) }
             "U" => { let m = members(2); let (d, n) = insert(doc, Node::Union { members: m }); minted.push(n); (d, n) }
             "S" => { let m = members(3); let from = BodyRead::plain(ids[w[2]]); let (d, n) = insert(doc, Node::Subtract { from, tool: m }); minted.push(n); (d, n) }
             // P id target ox oy oz nx ny nz : split by a plane
