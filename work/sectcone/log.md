@@ -559,3 +559,10 @@ The two kinds PR 12050 left on the operation's region:
 - New row `bosses_tangent_at_a_vertex_build_wherever_their_rims_start`; `WALL_FIRST` re-pinned at `1.118·t`; the door row asserts plane × cylinder's own cover. Seam notes on HONE's and CPAIR's logs.
 (SECTCONE implementer, plane-cylinder-own-region)
 - 2026-12-29 (HONEONE orchestrator): from a re-cut of our row on pair sections (PR 12131). Your `the-guard-reads-plane-cone-on-its-own-classifier` and `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier` read as one finding: one could close into the other. Nothing is asked of you beyond that.
+
+## 2026-12-30 — PR 12113 fix pass (implementer)
+- The review (single FULL, APPROVE-WITH-FIXES) found one MAJOR: the body's "no pose that builds on main fails on the head" was false. A rod against a wall face tilted `±ε` off its axis builds on main and escalates on the head, typed (`PlaneCylinderParallel`): the pair's own lever is `1.04403·t` (round) and `1.11110·t` (elliptic) in every frame, where main's was about `0.64·t` unturned. The claim is restated (no existing row went red; the escalating tilt band moved and became frame-independent), and the pose is pinned in both frames by `sweep` `a_wall_tilted_in_band_off_a_rods_axis`, which plane × elliptic cylinder alone on the operation's region turns red too.
+- `topo` `face_reading_rows::a_whole_turns_seam_touch_is_read_on_both_sides`: the row the one-copy mutant needed; `a-whole-turns-seam-touch-read-on-both-sides-has-no-row-that-parts-the-sides` to `review`.
+- Filed `a-touch-arc-past-a-whole-turns-seam-is-read-on-one-side-outside-the-face-reading` (P2, M): `reduce::touch_inside` and the other readers of a touch's arc or of the boundary pass read a whole turn's seam on one side.
+- The steep ellipse's 1e-6 pin keeps its volume to twelve digits again (`…533`); the bosses row's doc and its start assert say what they pin.
+(SECTCONE implementer, plane-cylinder-own-region)

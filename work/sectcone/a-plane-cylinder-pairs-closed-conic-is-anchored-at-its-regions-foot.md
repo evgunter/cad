@@ -35,3 +35,7 @@ Measured on the bosses row: the second boss's foot rim is a whole turn whose sea
 - `geom-brep` `Span::is_whole_turn`: the turn rule, public.
 
 Rows: `bosses_tangent_at_a_vertex_build_wherever_their_rims_start` (new, sweep); the door row renamed `two_cylinders_and_a_plane_and_a_cylinder_are_read_over_their_own_region`; `section_end_poses`'s `WALL_FIRST` re-pinned at `1.118·t`. Mutants `plane-cyl-operation`, `no-twin` and `one-copy`.
+
+### Fix pass (after the review of `5df87eb39d9`)
+
+The review showed a pose that built on main and refuses on the head: a rod of radius 0.3 against a wall face that holds its axis, tilted `±ε` off it, round or elliptic. Its tilt row's lever is now the pair's own (`1.04403·t` round, `1.11110·t` elliptic, the same in every frame), where over the operation's region it was about `0.64·t` unturned and another turned: the band of tilts that escalate moved, and no longer turns on the frame. No existing row went red. The pose is pinned, typed, by `sweep` `a_wall_tilted_in_band_off_a_rods_axis` (which also pins plane × elliptic cylinder's own region), not built: building it would need the tilt row to read an in-band tilt as rulings, a lane decision this unit does not make. A seam-touch row on the face reading (`face_reading_rows::a_whole_turns_seam_touch_is_read_on_both_sides`) parts the one-copy reading; the other readers of a seam touch's arc are filed as `a-touch-arc-past-a-whole-turns-seam-is-read-on-one-side-outside-the-face-reading`.
