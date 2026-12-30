@@ -2517,12 +2517,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
     for group in rims {
         let designated = group[0];
-        // Two designated faces can be one on the cavity.
-        let mut seen = std::collections::BTreeSet::new();
         let sources: Vec<FaceKey> = group
             .iter()
             .flat_map(|&f| cells.became(f))
-            .filter(|&moved| seen.insert(moved))
             .map(|moved| {
                 inserted
                     .face(moved)

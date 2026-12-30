@@ -786,8 +786,8 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
 #[test]
 fn an_arc_between_two_lengths_is_itself_beside_joined_faces() {
     let (t, tol) = (0.001, Tol::witness());
-    for up in [1.0, -1.0] {
-        let label = format!("two joined faces at a joint, on the side {up}");
+    for (up, cut_first) in [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)] {
+        let label = format!("two joined faces at a joint, on the side {up}, first {cut_first}");
         let branch = |z: f64, turn| Cross {
             r: 0.0053,
             ..crossing(false, up * z, turn)
@@ -803,7 +803,11 @@ fn an_arc_between_two_lengths_is_itself_beside_joined_faces() {
         let [plain, cut] = [((-REACH, 0.0), 1, 200.0), ((0.0, REACH), 6, 30.0)];
         let spans = |(z0, z1): (f64, f64)| if up > 0.0 { (z0, z1) } else { (-z1, -z0) };
         let [plain, cut] = [plain, cut].map(|(z, arcs, seam)| length(spans(z), arcs, seam));
-        let body = match run.crossed(united(&plain, &cut), 0.0, tol) {
+        let both = match cut_first {
+            true => united(&cut, &plain),
+            false => united(&plain, &cut),
+        };
+        let body = match run.crossed(both, 0.0, tol) {
             Ok(body) => body,
             Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
                 test_utils::vacuity::stood_down(&label, "its Boolean is undecided");
@@ -816,6 +820,13 @@ fn an_arc_between_two_lengths_is_itself_beside_joined_faces() {
         let out = shells_as_said(&label, &body, (t, 5.0), &[], (want, rel));
         let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
         println!("{label}: {:?}", said.other_faces(&body));
+        for f in said.faces.values().filter(|o| o.faces().len() > 1) {
+            println!("{label}: joined {f:?}");
+        }
+        for (e, _) in body.edges() {
+            let [a, b] = topo::edge_faces(&body, e);
+            println!("{label}: {e:?} between {a:?} {b:?}");
+        }
         // The circle's arcs: an edge with one wall on both of its sides that
         // turns about it.
         let on_the_joint = |body: &Body<f64>, edge| {
@@ -1151,11 +1162,11 @@ fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
     }
 
     let small = SmallFace {
-        across: 0.0012,
+        across: 0.0017,
         far: vec![1.75, 2.0 * PI - 1.75],
         branch: 0.004,
         apart: 0.0012,
-        holes: vec![(0.001, 0.0, 0.0)],
+        holes: vec![(0.0026, 0.0046, 0.0), (0.0026, -0.0046, 0.0)],
     };
     let far = [(0.018, 45.0), (0.0225, 135.0)];
     let far = far.map(|(z, turn)| hole(0.002, z, turn, 0.0, true));

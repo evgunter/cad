@@ -1765,9 +1765,9 @@ one's outside just touches the other's inside, since something there is exactly
   lanes, and at `f64` only of a body that holds two flat walls closer
   than `2t` with air between them, as a narrow slot's sides are, and of one
   with a round wall that has other faces inset, or a cut that the inset
-  covers. In any other, at `f64`, **two curved walls closer than `2t` make a body that
-  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
-  certify enough valid shells at `f64`
+  covers. In any other, at `f64`, **two curved walls closer than `2t` make a
+  body that crosses itself and passes tier 3**, with a wrong volume. The
+  engine cannot yet certify enough valid shells at `f64`
   (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
