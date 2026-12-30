@@ -1,7 +1,7 @@
 # Review of PR 10930, frozen head 7fc23eb07f2 (r2)
 
-**Verdict: NOT-MERGEABLE-AS-IS.** The square mode makes bodies whose hollow crosses itself, on ordinary parts that flat opens
-soundly. They pass tier 3 and mesh. The kernel has the check that would refuse them and does not ask it on the way that makes them.
+**Verdict: NOT-MERGEABLE-AS-IS.** The square mode makes bodies whose hollow crosses itself, M1's on ordinary parts that
+flat opens soundly. They pass tier 3 and mesh. The kernel has the check that would refuse them and does not ask it on the way that makes them.
 Everything else I found is a wrong or missing refusal text, or an undisclosed limit. Where no two parts come close, the ends are right.
 
 Probes: `crates/sweep/examples/r2sq_probe.rs [filter]`, `r2sq_rows.rs` (the PR's rows alone), and mutants switched by `MUT`, on
@@ -88,6 +88,10 @@ whole thickness; the zero arm of `EndRunsOn` in `corner`. The `FootRound` arm su
 geometric row holds `SquareEndBar::Corner`, `Curved`, `Short`, `Round` or `BesideOpen` to its reason (`Round` is only in a text fixture).
 O4 states most of them as behaviour.
 
+**m9. `demos/tour/tests/klein.rs` is not formatted at the frozen head.** DEMONSTRATED, sure. `rustfmt --edition 2024 --check` gives
+three differences there, and none at the merge base. The push hook refused my branch for it, and `ci.yml`'s tour step (`cd demos/tour &&
+cargo fmt --check`) should go red. The body says "fmt and the gates, on both". One commit of my branch formats the file, only to push.
+
 ## NOTE
 
 - **n1.** "No wall is thinner at its end than its thickness" is not true of a wall *next to* a small chamfer. With a leg of 0.4 t the
@@ -128,7 +132,7 @@ O4 states most of them as behaviour.
 ## Rubric
 
 - Idiom and structure: **3**. The read / cut / join split is clear and typed. The depth check hangs on one of two ways, which is M1.
-- Test quality: **3**. Closed forms, meshes and band rows are strong and go red. No row puts anything near an end, and five of the
+- Test quality: **3**. Closed forms, meshes and band rows are strong and go red. One row alone puts anything near an end, and five of the
   seven reasons have no body.
 - Doc and comment honesty: **3**. Candid on what it found. The "moot" rows and the two-ways claim were not tried where they fail.
 
