@@ -5163,11 +5163,12 @@ fn closed_form_meters<T: Decide>(
     reason = "reader door, dropped: whether a part is halved again, its lever bounded either way (ledger row F89)"
 )]
 fn line_off_cone_sup<T: Decide>(
-    (cone @ ConeShape { radius, sin, cos }, nappe): (ConeShape<T>, Nappe),
+    (cone, nappe): (ConeShape<T>, Nappe),
     (q0, q1): (Vec3<T>, Vec3<T>),
     piece_of: impl Fn(T, T) -> usize,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
+    let ConeShape { radius, sin, cos } = cone;
     let meters = Meters::Cone {
         radius,
         sin,
