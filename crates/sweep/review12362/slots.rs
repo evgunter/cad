@@ -1,0 +1,552 @@
+//! **A slot is as narrow as it likes: its two walls go in away from each
+//! other**, so a grooved part shells where its material holds two walls,
+//! and refuses where that does not. Every volume is counted on a grid of
+//! the part's own planes, or is a closed form
+//! ([`sweep::test_support::cut_block`], [`sweep::test_support::drawn_in`]).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+
+use geom_core::{Point2, RigidMotion, Tol, UnitVec3, Vec3};
+use sweep::test_support::cut_block::{CutBlock, Ranges};
+use sweep::test_support::drawn_in::{SLOTTED_BAR_LENGTH, prism_walls, slotted_bar};
+use sweep::test_support::{corners, cylinder_of_arcs_at, finished, prism, revolved_about_y_at};
+use test_utils::fuzz::{Rng, effort, replay, scaled, start};
+use topo::{AtRestBody, Body, FaceKey, FinishedBody, Isometry, ReplaceFaceError, ShellError};
+
+test_utils::gated_to!["crates/topo/src/shell.rs"];
+
+pub(crate) const MM: f64 = 1e-3;
+pub(crate) const BLOCK: Ranges = [(0.0, 60.0 * MM), (0.0, 40.0 * MM), (0.0, 30.0 * MM)];
+pub(crate) const PI: f64 = core::f64::consts::PI;
+
+pub(crate) fn mm(of: Ranges) -> Ranges {
+    of.map(|(lo, hi)| (lo * MM, hi * MM))
+}
+
+pub(crate) fn block_less(cuts: &[Ranges]) -> CutBlock {
+    CutBlock {
+        block: BLOCK,
+        cuts: cuts.iter().copied().map(mm).collect(),
+    }
+}
+
+/// A groove `width` across the top at `x`, in millimetres, 20 deep.
+pub(crate) fn groove(x: f64, width: f64) -> Ranges {
+    [(x, x + width), (-1.0, 41.0), (10.0, 31.0)]
+}
+
+pub(crate) fn shell(
+    body: &AtRestBody<f64>,
+    t: f64,
+    open: &[FaceKey],
+) -> Result<AtRestBody<f64>, ShellError<f64>> {
+    crate::common::shell_flat(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+        .map(|s| s.body)
+}
+
+/// `body`, shelled, has the volume `want` and passes tier 3.
+pub(crate) fn holds(label: &str, body: &AtRestBody<f64>, want: f64) {
+    let tol = Tol::witness();
+    assert_eq!(topo::validate_geometric(body, tol), Ok(()), "{label}");
+    let got = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("the walls are measured")
+        .enclosure;
+    // The corners are placed to the tolerance, over the walls' area.
+    let slack = got.volume_pad + tol.eps() * 0.1 + 1e-15;
+    assert!(
+        (got.volume - want).abs() <= slack,
+        "{label}: volume {} (pad {}), want {want}",
+        got.volume,
+        got.volume_pad
+    );
+}
+
+pub(crate) fn shells(label: &str, body: &AtRestBody<f64>, t: f64, want: f64) {
+    let out = shell(body, t, &[]).unwrap_or_else(|e| panic!("{label}: shells, got {e}"));
+    holds(label, &out, want);
+}
+
+/// **A groove, a closed slot and a void inside the block shell however
+/// narrow they are**.
+#[test]
+pub(crate) fn a_block_shells_across_a_slot_of_any_width() {
+    let tol = Tol::witness();
+    for width in [4.0, 3.0, 0.5] {
+        for (kind, cut) in [
+            ("groove", groove(28.0, width)),
+            ("slot", [(28.0, 28.0 + width), (10.0, 30.0), (10.0, 31.0)]),
+            (
+                "through",
+                [(28.0, 28.0 + width), (10.0, 30.0), (-1.0, 31.0)],
+            ),
+            ("void", [(28.0, 28.0 + width), (10.0, 30.0), (10.0, 20.0)]),
+        ] {
+            let part = block_less(&[cut]);
+            let body = part.body(tol);
+            let t = 2.0 * MM;
+            let label = format!("{kind} {width} mm wide");
+            shells(&label, &body, t, part.walls(t));
+        }
+    }
+}
+
+/// The gap and the need of a refusal for walls too near.
+pub(crate) fn too_near(label: &str, body: &AtRestBody<f64>, t: f64) -> (f64, f64) {
+    let refused = shell(body, t, &[]).expect_err(label);
+    let ShellError::WallClearance { gap, needed, .. } = refused else {
+        panic!("{label}: got {refused}");
+    };
+    let said = refused.to_string();
+    assert!(said.contains("of material"), "{label}: {said}");
+    (gap, needed)
+}
+
+/// **Material thinner than two walls still refuses, and is the pair that is
+/// named**: a slot's side beside the block's, two slots a rib apart, and a
+/// slot's floor over the block's foot, each with a narrower slot's air in
+/// the same part.
+#[test]
+pub(crate) fn a_thin_wall_beside_a_slot_refuses_for_the_wall() {
+    let tol = Tol::witness();
+    for (kind, cuts) in [
+        ("side", vec![groove(3.0, 1.0)]),
+        ("rib", vec![groove(20.0, 1.0), groove(24.0, 1.0)]),
+        (
+            "floor",
+            vec![[(28.0, 29.0), (-1.0, 41.0), (3.0, 31.0)], groove(40.0, 1.0)],
+        ),
+    ] {
+        let part = block_less(&cuts);
+        let body = part.body(tol);
+        assert!(!part.has_room(2.0 * MM), "{kind}");
+        let (gap, needed) = too_near(kind, &body, 2.0 * MM);
+        assert!(
+            (gap - 3.0 * MM).abs() < 1e-9 + 10.0 * tol.eps(),
+            "{kind}: {gap}"
+        );
+        assert!((needed - 4.0 * MM).abs() < 1e-12, "{kind}: {needed}");
+        shells(kind, &body, 1.4 * MM, part.walls(1.4 * MM));
+    }
+}
+
+/// **A slot whose sides lean a little toward each other or apart shells as
+/// an upright one**, and so does one that closes to a hair at its floor.
+#[test]
+pub(crate) fn a_slot_whose_sides_lean_shells() {
+    for (mouth, floor) in [
+        (1.0, 1.0 + 1e-7),
+        (1.0, 1.001),
+        (1.0, 0.9),
+        (0.9, 1.0),
+        (3.0, 2.0),
+        (1.0, 0.1),
+    ] {
+        for t in [2.0 * MM, 4.0 * MM] {
+            let label = format!("mouth {mouth}, floor {floor}, wall {t}");
+            prism_shells(&label, &slotted_bar(mouth, floor), SLOTTED_BAR_LENGTH, t);
+        }
+    }
+}
+
+/// The prism over `outline`, `h` high, shells by `t` to its closed form.
+pub(crate) fn prism_shells(label: &str, outline: &[(f64, f64)], h: f64, t: f64) {
+    let tol = Tol::witness();
+    let body = finished(label, prism(corners(outline), h, tol), tol);
+    shells(label, &body, t, prism_walls(outline, h, t));
+}
+
+/// **One way round is enough**: a side that ends at a ledge leans so that its
+/// plane, run on, crosses the upright side below the ledge. The upright side
+/// is not outside the leaning one's plane, and the leaning one is outside the
+/// upright one's. Mirrored, the two are met in the other order.
+#[test]
+pub(crate) fn an_undercut_slot_shells_whichever_side_leans() {
+    let outline = [
+        (-20.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 30.0),
+        (0.21, 30.0),
+        (0.01, 20.0),
+        (8.0, 20.0),
+        (8.0, 5.0),
+        (0.0, 5.0),
+        (0.0, 30.0),
+        (-20.0, 30.0),
+    ]
+    .map(|(x, z)| (x / 10.0, z / 10.0));
+    for (label, outline) in [
+        ("undercut", outline),
+        ("its mirror image", mirrored(outline)),
+    ] {
+        prism_shells(label, &outline, 1.0, 0.2);
+    }
+}
+
+/// `outline` with `x` turned about, still running counterclockwise.
+pub(crate) fn mirrored<const N: usize>(mut outline: [(f64, f64); N]) -> [(f64, f64); N] {
+    outline.reverse();
+    outline.map(|(x, y)| (-x, y))
+}
+
+/// **A face is outside a plane only where all of it is**: a void's floor leans
+/// through the level of the block's shallow foot, inside it at one end and
+/// outside it at the other, where the block runs deeper.
+#[test]
+pub(crate) fn a_wall_that_leans_through_the_level_of_another_is_material() {
+    let tol = Tol::witness();
+    let slab = |outline: &[(f64, f64)], h| prism(corners(outline), h, tol);
+    let block = [
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -1.0),
+        (4.0, -1.0),
+        (4.0, 2.0),
+        (-1.0, 2.0),
+    ];
+    // Between these, wherever along the floor its plane is placed, that place
+    // is outside the foot's plane in one of them.
+    for [near, far] in [[(0.2, 0.03), (1.8, -0.02)], [(0.8, 0.02), (2.6, -0.06)]] {
+        let void = [near, far, (far.0, 0.8), (near.0, 0.8)];
+        for (label, block, void) in [
+            ("a leaning floor", block, void),
+            ("its mirror image", mirrored(block), mirrored(void)),
+        ] {
+            let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
+            let body = less(&finished("the block", slab(&block, 2.0), tol), void);
+            too_near(&format!("{label}, {near:?} to {far:?}"), &body, 0.25);
+        }
+    }
+}
+
+pub(crate) fn moved(body: &Body<f64>, by: Vec3<f64>) -> Body<f64> {
+    let by = RigidMotion::translation(by).expect("a move");
+    topo::transform_rigid(body, &by).expect("a moved body")
+}
+
+/// `from` less `tool`, finished.
+pub(crate) fn less(from: &AtRestBody<f64>, tool: Body<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let out = topo::subtract(from, &finished("the tool", tool, tol), tol).expect("the cut builds");
+    let left = out.body().expect("a part is left");
+    finished("the part", Body::clone(&left.body), tol)
+}
+
+/// A rod of radius 1 and height 2 with a flat round void of radius `r` and
+/// height `high` in its middle.
+pub(crate) fn rod_around_a_coin(r: f64, high: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let disc = |r, z, h| cylinder_of_arcs_at(2, r, Point2::new(0.0, 0.0), z, h, tol);
+    let rod = finished("the rod", disc(1.0, -1.0, 2.0), tol);
+    less(&rod, disc(r, -high / 2.0, high))
+}
+
+/// **Round walls beside the air shell too, where they have room**: a flat
+/// round void in a rod, a groove between two coaxial walls, and a block
+/// with a groove and a drilled hole.
+#[test]
+pub(crate) fn round_walls_beside_a_slot_shell() {
+    let tol = Tol::witness();
+    let t: f64 = 0.15;
+    let (r, high): (f64, f64) = (0.6, 0.1);
+    let hollow = 2.0 * (1.0 - t).powi(3) - (r + t).powi(2) * (high + 2.0 * t);
+    let part = 2.0 - r * r * high;
+    let label = "a coin in a rod";
+    shells(label, &rod_around_a_coin(r, high), t, PI * (part - hollow));
+
+    let (a, b): (f64, f64) = (1.5, 1.55);
+    let ring = [
+        (0.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (b, 3.0),
+        (b, 1.0),
+        (a, 1.0),
+        (a, 3.0),
+        (0.0, 3.0),
+    ];
+    let turned = revolved_about_y_at::<f64>(corners(&ring), sweep::Revolution::Full, tol);
+    let part = 27.0 - (b * b - a * a) * 2.0;
+    let hollow = (3.0 - t).powi(2) * (3.0 - 2.0 * t) - ((b + t).powi(2) - (a - t).powi(2)) * 2.0;
+    let body = finished("the turned part", turned, tol);
+    shells("a groove round an axis", &body, t, PI * (part - hollow));
+
+    let grooved = block_less(&[groove(24.0, 3.0)]);
+    let (r, t) = (5.0 * MM, 2.0 * MM);
+    let hole = cylinder_of_arcs_at(
+        2,
+        r,
+        Point2::new(45.0 * MM, 20.0 * MM),
+        -5.0 * MM,
+        40.0 * MM,
+        tol,
+    );
+    let skin = PI * ((r + t).powi(2) * 26.0 * MM - r * r * 30.0 * MM);
+    let body = less(&grooved.body(tol), hole);
+    shells("a drilled block", &body, t, grooved.walls(t) + skin);
+}
+
+/// **A round wall that runs through another refuses though the flat faces
+/// beside it part**: the void's two ends have air between them, and its rim
+/// is nearer the rod's wall than two walls. No flat pair says so, and the
+/// cavity is asked.
+#[test]
+pub(crate) fn a_round_wall_too_near_refuses_beside_a_slot() {
+    for high in [0.1, 0.29] {
+        let refused = shell(&rod_around_a_coin(0.9, high), 0.15, &[]).expect_err("no room");
+        assert!(
+            matches!(refused, ShellError::CavityCrosses { .. }),
+            "{high}: {refused}"
+        );
+    }
+}
+
+/// **Every solid of a body with a narrow slot is asked**, whichever of them
+/// holds it: a rod round a sound flat void, and beside it one whose void is
+/// higher than two walls, with a rim that runs through the wall round it.
+#[test]
+pub(crate) fn a_second_solids_round_wall_too_near_refuses_beside_the_firsts_slot() {
+    let tol = Tol::witness();
+    let t: f64 = 0.15;
+    let beside_a_slot = |r, high| {
+        let mut two = Body::clone(&rod_around_a_coin(0.6, 0.1));
+        let other = moved(&rod_around_a_coin(r, high), Vec3::new(5.0, 0.0, 0.0));
+        topo::graft_disjoint(&mut two, &other).expect("two solids");
+        finished("two rods", two, tol)
+    };
+    let refused = shell(&beside_a_slot(0.9, 0.35), t, &[]).expect_err("no room");
+    assert!(
+        matches!(refused, ShellError::CavityCrosses { .. }),
+        "{refused}"
+    );
+    let walls = |r: f64, high: f64| {
+        let hollow = 2.0 * (1.0 - t).powi(3) - (r + t).powi(2) * (high + 2.0 * t);
+        PI * (2.0 - r * r * high - hollow)
+    };
+    let want = walls(0.6, 0.1) + walls(0.6, 0.35);
+    shells("two rods with room", &beside_a_slot(0.6, 0.35), t, want);
+}
+
+/// **A part with an opened face shells across its slot too**, the opened
+/// face being the one that the slot opens in.
+#[test]
+pub(crate) fn a_grooved_block_opens_at_its_foot() {
+    let tol = Tol::witness();
+    let part = block_less(&[groove(28.0, 1.0)]);
+    let body = part.body(tol);
+    let foot = body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame })
+                if frame.axis().z.abs() > 0.9 && frame.origin().z.abs() < 1e-9)
+        })
+        .expect("the foot");
+    let t = 2.0 * MM;
+    let out = shell(&body, t, &[foot]).expect("the block opens");
+    // The hollow runs on down to the foot.
+    let under = 56.0 * 36.0 * 2.0 * MM.powi(3);
+    holds("open at its foot", &out, part.walls(t) - under);
+}
+
+/// Four cuts that take `by` off the four sides of a block of `size` by
+/// `size`, from under its foot up to `h`: a flange is left round its top.
+pub(crate) fn undercut(size: f64, by: f64, h: f64) -> [Ranges; 4] {
+    let (all, up) = ((-1.0, size + 1.0), (-1.0, h));
+    let (near, far) = ((-1.0, by), (size - by, size + 1.0));
+    [
+        [near, all, up],
+        [far, all, up],
+        [all, near, up],
+        [all, far, up],
+    ]
+}
+
+/// A cup 6 wide and 3 high with a pocket 2 wide down to 1.0, cut back by
+/// `by` all round up to `h`.
+pub(crate) fn flanged_cup(by: f64, h: f64) -> CutBlock {
+    let pocket = [(2.0, 4.0), (2.0, 4.0), (1.0, 4.0)];
+    CutBlock {
+        block: [(0.0, 6.0), (0.0, 6.0), (0.0, 3.0)],
+        cuts: undercut(6.0, by, h).into_iter().chain([pocket]).collect(),
+    }
+}
+
+/// `body` turned about a line that is square to none of its edges.
+pub(crate) fn turned(body: &AtRestBody<f64>, angle: f64) -> AtRestBody<f64> {
+    let axis = UnitVec3::along(Vec3::new(1.0, 2.0, 3.0));
+    let turn = RigidMotion::rotation(axis, angle).expect("a turn");
+    let turned = FinishedBody::moved_by(body, &Isometry::Proper(turn), Tol::witness());
+    turned.expect("a turned body is a body")
+}
+
+/// **A pocket's floor beside the foot of a flange round it is no thin wall**,
+/// whichever of the two is higher: their boxes face each other and the faces
+/// do not. Where the pocket is as wide as the foot of the part the two faces
+/// touch as seen from above, and what stands between them is the neck.
+#[test]
+pub(crate) fn a_pockets_floor_beside_a_flanges_foot_shells() {
+    let tol = Tol::witness();
+    for h in [1.01, 1.0, 0.99, 0.7] {
+        for t in [0.2, 0.45] {
+            let part = flanged_cup(1.0, h);
+            assert!(part.has_room(t), "FIXTURE: {h}, {t}");
+            let body = part.body(tol);
+            let label = format!("the foot at {h}, by {t}");
+            shells(&label, &body, t, part.walls(t));
+            shells(&label, &turned(&body, 0.7), t, part.walls(t));
+        }
+    }
+    let part = flanged_cup(2.0, 0.5);
+    shells("a neck of 0.5", &part.body(tol), 0.2, part.walls(0.2));
+    let body = flanged_cup(2.0, 0.7).body(tol);
+    // The floor and the foot are 0.3 apart; the pocket's sides and the
+    // foot's stand in one plane, and meet once moved too.
+    let (gap, needed) = too_near("a neck of 0.3", &body, 0.2);
+    assert!(gap < needed, "{gap}");
+}
+
+/// **The same cup turned round an axis shells**, its flat faces rings and
+/// discs, and its round walls are asked whether they cross.
+#[test]
+pub(crate) fn a_round_pocket_beside_a_flanges_foot_shells() {
+    let tol = Tol::witness();
+    let t: f64 = 0.2;
+    for h in [1.01, 1.0, 0.99] {
+        let outline = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, h),
+            (3.0, h),
+            (3.0, 3.0),
+            (1.0, 3.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let turned = revolved_about_y_at::<f64>(corners(&outline), sweep::Revolution::Full, tol);
+        let body = finished("the turned cup", turned, tol);
+        let part = 4.0 * h + 9.0 * (3.0 - h) - 2.0;
+        let (foot, top, floor) = (h + t, 3.0 - t, 1.0 - t);
+        let hollow = (2.0 - t).powi(2) * (foot - t) + (3.0 - t).powi(2) * (top - foot)
+            - (1.0 + t).powi(2) * (top - floor);
+        shells(&format!("the foot at {h}"), &body, t, PI * (part - hollow));
+    }
+}
+
+/// A block with one to four cuts, each a groove, a slot or a void, of
+/// widths from a fraction of a wall to several.
+pub(crate) fn cut_block(rng: &mut Rng) -> CutBlock {
+    let size = BLOCK.map(|(_, hi)| hi / MM);
+    let mut cuts = (0..1 + rng.below(4))
+        .map(|_| {
+            let across = rng.below(3);
+            let mut cut = [(0.0, 0.0); 3];
+            for axis in 0..3 {
+                let whole = size[axis];
+                cut[axis] = if axis == across {
+                    let width = rng.log_uniform(0.2, 8.0);
+                    let at = rng.range(1.0, whole - width - 1.0);
+                    (at, at + width)
+                } else {
+                    let (lo, hi) = (rng.range(1.0, 0.6 * whole), rng.range(0.1, 0.9));
+                    let hi = lo + hi * (whole - lo);
+                    match rng.below(4) {
+                        0 => (-1.0, whole + 1.0),
+                        1 => (lo, whole + 1.0),
+                        2 => (-1.0, hi),
+                        _ => (lo, hi),
+                    }
+                };
+            }
+            cut
+        })
+        .collect::<Vec<_>>();
+    // One in two is cut back all round its foot, to about where a cut ends:
+    // the ring that is left faces that cut's floor by their boxes alone.
+    if rng.below(2) == 0 {
+        let by = rng.range(1.0, 8.0);
+        let near = cuts[rng.below(cuts.len())][2].0;
+        let h = if near > 0.0 { near } else { 15.0 };
+        let h = h + [0.0, rng.range(-3.0, 3.0)][rng.below(2)];
+        let [x, y, _] = size;
+        let ((wide, deep), up) = (((-1.0, x + 1.0), (-1.0, y + 1.0)), (-1.0, h.max(1.0)));
+        cuts.extend([
+            [(-1.0, by), deep, up],
+            [(x - by, x + 1.0), deep, up],
+            [wide, (-1.0, by), up],
+            [wide, (y - by, y + 1.0), up],
+        ]);
+    }
+    block_less(&cuts)
+}
+
+/// **A cut block shells where it has room for two walls, to its volume, and
+/// only there**, square to the axes or turned off them. Its faces often stand
+/// level with each other, which those of `shell_flat_parts` do not; that sweep
+/// has leaning walls and opened faces, and judges each by its polygons.
+///
+/// Two refusals are no word on the walls. Two level faces on one surface that
+/// look opposite ways are no shape the shell moves
+/// (`work/shell/shell-refuses-a-finished-body-wearing-one-chart-both-ways.md`),
+/// and a corner of four planes would split
+/// (`work/shell/a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell.md`).
+#[test]
+pub(crate) fn cut_blocks_shell_to_the_grids_volume() {
+    let mut rng = start("a_slots_air_is_no_wall");
+    let tol = Tol::witness();
+    let wanted = scaled(12);
+    let (mut served, mut parts, mut unbuilt) = (0, 0, 0);
+    let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
+    while served < wanted {
+        parts += 1;
+        assert!(parts <= 40 * wanted, "{served} served; {}", replay());
+        let part = cut_block(&mut rng);
+        let Ok(body) = std::panic::catch_unwind(|| part.body(tol)) else {
+            unbuilt += 1;
+            continue;
+        };
+        let body = if rng.below(2) == 0 {
+            turned(&body, rng.range(0.1, 3.0))
+        } else {
+            body
+        };
+        for _ in 0..3 {
+            let t = rng.log_uniform(0.3, 5.0) * MM;
+            let label = format!("{part:?} by {t}; {}", replay());
+            let room = part.has_room(t);
+            match shell(&body, t, &[]) {
+                Ok(out) => {
+                    served += 1;
+                    assert!(room, "{label}: served where a wall is too thin");
+                    holds(&label, &out, part.walls(t));
+                }
+                Err(e) => {
+                    let splits = |e: &ReplaceFaceError<f64>| {
+                        matches!(e, ReplaceFaceError::TogetherCorner { planes: 4.., .. })
+                    };
+                    let (kind, excused) = match &e {
+                        ShellError::ChartSenseMixed { .. } => ("one surface both ways", true),
+                        ShellError::Face { error, .. } if splits(error) => {
+                            ("a corner splits", true)
+                        }
+                        ShellError::WallClearance { .. } => ("walls too near", false),
+                        _ => ("another", false),
+                    };
+                    assert!(!room || excused, "{label}: refused with room: {e:?}");
+                    *refused.entry(kind).or_default() += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        10 * unbuilt <= parts,
+        "{unbuilt} of {parts} parts do not build; {}",
+        replay()
+    );
+    println!(
+        "[fuzz] a_slots_air_is_no_wall: {served} served of {parts} parts at effort {}, {unbuilt} \
+         unbuilt, refused {refused:?}",
+        effort()
+    );
+}
