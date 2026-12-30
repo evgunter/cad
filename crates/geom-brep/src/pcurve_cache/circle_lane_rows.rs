@@ -925,11 +925,11 @@ fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
             let mut t = t.borrow_mut();
             (t.1, t.2) = (0.0, 0.0);
         });
-        let (within, _) = cone_form_within(&surface, &carrier);
+        let (within, widest) = cone_form_within(&surface, &carrier);
         if !within {
             let (_, miss, bound) = TMP.with(|t| *t.borrow());
             off.push(format!(
-                "MISS {seed:#x} {what} miss {miss:e} bound {bound:e} ratio {:.6}",
+                "MISS {seed:#x} {what} miss {miss:e} bound {bound:e} widest {widest:e} ratio {:.6}",
                 miss / bound
             ));
         }
@@ -939,12 +939,8 @@ fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
 #[test]
 fn tmp_form_seeds() {
     let mut off = Vec::new();
-    let mut seed = 0xa07f_68fa_97e0_aeea_u64;
-    for _ in 0..60 {
+    for seed in [0x550b_9f9e_f022_4354_u64, 0xa07f_68fa_97e0_aeea] {
         tmp_form_seed(seed, &mut off);
-        seed = seed
-            .wrapping_mul(0x5851_f42d_4c95_7f2d)
-            .wrapping_add(0x1405_7b7e_f767_814f);
     }
     let every = TMP.with(|t| t.borrow().0);
     panic!(
