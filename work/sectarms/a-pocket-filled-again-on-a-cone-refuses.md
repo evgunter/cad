@@ -2,8 +2,9 @@
 id: a-pocket-filled-again-on-a-cone-refuses
 kind: issue
 title: A pocket cut in a cone's side and filled again refuses: the join asks an arc of a hyperbola which family of the cone's lines it follows
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-30
 priority: P0
 cost: M
 refs: [a-split-spline-seam-on-one-wall-never-joins-or-finishes, a-pocket-filled-again-on-a-whole-turn-wall-keeps-its-rim]
@@ -56,3 +57,11 @@ is refused.
 
 The three unions build, both ways round, with the frustum's volume, at ε 1e-6,
 1e-9 and 1.37e-12.
+
+## Mended (2026-12-30, PR 12243)
+
+`chart_iso_family` answers *no family* for a spline whose image is the projected one, so
+the corner is read as no joinable vertex. The three unions build in both orders, at the
+frustum's volume, at the three ε
+(`a_pocket_in_a_cones_side_takes_its_piece_back`, `crates/sweep/tests`). The rim stays on
+the wall, as `a-pocket-filled-again-on-a-whole-turn-wall-keeps-its-rim` says.

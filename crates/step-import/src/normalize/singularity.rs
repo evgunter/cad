@@ -287,7 +287,7 @@ impl Read {
                 ..
             } => unmetered_edge(id),
             Unread::Carrier {
-                why: CarrierUnread::RationalUnderASide | CarrierUnread::Floor,
+                why: CarrierUnread::Floor,
                 ..
             } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
@@ -835,7 +835,7 @@ fn span_refused(why: curve_pair::SpanRefusal, read: &Read, id: u64) -> StepImpor
 
 /// The wrap edge's ray from singular point `k` of `chart`: the
 /// surface's meridian at the azimuth `d`, walked into the face (`nappe`
-/// is the sign of the cone face's chart `v`).
+/// is the side of the apex the cone face is on).
 fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
     match chart {
         Chart::Sphere {

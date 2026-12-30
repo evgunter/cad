@@ -297,6 +297,50 @@ geom_core::decisions! {
     }
 }
 
+impl PairWalkRead {
+    /// **Whether this reading shows two whole edges to be one curve where it
+    /// comes out zero.** A reader that asks which members of a box may show so
+    /// finds them by it, off the record of the meeting's route.
+    ///
+    /// Every reading is named, so that a new one is put on one side by choice.
+    /// `Run` is on the other: zero along a stretch, it says that the walk will
+    /// not part the two, and answers nothing.
+    #[must_use]
+    pub const fn shows_one_curve(self) -> bool {
+        match self {
+            Self::OneSpline | Self::InStep | Self::OneSpiric => true,
+            Self::PolishStep
+            | Self::FootClear
+            | Self::FootPiece
+            | Self::SameFoot
+            | Self::Basin
+            | Self::BasinHeld
+            | Self::SpeedNear
+            | Self::Crosses
+            | Self::AtRoot
+            | Self::OnePlace
+            | Self::NearerEnd
+            | Self::HeldEnd
+            | Self::SpanOrder
+            | Self::Clear
+            | Self::Run
+            | Self::RunLength
+            | Self::SplineSupport
+            | Self::Common
+            | Self::Part
+            | Self::ReturnRun
+            | Self::Return
+            | Self::ReturnEnd
+            | Self::ReturnApart
+            | Self::Piece
+            | Self::SeamGap
+            | Self::Stop
+            | Self::OneStretch
+            | Self::CreaseInside => false,
+        }
+    }
+}
+
 /// A span as the walk reads it: with its bound on the curvature over the
 /// whole carrier, and what bounds a piece of it read by the piece
 /// (`Read::hi_over`, `Read::accel_over`, `Read::curvature_over`).
@@ -1746,7 +1790,7 @@ fn read_stop<T: geom::StoresFoot>(
     };
     let ended = match (read, kept) {
         (Ok(_), Some(read)) => {
-            super::says_meetings(&read.points[points..]);
+            read.points[points..].iter().for_each(super::Meeting::says);
             *found = read;
             return true;
         }
@@ -2227,7 +2271,10 @@ fn place_choosing<T: Decide>(
 /// search found, and the two copies' difference there is no identity.
 ///
 /// `None`, and the walk reads the pair, where the spans share no parameters
-/// or are not one curve over them.
+/// or are not one curve over them. **Not shown leaves nothing beside the walk's
+/// answer**, unlike two conics or two spirics: only two that share a run are said
+/// to be one spline, so a member that says so meets the other along it, and the
+/// walk over the box finds that or refuses. A net that does not decide refuses.
 ///
 /// # Errors
 ///
@@ -2688,10 +2735,14 @@ pub(super) fn meet<T: geom::StoresFoot>(
         return Ok(met);
     }
     let met = walked(a, b, Runs::Read, band);
-    if met.is_err() {
-        // The walk refuses for want of what the reading above left open.
-        let _ = one.wanting.rests();
-    }
+    // What the reading above left open: the walk refuses for want of it, and
+    // where it answers, the two are said to be two curves and a member may read
+    // them one.
+    let _left = match &met {
+        Err(_) => one.wanting.rests(),
+        Ok(met) if met.shared.is_none() => one.members.rests(),
+        Ok(_) => None,
+    };
     met
 }
 

@@ -244,7 +244,6 @@ impl MadeCells {
     }
 
     /// Whether the door made `cell`.
-    #[cfg(test)]
     pub(crate) fn made(&self, cell: Cell) -> bool {
         !self.carried.contains_key(&cell)
     }
@@ -673,6 +672,82 @@ mod rows {
         }
     }
 
+    /// **An edge that a door names as grown is made**, the faces round it kept.
+    /// Red where faces alone are read as grown.
+    #[test]
+    fn a_grown_edge_is_made() {
+        let (body, _) = bricks(1);
+        let (edge, _) = body.edges().next().unwrap();
+        let grown = Lineage::new().with_grown([Cell::Edge(edge)]);
+        assert!(MadeCells::of(&body, &grown, &body).made(Cell::Edge(edge)));
+        assert!(!MadeCells::of(&body, &Lineage::new(), &body).made(Cell::Edge(edge)));
+    }
+
+    /// **A record on a cell that the door made goes where the materials meet and
+    /// the door says so, and refuses where it does not say so**: a wedge whose
+    /// edge lies on a base's side and that leans into the base, with the records
+    /// of that edge. Leaning off it, the records stay. Red where a record goes
+    /// for no stated reason, and where the overlap refuses.
+    #[test]
+    fn a_record_on_a_made_edge_goes_with_the_overlap_the_door_states() {
+        let tol = Tol::witness();
+        let ring = |ring: &[(f64, f64)], z: (f64, f64)| {
+            crate::test_support::prism_z::<f64>(ring, z.0, z.1, tol).body
+        };
+        let leaning = |to: (f64, f64), stated: bool| {
+            let mut body = ring(
+                &[(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 1.0)],
+                (0.0, 1.0),
+            );
+            let wedge = ring(&[(1.0, 1.0), to, (1.2, 1.5)], (0.2, 0.8));
+            crate::graft_disjoint_all_keyed(&mut body, &wedge).unwrap();
+            let solids: Vec<SolidKey> = body.solids().map(|(s, _)| s).collect();
+            let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let on = |v| (at(v).x - 1.0).abs() < 1e-12 && (at(v).y - 1.0).abs() < 1e-12;
+            let ends: Vec<_> = body.vertices().map(|(v, _)| v).filter(|&v| on(v)).collect();
+            let edge = body.edges().map(|(e, _)| e).find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                on(a) && on(b)
+            });
+            let side = body
+                .faces_of_solid(solids[0])
+                .unwrap()
+                .into_iter()
+                .find(|&f| {
+                    let corners = body
+                        .vertices()
+                        .filter(|&(v, _)| body.faces_of_vertex(v).unwrap().contains(&f));
+                    corners
+                        .map(|(v, _)| at(v).y)
+                        .all(|y| (y - 1.0).abs() < 1e-12)
+                });
+            let side = Cell::Face(side.unwrap());
+            let cells = ends.iter().copied().map(Cell::Vertex);
+            let records = cells.chain([Cell::Edge(edge.unwrap())]).map(|cell| {
+                let pair = crate::Contact::new(&body, cell, side).unwrap();
+                crate::Cited::new(pair, crate::Cites::decided(0))
+            });
+            let records: crate::ContactRecords = records.collect();
+            assert_eq!(records.len(), 3, "FIXTURE: the edge and its two ends");
+            let mut made = all_made(&[(solids[0], &solids[..1]), (solids[1], &solids[1..])]);
+            let pair = crate::AddedPair {
+                added: body.faces_of_solid(solids[0]).unwrap()[0],
+                reached: body.faces_of_solid(solids[1]).unwrap()[0],
+            };
+            made.added = crate::AddedMaterial::Reaching {
+                overlaps: if stated { vec![pair] } else { Vec::new() },
+                undecided: Vec::new(),
+            };
+            let built = crate::finish::Built::of(body).recording(records);
+            let read = crate::AtRestBody::validate_made(built, &made, tol);
+            read.map(|read| crate::FinishedBody::records(&read.body).len())
+        };
+        let (into, off) = ((1.5, 0.5), (1.5, 1.2));
+        assert_eq!(leaning(into, true), Ok(0), "the overlap answers for it");
+        assert!(leaning(into, false).is_err(), "nothing answers for it");
+        assert_eq!(leaning(off, true), Ok(3), "a touch stays");
+    }
+
     /// **Two solids are said once**, whichever of them the material was added
     /// to: an overlap in place of what was not decided, and the first of
     /// either.
@@ -708,10 +783,9 @@ mod rows {
     }
 
     /// **A made touch whose sides do not read is said undecided**: a wedge
-    /// stands on a base along its edge, and one of its walls leaves the
-    /// base's top by an angle in the band, so which side of the top it goes
-    /// to is not decided. Red where such a touch is dropped with the old
-    /// overlaps.
+    /// stands on a base along its edge, and one of its walls goes down into
+    /// the base's top by an angle in the band, so whether the two overlap is
+    /// not decided. Red where such a touch is dropped with the old overlaps.
     #[test]
     fn a_made_touch_whose_sides_do_not_read_is_undecided() {
         let tol = Tol::witness();
@@ -728,7 +802,7 @@ mod rows {
         let clear = wedge_on(0.5);
         assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
         assert!(!clear.rows.is_empty(), "the premise: the edge rests");
-        let in_band = wedge_on(3.0 * tol.eps());
+        let in_band = wedge_on(-3.0 * tol.eps());
         let edge = |x| matches!(x, crate::EntityId::Edge(_));
         assert!(
             in_band.unread.iter().any(|finding| matches!(

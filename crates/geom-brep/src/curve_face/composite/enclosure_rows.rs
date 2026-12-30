@@ -84,6 +84,17 @@ fn through(kind: &str, p: Point3<f64>, n: Vec3<f64>, size: (f64, f64)) -> Surfac
             frame: geom::Frame::new(p - n * (size.0 + size.1), a, n),
             ring: geom::RingTorus::fixture(size.0, size.1, tol),
         },
+        // Held at the circle through `p`, a wall that grows by a quarter.
+        "cone" => {
+            let slope = geom::ConeSlope::fixture(0.25);
+            let (sin, cos) = slope.sin_cos();
+            let (radial, axis) = (n * cos + a * sin, a * cos - n * sin);
+            Surface::Cone(geom::Cone::at_circle(
+                geom::Frame::new(p - radial * size.0, axis, radial),
+                geom::Radius::fixture(size.0, tol),
+                slope,
+            ))
+        }
         _ => panic!("kind"),
     }
 }
@@ -206,6 +217,8 @@ fn fixtures() -> Vec<Fx> {
         ("cylinder", (1000.0, 0.0), 1e-2),
         ("cylinder", (1000.0, 0.0), 0.8),
         ("sphere", (500.0, 0.0), 1e-2),
+        ("cone", (500.0, 0.0), 1e-2),
+        ("cone", (500.0, 0.0), 0.8),
     ] {
         let control = [
             (0.0, 0.0, 0.0),
@@ -353,6 +366,36 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
     true
 }
 
+/// **A cone's held radius is one of the numbers a crossing is read at**: a
+/// wall whose radius alone is past the session's box refuses the pose, as a
+/// cylinder's would, where its axis and the carrier stand inside it.
+#[test]
+fn a_cone_held_past_the_box_is_refused_by_its_radius() {
+    let radius = 1100.0;
+    let d = unit(Vec3::new(0.61, 0.33, -0.2));
+    let carrier = segment(3, Point3::origin() - d * 0.41, Point3::origin() + d * 0.59);
+    let fx = crossing_at(
+        "a cone past the box",
+        "cone",
+        (radius, 0.0),
+        0.7,
+        carrier,
+        0.41,
+    );
+    let chart = super::chart(&fx.surface, |v| v, f64::is_finite).unwrap();
+    let length = super::walk::lever_length(
+        &geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone())),
+        fx.span,
+        chart.origin,
+        chart.meters,
+    );
+    assert_eq!(length, radius, "the radius is the longest of its lengths");
+    assert!(
+        long_band_bracket_refuses_reach(&fx),
+        "a crossing read at {length} m is refused"
+    );
+}
+
 /// **Whether a fixture's numbers pass the session box**, per coordinate:
 /// a control point's coordinate (the net's hull holds the span) plus the
 /// surface's chart origin's, or the form's radius, past
@@ -373,6 +416,7 @@ fn past_the_box(fx: &Fx) -> bool {
     let radius = match &fx.surface {
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
         Surface::Torus { .. } => fx.surface.revolved_radii().0,
+        Surface::Cone(cone) => cone.radius(),
         _ => 0.0,
     };
     most(|p| p.x)

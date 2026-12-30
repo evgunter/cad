@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-12
 priority: P0
 cost: H
-refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
+refs: [the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor, a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -32,6 +32,22 @@ switch is this unit. When it lands:
 - the mutant "the shell's gate skipped at f64" reds both of those
   rows. The door's own f64 mutant already dies on
   `clearance::wiring_rows::the_verdict_door_answers_at_every_certifying_scalar`.
+
+**What asks already.** Where `wall_clearance` passes two flat walls nearer
+than two walls, with air between them (a narrow slot), every solid of that body
+with a curved face is asked at every scalar. The wall gate refused every such
+body whole, falsely, so asking loses none. `narrow_air` goes with `CavityGate`.
+What is left, on a rod of radius 1 with a flat round void of radius 0.9, by a
+wall of 0.15:
+- the void 0.1 or 0.29 high refuses, and at 0.35 it still shells silently wrong;
+- so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
+  walls that lean by more than one wall across the pair are not read by
+  `wall_clearance`, and the pair reached no gate on main either.
+
+A round void off its rod's axis that runs through the wall is refused only
+after 16 to 27 s in a release build, some for the pair budget
+(`the-verdict-door-probes-a-crossing-only-at-a-candidates-root-and-the-depth-floor`).
+The switch will meet the same bodies.
 
 **What it will catch.** Two rows that pin main's behaviour turn into
 refusals, and their pins move with the switch:
@@ -386,6 +402,23 @@ residue, asked again now that the thin torus's row is closed, and the slow-set m
 Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
 at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
 
+## A drilled rod reaches it (SHELL `shell/one-reach`, 2026-12-29)
+
+A blind hole's flat floor clears the rod's far wall, and runs through the inset
+one. The two faces share no edge, so no offset door sees it: at `f64` `shell`
+answers `Ok`, tier 3 passes, and the volume is wrong. The smallest body found: a
+rod of radius 2 mm; a hole of radius 0.3127 square to it, its axis 0.8771 off the
+rod's and its floor 0.4271 past it; `t` 0.4. The shell is 2e-4 too large.
+`shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently` pins the
+wrong answer, and turns into `CavityCrosses` with the switch.
+
+Of 100 random blind holes placed to come within twice the inset of the rod's side,
+11 shell so, by 2e-6 to 1e-3 of the volume. Five did at 973ba545260, before that
+branch and before a cut could come off for a refused move. The other six were
+refused, most as if the mouth's corners had passed each other, which they had not.
+`work/shell/a-loop-that-no-edge-is-on-crosses-a-cavity-silently.md` is a narrower
+check that would catch the 11.
+
 ## Taken over by SHELL (2026-12-29)
 
 Ev gave the row to SHELL while EMBEDGATE is paused. First the measurement that has been missing since
@@ -399,6 +432,26 @@ Shells that build wrong at f64 and that nothing refuses, found since the last se
   and the same void between ends that lean 0.06 to 0.1 apart (PR 12256 and its review);
 - blind holes whose floor comes through the far wall, in a rod and down a ball's axis: these have a
   common edge, and PR 12299 refuses them without this gate.
+- two holes that a wall grows into each other: `clear` and `z8_1` of `shell/review-12183-r2` (REPORT.md F1),
+  and a 20 mm rod with holes of 8.3 and 6.3 mm, one leaning 14 degrees, by a wall of 1.2288 mm
+  (`r1_probe show lean 52` on `shell/review-12183-r1`): the axes pass 8.772 mm apart and the grown radii sum
+  to 9.745, and tier 3 passes with a volume 1.567e-8 m3 too large, the overlap counted twice;
+- two turned outlines opened at a flat that a moved wall crosses, by a wall of 0.12: the outline that builds
+  wrong sealed, opened at its floor, and `FloF`, `(0, 0)`, `(1.1803806658405378, 0)`,
+  `(1.7394963778126398, 0.44291810582076296)`, an arc turning left by 0.9649552674077061 to
+  `(2.28389392109046, 0.5724507703102374)`, and back to the axis, opened at its top. With the gate at f64
+  both refuse `CavityCrosses` in under 0.1 s, and shell by a wall of 0.02.
+
+**A valid body that the gate refused for a fault of the shell's**: the gate was asked over the faces of the
+part, and where the inset lays a round wall's seam again (`crates/topo/src/cuts.rs`) some of those are gone
+from the cavity and some of the cavity's are not among them. It refused such a drilled rod as "an unreadable
+face", 44 of the 64 refusals of a valid body in the measurement of 2026-12-29. The gate now walks the
+cavity's own faces (`a_slots_air_is_no_wall::a_drilled_rod_whose_seam_moves_into_its_hole_shells_beside_a_slot`).
+
+With that fixed, the shell suites refuse two shapes of valid body, 20 asks of 4,005 at `f64` and ε 1e-9: the drafted cup of
+`work/shell/a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex.md` (12), and a rim's round that
+the wall all but uses up, against the flat it runs into
+(`work/embedgate/a-micron-fillet-along-a-bosss-foot-spends-the-pair-budget-against-the-flat-face.md`, 8).
 
 The cost may be the harder half: some crossing coins take three to five minutes to refuse at opt level 0
 (`shell/review-12256`, MINOR 2).

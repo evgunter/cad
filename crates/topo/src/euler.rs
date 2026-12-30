@@ -6725,8 +6725,7 @@ mod tests {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
         // The two vertices stand on one point key, a pinch of the plane
-        // face's boundary. The pillow's own two edges along one line leave
-        // that loop undecided already, and it reports one finding.
+        // face's boundary, whose loop reports one finding.
         // A third finding on the new edge differs by ε. At the default
         // ε and at 1e-6 the circle leaves the patch it bounds by enough
         // that the sign of the wedge between its faces is read at a
@@ -6753,32 +6752,20 @@ mod tests {
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
         // The plane face's loop turns no way that a reading can tell, in
-        // either body, and each is refused for its own reason. The pillow's
-        // is its two edges, which lie along one segment. The split's holds
-        // the circle as well, which that plane sees edge-on, so no two of
-        // its edges are the whole of why: there is no room beside it.
-        let turn_unread = |findings: &mut Vec<crate::ValidationError>| {
-            let unread = |e: &crate::ValidationError| {
-                matches!(e, crate::ValidationError::LoopTurnUndecided { .. })
-            };
-            let at = findings
-                .iter()
-                .position(unread)
-                .expect("the turn is not read");
-            match findings.remove(at) {
-                crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
-                    assert_eq!(face, plane_face);
-                    unread.why
-                }
-                _ => unreachable!("the finding at its own place"),
+        // either body. The pillow's is a slit: its line and its spline lie
+        // along one segment, and tier 3 hands that touch on for the gate to
+        // ask a record of. The split's holds the circle as well, which that
+        // plane sees edge-on: there is no room beside it, and it refuses.
+        let turn = |e: &crate::ValidationError| match e {
+            crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
+                Some((*face, unread.why))
             }
+            _ => None,
         };
-        let pillows = turn_unread(&mut expected);
-        assert!(
-            matches!(pillows, crate::LoopTurnWhy::Together(_)),
-            "{pillows:?}"
-        );
-        assert_eq!(turn_unread(&mut found), crate::LoopTurnWhy::Thin);
+        assert!(expected.iter().all(|e| turn(e).is_none()), "{expected:?}");
+        let turns: Vec<_> = found.iter().filter_map(turn).collect();
+        assert_eq!(turns, [(plane_face, crate::LoopTurnWhy::Thin)]);
+        found.retain(|e| turn(e).is_none());
         assert_eq!(found, expected);
     }
 

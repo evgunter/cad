@@ -446,6 +446,8 @@ mod surgery_carries_records;
 mod the_given_channel_is_the_nary_doors_own;
 #[path = "two_long_tops_beside_a_wall.rs"]
 mod two_long_tops_beside_a_wall;
+#[path = "two_solids_crossing_at_a_point_are_read_from_every_cell_there.rs"]
+mod two_solids_crossing_at_a_point_are_read_from_every_cell_there;
 #[path = "two_solids_whose_material_overlaps.rs"]
 mod two_solids_whose_material_overlaps;
 #[path = "union_flush_onto_edge_contact.rs"]
