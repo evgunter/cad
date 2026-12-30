@@ -4,6 +4,8 @@ kind: issue
 title: Two lofts that stand on one square and cross above refuse at the crossings' reading
 status: open
 opened: 2026-12-29
+priority: P1
+cost: M
 ---
 
 Two quadratic lofts on one square refuse every boolean where their walls
