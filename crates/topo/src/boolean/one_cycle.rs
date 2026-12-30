@@ -41,12 +41,11 @@
 //! cells are vertices, since the join makes one of two that a record pairs;
 //! a record of two is fused as it stands.
 //!
-//! **A cycle that meets itself is left as it is**: its record names the
-//! touch, and the gate reads it. So where touches close a round (three
-//! rods each on the other two, a rod between two walls), all but one of
-//! them are vertices, and the last is a record. Which one is last hangs
-//! on the order of the records, which is the order the operand's own
-//! records were listed in.
+//! **A cycle that meets itself is left as it is**, with its record. So
+//! where touches close a round (three rods each on the other two, a rod
+//! between two walls), all but one of them are vertices here, and the last
+//! is a record. The boolean's last step reads that one: it cuts a planar
+//! face apart there, and [`super::cut_apart`] makes it a vertex too.
 
 use geom_brep::curve_pair::{Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
@@ -420,7 +419,9 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
         };
     }
     let joint = super::zip::Joint::between(body, at[0], at[1]).ok_or_else(gone)?;
-    super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)
+    // The joint runs across two cycles, so it divides no face.
+    let fusion = super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)?;
+    Ok(fusion.consuming())
 }
 
 /// The records after `made`, the record two cycles were joined at, became
@@ -479,7 +480,7 @@ fn reread<T: Decide + crate::props::AtRestPolicy>(
     let landed = crate::contact_records::landings(
         &cells,
         &lineage,
-        (&[body], None),
+        (&[body], &[]),
         &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),

@@ -1847,6 +1847,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
+        BooleanErrorKind::FaceCutApart => "face_cut_apart",
         BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }

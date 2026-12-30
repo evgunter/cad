@@ -2,11 +2,12 @@
 id: two-blocks-leaning-within-the-band-no-longer-stand-as-one-body
 kind: issue
 title: Since PR 11081 a body of two blocks whose touching sides lean within ε is refused, where it built before
-status: dispatched
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P0
 cost: M
-branch: censusread/leaning-seam
+branch: honeone/wedge-lever
 ---
 
 Found by BORDERS on main's slow set, and reproduced here.
@@ -28,3 +29,10 @@ P0: a verb that built this morning refuses, on two blocks side by side.
 
 Near it: `work/honeone/two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly.md`,
 of the same blocks, which records no touch of theirs at 20 tall.
+
+## Closed
+
+The reading was the material wedges at the seam, which weighed the lean over
+the blocks' height: 0.9 ε over 0.5 is 36 ε over 20. They now weigh it over how
+far the faces run (`census::sheet_reach`), so the split across the 20 tall
+blocks builds, and the test is green at 1e-9.

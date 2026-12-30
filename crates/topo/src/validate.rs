@@ -4099,7 +4099,7 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
 }
 
 /// [`ValidationError::LoopSelfMeetingUndecided`]'s ending.
-fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
+pub(crate) fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
     use crate::SelfMeetingUnread as Why;
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
@@ -5696,6 +5696,13 @@ fn classify_chart_region(
         // The rays are the check's own: no coincidence to declare, and no
         // margin to size a tolerance by (`ray_walk::NoRaySettled`).
         ChartRegionError::RayExhausted => (GRAZED, geom_core::MOVE_RECOURSE),
+        ChartRegionError::ArcUnread(why) => {
+            return (
+                why.sentence().into(),
+                why.recourse().render(),
+                Ok(why.recourse().standing()),
+            );
+        }
         ChartRegionError::WitnessSegmentCapExceeded { .. }
         | ChartRegionError::WitnessCellCapExceeded { .. } => (
             "their boundaries cross too many times for the check to finish",
@@ -12402,7 +12409,8 @@ pub(crate) enum SectorUnread {
 /// ties tier 3 kept, and the pairs it refused.
 pub(crate) struct TieReads<'a, T: Real> {
     body: &'a Body<T>,
-    facts: &'a crate::Tier3Facts<T>,
+    /// `None` before tier 3 has run: every tie is read here.
+    facts: Option<&'a crate::Tier3Facts<T>>,
     refused: Vec<(VertexKey, [EdgeKey; 2])>,
 }
 
@@ -12422,8 +12430,18 @@ impl<'a, T: Decide> TieReads<'a, T> {
             .collect();
         Self {
             body,
-            facts,
+            facts: Some(facts),
             refused,
+        }
+    }
+
+    /// Of a body still being built, whose ties nothing has kept: each is
+    /// read where a sector asks it.
+    pub(crate) fn at_need(body: &'a Body<T>) -> Self {
+        Self {
+            body,
+            facts: None,
+            refused: Vec::new(),
         }
     }
 }
@@ -12516,7 +12534,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
     /// two straight sides that do not overlap, a coincidence at one vertex,
     /// two vertices on one point key
     /// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`),
-    /// a side with no carrier.
+    /// a side with no carrier. Before tier 3 has run ([`Self::at_need`])
+    /// every tie is read here, at one vertex too.
     ///
     /// # Errors
     ///
@@ -12547,8 +12566,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         // Two places on one edge ask no overlap below: the edge's overlap with
         // itself says nothing of how the two part.
         let vertex = match (x.from, y.from) {
-            (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
-            _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
+            (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy && self.facts.is_some() => vx,
+            _ if self.facts.is_some() && self.one_point_key(x, y) => return Ok(RayPair::Unread),
             _ if x.edge != y.edge && tie::both_straight(&lx, &ly) => {
                 let run = crate::census::line_overlap(self.body, x.edge, y.edge, band);
                 return Ok(run.map_or(RayPair::Unread, |_| RayPair::Along));
@@ -12576,15 +12595,15 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         {
             return Ok(RayPair::Refused);
         }
-        let Some((found, flip)) =
-            self.facts
-                .ties(vertex)
-                .iter()
-                .find_map(|tie| match tie.sides() {
-                    s if s == [x.he, y.he] => Some((tie, false)),
-                    s if s == [y.he, x.he] => Some((tie, true)),
-                    _ => None,
-                })
+        let Some((found, flip)) = self
+            .facts
+            .iter()
+            .flat_map(|facts| facts.ties(vertex))
+            .find_map(|tie| match tie.sides() {
+                s if s == [x.he, y.he] => Some((tie, false)),
+                s if s == [y.he, x.he] => Some((tie, true)),
+                _ => None,
+            })
         else {
             return Ok(RayPair::Unread);
         };
@@ -14806,6 +14825,22 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         built: crate::finish::Built<T>,
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
+        Self::validate_beside(built, None, tol)
+    }
+
+    /// [`Self::validate`], and where a door `made` cells of the body, the
+    /// records it carried onto them held to the gate's own reading of those
+    /// ([`crate::census::less_what_the_gate_reads_otherwise`]), once tier 3 has
+    /// passed and before any record is confirmed.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::validate`].
+    fn validate_beside(
+        built: crate::finish::Built<T>,
+        made: Option<&crate::Made>,
+        tol: Tol,
+    ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
         let finishing = crate::face_boxes::Finishing::of(&body);
@@ -14820,13 +14855,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // backed by a record, whose confirmation reads it, or refuses. The
         // confirm is a check like tier 3's.
         let band = linear_band(tol)?;
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let mut built = crate::finish::Built { body, records };
+        if let Some(made) = made {
+            let read = (band, tol);
+            built = crate::census::less_what_the_gate_reads_otherwise(built, made, read, region);
+        }
+        let crate::finish::Built { body, records } = built;
         let mut read = geom_core::k_stats::checking(|| {
-            crate::census::confirm_only(
-                &body,
-                &records,
-                band,
-                Some(CertifiedLanes::<T>::held().region),
-            )
+            crate::census::confirm_only(&body, &records, band, region)
         });
         read.refused.extend(crate::census::unbacked(
             handed,
@@ -14855,7 +14892,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// the census of those pairs alone ([`crate::census::census_of_made`])
     /// as the deciding operation ([`crate::census::record_at_rest`]), each
     /// solid a group of its own. A touch it records joins the body's
-    /// records, citing its row past the door's own. What material the door
+    /// records, citing its row past the door's own, and a record that the door
+    /// carried onto a cell it made is held to the same reading first
+    /// ([`crate::census::less_what_the_gate_reads_otherwise`]). What material the door
     /// added overlaps is handed on as the door states it
     /// ([`crate::AddedMaterial`]).
     ///
@@ -14871,7 +14910,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         made: &crate::Made,
         tol: Tol,
     ) -> Result<crate::FinishedMade<T>, Vec<ValidationError>> {
-        let mut finished = Self::validate(built, tol)?;
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let mut finished = Self::validate_beside(built, Some(made), tol)?;
         // What the operand held of an overlap the census passes over as the
         // operand's; what the door added is the door's to say, whether or not
         // there is a cell to read.
@@ -14899,7 +14939,6 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             .zip(0..)
             .collect();
         let band = linear_band(tol)?;
-        let region = Some(CertifiedLanes::<T>::held().region);
         let (body, records) = (&finished.body, &finished.records);
         let confirmed = records.rows().len();
         let recorded = crate::census::record_at_rest(
