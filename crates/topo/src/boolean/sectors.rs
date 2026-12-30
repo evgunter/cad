@@ -2422,8 +2422,11 @@ fn one_edge<T: geom::StoresFoot>(
         of == EdgePairPose::OneCurve.erased()
             || PairWalkRead::of(of).is_some_and(PairWalkRead::shows_one_curve)
     };
-    let decided = route.verdicts.iter();
-    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    // Two nets shown apart do not part their curves, one of which may be cut out
+    // of the other: `InStep` asks that, and where it was not read, no member's
+    // answer is known.
+    let decided = (route.verdicts.iter()).map(|v| (v.predicate, v.sign == Sign::Zero));
+    let decided = decided.filter(|&(of, zero)| zero || of != PairWalkRead::OneSpline.erased());
     let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
     let mut read = decided.chain(undecided).filter(|&(of, _)| shows(of));
