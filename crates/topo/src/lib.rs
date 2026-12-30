@@ -1832,6 +1832,18 @@ pub mod test_support {
         crate::census::face_holds_point(body, face, p, band)
     }
 
+    /// Whether an edge of one solid and an edge of another that cross inside
+    /// both are read as a rest; `None` where that is not decided
+    /// ([`crate::census::cells_at::crossed_edges_rest`]).
+    #[must_use]
+    pub fn crossed_edges_rest<T: geom_brep::ScalarLanes>(
+        body: &crate::Body<T>,
+        edges: (crate::EdgeKey, crate::EdgeKey),
+        band: geom_core::Band,
+    ) -> Option<bool> {
+        crate::census::cells_at::crossed_edges_rest(body, edges, band)
+    }
+
     /// [`crate::point_in_solid`] over `body` read as given, asked twice:
     /// of selections that read every face, and of ones that read what is
     /// near ([`crate::face_boxes::Indexed::material`]), in that order. The
@@ -2125,23 +2137,23 @@ pub use boolean::{
     AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
     BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
     BooleanReduction, BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, Coincide,
-    CompletedPolygonPair, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
-    EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
-    GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow,
-    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LostParts, LostRegion, LostRegions,
-    LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun,
-    NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, OperandEdge,
-    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
-    PartedPair, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
-    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
-    RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler,
-    Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry,
-    SlitFaceGap, SlitLineGap, SolidFrom, SolidRun, SolidRuns, SphereQuestion, SubstitutedFace,
-    SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace,
-    UnreadPartner, VfContact, VvContact, WallRung, WedgeFault, WedgeRun, boolean_by_solid,
-    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
-    tangent_pair_relation, union,
+    CompletedPolygonPair, CutApartGap, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand,
+    EdgeInFaceGap, EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource,
+    FusedTool, Fusions, GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings,
+    JoinedPieces, JudgedRow, JunctionEndGap, KilledSplits, LeverArm, LineUnread, LostParts,
+    LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
+    NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
+    NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
+    PairSite, PairTaken, PairUnread, PartedPair, PartedRegions, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SolidFrom, SolidRun,
+    SolidRuns, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
+    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
+    WallRung, WedgeFault, WedgeRun, boolean_by_solid, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
+    nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
