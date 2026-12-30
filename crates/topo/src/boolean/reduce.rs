@@ -5329,9 +5329,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // the other at the apex alone, and once: with both its ends
                 // on the other half it is there whole.
                 SpanVerdict::LiesOn
-                    if [pu, pv]
-                        .iter()
-                        .all(|&p| on_a_cones_other_half(&surface, p, band) \&\& band.zero() < 0.0) =>
+                    if [pu, pv].iter().all(|&p| {
+                        on_a_cones_other_half(&surface, p, band) && band.zero() < 0.0
+                    }) =>
                 {
                     Ok(CurvedEvent::None)
                 }
