@@ -28,7 +28,8 @@ finds no second place either.
 edges stayed undecided there, and that kept the body loud. Now a pair of walls
 with a seat between them is clear (`crates/topo/src/census/seat_between.rs`),
 whose argument is that the sweeps ask for every touch of their edges. A recorded
-pair of edges is the one place where a sweep asks less. No scene is known: it
+pair of edges is the one place where a sweep asks less. A pair of flat faces with an arc is
+clear on the same argument (`census::in_plane` `arcs_in_sight`). No scene is known: it
 takes two parts at rest whose rims meet twice, with one meeting on record as two
 edges and the other outside the seat.
 
