@@ -9,7 +9,7 @@
 //! the face's sense bit to do it. So the fold reads no bit, and these
 //! rows pin what both must and must not admit:
 //!
-//! * the cap measures `sin α·Δu·|v_hi² − v_lo²|/2` on both nappes and
+//! * the cap measures `sin α·Δu·|v_hi² − v_lo²|/2` on both halves and
 //!   both traversals;
 //! * a rim that does not CLOSE around the apex bounds no cap — at the
 //!   flux lane a loop that does not close (`ChartLoopOpen`) or winds
@@ -99,7 +99,12 @@ fn closed_form(lo: f64, hi: f64, du: f64) -> f64 {
 /// reads 1.3. A flux past that would be a radial term the read has no
 /// business carrying.
 fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
-    match curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band()) {
+    measures_on(&cone(), kind, edges, exact_area);
+}
+
+/// [`measures`] on the half `on` of [`cone`]'s double cone.
+fn measures_on(on: &Surface<f64>, kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
+    match curved_face(on, edges, geom_brep::FaceSense::ALONG, band()) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -125,31 +130,34 @@ fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
 // The fold
 // ---------------------------------------------------------------------
 
-/// **The apex cap measures the cone exactly, on both nappes and both
+/// **The apex cap measures the cone exactly, on both halves and both
 /// traversals.**
 ///
 /// One rim circle and nothing else, the apex interior: `lo == hi`
 /// before the fold, `DegenerateFace`. With the apex folded in, the
-/// extent is `[0, v]` (or `[v, 0]` on the lower nappe) and the closed
+/// extent is `[0, |v|]` on the half that the rim is on, and the closed
 /// form is the cone of slant length `|v|` — `π·v²·sin α` over a whole
 /// turn. Both traversals answer it: a cone's flux needs no material
 /// side, so the closed form is direction-blind, and which of the two
 /// bounds a finite face is the ORIENTATION question check 6 asks
 /// (`the_two_traversals_encode_opposite_material_sides`).
 #[test]
-fn the_apex_cap_measures_the_cone_on_both_nappes_and_traversals() {
+fn the_apex_cap_measures_the_cone_on_both_halves_and_traversals() {
     for v in [SL, 2.0 * SL, -SL] {
         let exact = closed_form(0.0, v, TAU);
         assert!(
             (exact - PI * v * v * SIN_A).abs() < 1e-18,
             "the closed form is the cone of slant |v|"
         );
-        measures(
+        let on = geom::test_support::half(&cone(), v);
+        measures_on(
+            &on,
             &format!("apex cap at v={v}, +u"),
             &[rim(v, 0.0, TAU, 0, 0)],
             exact,
         );
-        measures(
+        measures_on(
+            &on,
             &format!("apex cap at v={v}, -u"),
             &[rim(v, TAU, 0.0, 0, 0)],
             exact,
@@ -623,7 +631,7 @@ impl GCone {
 /// axis `+Z`: there `sin α = cos α`, so a swap of the two is
 /// invisible, and the anchored term is identically zero, so no flux
 /// assertion can fail. These 54 rows vary the half-angle (shallow,
-/// steep), the apex, the axis, the nappe and the traversal, and assert
+/// steep), the apex, the axis, the half and the traversal, and assert
 /// `sin α·Δu·|v_hi² − v_lo²|/2` and the anchored flux `apex·n̂·πr²`
 /// derived here rather than read from the fold — including that the
 /// two traversals anchor OPPOSITE flux, which is the sign the fixture
@@ -657,7 +665,7 @@ fn the_apex_cap_measures_on_a_general_cone() {
                 // 10 µm band.
                 let tiny = 1e3 * band().escalate() / alpha.sin();
                 for v in [0.010_f64, -0.010, tiny] {
-                    let surf = cone.surface();
+                    let surf = geom::test_support::half(&cone.surface(), v);
                     let (s, _c) = alpha.sin_cos();
                     let exact = s * TAU * (v * v).abs() * 0.5;
                     let r = v.abs() * s;
@@ -779,13 +787,13 @@ fn a_boundary_that_does_not_close_refuses_at_every_door() {
 /// off its axial vector area (`geom_brep::ConeFaceRead::AreaSide`), the quantity the
 /// flux integrates, so no rim is read first: a frustum patch — two rims
 /// and two generators — answers one side at every rotation of its edge
-/// list, on both nappes and both traversals, and the population it
+/// list, on both halves and both traversals, and the population it
 /// records is the same at every anchor and holds no `geom_brep::RimRead::Side`.
 #[test]
 fn the_cone_gate_reads_one_side_at_every_anchor() {
-    let verdicts = |edges: &[LoopEdge<f64>]| {
+    let verdicts = |on: &Surface<f64>, edges: &[LoopEdge<f64>]| {
         let bracket = geom_core::k_stats::Bracket::open();
-        let side = boundary_material_sign(&cone(), edges, band());
+        let side = boundary_material_sign(on, edges, band());
         let mut got: Vec<String> = bracket
             .finish()
             .verdicts
@@ -795,22 +803,23 @@ fn the_cone_gate_reads_one_side_at_every_anchor() {
         got.sort();
         (side, got)
     };
-    for nappe in [1.0, -1.0] {
-        let (lo, hi) = (nappe * SL, nappe * 2.0 * SL);
+    for way in [1.0, -1.0] {
+        let on = geom::test_support::half(&cone(), way);
+        let (lo, hi) = (way * SL, way * 2.0 * SL);
         // Along the rim at `lo`, out along the generator at `u = 1`,
         // back along the rim at `hi`, in along the generator at `u = 0`:
-        // counter-clockwise in the chart `(u, v)` where `hi > lo`, the
-        // `v > 0` nappe, and clockwise on the mirrored `v < 0` one. There
-        // a generator's points lie at azimuth `u + π`, where its rims'
-        // arcs are read from.
-        let du = if nappe > 0.0 { 0.0 } else { PI };
+        // counter-clockwise in the chart of the half about `+z`, and
+        // clockwise in the other's, whose axis is reversed. There a
+        // generator's points lie at azimuth `u + π` about `+z`, where its
+        // rims' arcs are read from.
+        let du = if way > 0.0 { 0.0 } else { PI };
         let patch = [
             rim(lo, du, du + 1.0, 0, 1),
             generator(1.0, lo, hi, 1, 2),
             rim(hi, du + 1.0, du, 2, 3),
             generator(0.0, hi, lo, 3, 0),
         ];
-        let want = if nappe > 0.0 {
+        let want = if way > 0.0 {
             geom_core::Sign::Positive
         } else {
             geom_core::Sign::Negative
@@ -835,7 +844,7 @@ fn the_cone_gate_reads_one_side_at_every_anchor() {
         };
         for reversed in [false, true] {
             let want = if reversed { want.flip() } else { want };
-            let (_, first) = verdicts(&rotated(0, reversed));
+            let (_, first) = verdicts(&on, &rotated(0, reversed));
             assert!(
                 first
                     .iter()
@@ -843,13 +852,13 @@ fn the_cone_gate_reads_one_side_at_every_anchor() {
                 "the gate reads no rim side: {first:?}"
             );
             for k in 0..patch.len() {
-                let (side, got) = verdicts(&rotated(k, reversed));
+                let (side, got) = verdicts(&on, &rotated(k, reversed));
                 assert_eq!(
                     side,
                     Ok(MaterialSign::Encoded(want)),
-                    "nappe {nappe}, reversed {reversed}, k {k}"
+                    "half {way}, reversed {reversed}, k {k}"
                 );
-                assert_eq!(got, first, "nappe {nappe}, reversed {reversed}, k {k}");
+                assert_eq!(got, first, "half {way}, reversed {reversed}, k {k}");
             }
         }
     }

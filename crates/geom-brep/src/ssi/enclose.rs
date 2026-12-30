@@ -6781,7 +6781,7 @@ pub(super) mod tests {
             .map(|k| centre + Vec3::new(corner(k, 0), corner(k, 1), corner(k, 2)))
             .chain(interior.iter().map(|&d| centre + d));
         for p in points {
-            let at = implicit_residual(c, p);
+            let at = crate::implicit::search_residual(c, p);
             if g.is_certified() {
                 assert!(
                     g.lo() - tol <= at && at <= g.hi() + tol,
@@ -6789,7 +6789,7 @@ pub(super) mod tests {
                 );
             }
             if grad.iter().all(|e| e.is_certified()) {
-                let n = implicit_gradient(c, p);
+                let n = crate::implicit::search_gradient(c, p);
                 for (e, v) in grad.iter().zip([n.x, n.y, n.z]) {
                     assert!(
                         e.lo() - tol <= v && v <= e.hi() + tol,
@@ -6917,7 +6917,7 @@ pub(super) mod tests {
             let p = Point3::new(d, 0.0, sigma * d);
             let on = Box3::between(p, p);
             assert!(
-                on.contained_in(both) && implicit_residual(&c, p).abs() < 1e-15,
+                on.contained_in(both) && crate::implicit::search_residual(&c, p).abs() < 1e-15,
                 "fixture: ({d}, 0, {}) is on the cone and in the box",
                 sigma * d
             );

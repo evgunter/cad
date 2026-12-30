@@ -127,15 +127,15 @@ impl LocalSystem<2, 3> for ImplicitPairR3<'_> {
     fn residual(&self, x: &[f64; 3]) -> [f64; 2] {
         let p = Point3::from_array(*x);
         [
-            crate::implicit::implicit_residual(self.a, p),
-            crate::implicit::implicit_residual(self.b, p),
+            crate::implicit::search_residual(self.a, p),
+            crate::implicit::search_residual(self.b, p),
         ]
     }
 
     fn jacobian(&self, x: &[f64; 3]) -> [[f64; 3]; 2] {
         let p = Point3::from_array(*x);
-        let g1 = crate::implicit::implicit_gradient(self.a, p);
-        let g2 = crate::implicit::implicit_gradient(self.b, p);
+        let g1 = crate::implicit::search_gradient(self.a, p);
+        let g2 = crate::implicit::search_gradient(self.b, p);
         [g1.to_array(), g2.to_array()]
     }
 
@@ -189,7 +189,7 @@ impl LocalSystem<2, 3> for ImplicitPairR3<'_> {
 /// The 1×2 residual × chart trace (C3): the state is the wall's
 /// `(u, v)` and the one equation is `f(S(u, v)) = 0`, `f` the partner's
 /// linearized implicit residual in metres
-/// ([`crate::implicit::implicit_residual`], the value the boundary pass
+/// ([`crate::implicit::search_residual`], the value the boundary pass
 /// settles a crossing to). The point is eliminated: the carrier is the
 /// wall's image of the traced chart curve, and the pcurve on the wall is
 /// the state itself.
@@ -229,7 +229,7 @@ impl ImplicitChartR2<'_> {
 
 impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
     fn residual(&self, x: &[f64; 2]) -> [f64; 1] {
-        [crate::implicit::implicit_residual(
+        [crate::implicit::search_residual(
             &self.posed.0,
             self.posed.1.eval(x[0], x[1]),
         )]
@@ -237,7 +237,7 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
 
     fn jacobian(&self, x: &[f64; 2]) -> [[f64; 2]; 1] {
         let j = self.posed.1.ders3(x[0], x[1]);
-        let g = crate::implicit::implicit_gradient(&self.posed.0, j.jet.point);
+        let g = crate::implicit::search_gradient(&self.posed.0, j.jet.point);
         [[g.dot(j.jet.du), g.dot(j.jet.dv)]]
     }
 
@@ -258,7 +258,7 @@ impl LocalSystem<1, 2> for ImplicitChartR2<'_> {
         let v1 = Self::along(&j, d1);
         let v2 = Self::along(&j, d2) + chart_d2(&j, d1[0], d1[1]);
         let v3 = chart_d3(&j, d1[0], d1[1], d2[0], d2[1]);
-        let g = crate::implicit::implicit_gradient(&self.posed.0, j.jet.point);
+        let g = crate::implicit::search_gradient(&self.posed.0, j.jet.point);
         [-(implicit_path_jet(&self.posed.0, j.jet.point, v1, v2).d3() + g.dot(v3))]
     }
 
@@ -321,7 +321,7 @@ pub(crate) fn implicit_chart_normals<T: Real>(
     jet: &geom::SurfaceJet<T>,
 ) -> (Vec3<T>, Vec3<T>) {
     (
-        crate::implicit::implicit_gradient(partner, jet.point),
+        crate::implicit::search_gradient(partner, jet.point),
         jet.du.cross(jet.dv),
     )
 }
@@ -508,8 +508,8 @@ impl TransversalityData<3> for ImplicitPairR3<'_> {
     fn normals(&self, x: &[f64; 3]) -> super::march::NormalPair {
         let p = Point3::from_array(*x);
         (
-            crate::implicit::implicit_gradient(self.a, p),
-            crate::implicit::implicit_gradient(self.b, p),
+            crate::implicit::search_gradient(self.a, p),
+            crate::implicit::search_gradient(self.b, p),
         )
     }
 
@@ -604,7 +604,7 @@ mod tests {
         let sys = ImplicitPairR3 { a: &a, b: &b };
         let x = [0.8, 0.3, 0.2];
         let j = sys.jacobian(&x);
-        let g = crate::implicit::implicit_gradient(&a, Point3::from_array(x));
+        let g = crate::implicit::search_gradient(&a, Point3::from_array(x));
         assert_eq!(j[0][0].to_bits(), g.x.to_bits());
         assert_eq!(j[0][2].to_bits(), g.z.to_bits());
     }
@@ -1016,7 +1016,7 @@ mod tests {
                 -d3
             );
             let j3 = wall.ders3(x[0], x[1]);
-            let chain = crate::implicit::implicit_gradient(partner, j3.jet.point)
+            let chain = crate::implicit::search_gradient(partner, j3.jet.point)
                 .dot(chart_d3(&j3, d1[0], d1[1], d2[0], d2[1]));
             assert!(
                 chain.abs() > 1e-2,

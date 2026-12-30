@@ -2562,9 +2562,9 @@ mod held_cone_rows {
     use crate::props::LoopEdge;
 
     /// A rim of the wall, which winds, and a patch of it an eighth of a turn
-    /// wide and half a metre high, which does not, on each nappe. The rim
-    /// holds the apex on the side its nappe says. The patch does not hold
-    /// it, and its area is the wall's own: `∫∫ ρ du dv`.
+    /// wide and half a metre high, which does not. The rim, run about the
+    /// cone's axis, holds the apex on its right. The patch does not hold it,
+    /// and its area is the wall's own: `∫∫ ρ du dv`.
     #[test]
     fn a_cones_loops_walk_alike_wherever_it_is_held() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -2575,8 +2575,7 @@ mod held_cone_rows {
                 let radius = Radius::fixture(1.0 + k * h, Tol::witness());
                 Cone::at_circle(at(h), radius, slope)
             };
-            // The wall's unit circle on the opening nappe is at the origin,
-            // and its mirror image `2/k` under it.
+            // The wall's unit circle is at the origin.
             for (cone, foot) in [
                 (Cone::at_apex(at(-1.0 / k), slope), 1.0 / k),
                 (circle(0.0), 0.0),
@@ -2584,54 +2583,50 @@ mod held_cone_rows {
             ] {
                 let surface = Surface::Cone(cone);
                 let chart = ChartInverse::of(&surface).unwrap();
-                for (side, sign) in [(NonzeroSign::Positive, 1.0), (NonzeroSign::Negative, -1.0)] {
-                    let base = foot + if sign > 0.0 { 0.0 } else { -2.0 / k };
-                    let v = |h: f64| (base + sign * h) / slope.cos();
-                    let rim = |h: f64| {
-                        let center = cone.held_point() + cone.axis() * (base + sign * h);
-                        let radius = Size::fixture(1.0 + k * h);
-                        Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x() * sign)
-                    };
-                    let whole = [LoopEdge::hand_built(
-                        rim(0.0),
-                        0.0,
-                        core::f64::consts::TAU,
-                        true,
-                        0,
-                        0,
-                    )];
-                    let walk = walk_loop(&chart, &[], &whole, band).unwrap();
-                    assert_eq!(nappe(&walk).unwrap(), side, "k = {k:e}");
-                    assert_eq!(
-                        loop_holds_on_left(&walk, Singularity::Apex).unwrap(),
-                        sign < 0.0,
-                        "k = {k:e}, nappe {sign}: a rim"
-                    );
-                    let ruling = |u: f64| {
-                        let (p, q) = (surface.eval(u, v(0.0)), surface.eval(u, v(0.5)));
-                        (
-                            Curve3::line(p, geom_core::UnitVec3::along(q - p)),
-                            (q - p).norm(),
-                        )
-                    };
-                    let turn = core::f64::consts::FRAC_PI_4;
-                    let ((up, height), (down, _)) = (ruling(turn), ruling(0.0));
-                    let patch = [
-                        LoopEdge::hand_built(rim(0.0), 0.0, turn, true, 0, 1),
-                        LoopEdge::hand_built(up, 0.0, height, true, 1, 2),
-                        LoopEdge::hand_built(rim(0.5), 0.0, turn, false, 2, 3),
-                        LoopEdge::hand_built(down, 0.0, height, false, 3, 0),
-                    ];
-                    let walk = walk_loop(&chart, &[], &patch, band).unwrap();
-                    let area = sign * turn * height * (1.0 + 0.25 * k);
-                    let near = walk.error + 1e-6;
-                    assert!(
-                        (walk.area - area).abs() <= near && walk.error < area.abs(),
-                        "k = {k:e}, nappe {sign}: {} ± {} for {area}",
-                        walk.area,
-                        walk.error
-                    );
-                }
+                let v = |h: f64| (foot + h) / slope.cos();
+                let rim = |h: f64| {
+                    let center = cone.held_point() + cone.axis() * (foot + h);
+                    let radius = Size::fixture(1.0 + k * h);
+                    Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x())
+                };
+                let whole = [LoopEdge::hand_built(
+                    rim(0.0),
+                    0.0,
+                    core::f64::consts::TAU,
+                    true,
+                    0,
+                    0,
+                )];
+                let walk = walk_loop(&chart, &[], &whole, band).unwrap();
+                assert_eq!(nappe(&walk).unwrap(), NonzeroSign::Positive, "k = {k:e}");
+                assert!(
+                    !loop_holds_on_left(&walk, Singularity::Apex).unwrap(),
+                    "k = {k:e}: a rim"
+                );
+                let ruling = |u: f64| {
+                    let (p, q) = (surface.eval(u, v(0.0)), surface.eval(u, v(0.5)));
+                    (
+                        Curve3::line(p, geom_core::UnitVec3::along(q - p)),
+                        (q - p).norm(),
+                    )
+                };
+                let turn = core::f64::consts::FRAC_PI_4;
+                let ((up, height), (down, _)) = (ruling(turn), ruling(0.0));
+                let patch = [
+                    LoopEdge::hand_built(rim(0.0), 0.0, turn, true, 0, 1),
+                    LoopEdge::hand_built(up, 0.0, height, true, 1, 2),
+                    LoopEdge::hand_built(rim(0.5), 0.0, turn, false, 2, 3),
+                    LoopEdge::hand_built(down, 0.0, height, false, 3, 0),
+                ];
+                let walk = walk_loop(&chart, &[], &patch, band).unwrap();
+                let area = turn * height * (1.0 + 0.25 * k);
+                let near = walk.error + 1e-6;
+                assert!(
+                    (walk.area - area).abs() <= near && walk.error < area,
+                    "k = {k:e}: {} ± {} for {area}",
+                    walk.area,
+                    walk.error
+                );
             }
         }
     }

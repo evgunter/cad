@@ -213,6 +213,16 @@ SHELL's PR 12078 merged to main while the first part was built, and adds three r
 
 The first part also takes one step of the fourth: `geom_brep::carrier_eq` reads a cone's axis as a direction, so the two halves are two carriers. Without it, the union of two funnels tip to tip, each with a wall of its own, refused.
 
+**The second part** (`honeone/one-nappe-distance`). The distance has one statement, `geom::ConeSlope::signed_distance`, with the side beside it, `along_ruling`: `geom::Cone::{signed_distance, along_ruling, distance_gradient, distance_hessian_form}` read it at a point. `geom_brep::implicit_residual` and its derivatives, the chart inverse, `circle_distance`, `pcurve_cache::chart_distance`, the props' incidences, `geom::cover::Meridian` and the clearance's part distance, and topo's point doors take it. A point behind the apex is off the cone by its way to the apex, and a cell or a walk window of a cone's chart ends at the apex.
+
+What still reads both halves reads it by name, for the fourth part:
+- `geom_brep::implicit::search_residual` and its derivatives, which the root finders and the marched sections run on, and `double_cone_elevation` under it;
+- `geom_brep::variety`, whose certificate is that a polynomial vanishes, and the cone's quadratic vanishes on both halves whatever the surface is. This one stays;
+- `solid_contain`'s ray (`behind_the_apex`) and `reduce::place_crossing`, which drop a root on the other half.
+- `reduce::on_a_cones_other_half`, by which an edge that lies on the double cone, and a section's witness (`ops::place_witness`), are read off a face when they stand on the other half. An edge along a ruling from half to half, with no vertex at the apex, is refused there (`CurvedPierceUnsupported`): it meets the face up to the apex alone, and no reader ends it there.
+
+For the third part: `pcurve_cache/projected.rs`'s nappe, `ruled_region`'s, `ChartChannels::Cone`'s `mirror`, and the names listed above.
+
 **Text for the third part.** These still describe a stored cone as both halves, or as standing on either, and are put right with the readers that they explain:
 
 - `docs/GERM-CONE-SECTOR-SPEC.md` and the nappe rows of `docs/predicate-dimension-audit.md`;
@@ -223,6 +233,6 @@ The first part also takes one step of the fourth: `geom_brep::carrier_eq` reads 
 - sweep: `blend/reach.rs` and `blend/reach/grown.rs`;
 - step-import: `build.rs`, `recognize.rs`, `normalize.rs` and `normalize/singularity.rs`, which read the side of the apex again after `cone_half` has read the half.
 
-**What reports a face behind its apex, once the readers are gone.** Until the third part it is the readers' refusals, and `validate::behind_its_apex` in a debug build (which the release profile here is too, by its `debug-assertions`). That check does not see a face whose every corner is within the band of the apex, nor one that runs behind it between two corners ahead of it, and it is not asked of a body with another finding. The distance to the half, of the second part, refuses such a boundary as off its surface; the third part shows that by a body for each of the three, or keeps a typed finding.
+**What reports a face behind its apex, once the readers are gone.** Until the third part it is the readers' refusals, and `validate::behind_its_apex` in a debug build (which the release profile here is too, by its `debug-assertions`). That check does not see a face whose every corner is within the band of the apex, nor one that runs behind it between two corners ahead of it, and it is not asked of a body with another finding. The distance to the half now refuses such a boundary as off its surface, where its edges are sampled; the third part shows that by a body for each of the three, or keeps a typed finding.
 
 **No built body reaches `Nappe::Mirror`** since the first part. The branches that read it are held by unit rows alone until they go.

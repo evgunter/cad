@@ -16,7 +16,8 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// Which of the kinds a closed conic is drawn on, a cone by its nappe.
+/// Which of the kinds a closed conic is drawn on, a cone by the way it opens
+/// along the drawn axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum On {
     Sphere,
@@ -75,13 +76,14 @@ fn drawn(d: &mut Draw, on: On) -> (Surface<f64>, geom::Curve3<f64>) {
             let a = 0.5 * (x1 - x2).abs() * (1.0 + lean * lean).sqrt();
             let b = ((k * cz).powi(2) - cx * cx).sqrt();
             let cone = geom::Cone::at_apex(frame, geom::ConeSlope::fixture(k));
+            let cone = if side > 0.0 { cone } else { cone.opposite() };
             (Surface::Cone(cone), conic((cx, cz), lean, (a, b)))
         }
     }
 }
 
 /// **The turn about the centre is on the side that the surface's outward
-/// normal gives**, `(n × h)·a`, on every kind, both nappes of a cone, both
+/// normal gives**, `(n × h)·a`, on every kind, a cone opening either way, both
 /// senses, both ways round and at any point of the conic; and it is never
 /// shorter than the conic's lesser half axis. Red with the turn negated.
 #[test]

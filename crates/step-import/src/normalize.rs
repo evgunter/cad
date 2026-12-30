@@ -893,11 +893,10 @@ mod tests {
     }
 
     /// **A seamless cone band takes one seam wherever its cone is held**: a
-    /// wall between two rims, on each nappe, from its apex and from two
-    /// circles, down to a slender wall. Each rim states its one vertex a
-    /// quarter turn from the chart's seam, so each is split where the seam
-    /// meets it, on the side its nappe puts the chart's azimuth, and the
-    /// seam runs up the wall's own ruling there.
+    /// wall between two rims, on each half of a double cone, from its apex
+    /// and from two circles, down to a slender wall. Each rim states its one
+    /// vertex a quarter turn from the chart's seam, so each is split where the
+    /// seam meets it, and the seam runs up the wall's own ruling there.
     #[test]
     fn a_seamless_cone_band_takes_one_seam_wherever_its_cone_is_held() {
         for k in [0.4_f64, 1e-3, 1.2e-7] {
@@ -913,7 +912,10 @@ mod tests {
                 circle(0.0),
                 circle(0.5),
             ];
-            for (cone, sign) in cones.into_iter().flat_map(|c| [(c, 1.0), (c, -1.0)]) {
+            for (cone, sign) in cones
+                .into_iter()
+                .flat_map(|c| [(c, 1.0), (c.opposite(), -1.0)])
+            {
                 // The wall one metre up from the unit rim, or its mirror
                 // image through the apex.
                 let base = if sign > 0.0 { 0.0 } else { -2.0 / k };
@@ -937,7 +939,7 @@ mod tests {
                     (id, start, spec)
                 };
                 let rims = [rim(1, heights[0], 1.0), rim(2, heights[1], 1.0 + k)];
-                // The lower rim runs with the chart's azimuth.
+                // The rim nearer the apex runs with the chart's azimuth.
                 let bound = |id: u64, forward| LoopSpec {
                     role: crate::entities::BoundRole::Rim,
                     uses: vec![EdgeUse { edge: id, forward }],
@@ -955,7 +957,7 @@ mod tests {
                     surfaces: crate::entities::records_of([(900, Surface::Cone(cone))]),
                     made: crate::origin::Made::default(),
                 };
-                let what = format!("k = {k:e}, nappe {sign}, held at {:?}", cone.hold());
+                let what = format!("k = {k:e}, half {sign}, held at {:?}", cone.hold());
                 let mut minted = 1000;
                 let file = crate::interpret::FileBand::new(1e-9, tol).unwrap();
                 super::band_seam(
@@ -974,12 +976,9 @@ mod tests {
                     .find(|e| matches!(e.carrier, Curve3::Line(_)))
                     .unwrap_or_else(|| panic!("{what}: no seam"));
                 let ends = [seam.t0, seam.t1].map(|t| seam.carrier.eval(t));
-                let mut want = [(heights[0], 1.0), (heights[1], 1.0 + k)]
-                    .map(|(h, radius)| Point3::new(sign * radius, 0.0, h));
-                if sign < 0.0 {
-                    want.reverse();
-                }
-                // A point on the mirror nappe stands `2/k` off.
+                let want = [(heights[0], 1.0), (heights[1], 1.0 + k)]
+                    .map(|(h, radius)| Point3::new(radius, 0.0, h));
+                // A point on the opposite half stands `2/k` off.
                 let near = 1e-12 + 8.0 * f64::EPSILON / k;
                 for (got, want) in ends.into_iter().zip(want) {
                     assert!((got - want).norm() <= near, "{what}: {got:?} for {want:?}");

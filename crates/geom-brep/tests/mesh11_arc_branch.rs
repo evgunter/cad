@@ -254,15 +254,11 @@ fn generator<T: Real>(u: f64, v0: f64, v1: f64, a: u32, b: u32) -> LoopEdge<T> {
     )
 }
 
-/// **The cone's apex is the same defect, and the shape door admits it**
-/// (this unit's class-sweep finding). A "bow tie" across both nappes —
-/// rims at slant ∓1 joined by two generators that run THROUGH the apex
-/// — passes `require_iso_rectangle` on every edge: the carriers are
-/// certified generators through the apex and coaxial rims, and both
-/// rims sit at the extremes of `min_max`. The traversed segments leave
-/// the branch at the apex, where `u` jumps to the mirror nappe, and
-/// the branch door is what says so. (`NappeSpanning` is the FLUX arm's
-/// refusal and is not on the shape door's path.)
+/// **A "bow tie" across both halves of the double cone is no face of a
+/// cone**: rims at slant ∓1 joined by two generators that run THROUGH
+/// the apex. The shape door refuses it by the edge off the cone. The
+/// branch door, which asks no incidence, says that a traversed segment
+/// leaves the branch at the apex, where `u` jumps half a turn.
 #[test]
 fn an_apex_crossing_generator_is_not_one_chart_branch() {
     let bow: Vec<LoopEdge<f64>> = vec![
@@ -273,8 +269,10 @@ fn an_apex_crossing_generator_is_not_one_chart_branch() {
     ];
     assert_eq!(
         require_iso_rectangle(&cone::<f64>(), &bow, band()),
-        Ok(()),
-        "the shape door admits it: certified generators, rims at the extremes"
+        Err(PropsError::OffSurface {
+            what: geom_brep::RimRead::Fit.key()
+        }),
+        "the rim at slant -1 is not on the cone"
     );
     assert!(
         matches!(

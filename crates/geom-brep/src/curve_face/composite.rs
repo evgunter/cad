@@ -14,7 +14,7 @@
 //! it over an upper bound on the form's distance divisor over the net's
 //! hull (the plane's is one) bounds the point's distance from the surface
 //! from below, and that is what is decided against the band
-//! `implicit_residual` is decided against. The divisor is a factor of `f`
+//! `search_residual` is decided against. The divisor is a factor of `f`
 //! at each point, `|f(p)| ≤ d(p)·divisor(p)` with `d` the distance from
 //! the form's zero set (`projected::Meters::divisor`), not a bound along
 //! a path to it, so the hull, which holds every point of the span, is the

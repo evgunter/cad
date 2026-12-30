@@ -565,11 +565,11 @@ where
         )?;
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
-                let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
+                let slope = crate::implicit::search_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
                 let lifted = Self::lifted(
                     value,
-                    |t| crate::implicit_residual(surface, carrier.eval(t)),
+                    |t| crate::implicit::search_residual(surface, carrier.eval(t)),
                     |_| Self::still(slope),
                 )?;
                 Ok((lifted, candidates))

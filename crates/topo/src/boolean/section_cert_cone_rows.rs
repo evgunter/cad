@@ -16,8 +16,8 @@
 
 use super::search_kit::band;
 use super::section_cert_rows::{
-    IN, OUT, Shape, Step, at, classify, cone_at, cone_sheet, cylinder, on_both, p, plane, shape,
-    sphere, tangent, unit_cone, v, witness,
+    IN, OUT, Shape, Step, at, classify, cone_at, cone_sheet, cylinder, off_carrier, on_both, p,
+    plane, shape, sphere, tangent, unit_cone, v, witness,
 };
 use super::*;
 use crate::boolean::ops;
@@ -207,7 +207,7 @@ fn the_apex_offset_does_not_bound_the_ellipse() {
     let far_gen = v(-s, 0.0, c);
     let far = p(0.0, 0.0, 0.0) + far_gen * (-m / far_gen.dot(n));
     for surf in [&cone, &pl] {
-        let r = geom_brep::implicit_residual(surf, far);
+        let r = off_carrier(surf, far);
         assert!(r.abs() < b.zero(), "the far vertex {far:?} is {r} off");
     }
     assert!(
@@ -648,10 +648,46 @@ fn near_axis_balls_at_scale_every_nappe_class() {
         for c in parts {
             let w = c.witness.expect("a witness");
             for surf in [&cone, &ball] {
-                let r = geom_brep::implicit_residual(surf, w);
+                let r = super::section_cert_rows::off_carrier(surf, w);
                 assert!(r.abs() < 1e-9, "ρ {rho}: the witness {w:?} is {r} off");
             }
         }
+    }
+}
+
+/// **A section's witness on a cone's other half is out of the face**, and no
+/// defect of the section, which is the double cone's. The wall is the 30° cone
+/// about `z` from height 0.5 to 1, over the azimuths 0 to 1; a point at height
+/// `h` and radius `|h|·tan 30°` is on the double cone, and on the wall's half
+/// where `h > 0`. A point 1 mm off the double cone is on neither half.
+///
+/// Red where the witness is held to the half that the face is on.
+#[test]
+fn a_witness_on_a_cones_other_half_is_out_of_the_face() {
+    let alpha = 30.0_f64.to_radians();
+    let (mut body, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        Tol::witness(),
+    );
+    let at = |h: f64, off: f64| {
+        let rho = h.abs() * alpha.tan() + off;
+        p(rho * 0.5_f64.cos(), rho * 0.5_f64.sin(), h)
+    };
+    for (h, want) in [
+        (0.75, crate::FaceContainment::In),
+        (0.25, crate::FaceContainment::Out),
+        (-0.75, crate::FaceContainment::Out),
+    ] {
+        let got = ops::place_witness(&body, face, at(h, 0.0), band()).expect("no defect");
+        assert_eq!(got, Some(want), "at height {h}");
+    }
+    let surface = body.proven_face(face).expect_described();
+    for (h, off, other) in [(-0.75, 0.0, true), (0.75, 0.0, false), (-0.75, 1e-3, false)] {
+        let got = crate::boolean::reduce::on_a_cones_other_half(surface, at(h, off), band());
+        assert_eq!(got, other, "at height {h}, {off} off");
     }
 }
 

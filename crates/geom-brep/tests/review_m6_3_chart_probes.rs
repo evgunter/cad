@@ -95,14 +95,14 @@ fn probe_pole_crossing_meridian_arc_certifies() {
     );
 }
 
-/// Mirror-nappe cone rim (h < 0): the chart azimuth must be the
-/// spatial azimuth + pi, and the closed form must certify exactly.
+/// A rim run against its cone's axis: the chart azimuth starts at the
+/// seam and falls, and the closed form must certify exactly.
 #[test]
-fn probe_mirror_nappe_cone_rim_certifies_at_azimuth_plus_pi() {
+fn probe_a_cone_rim_run_against_the_axis_certifies_exactly() {
     let half_angle: f64 = 0.5;
     let apex = Point3::new(1.0, 2.0, 3.0);
     let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+        geom::Frame::new(apex, -Vec3::unit_z(), Vec3::unit_x()),
         geom::ConeSlope::fixture_half_angle(half_angle),
     ));
     let h: f64 = -0.4;
@@ -117,17 +117,15 @@ fn probe_mirror_nappe_cone_rim_certifies_at_azimuth_plus_pi() {
     let Some((p0, _, _, pl)) = p.harmonic_form() else {
         panic!("harmonic expected")
     };
-    // Spatial azimuth of the t=0 point is 0; the mirror nappe's chart
-    // azimuth is pi.
     assert!(
-        (p0.x - PI).abs() < 1e-12 || (p0.x + PI).abs() < 1e-12,
-        "nappe azimuth should be +-pi, got {}",
+        p0.x.sin().abs() < 1e-12 && p0.x.cos() > 0.0,
+        "the t=0 point is on the seam, got {}",
         p0.x
     );
-    assert!(p0.y < 0.0, "mirror-nappe slant v0 must be negative");
-    assert_eq!(pl.x, 1.0, "spatial CCW keeps beta = +1 on either nappe");
+    assert!(p0.y > 0.0, "a slant is counted from the apex into the cone");
+    assert_eq!(pl.x, -1.0, "run against the axis the azimuth falls");
     let cache = PcurveCache::certify(p, 0.0, 2.0, &carrier, &cone, band())
-        .expect("mirror-nappe rim is in the closed-form class");
+        .expect("a rim is in the closed-form class");
     assert!(cache.certificate().envelope < 1e-12);
 }
 

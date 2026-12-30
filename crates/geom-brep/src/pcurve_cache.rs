@@ -16768,8 +16768,7 @@ fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
 
 /// The exact distance of `p` from an analytic curved chart: the sphere's
 /// and the cylinder's `|‖w‖ − R|`, `w` the point's offset from the centre
-/// or the axis ([`wall_gap`]), the double cone's `|elevation|`
-/// ([`crate::implicit::cone_elevation`], exact on the double cone), the
+/// or the axis ([`wall_gap`]), the cone's ([`geom::Cone::signed_distance`]), the
 /// torus's `|√((ρ − R)² + h²) − r|`. On a spindle sheet the torus's
 /// form is the distance from the sheet's whole revolved circle, which
 /// holds the sheet, so it bounds the sheet's from below: the one-sided
@@ -16782,7 +16781,7 @@ fn cylinder_miss<T: Real>(wall: &Surface<T>, p: Point3<T>) -> T {
 fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
     match *surface {
         Surface::Sphere { frame, radius, .. } => wall_gap(radius.get(), p - frame.origin()),
-        Surface::Cone(cone) => crate::implicit::cone_elevation(&cone, None, p).abs(),
+        Surface::Cone(cone) => cone.signed_distance(p).abs(),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());

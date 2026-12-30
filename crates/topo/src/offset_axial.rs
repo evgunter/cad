@@ -4009,22 +4009,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
             let center = frame.origin();
             p.distance(center) - radius.get()
         }
-        // The double cone's elevation about the frame's own axis line
-        // (`frame.axis.dir` is the cone's axis up to sign, and the
-        // double-cone reading is symmetric in it).
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let apex = cone.apex();
-            geom_brep::implicit::elevation_from_apex(
-                geom::Line {
-                    origin: apex,
-                    dir: frame.axis.dir,
-                },
-                slope,
-                None,
-                p,
-            )
-        }
+        Surface::Cone(cone) => cone.signed_distance(p),
         // The torus's own meridian distance, in the same `(ρ, h)`
         // half-plane the corner solve works in. Without it the
         // edge-on-surface meter would read `zero` on every torus chart

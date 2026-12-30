@@ -688,7 +688,8 @@ which is what actually moves the number.
 | boolean/join.rs (`cone_apex_plane`, through `geom_brep::ApartAxes::posed`) | bool_join_apex_coaxial | `‖a₁ × a₂‖` of the two nappes' axes, levered by the germ's reach from the apex: coaxial refuses the frame | m | OK |
 | boolean/section_cert.rs (`cone_cone`, through `geom_brep::ApartAxes::posed`) | section_cone_pair_axes | `‖a₁ × a₂‖` of the two cones' axes, levered by the reach: coaxial or undecided is R-tan, before the pairings divide | m | OK |
 | boolean/section_cert.rs (`cone_cone`) | section_cone_pair_common_rulings | `disc` of `geom_brep::cone_cone_apex_meeting` per nappe pairing (dimensionless), levered by the reach | m | OK |
-| boolean/reduce.rs (`wall_crossing`, a cone face's roots) | bool_cone_root_nappe | the root's elevation off the face's own nappe (`geom_brep::cone_elevation` with that nappe), a length | m | OK |
+| boolean/reduce.rs (`place_crossing`, `on_a_cones_other_half`) | ConeNappeRead::Own | a point's signed distance to the half that a cone is, or to its opposite (`geom::Cone::signed_distance`) | m | OK |
+| boolean/reduce.rs (`from_the_apex_into_the_other_half`) | ConeNappeRead::Apex | how far along its ruling from the apex an edge's end stands (`geom::Cone::along_ruling`) | m | OK |
 | boolean/arcs.rs (`arcs_along`) | bool_arc_along / bool_arc_ahead | `\|t̂ × d̂\|` and `t̂ · d̂` of two unit tangents, each levered at the arc's radius (`Margin::levered`): sin and cos of the angle between them × radius, the offset the arc's far side swings by | m | OK |
 | boolean/sectors.rs (`on_planar_face`, read by `runs_in`) | bool_germ_tie_plane | a point's signed height over a face's plane, `(p − o) · n̂` with `n̂` unit | m | OK |
 | boolean/sectors.rs, fate.rs, slit.rs (`geom_brep::parting`: read by `runs_into`, `crescent`, fate.rs's `corner_holds` and slit.rs's `walls_inside`) | bool_sector_runs_into_bend / bool_sector_crescent / bool_fate_corner_bend / bool_fate_corner_bend_straddle / bool_rider_wall_bend_across | `(κ − κ_b)·û·l²/2`: two curvature vectors at a vertex where their curves leave along one tangent, across it toward the side read, at a length `l` the site sets: `runs_into` an edge against a sector bound, at the shorter of their exact reaches; `crescent` two sectors' bounds, at the shorter bound's reach; `walls_inside` the floor's and the wall's normal sections across the line an edge rides, at the wall's reach; `corner_holds` a kept edge against a dropped face's corner bound, at the lever that bound's first-order side is read at, at both its bounds where a reach is known only from both sides and their straddle under `bool_fate_corner_bend_straddle` | m | OK (one reading, one name per site: each is its own decision with its own lever, and a refusal's diagnosis and `k_stats` name the site) |
@@ -3341,38 +3342,6 @@ Flagged, NOT fixed here (dispositions):
   **Kind: answer.** That an arrival is clean is the answer, and it is given
   only where every pair in it is decided clear, which holds at each
   member. Any other arrival is read in place, on the log.
-
-- **F70** (added by ONEROUND's cone run) `EndRunRead::Apex` —
-  `geom-brep/src/curve_face/carrier_distance.rs` `ConeLine::run`: the
-  height of a run's end over the plane through a cone's apex square to
-  its axis, in metres. It chooses how a line's run on the cone is read:
-  as one stretch where both ends stand past the band to one side, and
-  split where the line crosses the plane everywhere else.
-  - What keeps it off the logged doors is that **either reading is
-    sound for every run it is taken on**, so the choice never turns on
-    against off. The split reads any run, its crossing and each side of
-    it, and a run with both ends to one side has no crossing to miss. What
-    either way answers is on the log (`EndRunRead::Throughout`), and where
-    neither answers, what it read (`EndRunRead::At`, `EndRunRead::Nearest`,
-    `EndRunRead::Run`).
-  - Whether a run is answered can turn on it. The split reads the root's
-    own point, which one stretch takes as held on the cone, and over an
-    enclosure of a line near level with the plane it encloses the crossing
-    widely; and rounding parts the two at the edge of a band.
-  - A tie, a height in the band included, takes the split.
-  - Logged, an undecided height would leave an escalation on every run
-    from a cone's apex, where the split then decides the run.
-
-  **Kind: search.** Either way states whether one run stays on the cone
-  or leaves it, each reading decided, so the two cannot answer against
-  each other.
-
-  **Carried as `k_stats::steer_at(.., "F70", band)`**. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
-  `geom-brep` `curve_face::cone_run_rows`,
-  `a_run_through_the_apex_is_read_on_both_nappes`,
-  `a_run_beside_the_apex_is_read_by_how_far_it_stands_off` and
-  `a_run_on_a_cone_answers_at_interval`.
 
 - **F71** (added by BOXFINISH's clear candidates) every verdict and mark
   a search takes in reading one candidate its box query handed it, where

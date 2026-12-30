@@ -520,7 +520,9 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
                         bad.push(format!("one order a touch, the other {back:?}"));
                     }
                     for surf in [&cone, &pose.partner] {
-                        let r = geom_brep::implicit_residual(surf, t.at);
+                        let r = crate::boolean::section_cert::section_cert_rows::off_carrier(
+                            surf, t.at,
+                        );
                         if r.abs() > tolerance {
                             bad.push(format!("the touch {:?} is {r} off {surf:?}", t.at));
                         }
@@ -586,7 +588,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
             continue;
         };
         for surf in [&cone, &pose.partner] {
-            let r = geom_brep::implicit_residual(surf, w);
+            let r = crate::boolean::section_cert::section_cert_rows::off_carrier(surf, w);
             if r.abs() > tolerance {
                 bad.push(format!("the witness {w:?} is {r} off {surf:?}"));
             }
@@ -599,7 +601,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
     let partner = pose.partner.clone();
     let traced = trace(
         &|u, t| k.at(u, t),
-        &|q| geom_brep::implicit_residual(&partner, q),
+        &|q| crate::boolean::section_cert::section_cert_rows::off_carrier(&partner, q),
         (-pose.window, pose.window),
         400,
         401,
@@ -658,7 +660,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         let z0 = (k.apex - origin).dot(axis);
         let on_cyl = trace(
             &|u, z| origin + (e1 * u.cos() + e2 * u.sin()) * radius.get() + axis * z,
-            &|q| geom_brep::implicit_residual(&cone, q),
+            &|q| crate::boolean::section_cert::section_cert_rows::off_carrier(&cone, q),
             (z0 - pose.window, z0 + pose.window),
             400,
             401,
@@ -804,7 +806,8 @@ fn near_axis_balls_agree_with_the_closed_form() {
                 for p in &parts {
                     let w = p.witness.expect("every sphere part carries a witness");
                     for surf in [&cone, &ball] {
-                        let r = geom_brep::implicit_residual(surf, w);
+                        let r =
+                            crate::boolean::section_cert::section_cert_rows::off_carrier(surf, w);
                         if r.abs() > 1e-11 * scale {
                             failures.push(format!("{what}: the witness {w:?} is {r} off"));
                         }

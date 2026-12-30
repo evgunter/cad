@@ -662,16 +662,16 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
 }
 
 /// **An edge that runs past its cone's apex is on the face only within ε
-/// of it**: the slit's tip past the apex along its own ruling, on the
-/// double cone everywhere and on the wall's other nappe there, at `past` ε
-/// from the wall. Within ε the body builds and passes tier 3. Past it the
-/// slit's edge is refused against the wall, by the tip's distance from it.
+/// of it**: the slit's tip past the apex along its own ruling, at `past` ε
+/// from the cone, which ends there. Within ε the body builds and passes tier
+/// 3. Past it the slit's edge is refused against the wall, by its end's
+/// distance from the cone: undecided in the band's gap, and off past it.
 ///
 /// Red where a part behind the apex is read from the double cone: the edge
 /// is certified at every one of these.
 #[test]
 fn a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps() {
-    use geom_brep::{AnalyticRung3Refusal, CertifyError};
+    use geom_brep::{CertCheck, recourse::RefusedArm};
     let eps = geom_core::Band::linear(tol()).unwrap().zero();
     for past in [0.5, 0.9] {
         let body = notched_cone_tipped(past * eps)
@@ -679,22 +679,18 @@ fn a_slit_tip_past_the_apex_is_on_the_wall_only_within_eps() {
         validate_geometric(&body, tol())
             .unwrap_or_else(|e| panic!("{past} ε past, the body passes: {e:?}"));
     }
-    for past in [1.1, 2.0, 35.0, 1e3] {
+    for (past, undecided) in [(1.1, true), (2.0, true), (35.0, false), (1e3, false)] {
         let refused = notched_cone_tipped(past * eps).map(|_| ());
-        let Err(topo::EulerOpError::DescriptionUncertified {
-            error:
-                CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
-                    operand, bound, ..
-                }),
-            ..
-        }) = refused
-        else {
-            panic!("{past} ε past, limb 2 refuses the edge: {refused:?}");
+        let Err(topo::EulerOpError::DescriptionUncertified { error, .. }) = refused else {
+            panic!("{past} ε past, the edge is refused: {refused:?}");
         };
-        assert_eq!(operand, geom::SurfaceKind::Cone, "{past} ε past");
-        assert!(
-            bound >= past * eps * (1.0 - 1e-6) && bound <= 2.0 * past * eps,
-            "{past} ε past, told as {bound:e}"
+        let Some((CertCheck::SurfaceResidual { .. }, arm)) = error.decision() else {
+            panic!("{past} ε past, by its distance from a surface: {error:?}");
+        };
+        assert_eq!(
+            matches!(arm, RefusedArm::Undecided(_)),
+            undecided,
+            "{past} ε past: {error:?}"
         );
     }
 }

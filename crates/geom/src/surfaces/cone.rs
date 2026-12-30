@@ -251,6 +251,70 @@ impl<T: Real> Cone<T> {
         self.radius_at(h) / self.slope.get()
     }
 
+    /// `p`'s offset from the axis, and the cone's signed radius at its
+    /// height. The offset is a difference of vectors, so it stays good near
+    /// the axis.
+    fn meridian(&self, p: Point3<T>) -> (Vec3<T>, T) {
+        let q = p - self.held_point();
+        let h = q.dot(self.axis());
+        (q - self.axis() * h, self.radius_at(h))
+    }
+
+    /// **`p`'s distance from the cone, signed**: positive outside, negative
+    /// on the axis's side, and to the apex from behind it
+    /// ([`ConeSlope::signed_distance`]).
+    #[must_use]
+    pub fn signed_distance(&self, p: Point3<T>) -> T {
+        let (w, radius) = self.meridian(p);
+        self.slope.signed_distance(w.norm(), radius)
+    }
+
+    /// How far along its ruling from the apex `p`'s foot stands, negative
+    /// where `p` is behind the apex ([`ConeSlope::along_ruling`]).
+    #[must_use]
+    pub fn along_ruling(&self, p: Point3<T>) -> T {
+        let (w, radius) = self.meridian(p);
+        self.slope.along_ruling(w.norm(), radius)
+    }
+
+    /// **The gradient of [`Self::signed_distance`] at `p`**, a unit vector:
+    /// the cone's outward normal along the ruling nearest `p`, and behind the
+    /// apex the direction from the apex to `p`. Poison on the axis inside the
+    /// cone, where every ruling is as near, and at the apex, which has no
+    /// tangent plane.
+    #[must_use]
+    pub fn distance_gradient(&self, p: Point3<T>) -> Vec3<T> {
+        let (w, radius) = self.meridian(p);
+        let (out, rho) = w.direction_and_length();
+        let (sin, cos) = self.slope.sin_cos();
+        let across = out * cos - self.axis() * sin;
+        let from_apex = (w + self.axis() * (radius / self.slope.get())).normalize();
+        let behind = T::zero() - self.slope.along_ruling(rho, radius);
+        let pick = |on, off| behind.select_le_zero(on, off);
+        Vec3::new(
+            pick(across.x, from_apex.x),
+            pick(across.y, from_apex.y),
+            pick(across.z, from_apex.z),
+        )
+    }
+
+    /// **`dᵀHd` for the Hessian `H` of [`Self::signed_distance`] at `p`**,
+    /// `d` of any length. It bends across the rulings alone, as
+    /// `cos α/ρ`; behind the apex it is the distance from a point, which
+    /// bends as `1/r` square to the way there. Poison where
+    /// [`Self::distance_gradient`] is.
+    #[must_use]
+    pub fn distance_hessian_form(&self, p: Point3<T>, d: Vec3<T>) -> T {
+        let (w, radius) = self.meridian(p);
+        let (out, rho) = w.direction_and_length();
+        let along = d.dot(self.axis());
+        let across =
+            (d.norm_squared() - along.powi(2) - d.dot(out).powi(2)) * self.slope.cos() / rho;
+        let (away, r) = (w + self.axis() * (radius / self.slope.get())).direction_and_length();
+        let round = (d.norm_squared() - d.dot(away).powi(2)) / r;
+        (T::zero() - self.slope.along_ruling(rho, radius)).select_le_zero(across, round)
+    }
+
     /// The point at `(u, v)`.
     pub(super) fn point(&self, u: T, v: T) -> Point3<T> {
         let radial = azimuth::frame(&self.frame, u).radial.0;
@@ -429,17 +493,15 @@ mod tests {
 
     /// **The chart is read back from the held circle.** `(u, v)` returns
     /// to 1e-13 for a point on the wall and for one off it along the
-    /// normal, and the foot of the second is the first, on both nappes and
-    /// at each ε. Red where the radius is left out of the inversion or of
-    /// the foot, and where a nappe is read off the height alone, which
-    /// puts half of every wall here on the mirror.
+    /// normal, and the foot of the second is the first, at each ε. Red where
+    /// the radius is left out of the inversion or of the foot.
     #[test]
     fn a_cone_held_at_its_circle_inverts_its_chart() {
         for zero in [1e-6, 1e-9, 1.37e-12] {
             let band = Band::new(zero, 10.0 * zero).unwrap();
             for k in SLOPES {
                 let (cone, _) = held_twice::<f64>(k);
-                for (u, v) in params(k) {
+                for (u, v) in params(k).into_iter().filter(|p| p.1 > -4.0) {
                     let what = format!("ε {zero:e}, k = {k:e}, (u, v) = ({u}, {v})");
                     let on = cone.eval(u, v);
                     let n = cone.normal(u, v);
@@ -500,11 +562,138 @@ mod tests {
                 let frame = exact.frame().unwrap();
                 let (x, y, h) = frame.local(q);
                 let signed = Meridian::of(&exact).unwrap();
-                let (near, mirror) = signed.signed(x.hypot(y), h);
+                let near = signed.signed(x.hypot(y), h);
                 assert!((near - 0.03).abs() < 1e-14, "{k:e}: {near}");
-                // The mirror's line passes the held plane at −r.
-                let across = 2.0 * x.hypot(y) * ConeSlope::fixture(k).cos();
-                assert!((mirror.unwrap() + near - across).abs() < 1e-14, "{k:e}");
+            }
+        }
+    }
+
+    /// [`held_twice`]'s two, as cones.
+    fn cones<T: geom_core::Decide>(k: f64) -> [Cone<T>; 2] {
+        let (circle, apex) = held_twice(k);
+        [circle, apex].map(|s| *s.cone().unwrap())
+    }
+
+    /// A point, then its meridian's apex, ruling direction and outward
+    /// normal, and the held circle's slant from the apex.
+    type BesideRuling = (Point3<f64>, Point3<f64>, Vec3<f64>, Vec3<f64>, f64);
+
+    /// Points about the held circle and about the apex, on four meridians: a
+    /// slant from the apex and a height off the ruling's line there. A
+    /// negative slant is a point behind the apex.
+    fn about_the_ruling(k: f64) -> Vec<BesideRuling> {
+        let (_, apex) = held_twice::<f64>(k);
+        let at = apex.frame().unwrap();
+        let (sin, cos) = ConeSlope::fixture(k).sin_cos();
+        let slant = 1.0 / sin;
+        let mut out = Vec::new();
+        for u in [0.2_f64, 1.9, 3.3, 5.1] {
+            let out_of = at.u_ref() * u.cos() + at.axis().cross(at.u_ref()) * u.sin();
+            let ruling = at.axis() * cos + out_of * sin;
+            let normal = out_of * cos - at.axis() * sin;
+            for along in [slant - 1.0, slant, slant + 0.9, 0.3, 0.0, -0.2, -2.0] {
+                for off in [-0.05, 0.0, 1e-3, 0.7] {
+                    // Off the axis on the meridian's own side.
+                    if off * cos + along * sin > 1e-6 {
+                        let p = at.origin() + ruling * along + normal * off;
+                        out.push((p, at.origin(), ruling, normal, slant));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// **The distance is the one to the half-cone.** Against the distance to
+    /// the ruling as a ray from the apex, in the point's own meridian plane,
+    /// signed by the side of the ruling that the point is on: over the
+    /// cone, under it and behind the apex, for a cone held at its circle and
+    /// at its apex. The gradient is the unit vector from the foot, and the
+    /// apex is behind exactly where the slant is negative.
+    ///
+    /// Mutants: the double cone's elevation and the ruling's line without its
+    /// end are each red behind the apex.
+    #[test]
+    fn the_distance_is_the_one_to_a_ray_from_the_apex() {
+        for k in SLOPES {
+            for (p, tip, ruling, normal, slant) in about_the_ruling(k) {
+                // A length rounds at the apex's distance.
+                let far = 1e-15 * (10.0 + 4.0 * slant);
+                let from = p - tip;
+                let along = from.dot(ruling);
+                let foot = tip + ruling * along.max(0.0);
+                let side = if from.dot(normal) < 0.0 { -1.0 } else { 1.0 };
+                let want = (p - foot).norm() * side;
+                for cone in cones::<f64>(k) {
+                    let what = format!("k = {k:e} at {p:?}, {:?}", cone.hold);
+                    let got = cone.signed_distance(p);
+                    assert!((got - want).abs() <= far, "{what}: {got:e}, want {want:e}");
+                    assert!((cone.along_ruling(p) - along).abs() <= far, "{what}");
+                    let grad = cone.distance_gradient(p);
+                    // A direction rounds as the way from the apex does.
+                    let turned = 1e-14 + far / from.norm();
+                    assert!((grad.norm() - 1.0).abs() < turned, "{what}: {grad:?}");
+                    if want.abs() > 0.5 {
+                        let to_foot = (p - grad * got - foot).norm();
+                        assert!(to_foot <= 4.0 * far, "{what}: the foot by {to_foot:e}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The distance's derivatives are its own**: the Hessian form is the
+    /// gradient's difference along a step, over the ruling and behind the
+    /// apex, and the dual scalar's tangent is the gradient. Level with the
+    /// apex on the ruling's normal the two meet and the Hessian steps, so no
+    /// point there is read.
+    #[test]
+    fn the_distances_derivatives_are_the_distances() {
+        use geom_core::Dual64;
+        let k = SLOPES[0];
+        for (p, tip, ruling, ..) in about_the_ruling(k) {
+            if (p - tip).dot(ruling).abs() < 1e-3 {
+                continue;
+            }
+            for (cone, dual) in cones::<f64>(k).into_iter().zip(cones::<Dual64>(k)) {
+                let d = Vec3::new(0.3, -0.5, 0.2);
+                let h = 1e-5;
+                let ends = [h, -h].map(|t| cone.distance_gradient(p + d * t).dot(d));
+                let want = (ends[0] - ends[1]) / (2.0 * h);
+                let got = cone.distance_hessian_form(p, d);
+                let bound = 1e-6 * (1.0 + got.abs().powi(3));
+                assert!((got - want).abs() < bound, "{p:?}: {got}, want {want}");
+                let moved = |x: f64, dx: f64| Dual64::new(x, dx);
+                let q = Point3::new(moved(p.x, d.x), moved(p.y, d.y), moved(p.z, d.z));
+                let (got, want) = (dual.signed_distance(q), cone.distance_gradient(p).dot(d));
+                assert_eq!(got.value.to_bits(), cone.signed_distance(p).to_bits());
+                assert!((got.deriv - want).abs() < 1e-12, "{p:?}: {got:?}");
+            }
+        }
+    }
+
+    /// **An enclosure of the distance holds the distance**, where the point's
+    /// box is to one side of the apex and where it straddles the change from
+    /// the ruling to the apex, and there it is no wider than the box's own
+    /// reach and the rounding.
+    #[test]
+    fn an_enclosed_distance_holds_every_point_of_its_box() {
+        let k = SLOPES[0];
+        for (p, ..) in about_the_ruling(k) {
+            for (cone, boxed) in cones::<f64>(k).into_iter().zip(cones::<Interval>(k)) {
+                let half = 1e-3;
+                let wide = |x: f64| Interval::from_bounds(x - half, x + half);
+                let held = boxed.signed_distance(Point3::new(wide(p.x), wide(p.y), wide(p.z)));
+                for (i, j, l) in [(0.0, 0.0, 0.0), (1.0, -1.0, 1.0), (-1.0, 1.0, 1.0)] {
+                    let q = p + Vec3::new(i, j, l) * half;
+                    let at = cone.signed_distance(q);
+                    let slack = 1e-14;
+                    assert!(
+                        held.lo() - slack <= at && at <= held.hi() + slack,
+                        "{q:?}: {at} in {held:?}"
+                    );
+                }
+                assert!(held.hi() - held.lo() < 40.0 * half, "{p:?}: {held:?}");
             }
         }
     }
@@ -553,14 +742,14 @@ mod tests {
         }
     }
 
-    /// **A nappe is one verdict, wherever the cone is held.** Points on
-    /// each side of the apex, inside the band and outside it, read alike
+    /// **Behind the apex is one verdict, wherever the cone is held.** Points
+    /// on each side of the apex, inside the band and outside it, read alike
     /// off one cone held at its apex and at two circles, and by the sign
     /// that their side has. A margin formed as the radius there is `k`
     /// times the height, and puts the wider ones in the band.
     #[test]
-    fn a_nappe_is_one_verdict_wherever_the_cone_is_held() {
-        use crate::ChartPointRead::ConeNappe;
+    fn behind_the_apex_is_one_verdict_wherever_the_cone_is_held() {
+        use crate::ChartPointRead::ClearOfApex;
         use geom_core::k_stats::decide;
         use geom_core::{Margin, Sign};
         for zero in [1e-6, 1e-9, 1.37e-12] {
@@ -585,8 +774,8 @@ mod tests {
                 ] {
                     let p = Point3::new(0.0, 0.0, off);
                     for cone in holds {
-                        let h = cone.axis_line().height(p);
-                        let read = decide(ConeNappe, Margin::of(cone.above_apex(h)), band);
+                        let up = Margin::of(cone.along_ruling(p));
+                        let read = decide(ClearOfApex, up, band);
                         assert_eq!(read.ok(), want, "ε {zero:e}, {cone:?}, {off:e} off");
                     }
                 }

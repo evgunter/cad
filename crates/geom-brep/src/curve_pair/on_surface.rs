@@ -2816,9 +2816,15 @@ mod tests {
     /// through the surface's chart: the foot's point against the sample.
     fn farthest_sample(surface: &geom::Surface<f64>, curve: &SurfaceCurve<f64>) -> f64 {
         let carrier = curve.carrier();
+        // A cone's line ends at the apex, which no family's origin is past.
+        let from = if matches!(carrier, Curve3::Line(_)) {
+            0.0
+        } else {
+            -3.0
+        };
         (0..16)
             .map(|i| {
-                let p = carrier.eval(f64::from(i) * 0.4 - 3.0);
+                let p = carrier.eval(f64::from(i) * 0.4 + from);
                 let uv = surface.chart_point(p, b()).unwrap().uv;
                 (surface.eval(uv.x, uv.y) - p).norm()
             })
@@ -3122,8 +3128,8 @@ mod tests {
                     ("a cone's parallel", &cone, at(near), {
                         SurfaceCurve::parallel(&cone, at(near), true)
                     }),
-                    ("its mirror's", &cone, at(-near), {
-                        SurfaceCurve::parallel(&cone, at(-near), false)
+                    ("the same, run back", &cone, at(near), {
+                        SurfaceCurve::parallel(&cone, at(near), false)
                     }),
                     ("a sheet's parallel", &sheet, tip, {
                         SurfaceCurve::parallel(&sheet, tip, true)

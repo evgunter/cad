@@ -1391,12 +1391,8 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             let radial = geom::Line { origin, dir: axis }.offset(q);
             ruled_face_containment(body, face, radial.norm() - radius.get(), q, band, asked)
         }
-        // The whole DOUBLE cone ([`geom_brep::cone_elevation`] with no
-        // nappe), because that is the surface the face's carrier states:
-        // a point on the mirror nappe is ON the carrier, and the face's
-        // region puts it outside the face.
         geom::Surface::Cone(cone) => {
-            let elevation = geom_brep::cone_elevation(&cone, None, q);
+            let elevation = cone.signed_distance(q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
         geom::Surface::Sphere { frame, radius, .. } => {
@@ -2062,15 +2058,12 @@ mod tests {
 
     /// **The face-level containment door keeps its two kinds of `Out`
     /// apart on a cone** (on `crate::boxes`' cone-wall fixture). A point
-    /// on the MIRROR nappe is on the double-cone carrier the face's
-    /// surface states, so
-    /// `curved_face_placement` answers `Trim(Some(Out))` — a sibling
-    /// face's incidence — and never `OffCarrier`, which the crossing
-    /// layer reads as a contradiction of its own on-carrier
-    /// certificate. A point off the carrier is `OffCarrier`, and a
-    /// carrier point outside the azimuth window is `Trim(Some(Out))`.
+    /// off the carrier is `OffCarrier`, one on the other half of the double
+    /// cone among them: the cone ends at its apex. A
+    /// carrier point outside the azimuth window is `Trim(Some(Out))`, a
+    /// sibling face's incidence.
     #[test]
-    fn a_cone_band_places_the_mirror_nappe_on_its_carrier() {
+    fn a_cone_band_places_the_other_half_off_its_carrier() {
         use crate::boxes::tests::cone_wall;
         let alpha = 30.0_f64.to_radians();
         let (mut body, face) = cone_wall(alpha, 0.0, 1.0, 0.5, 1.0);
@@ -2092,8 +2085,8 @@ mod tests {
         );
         assert_eq!(
             place(at(0.5, -0.75, 0.0)),
-            CurvedPlacement::Trim(Some(FaceContainment::Out)),
-            "the mirror nappe is on the carrier"
+            CurvedPlacement::OffCarrier,
+            "the other half is off the carrier"
         );
         assert_eq!(place(at(0.5, 0.75, 1e-3)), CurvedPlacement::OffCarrier);
         assert_eq!(

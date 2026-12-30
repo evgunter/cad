@@ -16,7 +16,7 @@
 )]
 
 use super::search_kit::band;
-use super::section_cert_rows::{LEVER, cylinder, p, tangent, unit_cone, v};
+use super::section_cert_rows::{LEVER, cylinder, off_carrier, p, tangent, unit_cone, v};
 use super::*;
 use crate::boolean::fan::FanRead;
 use crate::boolean::section_cert::SectionCertRead;
@@ -83,7 +83,7 @@ fn classes(cone: &Surface<f64>, partner: &Surface<f64>) -> Classes {
         }
         let w = x.witness.expect("a bounded part carries a witness");
         for surf in [cone, partner] {
-            let r = geom_brep::implicit_residual(surf, w);
+            let r = off_carrier(surf, w);
             assert!(r.abs() < 1e-12, "the witness {w:?} is {r} off {surf:?}");
         }
         bounded.push((x.essential_f, x.essential_g));
@@ -510,7 +510,7 @@ fn coaxial_cones_a_hair_apart_refuse_on_the_sweep() {
             Section::Components { parts, .. } if !parts.is_empty() => {
                 for w in parts.iter().filter_map(|c| c.witness) {
                     for surf in [&first, &second] {
-                        let r = geom_brep::implicit_residual(surf, w);
+                        let r = off_carrier(surf, w);
                         assert!(r.abs() < 1e-7, "the witness {w:?} is {r} off {surf:?}");
                     }
                 }

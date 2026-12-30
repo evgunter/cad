@@ -902,12 +902,12 @@ mod tests {
             surfaces.push(Surface::Cone(geom::Cone::at_circle(frame(), radius, slope)));
         }
         for surface in &surfaces {
-            let nappes: &[f64] = if matches!(surface, Surface::Cone(_)) {
-                &[1.0, -1.0]
-            } else {
-                &[1.0]
+            // Under a cone's held circle as well, down to its apex.
+            let sides: &[f64] = match surface {
+                Surface::Cone(cone) if cone.apex_v() < -1.1 => &[1.0, -1.0],
+                _ => &[1.0],
             };
-            for &nappe in nappes {
+            for &side in sides {
                 for (a, b) in [
                     ([0.1, 0.4], [0.9, 1.0]),
                     ([5.9, 0.4], [6.6, 0.5]),
@@ -919,7 +919,7 @@ mod tests {
                     if matches!(surface, Surface::Torus { .. }) && b[0] - a[0] > 1.0 {
                         continue;
                     }
-                    let (a, b) = ([a[0], nappe * a[1]], [b[0], nappe * b[1]]);
+                    let (a, b) = ([a[0], side * a[1]], [b[0], side * b[1]]);
                     let (pa, pb) = (surface.eval(a[0], a[1]), surface.eval(b[0], b[1]));
                     let m = point_at(surface, (pa, pb), (a, false), (b, false));
                     let mid = Point3::new(

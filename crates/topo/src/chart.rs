@@ -267,17 +267,17 @@ mod tests {
     }
 
     #[test]
-    fn cone_mirror_nappe_u_of() {
+    fn a_cones_u_of_is_the_azimuth_about_its_axis() {
         let chart = Chart::of(&Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(
                 Point3::new(0.0, 1.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         )))
         .unwrap();
-        let u = chart.u_of(Point3::new(0.5, 0.5, 0.0));
+        let u = chart.u_of(Point3::new(-0.5, 0.5, 0.0));
         assert!(
             (u - core::f64::consts::PI).abs() < 1e-12,
             "expected pi, got {u}"

@@ -6659,7 +6659,7 @@ mod tests {
     /// seam**: a cylinder's ruling at the printed azimuth (not its chart's
     /// `u = 0`), a slender cone's held in the session box and not at its
     /// apex 1,000 km off. Each round surface has two through a point, both on
-    /// it, on either nappe of a cone. *Breaks if* the cone's ruling is stored at the apex.
+    /// it, on a cone that opens either way. *Breaks if* the cone's ruling is stored at the apex.
     #[test]
     fn the_generators_through_a_point_lie_on_their_surface() {
         let cylinder = Surface::Cylinder {
@@ -6706,11 +6706,11 @@ mod tests {
             "held at its point nearest the origin, not at the apex: {ruling:?}"
         );
         assert!(matches!(parallel, Curve3::Circle(_)));
-        // The mirror nappe's, below its apex.
+        // A cone that opens down.
         let steep = Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(
                 Point3::new(0.0, 0.0, 2.0),
-                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),

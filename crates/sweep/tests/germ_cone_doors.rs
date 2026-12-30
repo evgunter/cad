@@ -415,33 +415,57 @@ fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
 /// hyperbola.** The caps' shared line stands `d` off the axis at the moved
 /// cap and meets the double cone twice, as far to one side of the corner's
 /// old place at the apex as to the other. The corner goes to the crossing on
-/// the cone. The body at the radius `r = 1 − y` is half the segment of the
-/// disc past the chord at `d`, which integrates over `r` from `d` to 1 to
-/// `(acos d − 2d√(1 − d²) + d³ ln((1 + √(1 − d²))/d))/6`.
+/// the cone, however the body is turned. The body at the radius `r = 1 − y`
+/// is half the segment of the disc past the chord at `d`, which integrates
+/// over `r` from `d` to 1 to `(acos d − 2d√(1 − d²) + d³ ln((1 + √(1 − d²))/d))/6`.
 #[test]
 fn a_cap_through_the_apex_moved_off_it_builds_on_the_hyperbola() {
-    let body = quarter_cone();
     let d: f64 = 0.05;
     let half = (1.0 - d * d).sqrt();
     let want = (d.acos() - 2.0 * d * half + d.powi(3) * ((1.0 + half) / d).ln()) / 6.0;
-    for &cap in &wedge_caps(&body) {
-        let mut work = body.clone();
-        let signed = body.get_face(cap).unwrap().sense.signed(-d);
-        topo::replace_face_offset(
-            &mut work,
-            cap,
-            signed,
-            Tol::witness(),
-            geom_core::WorkAllowance::ONE,
+    let stood = quarter_cone();
+    // A rigid motion keeps the faces' keys.
+    let caps = wedge_caps(&stood);
+    assert_eq!(caps.len(), 2);
+    for turn in 0..12 {
+        let axis = geom_core::Vec3::new(0.6, -0.3, 0.9 - 0.1 * f64::from(turn)).normalize();
+        let pose = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.7, 0.2, -0.4),
+            axis,
+            0.5 * f64::from(turn),
+        );
+        let body = topo::transform_rigid(
+            &stood,
+            &geom_core::test_support::rigid(&pose, Tol::witness()),
         )
-        .unwrap_or_else(|e| {
-            panic!(
-                "cap {cap:?} moves in: {}",
-                e.render(geom_brep::recourse::Reading::Build)
+        .unwrap();
+        for (k, &cap) in caps.iter().enumerate() {
+            let mut work = body.clone();
+            let signed = body.get_face(cap).unwrap().sense.signed(-d);
+            topo::replace_face_offset(
+                &mut work,
+                cap,
+                signed,
+                Tol::witness(),
+                geom_core::WorkAllowance::ONE,
             )
-        });
-        assert_eq!(spline_edges(&work), 1, "cap {cap:?}: one hyperbola");
-        weighs(&format!("the wedge thinned at {cap:?}"), &work, want);
+            .unwrap_or_else(|e| {
+                panic!(
+                    "pose {turn}, cap {k} moves in: {}",
+                    e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+            assert_eq!(
+                spline_edges(&work),
+                1,
+                "pose {turn}, cap {k}: one hyperbola"
+            );
+            weighs(
+                &format!("the wedge thinned at its cap {k}, pose {turn}"),
+                &work,
+                want,
+            );
+        }
     }
 }
 

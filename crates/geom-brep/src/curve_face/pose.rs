@@ -812,7 +812,7 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 ///   as a distance to a set, `n` unit by type (`UnitVec3`), and the
 ///   residual `(ρ² − R²)/2R` is it times a positive factor.
 /// - **cone**: `ρ cos α − |h| sin α`, the residual itself
-///   ([`crate::cone_elevation`] on the double cone): the smaller of the
+///   ([`crate::double_cone_elevation`] on the double cone): the smaller of the
 ///   two forms `ρ cos α ∓ h sin α`, each with gradient
 ///   `cos α ∇ρ ∓ sin α ∇h`, `∇ρ ⊥ ∇h` unit off the axis, so of norm
 ///   `L = √(sin²α + cos²α)` at the pair read off the stored slope; a

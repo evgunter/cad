@@ -88,8 +88,8 @@ pub(crate) fn upper<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Optio
         }
         Surface::Cone(cone) => {
             let at = about(cone.held_frame());
-            let height = cone.above_apex(at.h0).abs();
-            crate::implicit::cone_offset(rho, height, cone.slope()).abs() + at.off_coaxial()
+            let off = cone.slope().signed_distance(rho, cone.radius_at(at.h0));
+            off.abs() + at.off_coaxial()
         }
         Surface::Torus { frame, ring } => {
             let at = about(frame);
@@ -129,9 +129,10 @@ mod tests {
             Surface::Cone(cone) => {
                 let ((h, rho), k) = (placed(&cone.held_frame()), cone.slope().get());
                 let (h, a) = (h + cone.radius() / k, k.atan());
-                // From the nearer ruling of the meridian plane's two.
-                let to = |a: f64| (rho * a.cos() - h * a.sin()).abs();
-                to(a).min(to(-a))
+                // From the ruling of the meridian half-plane, or behind
+                // the apex from the apex.
+                let along = h * a.cos() + rho * a.sin();
+                (rho * a.cos() - h * a.sin()).hypot(along.min(0.0))
             }
             Surface::Torus { frame, ring } => {
                 let (h, rho) = placed(frame);

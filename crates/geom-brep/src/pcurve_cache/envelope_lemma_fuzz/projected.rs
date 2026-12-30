@@ -2726,7 +2726,7 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
 /// cone's apex, minted through `chart_pcurve`:
 ///
 /// - a meridian arc over the pole, and one passing mid-band beside it;
-/// - a ruling segment through the apex, from one nappe to the other, and
+/// - a ruling segment that starts at a mid-band height, and
 ///   a rim arc at a mid-band height, where the cone's nappe is read.
 ///
 /// Every outcome, at `f64` and at `Interval`, is an image or a "not yet"
@@ -2786,9 +2786,9 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
             &cone,
             vec![
                 (
-                    "a ruling segment through the apex",
+                    "a ruling segment from a mid-band height",
                     segment(
-                        Point3::origin() - ruling * 0.5,
+                        Point3::origin() + ruling * mid,
                         Point3::origin() + ruling * 0.5,
                     ),
                 ),

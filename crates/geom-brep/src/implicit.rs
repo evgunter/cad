@@ -35,7 +35,7 @@
 //! | plane | `(p − origin)·normal` | `normal` |
 //! | sphere | `(\|p − c\|² − r²)/2r` | `(p − c)/r` |
 //! | cylinder | `(ρ² − r²)/2r` | `w/r` |
-//! | cone | `ρ·cos α − \|h\|·sin α` | `(w/ρ)·cos α − axis·copysign(sin α, h)` |
+//! | cone (`h` from its apex) | `ρ·cos α − h·sin α`, and `√(ρ² + h²)` behind the apex | `(w/ρ)·cos α − axis·sin α`, and `q/\|q\|` behind the apex |
 //! | torus, spindle (`R` signed) | `((ρ − R)² + h² − r²)/2r` | `((ρ − R)·(w/ρ) + axis·h)/r` |
 //! | spheroid (radii `a`, `c`) | `max(F, ρ − a, \|h\| − c)`, `F = G/\|g\|` | `g/\|g\| − G·(M g)/\|g\|³`, `F`'s |
 //! | elliptic cylinder (semi-axes `a`, `b`) | `max(F, \|x\| − a, \|y\| − b)`, `F = G/\|g\|` | `F`'s, as the spheroid's |
@@ -97,10 +97,10 @@
 //! says. A reader that takes the size as a clearance is safe outside, and
 //! has no distance inside.
 //!
-//! The cone's `|h|` makes the residual vanish on **both** nappes (the
-//! complete locus, per `geom`'s surface conventions); its residual is
-//! the exact perpendicular distance to the generator line in the
-//! meridian half-plane through the point. A `Nurbs` surface has no
+//! The cone's residual is the distance itself, signed, to the half of the
+//! double cone that the surface is ([`geom::Cone::signed_distance`]):
+//! behind the apex it is the distance to the apex, so the other half
+//! stands off it. A `Nurbs` surface has no
 //! implicit form and yields poison throughout (the poison fails
 //! certification loudly, D4 ¶2).
 //!
@@ -151,98 +151,75 @@ pub(crate) fn axial_radial<T: Real>(
     (h, q - axis * h)
 }
 
-/// **A point's elevation off a cone, in metres** — the cone's residual
-/// ([`cone_offset`]) at a point. `ρ·cos α − s·sin α`, with `ρ` the point's distance
-/// from the axis and `s` its axial height above the apex taken toward
-/// the nappe asked about:
-///
-/// - `None` — the whole DOUBLE cone, the [`Surface::Cone`] carrier as
-///   its implicit form states it: `s = |h|`, the nearer nappe. This is
-///   [`implicit_residual`]'s cone arm.
-/// - `Some(nappe)` — one nappe: `s = h` on [`crate::Nappe::Opening`]
-///   (`v > 0`), `−h` on [`crate::Nappe::Mirror`].
-///
-/// **What it measures.** In the point's meridian half-plane the asked
-/// nappe is a ray from the apex, and the expression is the point's
-/// signed perpendicular offset from that ray's LINE (positive on the
-/// axis-far side). Where `s ≥ 0` the foot of that perpendicular lies on
-/// the ray itself, so the value is the exact signed distance to the
-/// nappe; with `None` that is every point. Where `s < 0` — a point
-/// behind the apex, asked about one nappe — it is a strictly positive
-/// LOWER bound on the distance `√(ρ² + s²)` (Cauchy–Schwarz), which is
-/// all a carrier verdict needs: definitely off stays definitely off.
-pub fn cone_elevation<T: Real>(
-    cone: &geom::Cone<T>,
-    nappe: Option<crate::Nappe>,
-    p: Point3<T>,
-) -> T {
-    // `s·k` is the cone's signed radius at the point's height, which no
-    // apex is formed for.
-    let radius_at = |h| cone.radius_at(h);
-    elevation(cone.axis_line(), radius_at, cone.slope(), nappe, p)
-}
-
-/// The elevation over the cone of `slope` about `axis` whose signed radius
-/// at the height `h` from the line's origin is `radius_at(h)`.
-fn elevation<T: Real>(
+/// **How far `p` stands from the double cone about `axis`, from its apex,
+/// signed**: `ρ·cos α − |h|·sin α`, `h` the height above the apex. It is
+/// zero on both halves, so it is a form to find roots by, and to bound a
+/// distance to one half from below. What stands on a cone's surface is read
+/// by [`geom::Cone::signed_distance`], the distance to the half that the
+/// surface is.
+pub fn double_cone_elevation<T: Real>(
     axis: geom::Line<T>,
-    radius_at: impl Fn(T) -> T,
     slope: geom::ConeSlope<T>,
-    nappe: Option<crate::Nappe>,
     p: Point3<T>,
 ) -> T {
     let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
-    let rho = radius_at(h);
-    let toward = match nappe {
-        None => rho.abs(),
-        Some(nappe) => nappe.turn(rho),
-    };
-    (w.norm() - toward) * slope.cos()
+    cone_offset(w.norm(), h.abs(), slope)
 }
 
-/// [`cone_elevation`] for a reader that holds a cone as the line of its
-/// axis **from its apex** and its slope.
-pub fn elevation_from_apex<T: Real>(
-    axis: geom::Line<T>,
-    slope: geom::ConeSlope<T>,
-    nappe: Option<crate::Nappe>,
-    p: Point3<T>,
-) -> T {
-    elevation(axis, |h| h * slope.get(), slope, nappe, p)
+/// **The residual that a search runs on**: [`implicit_residual`], and on a
+/// cone the double cone's ([`double_cone_elevation`]), whose zeros the
+/// quadric form that a search isolates its roots by has too. A root or a
+/// section that a search lists may therefore stand on the cone's other half,
+/// and whoever holds a face of the cone reads which.
+pub(crate) fn search_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
+    match *s {
+        // The double cone's elevation from the point the cone is held at,
+        // whose apex, however far, costs it no digits.
+        Surface::Cone(cone) => {
+            let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+            (w.norm() - cone.radius_at(h).abs()) * cone.slope().cos()
+        }
+        _ => implicit_residual(s, p),
+    }
 }
 
-/// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
-/// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
-/// `s′` the sign `s` takes the height at:
-///
-/// - `None` — the nearer nappe's, by the sign of the cone's signed radius
-///   at the point's height; the opening one's where that reads zero.
-///   This is [`implicit_gradient`]'s cone arm. A point within the band of
-///   the apex plane may stand on either side of it, and the two nappes'
-///   gradients there are `2α` apart.
-/// - `Some(nappe)` — that nappe's, wherever the point stands: the normal
-///   of a face known to lie on it.
-///
-/// Poison on the axis (`0/0`), including the apex, where no tangent plane
-/// exists.
-pub fn cone_gradient<T: Real>(
-    cone: &geom::Cone<T>,
-    nappe: Option<crate::Nappe>,
-    p: Point3<T>,
-) -> Vec3<T> {
-    let (s_a, c_a) = cone.slope().sin_cos();
-    let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
-    let rise = match nappe {
-        // copysign-mint: asked — the nearer nappe's gradient, the sign of the cone's signed radius at the axial offset h
-        None => s_a.copysign(cone.radius_at(h)),
-        Some(nappe) => nappe.turn(s_a),
-    };
-    w.normalize() * c_a - cone.axis() * rise
+/// [`search_residual`]'s gradient: on a cone the nearer half's, unit off
+/// the axis, the opening half's in the apex's plane, and poison on the axis.
+pub(crate) fn search_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
+    match *s {
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
+            let (h, w) = axial_radial(p, cone.held_point(), cone.axis());
+            // copysign-mint: asked — the nearer half's gradient, the sign of the cone's signed radius at the point's height
+            w.normalize() * cos - cone.axis() * sin.copysign(cone.radius_at(h))
+        }
+        _ => implicit_gradient(s, p),
+    }
+}
+
+/// [`search_residual`]'s Hessian: on a cone its parallel's bend, poison on
+/// the axis.
+pub(crate) fn search_hessian<T: Real>(s: &Surface<T>, p: Point3<T>) -> Mat3<T> {
+    match *s {
+        Surface::Cone(cone) => {
+            let (_, w) = axial_radial(p, cone.held_point(), cone.axis());
+            let (out, rho) = w.direction_and_length();
+            let round = cone.axis().cross(out);
+            let bend = cone.slope().cos() / rho;
+            Mat3::from_cols(
+                round * (round.x * bend),
+                round * (round.y * bend),
+                round * (round.z * bend),
+            )
+        }
+        _ => implicit_hessian(s, p),
+    }
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
-/// and its height `s` toward the nappe asked about: `(rho − s·k)·cos α`
-/// for the slope `k`, [`cone_elevation`]'s arithmetic, for a caller that
+/// and its height `s` toward the half asked about: `(rho − s·k)·cos α`
+/// for the slope `k`, the offset from that half's ruling as a whole line,
+/// for a caller that
 /// holds `rho` and `s` already (a coaxial circle's radius and height, or a
 /// unit direction's two components). The difference is taken before the
 /// cosine, so beside the cone the cosine's rounding is of the residual and
@@ -406,7 +383,7 @@ pub fn implicit_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
             let (_, w) = axial_radial(p, origin, axis);
             (w.norm_squared() - radius.get().powi(2)) / (two * radius.get())
         }
-        Surface::Cone(cone) => cone_elevation(&cone, None, p),
+        Surface::Cone(cone) => cone.signed_distance(p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -474,7 +451,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             let (_, w) = axial_radial(p, origin, axis);
             w / radius.get()
         }
-        Surface::Cone(cone) => cone_gradient(&cone, None, p),
+        Surface::Cone(cone) => cone.distance_gradient(p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
@@ -509,9 +486,8 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// residual, and a caller that needs `p` ON `s` certifies it. Where the
 /// foot is not one point the answer is no normal of it: poison on a
 /// cylinder's axis, a sphere's centre, a cone's axis and a torus's axis
-/// or core circle, and on the plane through a cone's apex square to its
-/// axis, where the two nappes are equally near, one nappe's normal by
-/// the sign of zero. A caller reading a foot guards those loci itself.
+/// or core circle, and behind a cone's apex the direction away from it,
+/// where the cone has no one normal. A caller reading a foot guards those loci itself.
 ///
 /// **A stretched quadric answers on the carrier alone**: there the gradient is its
 /// normal, and off it the normal of no foot, which this door does not
@@ -685,18 +661,7 @@ pub fn implicit_hessian_form<T: Real>(s: &Surface<T>, p: Point3<T>, d: Vec3<T>) 
         Surface::EllipticCylinder { frame, section } => {
             StretchedForm::elliptic(frame, section, p).hessian_form(d)
         }
-        // F = |w|·cos α − |h|·sin α: away from h = 0 the |h| term is
-        // linear; ∇²(|w|) = (I − aaᵀ − ŵŵᵀ)/ρ. Poison on the axis
-        // (ρ = 0), as the gradient already is.
-        Surface::Cone(cone) => {
-            let axis = cone.axis();
-            let (_, c_a) = cone.slope().sin_cos();
-            let (_, w) = axial_radial(p, cone.held_point(), axis);
-            let (w_hat, rho) = w.direction_and_length();
-            let d_ax = d.dot(axis);
-            let d_w = d.dot(w_hat);
-            (d.norm_squared() - d_ax.powi(2) - d_w.powi(2)) * c_a / rho
-        }
+        Surface::Cone(cone) => cone.distance_hessian_form(p, d),
         // F = ((ρ − R)² + h² − r²)/2r: ∇²F = ((I − aaᵀ − ŵŵᵀ)·(ρ − R)/ρ
         // + ŵŵᵀ + aaᵀ)/r. Poison on the axis (ρ = 0).
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
@@ -938,9 +903,10 @@ pub fn conic_sphere_form<T: Real>(
 /// `R ≥ max |q|`. `c_axis` unit, unchecked. Total arithmetic.
 ///
 /// `⊥q` and `q·â` are of degree one along the carrier, so `Q` is of
-/// degree two. Its zero set is the DOUBLE cone, the carrier
-/// [`implicit_residual`] states. It is not that residual: on the near
-/// nappe `Q = res·g` with `g = ρ cos α + |h| sin α` (`ρ = |⊥q|`,
+/// degree two. Its zero set is the double cone, both halves of it, so it
+/// finds where a conic may meet the surface, and [`geom::Cone::signed_distance`]
+/// says which half a root is on. With `res` the double cone's elevation
+/// ([`double_cone_elevation`]), `Q = res·g` with `g = ρ cos α + |h| sin α` (`ρ = |⊥q|`,
 /// `h = q·â`), and `min(sin α, cos α)·|q| ≤ g ≤ |q|`, so `|F| = |Q|/R` is
 /// at most `|res|` everywhere and at least `min(sin α, cos α)·|q|/R` of
 /// it. [`ConicForm::floor`] reads that ratio at the carrier's least
@@ -1076,10 +1042,9 @@ fn running_offset<T: Real>(conic: &dyn Conic<T>, theta: T, origin: Point3<T>) ->
     core::array::from_fn(|i| p[i] - o[i])
 }
 
-/// The cone's [`implicit_residual`] at the [`Conic`] point of parameter
-/// `theta`, `ρ cos α − |h| sin α` ([`cone_elevation`] with no nappe),
-/// carried with a first-order running bound on its rounding
-/// ([`Rounded`]): the point's own evaluation (the kind's own [`Conic::point_at`] order, through [`Conic::running_point`]), the axial split, the distance
+/// The double cone's elevation at the [`Conic`] point of parameter
+/// `theta`, `ρ cos α − |h| sin α` ([`double_cone_elevation`]), carried with a
+/// first-order running bound on its rounding ([`Rounded`]): the point's own evaluation (the kind's own [`Conic::point_at`] order, through [`Conic::running_point`]), the axial split, the distance
 /// from the axis and the elevation, formed as `(ρ − k|h|)·cos α` off the
 /// slope `k`. `theta`, the frames and the slope are taken as exact.
 #[must_use]
@@ -2324,14 +2289,17 @@ mod tests {
     }
 
     #[test]
-    fn cone_residual_covers_both_nappes_and_apex() {
+    fn a_cones_residual_holds_its_own_half_and_apex() {
         let cone = Surface::Cone(geom::Cone::at_apex(
             geom::Frame::new(t_center(), t_axis(), t_uref()),
             geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
         ));
-        // Mirror nappe (v < 0) is on the locus too.
+        assert!(implicit_residual(&cone, cone.eval(1.0, 0.75)).abs() <= 1e-13);
+        // The other half is as far off as its point is from the apex.
         let p = cone.eval(1.0, -0.75);
-        assert!(implicit_residual(&cone, p).abs() <= 1e-13);
+        assert!((implicit_residual(&cone, p) - 0.75).abs() <= 1e-13);
+        let away = (p - t_center()).normalize();
+        assert!((implicit_gradient(&cone, p) - away).norm() <= 1e-13);
         // The apex is on the locus (residual 0, no poison)...
         assert_eq!(implicit_residual(&cone, t_center()), 0.0);
         // ...but has no tangent plane: the gradient is honest poison.
@@ -2422,9 +2390,10 @@ mod conic_tests {
     }
 
     /// **The running residuals are the plain ones, bit for bit.** The
-    /// the cone's
-    /// ([`conic_cone_residual`]) and the sphere's and wall's
-    /// ([`conic_quadric_residual`]) values equal [`implicit_residual`] at
+    /// the double cone's
+    /// ([`conic_cone_residual`]) values equal [`double_cone_elevation`], and
+    /// the sphere's and wall's ([`conic_quadric_residual`]) equal
+    /// [`implicit_residual`], at
     /// [`Conic::point_at`] exactly, on every ellipse here, one whose seam
     /// is re-chosen off its own (`Frame::new` squares it) and two circles, round the turn — so the walk that bisects on the
     /// one and the meter that bounds the other read the same number — and
@@ -2516,7 +2485,17 @@ mod conic_tests {
                         }
                         _ => unreachable!(),
                     };
-                    let plain = implicit_residual(s, conic.point_at(t));
+                    let at = conic.point_at(t);
+                    let plain = match *s {
+                        Surface::Cone(cone) => {
+                            let axis = geom::Line {
+                                origin: cone.apex(),
+                                dir: cone.axis_unit(),
+                            };
+                            double_cone_elevation(axis, slope, at)
+                        }
+                        _ => implicit_residual(s, at),
+                    };
                     assert_eq!(
                         r.value.to_bits(),
                         plain.to_bits(),

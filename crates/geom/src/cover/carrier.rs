@@ -10,8 +10,8 @@
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
 //! distance to a surface of revolution in its meridian half-plane
-//! ([`Meridian`], a spheroid's from below by [`off_meridian`]), the cone's two lines with their gradients, and an arc's
-//! signed distances read jointly in `(ρ, h)`. Each encloses a distance to
+//! ([`Meridian`], a spheroid's from below by [`off_meridian`]), and an arc's
+//! signed distance read jointly in `(ρ, h)`. Each encloses a distance to
 //! the WHOLE carrier, whose low end is a distance to any face on it from
 //! below.
 
@@ -65,8 +65,8 @@ pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
 /// **The signed distance of the point `(ρ, h)` from the line through the
 /// origin that climbs at the angle of sine `sin` and cosine `cos` off the
 /// axis `ρ = 0`**, positive on the side away from the axis: the one home of
-/// the form, for a cone's lines ([`Meridian::Lines`]) and for whatever a
-/// region is measured off ([`MeridianLine`](super::MeridianLine)).
+/// the form for whatever a region is measured off
+/// ([`MeridianLine`](super::MeridianLine)).
 pub(super) fn off_meridian_line<T: Real>((sin, cos): (T, T), (rho, h): (T, T)) -> T {
     rho * cos - h * sin
 }
@@ -94,15 +94,13 @@ pub enum Meridian<T: Real> {
         /// The cylinder's radius.
         radius: T,
     },
-    /// The two lines `(ρ ∓ r) cos = ±h sin` through the apex: a cone's of
-    /// radius `r` at `h = 0`, one for each nappe.
-    Lines {
+    /// The ray `ρ = radius + slope·h` from the apex on, where `ρ` is zero:
+    /// a cone's.
+    Ruling {
         /// The radius at `h = 0`.
         radius: T,
-        /// The half-angle's sine.
-        sin: T,
-        /// The half-angle's cosine.
-        cos: T,
+        /// How the cone opens.
+        slope: crate::ConeSlope<T>,
     },
 }
 
@@ -127,11 +125,10 @@ impl<T: Real> Meridian<T> {
             Surface::Cylinder { radius, .. } => Some(Self::Wall {
                 radius: radius.get(),
             }),
-            Surface::Cone(cone) => {
-                let (sin, cos) = cone.slope().sin_cos();
-                let radius = cone.radius();
-                Some(Self::Lines { radius, sin, cos })
-            }
+            Surface::Cone(cone) => Some(Self::Ruling {
+                radius: cone.radius(),
+                slope: cone.slope(),
+            }),
             Surface::Sphere { .. }
             | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
@@ -142,19 +139,14 @@ impl<T: Real> Meridian<T> {
     }
 
     /// The signed distance from `(rho, h)` to the curve, positive on the
-    /// side away from a circle's centre or the axis; for a cone the
-    /// distances to its two lines, whose lesser magnitude is the distance.
+    /// side away from a circle's centre or the axis; for a cone
+    /// [`crate::ConeSlope::signed_distance`].
     #[must_use]
-    pub fn signed(self, rho: T, h: T) -> (T, Option<T>) {
+    pub fn signed(self, rho: T, h: T) -> T {
         match self {
-            Self::Circle { major, minor } => {
-                (((rho - major).powi(2) + h.powi(2)).sqrt() - minor, None)
-            }
-            Self::Wall { radius } => (rho - radius, None),
-            Self::Lines { radius, sin, cos } => (
-                off_meridian_line((sin, cos), (rho - radius, h)),
-                Some(off_meridian_line((-sin, cos), (rho + radius, h))),
-            ),
+            Self::Circle { major, minor } => ((rho - major).powi(2) + h.powi(2)).sqrt() - minor,
+            Self::Wall { radius } => rho - radius,
+            Self::Ruling { radius, slope } => slope.signed_distance(rho, radius + h * slope.get()),
         }
     }
 }
@@ -163,9 +155,7 @@ impl Meridian<Interval> {
     /// The distance from every point of `(rho, h)` to the curve, from
     /// below.
     fn off(self, rho: Interval, h: Interval) -> f64 {
-        let (one, other) = self.signed(rho, h);
-        let one = least_magnitude(one);
-        other.map_or(one, |other| one.min(least_magnitude(other)))
+        least_magnitude(self.signed(rho, h))
     }
 }
 
@@ -335,28 +325,6 @@ pub fn beside_spheroid<T: Real>(
     )
 }
 
-/// **A cone's two signed forms at `p`, with their gradients**
-/// ([`Meridian::Lines`]): a cone face's nappe is part of the two lines, so
-/// the lesser magnitude is a distance to the face's carrier from below.
-/// `None` for any other carrier.
-pub fn cone_lines(
-    surface: &Surface<Interval>,
-    p: &Point3<Interval>,
-) -> Option<[(Interval, Vec3<Interval>); 2]> {
-    let (frame, meridian) = (surface.frame()?, Meridian::of(surface)?);
-    let Meridian::Lines { sin, cos, .. } = meridian else {
-        return None;
-    };
-    let (o, a) = (frame.origin(), frame.axis_unit().get());
-    let w = *p - o;
-    let h = w.dot(a);
-    let across = w - a * h;
-    let rho = across.norm();
-    let out = across * (Interval::from_f64(1.0) / rho);
-    let (one, other) = meridian.signed(rho, h);
-    Some([(one, out * cos - a * sin), (other?, out * cos + a * sin)])
-}
-
 /// **The distance of a conic's arc from a spheroid, from below, enclosed over
 /// its angles `theta`**: the greater of two readings of each point, neither
 /// less than zero.
@@ -403,10 +371,9 @@ fn off_spheroid_along(
     off_spheroid(radii, rho_sq, h).max(scaled)
 }
 
-/// **An arc's signed distances to a carrier, enclosed over its span**,
-/// read along the circle: a plane's or a sphere's one, and off any other
-/// surface of revolution its [`Meridian`]'s, a cone's two in
-/// [`cone_lines`]' order. A spindle sheet's is to its whole circle, no
+/// **An arc's signed distance to a carrier, enclosed over its span**,
+/// read along the circle: off a surface of revolution but a sphere its
+/// [`Meridian`]'s. A spindle sheet's is to its whole circle, no
 /// farther than the sheet: a distance to the sheet from below, and none
 /// from above. Off a spheroid it is a bound from below
 /// ([`off_spheroid_along`]), of an ellipse too. `None` for any other carrier
@@ -423,19 +390,19 @@ fn off_spheroid_along(
 /// there plus its second derivative, `r·u` the second derivative negated,
 /// `r·v` the first derivative.
 #[must_use]
-pub fn arc_forms(
+pub fn arc_form(
     surface: &Surface<Interval>,
     carrier: &crate::Curve3<Interval>,
     (t0, t1): (f64, f64),
-) -> Option<Vec<Interval>> {
+) -> Option<Interval> {
     use crate::Conic as _;
     if let Surface::Spheroid { frame, radii } = surface {
         let theta = Interval::from_bounds(t0, t1);
-        return Some(vec![off_spheroid_along(
+        return Some(off_spheroid_along(
             (*frame, *radii),
             carrier.conic()?,
             theta,
-        )]);
+        ));
     }
     let (crate::Curve3::Circle(circle), Some(frame)) = (carrier, surface.frame()) else {
         return None;
@@ -458,20 +425,19 @@ pub fn arc_forms(
         mo.dot(mo) + ru.dot(ru) + Interval::from_f64(2.0) * (mo.dot(ru) * cos + mo.dot(rv) * sin)
     };
     match surface {
-        Surface::Plane { .. } => Some(vec![h]),
-        Surface::Sphere { radius, .. } => Some(vec![square().max(zero).sqrt() - radius.get()]),
+        Surface::Plane { .. } => Some(h),
+        Surface::Sphere { radius, .. } => Some(square().max(zero).sqrt() - radius.get()),
         _ => {
             let meridian = Meridian::of(surface)?;
             let rho = (square() - h.powi(2)).max(zero).sqrt();
-            let (one, other) = meridian.signed(rho, h);
-            Some(core::iter::once(one).chain(other).collect())
+            Some(meridian.signed(rho, h))
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{arc_forms, least_magnitude, low_end};
+    use super::{arc_form, least_magnitude, low_end};
     use geom_core::{Interval, Point3, Real as _, Size, Tol, Vec3};
 
     /// **A least magnitude is finite**, on either side of zero, where the
@@ -493,6 +459,7 @@ mod tests {
     ///
     /// Mutants: either reading alone.
     #[test]
+    #[allow(clippy::unwrap_used)]
     fn an_arc_beside_a_spheroid_is_read_off_it_over_its_whole_span() {
         use crate::{Circle, Curve3, Ellipse, Frame, SpheroidRadii, Surface};
         let size = |r: f64| Size::fixture(Interval::from_f64(r));
@@ -517,9 +484,8 @@ mod tests {
                 core::f64::consts::FRAC_PI_2,
             ),
         ] {
-            let read = arc_forms(&flat, &arc, (0.0, span)).unwrap_or_default();
-            assert_eq!(read.len(), 1, "{what}");
-            let least = low_end(read[0]);
+            let read = arc_form(&flat, &arc, (0.0, span)).unwrap();
+            let least = low_end(read);
             assert!(least > 0.5e-3 && least < 1.001e-3, "{what}: {read:?}");
         }
     }

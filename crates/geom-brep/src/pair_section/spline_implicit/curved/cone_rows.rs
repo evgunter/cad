@@ -168,7 +168,7 @@ fn one_loop(what: &str, wall: &Surface<f64>, z: f64) {
     };
     assert_eq!(ring.shape, ComponentShape::Loop, "{what}: {ring:?}");
     let q = ring.witness.expect("the loop's witness");
-    let off = crate::implicit_residual(&k, q).abs();
+    let off = crate::implicit::search_residual(&k, q).abs();
     assert!(
         off <= ring.pad + super::rows::band().zero() && q.z * z > 0.0,
         "{what}: the witness {q:?} stands {off:e} m off the cone, its pad {:e}",
@@ -661,7 +661,7 @@ fn a_classification_agrees_with_the_sampled_form() {
                     first.outer + first.inner
                 );
                 for q in c.iter().filter_map(|c| c.witness.map(|q| (q, c.pad))) {
-                    let off = crate::implicit_residual(&k, q.0).abs();
+                    let off = crate::implicit::search_residual(&k, q.0).abs();
                     assert!(
                         off <= q.1 + super::rows::band().zero(),
                         "a witness {off:e} m off the cone: {what}"

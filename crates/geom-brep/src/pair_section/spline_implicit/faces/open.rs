@@ -16,7 +16,7 @@ use geom::Surface;
 use geom_core::k_stats::Wanting;
 
 use super::SplineImplicitPose;
-use crate::implicit::{implicit_gradient, implicit_hessian};
+use crate::implicit::{search_gradient, search_hessian};
 
 /// Where a piece of the wall is started on along each of its parameters,
 /// as shares of it, besides its two ends: two faces of one surface may meet
@@ -77,8 +77,8 @@ fn settle(
 ) -> (f64, f64) {
     for _ in 0..STEPS {
         let jet = wall.jet(at.0, at.1);
-        let n = implicit_gradient(partner, jet.point);
-        let bend = implicit_hessian(partner, jet.point);
+        let n = search_gradient(partner, jet.point);
+        let bend = search_hessian(partner, jet.point);
         let g = [n.dot(jet.du), n.dot(jet.dv)];
         let uv = (bend * jet.du).dot(jet.dv) + n.dot(jet.duv);
         let h = [

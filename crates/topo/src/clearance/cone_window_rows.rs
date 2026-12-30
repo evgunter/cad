@@ -1,5 +1,5 @@
 //! **A cone face's walk window is decided from the face** ([`window_of`]):
-//! a wall patch on one nappe, its bottom rim a circle or an ellipse, whole,
+//! a wall patch, its bottom rim a circle or an ellipse, whole,
 //! slit or with a hole in it, takes its loop's span in azimuth where the
 //! face is its loop's bounded side, and every point of the face lies in it.
 //! The complement, a face with a spline rim, one with the apex for a corner or
@@ -32,7 +32,7 @@ enum Within {
     Hole,
 }
 
-/// **A cone's wall patch**: `us` by `vs`, the slants signed, on the cone of
+/// **A cone's wall patch**: `us` by `vs` on the cone of
 /// half-angle `alpha` whose apex, axis and seam are `apex`, `axis`, `u_ref`.
 /// Its bottom rim (`vs.0`) is cut by the plane through its two ends tilted
 /// `tilt` from square to the axis toward the patch's middle: a circle at 0,
@@ -125,8 +125,7 @@ impl Wall {
             frame: frame(centre, self.axis, self.u_ref),
         });
         let axis = if to > from { self.axis } else { -self.axis };
-        // On the lower nappe the azimuth `u` is the ray `−radial(u)`.
-        let seam = self.radial(from) * v.signum();
+        let seam = self.radial(from);
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(cone, plane),
@@ -135,7 +134,7 @@ impl Wall {
             carrier: StatedCurve::new(Curve3::circle(
                 centre.map(f),
                 axis.map(f),
-                geom_core::Size::fixture(f(v.abs() * sin)),
+                geom_core::Size::fixture(f(v * sin)),
                 seam.map(f),
             )),
             param_start: f(0.0),
@@ -402,7 +401,7 @@ impl Wall {
 
 /// The walls whose window is their span: a sharp, a square and a flat cone;
 /// three spans, one across the seam and one nearly a turn; far from the apex,
-/// near it, and on the other nappe; each two of these together once; a circle
+/// near it, and farther yet; each two of these together once; a circle
 /// and an ellipse for the bottom rim; upright and turned.
 fn walls() -> Vec<Wall> {
     let mut out = Vec::new();
@@ -414,7 +413,7 @@ fn walls() -> Vec<Wall> {
             .into_iter()
             .enumerate()
         {
-            let vs = [(0.5, 1.4), (1e-3, 1.0), (-0.5, -1.4)][(i + j) % 3];
+            let vs = [(0.5, 1.4), (1e-3, 1.0), (1.1, 3.1)][(i + j) % 3];
             for tilt in [0.0, 0.4_f64] {
                 let wall = Wall {
                     tilt: (tilt / alpha.tan()).atan(),
@@ -487,8 +486,6 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
         for j in 0..=4 {
             let rim = wall.bottom(at);
             let d = wall.at(at, rim + (wall.vs.1 - rim) * f64::from(j) / 4.0) - wall.apex;
-            // The chart's azimuth, on the point's own nappe.
-            let d = d * d.dot(wall.axis).signum();
             let az = d.dot(v_ref).atan2(d.dot(wall.u_ref));
             let lifted = az + ((u.0 - az) / TURN).ceil() * TURN;
             assert!(
@@ -503,8 +500,8 @@ fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
 /// window, which ends where the patch does**, under either sense; the same
 /// loop with the face on its other side takes the whole turn. Red if the
 /// window misses part of the face (read without the lift across the seam, or
-/// without the slack), if it is read without the side, if the lower nappe is
-/// read a half turn off, or if a patch takes the whole turn.
+/// without the slack), if it is read without the side, or if a patch takes
+/// the whole turn.
 #[test]
 fn a_cone_window_holds_its_face_and_ends_where_it_does() {
     for wall in walls() {
@@ -525,7 +522,7 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
 
 /// **A face with a spline rim takes the whole turn**, on either side of its
 /// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
-/// on one nappe, and the rest of the other across the seam. A spline's image is not
+/// and the rest of the cone about another across the seam. A spline's image is not
 /// read by its rate, so the loop's side is not decided
 /// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
 /// is the reading that would decide it). Red if a side that was not decided
@@ -537,7 +534,7 @@ fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
         ..Wall::upright(alpha, us, vs)
     };
     let patch = steep(0.4, (0.3, 1.9), (0.5, 1.4));
-    let rest = steep(1.0, (5.8, 6.9), (-0.5, -1.4));
+    let rest = steep(1.0, (5.8, 6.9), (0.5, 1.4));
     for (what, (spline, u)) in [
         ("a patch", windows!(@ f64, patch, true, false, Rim::Spline)),
         (
@@ -582,22 +579,22 @@ fn a_cone_window_reads_past_a_hole() {
 }
 
 /// **A face with the apex for a corner, one the apex is in, and one whose
-/// loops wind take the whole turn**: a sector from the apex on either nappe, a
+/// loops wind take the whole turn**: a sector from the apex, a
 /// cap bounded by one circle about it, and a band between two. The band's
 /// fixture is built at `f64` alone.
 #[test]
 fn a_cone_face_at_its_apex_or_about_its_axis_takes_the_whole_turn() {
     let tol = Tol::witness();
     let sector = |v| Wall::upright(0.6, (0.3, 1.9), (0.0, v));
-    let (_, up) = windows!(@ f64, sector(1.4), true, false, Rim::Ellipse);
-    let (_, down) = windows!(@ Interval, sector(-1.4), true, false, Rim::Ellipse);
+    let (_, sector_at_f64) = windows!(@ f64, sector(1.4), true, false, Rim::Ellipse);
+    let (_, sector_at_interval) = windows!(@ Interval, sector(1.4), true, false, Rim::Ellipse);
     let (cap, cap_face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol);
     let (at, at_face) = crate::test_support_fixtures::cone_cap_in::<Interval>(0.5, 1.0, tol);
     let (mut band, band_face) = crate::test_support_fixtures::seamless_cone_band(0.5, 1.0, tol);
     crate::pcurves::mint_pcurves(&mut band, tol).unwrap();
     for (what, u) in [
-        ("a sector from the apex", up),
-        ("one down the other nappe, at Interval", down),
+        ("a sector from the apex", sector_at_f64),
+        ("the same at Interval", sector_at_interval),
         (
             "a cap",
             window_of(&cap, cap_face, Which::First, None).unwrap().u,
@@ -616,7 +613,7 @@ fn a_cone_face_at_its_apex_or_about_its_axis_takes_the_whole_turn() {
 }
 
 /// What a sweep at 0.01 says of a wall and of a brick `2 mm` wide at the
-/// azimuth `u`, on the parallel at slant 1.2: whether it reads them clear.
+/// azimuth `u`, on the parallel midway down it: whether it reads them clear.
 macro_rules! reads_clear {
     ($t:ty, $wall:expr, $revert:expr, $at:expr) => {{
         let tol = Tol::witness();
@@ -635,7 +632,7 @@ macro_rules! reads_clear {
             },
         };
         $at.map(|u| {
-            let at = $wall.at(u, 1.2 * $wall.vs.0.signum());
+            let at = $wall.at(u, 0.5 * ($wall.vs.0 + $wall.vs.1));
             let about = |x: f64| (x - 1e-3, x + 1e-3);
             let near: Body<$t> = brick(about(at.x), about(at.y), about(at.z), tol);
             let other = Side {
@@ -661,7 +658,7 @@ fn ends_and_across(wall: &Wall) -> [f64; 3] {
 
 /// **A brick through a cone's wall just inside either end of its window is
 /// never read clear of it**, and one across the axis is: on three slopes, three
-/// spans, either nappe, a circle and an ellipse for a rim, the sense turned from
+/// spans, near the apex and farther, a circle and an ellipse for a rim, the sense turned from
 /// one wall to the next, at `f64`; at `Interval` on a wall across the seam of
 /// each slope. The verifier confirms nothing, so only a walk that read every cell pair clear
 /// says so. Red if the window stops 0.02 short of the face at either end.
@@ -670,7 +667,7 @@ fn a_brick_at_either_end_of_a_cones_window_is_never_read_clear() {
     let mut revert = false;
     for alpha in [0.2_f64, 0.6, 1.2] {
         for us in [(5.8, 6.9), (0.3, 1.9), (-3.0, 3.0)] {
-            for vs in [(0.5, 2.0), (-0.5, -2.0)] {
+            for vs in [(0.5, 2.0), (1.0, 4.0)] {
                 for tilt in [0.0, 0.4_f64] {
                     let wall = Wall {
                         tilt: (tilt / alpha.tan()).atan(),
@@ -682,7 +679,7 @@ fn a_brick_at_either_end_of_a_cones_window_is_never_read_clear() {
                     revert = !revert;
                 }
                 // One wall on, so a wall and its other rim, and its other
-                // nappe, are not always of one sense.
+                // slants, are not always of one sense.
                 revert = !revert;
             }
         }
@@ -703,15 +700,15 @@ macro_rules! second_reader {
     }};
 }
 
-/// **The window's second reader holds the wall and ends where it does**, on
-/// either nappe and across the seam, at both scalars. Red if the
+/// **The window's second reader holds the wall and ends where it does**,
+/// clear of the seam and across it, at both scalars. Red if the
 /// rectangle's turn is short of the wall at either end, or whole.
 #[test]
 fn a_cones_wall_lies_in_the_rectangle_its_first_question_reads() {
     use geom_core::CertifiedEnclosure as _;
     for (us, vs, revert) in [
         ((0.3, 1.9), (0.5, 2.0), false),
-        ((5.8, 6.9), (-0.5, -2.0), true),
+        ((5.8, 6.9), (0.5, 2.0), true),
     ] {
         let wall = Wall::upright(0.6, us, vs).turned();
         let turn = second_reader!(f64, wall, revert).chart.turn;
@@ -726,7 +723,7 @@ fn a_cones_wall_lies_in_the_rectangle_its_first_question_reads() {
 /// **A ball through a cone's wall beside an end of its window is never cleared
 /// of it, and one off the wall is**, by the boolean's first question of two
 /// implicit faces. A ball a fortieth of the wall's slant across, at the lower
-/// end of a wall on one nappe and at the upper end of one on the other across the
+/// end of a wall and at the upper end of one across the
 /// seam, the ball asked first and then the wall. Red if the rectangle that
 /// holds the wall is `0.1` short of it at either end. The question's patches are
 /// `f64`'s alone.
@@ -739,7 +736,7 @@ fn a_ball_through_a_cones_wall_beside_its_windows_end_is_never_cleared() {
     let (r, reach) = (0.03, 0.03 / 1.2);
     for (us, vs, upper) in [
         ((0.3, 1.9), (0.5, 2.0), false),
-        ((5.8, 6.9), (-0.5, -2.0), true),
+        ((5.8, 6.9), (0.5, 2.0), true),
     ] {
         let wall = Wall::upright(0.6, us, vs).turned();
         let held = second_reader!(f64, wall, upper);
@@ -751,11 +748,7 @@ fn a_ball_through_a_cones_wall_beside_its_windows_end_is_never_cleared() {
         };
         for (u, through) in [(end, true), (off, false)] {
             let ball = Surface::Sphere {
-                frame: frame(
-                    wall.at(u, 1.2 * vs.0.signum()),
-                    Vec3::unit_z(),
-                    Vec3::unit_x(),
-                ),
+                frame: frame(wall.at(u, 1.2), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(r, Tol::witness()),
             };
             let whole = ImplicitFace {

@@ -346,8 +346,8 @@ fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
 
 /// **A sense is stated against `S_u × S_v` on every closed-form kind**, the
 /// normal a chart is right-handed about: so a face whose sense runs along
-/// lies to the left of its outer loop in the chart, on either nappe of a
-/// cone and either sheet of a spindle.
+/// lies to the left of its outer loop in the chart, on either sheet of a
+/// spindle.
 #[test]
 fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
     let frame = || {
@@ -393,7 +393,6 @@ fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
             0.3,
         ),
         (cone(), 0.7),
-        (cone(), -0.7),
         (sheet(0.5), 0.4),
         (sheet(-0.5), 0.4),
     ];

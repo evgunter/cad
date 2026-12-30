@@ -68,7 +68,7 @@
 
 use geom::Surface;
 use geom_brep::RunEdge;
-use geom_core::interval::Interval;
+use geom_core::interval::{Interval, certified_lo, max_bound};
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
 use crate::Body;
@@ -210,6 +210,10 @@ pub(crate) fn centre(u: (f64, f64), v: (f64, f64)) -> (f64, f64) {
 /// of the boundary: the clear tests read its lift, which at `T` is the
 /// lift of the station evaluated at `T`, bound for bound, so a cell that
 /// stops there never builds a value of `T`.
+///
+/// **A cone's chart ends at its apex.** The slants of a cell before it are
+/// no places of the cone, so the cell is read over the others alone, and one
+/// that has no others is `Outside`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs), lifting through Interval::from_certified
 pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -220,6 +224,11 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     v: (f64, f64),
     band: Band,
 ) -> CellRegion {
+    let v = match surface.cone().map(|cone| certified_lo(cone.apex_v())) {
+        Some(end) if v.1 < end => return CellRegion::Outside,
+        Some(end) => (max_bound(v.0, end), v.1),
+        None => v,
+    };
     let (mu, mv) = centre(u, v);
     let station = surface.eval_at(mu, mv);
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));

@@ -737,8 +737,9 @@ impl Bracketed<'_> {
     /// steps along.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
-            crate::implicit_residual(self.surface, p).abs() + certified_hi(self.form.lift().abs()),
-            crate::implicit_gradient(self.surface, p),
+            crate::implicit::search_residual(self.surface, p).abs()
+                + certified_hi(self.form.lift().abs()),
+            crate::implicit::search_gradient(self.surface, p),
         )
     }
 }
@@ -1866,7 +1867,7 @@ fn joined(
     // The direction the section leaves the seam in on each side, away from
     // it: a normal that does not read leaves a margin that decides nothing.
     let [low_leaves, high_leaves] = [(low, jets[0]), (high, jets[1])].map(|(end, jet)| {
-        let partner = crate::implicit_gradient(pose.partner(), end.point);
+        let partner = crate::implicit::search_gradient(pose.partner(), end.point);
         let line = partner.cross(jet.du.cross(jet.dv)).normalize();
         if line.dot(end.leaves) < 0.0 {
             -line

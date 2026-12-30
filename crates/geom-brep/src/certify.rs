@@ -4104,7 +4104,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = iterate.middle().unwrap_or(f64::NAN);
-        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        let residual = |at: T| crate::implicit::search_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
         // bracket's two ends, each at the scalar the search proved its
         // side at: the residual it bisected, at the carrier's point, each
@@ -13560,18 +13560,18 @@ mod tests {
         }
     }
 
-    /// **An intersection edge through a cone's apex refuses on the
+    /// **An intersection edge at a cone's apex refuses on the
     /// transversality's arm, definitely, not on its wedge**: the plane
-    /// `x = 0` cuts the cone along a generator, and the edge runs along
-    /// it through the apex, where the cone's radius of curvature, and
-    /// with it the arm the wedge is metered over, is zero. The middle
-    /// sample lands on the apex, so certification refuses there as
-    /// [`CertifyError::ArmCollapsed`] (the samples before it are
-    /// transverse): the arm is decided zero, which is a verdict of its
+    /// `x = 0` cuts the cone along a generator, and the edge runs twelve
+    /// coincidence widths along it from the apex, where the cone's radius of
+    /// curvature, and with it the arm the wedge is metered over, is zero. It
+    /// is still within one at the first sample past the apex, so
+    /// certification refuses there as
+    /// [`CertifyError::ArmCollapsed`]: the arm is decided zero, which is a verdict of its
     /// own, read as a length that is not there and ending in the arm's
     /// lever, never as "escalated" and never as the wedge's angle.
     #[test]
-    fn an_intersection_through_a_cone_apex_refuses_on_the_arm() {
+    fn an_intersection_at_a_cones_apex_refuses_on_the_arm() {
         let half = std::f64::consts::FRAC_PI_6;
         let (keys, lookup) = table(vec![
             Surface::Cone(geom::Cone::at_apex(
@@ -13584,21 +13584,21 @@ mod tests {
         ]);
         let along = geom::stated_direction(Vec3::new(0.0, half.sin(), half.cos()));
         let dir = along.get();
-        let reach = 1.0 / half.cos();
-        let p0 = Point3::origin() - dir * reach;
+        let length = 12.0 * band().zero();
+        let p0 = Point3::origin();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
                 pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(p0 + dir * (reach / 2.0)),
+                selector: crate::CurveSelector::Witness(p0 + dir * (length / 2.0)),
             },
             carrier: StatedCurve::new(Curve3::Line(geom::Line {
                 origin: p0,
                 dir: along,
             })),
             param_start: 0.0,
-            param_end: 2.0 * reach,
+            param_end: length,
         };
-        let p1 = spec.carrier.eval(2.0 * reach);
+        let p1 = spec.carrier.eval(length);
         let err = EdgeCurve::certify(
             spec,
             p0,
@@ -13613,7 +13613,7 @@ mod tests {
             matches!(
                 err,
                 CertifyError::ArmCollapsed {
-                    sample: 4,
+                    sample: 1,
                     verdict: Refused::Zero(_),
                 }
             ),
@@ -13624,12 +13624,15 @@ mod tests {
             Some(CertCheck::TransversalityArm)
         );
         let text = err.render(Reading::Build);
-        assert_eq!(
-            text,
-            "at sample 4 the edge is not shown between faces wide enough, for how they curve, to \
-             measure their angle (margin 0 m). Recourse: move the geometry so that \
-             edge's faces clearly run farther and none curves tightly there; faces of no \
-             extent or a cone's point leave no angle to measure",
+        assert!(
+            text.starts_with(
+                "at sample 1 the edge is not shown between faces wide enough, for how they curve, \
+                 to measure their angle (margin "
+            ) && text.contains(
+                " m). Recourse: move the geometry so that edge's faces clearly run farther and none \
+                 curves tightly there"
+            ),
+            "{text}"
         );
     }
 

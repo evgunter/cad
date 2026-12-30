@@ -166,7 +166,7 @@ impl Patch {
         match self.kind {
             Kind::Sphere(_) => (u, h.atan2(rho)),
             Kind::Torus(big, _) => (u, near(h.atan2(rho - big), mid(self.v))),
-            // The mirror nappe's slants are negative, its azimuth no
+            // The other half's slants are negative, its azimuth no
             // matter: no rectangle holds one.
             Kind::Cone(_) => (u, rho.hypot(h).copysign(h)),
             Kind::Cylinder(_) => (u, h),
@@ -969,7 +969,7 @@ fn a_cell_near_a_cones_apex_and_short_of_the_face_is_outside() {
 /// **A cell far from a flat cone's apex and near its apex plane is placed
 /// on its own nappe**: on caps whose half-angle nears a right one, cells a
 /// millionth of their slant wide, at heights between `ε` and `K·ε`:
-/// `Inside` on the cap's nappe, `Outside` as far down the other.
+/// `Inside`, and `Outside` as far before the apex, where the cone is not.
 ///
 /// Red where a cone's face is placed at the verdict's band, which reads no
 /// nappe there.
@@ -1009,8 +1009,8 @@ fn cell_about(u: f64, s: f64, wide: f64) -> ((f64, f64), (f64, f64)) {
 /// **A cell beside a cone's apex is placed off its face, on either nappe**
 /// ([`crate::cell_region`]'s `off_the_apex`): a sector two radians wide, from
 /// the apex, on a sharp, a square and a flat cone, as built and turned, and
-/// cells a few `ε` up the slant. On the sector's nappe across the axis from it, and on the
-/// other nappe over it and across, each is `Outside`. Over the sector it is
+/// cells a few `ε` up the slant. Across the axis from the sector, and before
+/// the apex, each is `Outside`. Over the sector it is
 /// `Inside` past the band of the apex and `Undecided` within it.
 ///
 /// A cell that holds part of the sector within the band is `Undecided`: across
@@ -1079,10 +1079,8 @@ fn a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe() {
 }
 
 /// **A cell whose ball holds the apex is placed on no side**: a cap that
-/// holds its apex with no vertex there, so no stop keeps a cell off it. A cell
-/// that runs over the apex from the other nappe has its middle off the cap and
-/// part of the cap in it. Beside it on that nappe a cell clear of the apex is
-/// `Outside`. Red if the ball is not asked.
+/// holds its apex with no vertex there, so no stop keeps a cell off it. One
+/// that ends before the apex is `Outside`. Red if the ball is not asked.
 #[test]
 fn a_cell_over_a_cones_apex_is_placed_nowhere() {
     let eps = band().zero();
@@ -1107,11 +1105,9 @@ fn a_cell_over_a_cones_apex_is_placed_nowhere() {
 
 /// **The apex is a stop by its vertex where no edge there is one**: a cap whose
 /// only edge to the apex runs both ways, as a cone's wrap seam does, and the
-/// same cap with that edge taken away and its vertex left in the face alone. A
-/// cell of the other nappe whose ball does not hold the apex, and comes nearer
-/// it than the vertex's error, is undecided, and one that stays past that is
-/// `Outside`. The error is the edge's certified one, and the band's top at the
-/// vertex alone. Red if a vertex is no stop.
+/// same cap with that edge taken away and its vertex left in the face alone. The
+/// stop's error is the edge's certified one, and the band's top at the vertex
+/// alone. Red if a vertex is no stop.
 #[test]
 fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
     use crate::cell_region::{BoundaryStop, StopError};
@@ -1142,22 +1138,13 @@ fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
             StopError::Band => band().escalate(),
         };
         assert_eq!(error >= band().escalate(), alone, "{error:e}");
-        for (near, want) in [(0.5, CellRegion::Undecided), (1.2, CellRegion::Outside)] {
-            let slants = (-(near + 8.0) * error, -near * error);
-            assert_eq!(
-                cell_region(&cap, face, (0.3, 0.301), slants, band()),
-                want,
-                "the vertex alone {alone}, {near} of its error off"
-            );
-        }
     }
 }
 
 /// **A cell beside the apex whose height over it does not say its nappe is
 /// placed nowhere**: on a cone so flat that 9 `ε` up the slant is a tenth of
-/// `ε` up the axis, a cell of either nappe across the axis from the sector, and
-/// the one as far down the other nappe under it. On a steeper cone each is
-/// `Outside`. Red if the nappe is read by the bare sign of that height.
+/// `ε` up the axis, a cell across the axis from the sector. On a steeper cone
+/// it is `Outside`, as one before the apex is on either. Red if the nappe is read by the bare sign of that height.
 #[test]
 fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_nappe() {
     let eps = band().zero();
@@ -1172,7 +1159,11 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
             v: (0.0, 1.0),
         };
         let (body, [face, _]) = patch.body::<f64>();
-        for (u, s) in [(PI, 9.0), (0.0, -9.0), (PI, -9.0)] {
+        for (u, s, want) in [
+            (PI, 9.0, want),
+            (0.0, -9.0, CellRegion::Outside),
+            (PI, -9.0, CellRegion::Outside),
+        ] {
             let (u, v) = cell_about(u, s * eps, 1e-3);
             assert_eq!(
                 cell_region(&body, face, u, v, band()),
@@ -1184,10 +1175,9 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
 }
 
 /// **No cell that holds part of a face is placed off it, however near the
-/// apex**: random cells within 20 `ε` of the apex of random cones, on both
-/// nappes, against the sector and against the rest of its nappe. The other
-/// nappe is in neither face, as it is past the band of the apex. The cone is
-/// stored with the sector on its opening nappe and on its mirror one, held at its
+/// apex**: random cells within 20 `ε` of the apex of random cones, past it and
+/// before it, against the sector and against the rest of the cone. A cell before
+/// the apex is in neither face. The cone is held at its
 /// apex and at a circle, in the room and near a kilometre off.
 ///
 /// Whether a cell holds part of a face is read on the chart, with no margin:
@@ -1223,7 +1213,6 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             v: (0.0, 1.0),
         };
         let stored = Stored {
-            mirror: case % 2 == 0,
             held: (case % 4 > 1).then(|| rng.log_uniform(1e-2, 2.0)),
         };
         let Some((body, [sector, rest])) =
@@ -1241,7 +1230,7 @@ fn no_cell_beside_a_cones_apex_that_holds_its_face_is_placed_off_it() {
             assert_eq!(
                 read(face, u, v),
                 CellRegion::Outside,
-                "{patch:?}, {stored:?}: the other nappe, past the band"
+                "{patch:?}, {stored:?}: before the apex"
             );
         }
         for _ in 0..40 {
@@ -1332,12 +1321,10 @@ fn bounded_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     Some((body, [seed.face, rest]))
 }
 
-/// **How a row stores a cone's patch**: its axis up the patch's nappe or down
-/// the other, so that the patch is on the mirror nappe, and held at the apex or
-/// at a circle this wide.
+/// **How a row stores a cone's patch**: held at the apex or at a circle this
+/// wide.
 #[derive(Clone, Copy, Debug)]
 struct Stored {
-    mirror: bool,
     held: Option<f64>,
 }
 
@@ -1347,7 +1334,7 @@ impl Stored {
             unreachable!("a cone's patch")
         };
         let f = T::from_f64;
-        let up = if self.mirror { -of.pose.z } else { of.pose.z };
+        let up = of.pose.z;
         let about = |o: Point3<f64>| geom::Frame::new(o.map(f), up.map(f), of.pose.x.map(f));
         let slope = geom::ConeSlope::fixture_half_angle(f(angle));
         Surface::Cone(match self.held {
@@ -1366,11 +1353,6 @@ impl Stored {
             unreachable!("a cone's patch")
         };
         let from = self.held.map_or(0.0, |r| r / angle.sin());
-        let (us, vs) = if self.mirror {
-            ((PI - us.1, PI - us.0), (-vs.1, -vs.0))
-        } else {
-            (us, vs)
-        };
         (us, (vs.0 - from, vs.1 - from))
     }
 }

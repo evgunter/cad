@@ -355,15 +355,15 @@ mod closed_form_and_walk {
 
     /// **Cone orientation pinned** (the PR's own row sorts the two answers,
     /// so it survives inverting the apex side of every winding loop): the
-    /// chart normal is outward on both nappes, and the left of `+u` is `+v`,
-    /// so a rim run east holds the apex on its left on the negative nappe
-    /// only.
+    /// chart normal is outward, and the left of `+u` is `+v`, so a rim run
+    /// east about the cone's axis holds the apex on its right. About the
+    /// axis of the other half it runs west.
     #[test]
-    fn cone_rim_sides_are_pinned_on_both_nappes() {
+    fn cone_rim_sides_are_pinned_on_both_halves() {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = |z: f64, forward: bool| {
             run(
-                &cone(),
+                &geom::test_support::half(&cone(), z),
                 &[vec![LoopEdge::hand_built(
                     parallel(z),
                     0.0,
@@ -378,7 +378,7 @@ mod closed_form_and_walk {
             .lies
             .clone()
         };
-        // Positive nappe, rim run east (+u): left is +v (away from apex).
+        // The half about +z, rim run east (+u): left is +v (away from apex).
         assert!(
             matches!(read(1.0, true), Ok(Lies::Outside)),
             "{:?}",
@@ -389,8 +389,7 @@ mod closed_form_and_walk {
             "{:?}",
             read(1.0, false)
         );
-        // Negative nappe: the parallel at z = -1 with u_ref +x is at u = π
-        // for chart point v<0; run east about +z its chart u still increases.
+        // The half about -z: run east about +z, the rim's chart u falls.
         assert!(
             matches!(read(-1.0, true), Ok(Lies::Interior)),
             "{:?}",

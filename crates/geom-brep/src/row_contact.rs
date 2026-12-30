@@ -456,6 +456,9 @@ mod tests {
             for v in [-0.9_f64, 0.0, 0.4, 1.2] {
                 let (sin, cos) = v.sin_cos();
                 let (rho, z) = (a * cos, c * sin);
+                // A cone's frame at the apex `at`, its axis run to the parallel.
+                let toward =
+                    |at: f64| turned(at, Vec3::unit_z() * (z - at).signum(), Vec3::unit_x());
                 let carrier = Curve3::circle(
                     high(z),
                     Vec3::unit_z(),
@@ -470,7 +473,7 @@ mod tests {
                 } else {
                     let half = (a * sin.abs() / (c * cos)).atan();
                     Surface::Cone(geom::Cone::at_apex(
-                        upright(c / sin),
+                        toward(c / sin),
                         geom::ConeSlope::fixture_half_angle(T::from_f64(half)),
                     ))
                 };
@@ -480,7 +483,7 @@ mod tests {
                     radius: radius(rho.hypot(z - at)),
                 };
                 let slant = Surface::Cone(geom::Cone::at_apex(
-                    upright(z + rho),
+                    toward(z + rho),
                     geom::ConeSlope::fixture_half_angle(T::pi() * T::from_f64(0.25)),
                 ));
                 let mut cases = vec![

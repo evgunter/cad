@@ -212,7 +212,7 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
                                     if oblique { "turned" } else { "at rest" }
                                 ),
                                 carrier(&s, ends, sigma, phi, scale),
-                                s.clone(),
+                                geom::test_support::half(&s, sigma),
                                 ends,
                             ));
                         }

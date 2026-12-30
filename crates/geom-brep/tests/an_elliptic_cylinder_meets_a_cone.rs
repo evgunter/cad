@@ -190,7 +190,7 @@ fn a_cone_across_an_elliptic_wall_is_carried_whole() {
                 for k in 0..=2000 {
                     let p = c.carrier().eval(from + (to - from) * f64::from(k) / 2000.0);
                     for s in [a, b] {
-                        let off = geom_brep::implicit_residual(s, p).abs();
+                        let off = crate::shared::surf::section_residual(s, p).abs();
                         assert!(off <= c.pad, "{what}: {p:?} is {off:e} off {s:?}");
                     }
                     points.push(p);
@@ -346,7 +346,7 @@ fn a_cone_that_grazes_an_elliptic_wall_names_the_point() {
     };
     let near = |p: Point3<f64>, cone: &Surface<f64>| {
         for s in [&wall, cone] {
-            let off = geom_brep::implicit_residual(s, p).abs();
+            let off = crate::shared::surf::section_residual(s, p).abs();
             assert!(off < 1e-9, "{p:?} is {off:e} off {s:?}");
         }
     };

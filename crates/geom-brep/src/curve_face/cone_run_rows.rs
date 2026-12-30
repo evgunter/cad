@@ -1,6 +1,5 @@
-//! **A line's run on a cone** (`carrier_distance::ConeLine`): on one nappe
-//! by its ends and its least point, across the apex by its two sides, and
-//! what `cross` answers from it. Every length is a multiple of the session
+//! **A line's run on a cone** (`carrier_distance::ConeLine`), read by its
+//! ends and its least point, and what `cross` answers from it. Every length is a multiple of the session
 //! band, so the rows read the same question at each ε row.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -37,9 +36,14 @@ fn cone(half_angle: f64) -> Surface<f64> {
     ))
 }
 
-/// The ruling at `u` of the nappe `way` (1 the opening one, -1 the other),
-/// away from the apex, the nappe's outward normal along it, and the
-/// direction across both.
+/// [`cone`], or with `way` −1 the other half of its double cone.
+fn cone_half(half_angle: f64, way: f64) -> Surface<f64> {
+    let cone = *cone(half_angle).cone().unwrap();
+    Surface::Cone(if way < 0.0 { cone.opposite() } else { cone })
+}
+
+/// The ruling at `u` of [`cone_half`], away from the apex, the outward normal
+/// along it, and the direction across both.
 fn at_ruling(half_angle: f64, way: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
     let (n, u) = (frame().axis() * way, frame().u_ref());
     let (sin, cos) = half_angle.sin_cos();
@@ -77,7 +81,7 @@ fn rises_to(surface: &Surface<f64>, c: &Curve3<f64>, (from, way): (f64, f64), of
 
 /// **A touch beside an end within `ε` of the cone is that end's, and
 /// inside the span where neither end is**: touches at 0.1, 1 and 10 m of
-/// slant on both nappes of cones of 0.2, 0.7 and 1.3 rad, at slopes of
+/// slant on both halves of cones of 0.2, 0.7 and 1.3 rad, at slopes of
 /// `1e-2` to `0.7` off the ruling, each end `0.3ε`, `0.9ε`, `30ε` or
 /// `1000ε` off. An end in the band's gap (`1.1ε` or `9ε` off) owns no
 /// meeting (C5): the touch's place turns on its run there, and it refuses.
@@ -90,8 +94,8 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
     let eps = band().zero();
     let (mut joined, mut inside, mut open, mut gapped) = (0, 0, 0, 0);
     for half_angle in HALF_ANGLES {
-        let surface = cone(half_angle);
         for (way, slant) in [(1.0, 0.1), (-1.0, 1.0), (1.0, 10.0)] {
+            let surface = cone_half(half_angle, way);
             for s in [1e-2, 1.75e-2, 0.1, 0.7] {
                 let c = beside(half_angle, way, slant, (0.0, s));
                 for (near, far) in [
@@ -106,7 +110,7 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
                         let a = rises_to(&surface, &c, (0.0, -flip), near * eps);
                         let b = rises_to(&surface, &c, (0.0, flip), far * eps);
                         let label = format!(
-                            "{half_angle} rad, nappe {way}, slant {slant}, slope {s}, ends {near}ε and {far}ε, {flip}"
+                            "{half_angle} rad, half {way}, slant {slant}, slope {s}, ends {near}ε and {far}ε, {flip}"
                         );
                         let span = Span::new(&c, (a.min(b), a.max(b)));
                         let found = match cross(&span, &surface, band()) {
@@ -168,7 +172,7 @@ fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
 
 /// **A run between two ends on a cone is off where it dips off between
 /// them**: a line `depth` bands under the cone at its touch, on both
-/// nappes, across the dip and beside it.
+/// halves, across the dip and beside it.
 ///
 /// Mutants: the least point not read, red at the deep dips; not held to
 /// the run, red beside them.
@@ -177,8 +181,8 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
     let eps = band().zero();
     let k = band().escalate() / eps;
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
-        let surface = cone(half_angle);
         for (way, s) in [(1.0, 1e-2), (-1.0, 0.1), (1.0, 0.7)] {
+            let surface = cone_half(half_angle, way);
             for depth in [0.5, 0.9, 1.1, 0.9 * k, 1.1 * k, 100.0 * k] {
                 // A dip is a dip only well inside the cone's own radius.
                 if depth * eps > 0.1 * half_angle.sin() {
@@ -186,7 +190,7 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
                 }
                 let c = beside(half_angle, way, 1.0, (-depth * eps, s));
                 let at = |way: f64, off: f64| rises_to(&surface, &c, (0.0, way), off * eps);
-                let label = format!("{half_angle} rad, nappe {way}, slope {s}, {depth}ε deep");
+                let label = format!("{half_angle} rad, half {way}, slope {s}, {depth}ε deep");
                 let across = Run {
                     root: at(-1.0, 0.0),
                     end: at(1.0, 0.9),
@@ -219,20 +223,19 @@ fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
     }
 }
 
-/// **A run through or to the apex is read like any other**, on every cone:
+/// **A run to the apex is read like any other, and one past it is off**, on
+/// every cone:
 ///
-/// - along a ruling through the apex, on both nappes, and from the apex
-///   and back to it: on;
-/// - along that ruling moved `9Kε` off, square to the cone: off, though
-///   nothing between its ends is read but the apex's plane;
-/// - along a line leaning a fiftieth off a ruling, for `5ε` from the apex:
-///   on;
+/// - along a ruling, from the apex and back to it: on;
+/// - along it on past the apex, where the other half of the double cone is:
+///   off;
+/// - along that ruling moved `9Kε` off, square to the cone: off;
+/// - along a line leaning a fiftieth off a ruling, for `5ε` from the apex, or
+///   `0.9ε` past it: on;
 /// - along the axis from the apex, whose ends alone are on: off;
 /// - along a line square to the axis at the apex: off a metre out.
-///
-/// Mutant: the crossing of the apex's plane not read, red at the axis run.
 #[test]
-fn a_run_through_the_apex_is_read_on_both_nappes() {
+fn a_run_to_the_apex_is_on_and_one_past_it_is_off() {
     let far = 9.0 * band().escalate();
     let apex = frame().origin();
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
@@ -247,13 +250,12 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
         let on = (RunReading::On, true);
         let (ruling, normal, _) = at_ruling(half_angle, 1.0);
         let through = |off: f64| Curve3::line(apex + normal * off, UnitVec3::along(ruling));
-        for run in [
-            (-1.0, 1.0),
-            (2.0, -0.5),
-            (0.0, 1.0),
-            (1.0, 0.0),
-            (0.0, -1.0),
-        ] {
+        for run in [(2.0, -0.5), (0.0, -1.0), (0.5, -1.0)] {
+            let past = read(&through(0.0), run);
+            let off = (RunReading::Off, false);
+            assert_eq!(past, off, "{half_angle} rad, {run:?}");
+        }
+        for run in [(0.0, 1.0), (1.0, 0.0)] {
             assert_eq!(read(&through(0.0), run), on, "{half_angle} rad, {run:?}");
             let (moved, all) = read(&through(far), run);
             assert_eq!(
@@ -263,11 +265,10 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
             );
         }
         // Off the ruling by a tenth of a band's zero over a run a few long,
-        // steeper than it and less steep: neither end is told from the
-        // apex's plane.
+        // steeper than it and less steep.
         for lean in [-0.02, 0.0, 0.02] {
             let d = UnitVec3::along(ruling + normal * lean);
-            for end in [-5.0, 5.0] {
+            for end in [-0.9, 5.0] {
                 let run = (0.0, end * band().zero());
                 let short = read(&Curve3::line(apex, d), run);
                 assert_eq!(
@@ -276,19 +277,18 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
                 );
             }
         }
-        // Both ends within the cone's reach of the apex, and the axis run
-        // inside the nappe between them.
         let axis = Curve3::line(apex, UnitVec3::along(frame().axis()));
         assert_eq!(read(&axis, (0.0, 1.0)), (RunReading::Off, false));
         let square = Curve3::line(apex, UnitVec3::along(frame().u_ref()));
         assert_eq!(read(&square, (0.0, 1.0)), (RunReading::Off, false));
-        // From a crossing on one nappe to a crossing on the other, the line
-        // passing the apex a millimetre off: off between them only.
+        // From the crossing of this half to that of the other, the line
+        // passing the apex a millimetre off.
         let (_, _, across) = at_ruling(half_angle, 1.0);
         let tilt = UnitVec3::along(frame().axis() + frame().u_ref() * (0.5 * half_angle.tan()));
         let past = Curve3::line(apex + across * 1e-3, tilt);
-        let over = |t: f64| crate::implicit_residual(&surface, past.eval(t));
         let root = |way: f64| {
+            let half = cone_half(half_angle, way);
+            let over = |t: f64| crate::implicit_residual(&half, past.eval(t));
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..200 {
                 let mid = 0.5 * (lo + hi);
@@ -301,9 +301,9 @@ fn a_run_through_the_apex_is_read_on_both_nappes() {
             way * hi
         };
         assert_eq!(
-            read(&past, (root(-1.0), root(1.0))),
+            read(&past, (root(1.0), root(-1.0))),
             (RunReading::Off, false),
-            "{half_angle} rad, past the apex from one nappe to the other"
+            "{half_angle} rad, past the apex to the other half"
         );
     }
 }
@@ -404,7 +404,7 @@ fn a_run_on_a_cone_answers_at_interval() {
         }
         let (ruling, ..) = at_ruling(half_angle, 1.0);
         let along = Curve3::line(frame().origin(), UnitVec3::along(ruling));
-        for (root, end) in [(0.5, 1.0), (1.0, 0.5), (0.0, 1.0), (-1.0, 1.0)] {
+        for (root, end) in [(0.5, 1.0), (1.0, 0.5), (0.0, 1.0), (1.0, 0.0)] {
             assert_eq!(
                 read(&along, (root, root), end),
                 RunReading::On,
@@ -425,9 +425,9 @@ fn a_run_on_a_cone_answers_at_interval() {
 fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
     let eps = band().zero();
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
-        let surface = cone(half_angle);
-        for nappe in [1.0, -1.0] {
-            let (ruling, normal, across) = at_ruling(half_angle, nappe);
+        for way in [1.0, -1.0] {
+            let surface = cone_half(half_angle, way);
+            let (ruling, normal, across) = at_ruling(half_angle, way);
             for (deep, want) in [(0.5, "on"), (5.0, "neither"), (30.0, "off")] {
                 let deep = deep * eps;
                 let aside = (2.0 * deep * half_angle.tan()).sqrt();
@@ -435,7 +435,7 @@ fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
                 for lean in [0.0, 1e-16, 1e-15, 1e-5 * eps] {
                     for lean in [lean, -lean] {
                         let c = Curve3::line(from, UnitVec3::along(ruling + normal * lean));
-                        let label = format!("{half_angle} rad, nappe {nappe}, {want}, lean {lean}");
+                        let label = format!("{half_angle} rad, half {way}, {want}, lean {lean}");
                         let run = Run {
                             root: 0.0,
                             end: 100.0,
@@ -476,15 +476,15 @@ fn a_line_as_steep_as_the_cone_is_read_by_its_ends_over_a_hundred_metres() {
 /// not refused for being there**:
 ///
 /// - from the apex and back to it, a run of no length: on;
-/// - along a line parallel to a ruling and passing `0.5ε`, `5ε` or `30ε`
-///   aside of the apex, from one nappe to the other. It is farthest off
-///   where it crosses the apex's plane, by that distance times the half
-///   angle's cosine, and is on, neither or off by that;
-/// - along a chord of one nappe `8ε` over the apex, level or tilted either
+/// - along a line parallel to a ruling, from `0.5ε`, `5ε` or `30ε` aside of
+///   the apex or to there. It is farthest off there, in the apex's plane, by
+///   that distance times the half angle's cosine, and is on, neither or off
+///   by that;
+/// - along a chord `8ε` over the apex, level or tilted either
 ///   way, whose ends are on the cone and not told from the apex's plane:
 ///   neither, since its middle is in the gap.
 ///
-/// Mutant: either side of the plane's crossing not read, red at the chord.
+/// Mutant: the least point not read, red at the chord.
 #[test]
 fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
     let eps = band().zero();
@@ -502,15 +502,21 @@ fn a_run_beside_the_apex_is_read_by_how_far_it_stands_off() {
         for aside in [0.5, 5.0, 30.0] {
             let past = Curve3::line(apex + across * (aside * eps), UnitVec3::along(ruling));
             let off = aside * eps * half_angle.cos();
-            for (root, end) in [(-1.0, 1.0), (1.0, -1.0)] {
+            for (root, end) in [(1.0, 0.0), (0.0, 1.0)] {
                 let read = run_reading(&surface, &past, Run { root, end }, band());
                 let label = format!("{half_angle} rad, {aside}ε aside, {root} to {end}: {read:?}");
+                let all = run_on(&surface, &past, Run { root, end }, band());
+                assert_eq!(all, off < eps, "{label}");
+                if end > 0.0 {
+                    // The root is held on the cone, so the end alone is read.
+                    continue;
+                }
                 if off < eps {
                     assert_eq!(read, RunReading::On, "{label}");
                 } else if off > band().escalate() {
                     assert_eq!(read, RunReading::Off, "{label}");
                 } else {
-                    assert!(matches!(read, RunReading::Uncertified(Some(_))), "{label}");
+                    assert!(matches!(read, RunReading::EndInGap(_)), "{label}");
                 }
             }
         }
@@ -555,7 +561,7 @@ fn a_dip_in_the_gap_under_a_needle_cone_is_not_on() {
         (1e-4, -1.0, 100.0, 1e-3, 2.0),
         (1e-4, -1.0, 600.0, 1e-2, 2.0),
     ] {
-        let surface = cone(half_angle);
+        let surface = cone_half(half_angle, way);
         let c = beside(half_angle, way, slant, (-depth * eps, s));
         let run = Run {
             root: rises_to(&surface, &c, (0.0, -1.0), 0.0),
@@ -609,12 +615,13 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
         for off in [0.9, 5.0, 20.0] {
             for way in [1.0, -1.0] {
                 let label = format!("{half_angle} rad, {off}ε, {way}");
-                for nappe in [1.0, -1.0] {
-                    let (ruling, ..) = at_ruling(half_angle, nappe);
+                for half in [1.0, -1.0] {
+                    let surface = cone_half(half_angle, half);
+                    let (ruling, ..) = at_ruling(half_angle, half);
                     let along = Curve3::line(apex + ruling, UnitVec3::along(axis));
                     let end = way * off * eps / sin;
-                    // Past a tenth of the slant the distance is another
-                    // side's, by a line's crossing of the apex's plane.
+                    // Past a tenth of the slant the line may have gone
+                    // through the cone, or on past the apex.
                     if end.abs() < 0.1 {
                         check(&surface, &along, (0.0, end), off, format!("{label}, along"));
                     }
@@ -648,11 +655,10 @@ fn a_line_square_to_the_axis_or_along_it_is_read() {
 
 /// **A cone's foot is on it at the distance read, and its reach over a run
 /// is under the reach at every foot of it** (`carrier_distance::foot`,
-/// `carrier_distance::reach_over`): over runs a metre to either side of the
-/// apex, on both nappes, and through it. At slant `L` a cone's reach is `L`
-/// by the lesser of the half angle's tangent and cotangent. A run a
-/// centimetre long and a metre out is given nine tenths of `L·sin α` or of
-/// `L·cos α`, whichever is less, and one through the apex nothing.
+/// `carrier_distance::reach_over`): over runs up to a metre from
+/// the apex, on both halves, and through it. At slant `L` a cone's reach is
+/// `L` by the half angle's tangent. A run a centimetre long and a metre out
+/// is given nine tenths of `L·sin α`, and one through the apex nothing.
 ///
 /// Mutants: the run's half length not taken off, red through the apex; a
 /// quotient by the distance from the apex, red where that is the middle.
@@ -661,15 +667,14 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
     use super::carrier_distance::{MedialDistance, foot, reach_over};
     let apex = frame().origin();
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
-        let surface = cone(half_angle);
-        let least = half_angle.tan().min(half_angle.tan().recip());
-        for nappe in [1.0, -1.0] {
-            let (ruling, normal, across) = at_ruling(half_angle, nappe);
+        for half in [1.0, -1.0] {
+            let surface = cone_half(half_angle, half);
+            let (ruling, normal, across) = at_ruling(half_angle, half);
             for lean in [0.0, 0.1, -0.3] {
                 let dir = UnitVec3::along(ruling + across * lean);
                 let c = Curve3::line(apex + normal * (0.5 * band().zero()), dir);
                 for (lo, hi) in [(0.995, 1.005), (0.2, 1.0), (-1.0, 1.0), (-0.1, 0.9)] {
-                    let label = format!("{half_angle} rad, {nappe}, {lean}, {lo} to {hi}");
+                    let label = format!("{half_angle} rad, {half}, {lean}, {lo} to {hi}");
                     let read = reach_over(&surface, &c, (hi, lo), band());
                     let Some(MedialDistance::Bounded(rho)) = read else {
                         panic!("{label}: {read:?}");
@@ -685,12 +690,14 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
                         );
                         assert!((at + unit * dist - q).norm() < 1e-15, "{label}");
                         if dist.abs() < band().zero() {
-                            assert!(rho <= (at - apex).norm() * least, "{label}, {k}: {rho}");
+                            assert!(
+                                rho <= (at - apex).norm() * half_angle.tan(),
+                                "{label}, {k}: {rho}"
+                            );
                         }
                     }
                     if lo > 0.9 && lean == 0.0 {
-                        let (sin, cos) = half_angle.sin_cos();
-                        let near = sin.min(cos);
+                        let near = half_angle.sin();
                         assert!(near < 0.02 || rho > 0.9 * near, "{label}: {rho}");
                     }
                     assert!(lo > 0.0 || rho <= 0.0, "{label}: {rho}");
@@ -738,13 +745,9 @@ fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
 /// - in the plane, passing the apex `0.5ε` aside, to `0.8ε` off or back: on;
 /// - `8ε` over the plane, across the cone from `0.9ε` in to `0.9ε` out: on;
 /// - `8ε` over it, a chord from the cone to the cone: neither, its middle
-///   being in the gap;
-/// - at 1.5 rad, enclosing a line that comes in to the apex's plane from one
-///   nappe and ends on the other, each end within `ε` of the cone at every
-///   line enclosed and the crossing `1.14ε` off it at one: neither.
+///   being in the gap.
 ///
-/// Mutants: a level line split without its ends' bounds, red; either bound
-/// unread, red; the bounds alone read, red at `8ε`.
+/// Mutant: the least point not read, red at `8ε`.
 #[test]
 fn a_line_level_with_the_apexs_plane_is_read() {
     let eps = band().zero();
@@ -798,16 +801,6 @@ fn a_line_level_with_the_apexs_plane_is_read() {
             "{label}: {exact:?}, {over:?}"
         );
     }
-    // In `ε` of elevation: the distance from the axis falls from 1.28 to
-    // 0.97 along the run, and the height goes from 0.3 to between 0.98 and
-    // −0.38. The cone is nearly flat, so the direction is nearly level and
-    // its length nearly one all over the box.
-    let (sin, cos) = 1.5f64.sin_cos();
-    let from = Point3::new(1.28 * eps / cos, 0.0, 0.3 * eps / sin);
-    let end = 0.31 * eps / cos;
-    let up = 0.68 * eps / sin / end;
-    let (_, over) = read(1.5, from, (-1.0, (-up, up)), end);
-    assert!(neither(&over), "{over:?}");
 }
 
 /// **A line not told from as steep as the cone is read by its falls, not its
@@ -857,7 +850,7 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
 /// point on the cone, or from the end back to it, `1.1ε`, `5ε` or `9ε` off
 /// it at the end, at `f64` and at `Interval`:
 ///
-/// - along a ruling moved off, on one nappe and through the apex's plane;
+/// - along a ruling moved off, and from beside the apex;
 /// - along a line a hundredth off a ruling's steepness, either way;
 /// - along a touch at a slope of a hundredth and of 0.7;
 /// - along a level line touching the cone a metre up;
@@ -901,7 +894,7 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
             let slope = |s: f64| v * s + ruling * (1.0 - s * s).sqrt();
             let lines = [
                 (moved.clone(), 1.0, 2.0),
-                (moved, -1.0, 1.0),
+                (moved, 0.0, 1.0),
                 from(apex + ruling, ruling + normal * 0.01),
                 from(apex + ruling, ruling - normal * 0.01),
                 from(apex + ruling, slope(0.01)),
@@ -941,24 +934,25 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
 /// (`cross`'s end pass), with no meeting beside it, at `f64` and at
 /// `Interval`: lines through the apex at 0.3, 0.1 and 0.01 rad off a
 /// ruling, whose near end stands at it or `0.9ε` short of it or past it.
-/// Farther past it a run on the cone still holds the end (0.01 rad off a
-/// ruling, `50ε` past the apex, `0.5ε` off the cone). An end in the band's
-/// gap (`500ε` past, `5ε` off) owns no meeting (C5) and refuses, and one
-/// decided off (`5000ε` past) is owed none.
+/// An end in the band's gap from the apex, `5ε` past it, is not read to reach
+/// it or to stop short, and refuses. One decided off is owed none, `50ε`
+/// past as well, along a line that stays `0.5ε` from the ruling's own.
 ///
 /// Mutants: the pose's apex holding no end, red; holding every end, red.
 #[test]
 fn an_end_at_the_apex_is_held_by_the_poses_apex() {
     /// Whether the pose names the apex, and how many meetings; or whether
-    /// an end's own reading is all that refused.
+    /// the pose's reading of the apex is all that refused.
     fn seen<T: Real>(got: Result<Crossings<T>, CrossRefusal<T>>) -> Result<(bool, usize), bool> {
         got.map(|got| (matches!(got.pose, Pose::Through(_)), got.meetings.len()))
             .map_err(|got| {
                 got.windows.iter().all(|w| {
                     matches!(
                         w.why,
-                        CrossWhy::End { diag, .. }
-                            if diag.predicate == EndRunRead::At.erased()
+                        CrossWhy::Pose(PoseRefusal::InBand {
+                            rung: PoseRung::Apex,
+                            ..
+                        })
                     )
                 })
             })
@@ -966,7 +960,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
     let eps = band().zero();
     let point = |x: f64| Interval::from_bounds(x, x);
     let steep = [0.3, -0.1].map(|angle: f64| (angle, &[0.0, 0.9, -0.9][..]));
-    let near = [0.01, -0.01].map(|angle| (angle, &[0.0, 0.9, -0.9, 50.0, 500.0, 5e3][..]));
+    let near = [0.01, -0.01].map(|angle| (angle, &[0.0, 0.9, -0.9, 5.0, 50.0, 5e3][..]));
     for half_angle in HALF_ANGLES {
         let surface = cone(half_angle);
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
@@ -987,7 +981,7 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
                     seen(cross(&Span::new(&c, (lo, hi)), &surface, band())),
                     seen(cross(&over, &boxed, band())),
                 );
-                let owed = if past == 500.0 {
+                let owed = if past == 5.0 {
                     Err(true)
                 } else {
                     Ok((true, 0))

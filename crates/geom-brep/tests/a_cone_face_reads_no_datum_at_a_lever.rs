@@ -70,8 +70,6 @@ struct Face {
     width: f64,
     top: Top,
     foot: Foot,
-    /// On the nappe the stored axis points away from.
-    lower: bool,
 }
 
 use Foot::Apex;
@@ -84,7 +82,6 @@ const fn wall(alpha: f64, radius: f64, width: f64, top: Top) -> Face {
         width,
         top,
         foot: Foot::Rim,
-        lower: false,
     }
 }
 
@@ -95,15 +92,8 @@ const fn sector(alpha: f64, radius: f64, width: f64, top: Top) -> Face {
     }
 }
 
-const fn lower(face: Face) -> Face {
-    Face {
-        lower: true,
-        ..face
-    }
-}
-
 /// The faces, by what each is for.
-const FACES: [Face; 33] = [
+const FACES: [Face; 31] = [
     // Nearly cylindrical: the apex 100 m, 1 km, 10 km, 100 km and 200 km off.
     wall(1e-2, 1.0, 1.0, Top::Rim),
     wall(1e-3, 1.0, 1.0, Top::Rim),
@@ -133,9 +123,6 @@ const FACES: [Face; 33] = [
     wall(1.2, 50.0, 0.02, Cut(0.2)),
     wall(0.5, 1.0, 2.0, Cut(0.5)),
     sector(0.5, 1.0, 1.0, Cut(0.5)),
-    // The other nappe.
-    lower(wall(1e-3, 1.0, 1.0, Top::Rim)),
-    lower(wall(1e-3, 1.0, 1.0, Cut(0.5))),
     // Cut by a plane that falls towards the face's middle, so the arc runs
     // away from the apex round the axis; and by one so steep that it comes
     // most of the way back to the apex, past where the quadrature's bound is
@@ -213,7 +200,7 @@ const AREA_MISS: f64 = 64.0 * f64::EPSILON;
 #[rustfmt::skip]
 // A whole turn of a unit slant has an area a rounding off τ.
 #[allow(clippy::approx_constant)]
-const READINGS: [[Reading; 2]; 33] = [
+const READINGS: [[Reading; 2]; 31] = [
     [reading([0.041146865362599844, 1.0, 0.1585210888073975], [3e-16, 3e-16, AREA_MISS], [5e-14, 3e-14]),
      reading([179.99601304366718, 1.0000000000000135, 0.1585210888073883], [5e-14, 2e-13, AREA_MISS], [4e-11, 4e-14])],
     [reading([0.0411489022171344, 1.0, 0.15852893592760256], [3e-16, 3e-16, AREA_MISS], [5e-14, 2e-14]),
@@ -258,10 +245,6 @@ const READINGS: [[Reading; 2]; 33] = [
      reading([-55.81841283512373, 1.3957937682623986, 0.40825119200811305], [4e-14, 2e-13, AREA_MISS], [3e-11, 3e-13])],
     [reading([0.024967986567136096, 1.200388613976022, 0.07949935930079957], [3e-16, 3e-16, AREA_MISS], [8e-14, 2e-13]),
      reading([-34.66240146003118, 1.2003886139759854, 0.07949935930079549], [2e-14, 4e-13, AREA_MISS], [3e-11, 2e-13])],
-    [reading([0.0411489022171344, 1.0, 0.15852893592760256], [3e-16, 3e-16, AREA_MISS], [5e-14, 2e-14]),
-     reading([183.6338991519556, 1.0000000000000742, 0.15852893592761552], [5e-14, 3e-13, AREA_MISS], [5e-11, 4e-14])],
-    [reading([0.039575000169785865, 0.9789458313392401, 0.15445767433067967], [3e-16, 3e-16, AREA_MISS], [6e-14, 2e-13]),
-     reading([179.9027051059973, 0.978945831339276, 0.15445767433069882], [3e-14, 4e-13, AREA_MISS], [5e-11, 3e-11])],
     [reading([0.458430209431899, 2.019309111489092, 1.0230384892387652], [5e-16, 4e-16, AREA_MISS], [3e-13, 2e-13]),
      reading([-343.06396484178396, 2.0193091114893873, 1.0230384892389595], [3e-13, 7e-13, 6e-13], [3e-11, 6e-12])],
     [reading([1228.6099111705134, 732.3683268689914, 1889.349899151664], [3e-14, 4e-14, AREA_MISS], [4e-10, 1e-12]),
@@ -301,9 +284,8 @@ fn record(face: Face, placed: bool) -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
     // The foot of the face's middle on the axis.
     let o = p3(0.0, 0.0, 0.0) + at - x * face.radius;
     let apex = o - k * (middle * c);
-    let stored = if face.lower { -k } else { k };
     let surface = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(apex, stored, x),
+        geom::Frame::new(apex, k, x),
         geom::ConeSlope::fixture_half_angle(face.alpha),
     ));
     let half = 0.5 * face.width;

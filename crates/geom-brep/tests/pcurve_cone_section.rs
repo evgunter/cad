@@ -17,8 +17,7 @@ use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Interval, Point3, Real, Vec3};
 
 /// A cone off the origin about a skew axis, given with either axis
-/// sign. The two are the same locus; the cut below lies on the `+axis`
-/// nappe of the first and the mirror nappe of the second.
+/// sign: the two halves of one double cone.
 fn cone(axis_sign: f64) -> Surface<f64> {
     cone_at(axis_sign, 0.45)
 }
@@ -38,7 +37,7 @@ fn cone_at(axis_sign: f64, half_angle: f64) -> Surface<f64> {
 }
 
 /// The section of `cone(+1)` by a plane tilted 0.5 rad off its axis,
-/// 2.5 along it from the apex: an ellipse on the `+axis` nappe.
+/// 2.5 along it from the apex: an ellipse.
 fn section() -> Curve3<f64> {
     section_of(0.45, 0.5)
 }
@@ -46,7 +45,12 @@ fn section() -> Curve3<f64> {
 /// The section of `cone_at(1, half_angle)` by a plane tilted `tilt` off
 /// its axis, 2.5 along it from the apex.
 fn section_of(half_angle: f64, tilt: f64) -> Curve3<f64> {
-    let surface = cone_at(1.0, half_angle);
+    section_on(1.0, half_angle, tilt)
+}
+
+/// [`section_of`] on `cone_at(axis_sign, half_angle)`.
+fn section_on(axis_sign: f64, half_angle: f64, tilt: f64) -> Curve3<f64> {
+    let surface = cone_at(axis_sign, half_angle);
     let Surface::Cone(cone) = surface else {
         unreachable!()
     };
@@ -108,17 +112,18 @@ fn seamed(e: &Curve3<f64>, k: u32) -> Curve3<f64> {
     ))
 }
 
-/// Every pairing of nappe and traversal, seamed at each principal
+/// Every pairing of half and traversal, seamed at each principal
 /// vertex: the image is the cone instance of the `FocalSection` form,
 /// maps onto the carrier at rounding scale over two periods (the
 /// azimuth's branch never jumps), and certifies over a span longer than
 /// a half-turn with a rounding-scale envelope. A carrier seamed at a
 /// minor vertex is read in its major frame through the image's `t0`.
 #[test]
-fn the_image_is_exact_on_both_nappes_and_both_traversals() {
+fn the_image_is_exact_on_both_halves_and_both_traversals() {
     for axis_sign in [1.0, -1.0] {
         let surface = cone(axis_sign);
-        let carriers = [section(), reversed(&section())]
+        let on = section_on(axis_sign, 0.45, 0.5);
+        let carriers = [on.clone(), reversed(&on)]
             .iter()
             .flat_map(|e| (0..4).map(|k| seamed(e, k)))
             .collect::<Vec<_>>();
@@ -897,7 +902,7 @@ fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
     let cone = |motion: Option<&geom_core::RigidMotion<Interval>>| {
         let frame = geom::Frame::new(
             Point3::new(f(0.0), f(0.7) / slope, f(0.0)),
-            up,
+            -up,
             Vec3::unit_x(),
         );
         Surface::Cone(geom::Cone::at_apex(

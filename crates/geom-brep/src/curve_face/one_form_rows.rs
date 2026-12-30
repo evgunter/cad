@@ -117,7 +117,7 @@ fn from_the_residuals(s: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
         _ => factor,
     };
     [
-        crate::implicit_residual(s, p) * factor,
+        crate::implicit::search_residual(s, p) * factor,
         mid(implicit_enclosure(s, Box3::between(p, p))) * boxed,
     ]
 }
@@ -125,7 +125,7 @@ fn from_the_residuals(s: &Surface<f64>, p: Point3<f64>) -> [f64; 2] {
 /// The readings at a point of any carrier.
 fn at_a_point(s: &Surface<f64>, p: Point3<f64>, out: &mut Vec<(&'static str, f64)>) {
     let [residual, boxed] = from_the_residuals(s, p);
-    out.push(("implicit_residual", residual));
+    out.push(("search_residual", residual));
     out.push(("implicit_enclosure", boxed));
     let form = ImplicitForm::of(s).unwrap();
     out.push(("ImplicitForm", mid(form.value(form.framed_point(p)))));

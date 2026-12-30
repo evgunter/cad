@@ -486,7 +486,7 @@ fn read<T: crate::ScalarLanes>(
     };
     let off = |t: T| -> (Point3<T>, Margin<T>) {
         let p = net.eval(t);
-        (p, Margin::of(crate::implicit_residual(surface, p)))
+        (p, Margin::of(crate::implicit::search_residual(surface, p)))
     };
     // A piece that ended within the band at a knot, and those after it
     // within the band whole: read with the piece that leaves the band.
@@ -1268,7 +1268,7 @@ fn closed<T: Decide>(
     ((lo, hi), outer): ((T, T), (T, T)),
     (speed, shallow, joined): (T, bool, Option<SpanEnd>),
 ) -> Result<(T, Bracket<T>), CompositeRefusal> {
-    let residual = |t: T| crate::implicit_residual(surface, net.eval(t));
+    let residual = |t: T| crate::implicit::search_residual(surface, net.eval(t));
     let side = |t: T| {
         if shallow {
             match decide(CompositeRead::BracketBand, Margin::of(residual(t)), band) {

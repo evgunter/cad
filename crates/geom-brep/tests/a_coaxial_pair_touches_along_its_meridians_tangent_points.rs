@@ -10,11 +10,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::shared::surf::section_residual;
 use crate::shared::tol::band;
 use geom::{ConeSlope, Curve3, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
     Beside, CoaxialTangent, CurveKind, CurveUnread, ExtentBall, SectionError, SharedCurve,
-    SharedCurveTag, coaxial_tangent, coaxial_touch_sites, implicit_residual, shared_curves,
+    SharedCurveTag, coaxial_tangent, coaxial_touch_sites, shared_curves,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Tol, Vec3};
@@ -193,7 +194,7 @@ fn a_pair_that_touches_once_answers_its_circle_in_either_order() {
             for t in [0.0, 1.1, 2.7, 4.9] {
                 let p = got.circle.eval(t);
                 assert!(
-                    implicit_residual(a, p).abs() < 1e-12 && implicit_residual(b, p).abs() < 1e-12,
+                    section_residual(a, p).abs() < 1e-12 && section_residual(b, p).abs() < 1e-12,
                     "{name}: the circle lies on both at {t}"
                 );
             }

@@ -112,6 +112,8 @@ The full report, with every site, is `point-to-carrier.md` on branch `analysis/h
 
 Settled by PR 10985: the distance to the half-cone, apex included. PR 10706 is merged. The design question left is the spindle, the spline, and a kind whose residual only bounds the distance, and which readers take the exact form.
 
+The cone's arm has its one home: `geom::ConeSlope::signed_distance`, which `Cone::signed_distance` reads at a point (`crates/geom/src/surfaces/`). `implicit_residual`, `contain`, `solid_contain`, `offset_axial` and the clearance read it. `geom_brep::cone_elevation` is gone, and what still wants both halves reads `double_cone_elevation` by name.
+
 ## 2026-12-29: the rule, approved by Ev (PR 12130)
 
 One reading in `geom`, `Surface::on_carrier`, beside `Curve3::on_carrier` and total over the kinds: on by an upper bound, off by a lower one, with the side where the kind has two. The residual's value becomes a type that no `Margin` door takes, which also finds the sites the census missed.

@@ -50,14 +50,11 @@ fn cone(alpha: f64) -> Surface<f64> {
 }
 
 /// The point at slant `v` on the generator along `+x`, moved `d` along
-/// the cone's outward normal there (`v < 0` is the mirror nappe, its
-/// point on `−x`), as `(radius, height)`.
+/// the cone's outward normal there, as `(radius, height)`.
 fn off_cone(alpha: f64, v: f64, d: f64) -> (f64, f64) {
     let (s, c) = alpha.sin_cos();
-    let n = v.signum();
-    // The generator `(s, c)·v`, the normal `(c, −s)` turned to the
-    // point's side.
-    (v.abs() * s + d * c, v * c - n * d * s)
+    // The generator `(s, c)·v` and the normal `(c, −s)`.
+    (v * s + d * c, v * c - d * s)
 }
 
 /// The rim at slant `v`, `d` off the cone.
@@ -77,8 +74,8 @@ fn rim(alpha: f64, v: f64, d: f64) -> (Curve3<f64>, f64) {
 fn ruling(alpha: f64, (v0, v1): (f64, f64), d: f64) -> (Curve3<f64>, f64) {
     let (r0, h0) = off_cone(alpha, v0, 0.0);
     let (r1, h1) = off_cone(alpha, v1, d);
-    let a = Point3::new(r0 * v0.signum(), 0.0, h0);
-    let b = Point3::new(r1 * v1.signum(), 0.0, h1);
+    let a = Point3::new(r0, 0.0, h0);
+    let b = Point3::new(r1, 0.0, h1);
     let len = (b - a).norm();
     let line = Curve3::line(a, geom::stated_direction((b - a) / len));
     (line, len)
@@ -122,7 +119,7 @@ fn reads_its_distance(
     }
 }
 
-/// A rim at slant ±10 and ±300 on the flat cone, `d` off it.
+/// A rim at slant 10 and 300 on the flat cone, `d` off it.
 #[test]
 fn a_rim_off_a_flat_cone_images_at_its_distance() {
     assert!(
@@ -130,7 +127,7 @@ fn a_rim_off_a_flat_cone_images_at_its_distance() {
         "the height read is past the band"
     );
     let mut wrong = Vec::new();
-    for v in [10.0, -10.0, 300.0, -300.0] {
+    for v in [10.0, 300.0] {
         reads_its_distance(
             rim(FLAT, v, FLAT_OFF),
             (FLAT, FLAT_OFF, flat_band()),
@@ -141,12 +138,12 @@ fn a_rim_off_a_flat_cone_images_at_its_distance() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// A ruling from slant ±1 to ±300 on the flat cone whose far end stands
+/// A ruling from slant 1 to 300, and back, on the flat cone whose far end stands
 /// `d` off it.
 #[test]
 fn a_ruling_off_a_flat_cone_images_at_its_distance() {
     let mut wrong = Vec::new();
-    for span in [(1.0, 300.0), (-1.0, -300.0)] {
+    for span in [(1.0, 300.0), (300.0, 1.0)] {
         reads_its_distance(
             ruling(FLAT, span, FLAT_OFF),
             (FLAT, FLAT_OFF, flat_band()),
@@ -164,7 +161,7 @@ fn a_ruling_off_a_flat_cone_images_at_its_distance() {
 fn a_rim_off_a_cone_reads_its_two_legs_as_one_distance() {
     let mut wrong = Vec::new();
     for alpha in ALPHAS {
-        for v in [10.0, -10.0, 300.0, -300.0] {
+        for v in [10.0, 300.0] {
             reads_its_distance(
                 rim(alpha, v, OFF),
                 (alpha, OFF, band()),
@@ -182,7 +179,7 @@ fn a_rim_off_a_cone_reads_its_two_legs_as_one_distance() {
 fn a_ruling_off_a_cone_images_at_its_distance() {
     let mut wrong = Vec::new();
     for alpha in ALPHAS {
-        for span in [(1.0, 300.0), (-1.0, -300.0)] {
+        for span in [(1.0, 300.0), (300.0, 1.0)] {
             reads_its_distance(
                 ruling(alpha, span, OFF),
                 (alpha, OFF, band()),
@@ -210,33 +207,32 @@ fn a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly() {
     const CEILING_ULPS: f64 = 26.0;
     let mut wrong = Vec::new();
     for alpha in [0.1, 0.5] {
-        for span in [(1.0, 100.0), (-1.0, -100.0)] {
-            let (line, t1) = ruling(alpha, span, 0.0);
-            let ceiling = CEILING_ULPS * U * size(&line, t1);
-            let line = line.fixture_at(geom_core::lift::Embed);
-            let surface = cone(alpha).fixture_at(geom_core::lift::Embed);
-            let got = chart_pcurve(&line, &surface, band()).and_then(|image| {
-                PcurveCache::certify(
-                    image,
-                    Interval::from_f64(0.0),
-                    Interval::from_f64(t1),
-                    &line,
-                    &surface,
-                    band(),
-                )
-            });
-            match got {
-                Ok(cache) => {
-                    let width = cache.certificate().envelope;
-                    if width > ceiling {
-                        wrong.push(format!(
-                            "α {alpha}, {span:?}: width {width:e} = {:.1}·u·size, over {ceiling:e}",
-                            width / (ceiling / CEILING_ULPS)
-                        ));
-                    }
+        let span = (1.0, 100.0);
+        let (line, t1) = ruling(alpha, span, 0.0);
+        let ceiling = CEILING_ULPS * U * size(&line, t1);
+        let line = line.fixture_at(geom_core::lift::Embed);
+        let surface = cone(alpha).fixture_at(geom_core::lift::Embed);
+        let got = chart_pcurve(&line, &surface, band()).and_then(|image| {
+            PcurveCache::certify(
+                image,
+                Interval::from_f64(0.0),
+                Interval::from_f64(t1),
+                &line,
+                &surface,
+                band(),
+            )
+        });
+        match got {
+            Ok(cache) => {
+                let width = cache.certificate().envelope;
+                if width > ceiling {
+                    wrong.push(format!(
+                        "α {alpha}, {span:?}: width {width:e} = {:.1}·u·size, over {ceiling:e}",
+                        width / (ceiling / CEILING_ULPS)
+                    ));
                 }
-                Err(e) => wrong.push(format!("α {alpha}, {span:?}: {e:?}")),
             }
+            Err(e) => wrong.push(format!("α {alpha}, {span:?}: {e:?}")),
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");

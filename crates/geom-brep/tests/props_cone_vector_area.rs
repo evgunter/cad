@@ -8,7 +8,7 @@
 //! closure holds the apex. These rows measure such faces against
 //! Gauss–Legendre over the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`,
 //! which reads no boundary integral; and they pin what the form does need,
-//! each refused by name: one nappe (`geom_brep::ConeFaceRead::Nappe`), loops that close
+//! each refused by name: edges on the cone, which ends at its apex, loops that close
 //! (`geom_brep::SphereFaceRead::LoopClosed`) and bound their region once
 //! (`props_cone_loop_winding`), and a side (`geom_brep::ConeFaceRead::AreaSide`).
 //!
@@ -43,7 +43,7 @@ fn cone() -> Surface<f64> {
 }
 
 /// The chart `p(u, v) = apex + v·(sin α cos u, sin α sin u, cos α)`, `v`
-/// the signed slant, on both nappes.
+/// the signed slant: `v < 0` is on the other half of the double cone.
 fn chart(u: f64, v: f64) -> [f64; 3] {
     let (s, c) = ALPHA.sin_cos();
     [
@@ -54,7 +54,7 @@ fn chart(u: f64, v: f64) -> [f64; 3] {
 }
 
 /// The rim at slant `v`, traversed in azimuth from `u0` to `u1`; its
-/// circle parameter is the chart's `u` on either nappe.
+/// circle parameter is [`chart`]'s `u` on either half.
 fn rim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {
     let (s, c) = ALPHA.sin_cos();
     topo::edge(
@@ -120,7 +120,7 @@ fn reversed(verts: &[(f64, f64)]) -> Vec<(f64, f64)> {
     verts.iter().rev().copied().collect()
 }
 
-/// The polygon reflected onto the other nappe, `v ↦ −v`.
+/// The polygon reflected onto the other half, `v ↦ −v`.
 fn mirrored(verts: &[(f64, f64)]) -> Vec<(f64, f64)> {
     verts.iter().map(|&(u, v)| (u, -v)).collect()
 }
@@ -204,9 +204,18 @@ fn oracle(rects: &[Rect]) -> (f64, f64) {
 }
 
 fn measure(loops: &[Vec<LoopEdge<f64>>], sense: bool) -> Result<(f64, f64), PropsError> {
+    measure_on(&cone(), loops, sense)
+}
+
+/// [`measure`] on the half `on` of [`cone`]'s double cone.
+fn measure_on(
+    on: &Surface<f64>,
+    loops: &[Vec<LoopEdge<f64>>],
+    sense: bool,
+) -> Result<(f64, f64), PropsError> {
     let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
     curved_face_loops(
-        &cone(),
+        on,
         &loops,
         geom_brep::FaceSense::of_same_sense(sense),
         band(),
@@ -214,9 +223,9 @@ fn measure(loops: &[Vec<LoopEdge<f64>>], sense: bool) -> Result<(f64, f64), Prop
     .map(|fc| (fc.flux, fc.area))
 }
 
-fn side(loops: &[Vec<LoopEdge<f64>>]) -> Result<MaterialSign, PropsError> {
+fn side(on: &Surface<f64>, loops: &[Vec<LoopEdge<f64>>]) -> Result<MaterialSign, PropsError> {
     let loops: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
-    boundary_material_sign_loops(&cone(), &loops, band())
+    boundary_material_sign_loops(on, &loops, band())
 }
 
 /// A face as chart polygons (outer first, then holes wound against it)
@@ -228,7 +237,7 @@ struct Face {
 }
 
 impl Face {
-    /// The same face on the other nappe, its region mirrored with it.
+    /// The same face on the other half, its region mirrored with it.
     fn mirrored(&self) -> Face {
         Face {
             loops: self.loops.iter().map(|l| mirrored(l)).collect(),
@@ -241,12 +250,17 @@ impl Face {
     }
 }
 
-/// **`name` measures its oracle on both nappes, both traversals and
-/// both senses**, its flux signed by the traversal and its area not;
+/// **`name` measures its oracle on both halves, both traversals and
+/// both senses** (the chart's normal `p_u × p_v` points away from the axis
+/// on both, so one oracle signs them), its flux signed by the traversal and its area not;
 /// and the gate reads the side the traversal encodes. The flux and
 /// area agree with the oracle to `1e-12` relative to the area's scale.
 fn measures_exactly(name: &str, face: &Face) {
-    for (nappe, face) in [("v > 0", face.clone()), ("v < 0", face.mirrored())] {
+    for (half, way, face) in [
+        ("v > 0", 1.0, face.clone()),
+        ("v < 0", -1.0, face.mirrored()),
+    ] {
+        let on = geom::test_support::half(&cone(), way);
         let (flux_ccw, area) = oracle(&face.rects);
         let scale = area.max(1.0);
         for forward in [true, false] {
@@ -262,17 +276,17 @@ fn measures_exactly(name: &str, face: &Face) {
             });
             let want_flux = orient * flux_ccw;
             for sense in [true, false] {
-                let (flux, got) = measure(&loops, sense).unwrap_or_else(|e| {
-                    panic!("{name} ({nappe}, forward {forward}, sense {sense}): refused {e:?}")
+                let (flux, got) = measure_on(&on, &loops, sense).unwrap_or_else(|e| {
+                    panic!("{name} ({half}, forward {forward}, sense {sense}): refused {e:?}")
                 });
                 assert!(
                     (got - area).abs() <= 1e-12 * scale,
-                    "{name} ({nappe}, forward {forward}, sense {sense}): area {got:.15e} \
+                    "{name} ({half}, forward {forward}, sense {sense}): area {got:.15e} \
                      against the oracle's {area:.15e}"
                 );
                 assert!(
                     (flux - want_flux).abs() <= 1e-12 * scale,
-                    "{name} ({nappe}, forward {forward}, sense {sense}): flux {flux:.15e} \
+                    "{name} ({half}, forward {forward}, sense {sense}): flux {flux:.15e} \
                      against the oracle's {want_flux:.15e}"
                 );
             }
@@ -282,9 +296,9 @@ fn measures_exactly(name: &str, face: &Face) {
                 Sign::Negative
             };
             assert_eq!(
-                side(&loops).ok(),
+                side(&on, &loops).ok(),
                 Some(MaterialSign::Encoded(want_side)),
-                "{name} ({nappe}, forward {forward}): the side the traversal encodes"
+                "{name} ({half}, forward {forward}): the side the traversal encodes"
             );
         }
     }
@@ -380,41 +394,17 @@ fn a_sector_reaching_the_apex_measures_exactly() {
     measures_exactly("apex sector", &apex_sector());
 }
 
-/// The `(predicate, sign)` verdicts one `curved_face_loops` call records.
-fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
-    let bracket = geom_core::k_stats::Bracket::open();
-    let _ = measure(loops, true);
-    bracket
-        .finish()
-        .verdicts
-        .iter()
-        .map(|v| (v.predicate.to_string(), v.sign))
-        .collect()
-}
-
-/// **A face crossing the apex onto the other nappe refuses**, named
-/// `geom_brep::ConeFaceRead::Nappe`: the chart's area element changes sign at the
-/// apex, so the boundary's integral is no area there. The quad
+/// **A face crossing the apex onto the other half refuses**, by an edge
+/// that stands off the cone there: the cone ends at its apex. The quad
 /// `[0, 1] × [−1, 2]` runs its generators through the apex.
 #[test]
 fn a_face_crossing_the_apex_refuses_by_name() {
     let quad = [(0.0, -1.0), (1.0, -1.0), (1.0, 2.0), (0.0, 2.0)];
     for loops in [vec![chart_loop(&quad)], vec![chart_loop(&reversed(&quad))]] {
-        let got = measure(&loops, true);
+        let got = measure(&loops, true).err();
         assert!(
-            matches!(got, Err(PropsError::NappeSpanning)),
-            "a face on both nappes must refuse NappeSpanning; got {got:?}"
-        );
-        let v = verdicts(&loops);
-        assert!(
-            v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
-                Sign::Negative
-            )) && v.contains(&(
-                geom_brep::ConeFaceRead::Nappe.erased().to_string(),
-                Sign::Positive
-            )),
-            "the refusal is geom_brep::ConeFaceRead::Nappe's, both ends decided: {v:?}"
+            matches!(got, Some(PropsError::OffSurface { .. })),
+            "a face past the apex is off the cone: {got:?}"
         );
     }
 }
@@ -1028,7 +1018,7 @@ fn the_material_sign_refuses_what_the_flux_lane_refuses() {
         ),
     ] {
         let flux = measure(&loops, true).err();
-        let gate = side(&loops).err();
+        let gate = side(&cone(), &loops).err();
         assert!(
             matches!(
                 flux,

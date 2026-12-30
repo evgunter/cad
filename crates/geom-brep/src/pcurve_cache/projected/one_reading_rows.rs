@@ -9,7 +9,7 @@
 //! `f64` and at `Interval`, whose enclosures must meet.
 //!
 //! Every chart the lane admits: the sphere, the cylinder, a narrow and
-//! a wide cone on both nappes, and a ring and a near-horn torus. The
+//! a wide cone, and a ring and a near-horn torus. The
 //! points are the surface's own at `(u, v)` sweeping more than a turn in
 //! `u` (so across the angle window's cut at `−1` and `atan2`'s at `π`),
 //! each moved along the normal by `0`, `±1e-6` and `1e-3` (a channel
@@ -70,7 +70,7 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
 }
 
 /// The surface parameters swept: `u` past a turn, `v` per chart
-/// (both nappes on a cone, clear of the poles on the sphere, all round
+/// (clear of the apex on a cone and of the poles on the sphere, all round
 /// the tube on a torus).
 fn samples(name: &str) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
@@ -81,14 +81,8 @@ fn samples(name: &str) -> Vec<(f64, f64)> {
             let v = match name {
                 "sphere" => -1.4 + 2.8 * s,
                 "cylinder" => -2.0 + 4.0 * s,
-                // Both nappes, clear of the apex.
-                _ if name.ends_with("cone") => {
-                    if j < 6 {
-                        -2.0 + 1.9 * s
-                    } else {
-                        0.1 + 1.9 * s
-                    }
-                }
+                // Clear of the apex.
+                _ if name.ends_with("cone") => 0.1 + 1.9 * s,
                 // A turn and a bit of the tube.
                 _ => -3.3 + 6.8 * s,
             };

@@ -7423,13 +7423,14 @@ type SingularLine = (Axis, (f64, f64));
 ///
 /// The boundary's own range encloses `v` over the boundary. The face's `v`
 /// peaks on its boundary or at the apex, so that range widened to the
-/// apex's `v` holds it, and the range alone does wherever it holds that `v`
-/// already. It does when the apex is on the boundary, and when the boundary
-/// meets both nappes. Otherwise the boundary lies on one nappe, off the
-/// apex; were the apex inside the face, a small circle about it would be
-/// homologous, on the punctured nappe, to the whole boundary, which would
-/// wind once. So a boundary winding nowhere leaves the apex off the face, or
-/// its `v` inside the range.
+/// apex's `v` holds it, and the range alone does where the apex is on the
+/// boundary. Where it is not, and inside the face, a small circle about it
+/// would be homologous, on the cone less its apex, to the whole boundary,
+/// which would wind once. So a boundary winding nowhere leaves the apex off
+/// the face, or its `v` inside the range.
+///
+/// The cone ends at its apex, so no face of it reaches under that `v`,
+/// whatever the enclosure of its boundary does.
 fn cone_slants(
     cone: &geom::Cone<Interval>,
     offset: impl Fn(Point3<Interval>, Vec3<Interval>) -> Interval,
@@ -7437,14 +7438,12 @@ fn cone_slants(
 ) -> (f64, f64) {
     let slant = offset(cone.held_point(), cone.axis()) / cone.slope().cos();
     let (lo, hi) = (certified_lo(slant), certified_hi(slant));
-    if off_apex {
-        return (lo, hi);
-    }
     let apex = cone.apex_v();
-    (
-        min_bound(lo, certified_lo(apex)),
-        max_bound(hi, certified_hi(apex)),
-    )
+    let end = certified_lo(apex);
+    if off_apex {
+        return (max_bound(lo, end), hi);
+    }
+    (end, max_bound(hi, certified_hi(apex)))
 }
 
 /// **A carrier's singular set as chart lines**, each enclosed: every

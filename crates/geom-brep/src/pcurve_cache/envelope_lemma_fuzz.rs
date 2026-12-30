@@ -355,24 +355,30 @@ fn on_chart(s: &mut fuzz::Rng, class: Class) -> (Surface<f64>, Curve3<f64>) {
             let v0 = sign(s) * s.range(0.2, 3.0);
             let center = at + axis * (v0 * half_angle.cos());
             let radius = v0.abs() * half_angle.sin();
-            // A mirror-nappe rim's chart azimuth is the spatial one plus
-            // π, so its `u_ref` is the spatial direction.
             let spatial = if v0 > 0.0 { r } else { -r };
-            (chart, circle(center, axis * sign(s), radius, spatial))
+            (
+                geom::test_support::half(&chart, v0),
+                circle(center, axis * sign(s), radius, spatial),
+            )
         }
         Class::ConeRuling | Class::ConeRulingAtApex => {
             let (chart, half_angle) = cone(s);
             let generator = axis * half_angle.cos() + r * half_angle.sin();
-            let v0 = if class == Class::ConeRuling {
-                sign(s) * s.range(0.2, 3.0)
+            // At the apex it is read on the half that it runs into, and it
+            // is that half's whichever way it runs from anywhere else.
+            let way = sign(s);
+            let (v0, on) = if class == Class::ConeRuling {
+                // Clear of the apex over the line's own interval.
+                let v0 = sign(s) * s.range(1.2, 3.0);
+                (v0, v0)
             } else {
-                sign(s) * band().zero() * s.range(0.0, 0.9)
+                (sign(s) * band().zero() * s.range(0.0, 0.9), way)
             };
             (
-                chart,
+                geom::test_support::half(&chart, on),
                 Curve3::line(
                     at + generator * v0,
-                    geom_core::UnitVec3::along(generator * (sign(s) * s.range(0.2, 3.0))),
+                    geom_core::UnitVec3::along(generator * (way * s.range(0.2, 3.0))),
                 ),
             )
         }
@@ -2002,7 +2008,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
         ),
         (
             Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
                 geom::ConeSlope::fixture_half_angle(0.4),
             )),
             circle(
@@ -2011,7 +2017,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
                 0.4f64.tan(),
                 -Vec3::unit_x(),
             ),
-            "cone rim (lower nappe)",
+            "cone rim (axis down)",
         ),
     ];
     let (t0, t1) = (0.2, 2.9);
@@ -2311,16 +2317,19 @@ fn cone_section_wide(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
     let side = axis.cross(u_ref);
     let normal = axis * tilt.cos() + (u_ref * s.range(-1.0, 1.0) + side).normalize() * tilt.sin();
     let normal = normal.normalize();
+    let side_of_apex = sign(s);
     let plane = Surface::Plane {
         frame: geom::Frame::new(
-            apex + axis * (s.range(0.5, 3.0) * sign(s)),
+            apex + axis * (s.range(0.5, 3.0) * side_of_apex),
             normal,
             unit(s).cross(normal).normalize(),
         ),
     };
     let fixture_reach = crate::Reach::fixture(apex, 4.0);
     match crate::intersect::plane_cone_section(&plane, &cone, &fixture_reach, band()) {
-        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e)),
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => {
+            Some((geom::test_support::half(&cone, side_of_apex), e))
+        }
         _ => None,
     }
 }
@@ -2371,16 +2380,19 @@ pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f6
     let side = axis.cross(u_ref);
     let normal = axis * tilt.cos() + (u_ref * s.range(-1.0, 1.0) + side).normalize() * tilt.sin();
     let normal = normal.normalize();
+    let side_of_apex = sign(s);
     let plane = Surface::Plane {
         frame: geom::Frame::new(
-            apex + axis * (s.range(0.5, 3.0) * sign(s)),
+            apex + axis * (s.range(0.5, 3.0) * side_of_apex),
             normal,
             unit(s).cross(normal).normalize(),
         ),
     };
     let reach = crate::Reach::fixture(apex, 4.0);
     match crate::intersect::plane_cone_section(&plane, &cone, &reach, band()) {
-        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e)),
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => {
+            Some((geom::test_support::half(&cone, side_of_apex), e))
+        }
         _ => None,
     }
 }
@@ -3436,6 +3448,8 @@ fn a_moved_carrier_stored_about_a_far_centre_reads_its_heights_bounds() {
         ),
         geom::ConeSlope::fixture_half_angle(bits("3fc6682515411020")),
     ));
+    // The section is on the half that the frame's axis runs away from.
+    let cone = geom::test_support::half(&cone, -1.0);
     let axis = Vec3::new(
         0.29300814247665624,
         0.11331588887278475,

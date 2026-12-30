@@ -84,13 +84,14 @@ fn wrong_with(
 
 /// **A segment along a cone's axis or beside it reads its distance whole,
 /// in no cut**: half-angles from thin to flat, on the axis and half an ε,
-/// an ε and a thousandth off it, on either nappe's side of the apex, its
+/// an ε and a thousandth off it, its
 /// near end where it stands 9, 11 and 1000 ε from the cone. At offset
-/// `x` and height `h` that is `h sin α − x cos α`, least at the near end.
-/// Red while such a stretch is read by its box or its distance's gradient
-/// alone; where the reading takes one of the cone's two lines (the far
-/// nappe's segments off the axis then read too far); and where the
-/// offset or the height is not read.
+/// `x` and height `h` over the apex that is `h sin α − x cos α`, and as far
+/// under the apex it is `h sin α + x cos α` where the foot on the ruling is
+/// past the apex, and else the way to the apex, `√(x² + h²)`, each least at
+/// the near end. Red while such a stretch is read by its box or its distance's
+/// gradient alone; where one under the apex is read off the ruling's line;
+/// and where the offset or the height is not read.
 #[test]
 fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
     let eps = band().zero();
@@ -105,11 +106,15 @@ fn a_segment_beside_a_cones_axis_reads_its_distance_whole() {
             for bands in [9.0, 11.0, 1000.0] {
                 let truth = bands * eps;
                 let h = (truth + x * cos) / sin;
-                for nappe in [1.0, -1.0] {
+                // Under the apex the ruling runs `s` of its way before the
+                // point's foot: the foot is on the cone where `s ≥ 0`.
+                let (e, s) = (x * cos + h * sin, x * sin - h * cos);
+                let behind = e.hypot(s.min(0.0));
+                for (side, up, truth) in [("over", 1.0, truth), ("under", -1.0, behind)] {
                     wrong.extend(wrong_with(
-                        &format!("half-angle {alpha}, {x:e} off, {bands} ε, nappe {nappe}"),
+                        &format!("half-angle {alpha}, {x:e} off, {bands} ε, {side} the apex"),
                         &cone,
-                        ([x, 0.0, nappe * h], [x, 0.0, nappe * (h + 1.0)]),
+                        ([x, 0.0, up * h], [x, 0.0, up * (h + 1.0)]),
                         truth,
                     ));
                 }
@@ -263,7 +268,7 @@ fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
 /// stretch that no other floor does**: along the stretch
 /// ([`off_round_along`]), a segment on the axis of a cone, an apple and a
 /// lemon, and an arc in a plane along the axis of a cylinder and a ring
-/// torus; jointly along an arc ([`geom::cover::arc_forms`], in the signed
+/// torus; jointly along an arc ([`geom::cover::arc_form`], in the signed
 /// forms' floor), one about
 /// the axis of the cone and the lemon and one in a tilted plane off the
 /// others. In both poses the named reading is past the band and every other
