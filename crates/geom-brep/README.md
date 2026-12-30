@@ -1740,9 +1740,7 @@ cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
-(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
-and a wall that goes all the way round between two flanges, or beside one
-(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
+(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`).
 At first the square end will refuse along an edge that is neither straight
 nor a circle, beside a round whose radius is no more than `t`, and where two
 curved walls that lean differently meet at the rim.

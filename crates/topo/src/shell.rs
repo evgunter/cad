@@ -174,8 +174,10 @@
 //! The shell asks it at `Interval` and `Sym` over it. **At `f64`, `Probe` and
 //! `Sym<f64>` it does not ask yet, and there a curved crossing shells
 //! silently wrong.** The one exception is a body in which [`wall_clearance`]
-//! passed two flat walls nearer than two walls, with air between them. In such
-//! a body every curved solid is asked, at every scalar ([`CavityGate::asked`]).
+//! passed two flat walls nearer than two walls, with air between them, or in
+//! which the hollow runs on past the end of an opened wall that goes all the
+//! way round ([`runs_on_past_an_opening`]). In such a body every curved solid
+//! is asked, at every scalar ([`CavityGate::asked`]).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -297,8 +299,10 @@
 //!   revolve mints), or two branches whose seams meet there (a cap cut
 //!   along a meridian). Built between two boundaries (one face
 //!   walking one seam, the band a full revolve mints): that chart's rim
-//!   is TWO bands, one at each boundary, the second a face of its own
-//!   recorded as one more part of the rim ([`band_between_boundaries`]).
+//!   is TWO bands, one at each boundary, each a part of the rim
+//!   ([`band_between_boundaries`]). A band lies in the opened face, or,
+//!   where a wall rises beside the face there, past its end under that
+//!   wall, and faces the hollow.
 //!   A band of several branches between two boundaries refuses
 //!   [`ShellError::OpenFaceRimNotExpressible`].
 //! - **A window that does not wrap** is cut from its two regions, exactly as
@@ -1882,8 +1886,8 @@ impl RimPart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RimPlace {
     /// The only part of its region at the outer boundary. On a chart that
-    /// wraps its period, the band that the surviving side's own first face is
-    /// in.
+    /// wraps its period, the band at the first boundary, whichever region it
+    /// is in.
     Round,
     /// The only one at a hole and not at the outer boundary, where the opened
     /// face has just one hole. On a chart that wraps its period between two
@@ -2371,7 +2375,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    let needs_it = narrow_air || runs_on_past_an_opening(body, &cavity, &cells, open_faces, band);
+    cavity_embedded(&cavity, &mut scope, &solids, needs_it, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -5716,7 +5721,7 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. [`CavityGate::asked`] says which
 /// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
-/// a pair across `narrow_air`.
+/// a pair across a narrow slot's air.
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5743,11 +5748,11 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
-    narrow_air: bool,
+    needs_it: bool,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, needs_it);
     if asked.is_empty() {
         return Ok(());
     }
@@ -5852,6 +5857,43 @@ mod passing_rows {
     }
 }
 
+/// Whether the hollow runs on past the end of an opened face that goes all the
+/// way round, under a wall that rises beside it ([`region_at`]): a corner of
+/// the cavity that stands for an end of the face's seam lies past that end.
+///
+/// A corner that is not placed says nothing: the rim's own reading of it
+/// refuses.
+fn runs_on_past_an_opening<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    cavity: &Body<T>,
+    cells: &MovedCells,
+    open_faces: &[FaceKey],
+    band: Band,
+) -> bool {
+    let past = |seam: EdgeKey, v: VertexKey| {
+        let Some(curve) = body.proven_edge(seam).certified() else {
+            return false;
+        };
+        let corner = cavity
+            .vertices()
+            .map(|(corner, _)| corner)
+            .find(|&corner| cells.vertex(corner) == VertexOrigin::Vertex(v));
+        corner.is_some_and(|corner| {
+            let at = cavity.resolve_vertex_point(corner, crate::live::Proven);
+            matches!(
+                placed_on(curve.carrier(), curve.params(), at, band),
+                Ok(Some((geom_brep::curve_pair::Place::Past, _)))
+            )
+        })
+    };
+    open_faces.iter().any(|&face| {
+        let seams = interior_edges(body, &[face]);
+        !seams.is_empty()
+            && matches!(wraps_its_period(body, &[face], band), Ok(true))
+            && (seams.iter()).any(|&seam| edge_ends(body, seam).into_iter().any(|v| past(seam, v)))
+    })
+}
+
 /// **Which solids' cavities the shell asks the verdict door of**, by scalar.
 ///
 /// The door answers at every scalar with certification rights, but the
@@ -5865,7 +5907,7 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// A solid's cavity is asked only where the body holds a narrow slot
+    /// A solid's cavity is asked only where the body needs it
     /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
     /// wrong (module docs).
     WaitsOnTheEngineRows,
@@ -5879,10 +5921,12 @@ impl CavityGate {
         }
     }
 
-    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
-    /// walls across `narrow_air` or did not.
+    /// **The solids asked**, of a body that needs the question or does not:
+    /// one in which [`wall_clearance`] passed two walls across a narrow slot's
+    /// air, or [`runs_on_past_an_opening`].
     ///
-    /// Where it did, every curved solid is asked at every scalar. A gate that
+    /// Where it does, every curved solid is asked at every scalar. Either
+    /// refused the whole body without this question. A gate that
     /// took that air for material refused the whole body, and so stood in
     /// front of any curved wall in it that crosses another: a flat round
     /// void's two ends part, while its rim may run through the wall round it,
@@ -5893,7 +5937,7 @@ impl CavityGate {
         cavity: &Body<T>,
         scope: &mut crate::offset_together::Scope,
         solids: &[SolidKey],
-        narrow_air: bool,
+        needs_it: bool,
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
@@ -5905,7 +5949,7 @@ impl CavityGate {
         };
         match self {
             Self::Asks => solids.to_vec(),
-            Self::WaitsOnTheEngineRows if narrow_air => {
+            Self::WaitsOnTheEngineRows if needs_it => {
                 solids.iter().copied().filter(curved).collect()
             }
             Self::WaitsOnTheEngineRows => Vec::new(),

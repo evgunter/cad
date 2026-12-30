@@ -44,9 +44,7 @@ surfaces has no offset point.
 *What still refuses.* Two openings that share an edge
 (`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), a curved face
 where a hole's outline runs into an outer boundary
-(`an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross`), a wall that
-goes all the way round beside a flange
-(`a-flanged-tube-does-not-open-at-its-narrow-wall`), outlines
+(`an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross`), outlines
 that meet at a corner or along an edge without crossing (something is one wall's
 thickness away), and a face that the walls beside it use up. A boss that stands on the
 opened face alone refuses as it should, since nothing would hold what is left of

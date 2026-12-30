@@ -916,6 +916,126 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     }
 }
 
+/// The meridian `outline` turned all the way round and shelled at 1/16 with
+/// the wall of its first segment open: that wall, and each name of the shell's
+/// table by kind.
+fn opened_round_wall(outline: &[(f64, f64)]) -> (StableName, Vec<StableName>) {
+    use editor_core::{LoopProgram, ProfileProgram};
+    let mut r = corpus::Recorder::new();
+    let profile = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![
+            LoopProgram::polygon(outline.iter().copied())
+                .unwrap()
+                .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let part = r.insert(fixture::revolve_about(
+        profile,
+        (0.0, 0.0),
+        crate::fixture::along_y(),
+        fixture::ang(std::f64::consts::TAU),
+    ));
+    let piece = fixture::piece(&r.doc, part, 0, 0);
+    let wall = editor_core::band(part, piece);
+    let shell = r.insert(Node::shell(
+        editor_core::Operand::output(part, 0),
+        fixture::len(0.0625),
+        crate::fixture::flat(vec![wall.clone()]),
+    ));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "{outline:?}:\n{}", bad.join("\n"));
+    let body = body_of(&ev, shell);
+    assert_eq!(topo::validate_geometric(&body, Tol::witness()), Ok(()));
+    let table = ev.table_at(shell).expect("evaluated");
+    let names: Vec<_> = table
+        .iter()
+        .map(|(name, entry)| {
+            let one = matches!(entry, editor_core::names::Entry::Unique(_));
+            assert!(one, "{name:?} is one entity's");
+            name.clone()
+        })
+        .collect();
+    let cells = body.faces().count() + body.edges().count() + body.vertices().count();
+    assert_eq!(names.len(), cells + 1, "each cell, and the body");
+    (wall, names)
+}
+
+/// **A tube's plain end is named as if its other end had no flange, and the
+/// flange's end is a wall's end**: the band at the plain end, the piece of the
+/// wall's seam in it and that piece's corners. Under the flange the hollow
+/// goes on, so the band there is no rim of the opened face, and its piece is
+/// the seam's twin's. With a flange at each end neither band is a rim.
+#[test]
+fn a_flange_leaves_the_names_at_a_tubes_other_end() {
+    use editor_core::names::Qualifier;
+    // The wall first, so that it and the plain end have the same pieces.
+    let plain = [(0.5, 0.5), (0.5, 1.5), (0.25, 1.5), (0.25, 0.5)];
+    let flanged = [
+        (0.5, 0.5),
+        (0.5, 1.5),
+        (0.25, 1.5),
+        (0.25, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.5),
+    ];
+    let bobbin = [
+        (0.5, 0.5),
+        (0.5, 1.5),
+        (1.0, 1.5),
+        (1.0, 2.0),
+        (0.25, 2.0),
+        (0.25, 0.0),
+        (1.0, 0.0),
+        (1.0, 0.5),
+    ];
+    let (wall, of_plain) = opened_round_wall(&plain);
+    let (same, of_flanged) = opened_round_wall(&flanged);
+    assert_eq!(wall, same, "the two walls have one name");
+    let (_, of_bobbin) = opened_round_wall(&bobbin);
+
+    let rims = |names: &[StableName]| -> Vec<RoleSeg> {
+        let last = names.iter().filter_map(|name| name.path.last().cloned());
+        last.filter(|seg| matches!(seg, RoleSeg::Rim(_) | RoleSeg::HoleRim { .. }))
+            .collect()
+    };
+    let ends = |names: &[StableName]| {
+        let last = names.iter().filter_map(|name| name.path.last());
+        last.filter(|seg| matches!(seg, RoleSeg::WallEnd(_)))
+            .count()
+    };
+    let pieces = |names: &[StableName], twin: bool| -> Vec<StableName> {
+        names
+            .iter()
+            .filter(|name| {
+                let cut = matches!(
+                    name.path.last(),
+                    Some(RoleSeg::Fragment(Qualifier::Ends(_)))
+                );
+                cut && matches!(name.path[0], RoleSeg::Inner(_)) == twin
+            })
+            .cloned()
+            .collect()
+    };
+    assert_eq!((rims(&of_plain).len(), ends(&of_plain)), (2, 0));
+    assert_eq!((rims(&of_flanged).len(), ends(&of_flanged)), (1, 1));
+    assert_eq!((rims(&of_bobbin).len(), ends(&of_bobbin)), (0, 2));
+    assert!(rims(&of_plain).contains(&rims(&of_flanged)[0]));
+
+    let counts = |names: &[StableName]| (pieces(names, false).len(), pieces(names, true).len());
+    assert_eq!(counts(&of_plain), (2, 0));
+    assert_eq!(counts(&of_flanged), (1, 1));
+    assert_eq!(counts(&of_bobbin), (0, 2));
+    assert!(
+        pieces(&of_plain, false).contains(&pieces(&of_flanged, false)[0]),
+        "the piece at the plain end: {:?}, of {:?}",
+        pieces(&of_flanged, false),
+        pieces(&of_plain, false),
+    );
+}
+
 /// A prism of `outline`, 2 high, shelled at 1/8 with its side `side` open.
 fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, RecipeNodeId) {
     use editor_core::{LoopProgram, ProfileProgram};
