@@ -3197,3 +3197,52 @@ fn a_loops_cover_ends_with_its_windows_motion() {
         }
     }
 }
+
+/// **An arc's farthest from a point is never short of the arc, and on a long
+/// ellipse is no farther than its box**: many arcs of many ellipses, held
+/// from a point of them and from their centre, against the farthest of points
+/// along each, from sites in and round it.
+#[test]
+fn an_arcs_farthest_from_a_point_holds_it_and_is_within_its_box() {
+    let rng =
+        &mut fuzz::start("cover::an_arcs_farthest_from_a_point_holds_it_and_is_within_its_box");
+    for _ in 0..fuzz::scaled(400) {
+        let (at, axis, toward) = (point(rng, 3.0), unit(rng), unit(rng));
+        let semi = (
+            geom_core::Size::fixture(rng.range(0.1, 9.0)),
+            geom_core::Size::fixture(1.0),
+        );
+        let e = if rng.range(0.0, 1.0) < 0.5 {
+            crate::Ellipse::anchored(at, axis, toward, semi.0, semi.1)
+        } else {
+            crate::Ellipse::new(Frame::new(at, axis, toward), semi.0, semi.1)
+        };
+        let curve = Curve3::Ellipse(e);
+        let from = rng.range(-3.0, 3.0);
+        let run = rng.range(0.01, TAU);
+        let cover = curve
+            .cover_over(ParamWindow::new(from, from + run))
+            .unwrap();
+        let (centre, radius) = cover.ball();
+        for reach in [0.0, 0.1, 1.0, 5.0] {
+            let site = centre + unit(rng) * (reach * radius);
+            let sampled = (0..=400).fold(0.0_f64, |far, k| {
+                let p = curve.eval(from + run * f64::from(k) / 400.0);
+                far.max(p.distance(site))
+            });
+            let got = cover.farthest_from(&Site::Point(site));
+            let slack = 1e-13 * (1.0 + got + (site - Point3::origin()).norm());
+            assert!(
+                sampled <= got + slack,
+                "{got} is short of {sampled}; {}",
+                fuzz::replay()
+            );
+            let boxed = super::box_farthest(cover.box_in(&BoxAxes::World), site);
+            assert!(
+                got <= boxed + slack,
+                "{got} is past the box's {boxed}; {}",
+                fuzz::replay()
+            );
+        }
+    }
+}
