@@ -302,6 +302,8 @@ enum ClearBy {
     Plane,
     /// It is inside the round hollow that the face is the wall of.
     Hollow,
+    /// The face is inside the round hollow that it is the wall of.
+    Bore,
     /// It parts from the face close by.
     Parting,
 }
@@ -312,12 +314,18 @@ impl<T: geom_brep::ScalarLanes> Touch<'_, T> {
     /// their run beside each other. Asked where the direction straight behind the
     /// face is outside the edge's wedge.
     fn is_clear(&self, wall: &Wall<'_, T>) -> bool {
-        let by = [ClearBy::Plane, ClearBy::Hollow, ClearBy::Parting];
+        let by = [
+            ClearBy::Plane,
+            ClearBy::Hollow,
+            ClearBy::Bore,
+            ClearBy::Parting,
+        ];
         any_says(CensusRead::TouchWallClears, Sign::Positive, by, |by| {
             let past = match by {
                 ClearBy::Parting => return self.parts(wall),
                 ClearBy::Plane => self.past_the_plane(wall),
-                ClearBy::Hollow => self.past_the_hollow(wall),
+                ClearBy::Hollow => self.past_a_hollow(wall, self.floor, &wall.sheet),
+                ClearBy::Bore => self.past_a_hollow(wall, &wall.sheet, self.floor),
             };
             let past = Margin::of(past.ok_or(AttemptEnd::Unread)?);
             Ok(decide(CensusRead::TouchHeldApart, past, self.band)? != Sign::Positive)
@@ -393,13 +401,19 @@ impl<T: geom_brep::ScalarLanes> Touch<'_, T> {
         Some(runs)
     }
 
-    /// **How far `wall` goes out of the hollow that the face is the wall of**,
-    /// from above: by its farthest from the hollow's centre or axis, and past
-    /// its own end, where the solid runs on, by its lean ([`Self::sunk`]).
-    fn past_the_hollow(&self, wall: &Wall<'_, T>) -> Option<T> {
-        let (site, radius) = self.floor.hollow()?;
-        // cover-reader: examines — a wall read as reaching farther than it does leaves the hollow sooner, which leaves the touch in band and never at rest
-        let cover = crate::cover::face_cover(self.body, wall.sheet.key, self.band).ok()?;
+    /// **How far `inside` goes out of the hollow that `around` is the wall of**,
+    /// one of them `wall` and the other the face, from above: by its farthest
+    /// from the hollow's centre or axis, and past its own end, where the solid
+    /// runs on, by the wall's lean ([`Self::sunk`]).
+    fn past_a_hollow(
+        &self,
+        wall: &Wall<'_, T>,
+        around: &Sheet<'_, T>,
+        inside: &Sheet<'_, T>,
+    ) -> Option<T> {
+        let (site, radius) = around.hollow()?;
+        // cover-reader: examines — a sheet read as reaching farther than it does leaves the hollow sooner, which leaves the touch in band and never at rest
+        let cover = crate::cover::face_cover(self.body, inside.key, self.band).ok()?;
         let sunk = self.sunk(wall, T::zero() - wall.lean)?;
         Some(sunk.max(cover.farthest_from(&site) - radius))
     }

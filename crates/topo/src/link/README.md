@@ -505,7 +505,7 @@ makes a meeting off the ties. That is the embedding question's
 ([topology.tiers]). *Not yet*: the gate does not ask it
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 
-**A wall is clear** by one of three readings.
+**A wall is clear** by one of these readings.
 
 - **The face's tangent plane** has the face behind it and the wall in front. A
   convex face is behind it, all of it, and of another its support along `n` is
@@ -516,7 +516,8 @@ makes a meeting off the ties. That is the embedding question's
   Of any other wall its support along `−n` is read.
 - **The hollow that the face is the wall of**, a sphere's or a cylinder's inside:
   the farthest that the wall stands from its centre or axis is no more than its
-  radius.
+  radius. So is the face inside a hollow that the wall is the wall of, a pin in a
+  hole.
 - **The wall parts from the face close by.** To second order the edge stands
   `leaves·τ²/2` over the face at `τ` along it, by its own bend and the face's. A
   wall that leaves the edge along `s`, square to `t`, with outward normal `m`, stands
@@ -552,8 +553,9 @@ inside the wall, and stands over the inside of the face.
 
 What is neither is in band. An edge whose wedge is a cusp or a slit stays there.
 So does one where a wall's bend all but matches the face's and neither the plane
-nor the hollow holds the two apart: a strip of a spheroid's bore on a ball that
-bends a two-thousandth more than it does.
+nor a sphere's or a cylinder's hollow holds the two apart: a strip of a spheroid's
+bore on a ball that bends a two-thousandth more than it does, or a cone along a
+ruling of a cone's bore.
 *Not yet*: so does a spline wall that lies along a face, whose support is not read
 (`work/censusread/an-edge-of-a-spline-wall-that-lies-along-a-face-is-left-in-band.md`).
 

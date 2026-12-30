@@ -109,6 +109,16 @@ fn disc_as_thick(thick: f64, rho: f64, from: f64) -> AtRestBody<f64> {
     )
 }
 
+/// A plate with a hole of radius `rho`, whose rim passes the origin along `z`,
+/// its axis at the origin's `-x`.
+fn plate_with_a_hole(rho: f64) -> AtRestBody<f64> {
+    let body = bored_block_of_arcs(3, 4.0 * rho, 0.3, rho, tol());
+    let out = v(0.5_f64.cos(), 0.5_f64.sin(), 0.0);
+    let up = v(0.0, 0.0, 1.0);
+    let rim = v(2.0 * rho, 2.0 * rho, 0.0) + out * rho;
+    seated(&body, rim, [out, up, out.cross(up)], canon())
+}
+
 /// The point at angle 0.6 round `y`, `r` off it and `y` up it.
 fn round(r: f64, y: f64) -> Vec3<f64> {
     v(r * 0.6_f64.cos(), y, r * 0.6_f64.sin())
@@ -628,6 +638,13 @@ fn a_rim_on_a_face() {
             Rests,
         ),
         ("a disc in a bore", disc(0.4, 0.0), bore(), FRAC_PI_2, Rests),
+        (
+            "a hole's rim on a pin",
+            plate_with_a_hole(2.5),
+            cylinder(),
+            FRAC_PI_2,
+            Rests,
+        ),
         (
             "a disc across a hollow",
             disc(0.4, 0.0),
