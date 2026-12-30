@@ -29,6 +29,7 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+use sweep::test_support::drawn_in::{area, drawn_in, prism_walls};
 use sweep::test_support::{block, corners, prism, tube_frame};
 use sweep::test_support::{extruded, finished, revolved_about_y, sketch_at};
 use sweep::{
@@ -228,7 +229,7 @@ fn an_opened_shelled_box_is_a_closed_thin_solid_with_a_rim() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top],
@@ -276,7 +277,7 @@ fn opening_two_faces_gives_two_rims_and_one_shell() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let (top, bottom) = (plane_face_at(&body, h), plane_face_at(&body, 0.0));
-    let tubey = topo::shell_open(
+    let tubey = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, bottom],
@@ -678,7 +679,7 @@ fn crossing_foot(t: f64, len: f64, lean: f64) -> f64 {
 /// times the cavity's height, valid while the inset does not cross.
 fn arm_volume(s: f64, len: f64, w_top: f64, w_foot: f64, h: f64, t: f64) -> f64 {
     let pts = arm_outline(s, len, w_top, w_foot);
-    shoelace(&pts) * h - shoelace(&inset(&pts, t)) * (h - 2.0 * t)
+    prism_walls(&pts, h, t)
 }
 
 /// **Two walls meeting at an angle cross where the arm is thin.** The
@@ -984,7 +985,7 @@ fn lipped_volume(foot: f64, brim: f64, rise: f64, t: f64) -> f64 {
         (0.0, 2.0),
     ];
     let operand = 12.0 + 0.5 * (foot + brim) * rise;
-    operand - 2.0 * shoelace(&inset(&square, t)) - (1.0 - 2.0 * t) * shoelace(&inset(&lipped, t))
+    operand - 2.0 * area(&drawn_in(&square, t)) - (1.0 - 2.0 * t) * area(&drawn_in(&lipped, t))
 }
 
 /// **Two adjacent walls cannot cross away from their edge without an
@@ -1288,7 +1289,7 @@ fn opening_the_hollow_boxs_outer_top_cups_the_outer_wall_only() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("sealed");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[top],
@@ -1371,7 +1372,7 @@ fn opening_the_hollow_boxs_void_ceiling_cups_the_inner_wall_only() {
         geom_core::WorkAllowance::ONE,
     )
     .expect("sealed");
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", hollow.clone(), tol),
         t,
         &[ceiling],
@@ -1668,7 +1669,7 @@ fn the_open_face_designation_gates_refuse_typed() {
     let bottom = plane_face_at(&body, 0.0);
     let t = 0.25;
 
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, top],
@@ -1683,7 +1684,7 @@ fn the_open_face_designation_gates_refuse_typed() {
     );
 
     let all: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &all,
@@ -1704,7 +1705,7 @@ fn the_open_face_designation_gates_refuse_typed() {
         .copied()
         .filter(|f| *f != top && *f != bottom)
         .collect();
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &walls,
@@ -1871,7 +1872,7 @@ fn the_shell_cost_is_measured_not_asserted() {
             k.len()
         };
         let start = Instant::now();
-        let hollow = topo::shell_open(
+        let hollow = crate::common::shell_flat(
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             &open,
@@ -2012,7 +2013,7 @@ fn the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_
 
     // The opened arm SHELLS: its caps stay on the meridian planes, and the
     // rims there are the section's meridian circles, not spirics.
-    let open = topo::shell_open(
+    let open = crate::common::shell_flat(
         &finished("the operand", solid.clone(), Tol::witness()),
         KLEIN_WALL,
         &caps,
@@ -2086,7 +2087,7 @@ fn the_klein_elbow_opens_at_one_cap_to_its_measured_volume() {
         .find(|(fk, _)| matches!(solid.face_surface(*fk), Ok(geom::Surface::Plane { .. })))
         .map(|(k, _)| k)
         .expect("a partial revolve has a meridian end cap");
-    let open = topo::shell_open(
+    let open = crate::common::shell_flat(
         &finished("the operand", solid, Tol::witness()),
         KLEIN_WALL,
         &[cap],
@@ -2316,7 +2317,7 @@ fn a_revolved_cap_opens_to_one_annular_rim() {
     let body = vessel(r, h);
     let chart = plane_chart_at_y(&body, h);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -2370,7 +2371,7 @@ fn an_annular_cap_opens_to_two_disjoint_rims() {
         1,
         "a full revolve builds its annular cap whole, so this cap is ONE face"
     );
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &chart,
@@ -2659,8 +2660,7 @@ fn oblique_planar_prisms_hollow_with_their_closed_forms() {
     // "hollows, two shells, tier 3" alone was an undisclosed narrowing
     // of this unit's acceptance: a corner solved to the wrong point
     // satisfies every one of those three.
-    let want_of =
-        |pts: &[(f64, f64)]| shoelace(pts) * 0.25 - shoelace(&inset(pts, t)) * (0.25 - 2.0 * t);
+    let want_of = |pts: &[(f64, f64)]| prism_walls(pts, 0.25, t);
     let bevel = vec![(0.0, 0.0), (0.4, 0.0), (0.3, 0.3), (0.0, 0.3)];
     let kite = vec![(0.0, 0.0), (0.2, -0.1), (0.4, 0.0), (0.2, 0.3)];
     let triangle = vec![(0.0, 0.0), (0.3, 0.0), (0.15, 0.26)];
@@ -2734,7 +2734,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
     ] {
         let body = prism(corners(&pts), 0.25, tol);
         let cap = plane_face_at(&body, 0.25);
-        match topo::shell_open(
+        match crate::common::shell_flat(
             &finished("the operand", body.clone(), tol),
             t,
             &[cap],
@@ -2747,7 +2747,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
                         .expect("props");
                 // The sealed wall plus the lid: the footprint's inset
                 // polygon times `t`.
-                let want = shoelace(&pts) * 0.25 - shoelace(&inset(&pts, t)) * (0.25 - t);
+                let want = area(&pts) * 0.25 - area(&drawn_in(&pts, t)) * (0.25 - t);
                 println!(
                     "[oblique-open] {what}: BUILDS tier3={:?} volume={} want={want}",
                     topo::validate_geometric(&s.body, tol),
@@ -2930,47 +2930,6 @@ fn the_simultaneous_door_names_its_scope() {
         Ok(()),
         "a refused call leaves the operand exactly as it was"
     );
-}
-
-/// Twice the signed area of a simple polygon, halved — the footprint
-/// area the wall's closed form is built from.
-fn shoelace(pts: &[(f64, f64)]) -> f64 {
-    let n = pts.len();
-    (0..n)
-        .map(|i| {
-            let (x0, y0) = pts[i];
-            let (x1, y1) = pts[(i + 1) % n];
-            x0 * y1 - x1 * y0
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
-/// The footprint inset by `t`: every edge line moved inward by `t`
-/// along its own left normal (inward for a CCW loop), then re-crossed
-/// with its neighbours. This is the 2-D shadow of exactly what the
-/// simultaneous door does in 3-D, which is why it is the right closed
-/// form to check the door against — and it is derived here rather than
-/// read off the door, so the two are independent.
-fn inset(pts: &[(f64, f64)], t: f64) -> Vec<(f64, f64)> {
-    let n = pts.len();
-    let line = |i: usize| -> (f64, f64, f64, f64) {
-        let (px, py) = pts[i];
-        let (qx, qy) = pts[(i + 1) % n];
-        let (dx, dy) = (qx - px, qy - py);
-        let l = dx.hypot(dy);
-        let (nx, ny) = (-dy / l, dx / l);
-        (px + t * nx, py + t * ny, dx, dy)
-    };
-    (0..n)
-        .map(|i| {
-            let (x0, y0, dx0, dy0) = line((i + n - 1) % n);
-            let (x1, y1, dx1, dy1) = line(i);
-            let det = dx0 * (-dy1) - (-dx1) * dy0;
-            let a = ((x1 - x0) * (-dy1) - (-dx1) * (y1 - y0)) / det;
-            (x0 + a * dx0, y0 + a * dy0)
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------
@@ -3827,7 +3786,7 @@ fn audit_cases() -> Vec<(&'static str, Body<f64>, Vec<FaceKey>, f64)> {
 fn the_record_reads_against_the_body_on_every_arm() {
     let tol = Tol::witness();
     for (what, source, chart, t) in audit_cases() {
-        let shelled = topo::shell_open(
+        let shelled = crate::common::shell_flat(
             &finished("the operand", source.clone(), tol),
             t,
             &chart,
@@ -3905,7 +3864,7 @@ fn the_revolved_cups_surgery_retires_the_counterpart_and_the_cavity_shell() {
     let source = vessel(r, h);
     let chart = plane_chart_at_y(&source, h);
     assert_eq!(chart.len(), 1, "a full revolve builds its cap whole");
-    let shelled = topo::shell_open(
+    let shelled = crate::common::shell_flat(
         &finished("the operand", source.clone(), tol),
         t,
         &chart,
@@ -3970,7 +3929,7 @@ fn a_designated_face_with_a_hole_records_its_promoted_rim() {
         ("the annular cap", annular, annular_chart, t),
         ("the holed square", seamless, seamless_chart, 0.05),
     ] {
-        let shelled = topo::shell_open(
+        let shelled = crate::common::shell_flat(
             &finished("the operand", source.clone(), tol),
             t,
             &chart,
@@ -4009,7 +3968,7 @@ fn the_record_is_a_function_of_the_construction() {
     let tol = Tol::witness();
     for (what, source, chart, t) in audit_cases() {
         let build = || {
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", source.clone(), tol),
                 t,
                 &chart,

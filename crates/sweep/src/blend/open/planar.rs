@@ -68,6 +68,7 @@ use crate::blend::band_end::{EndSection, MixedVertex, Overrun, RoundCorner, Turn
 use crate::blend::battery::signed;
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
+use crate::blend::cut_parts::CutParts;
 use crate::blend::junction::{self, Carried, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
@@ -1191,7 +1192,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     body: &mut Body<T>,
     plan: &BlankPlan<'a, T>,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
     kind: BlendKind,
 ) -> Result<(Vec<CarvedBand<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
@@ -1244,6 +1245,11 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             BlendKind::Chamfer => Ok(ContactCarrier::Chord),
         }
     };
+    let convexity_of = |edge: EdgeKey| {
+        let link = opens.iter().map(|o| o.link()).find(|l| l.edge() == edge);
+        link.map(|l| l.convexity)
+            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a support's chord is no open link"))
+    };
     let mut described: Described<T> = Vec::new();
     if opens.is_empty() {
         return Ok((Vec::new(), Vec::new(), described));
@@ -1264,7 +1270,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     let mut cuts: Vec<CutRims> = Vec::with_capacity(cut_offs.len());
     for c in cut_offs {
         let l = c.link.link();
-        let (rims, row) = cut_off(body, &c.end, l.edge(), (l.face_a, l.face_b), rec, tol)?;
+        let (rims, row) = cut_off(body, &c.end, l, rec, tol)?;
         described.push(row);
         once(
             &mut foot_of,
@@ -1455,6 +1461,9 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
                 crate::blend::chain::LinkAt::edge(m.pair.third),
             ));
             rec.trims.push((created.edge, m.pair.third, f));
+            // What it cuts off lies between the two pair bands' strips, and
+            // goes as they do.
+            rec.cut_part(body, &created, (arriving, convexity_of(arriving)?));
         }
         for chord in support.chords() {
             // The strip is the run from the foot at `from` through the
@@ -1516,6 +1525,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             // own source edge, in this support face. Birth data,
             // straight off the plan.
             rec.trims.push((created.edge, chord.edge, f));
+            rec.cut_part(body, &created, (chord.edge, convexity_of(chord.edge)?));
             once(
                 &mut strip_half,
                 (chord.edge, f),
@@ -1525,6 +1535,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         }
     }
 
+    cut_parts.hold(body, rec);
     // ---- Per link: merge the two strips across the dying edge. ----
     let mut hexagon: BTreeMap<EdgeKey, LoopKey> = BTreeMap::new();
     for o in opens {

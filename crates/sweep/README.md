@@ -42,6 +42,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
+| What each carve cuts off its supports and side edges, for the carry of the body's touches | `crates/sweep/src/blend/cut_parts.rs` |
 
 ## Conventions every sweep keeps
 
@@ -82,14 +83,49 @@ validation, however the author wrote them.
 - **A half turn's two caps are one plane** facing one way, so the
   revolve ends by merging them into one cap.
 
+### How a loft ends
+
+**Each end of a loft is an outline, closed by a flat cap, or a point, which
+closes the walls by itself. Between its ends a loft runs through outlines
+only.** A loft is a family of closed curves joined point to point, and its
+body is what the walls enclose once the two ends are closed. A curve that has
+shrunk to a point is closed already. So a point is a fact about an end: it is
+no section of the loft, no profile and no operation of its own.
+
+- **The match says nothing of it.** The match pairs the points of outlines,
+  and a point has none to pair: every strut that reaches that end runs on to
+  it. So an outline and a point have one loft, whichever match is written.
+- **Its walls are the walls that any loft has** ("What a loft's wall is"),
+  with `P_k(u)` the one point for every `u`. At v-degree 1 the slab beside the
+  point is the cone over the outline: a side gives a flat triangle, an arc a
+  piece of a cone. That slab never crosses itself, whatever the outline and
+  wherever the point stands off its plane. The point is sharp at every
+  degree. A rounded nose is a condition on how the walls leave an end, and
+  that would be written on the end too.
+- **It is placed as a later section is**, by a station from the first
+  outline, so dimensions and formulas move it and no mate does. It is held to
+  the order of the stack like any section: in the plane of the outline beside
+  it, or on the wrong side of it, the loft refuses.
+- **The body has one vertex there and no cap or rims.** The vertex is named
+  by its end of the loft, as a cap is. An edit from an outline to a point
+  drops the names of the cap and its rims, and nothing takes their place in a
+  selection.
+- **Two solids that touch at a point are not one loft.** So a point between
+  two outlines can't be written. An outline with a hole beside a point does
+  have a meaning, its two walls touching at the one point, and refuses as
+  not built.
+
+*Not yet:* an end that is a point
+(`work/loftmatch/a-loft-cannot-end-at-a-point.md`).
+
 ### A loft's correspondence is written on the loft
 
 **Which point of one section joins which point of the next is
 information the sections do not hold.** So the loft states it, as its
 **match**, and the kernel never supplies one. A match is stored as a
 rule, so it follows an edit to a profile. It yields the loft's
-**struts**, each a seam through one point of every section, and one wall
-runs between consecutive struts. Every vertex of every section lies on
+**struts**, each a seam through one point of every section, and on to an
+end that is a point, and one wall runs between consecutive struts. Every vertex of every section lies on
 one. A match that does not decide the walls refuses, naming the sections
 and a match that would build. Loops pair outer to outer and holes in
 written order, and different hole counts refuse.
@@ -247,6 +283,15 @@ last piece is then a crease by itself. Today, with the lean the sine
 between the two walls at the point: a fold is told from a lean of about
 ten times ε, under which the walls pass each other by half the lean
 squared, and a flat turn is cut from a lean of about a thousand.
+
+**Between its vertices an edge is read on wherever a turn may be hidden**,
+however close two turns are, until each is found or the same two lengths
+say that there is none. What is within the band by neither, and cannot be
+told, refuses as undecided. `WedgeWalk::changes`
+(`crates/geom-brep/src/edge_wedge/change.rs`) states the rule. Today a
+stretch may hide a turn where the Bernstein coefficients of the walls' sine
+that may pass the band change sign more often than the crossings beside it
+say.
 
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.
@@ -678,6 +723,36 @@ is read. Along a crease of two planes, a flat face with straight edges is
 read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
 overlap, but for a depth in the band.
 
+**A touch that the body arrives with is read against what the blend cuts
+off** (`blend/cut_parts.rs`): the strip of each support between its trimline and
+the blended edge, and the piece of each side edge that goes with it. The
+lineage names them removed, each in the body that the carve cut it in.
+A band's own seam, or a junction's section, that takes the key of such a piece
+is no piece of the edge: it lies on the band. The face that a band ends in is
+named by which way its corner points there. Where the corner points out, the
+band cuts a part of it off, or covers it, as a fill does to the wall or floor it
+ends at, and that part is named with the strips. Where it points in, the band
+gives the face more, as a fill does to the top it ends in. Such a face is named
+as grown, whatever another band takes of it, and is read as made. What is named does not depend on
+whether the body has a touch at all.
+
+- *A touch wholly on them* goes, whether the band takes them off or covers
+  them. One that lies partly on them keeps its record on what is left. What is
+  left beside a round fill can go unread, and is said so.
+- *A touch on a strip that `F` covers* is in the added material, so the two
+  overlap there for certain, whatever the reading above says of the other
+  solid's walls. It is one overlap with whatever that reading finds: two solids
+  are said once, however many fills they meet in. A strip is covered where no
+  band that takes material off meets its edge. At a corner where one does, it
+  takes some of `F` too, so what lies on the strips there is read of the added
+  material itself. The touch is read on what every band of the request leaves of the
+  other solid, so one whose own band takes it off the strip is in no fill.
+- *A touch at the trimline* is read there as any touch is, against what the
+  band made. A solid that ends on it, from outside, touches it and shares no
+  volume with `F`. One that leans from it into a chamfer's `F` overlaps it, and
+  has no touch there. One that rests on the band's own face has that rest on
+  record, which holds the trimline too.
+
 *Not yet:*
 
 - Over a curved support `F` is not certified to be all material, so there an
@@ -686,9 +761,11 @@ overlap, but for a depth in the band.
   face of the other solid that dips a little way into `F` can go uncertified
   over plane supports too. Both are said undecided, and never clear
   (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
-- Another solid that rests on the blended one within `F` refuses the blend,
-  though the rule builds it
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`).
+- A band of the request that cuts the other solid, or that cuts the filled one
+  at an end of the filled edge, is not read by which side of it `F` lies on. Nor
+  is a band that fills an edge of the other solid. So a solid that is clear of
+  `F` there, or flush with it, is said undecided too
+  (`work/bypiece/a-fill-flush-with-the-cut-of-another-piece-is-said-undecided.md`).
 
 **What is taken today** is a feature inside one straight band: a
 through-feature between its two caps, at either band, and on the
@@ -738,14 +815,19 @@ bound of its distance clears the face. What is not shown clear refuses as a
 bound, never as a crossing. The supports are the one thing that the region
 touches, in the strip its contacts sweep, so what is read there is whether
 the strip stays on them. **A band is of the edges its growth went over**, and
-one put together from any others is refused. Today's means is `grown_reach`,
-and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
-out.
+one put together from any others is refused. Another solid refuses nothing here
+either, as beside any band: it is read where the band adds material, and what is
+not shown clear is said, as an overlap where a corner of it or the middle of an
+edge lies in the fill, or it holds the run's first vertex, and else undecided.
+Today's means is `grown_neighbours`, and the head of `blend/reach/grown.rs`
+lists what it reads and what it leaves out.
 
 *Not yet:* a chamfer's region is not kept
 (`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
 against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+Another solid that only touches a grown fill is not shown clear, so it is said
+undecided, where the table above says nothing.
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 

@@ -22,7 +22,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 use geom_core::{Point3, Vec3};
 use sweep::blend::BlendError;
 use sweep::test_support::{at_rest, sketch_from_axes};
-use topo::{AtRestBody, ContactRecords, validate_geometric, validate_pseudomanifold};
+use topo::{AtRestBody, ContactRecords, EdgeKey, validate_geometric, validate_pseudomanifold};
 
 use super::band_round_turn::{
     Outline, VERBS, Verb, at_height, edges_where, inset, prism, tol, volume,
@@ -37,7 +37,7 @@ fn profile(verb: Verb) -> (f64, f64) {
 }
 
 /// What the whole foot or mouth of `o` moves at the size `s`.
-fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
+pub(super) fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
     let n = o.len();
     let side = |i: usize| (o[(i + 1) % n].0 - o[i].0, o[(i + 1) % n].1 - o[i].1);
     let round: f64 = (0..n).map(|i| side(i).0.hypot(side(i).1)).sum();
@@ -163,14 +163,12 @@ pub(super) fn block(askew: f64) -> Outline {
 }
 
 /// The boss or the pocket over `o` on the block of outline `block`, whose
-/// face stands at height 1 of the frame `(foot, u, v)`.
-pub(super) fn holds(
-    what: &str,
+/// face stands at height 1 of the frame `(foot, u, v)`, and its rim there.
+pub(super) fn stands(
     (o, boss): (&Outline, bool),
     block: &Outline,
     turned: bool,
-    sizes: &[f64],
-) {
+) -> (AtRestBody<f64>, Vec<EdgeKey>) {
     let (foot, u, v) = if turned {
         let n = Vec3::new(0.3, -0.5, 0.8).normalize();
         let u = n.cross(Vec3::new(0.2, 1.0, 0.1)).normalize();
@@ -199,7 +197,19 @@ pub(super) fn holds(
             && o.iter()
                 .any(|&(x, y, _)| (p - (foot + u * x + v * y + n)).norm() < 1e-9)
     });
-    assert_eq!(rim.len(), o.len(), "FIXTURE: {what}'s rim");
+    assert_eq!(rim.len(), o.len(), "FIXTURE: the rim");
+    (body, rim)
+}
+
+/// The whole rim of [`stands`] blended at each of `sizes`, held to its volume.
+pub(super) fn holds(
+    what: &str,
+    (o, boss): (&Outline, bool),
+    block: &Outline,
+    turned: bool,
+    sizes: &[f64],
+) {
+    let (body, rim) = stands((o, boss), block, turned);
     for verb in VERBS {
         for &size in sizes {
             let out = verb

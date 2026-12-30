@@ -296,8 +296,8 @@ fn material_overlapping_a_plate_refuses() {
 }
 
 /// A rod a few bands narrower than its bore hugs it all the way round,
-/// and a prism's face leaning a few bands off the plate runs along it: in
-/// neither is the side the material lies on decided.
+/// and a prism's face leaning a few bands into the plate runs along it: in
+/// neither is it decided whether the materials share more than the line.
 #[test]
 fn a_wall_grazing_the_face_in_band_refuses_undecided() {
     let band = Band::linear(tol()).unwrap();
@@ -310,9 +310,9 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
             1.0 + graze,
         ),
         (
-            "a prism's face along a plate",
+            "a prism's face leaning into a plate",
             plate(),
-            prism(&[(0.0, 0.0), (1.0, graze), (0.5, 0.5)]),
+            prism(&[(0.0, 0.0), (1.0, -graze), (0.5, 0.5)]),
             0.0,
         ),
     ] {
@@ -327,6 +327,20 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
             "{what}: {found:?}"
         );
     }
+}
+
+/// **A prism's face that leans a few bands off the plate rests on it**: the
+/// gap is in band, and flush and clear are both a rest.
+#[test]
+fn a_flat_wall_leaving_the_face_by_a_gap_in_band_finishes() {
+    let band = Band::linear(tol()).unwrap();
+    let gap = (band.zero() * band.escalate()).sqrt();
+    rests([(
+        "a prism's face leaning off a plate",
+        plate(),
+        prism(&[(0.0, 0.0), (1.0, gap), (0.5, 0.5)]),
+        0.0,
+    )]);
 }
 
 /// The unit vector at `t`.

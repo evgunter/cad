@@ -18,15 +18,15 @@
 //! **What it does not read.** Two faces that share no edge, which cross as
 //! silently, and two flat ones, which the shell reads for itself
 //! (`shell::walls_cross`). A pair whose section is not at hand: one with a
-//! spline wall, one that only a march gives and the move has not marched whole
-//! (`replace_face::read_across`). The cavity gate reads every pair, and at
+//! spline wall, and one whose march does not run to its end over a ball that
+//! holds one of the faces, or at a scalar that has no march. The cavity gate reads every pair, and at
 //! `f64` it does not ask yet
-//! (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+//! (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::CarriedComponent;
-use geom_core::k_stats::{Answer, Answered, AttemptEnd, Says, ask_of_several};
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Pick, Says, ask_of_several, steer};
 use geom_core::{Band, Indeterminate, Margin, Sign};
 
 use crate::body::Body;
@@ -77,15 +77,15 @@ impl Answer for WallsStand {
 
 /// **Whether two faces of `body` that share an edge of `moved` cross
 /// anywhere off their edges** (module docs). `marched` gives an edge's pair's
-/// section where the move followed it whole; any other is read here where it
-/// has a closed form.
+/// section where the move followed it whole; any other is read here, over one
+/// of the two faces.
 ///
 /// Faces that cross refuse ahead of any left undecided.
 ///
 /// # Errors
 ///
 /// The two faces.
-pub(crate) fn walls_meet_at_their_edges<'m, T: geom_brep::ScalarLanes + geom::StoresFoot>(
+pub(crate) fn walls_meet_at_their_edges<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
     body: &Body<T>,
     moved: &BTreeSet<EdgeKey>,
     marched: &dyn Fn(EdgeKey) -> Option<&'m [CarriedComponent<T>]>,
@@ -122,7 +122,7 @@ pub(crate) fn walls_meet_at_their_edges<'m, T: geom_brep::ScalarLanes + geom::St
 }
 
 /// The pairs of [`walls_meet_at_their_edges`], in turn.
-fn pairs_stand_clear<'m, T: geom_brep::ScalarLanes + geom::StoresFoot>(
+fn pairs_stand_clear<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
     body: &Body<T>,
     moved: &BTreeSet<EdgeKey>,
     marched: &dyn Fn(EdgeKey) -> Option<&'m [CarriedComponent<T>]>,
@@ -194,10 +194,12 @@ fn pairs_stand_clear<'m, T: geom_brep::ScalarLanes + geom::StoresFoot>(
     undecided.map_or(Ok(()), Err)
 }
 
-/// The section of two faces' surfaces: `marched`, or its closed form over a
-/// ball that holds one of the two; `None` for two flat faces, and where
-/// neither gives one (module docs).
-fn section_of_pair<'m, T: geom_brep::ScalarLanes>(
+/// The section of two faces' surfaces: `marched`, or what is read over a ball
+/// that holds one of the two, which is enough, since where they cross is inside
+/// both. A cut that falls in the band where the ball's edge lands is read over a
+/// wider one. `None` for two flat faces, and where no reading gives one (module
+/// docs).
+fn section_of_pair<'m, T: crate::AtRestPolicy>(
     body: &Body<T>,
     sides: [FaceKey; 2],
     marched: Option<&'m [CarriedComponent<T>]>,
@@ -212,17 +214,29 @@ fn section_of_pair<'m, T: geom_brep::ScalarLanes>(
     if flat(a) && flat(b) || !geom_brep::pair_section::serves(a.kind(), b.kind()) {
         return None;
     }
-    let ball = sides.into_iter().find_map(|face| {
+    let balls = sides.into_iter().filter_map(|face| {
         let cover = crate::cover::face_cover(body, face, band).ok()?;
         Some(geom_brep::Reach::Region(cover).ball())
+    });
+    // Either ball will do, and the lesser is the less work.
+    let ball = balls.reduce(|a, b| {
+        let less = Margin::of(a.radius() - b.radius());
+        match steer(ReplaceFaceRead::LesserFaceBall, less, "F109") {
+            Pick::Positive => b,
+            Pick::Negative | Pick::Tie => a,
+        }
     })?;
-    let no_march = None::<geom_core::NoLane>;
-    let read = geom_brep::pair_section(a, b, Some(ball), no_march, band);
-    let Ok(geom_brep::SectionRead::Built(section)) = read else {
-        return None;
-    };
-    let carried = section.carry(no_march, band).ok()?;
-    Some(carried.components().to_vec().into())
+    let march = T::ssi_lane();
+    [1.0, 1.25].into_iter().find_map(|wide| {
+        let over = Some(ball.widened(T::from_f64(wide)));
+        let Ok(geom_brep::SectionRead::Built(section)) =
+            geom_brep::pair_section(a, b, over, march, band)
+        else {
+            return None;
+        };
+        let carried = section.carry(march, band).ok()?;
+        Some(carried.components().to_vec().into())
+    })
 }
 
 /// **The stretches of `component` that run along none of `edges`**: it is cut

@@ -156,6 +156,8 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/validate.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "WedgeRun": ("argued", "beside the declaration in "
+                 "crates/topo/src/boolean/mod.rs"),
     "BuildQuestion": ("argued", "non-carriage with its falsifier, beside the "
                       "declaration in crates/step-import/src/error.rs; the carry "
                       "is the facade crate's row and owes the CUR3 property "
@@ -255,6 +257,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # with the walk at a cone's apex.
     "ApexSectionReading": ("argued", "non-carriage with its falsifier, beside the declaration "
                            "in crates/topo/src/chord_join.rs"),
+    # `BooleanError::FaceCutApart`'s gap: why a face that its boundary cuts
+    # apart is not divided.
+    "CutApartGap": ("argued", "non-carriage with its falsifier, beside the declaration "
+                    "in crates/topo/src/boolean/cut_apart.rs"),
     # `BooleanError::EdgeInFace`'s gap: why an edge lying in a face is not
     # parted.
     "EdgeInFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "

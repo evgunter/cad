@@ -198,7 +198,7 @@ fn face_at<T: Decide>(
     let drawn = uv(rect(u0, v0, u1, v1), vec![]);
     let f = |p: &Point2<f64>| Point2::new(T::from_f64(p.x), T::from_f64(p.y));
     FaceUv {
-        outer: drawn.outer.iter().map(f).collect(),
+        outer: geom_brep::outline::Outline::straight(drawn.outer.corners().iter().map(f).collect()),
         first_row: drawn.first_row,
         rings: vec![],
         sense: drawn.sense,
@@ -209,7 +209,7 @@ fn face_at<T: Decide>(
 /// region door answered for a pair that fits one window, and the reading
 /// a pair across a seam would have had.
 // bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
-fn as_drawn<T: Decide + Bounds>(
+fn as_drawn<T: geom_brep::ScalarLanes + Bounds>(
     surface: &Surface<T>,
     a: &FaceUv<T>,
     b: &FaceUv<T>,
@@ -251,7 +251,7 @@ struct Tally {
 /// what each was, and the readings across a seam that as drawn answer right
 /// and here do not.
 // bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
-fn read_pair<T: Decide + Bounds>(
+fn read_pair<T: geom_brep::ScalarLanes + Bounds>(
     surface: &Surface<T>,
     (a, b): (&FaceUv<T>, &FaceUv<T>),
     (shares, apart, across, walls, on_a_seam): (bool, bool, bool, bool, bool),

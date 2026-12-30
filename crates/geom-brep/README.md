@@ -345,6 +345,11 @@ accounting of the whole domain shows that none was missed.
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives
@@ -563,14 +568,15 @@ arcs meet.
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
     side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other.
+    or of one where it stands on a side of the other. These are facts of
+    the walls, so they are gathered over every pair of faces on the two,
+    and the guard and the join read the one section. What is handed in is
+    still listed in it.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
-    and a corner near one of the other's corners and not at it refuses
-    before the guard is asked
-    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
-    or in it
+    and a corner within the band's zero of one of the other's, and not at
+    it, can refuse
     ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
@@ -623,6 +629,27 @@ a plane along a cone's side meets it in that line.
   (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`),
   and so does a spline wall that crosses itself at a cone's apex
   (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
+
+- **A spline wall's pole on a plane is on it by structure.** A whole side
+  of the chart is that one point, so the height over the plane is zero all
+  along the side, and no search tells the section from it. Its place is
+  decided once, at the point: in band refuses. The section is then the
+  lines of the chart that lie in the plane, each an arc that ends at the
+  pole's own point, with a proof read off the net
+  (`pair_section/spline_implicit/pole_lines.rs`); with none it is the pole
+  alone, a touch. Two such arcs of one wall meet at the pole and are not
+  joined there: each crossing at the pole takes the one that leaves the
+  way it does (`CarriedSection::left`). The proof is of the plane as it was
+  stated: an edge on the plane stated otherwise (another origin, the normal
+  the other way) has the line proved again there, with what it stands off
+  charged (`LocusCertificate::restated`). *Not yet*: a section from a
+  pole that is no line of the chart
+  (`work/splice/a-plane-that-leans-through-a-spline-walls-pole-refuses-to-split.md`),
+  and a Boolean's reading of one
+  (`work/splice/a-boolean-with-a-plane-through-a-spline-walls-pole-refuses.md`).
+- **The wall's normal at a pole is the limit of its normals there**, where
+  that is one direction all along the side (`collapsed_normal.rs`). A cone's
+  apex and a fold have none, and refuse.
 
 #### Two curves
 
@@ -985,6 +1012,28 @@ reader.
   that stretch runs from an end and the faces are decided to open steadily
   from it, and refuses any other
   (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+- **Two sides that are smooth on one stretch and folded on another are not
+  one edge.** A tangency says that the faces' tangent planes agree, and not
+  which way each face leaves the edge, so a face that turns over inside the
+  edge touches its neighbour on both sides of the place. Whether the faces go
+  on across the edge or lie folded back is therefore read over the whole
+  edge, as the class is, and the stations' reading of it is taken only where
+  that agrees. Today's means, beside a row of a spline chart: each chart's
+  normal about the edge is bounded off zero on every piece, halving where it is
+  not, and then the two
+  compared (`contact::sides_along`), and an edge where they turn refuses
+  (`MixedStations::Fold`). At an end where a chart comes to a point, the
+  order that its normal vanishes to is divided out, and a turn that shows then
+  is one only where the normal itself shows it, past the band. *Not yet*: some
+  edges end unread, and check 4 lets those stand, folded or not. Today they are
+  an edge whose chart is past the reader's degree along it (14 where the edge is
+  a line, 7 where it is a spline), one beside a curved analytic face or a face
+  whose row it is not, one with a place that the reader cannot match between the
+  faces' charts, one whose folds are too narrow or too many for the reader's work
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
+  whose wall touches it, or clears it by up to some 100 ε, other than at
+  an end, or comes to it at an end to an order past the second or not cleanly
+  (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
@@ -1012,7 +1061,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1676,12 +1729,17 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
-wall that rises from the opened face's edge ends in that face's surface too,
-facing down into the cavity. An opening of several faces that share an edge
-refuses
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
@@ -1699,7 +1757,8 @@ inside out, a moved face two of whose edges meet away from a corner
 (`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`), two moved faces
 that cross away from the edges between them (`MovedWallsCross`,
 `MovedWallsUnread`),
-two parallel planar walls closer than `2t`, or a wall no
+two parallel planar walls with less than `2t` of material between
+them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
@@ -1707,12 +1766,15 @@ walls that leave none of the opening (`OpeningFilled`), and two walls of which
 one's outside just touches the other's inside, since something there is exactly
 `t` away (`OpeningTouched`).
 
-- *Not yet*: the last is asked only in the interval lanes. At `f64`
-  **two walls closer than `2t`, one of them curved, that share no edge make a
-  body that crosses itself and passes tier 3**, with a wrong volume, and so do
-  two that share one where their section is not at hand (below). The engine cannot yet
+- *Not yet*: whether the cavity crosses itself is asked in the interval
+  lanes, and at `f64` only of a body that holds two flat walls closer
+  than `2t` with air between them, as a narrow slot's sides are. In any
+  other, at `f64`, **two walls closer than `2t`, one of them curved, that share
+  no edge make a body that crosses itself and passes tier 3**, with a wrong
+  volume, and so do two that share one where their section is not at hand
+  (below). The engine cannot yet
   certify enough valid shells at `f64`
-  (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+  (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
   two and on any carrier. Two that meet anywhere but at a corner they
@@ -1749,10 +1811,13 @@ round the loop, and, where only two are known, by where the walls face as they
 did at the old arcs' middles. Two walls whose
 rulings share no direction meet in a bounded section, and it is read whole, so
 no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
-serve, or there is no such bound, the section is read near the edge; the arc is
-held inside the region its section was read over, and read again over a wider
-one where it leaves the first. An edge on a loop that was read only in part, and
-that needs more of it, refuses and says so.
+serve, or there is no such bound, the section is read near the edge. It is read
+there first where the whole is many times as long as the body, as between two
+walls a little out of parallel. That order is one of work alone: a move that
+refuses so is made again with every section read whole first, and no refusal
+rests on the shorter reading. The arc is held inside the region its section was read over, and
+read again over a wider one where it leaves the first. An edge on a loop that was
+read only in part, with an end that is not on that part, refuses and says so.
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
@@ -1808,7 +1873,11 @@ What shows it is an argument about the stored numbers, written where the
 code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
-- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

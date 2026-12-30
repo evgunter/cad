@@ -774,7 +774,9 @@ fn landings(
         for v in [spec.start, spec.end] {
             let p = solid.vertices[&v];
             let at = match span.read(p, ray.from, read.band()) {
-                Ok(curve_pair::Reading::On { t, margin }) => curve_pair::Hit::On { t, margin },
+                Ok(curve_pair::Reading::On { t, margin, members }) => {
+                    curve_pair::Hit::On { t, margin, members }
+                }
                 Ok(curve_pair::Reading::End(end)) => curve_pair::Hit::End(end),
                 Ok(curve_pair::Reading::Off) => continue,
                 Err(why) => {
@@ -782,7 +784,7 @@ fn landings(
                     continue;
                 }
             };
-            if at != curve_pair::Hit::End(ray.start()) {
+            if !matches!(at, curve_pair::Hit::End(end) if end == ray.start()) {
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
@@ -791,7 +793,7 @@ fn landings(
         return (out, undecided);
     }
     for m in &met.points {
-        if m.on_a == curve_pair::Hit::End(ray.start()) {
+        if matches!(m.on_a, curve_pair::Hit::End(end) if end == ray.start()) {
             continue;
         }
         let (hit, p) = match m.on_b {
@@ -840,7 +842,7 @@ fn span_refused(why: curve_pair::SpanRefusal, read: &Read, id: u64) -> StepImpor
 
 /// The wrap edge's ray from singular point `k` of `chart`: the
 /// surface's meridian at the azimuth `d`, walked into the face (`nappe`
-/// is the sign of the cone face's chart `v`).
+/// is the side of the apex the cone face is on).
 fn meridian_ray(chart: Chart, k: usize, d: Vec3<f64>, nappe: f64) -> Ray {
     match chart {
         Chart::Sphere {
