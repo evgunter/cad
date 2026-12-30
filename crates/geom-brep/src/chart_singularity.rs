@@ -1356,7 +1356,7 @@ pub struct LoopWalk<T> {
     winding: i8,
     area: T,
     error: T,
-    nappe_v: T,
+    nappe: T,
 }
 
 impl<T: Real> LoopWalk<T> {
@@ -1444,7 +1444,7 @@ fn points_on_loop<T: Decide>(
 ///   `ρ_min`;
 /// - so its share of the metric area `−∮ g(v) du` is within
 ///   `1.5·sup|g′|·Δv·Δu` of the trapezoid the walk sums (`∂g/∂v` is the
-///   chart's area element: `a² cos v` on the sphere, `sin α · |v|` on a
+///   chart's area element: `a² cos v` on the sphere, `|r + v·sin α|` on a
 ///   cone, and `a(R + a cos v)` on a spindle sheet of signed major
 ///   radius `R`. On the sheet `|v| ≤ v*`, where `R + a cos v` runs from
 ///   `0` at the apexes to `R + a` at `v = 0` for either sign of `R`, so
@@ -1643,11 +1643,11 @@ struct Shape<T: Real> {
 }
 
 #[derive(Clone, Copy)]
-enum ShapeKind<T> {
+enum ShapeKind<T: Real> {
     /// A sphere of its radius.
     Sphere(T),
-    /// A cone of half-angle `α`: `sin α`, `cos α`.
-    Cone(T, T),
+    /// A cone.
+    Cone(geom::Cone<T>),
     /// A spindle sheet of signed major radius `R` and minor radius `r`.
     Sheet(T, T),
     /// No singular point: no walk is read.
@@ -1660,7 +1660,7 @@ impl<T: Decide> Shape<T> {
     fn of(chart: &ChartInverse<T>, on_loop: Vec<Point3<T>>, escalate: T) -> Option<Self> {
         let kind = match chart.arm() {
             ChartArm::Sphere { radius } => ShapeKind::Sphere(radius),
-            ChartArm::Cone(cone) => ShapeKind::Cone(cone.slope().sin(), cone.slope().cos()),
+            ChartArm::Cone(cone) => ShapeKind::Cone(cone),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Spheroid { .. } => return None,
             ChartArm::Plane
@@ -1681,9 +1681,23 @@ impl<T: Decide> Shape<T> {
     fn g(&self, v: T) -> T {
         match self.kind {
             ShapeKind::Sphere(r) => r.powi(2) * v.sin(),
-            ShapeKind::Cone(sin, _) => sin * v.abs() * v * T::from_f64(0.5),
+            // `∫₀ᵛ |r + s·sin α| ds` on the walk's one nappe.
+            ShapeKind::Cone(cone) => {
+                let rho = cone.radius_along(v);
+                let area = (cone.radius() + rho) * v * T::from_f64(0.5);
+                rho.select_le_zero(-area, area)
+            }
             ShapeKind::Sheet(major, minor) => minor * (major * v + minor * v.sin()),
             ShapeKind::Other => T::zero(),
+        }
+    }
+
+    /// The coordinate whose sign is the nappe's at `v`: a cone's signed
+    /// radius, and `v` on a chart with no nappe.
+    fn nappe_at(&self, v: T) -> T {
+        match self.kind {
+            ShapeKind::Cone(cone) => cone.radius_along(v),
+            ShapeKind::Sphere(_) | ShapeKind::Sheet(..) | ShapeKind::Other => v,
         }
     }
 
@@ -1813,7 +1827,7 @@ fn step_bound<T: Decide>(
             };
             let dv = match (along, edges[s.edge].height, shape.kind) {
                 (true, Some(height), ShapeKind::Sphere(_)) => dv.min(height / rho_min),
-                (true, Some(height), ShapeKind::Cone(_, cos)) => dv.min(height / cos),
+                (true, Some(height), ShapeKind::Cone(cone)) => dv.min(height / cone.slope().cos()),
                 _ => dv,
             };
             (turn, dv)
@@ -1833,9 +1847,9 @@ fn step_bound<T: Decide>(
         // `R + r cos v ∈ [0, R + r]` on the sheet's window, for either
         // sign of `R` (the doc above).
         ShapeKind::Sheet(major, minor) => minor * (major + minor),
-        ShapeKind::Cone(sin, _) => {
-            let v = |w: WalkSample<T>| w.uv.map_or(T::zero(), |uv| uv.y.abs());
-            sin * (v(s).max(v(q)) + span)
+        ShapeKind::Cone(cone) => {
+            let rho = |w: WalkSample<T>| w.uv.map_or(T::zero(), |uv| cone.radius_along(uv.y).abs());
+            rho(s).max(rho(q)) + cone.slope().sin() * span
         }
         ShapeKind::Other => T::zero(),
     };
@@ -1852,7 +1866,7 @@ struct WalkSum<T> {
     area: T,
     error: T,
     errors: Vec<T>,
-    nappe_v: T,
+    nappe: T,
 }
 
 impl<T: Real> WalkSum<T> {
@@ -1861,7 +1875,7 @@ impl<T: Real> WalkSum<T> {
             winding: self.winding,
             area: self.area,
             error: self.error,
-            nappe_v: self.nappe_v,
+            nappe: self.nappe,
         }
     }
 }
@@ -1949,7 +1963,7 @@ fn sum_walk<T: Decide>(
         area,
         error,
         errors,
-        nappe_v: v_lo + v_hi,
+        nappe: shape.nappe_at(v_lo) + shape.nappe_at(v_hi),
     })
 }
 
@@ -1992,9 +2006,9 @@ pub fn loop_holds_on_left<T: Decide>(
 }
 
 /// **The nappe a cone loop off the apex runs on**: the sign of its
-/// samples' slant (`ChartSingularityRead::Nappe`). Every step of the walk is
+/// samples' signed radius (`ChartSingularityRead::Nappe`). Every step of the walk is
 /// certified off the axis, so the loop stays on one nappe and every
-/// sample's slant has its sign: an exact order.
+/// sample's has its sign: an exact order.
 ///
 /// # Errors
 ///
@@ -2002,7 +2016,7 @@ pub fn loop_holds_on_left<T: Decide>(
 pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
     decide_nonzero(
         ChartSingularityRead::Nappe,
-        Margin::sign_of(walk.nappe_v),
+        Margin::sign_of(walk.nappe),
         Band::enclosure_sign(),
     )
     .map_err(|_| SideUnread::Straddle)
@@ -2532,6 +2546,137 @@ mod detour_rows {
             "the far apex is on one side: {point:?}"
         );
         assert_eq!(half_cap::<Interval>(), point);
+    }
+}
+
+/// **A cone's loops are walked to one answer wherever the cone is held**,
+/// from its apex and from two circles of its wall.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_cone_rows {
+    use geom::{ChartInverse, Cone, ConeSlope, Curve3, Frame, Radius, Surface};
+    use geom_core::predicate::NonzeroSign;
+    use geom_core::{Band, Point3, Size, Tol, Vec3};
+
+    use super::{Singularity, loop_holds_on_left, nappe, walk_loop};
+    use crate::props::LoopEdge;
+
+    /// A rim of the wall, which winds, and a patch of it an eighth of a turn
+    /// wide and half a metre high, which does not, on each nappe. The rim
+    /// holds the apex on the side its nappe says. The patch does not hold
+    /// it, and its area is the wall's own: `∫∫ ρ du dv`.
+    #[test]
+    fn a_cones_loops_walk_alike_wherever_it_is_held() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let at = |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(at(h), radius, slope)
+            };
+            // The wall's unit circle on the opening nappe is at the origin,
+            // and its mirror image `2/k` under it.
+            for (cone, foot) in [
+                (Cone::at_apex(at(-1.0 / k), slope), 1.0 / k),
+                (circle(0.0), 0.0),
+                (circle(0.5), -0.5),
+            ] {
+                let surface = Surface::Cone(cone);
+                let chart = ChartInverse::of(&surface).unwrap();
+                for (side, sign) in [(NonzeroSign::Positive, 1.0), (NonzeroSign::Negative, -1.0)] {
+                    let base = foot + if sign > 0.0 { 0.0 } else { -2.0 / k };
+                    let v = |h: f64| (base + sign * h) / slope.cos();
+                    let rim = |h: f64| {
+                        let center = cone.held_point() + cone.axis() * (base + sign * h);
+                        let radius = Size::fixture(1.0 + k * h);
+                        Curve3::circle(center, Vec3::unit_z(), radius, Vec3::unit_x() * sign)
+                    };
+                    let whole = [LoopEdge::hand_built(
+                        rim(0.0),
+                        0.0,
+                        core::f64::consts::TAU,
+                        true,
+                        0,
+                        0,
+                    )];
+                    let walk = walk_loop(&chart, &[], &whole, band).unwrap();
+                    assert_eq!(nappe(&walk).unwrap(), side, "k = {k:e}");
+                    assert_eq!(
+                        loop_holds_on_left(&walk, Singularity::Apex).unwrap(),
+                        sign < 0.0,
+                        "k = {k:e}, nappe {sign}: a rim"
+                    );
+                    let ruling = |u: f64| {
+                        let (p, q) = (surface.eval(u, v(0.0)), surface.eval(u, v(0.5)));
+                        (
+                            Curve3::line(p, geom_core::UnitVec3::along(q - p)),
+                            (q - p).norm(),
+                        )
+                    };
+                    let turn = core::f64::consts::FRAC_PI_4;
+                    let ((up, height), (down, _)) = (ruling(turn), ruling(0.0));
+                    let patch = [
+                        LoopEdge::hand_built(rim(0.0), 0.0, turn, true, 0, 1),
+                        LoopEdge::hand_built(up, 0.0, height, true, 1, 2),
+                        LoopEdge::hand_built(rim(0.5), 0.0, turn, false, 2, 3),
+                        LoopEdge::hand_built(down, 0.0, height, false, 3, 0),
+                    ];
+                    let walk = walk_loop(&chart, &[], &patch, band).unwrap();
+                    let area = sign * turn * height * (1.0 + 0.25 * k);
+                    let near = walk.error + 1e-6;
+                    assert!(
+                        (walk.area - area).abs() <= near && walk.error < area.abs(),
+                        "k = {k:e}, nappe {sign}: {} ± {} for {area}",
+                        walk.area,
+                        walk.error
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A loop's area is bounded by the wall's radii, wherever the cone is
+    /// held**: an oblique section, whose steps move in `u` and `v` at once,
+    /// has one bound from the apex and from two circles.
+    #[test]
+    fn an_oblique_loops_bound_is_one_wherever_its_cone_is_held() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = ConeSlope::fixture(k);
+            let at = |h: f64| Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                let radius = Radius::fixture(1.0 + k * h, Tol::witness());
+                Cone::at_circle(at(h), radius, slope)
+            };
+            let normal = geom::stated_direction(Vec3::unit_z() + Vec3::unit_x() * 0.5);
+            let plane = Surface::Plane {
+                frame: Frame::new(Point3::origin(), normal.get(), Vec3::unit_y()),
+            };
+            // The region itself, whose reach from the apex holds the apex's
+            // distance: the cone's opening is read over that.
+            let reach = crate::Reach::Ball(crate::ExtentBall::fixture(Point3::origin(), 4.0));
+            let section = crate::intersect::plane_cone_section(
+                &plane,
+                &Surface::Cone(circle(0.0)),
+                &reach,
+                band,
+            );
+            let Ok(crate::intersect::PlaneConeSection::TiltedEllipse(ellipse)) = section else {
+                panic!("k = {k:e}: an oblique plane cuts an ellipse, {section:?}")
+            };
+            let turn = core::f64::consts::TAU;
+            let whole = [LoopEdge::hand_built(ellipse, 0.0, turn, true, 0, 0)];
+            let bounds =
+                [Cone::at_apex(at(-1.0 / k), slope), circle(0.0), circle(0.5)].map(|cone| {
+                    let chart = ChartInverse::of(&Surface::Cone(cone)).unwrap();
+                    walk_loop(&chart, &[], &whole, band).unwrap().error
+                });
+            assert!(
+                bounds[0] > 1e-6 && bounds.iter().all(|b| (b / bounds[0] - 1.0).abs() < 1e-3),
+                "k = {k:e}: {bounds:?}"
+            );
+        }
     }
 }
 

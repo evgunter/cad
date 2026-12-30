@@ -113,7 +113,7 @@ fn is_open(ending: &AttemptEnd) -> bool {
     match ending {
         AttemptEnd::Undecided(d) => !(d.terminal_sliver || d.margin.kind() == MarginKind::Value),
         AttemptEnd::Unsettled => true,
-        AttemptEnd::Unread => false,
+        AttemptEnd::Unread | AttemptEnd::Decided => false,
     }
 }
 

@@ -104,7 +104,7 @@ geom_core::decisions! {
 
 /// A side of a NURBS wall's knot rectangle: the iso-line where `fixed`
 /// sits at its `end`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ChartSide {
     /// The parameter held fixed along the side.
     pub fixed: ChartAxis,
@@ -127,7 +127,7 @@ impl core::fmt::Display for ChartSide {
 }
 
 /// A corner of a NURBS wall's knot rectangle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ChartCorner {
     /// Which end of the `u` domain.
     pub u: ChartEnd,
@@ -152,7 +152,7 @@ impl core::fmt::Display for ChartCorner {
 
 /// Which operand's knot rectangle a [`BoundaryPoint`] lies on: the
 /// plane × NURBS lane's wall is the second operand.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum BoundaryChart {
     /// The first operand's.
     First,

@@ -274,8 +274,9 @@ pub(crate) fn keeps_smooth<T: Decide + crate::props::AtRestPolicy>(
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
 /// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
-/// with the chord-midpoint witness; definitely smooth ⇒ the must-carry
-/// rule over the edge ([`must_carry_reading`]) — the intrinsic
+/// with the chord-midpoint witness; definitely smooth ⇒ the row that two
+/// spline walls share, where it is a side of both their charts, and
+/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else the
 /// conventional description (D2's split), which an edge inside one spline
 /// record takes unread ([`inside_one_record`]); an undecided reading is
@@ -362,12 +363,12 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let rests = existing.as_ref();
-        let pair = [
+        let walls = [
             (sides.plus.half_edge, s1, surf1),
             (sides.minus.half_edge, s2, surf2),
         ];
         if T::nurbs_lane().is_none()
-            && keeps_its_place(body, edge, rests, pair, Unstated::NoLane, band)?
+            && keeps_its_place(body, edge, rests, walls, Unstated::NoLane, band)?
         {
             continue;
         }
@@ -393,7 +394,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         // An edge whose class is undecided is stated as the row that its
         // two faces' charts share, where they do and the faces run on: it
         // is certified by incidence alone, and nothing rests on its class.
-        let row = || {
+        let undecided_analytic_row = || {
             existing.as_ref()?;
             (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
             let pair = geom_brep::SurfacePair::new(s1, s2);
@@ -401,6 +402,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
             Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
         };
+        let kind = carrier.kind();
+        let refused = |e| of_attachment(edge, EdgeDescribeFailure::Intersection, kind, e);
         let state_row = |pass: &mut crate::wedge_reach::Describing<'_, T>, row| {
             pass.restate_edge(
                 crate::policy_lane::KernelSite::SeamIntersection,
@@ -408,14 +411,14 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 row,
                 tol,
             )
-            .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier.kind(), e))
+            .map_err(refused)
         };
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                if let Some(row) = row() {
+                if let Some(row) = undecided_analytic_row() {
                     state_row(&mut pass, row)?;
-                } else if !keeps_its_place(body, edge, rests, pair, Unstated::Undecided, band)? {
+                } else if !keeps_its_place(body, edge, rests, walls, Unstated::Undecided, band)? {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
                 }
                 continue;
@@ -432,16 +435,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         };
         match class {
             geom_brep::DihedralClass::Transverse => {
-                let carrier = draft.span().0.kind();
-                let drafted = crate::pcurves::seam_intersection(
-                    body,
-                    draft,
-                    [
-                        (sides.plus.half_edge, s1, surf1),
-                        (sides.minus.half_edge, s2, surf2),
-                    ],
-                    band,
-                );
+                let drafted = crate::pcurves::seam_intersection(body, draft, walls, band);
                 let described = pass.describe_intersection(
                     crate::policy_lane::KernelSite::SeamIntersection,
                     edge,
@@ -452,19 +446,32 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     let body = &*pass;
                     let [plus, minus] = [sides.plus, sides.minus]
                         .map(|side| body.proven_face(side.face).expect_described());
-                    let pair = [
+                    let walls = [
                         (sides.plus.half_edge, s1, plus),
                         (sides.minus.half_edge, s2, minus),
                     ];
-                    if !keeps_its_place(body, edge, rests, pair, Unstated::Refused(&e), band)? {
-                        let failure = EdgeDescribeFailure::Intersection;
-                        return Err(of_attachment(edge, failure, carrier, e));
+                    if !keeps_its_place(body, edge, rests, walls, Unstated::Refused(&e), band)? {
+                        return Err(refused(e));
                     }
                 }
             }
             geom_brep::DihedralClass::Smooth
-                if keeps_its_place(body, edge, rests, pair, Unstated::Smooth, band)? => {}
+                if keeps_its_place(body, edge, rests, walls, Unstated::Smooth, band)? => {}
             geom_brep::DihedralClass::Smooth => {
+                // A row of both spline walls comes before the second order,
+                // which it does not need (`crates/topo/README.md`).
+                if s1 != s2
+                    && let Some(row) = crate::pcurves::spline_seam_row(body, &draft, walls, band)
+                {
+                    pass.describe_intersection(
+                        crate::policy_lane::KernelSite::SeamIntersection,
+                        edge,
+                        row,
+                        tol,
+                    )
+                    .map_err(refused)?;
+                    continue;
+                }
                 // F1 (the declared-merge SKIP lane): a SURVIVING
                 // smooth-adjacency edge whose existing
                 // intrinsic or chart description no longer cites
@@ -522,7 +529,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
                         Ok(reading) => reading,
                         Err(SeamRefusal::Undecided(escalation)) => {
-                            let Some(row) = row() else {
+                            let Some(row) = undecided_analytic_row() else {
                                 return Err(DescribeRefusal::undecided(edge, escalation));
                             };
                             state_row(&mut pass, row)?;

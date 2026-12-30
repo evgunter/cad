@@ -968,7 +968,7 @@ pub mod test_support {
         Stored, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     #[cfg(feature = "test-support")]
-    pub use crate::test_support_fixtures::{restate_geometry, stretched_along};
+    pub use crate::test_support_fixtures::{hold_cones_at, restate_geometry, stretched_along};
     pub use crate::test_support_impl::ArenaCounts;
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::test_support_notched_dome::notched_dome;
@@ -2118,13 +2118,14 @@ pub use boolean::{
     OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
     PartedPair, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
-    ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling,
-    SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
-    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, WedgeFault, WedgeRun, boolean_op_with, boolean_placed, boolean_reduce,
-    decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
-    region_meeting, subtract, tangent_pair_relation, union,
+    RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler,
+    Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry,
+    SlitFaceGap, SlitLineGap, SolidFrom, SolidRun, SolidRuns, SphereQuestion, SubstitutedFace,
+    SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace,
+    UnreadPartner, VfContact, VvContact, WallRung, WedgeFault, WedgeRun, boolean_by_solid,
+    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
+    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
+    tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,

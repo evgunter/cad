@@ -246,8 +246,10 @@ use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Kept, decide, decide_bound_reaching, decide_reported};
-use geom_core::ladder::{Answering, Climb, Kept as KeptReading, Rung, climb, decided};
+use geom_core::k_stats::{Kept, ask_found, decide, decide_bound_reaching, decide_reported};
+use geom_core::ladder::{
+    Answering, Climb, Kept as KeptReading, Refusal, Rung, climb, climb_any_found, decided,
+};
 use geom_core::scalar_map::resting_on;
 use geom_core::solved::Reach;
 use geom_core::{
@@ -281,6 +283,11 @@ geom_core::decisions! {
         ApexWindow,
         /// Two solutions of one corner agree.
         VertexAgreement,
+        /// Some gap of several is past ε, asked of them together.
+        GapPast,
+        /// An edge has an image under both its sides' moves, and they are
+        /// alike.
+        CarriedAlike,
         /// Two moved faces meet at an angle.
         MovedEdgeDihedral,
         /// A moved edge stays inside its reading.
@@ -479,12 +486,13 @@ pub enum ReplaceFaceError<T: Real> {
     ApexWindow {
         /// The face whose window crosses.
         face: FaceKey,
-        /// The window's infimum on the base chart, in meters of slant.
+        /// The window's infimum, in meters of slant from the base's apex.
         v_min: T,
-        /// The window's supremum on the base chart.
+        /// The window's supremum.
         v_max: T,
-        /// The parameter shift `d·cot α` the offset applies.
-        shift: T,
+        /// How far the offset moves the window along its slant, `d·cot α`
+        /// ([`geom_brep::ConeOffset::slide`]).
+        slide: T,
     },
     /// **The nappe predicate** (`OffsetNappeRead::Nappe`, at
     /// [`crate::offset_nappe`]). Either this cone face's own corners do
@@ -771,12 +779,20 @@ pub enum ReplaceFaceError<T: Real> {
     /// surface is not carried onto itself by the move, so nothing else
     /// stands in for it.
     ///
+    /// Or, at the axial door, both surfaces moved, and how far their one
+    /// section starts from a cone's apex is in band
+    /// (`SectionError::ApexStandOff`). That is a reading of the pair, over
+    /// all of the edges between them.
+    ///
     /// Standing ([`Self::refusal`]): a closed-form section's size refusal
     /// (`SectionError::Size`) takes its own standing, a limit past the
-    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below;
+    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below; an apex
+    /// in band is kept by its margin;
     /// otherwise a payload that mixes classes: aborts until it is split.
     EdgeSection {
-        /// The edge whose section was refused.
+        /// The edge whose section was refused. Where one section is read
+        /// for a pair, an edge that stands for the pair: read alone it may
+        /// be decided.
         edge: EdgeKey,
         /// The replaced face's new surface kind.
         kind: SurfaceKind,
@@ -1493,12 +1509,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the blend at face {band} was made against the face, and an offset does not \
                  move the blend with it. Recourse: offset the face first, then blend"
             ),
-            Self::ApexWindow { shift, .. } => write!(
+            Self::ApexWindow { slide, .. } => write!(
                 f,
-                "an offset that shifts the cone face {shift} along its slant carries part \
+                "an offset that shifts the cone face {slide} along its slant carries part \
                  of it to or past the cone's apex, where it is no longer this face's offset. \
                  Recourse: use a smaller offset",
-                shift = geom_core::prose::computed(shift, geom_core::Dimension::Length)
+                slide = geom_core::prose::computed(slide, geom_core::Dimension::Length)
             ),
             Self::NappeStraddles {
                 station_min,
@@ -1662,6 +1678,28 @@ impl<T: Real> ReplaceFaceError<T> {
                 "two edges move one corner of the face to points {gap} apart, so the \
                  corner has no one place to go. {NOT_YET_ENDING}",
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
+            ),
+            Self::EdgeSection {
+                kind,
+                other_kind,
+                verdict:
+                    crate::offset_derive::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag,
+                    )),
+                ..
+            } => write!(
+                f,
+                "{}",
+                geom_brep::recourse::undecided_at(
+                    diag,
+                    format!(
+                        "how near its apex all the {} face's edges with the {} one start",
+                        other_kind.adjective(),
+                        kind.adjective()
+                    ),
+                    at.map(|at| geom_brep::intersect::APEX_STAND_OFF
+                        .recourse(geom_brep::recourse::RefusedArm::Undecided(diag), at)),
+                )
             ),
             Self::EdgeSection {
                 kind,
@@ -1994,17 +2032,18 @@ fn transport_curve<T: Decide>(
                     let delta = action.displacement(nappe, mid);
                     Some((translate_curve(curve, delta), Some(delta)))
                 }
-                // A parallel: `v` shifts by the action's own shift, and
-                // the circle moves with the action's own APEX and that
-                // shift along the axis, a translation of its placement.
+                // A parallel: its slant from the apex moves by the
+                // action's own slide, and the circle moves with the
+                // action's own APEX and that slide along the axis, a
+                // translation of its placement.
                 Curve3::Circle(circle_k) => {
-                    let v = (circle_k.frame().origin() - apex).dot(axis.get()) / cos_a;
-                    let v_new = v + action.shift();
+                    let up = (circle_k.frame().origin() - cone.held_point()).dot(axis.get());
+                    let v_new = cone.slant_from_apex(up / cos_a) + action.slide();
                     // A magnitude, decided positive as every arm's is:
                     // a parallel moved onto the apex collapses as one
                     // moved onto a cylinder's axis does.
                     let radius = moved_radius((v_new * sin_a).abs(), band)?;
-                    let by = (action.apex() - apex) + axis.get() * (action.shift() * cos_a);
+                    let by = (action.apex() - apex) + axis.get() * (action.slide() * cos_a);
                     Some((
                         Curve3::Circle(circle_k.translated(by).concentric(radius)),
                         None,
@@ -2721,7 +2760,7 @@ pub(crate) struct MovedChart<'a, T: Real> {
     /// The offset in the mint's convention: the caller's number turned
     /// by the chart's nappe.
     d: T,
-    /// The cone's `d·cot α` parameter shift; zero on every other kind.
+    /// The cone's parameter shift ([`apex_shift`]); zero on every other kind.
     shift: T,
 }
 
@@ -2989,17 +3028,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         // ---- Decide: the apex window (cones only). ----
         let shift = apex_shift(&old_surface, d);
         if let Surface::Cone(cone) = old_surface {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
-            let (v_min, v_max) = group_cone_v_window(
-                body,
-                faces,
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                cone.slope().cos(),
-            )
-            .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
+            let slide = geom_brep::ConeOffset::new(cone, d).slide();
+            let (v_min, v_max) = group_cone_v_window(body, faces, &cone)
+                .ok_or(ReplaceFaceError::ApexWindowUnknown { face })?;
             // The nappe decides which end of the window is the one
             // nearest the apex; the window decides whether that end has
             // CLEARED the apex. One predicate, on the near end alone,
@@ -3021,13 +3052,13 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift,
+                        slide,
                     });
                 }
             }
             // `inf(v-window) + d·cot α > 0` on the opening nappe, and its
             // mirror on the other — one margin, signed by the nappe.
-            let realized = (v_near + shift) * sense;
+            let realized = (v_near + slide) * sense;
             // question-mark: not-a-search — every move's apex window is needed.
             match decide(ReplaceFaceRead::ApexWindow, Margin::of(realized), band)
                 .map_err(|e| esc(e.erased()))?
@@ -3038,7 +3069,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                         face,
                         v_min,
                         v_max,
-                        shift,
+                        slide,
                     });
                 }
             }
@@ -3192,7 +3223,6 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
         let Surface::Cone(cone) = chart.new_surface() else {
             continue;
         };
-        let (apex, axis) = (cone.apex(), cone.axis_unit());
         let face = chart.faces[0];
         let own = group_boundary(body, chart.faces);
         let mut window: Option<(T, T)> = None;
@@ -3201,11 +3231,7 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
                 &plan.spec.carrier,
                 plan.spec.param_start,
                 plan.spec.param_end,
-                geom::Line {
-                    origin: apex,
-                    dir: axis,
-                },
-                cone.slope().cos(),
+                cone,
             );
             window = Some(match window {
                 None => (lo, hi),
@@ -3222,14 +3248,15 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
         // question-mark: not-a-search — every move's apex window is needed.
         match decide(ReplaceFaceRead::ApexWindow, inside, band).map_err(|e| esc(e.erased()))? {
             Sign::Positive => {}
-            // Stated on the base chart, as the gate above states it: the
-            // moved window less the shift.
+            // Stated from the base's apex, as the gate above states it: the
+            // moved window less the slide.
             Sign::Zero | Sign::Negative => {
+                let slide = geom_brep::ConeOffset::new(*cone, chart.d).slide();
                 return Err(ReplaceFaceError::ApexWindow {
                     face,
-                    v_min: v_min - chart.shift,
-                    v_max: v_max - chart.shift,
-                    shift: chart.shift,
+                    v_min: v_min - slide,
+                    v_max: v_max - slide,
+                    slide,
                 });
             }
         }
@@ -3409,7 +3436,19 @@ fn pose_route<T: Decide>(
     geom_brep::intersect::route_pose(moved, other, reach, band)
 }
 
-/// **An edge's region as a reach**: its cover ([`crate::cover::edge_cover`]
+/// **An edge's region as a reach**: its cover ([`region_cover`]).
+///
+/// # Panics
+///
+/// As [`region_cover`].
+pub(crate) fn region_reach<T: Real>(
+    edge: EdgeKey,
+    cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
+) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+    region_cover(edge, cover).map(geom_brep::Reach::Region)
+}
+
+/// **An edge's region**: its cover ([`crate::cover::edge_cover`]
 /// of an edge with a certified curve, or [`crate::cover::arc_cover`] of
 /// a moved carrier over its span), or the refusal naming `edge`
 /// ([`ReplaceFaceError::EdgeUncovered`]).
@@ -3418,12 +3457,12 @@ fn pose_route<T: Decide>(
 ///
 /// On [`crate::cover::EdgeUncovered::Scaffold`]: every caller reads a
 /// certified curve or a carrier, so scaffolding here is a kernel bug.
-pub(crate) fn region_reach<T: Real>(
+pub(crate) fn region_cover<T: Real>(
     edge: EdgeKey,
     cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
-) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+) -> Result<geom::cover::Cover<T>, ReplaceFaceError<T>> {
     match cover {
-        Ok(cover) => Ok(geom_brep::Reach::Region(cover)),
+        Ok(cover) => Ok(cover),
         Err(crate::cover::EdgeUncovered::Scaffold) => {
             unreachable!("{edge:?}: a certified curve's cover refused as scaffolding")
         }
@@ -3431,8 +3470,8 @@ pub(crate) fn region_reach<T: Real>(
     }
 }
 
-/// The cone offset's `v` shift `d·cot α`; zero on every other kind (no
-/// other chart's parameterization moves under offset).
+/// The cone offset's `v` shift ([`geom_brep::ConeOffset::shift`]); zero on
+/// every other kind (no other chart's parameterization moves under offset).
 fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
     match old {
         Surface::Cone(cone) => geom_brep::ConeOffset::new(*cone, d).shift(),
@@ -3443,40 +3482,26 @@ fn apex_shift<T: Real>(old: &Surface<T>, d: T) -> T {
 /// `face`'s `v`-window on a cone chart: the hull of its BOUNDARY
 /// carriers' `v`-ranges.
 ///
-/// `v` is an affine functional of position on a cone chart
-/// (`v = (p − apex)·axis / cos α`), so each carrier's range is closed
-/// form — endpoints for a line, centre ± amplitude for a conic, the
-/// control net's own hull for a spline (the convex-hull property). And
-/// a coordinate's extremes over a compact chart region are attained on
-/// its boundary, so the hull of the boundary's ranges IS the face's
-/// window. Nothing is sampled and nothing is padded.
+/// Its `v` is the slant from the apex, an affine functional of position
+/// on a cone ([`geom::Cone::slant_from_apex`] of `(p − held)·axis / cos α`),
+/// so each carrier's range is closed form — endpoints for a line, centre ±
+/// amplitude for a conic, the control net's own hull for a spline (the
+/// convex-hull property). And a coordinate's extremes over a compact chart
+/// region are attained on its boundary, so the hull of the boundary's ranges
+/// IS the face's window. Nothing is sampled and nothing is padded.
 ///
 /// `None` when the face has no boundary carrier to read.
 fn group_cone_v_window<T: Decide>(
     body: &Body<T>,
     group: &[FaceKey],
-    axis: geom::Line<T>,
-    cos_a: T,
+    cone: &geom::Cone<T>,
 ) -> Option<(T, T)> {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
     let mut window: Option<(T, T)> = None;
     for edge in group_boundary(body, group) {
         let edge_data = body.proven_edge(edge);
         let curve = edge_data.certified()?;
         let (t0, t1) = curve.params();
-        let (lo, hi) = cone_v_range(
-            curve.carrier(),
-            t0,
-            t1,
-            geom::Line {
-                origin: apex,
-                dir: axis,
-            },
-            cos_a,
-        );
+        let (lo, hi) = cone_v_range(curve.carrier(), t0, t1, cone);
         window = Some(match window {
             None => (lo, hi),
             Some((a, b)) => (a.min(lo), b.max(hi)),
@@ -3487,18 +3512,10 @@ fn group_cone_v_window<T: Decide>(
 
 /// The `v`-range of one carrier on a cone chart (see
 /// [`group_cone_v_window`]).
-fn cone_v_range<T: Decide>(
-    carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
-    axis: geom::Line<T>,
-    cos_a: T,
-) -> (T, T) {
-    let geom::Line {
-        origin: apex,
-        dir: axis,
-    } = axis;
-    let v_of = |p: Point3<T>| (p - apex).dot(axis.get()) / cos_a;
+fn cone_v_range<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T, cone: &geom::Cone<T>) -> (T, T) {
+    let (held, axis, cos_a) = (cone.held_point(), cone.axis(), cone.slope().cos());
+    let slant = |up: T| cone.slant_from_apex(up / cos_a);
+    let v_of = |p: Point3<T>| slant((p - held).dot(axis));
     match carrier {
         // `v` is affine in `t`, so the endpoints are the extremes.
         Curve3::Line(_) => {
@@ -3513,8 +3530,8 @@ fn cone_v_range<T: Decide>(
             let Some(conic) = carrier.conic() else {
                 unreachable!("a circle or an ellipse is a conic")
             };
-            let (lo, hi) = conic.height_along(apex, axis.get()).extremes();
-            (lo / cos_a, hi / cos_a)
+            let (lo, hi) = conic.height_along(held, axis).extremes();
+            (slant(lo), slant(hi))
         }
         // The convex-hull property: the image lies in the hull of the
         // control polygon, and an affine functional's range over a hull
@@ -4343,7 +4360,27 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
 /// circle. Two translations that agree at one point are one map; a
 /// translation and a homothety, or two homotheties, that agree at two
 /// distinct points are one map; and three points fix a circle.
+///
+/// One question, [`ReplaceFaceRead::CarriedAlike`]. The image comes back off
+/// the record, and says no more than that there is one: its reader goes on with
+/// it, or takes the section.
 fn carried_alike<T: Decide>(
+    edge: EdgeKey,
+    old: &Curve3<T>,
+    span: (T, T),
+    sides: (&MovedChart<'_, T>, &MovedChart<'_, T>),
+    band: Band,
+    tol: Tol,
+) -> Result<Transported<T>, ReplaceFaceError<T>> {
+    ask_found(
+        ReplaceFaceRead::CarriedAlike,
+        || image_alike(edge, old, span, sides, band, tol),
+        |e| crate::ray_walk::ending_of(ReplaceFaceError::refusal(e)),
+    )
+}
+
+/// [`carried_alike`]'s reading.
+fn image_alike<T: Decide>(
     edge: EdgeKey,
     old: &Curve3<T>,
     (t0, t1): (T, T),
@@ -4387,7 +4424,7 @@ fn carried_alike<T: Decide>(
     // ([`climb`], [`Answering::Any`]): an escalation on one side is kept,
     // and refuses only where the other side has an image.
     let (mut on_a, mut on_b) = (None, None);
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_side_with_no_image_answers_past_one_in_band
     let unwitnessed = climb(
         Answering::Any,
         [(a, &mut on_a), (b, &mut on_b)],
@@ -5267,9 +5304,10 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
 }
 
 /// **Whether every gap of `gaps` is within ε**, each with how far along
-/// another candidate for it lies ([`within_eps_along`]): any gap decided past ε is the disagreement,
-/// whatever an earlier gap read ([`climb`], [`Answering::Any`]; a gap
-/// in band is kept). `Some` of that gap and its index where one is past
+/// another candidate for it lies ([`within_eps_along`]): any gap decided past
+/// ε is the disagreement, whatever an earlier gap read (a gap in band is
+/// kept). One question, [`ReplaceFaceRead::GapPast`], whose record holds
+/// whether one is. `Some` of that gap and its index where one is past
 /// ε, `None` where every gap is within it.
 ///
 /// **Which gap is reported is a choice among true reports.** The index
@@ -5290,17 +5328,14 @@ fn gaps_apart<T: Decide>(
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
     // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
-    climb(
-        Answering::Any,
+    climb_any_found(
+        ReplaceFaceRead::GapPast,
         gaps.into_iter().enumerate(),
         |(at, (gap, along))| {
-            Rung::of_reading(
-                within_eps_along(gap, along, tol, band)
-                    .map(|within| (!within).then_some((at, gap))),
-            )
+            within_eps_along(gap, along, tol, band).map(|within| (!within).then_some((at, gap)))
         },
+        |&kept| Ok(Refusal::Margin(kept)),
     )
-    .into_reading()
 }
 
 /// **Whether a corner's points are past the range apart**
@@ -11276,6 +11311,56 @@ mod moved_radius_rows {
         );
     }
 
+    /// **A cone's parallel moves to one circle wherever its cone is
+    /// held**: out along the wall's normal, by `d·cos α` in radius and
+    /// `−d·sin α` in height, on a wall down to a tenth of a micron a meter
+    /// off its axis.
+    #[test]
+    fn a_cone_parallel_moves_alike_wherever_its_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let circle = |h: f64| {
+                let radius = geom::Radius::fixture(1.0 + k * h, geom_core::Tol::witness());
+                geom::Cone::at_circle(frame_at(h), radius, slope)
+            };
+            let rim = Curve3::circle(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            );
+            // The moved radius is read off a slant from the apex.
+            let far = 1e-15 + 8.0 * f64::EPSILON / k;
+            for cone in [
+                geom::Cone::at_apex(frame_at(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ] {
+                let (surface, mid) = (Surface::Cone(cone), Point3::new(-1.0, 0.0, 0.0));
+                for d in [0.05, -0.3] {
+                    let got = transport_curve(&surface, Nappe::Opening, d, &rim, mid, band());
+                    let Ok(Some((Curve3::Circle(got), _))) = got else {
+                        panic!("k = {k:e}, d = {d}: a circle's image, {got:?}")
+                    };
+                    let (sin, cos) = slope.sin_cos();
+                    let want = Curve3::circle(
+                        Point3::new(0.0, 0.0, -d * sin),
+                        Vec3::unit_z(),
+                        geom_core::Size::fixture(1.0 + d * cos),
+                        Vec3::unit_x(),
+                    );
+                    let got = Curve3::Circle(got);
+                    let off = got.eval(0.4).distance(want.eval(0.4));
+                    assert!(
+                        off <= far,
+                        "k = {k:e}, d = {d}, {:?}: {off:e} off",
+                        cone.hold()
+                    );
+                }
+            }
+        }
+    }
+
     /// A torus parallel moves by `d·cos v` from its own stored radius:
     /// the outer equator by `d`, the inner by `−d`, the top circle not
     /// at all; a parallel stored inside the inner equator collapses
@@ -11618,7 +11703,9 @@ mod cone_v_range_rows {
     fn a_cone_v_window_over_an_arc_held_ellipse_is_the_stored_numbers() {
         let apex = Point3::new(0.25, -0.5, 1.0);
         let axis = UnitVec3::along(Vec3::new(0.2, -0.1, 1.0));
-        let cos_a = 0.8;
+        let frame = geom::Frame::new(apex, axis.get(), axis.get().orthonormal_basis().0);
+        let cone = geom::Cone::at_apex(frame, geom::ConeSlope::fixture(0.75));
+        let cos_a = cone.slope().cos();
         for (i, (a, b, at)) in [
             (3.7e3, 1.1e3, Point3::new(1.0e4, -3.0e3, 2.0e3)),
             (1.9e5, 4.0e4, Point3::new(-2.0e5, 1.0e5, 7.0e4)),
@@ -11640,11 +11727,7 @@ mod cone_v_range_rows {
             let Curve3::Ellipse(e) = carrier else {
                 panic!("an ellipse")
             };
-            let line = geom::Line {
-                origin: apex,
-                dir: axis,
-            };
-            let got = cone_v_range(&carrier, 0.0, 1.0, line, cos_a);
+            let got = cone_v_range(&carrier, 0.0, 1.0, &cone);
             let want = truth(&e, apex, axis.get(), cos_a);
             for (g, (r, c)) in [got.0, got.1].into_iter().zip(want) {
                 let ulps = ((g - r) - c).abs() / (r.abs() * f64::EPSILON);
@@ -11656,3 +11739,7 @@ mod cone_v_range_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "replace_face_question_rows.rs"]
+mod question_rows;

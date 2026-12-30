@@ -1118,8 +1118,8 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 }
 
 /// A riser over a tread as [`step_that_folds`] has them, the loft `height`
-/// tall: how the strut from the tread's near end reads, where the walls fold
-/// over the last `bands` bands of it. The riser's side is `wide` bands wide
+/// tall, whose walls fold over the last `bands` bands of the strut from the
+/// tread's near end, with its two sections corner for corner. The riser's side is `wide` bands wide
 /// at its point, so it turns through the tread's way fast, and the walls lean
 /// by far more than a band where the strut ends; and the tread is `tread`
 /// wide at its foot, so it is still tens of bands wide where the fold starts.
@@ -1127,7 +1127,12 @@ fn a_refused_edge_leaves_a_body_that_stands() {
 ///
 /// A wall that is flat is a plane as the loft stores it, and a net
 /// `on_nets`: the tread is, and the riser is not.
-fn fold_at_a_struts_end(on_nets: bool, height: f64, [tread, wide]: [f64; 2], bands: f64) -> String {
+fn folding_at_a_struts_end(
+    on_nets: bool,
+    height: f64,
+    [tread, wide]: [f64; 2],
+    bands: f64,
+) -> (Result<Lofted<f64>, LoftError>, [Vec<P>; 2]) {
     let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
     let wide = wide * zero;
     // The riser's side runs the tread's way back at `wide * lean / 2` of the
@@ -1161,7 +1166,13 @@ fn fold_at_a_struts_end(on_nets: bool, height: f64, [tread, wide]: [f64; 2], ban
         1,
         Tol::witness(),
     );
-    match out {
+    let [apex, past, far, low] = head;
+    (out, [foot.to_vec(), vec![apex, apex, past, far, low]])
+}
+
+/// How the strut of [`folding_at_a_struts_end`]'s loft reads.
+fn fold_at_a_struts_end(on_nets: bool, height: f64, wide: [f64; 2], bands: f64) -> String {
+    match folding_at_a_struts_end(on_nets, height, wide, bands).0 {
         Ok(built) => {
             let mut seams = built.seam_edges.iter().flatten().flatten();
             let whole = seams.all(|seam| seam.own().is_none_or(|run| !run.is_parted()));
@@ -1217,4 +1228,44 @@ fn a_fold_beside_a_plane_is_told_by_how_far_the_walls_pass() {
         [30.0, 300.0, 3e4].map(|bands| fold_at_a_struts_end(false, 900.0, [900.0, 300.0], bands)),
         ["whole", "whole", "folds"]
     );
+}
+
+/// **What builds beside the plane there is a sound body.** Its volume is its
+/// slices' and the checks at rest pass it. A slab across the thin end is
+/// refused by name, for a net's edge whose crossing with the slab is not
+/// settled.
+#[test]
+fn a_loft_whose_walls_pass_by_less_than_a_band_stands() {
+    const HEIGHT: f64 = 900.0;
+    let tol = Tol::witness();
+    let side = (-20.0, 20.0);
+    let slab = sweep::test_support::brick::<f64>(side, side, (HEIGHT - 1.0, HEIGHT + 1.0), tol);
+    let slab = sweep::test_support::finished("the slab", slab, tol);
+    for bands in [30.0, 300.0] {
+        let (built, sections) = folding_at_a_struts_end(false, HEIGHT, [900.0, 300.0], bands);
+        let body = built.unwrap_or_else(|e| panic!("{bands}: {e}")).body;
+        // A slice's area is a quadratic in its height.
+        let at = |v: f64| area(&blend(&sections, &[0.0, 1.0], v));
+        let want = HEIGHT * (at(0.0) + 4.0 * at(0.5) + at(1.0)) / 6.0;
+        assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "{bands}");
+        let read = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol));
+        let read = read.unwrap_or_else(|e| panic!("{bands}: {e}")).enclosure;
+        // A band over the loft's skin, some 1e7 square metres.
+        let slack = read.volume_pad + 1e7 * tol.eps() + 1e-12 * want;
+        assert!(
+            (read.volume - want).abs() <= slack,
+            "{bands} bands: {} ± {:e} for {want}",
+            read.volume,
+            read.volume_pad
+        );
+        for (what, got) in [
+            ("in the slab", topo::intersect(&body, &slab, tol)),
+            ("less the slab", topo::subtract(&body, &slab, tol)),
+        ] {
+            assert!(
+                matches!(got, Err(topo::BooleanError::SplineCrossingUnsettled { .. })),
+                "{bands} bands, {what}: {got:?}"
+            );
+        }
+    }
 }

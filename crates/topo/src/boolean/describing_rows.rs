@@ -517,7 +517,10 @@ fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
                 band(),
                 tol,
                 &|_| true,
-                &std::collections::BTreeSet::from([pieces.vertex]),
+                &crate::edge_join::Freed {
+                    alone: [pieces.vertex].into(),
+                    ..Default::default()
+                },
             )
             .unwrap_or_else(|e| panic!("{what}, minted {minted}, joined: {e:?}"));
             assert_eq!(
