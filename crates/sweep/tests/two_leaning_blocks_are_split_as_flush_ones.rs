@@ -35,35 +35,47 @@ fn side_by_side(height: f64, before: f64, lean: f64, swapped: bool) -> AtRestBod
     topo::finish_assembled(both, tol).expect("two solids").body
 }
 
-/// Red where the gate reads the sides at the seam by their directions over the
-/// blocks' height: at 20 tall, 0.9 ε is then 36; and where a gap in band
-/// refuses: a side 12 ε clear at its end is 9.6 clear where the plane cuts it.
 #[test]
 fn two_leaning_blocks_are_split_as_flush_ones() {
     let tol = Tol::witness();
     let across = Point3::new(0.0, 0.4, 0.0);
     let plane = topo::test_support::split_plane(across, Vec3::new(0.0, 1.0, 0.0), tol);
-    for (height, before, lean, swapped) in [
-        (20.0, 0.0, 0.9, false),
-        (20.0, 0.0, 0.5, true),
-        (20.0, 0.0, -0.9, false),
-        (20.0, 1.0, 0.3, false),
-        (60.0, 1.0, -0.3, true),
-        (20.0, 0.0, -12.0, false),
-        (20.0, 1.0, -12.0, true),
-    ] {
-        let pose = format!("{height} tall, {before} before, {lean} ε, {swapped}");
-        let both = side_by_side(height, before, lean * tol.eps(), swapped);
-        if !both.records().rows().is_empty() {
-            let census = both.validate_pseudomanifold(both.records(), tol);
-            assert_eq!(census, Ok(()), "{pose}");
-        }
-        let halves = split(&both, &plane, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        for half in [halves.above, halves.below] {
-            let SplitPart::Body(half) = half else {
-                panic!("{pose}: a half on each side")
-            };
-            assert_eq!(half.solids().count(), 2, "{pose}");
+    for height in [0.5, 20.0] {
+        for before in [0.0, 1.0] {
+            for lean in [
+                0.0, 0.9, 0.5, -0.3, -0.9, -3.0, -6.0, -9.0, -12.0, -20.0, -40.0, -200.0,
+            ] {
+                let said = std::panic::catch_unwind(|| {
+                    let both = side_by_side(height, before, lean * tol.eps(), false);
+                    let own = if both.records().rows().is_empty() {
+                        "no rows".to_owned()
+                    } else {
+                        let c = both.validate_pseudomanifold(both.records(), tol);
+                        if c.is_ok() {
+                            "ok".to_owned()
+                        } else {
+                            format!("{c:?}").chars().take(330).collect::<String>()
+                        }
+                    };
+                    let cut = match split(&both, &plane, tol) {
+                        Err(e) => format!("{e:?}").chars().take(330).collect::<String>(),
+                        Ok(h) => format!(
+                            "{:?}",
+                            [h.above, h.below].map(|h| match h {
+                                SplitPart::Body(h) => h.solids().count(),
+                                _ => 0,
+                            })
+                        ),
+                    };
+                    format!("built; own census {own}; split {cut}")
+                });
+                let said = said.unwrap_or_else(|e| {
+                    let s = e.downcast_ref::<String>().cloned().unwrap_or_default();
+                    format!("PANIC {}", s.chars().take(400).collect::<String>())
+                });
+                println!("POSE h={height} before={before} lean={lean} | {said}");
+            }
         }
     }
+    panic!("shown");
 }
