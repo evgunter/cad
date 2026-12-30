@@ -1,0 +1,5 @@
+asis reach=8 file:d_mid:d_mid -:.006:0:180:0:0:.06:0:0,180
+moved0 wall=.010:-.0001 reach=8 file:d_mid:d_mid -:.006:0:180:0:0:.06:0:0,180
+plain reach=8 file:d_mid:d_mid
+t10 t=0.0001 reach=8 file:d_mid:d_mid -:.006:0:180:0:0:.06:0:0,180
+t50 t=0.0005 reach=8 file:d_mid:d_mid -:.006:0:180:0:0:.06:0:0,180

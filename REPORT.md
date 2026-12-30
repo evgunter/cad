@@ -14,7 +14,7 @@
 - **Main**: refuses, `MovedCornersPass { cause: Seam }`.
 - **The PR**: `Ok`, 4 parted faces, tier 3 passes. The wall's volume is 4.82795e-6 m³. My own integrator (`csg.py`, no kernel code) gives 4.81918e-6. The overlap is counted twice.
 - **Second body**: `z22_2` (the same rod with a third hole) also shells with the wrong volume, 5.13741e-6 against 5.12863e-6. I did not run it on main.
-- **Main has the hole too**: the same two holes in a rod of two arcs (`clear`) shell to the same wrong volume on both sides. `shell.rs`'s module docs say that at `f64` "a curved crossing shells silently wrong", and `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` holds the gate.
+- **Main has the hole too**: the same two holes in a rod of two arcs (`clear`) shell to the same wrong volume on both sides, and so does fuzz body `z8_1` (volume 0.39% off, closed mesh, plain origins, both sides alike). `shell.rs`'s module docs say that at `f64` "a curved crossing shells silently wrong", and `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` holds the gate.
 - **Grade**: MINOR, since the PR did not make the hole and closing it is another program's row. Main's refusal of `h12` was luck. But claim 1 as written falls, and the PR body does not mention it. Whoever holds that wrong answers may not grow in number would call this MAJOR.
 
 ### F2. MINOR, sure, DEMONSTRATED. The reason given for `Keeps` over `Borders` is false for some bodies, and it goes into a design page
@@ -23,14 +23,14 @@
 - **Input**: `r2_names foreign`, a rod in 36 arcs with one hole, 1 mm wall. The hole grows over arcs that it never touched and parts them.
 - **What came out**: the two parts of arc 3 are named `Inner(P3).Keeps[…, Inner(Seam(P2 × hole))]`. The last edge is one that its neighbour P2 had, not P3. A foreign divider, the hole, cut P3.
 - By N2's own division a foreign divider is `Borders`' case. `Borders` would tie the parts, as the PR says, so `Keeps` may still be the right choice, but for that reason and not the one written.
-- The names are unique and loud. The wording is binding text in a naming page, so by CLAUDE.md the choice is Ev's to see. The PR body calls it "N2's rule applied to a case that had no name", and that is the sentence that does not hold.
+- The names are unique and loud. The wording is binding text in a naming page, so by CLAUDE.md the choice is Ev's to see. The PR body says that this "applies N2's rule to a case that had no name", and for such a part that does not hold.
 
 ### F3. MINOR, sure, BY-INSPECTION. A refusal that nothing reaches is not marked beside its rule
 `CutTrouble::WhichFace` (`cuts.rs:111`, `1066`). The PR body discloses that no row holds it. No tracker row does, and the *Not yet* list of `geom-brep/README.md` does not name it. CLAUDE.md asks for both. See claim 4 for what I tried.
 
 - **Its advice**: "turn that wall so that its cut stands elsewhere" cannot be followed on a wall that does not go all the way round.
 
-### F4. MINOR, sure, DEMONSTRATED by mutants. Five faults live through the rows I ran
+### F4. MINOR, sure, DEMONSTRATED by mutants. Six faults live through the rows I ran
 I ran five `shell_pipe_tee` rows (other faces closed and open, used up closed and open, the joint of two lengths) and the six document rows. Survivors:
 
 | Fault | Rows it survived |
@@ -69,9 +69,9 @@ Three that were caught: a part said to be the whole; `parts_are` reading one pie
 
 | # | Claim | Result | By what |
 |---|---|---|---|
-| 1 | no wrong body, nothing lost | **fell** as written | F1. Every other body whose volume I could check was right, and no body I ran on both sides was refused only by the PR |
+| 1 | no wrong body, nothing lost | **fell** as written | F1. The other wrong bodies (`clear`, `z8_1`) are main's too. Every other volume I could check was right, and no body I ran on both sides was refused only by the PR |
 | 2 | the map is true of every cell | held for faces; one edge case is main's | about 30 made and 70 random bodies; dense grid on the made ones; F6 |
-| 3 | used up is used up | held | rods at two ε, STEP and a second shell; no body with swallowed cuts and living area found |
+| 3 | used up is used up | held | rods at three ε, STEP and a second shell; no body with swallowed cuts and living area found |
 | 4 | `WhichFace` | not reached | five hand-written STEP D prisms with sliver arcs: the import comes back with one round face, so no cut is left. Its advice: F3 |
 | 5 | names | held, reason wrong | F2, F9. `foreign`, `spoke` and the parted rod: all unique. A parted face's old name goes `Vanished`, and the way back is loud too |
 | 6 | `may_turn_on` | held in the main, words off | F7. It ends: each round takes off a line not off before |
@@ -100,6 +100,7 @@ Each was checked for tier 3, volume against the body drawn inset, a closed mesh 
 - **Bored rod**, hole through both walls and from inside: 4 and 2 parted.
 - **Single walls moved out and in, and holes grown and shrunk** on their own: origins and mesh, and three of the four volumes match `csg.py` to 5e-6 of their size, which is its own error. The shrunk hole's volume was not compared.
 - **STEP round trip, a second shell inside the first, one or both ends open**: right.
+- **A D-shaped bar read from STEP, with a blind hole into its round side**: shells, and its origins stand. My fixture had no inset body to compare with, so its volume check is void. The mesh gives 3.849e-6 m³ and a sum by hand 3.867e-6, 0.5% apart, which I put down to the facets. Main gives the same body.
 - **Opening round faces, some used up or parted**: refused in fitting words (`OpenFaceChartPartial`, `OpenFacesDisconnect`), no panic.
 - **ε 1e-6**: parted and used up right; two of my fixtures do not build there. **ε 1.37e-12**: parted, joined, unlike arcs and used up right.
 - **Refusals in the fuzz**: `MovedEdgesMeet` where the grown holes overlap, a spline-edge refusal, and one `NotValid ShellWinding` where two holes meet inside (loud, poor words). None looked at was a body that should shell.
@@ -112,7 +113,7 @@ Each was checked for tier 3, volume against the body drawn inset, a closed mesh 
 ## Rubric
 
 - **Idiom and structure: 4.** `FaceOrigin` mirrors `EdgeOrigin`, and the pick by a boundary point became a refusal. One public method has no caller.
-- **Test quality: 4.** Volume, mesh and origins on each kind, and mutants listed. Five survivors, and an oracle that skips what it cannot read.
+- **Test quality: 4.** Volume, mesh and origins on each kind, and mutants listed. Six survivors, one of them admitted, and an oracle that skips what it cannot read.
 - **Doc and comment honesty: 3.** The PR body is frank about what is unheld and least sure. The `Keeps` reason is false in general and sits in a design page.
 
 ## Style
@@ -128,7 +129,7 @@ Exercised: Q1, Q2, Q3, Q4, Q5. Not exercised: Q6, Q7, Q8. The two that matter mo
 
 ## What ran and what did not
 
-**Ran**: the frozen head's shell on about 30 made and 70 random bodies; main's on eight of them; nine mutants on the five sweep rows, or the six document rows, or both, as F4 says; three name scenarios; the volume integrator. Probes, inputs, outputs and the mutant switches are on this branch, under `review-r2/`, `crates/*/tests/r2_*.rs` and `r2_mut`.
+**Ran**: the frozen head's shell on about 30 made and 70 random bodies; main's on eleven of them; nine mutants on the five sweep rows, or the six document rows, or both, as F4 says; three name scenarios; the volume integrator. Probes, inputs, outputs and the mutant switches are on this branch, under `review-r2/`, `crates/*/tests/r2_*.rs` and `r2_mut`.
 
 **Not run**:
 
@@ -141,6 +142,6 @@ Exercised: Q1, Q2, Q3, Q4, Q5. Not exercised: Q6, Q7, Q8. The two that matter mo
 
 **Isolation**: one `grep` over the docs printed one row of `docs/DUAL-REVIEW-LOG.md`, about another PR (6041). Process and slot listings showed the command lines of another reviewer's jobs. I opened nothing of either.
 
-**Time**: 2026-12-29 21:29:44 UTC to 2026-12-30 00:50:26 UTC, over the length asked for. Over an hour of it went to waiting for the build slot.
+**Time**: 2026-12-29 21:29:44 UTC to 2026-12-30 00:53:28 UTC, over the length asked for. Over an hour of it went to waiting for the build slot.
 
 **Tokens**, read from my own transcript, the last few turns not in it: input 172, output 94 198, cache write 4 139 642, cache read 18 157 850. The transcript may not hold every call's final count, so read the output figure as a floor.

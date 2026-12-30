@@ -1,0 +1,20 @@
+eps 0.000000001
+z8_0 :: 2.7s in f9 (cyl 6, cone 0) e21 v14 SHELLS f18 (cyl 12, cone 0) e42 v28 vol ok (8.8e-16) mesh ok origins ok other [0, 0, 0] 
+z8_1 :: 22.7s in f14 (cyl 10, cone 0) e39 v26 SHELLS f28 (cyl 20, cone 0) e78 v52 vol WRONGVOL (3.9e-3) mesh ok origins ok other [0, 0, 0] 
+z8_2 :: 16.4s in f16 (cyl 12, cone 0) e45 v30 SHELLS f32 (cyl 24, cone 0) e93 v62 vol ok (4.5e-16) mesh ok origins ok other [0, 0, 0] 
+z8_3 :: 5.2s in f10 (cyl 7, cone 0) e21 v14 SHELLS f20 (cyl 14, cone 0) e45 v30 vol ok (5.2e-12) mesh ok origins ok other [0, 0, 0] 
+z8_4 :: 4.5s in f9 (cyl 7, cone 0) e24 v16 SHELLS f18 (cyl 14, cone 0) e48 v32 vol ok (1.5e-16) mesh ok origins ok other [0, 0, 0] 
+z8_5 :: 4.4s in f8 (cyl 6, cone 0) e24 v16 SHELLS f16 (cyl 12, cone 0) e48 v32 vol ok (1.5e-16) mesh ok origins ok other [0, 0, 0] 
+z8_6 :: 1.8s in f9 (cyl 6, cone 0) e21 v14 SHELLS f18 (cyl 12, cone 0) e42 v28 vol ok (3.8e-16) mesh ok origins ok other [0, 0, 0] 
+z8_7 :: 2.2s in f8 (cyl 6, cone 0) e18 v12 SHELLS f16 (cyl 12, cone 0) e36 v24 vol ok (1.5e-16) mesh ok origins ok other [0, 0, 0] 
+z8_8 :: 1.6s in f11 (cyl 8, cone 0) e24 v16 SHELLS f22 (cyl 16, cone 0) e48 v32 vol ok (1.5e-16) mesh ok origins ok other [0, 0, 0] 
+z8_9 :: 15.5s in f20 (cyl 16, cone 0) e60 v40 SHELLS f41 (cyl 33, cone 0) e123 v82 vol ok (2.4e-15) mesh ok origins ok other [0, 2, 0] 
+z8_10 :: 17.0s in f15 (cyl 12, cone 0) e45 v30 SHELLS f31 (cyl 25, cone 0) e93 v62 vol ok (1.5e-11) mesh ok origins ok other [0, 2, 0] 
+z8_11 :: 3.0s in f11 (cyl 8, cone 0) e24 v16 SHELLS f22 (cyl 16, cone 0) e48 v32 vol ok (2.4e-15) mesh ok origins ok other [0, 0, 0] 
+z8_12 :: 4.1s in f8 (cyl 6, cone 0) e18 v12 SHELLS f16 (cyl 12, cone 0) e36 v24 vol ok (3.1e-15) mesh ok origins ok other [0, 0, 0] 
+z8_13 :: 5.4s in f13 (cyl 10, cone 0) e33 v22 SHELLS f25 (cyl 19, cone 0) e63 v42 vol ok (1.1e-12) mesh ok origins ok other [1, 0, 0] 
+z8_14 :: 19.2s in f13 (cyl 9, cone 0) e36 v24  REFUSED a face could not be offset inward: a wall this thick carries an edge of a face into another edge of that face, where the two share no corner, and the shell adds none. Recourse: use a thinner wall, or, where one of them is a round wall's seam, turn that wall so that the seam stands clear of the other || Face { face: FaceKey(5v1), error: MovedEdgesMeet { face: FaceKey(5v1), edge: EdgeKey(27v1), other: EdgeKey(39v1) } }
+z8_15 :: 5.5s in f9 (cyl 6, cone 0) e21 v14 SHELLS f19 (cyl 13, cone 0) e45 v30 vol ok (1.3e-12) mesh ok origins ok other [0, 2, 0] 
+z8_16 :: 8.0s in f12 (cyl 9, cone 0) e27 v18  REFUSED a face could not be offset inward: a wall this thick carries an edge of a face into another edge of that face, where the two share no corner, and the shell adds none. Recourse: use a thinner wall, or, where one of them is a round wall's seam, turn that wall so that the seam stands clear of the other || Face { face: FaceKey(3v1), error: MovedEdgesMeet { face: FaceKey(3v1), edge: EdgeKey(22v1), other: EdgeKey(23v5) } }
+z8_17 :: 9.7s in f15 (cyl 10, cone 0) e36 v24 SHELLS f30 (cyl 20, cone 0) e72 v48 vol ok (8.3e-16) mesh ok origins ok other [0, 0, 0] 
+z8_18 :: 31.1s in f18 (cyl 14, cone 0) e54 v36 SHELLS f35 (cyl 27, cone 0) e105 v70 vol ok (1.1e-11) mesh ok origins ok other [1, 0, 0] 

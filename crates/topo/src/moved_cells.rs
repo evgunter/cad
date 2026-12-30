@@ -398,7 +398,9 @@ impl Trace {
         let whole = of.iter().all(|f| parts(f) == 1);
         match (of.first(), of.len()) {
             (Some(&face), 1) if whole => FaceOrigin::Face(face),
-            _ if whole || (crate::r2_mut("M4") && of.len() > 1) => FaceOrigin::Whole(of.iter().copied().collect()),
+            _ if whole || (crate::r2_mut("M4") && of.len() > 1) => {
+                FaceOrigin::Whole(of.iter().copied().collect())
+            }
             _ => FaceOrigin::PartOf(of.iter().copied().collect()),
         }
     }

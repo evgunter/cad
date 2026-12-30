@@ -485,7 +485,9 @@ mod test_support_samples;
 #[allow(missing_docs)]
 mod test_support_origins;
 /// Review mutant switch.
-pub fn r2_mut(k: &str) -> bool { std::env::var("MUT").is_ok_and(|v| v == k) }
+pub fn r2_mut(k: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|v| v == k)
+}
 // The boolean's volume relations, a test oracle the suites run on their
 // own results.
 #[cfg(any(test, feature = "test-support"))]

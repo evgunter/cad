@@ -1037,7 +1037,11 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             } else {
                 [minus, plus]
             };
-            for &p in l.pieces.iter().take(if crate::r2_mut("M9") { 1 } else { usize::MAX }) {
+            for &p in l
+                .pieces
+                .iter()
+                .take(if crate::r2_mut("M9") { 1 } else { usize::MAX })
+            {
                 let was = self.lines[l.line].pieces[p].sides;
                 for (part, old) in [left, right].into_iter().zip(was) {
                     are.entry(part).or_default().insert(old);

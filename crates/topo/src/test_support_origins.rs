@@ -442,49 +442,94 @@ fn records_run(
 /// Review probe: every cylinder wall of `after` sampled on an even grid of
 /// turns and heights, read back radially onto `before`; the exact relation
 /// "a place of this new face lies on that old one", both ways, against `said`.
-pub fn dense(before: &Body<f64>, after: &Body<f64>, said: &SaidOrigins, tol: geom_core::Tol) -> Vec<String> {
+pub fn dense(
+    before: &Body<f64>,
+    after: &Body<f64>,
+    said: &SaidOrigins,
+    tol: geom_core::Tol,
+) -> Vec<String> {
     use crate::contain::FaceContainment::In;
     let band = geom_core::Band::linear(tol).unwrap();
     let holds = |body, face, p| crate::cover::placement_in_face(body, face, p, band) == Some(In);
     let mut out = Vec::new();
     let mut met: BTreeMap<FaceKey, BTreeMap<FaceKey, usize>> = BTreeMap::new();
     let mut walls = BTreeSet::new();
-    let (nz, na) = match std::env::var("DENSE").as_deref() { Ok("hi") => (48, 90), Ok("no") => return out, _ => (16, 60) };
+    let (nz, na) = match std::env::var("DENSE").as_deref() {
+        Ok("hi") => (48, 90),
+        Ok("no") => return out,
+        _ => (16, 60),
+    };
     for (&moved, origin) in &said.faces {
-        if after.get_face(moved).is_none() { continue; }
-        let Some(back) = Back::of(before, after, (origin.faces()[0], moved)) else { continue };
-        let Ok(geom::Surface::Cylinder { radius, .. }) = after.face_surface(moved) else { continue };
+        if after.get_face(moved).is_none() {
+            continue;
+        }
+        let Some(back) = Back::of(before, after, (origin.faces()[0], moved)) else {
+            continue;
+        };
+        let Ok(geom::Surface::Cylinder { radius, .. }) = after.face_surface(moved) else {
+            continue;
+        };
         let r = radius.get();
         let wall = before.proven_face(origin.faces()[0]).record().surface;
         walls.insert(wall);
-        let olds: Vec<FaceKey> = before.faces().filter(|(_, f)| f.surface == wall).map(|(f, _)| f).collect();
+        let olds: Vec<FaceKey> = before
+            .faces()
+            .filter(|(_, f)| f.surface == wall)
+            .map(|(f, _)| f)
+            .collect();
         let mut hs = Vec::new();
         let mut arm = None;
         for he in after.proven_face(moved).half_edges() {
             let e = after.get_half_edge(he).unwrap().edge;
-            for (p, _) in stations(after, e).unwrap_or_default().into_iter().step_by(10) {
+            for (p, _) in stations(after, e)
+                .unwrap_or_default()
+                .into_iter()
+                .step_by(10)
+            {
                 hs.push((p - back.origin).dot(back.axis));
                 arm.get_or_insert(back.out(p));
             }
         }
-        let (lo, hi) = hs.iter().fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h), b.max(h)));
+        let (lo, hi) = hs
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         let arm = arm.unwrap();
         for k in 0..nz {
             let h = lo + (hi - lo) * (f64::from(k) + 0.5) / f64::from(nz);
             for j in 0..na {
-                let p = back.turned(back.origin + arm * r + back.axis * h, (f64::from(j) * 360.0 / f64::from(na) + 1.3).to_radians());
-                if !holds(after, moved, p) { continue; }
+                let p = back.turned(
+                    back.origin + arm * r + back.axis * h,
+                    (f64::from(j) * 360.0 / f64::from(na) + 1.3).to_radians(),
+                );
+                if !holds(after, moved, p) {
+                    continue;
+                }
                 let was = back.place(p);
                 for &old in &olds {
-                    if holds(before, old, was) { *met.entry(moved).or_default().entry(old).or_default() += 1; }
+                    if holds(before, old, was) {
+                        *met.entry(moved).or_default().entry(old).or_default() += 1;
+                    }
                 }
             }
         }
     }
     for (moved, of) in &met {
         let say: BTreeSet<FaceKey> = said.faces[moved].faces().iter().copied().collect();
-        for (o, n) in of { if !say.contains(o) { out.push(format!("{moved:?} covers {o:?} at {n} places, said {:?}", said.faces[moved])); } }
-        for o in &say { if !of.contains_key(o) { out.push(format!("{moved:?} said of {o:?}, met nowhere on the grid ({of:?})")); } }
+        for (o, n) in of {
+            if !say.contains(o) {
+                out.push(format!(
+                    "{moved:?} covers {o:?} at {n} places, said {:?}",
+                    said.faces[moved]
+                ));
+            }
+        }
+        for o in &say {
+            if !of.contains_key(o) {
+                out.push(format!(
+                    "{moved:?} said of {o:?}, met nowhere on the grid ({of:?})"
+                ));
+            }
+        }
     }
     out
 }

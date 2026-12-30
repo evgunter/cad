@@ -1197,7 +1197,10 @@ impl<T: Real> ReplaceFaceError<T> {
             }
             // A face of a round wall that is used up between its cuts goes with
             // them. Where no cut is beside it the move refuses as it did.
-            Self::MovedCornersPass { cause: PassCause::UsedUp(_), .. } if crate::r2_mut("M8") => MayTurnOn::NoCut,
+            Self::MovedCornersPass {
+                cause: PassCause::UsedUp(_),
+                ..
+            } if crate::r2_mut("M8") => MayTurnOn::NoCut,
             Self::MovedCornersPass { edge, cause: _ } => MayTurnOn::EndsOf(edge),
             Self::MovedEdgeOffRegion { edge, cause } => match cause {
                 MovedEdgeCause::OffItsReading => MayTurnOn::EndsOf(edge),

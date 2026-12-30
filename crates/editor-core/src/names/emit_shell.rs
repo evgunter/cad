@@ -308,7 +308,9 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     }
     // What the twin at `v` of `face` is of: `face`, and those it is one with.
     let twin_at = |v: VertexKey, face: FaceKey| -> Vec<FaceKey> {
-        if topo::r2_mut("N1") { return vec![face]; }
+        if topo::r2_mut("N1") {
+            return vec![face];
+        }
         let there = body.faces_of_vertex(v).unwrap_or_default();
         let row = (rec.inner.iter())
             .find(|(twin, origin)| origin.faces().contains(&face) && there.contains(twin));
