@@ -369,6 +369,7 @@ pub fn spout_loft(doc: &mut Doc<ProfileProgram>, tol: Tol) -> RecipeNodeId {
         Node::Loft {
             first: first.into(),
             then,
+            points: Default::default(),
             matching: LoftMatch::InOrder,
             v_degree: Formula::count(3),
             first_id: None,

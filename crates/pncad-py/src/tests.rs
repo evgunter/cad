@@ -4467,6 +4467,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "station_slide"
                         | "strut_fraction"
                         | "station_spin"
+                        | "point_slide"
+                        | "point_spin"
                         | "value_slide"
                         | "value_spin"
                         | "section"

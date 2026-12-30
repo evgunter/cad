@@ -247,6 +247,7 @@ fn loft_with_brick() -> ProfileDoc {
     let body = r.insert(Node::Loft {
         first: bottom.into(),
         then: vec![up(middle, 1.0), up(top, 2.0)],
+        points: Default::default(),
         matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,

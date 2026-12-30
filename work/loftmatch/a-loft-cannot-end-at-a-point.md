@@ -2,10 +2,13 @@
 id: a-loft-cannot-end-at-a-point
 kind: issue
 title: A loft cannot end at a single point: every section is a profile with a loop, so a tip has to be drawn as a tiny outline
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: H
+closed: 2026-12-29
+branch: loftmatch/loft-tip-document
+pr: 12292
 ---
 
 ## What Ev asked
@@ -90,3 +93,10 @@ loft to one, on the axis and off it, and each is a finished body that meshes
 watertight with the volume of a third of base times height.
 
 **Band.** P1: Ev asked for it, and approved the design on 2026-12-29 (PR 12194).
+
+## Closed
+
+Built in two PRs, the kernel (12269) and the document, Python and the Loft
+tool. What is left is on rows of its own: an outline with a hole beside a point
+(`work/loftmatch/a-loft-of-an-outline-with-a-hole-to-a-point-is-not-built.md`),
+and the *Not yet* list under "How a loft ends" in `crates/sweep/README.md`.

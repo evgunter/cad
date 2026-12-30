@@ -297,6 +297,15 @@ author wrote one thing, the loop, and the body says what is in it.
   keyed by its station's reads, since retyping a value mints a new
   variable. If a value edit changes which pieces pair, the old name
   vanishes rather than following the position.
+- **The point a loft ends at** is named by its end of the loft, as a cap
+  is: `LoftPoint(End)` is the vertex there. It has no minted id, since an
+  end has at most one. A wall or a seam that goes on to it says so after its
+  own pieces (`[LoftWall(..), LoftPoint(End)]`), which tells apart the two
+  walls that one section draws in a loft with a point at each end. So an end
+  that turns from an outline to a point drops the names of the cap, its rims
+  and its vertices, and renames the walls of the slab beside it, and nothing
+  takes their place in a selection. Turned back over the same sections, it
+  has them again. A pattern may leave the point out, as it may a piece.
 - **Loft struts.** A wall runs from one strut of the loft's match to the
   next, and so does its rim in each section. Where both struts are at
   vertices of every section the part lies on, its pieces name it alone,

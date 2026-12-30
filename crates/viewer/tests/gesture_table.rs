@@ -325,6 +325,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
                     by: len(0.01),
                 }],
             )],
+            points: pncad::document::LoftPoints::default(),
             matching: pncad::document::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -415,8 +416,9 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             shape: pncad::document::BoundShape::AtMost,
         },
-        SessionOp::SetLoftMatch {
+        SessionOp::SetLoft {
             node,
+            points: pncad::document::LoftPoints::default(),
             matching: pncad::document::LoftMatch::InOrder,
         },
         SessionOp::DrawFree { node },
@@ -693,7 +695,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBoundShape { .. } => (76, false),
         // A loft's match written: a document edit, fenced for
         // `SetVariable`'s reason.
-        SessionOp::SetLoftMatch { .. } => (90, false),
+        SessionOp::SetLoft { .. } => (90, false),
         // A re-pick writes one slot: a document edit, fenced for
         // `SetVariable`'s reason.
         SessionOp::Repick { .. } => (77, false),
@@ -1318,7 +1320,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
-        | SessionOp::SetLoftMatch { .. }
+        | SessionOp::SetLoft { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }

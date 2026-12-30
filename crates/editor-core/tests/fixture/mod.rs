@@ -2477,6 +2477,7 @@ pub fn spline_walled(
                     by: len(h),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
@@ -4232,6 +4233,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::AtStrut(_)
         | RoleSeg::Between(..)
+        | RoleSeg::LoftPoint(_)
         | RoleSeg::AtFacing(..) => Vec::new(),
     }
 }

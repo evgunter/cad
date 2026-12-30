@@ -921,7 +921,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
-        | SessionOp::SetLoftMatch { .. }
+        | SessionOp::SetLoft { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }

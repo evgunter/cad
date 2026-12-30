@@ -386,7 +386,8 @@ pub enum SeatError {
     /// not settled ([`crate::tools::Tools::click_turns`]).
     NoOther,
     /// A list that needs two or more picks holds one: the loft tool's
-    /// sections, which skin nothing until there is a second.
+    /// sections, which skin nothing until there is a second, or a point
+    /// for the loft to end at.
     OnlyOne {
         /// The list's seat.
         seat: Seat,
@@ -471,7 +472,11 @@ impl core::fmt::Display for SeatError {
             Self::Empty { seat } => (seat.name(), ""),
             Self::NoOther => ("other body", ""),
             Self::OnlyOne { seat } => {
-                return write!(f, "one {} picked: pick a second", seat.name());
+                return write!(
+                    f,
+                    "one {} picked: pick a second, or end the loft at a point",
+                    seat.name()
+                );
             }
             Self::NoFace {
                 role: FaceRole::DrawnOn,

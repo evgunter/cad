@@ -426,6 +426,10 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "At": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
                      "crates/pncad/src/select.rs; the general rule is at the "
                      "payload-rule header of crates/pncad/src/document.rs"),
+    # Which end of a loft its point is at, by the word its vertex is named with.
+    "CapEnd": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
+                         "crates/pncad/src/select.rs; the general rule is at the "
+                         "payload-rule header of crates/pncad/src/document.rs"),
     # A coincidence row's cell names a profile piece by the same reference a
     # profile pick does, so `NamedCell::Piece` carries `select`'s word for it.
     "ProfileEdgeRef": ("argued", "the naming vocabulary is `select`'s and is spelled "

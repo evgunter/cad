@@ -501,7 +501,8 @@ pub const MEASUREMENT_UNMET: &str = "unmet";
 ///
 /// `program`, a constraint's `value_slide` and `value_spin`, and a
 /// loft station's
-/// `station_slide` and `station_spin` are the arms that stop one level,
+/// `station_slide` and `station_spin`, with its point's `point_slide` and
+/// `point_spin`, are the arms that stop one level,
 /// and they stop for the reason [`profile_error_tag`]'s family does:
 /// what is left below them — a profile program's loop index, step
 /// index and argument role; a constraint's id; a section's index and a station move's place — holds an
@@ -547,6 +548,8 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::ValueSpin { .. } => "value_spin",
         SlotId::StationSlide { .. } => "station_slide",
         SlotId::StationSpin { .. } => "station_spin",
+        SlotId::PointSlide { .. } => "point_slide",
+        SlotId::PointSpin { .. } => "point_spin",
         SlotId::StrutFraction { .. } => "strut_fraction",
         SlotId::ClearanceBound(BoundEnd::Low) => "clearance_low",
         SlotId::ClearanceBound(BoundEnd::High) => "clearance_high",
@@ -1975,6 +1978,7 @@ pub fn loft_fault_tag(fault: &LoftFault) -> &'static str {
     match fault {
         LoftFault::TooFewSections { .. } => "too_few_sections",
         LoftFault::EmptyStation { .. } => "empty_station",
+        LoftFault::PointStation { .. } => "point_station",
         LoftFault::StrutEnds { .. } => "strut_ends",
         LoftFault::StrutPiece { .. } => "strut_piece",
         LoftFault::StrutUndrawn { .. } => "strut_undrawn",

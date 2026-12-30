@@ -415,6 +415,7 @@ fn a2_a_nurbs_face_refuses_not_planar_where_its_reader_evaluates() {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,

@@ -44,8 +44,10 @@ use crate::session::{
 use crate::shelltool::ShellTool;
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
+use pncad::document::{Axis3, LoftPoint, LoftPoints, StationMove};
 use pncad::document::{SpokenVar, VarDecl, VarDef, VarId, VarKind, VarName};
 use pncad::prelude::StableName;
+use pncad::select::CapEnd;
 
 /// **The boolean tool**: one operation choice and the body picks it
 /// takes — any number for union and intersect, the body kept and any
@@ -4349,16 +4351,67 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// moves, along which axes) is not edited here: only
 /// `DocEdit::SetLoftSections` re-writes it.
 ///
-/// **It holds the match too** ([`crate::loftmatch::MatchDraft`]), and is
-/// opened on a loft there is to edit that ([`Self::of`]): the sections are
+/// **It holds the match too** ([`crate::loftmatch::MatchDraft`]), and
+/// whether each end is the outline there or a point past it. It is
+/// opened on a loft there is to edit those ([`Self::of`]): the sections are
 /// the loft's then, and a pick changes none of them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LoftTool {
     sections: Vec<SpokenNode>,
     matching: crate::loftmatch::MatchDraft,
-    /// The loft whose match is edited, and the match it had as the tool
-    /// opened; `None` while one is made.
-    of: Option<(SpokenNode, crate::loftmatch::MatchDraft)>,
+    /// Whether the loft ends at a point, at its start and at its end.
+    points: [bool; 2],
+    /// The loft edited; `None` while one is made.
+    of: Option<EditedLoft>,
+}
+
+/// The loft that the loft tool is open on, as it was then.
+#[derive(Debug, Clone, PartialEq)]
+struct EditedLoft {
+    loft: SpokenNode,
+    matching: crate::loftmatch::MatchDraft,
+    points: LoftPoints<Formula>,
+}
+
+/// **Where the loft tool stands a point that a loft is to end at**: over the
+/// middle of the outline beside it, `middle` in that section's own
+/// coordinates, and [`loft_step`] past its `plane`, which is in the first
+/// section's. So it is three slides along the first section's axes, each
+/// written to a hundredth of the step's figure, for the author to edit.
+///
+/// # Errors
+///
+/// The notation's [`pncad::document::DimensionError`] where it cannot write
+/// a slide.
+pub fn loft_point(
+    end: CapEnd,
+    plane: &pncad::geom_core::RigidMotion<f64>,
+    [x, y]: [f64; 2],
+    longest: Option<f64>,
+    notation: crate::props::Notation,
+) -> Result<LoftPoint<Formula>, pncad::document::DimensionError> {
+    use crate::props::WorkingNotation as _;
+    let unit = notation.length.def();
+    let step = loft_step(longest, notation.length);
+    let past = match end {
+        CapEnd::Start => -step,
+        CapEnd::End => step,
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    let figure = libm::log10(unit.quotient(step)).floor() as i32 - 2;
+    let at = plane.transform_point(pncad::geom_core::Point3::new(x, y, past));
+    let slide = |along, by| {
+        let by = crate::props::round_at(unit.quotient(by), figure);
+        let by = notation.length_literal(crate::props::from_written(by, unit))?;
+        Ok(StationMove::Slide { along, by })
+    };
+    Ok(LoftPoint {
+        station: vec![
+            slide(Axis3::X, at.x)?,
+            slide(Axis3::Y, at.y)?,
+            slide(Axis3::Z, at.z)?,
+        ],
+    })
 }
 
 /// **How far each later loft section stands from the one before it**,
@@ -4374,9 +4427,17 @@ pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64
     crate::props::one_figure(step, unit, crate::props::Rounding::Nearest)
 }
 
+/// Where an end is in a pair, the start first.
+const fn at_end(end: CapEnd) -> usize {
+    match end {
+        CapEnd::Start => 0,
+        CapEnd::End => 1,
+    }
+}
+
 impl LoftTool {
-    /// **The tool that edits the match of `loft`**; `None` for a node that
-    /// is no loft of profiles `doc` holds.
+    /// **The tool that edits the match and the ends of `loft`**; `None` for a
+    /// node that is no loft of profiles `doc` holds.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, loft: RecipeNodeId) -> Option<Self> {
         let Node::Loft { first, then, .. } = doc.node(loft)? else {
@@ -4387,9 +4448,15 @@ impl LoftTool {
             .map(|&profile| Some(doc.spoken(doc.defined_by(profile)?.0)))
             .collect::<Option<_>>()?;
         let matching = crate::loftmatch::MatchDraft::of(doc, loft)?;
+        let points = crate::session::loft_points(doc, loft);
         Some(Self {
             sections,
-            of: Some((doc.spoken(loft), matching.clone())),
+            points: CapEnd::ALL.map(|end| points.at(end).is_some()),
+            of: Some(EditedLoft {
+                loft: doc.spoken(loft),
+                matching: matching.clone(),
+                points,
+            }),
             matching,
         })
     }
@@ -4399,26 +4466,33 @@ impl LoftTool {
     /// `None` where the loft is as it was, or one is being made.
     #[must_use]
     pub(crate) fn reopened(&self, doc: &Doc<ProfileProgram>) -> Option<Option<Self>> {
-        let (_, was) = self.of.as_ref()?;
+        let was = self.of.as_ref()?;
         let now = Self::of(doc, self.loft()?);
         let stands = now.as_ref().is_some_and(|now| {
             now.picks() == self.picks()
-                && (now.of.as_ref()).is_some_and(|(_, now)| now.stated(None) == was.stated(None))
+                && now.of.as_ref().is_some_and(|now| {
+                    now.matching.stated(None) == was.matching.stated(None)
+                        && now.points == was.points
+                })
         });
         (!stands).then_some(now)
     }
 
     /// **What of the match a person made here, said for what closing the
-    /// tool loses**: the struts of a loft being made, and that the match of
-    /// one there is would be written otherwise.
+    /// tool loses**: the struts of a loft being made, and that the match or
+    /// the ends of one there is would be written otherwise.
     pub(crate) fn match_made(&self, by: Speaker<'_>) -> Option<(usize, Sentence)> {
         match &self.of {
-            Some((loft, was)) => (was.stated(None) != self.matching.stated(None)).then(|| {
-                (
-                    1,
-                    pncad::document::sentence!("the match of ", by.mention(loft)),
-                )
-            }),
+            Some(was) => {
+                let matched = was.matching.stated(None) == self.matching.stated(None);
+                let ends = CapEnd::ALL.map(|end| was.points.at(end).is_some());
+                let what = match (matched, ends == self.points) {
+                    (true, true) => return None,
+                    (false, _) => "the match of ",
+                    (true, false) => "the ends of ",
+                };
+                Some((1, pncad::document::sentence!(what, by.mention(&was.loft))))
+            }
             None => {
                 let struts = self.matching.struts().len();
                 let s = if struts == 1 { "" } else { "s" };
@@ -4427,9 +4501,43 @@ impl LoftTool {
         }
     }
 
-    /// The loft whose match is edited, where the tool is open on one.
+    /// The loft edited, where the tool is open on one.
     pub fn loft(&self) -> Option<RecipeNodeId> {
-        self.of.as_ref().map(|(loft, _)| loft.id())
+        self.of.as_ref().map(|of| of.loft.id())
+    }
+
+    /// Whether the loft ends at a point at `end`.
+    pub fn ends_at_point(&self, end: CapEnd) -> bool {
+        self.points[at_end(end)]
+    }
+
+    /// The loft is to end at a point at `end`, or at the outline there.
+    pub fn end_at_point(&mut self, end: CapEnd, point: bool) {
+        self.points[at_end(end)] = point;
+    }
+
+    /// **The points the commit writes**, `None` for a loft that is to end at
+    /// one with no outline to stand it by: each that the loft edited has
+    /// where it is, and another where `stood` puts it.
+    ///
+    /// # Errors
+    ///
+    /// `stood`'s.
+    pub fn points<E>(
+        &self,
+        mut stood: impl FnMut(CapEnd) -> Result<LoftPoint<Formula>, E>,
+    ) -> Result<LoftPoints<Formula>, E> {
+        let mut point = |end| {
+            if !self.ends_at_point(end) {
+                return Ok(None);
+            }
+            let has = self.of.as_ref().and_then(|of| of.points.at(end));
+            has.cloned().map_or_else(|| stood(end), Ok).map(Some)
+        };
+        Ok(LoftPoints {
+            start: point(CapEnd::Start)?,
+            end: point(CapEnd::End)?,
+        })
     }
 
     /// The match drafted.
@@ -4472,15 +4580,16 @@ impl LoftTool {
     }
 
     /// **The panel's held-picks line**: `section 1`, `section 2`, … in
-    /// skin order, one more said open while fewer than two are held,
-    /// each said by `by` as a seat says its pick.
+    /// skin order, one more said open while fewer are held than a loft
+    /// needs, each said by `by` as a seat says its pick.
     pub fn line(&self, by: Speaker<'_>) -> Sentence {
         picks_line(self.seated(by))
     }
 
     /// The line's items.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
-        (0..self.sections.len().max(2))
+        let least = if self.points.contains(&true) { 1 } else { 2 };
+        (0..self.sections.len().max(least))
             .map(|i| {
                 (
                     pncad::document::OperandSlot::Section(i).label(),
@@ -4508,7 +4617,7 @@ impl LoftTool {
 
     /// The held sections spoken again from `doc` ([`Seats::respeak`]).
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        let of = self.of.as_mut().map(|(loft, _)| loft);
+        let of = self.of.as_mut().map(|of| &mut of.loft);
         for node in self.sections.iter_mut().chain(of) {
             *node = node.respoken(doc);
         }
@@ -4520,13 +4629,14 @@ impl LoftTool {
     /// # Errors
     ///
     /// [`SeatError::Empty`] naming [`Seat::LoftSection`] while none is
-    /// held, and [`SeatError::OnlyOne`] while one is. Node kinds refuse
+    /// held, and [`SeatError::OnlyOne`] while one is and the loft ends at
+    /// no point. Node kinds refuse
     /// at the session door.
     pub fn sections(&self) -> Result<(RecipeNodeId, Vec<RecipeNodeId>), SeatError> {
         let seat = Seat::LoftSection;
         match &self.sections[..] {
             [] => Err(SeatError::Empty { seat }),
-            [_] => Err(SeatError::OnlyOne { seat }),
+            [_] if !self.points.contains(&true) => Err(SeatError::OnlyOne { seat }),
             [first, then @ ..] => Ok((first.id(), then.iter().map(SpokenNode::id).collect())),
         }
     }
@@ -4536,7 +4646,9 @@ impl LoftTool {
 /// `first` and then `then` in skin order, each later section slid
 /// [`loft_step`] further along the first's own `z` than the one before
 /// (the sections' `longest` side, metres), written in `notation`'s length
-/// unit, at v degree 1, matched by `matching`.
+/// unit, at v degree 1, matched by `matching`. It ends at a point where
+/// `points` has one, stood by the outline there ([`loft_point`]): the middle
+/// of that outline, for the start and for the end.
 ///
 /// # Errors
 ///
@@ -4546,6 +4658,7 @@ pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
     longest: Option<f64>,
+    points: [Option<[f64; 2]>; 2],
     matching: pncad::document::LoftMatch<Formula>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
@@ -4556,16 +4669,32 @@ pub fn loft_op(
     let step = unit.quotient(loft_step(longest, notation.length));
     #[allow(clippy::cast_possible_truncation)]
     let figure = libm::log10(step).floor() as i32;
+    let up = |place: u32| {
+        let by = crate::props::round_at(step * f64::from(place), figure);
+        crate::props::from_written(by, unit)
+    };
+    let last = u32::try_from(then.len())
+        .unwrap_or_else(|_| unreachable!("a person picks fewer than 2³² sections"));
+    let point = |end, middle: Option<[f64; 2]>, place| {
+        let to = pncad::geom_core::Point3::new(0.0, 0.0, up(place));
+        let plane = pncad::geom_core::RigidMotion::axes_xy(to);
+        middle
+            .map(|middle| loft_point(end, &plane, middle, longest, notation))
+            .transpose()
+    };
+    let points = LoftPoints {
+        start: point(CapEnd::Start, points[0], 0)?,
+        end: point(CapEnd::End, points[1], last)?,
+    };
     let then = then
         .iter()
         .zip(1_u32..)
         .map(|(&node, place)| {
-            let by = crate::props::round_at(step * f64::from(place), figure);
-            let by = notation.length_literal(crate::props::from_written(by, unit))?;
+            let by = notation.length_literal(up(place))?;
             Ok((
                 node,
-                vec![pncad::document::StationMove::Slide {
-                    along: pncad::document::Axis3::Z,
+                vec![StationMove::Slide {
+                    along: Axis3::Z,
                     by,
                 }],
             ))
@@ -4574,6 +4703,7 @@ pub fn loft_op(
     Ok(SessionOp::AddLoft {
         first,
         then,
+        points,
         matching,
         v_degree: Formula::count(1),
     })

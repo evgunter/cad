@@ -630,6 +630,8 @@ mod outline_held_random;
 #[path = "rv_payloadrefs_probes.rs"]
 mod rv_payloadrefs_probes;
 
+#[path = "a_documents_loft_ends_at_a_point.rs"]
+mod a_documents_loft_ends_at_a_point;
 #[path = "a_documents_loft_holds_its_match.rs"]
 mod a_documents_loft_holds_its_match;
 #[path = "expr_nesting_bound.rs"]

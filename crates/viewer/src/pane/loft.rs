@@ -1,6 +1,7 @@
 //! **The loft tool, drawn**: its panel, with the match row and the struts
-//! an author picks, the sections and struts in the picture, and the match
-//! row of a loft there is.
+//! an author picks, a row at each end for the point the loft may end at,
+//! the sections and struts in the picture, and the match row of a loft
+//! there is.
 //!
 //! The match is drafted by [`crate::loftmatch`] and judged by trying the
 //! loft ([`crate::session::DocSession::loft_tried`]); this draws the two
@@ -9,8 +10,9 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{Node, RecipeNodeId};
+use pncad::document::{LoftPoint, Node, RecipeNodeId};
 use pncad::geom_core::Point3;
+use pncad::select::CapEnd;
 
 use super::create::{ClickWork, Picked, formed, picks_line_ui, profile_extent, radio_row};
 use super::viewport::{PickLines, push_points};
@@ -29,16 +31,31 @@ use crate::tools::ToolKind;
 /// What the loft panel says of its picks.
 const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
      order the skin runs through them: each later one stands a step further up the first one's z. \
-     Only the first may be drawn on a face; the later ones are free profiles";
+     Only the first may be drawn on a face; the later ones are free profiles. One profile lofts \
+     to a point";
 
 /// The name the match row opens with.
 pub(crate) const MATCH_ROW: &str = "match";
 
 /// The button on a loft's match row that opens the loft tool on it.
-pub(crate) const EDIT_MATCH: &str = "Edit match…";
+pub(crate) const EDIT_MATCH: &str = "Edit match and ends…";
 
 /// What the loft tool's commit says while it is open on a loft there is.
-pub(crate) const COMMIT_MATCH: &str = "Commit match";
+pub(crate) const COMMIT_MATCH: &str = "Commit match and ends";
+
+/// What an end of a loft can be, by its button on that end's row.
+pub(crate) const END_CHOICES: [(bool, &str); 2] = [(false, "Outline"), (true, "Point")];
+
+/// What an end's button does.
+fn end_does(point: bool) -> &'static str {
+    if point {
+        "end the loft at a point past the outline there, which every wall comes to: a pyramid from \
+         a polygon, a cone from a circle. It stands over the middle of the outline, and its three \
+         slides are rows of the loft"
+    } else {
+        "end the loft at the outline there, closed by a flat cap"
+    }
+}
 
 /// The button that takes a strut off the list.
 pub(crate) const REMOVE_STRUT: &str = "remove";
@@ -121,20 +138,59 @@ impl ViewerBehavior<'_> {
     fn loft_draft(&self) -> Option<Draft> {
         let tool = self.tools.loft()?.clone();
         let op = |matching| -> Result<SessionOp, CommitFault> {
-            if let Some(node) = tool.loft() {
-                return Ok(SessionOp::SetLoftMatch { node, matching });
-            }
             let (first, then) = tool.sections()?;
             // Each in the last run that has it: a section worked out again
             // leaves the loft that was tried as it is, and its answer with
             // it. None is tried or committed before the run has them all
             // ([`crate::session::DocSession::loft_tried`]).
+            let extent = |node| profile_extent(self.session.picked_in(node)?.value(node)?);
             let longest = core::iter::once(first)
                 .chain(then.iter().copied())
-                .filter_map(|node| profile_extent(self.session.picked_in(node)?.value(node)?))
+                .filter_map(extent)
                 .filter_map(crate::sketch::longer_side)
                 .reduce(f64::max);
-            let op = crate::combine::loft_op(first, &then, longest, matching, *self.notation)?;
+            // The outline beside an end, and the middle of its box, or its
+            // origin where it draws nothing.
+            let middle = |end| {
+                let beside = match end {
+                    CapEnd::Start => first,
+                    CapEnd::End => then.last().copied().unwrap_or(first),
+                };
+                extent(beside).map_or([0.0; 2], |[lo, hi]| {
+                    [0, 1].map(|axis| pncad::geom::mid_param(lo[axis], hi[axis]))
+                })
+            };
+            if let Some(node) = tool.loft() {
+                let doc = self.session.committed_doc();
+                let planes = editor_core::eval::loft_section_planes(doc, node);
+                let stood = |end| -> Result<LoftPoint<pncad::document::Formula>, CommitFault> {
+                    let planes = planes.iter().flatten();
+                    let plane = match end {
+                        CapEnd::Start => planes.clone().next(),
+                        CapEnd::End => planes.last(),
+                    };
+                    // A loft whose sections stand nowhere says so itself.
+                    let nowhere = pncad::geom_core::RigidMotion::axes_xy(Point3::origin());
+                    let plane = plane.unwrap_or(&nowhere);
+                    let to = (middle(end), longest);
+                    Ok(crate::combine::loft_point(
+                        end,
+                        plane,
+                        to.0,
+                        to.1,
+                        *self.notation,
+                    )?)
+                };
+                let points = tool.points(stood)?;
+                return Ok(SessionOp::SetLoft {
+                    node,
+                    points,
+                    matching,
+                });
+            }
+            let points = CapEnd::ALL.map(|end| tool.ends_at_point(end).then(|| middle(end)));
+            let notation = *self.notation;
+            let op = crate::combine::loft_op(first, &then, longest, points, matching, notation)?;
             Ok(op)
         };
         let trying = |matching| Some(self.session.loft_tried(&op(matching).ok()?));
@@ -202,11 +258,14 @@ impl ViewerBehavior<'_> {
 
     /// **The loft tool's panel**: the sections held in skin order
     /// ([`LoftTool`]), how they match, and the one committed edit, withheld
-    /// while fewer than two are held or the match shown is not one. The
+    /// while they are fewer than a loft needs or the match shown is not one. The
     /// commit writes each later section's station as one slide along the
     /// first's `z`, a step further than the one before
     /// ([`crate::combine::loft_op`]); its numbers are slot rows of the loft
-    /// from there. Open on a loft there is, it writes the match alone.
+    /// from there, and so are the three slides of a point it ends at
+    /// ([`crate::combine::loft_point`]). Open on a loft there is, it writes
+    /// the match and the ends alone. One section has nothing to match, so it
+    /// shows no match row.
     pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(draft) = self.loft_draft() else {
             return;
@@ -215,7 +274,9 @@ impl ViewerBehavior<'_> {
         let of =
             (tool.loft()).map(|loft| crate::nodes::name_of(self.session.committed_doc(), loft));
         let prompt = match &of {
-            Some(loft) => ToolKind::Loft.says(&format_args!("how the sections of {loft} match")),
+            Some(loft) => ToolKind::Loft.says(&format_args!(
+                "how the sections of {loft} match, and what it ends at"
+            )),
             None => ToolKind::Loft.says(&LOFT_PICKS),
         };
         crate::widgets::message(ui, prompt);
@@ -227,8 +288,14 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        if tool.sections().is_ok() {
+        let held = tool.picks().len();
+        if held > 0 {
+            self.ends_ui(ui, tool);
+        }
+        if held > 1 {
             self.matching_ui(ui, &draft);
+        } else if tool.sections().is_ok() {
+            self.refused_ui(ui, &draft);
         }
         let (commit, held) = match of {
             Some(_) => (COMMIT_MATCH.to_owned(), None),
@@ -243,6 +310,20 @@ impl ViewerBehavior<'_> {
         });
         if self.tool_commit_row_as(ui, ToolKind::Loft, commit, held, work) {
             self.tools.clear_picks();
+        }
+    }
+
+    /// **A row at each end of the loft**: the outline there, or a point.
+    fn ends_ui(&mut self, ui: &mut egui::Ui, tool: &LoftTool) {
+        for end in CapEnd::ALL {
+            let has = tool.ends_at_point(end);
+            let mut point = has;
+            radio_row(ui, end.label(), &mut point, END_CHOICES, end_does);
+            if point != has
+                && let Some(tool) = self.tools.loft_mut()
+            {
+                tool.end_at_point(end, point);
+            }
         }
     }
 
@@ -265,6 +346,11 @@ impl ViewerBehavior<'_> {
         if draft.stands == Some(MatchChoice::Points) {
             self.struts_ui(ui, draft);
         }
+        self.refused_ui(ui, draft);
+    }
+
+    /// Why the loft shown does not build.
+    fn refused_ui(&mut self, ui: &mut egui::Ui, draft: &Draft) {
         let doc = self.session.committed_doc();
         let refused = draft.refused();
         let followed = super::hold::block(ui, "loft match refused", |ui| {
@@ -407,7 +493,13 @@ impl ViewerBehavior<'_> {
     /// is no loft.
     pub(super) fn match_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let doc = self.session.committed_doc();
-        let Some(Node::Loft { matching, .. }) = doc.node(node) else {
+        let Some(Node::Loft {
+            matching,
+            then,
+            points,
+            ..
+        }) = doc.node(node)
+        else {
             return;
         };
         let said = match matching {
@@ -418,11 +510,19 @@ impl ViewerBehavior<'_> {
                 format!("{} strut{s}", struts.len())
             }
         };
+        let ends: Vec<_> = points.iter().map(|(end, _)| end.label()).collect();
+        // One section has nothing to match.
+        let matched = (!then.is_empty()).then(|| format!("{MATCH_ROW}: {said}"));
+        let ends = (!ends.is_empty()).then(|| format!("a point at its {}", ends.join(" and its ")));
+        let said = [matched, ends].into_iter().flatten().collect::<Vec<_>>();
         let mut edit = false;
         crate::widgets::row(ui, |ui| {
-            ui.label(format!("{MATCH_ROW}: {said}"));
+            ui.label(said.join("; "));
             edit = (ui.small_button(EDIT_MATCH))
-                .on_hover_text("choose which points of its sections join, in the picture")
+                .on_hover_text(
+                    "choose which points of its sections join, in the picture, and whether it ends \
+                     at an outline or a point",
+                )
                 .clicked();
         });
         if edit && let Some(tool) = LoftTool::of(doc, node) {
@@ -460,7 +560,8 @@ impl ViewerBehavior<'_> {
                 ..PickLines::default()
             });
         }
-        let planes = &draft.in_order.as_ref()?.answer.as_ref()?.planes;
+        let tried = draft.in_order.as_ref()?.answer.as_ref()?;
+        let (planes, points) = (&tried.planes, tried.ends);
         let (doc, evaluation) = self.session.landed_pair()?;
         let picks = draft.tool.picks();
         let chord = self.delta.get();
@@ -484,22 +585,23 @@ impl ViewerBehavior<'_> {
             | input::PickAction::ClearHover => None,
         });
 
+        let into = crate::sketch::loft_carry(doc, evaluation, *picks.first()?, display)?;
+        let points = points.map(|at| at.map(&into));
         let mut lanes = Lanes::default();
         for side in sections.iter().flatten() {
             push_points(&mut lanes.outlines, &side.points);
         }
         match draft.stands {
             Some(MatchChoice::Points) => {
-                self.points_drawn(doc, &sections, matching, viewport, &mut lanes);
+                self.points_drawn(doc, (&sections, points), matching, viewport, &mut lanes);
             }
             Some(MatchChoice::InOrder) => {
                 for strut in loftmatch::in_order(&sections).unwrap_or_default() {
-                    push_points(&mut lanes.struts, &strut);
+                    push_points(&mut lanes.struts, &loftmatch::to_ends(strut, points));
                 }
             }
             // Where the kernel put them, which nothing here works out.
             Some(MatchChoice::Wrap) => {
-                let into = crate::sketch::loft_carry(doc, evaluation, *picks.first()?, display)?;
                 let tried = draft.tried.as_ref().and_then(|tried| tried.answer.as_ref());
                 for strut in tried.iter().flat_map(|tried| &tried.struts) {
                     let strut: Vec<_> = strut.iter().map(|&at| into(at)).collect();
@@ -507,6 +609,9 @@ impl ViewerBehavior<'_> {
                 }
             }
             None => {}
+        }
+        for at in points.into_iter().flatten() {
+            self.corner(&mut lanes.struts, at, viewport);
         }
         let said = hovered.as_ref().map(|point| {
             let corner = loftmatch::place(doc, &sections[point.section], &point.end);
@@ -541,18 +646,19 @@ impl ViewerBehavior<'_> {
         })
     }
 
-    /// The struts of `matching` drawn on `sections`, the open one lit, and
+    /// The struts of `matching` drawn on `sections` and on to the `points` the
+    /// loft ends at, the open one lit, and
     /// a mark on each corner that no strut reaches.
     fn points_drawn(
         &self,
         doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-        sections: &[Vec<loftmatch::Side>],
+        (sections, points): (&[Vec<loftmatch::Side>], [Option<Point3<f64>>; 2]),
         matching: &MatchDraft,
         viewport: ViewportSize,
         lanes: &mut Lanes,
     ) {
         for (at, strut) in matching.struts().iter().enumerate() {
-            let points: Vec<Point3<f64>> = (strut.ends().iter().zip(sections))
+            let picked: Vec<Point3<f64>> = (strut.ends().iter().zip(sections))
                 .filter_map(|(end, section)| loftmatch::place(doc, section, end.as_ref()?))
                 .collect();
             let lane = if matching.open() == Some(at) {
@@ -560,10 +666,15 @@ impl ViewerBehavior<'_> {
             } else {
                 &mut lanes.struts
             };
-            if points.len() > 1 {
-                push_points(lane, &points);
+            // A whole strut runs on to a point that the loft ends at.
+            let run = match strut.wants() {
+                None => loftmatch::to_ends(picked.clone(), points),
+                Some(_) => picked.clone(),
+            };
+            if run.len() > 1 {
+                push_points(lane, &run);
             }
-            for point in points {
+            for point in picked {
                 self.corner(lane, point, viewport);
             }
         }

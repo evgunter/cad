@@ -129,6 +129,7 @@ fn lofted(a: RecipeNodeId, b: RecipeNodeId, h: f64, matching: Match) -> editor_c
         first: a.into(),
         first_id: None,
         then: vec![up(b, h)],
+        points: Default::default(),
         matching,
         v_degree: Formula::count(1),
     }
@@ -151,6 +152,7 @@ fn rewritten(
                 id: Some(ids[1]),
                 ..up(b, 1.0)
             }],
+            points: Default::default(),
             matching,
             fresh: Vec::new(),
         },
@@ -1167,6 +1169,7 @@ fn said_in_order(profiles: Vec<Vec<LoopEntry<Formula>>>) -> String {
         first: ids[0].into(),
         first_id: None,
         then: then.map(|(k, &id)| up(id, f64::from(k))).collect(),
+        points: Default::default(),
         matching: LoftMatch::InOrder,
         v_degree: Formula::count(1),
     };
@@ -1490,6 +1493,7 @@ fn three_sections_are_named_once_and_load_back_named_alike() {
         first: a.into(),
         first_id: None,
         then: vec![up(b, 10.0), up(c, 20.0)],
+        points: Default::default(),
         matching: struts(vec![
             corner(0, along(o, 1, 0.25)),
             corner(1, along(o, 1, 0.75)),
@@ -1659,6 +1663,7 @@ fn one_piece_names_a_direction_that_several_face() {
                     first: of[first].into(),
                     first_id: Some(ids[first]),
                     then: vec![section(second, 6.0), section(third, 12.0)],
+                    points: Default::default(),
                     matching: LoftMatch::Wrap,
                     fresh: Vec::new(),
                 },
@@ -1815,6 +1820,7 @@ fn three([a, b, c]: [RecipeNodeId; 3], zs: [f64; 2], matching: Match) -> editor_
         first: a.into(),
         first_id: None,
         then: vec![up(b, zs[0]), up(c, zs[1])],
+        points: Default::default(),
         matching,
         v_degree: Formula::count(1),
     }
@@ -1976,6 +1982,7 @@ fn a_wrapped_loft_listed_in_another_order_keeps_its_facings() {
                 first: c.into(),
                 first_id: Some(ids[0]),
                 then: vec![section(2, b, 5.0), section(1, a, 10.0)],
+                points: Default::default(),
                 matching: LoftMatch::Wrap,
                 fresh: Vec::new(),
             },
@@ -2251,6 +2258,7 @@ fn a_wrapped_lofts_turn_comes_after_the_name_its_side_has() {
         first: a.into(),
         first_id: Some(ids[0]),
         then: then.collect(),
+        points: Default::default(),
         matching: LoftMatch::Wrap,
         fresh: Vec::new(),
     };

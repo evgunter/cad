@@ -7,6 +7,7 @@ Tube 5:f838f026d47950ae
 HollowTube 6:bd3e05f7869f2b5c
 Loft 3:a6a07b018d714d98
 Loft 4:8c263ebc5087c240
+Loft 5:5cf06a387a047c54
 Sweep 2:5401ea672b413e9b
 Sweep 7:4912c7681cb71492
 Sweep 7:e73854a422532e1a

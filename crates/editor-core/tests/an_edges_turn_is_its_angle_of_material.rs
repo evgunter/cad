@@ -436,6 +436,7 @@ fn stack(
         Node::Loft {
             first: ids[0].into(),
             then,
+            points: Default::default(),
             matching,
             v_degree: Formula::count(1),
             first_id: None,

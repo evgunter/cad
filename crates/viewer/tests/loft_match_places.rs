@@ -123,6 +123,7 @@ fn holed_on(on_datum: [bool; 2]) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], Rec
                 profile: b.into(),
                 station,
             }],
+            points: Default::default(),
             matching: LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -254,8 +255,9 @@ fn a_clicked_point_is_where_the_built_strut_ends() {
             }
         }
         let matching = draft.stated(None).expect("whole");
-        let outcome = session.perform(SessionOp::SetLoftMatch {
+        let outcome = session.perform(SessionOp::SetLoft {
             node: loft,
+            points: pncad::document::LoftPoints::default(),
             matching,
         });
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -542,6 +544,7 @@ fn the_struts_drawn_for_wrap_are_the_lofts_own_seams() {
             profile: b.into(),
             station,
         }],
+        points: Default::default(),
         matching: LoftMatch::Wrap,
         v_degree: Formula::count(1),
     };
@@ -621,6 +624,7 @@ fn a_strut_that_turns_is_drawn_in_both_its_pieces() {
                 by: len(up),
             }],
         }],
+        points: Default::default(),
         matching: LoftMatch::InOrder,
         v_degree: Formula::count(1),
     };

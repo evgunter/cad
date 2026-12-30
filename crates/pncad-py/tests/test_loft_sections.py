@@ -97,6 +97,74 @@ class TestALoftsPieces(unittest.TestCase):
         self.assertEqual(len(run.select(loft, walls)), 3, "`seg` is a path of one")
 
 
+class TestLoftToAPoint(unittest.TestCase):
+    """A loft ends at a point, before its first section or after its last."""
+
+    def setUp(self):
+        self.doc = Doc()
+        self.a = self.doc.insert(Node.profile(square(1.0)))
+        self.b = self.doc.insert(Node.profile(square(0.5)))
+
+    def holds(self, node, want):
+        props = pinned(evaluate(self.doc).value(node).body())
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad + 1e-9)
+
+    def count(self, node, kind, *path):
+        path = [SegPat.tag(tag) for tag in path]
+        return len(evaluate(self.doc).select(node, Selector.of(NamePat.of_kind(kind).path(path))))
+
+    def test_a_square_lofts_to_a_point_at_either_end(self):
+        aside = [StationMove.slide("x", 3 * m), *up(3.0)]
+        order, one = LoftMatch.in_order(), Formula.count(1)
+        self.holds(self.doc.insert(Node.loft(self.a, [], order, one, end=aside)), 4.0)
+        self.holds(self.doc.insert(Node.loft(self.a, [], order, one, start=up(-1.5))), 2.0)
+
+    def test_the_point_is_named_by_its_end_and_a_pattern_of_the_wall_finds_its_walls(
+        self,
+    ):
+        node = self.doc.insert(
+            Node.loft(self.a, [], LoftMatch.in_order(), Formula.count(1), end=up(3.0))
+        )
+        self.assertEqual(self.count(node, EntityKind.Vertex, SegTag.LoftPoint), 1)
+        self.assertEqual(self.count(node, EntityKind.Face, SegTag.LoftWall), 4)
+        self.assertEqual(self.count(node, EntityKind.Face, SegTag.LoftWall, SegTag.LoftPoint), 4)
+        self.assertEqual(self.count(node, EntityKind.Face, SegTag.Cap), 1)
+
+    def test_an_edit_turns_an_end_to_a_point_and_back(self):
+        node = self.doc.insert(
+            Node.loft(self.a, [(self.b, up(2.0))], LoftMatch.in_order(), Formula.count(1))
+        )
+        a, b = self.doc.section_ids(node)
+        for end, caps in [(up(3.0), 1), (None, 2)]:
+            self.doc.apply(
+                DocEdit.set_loft_sections(
+                    node,
+                    (self.a, a),
+                    [(self.b, up(2.0), b)],
+                    LoftMatch.in_order(),
+                    start=None,
+                    end=end,
+                )
+            )
+            self.assertEqual(self.count(node, EntityKind.Face, SegTag.Cap), caps)
+
+    def test_the_edit_has_no_default_for_an_end(self):
+        with self.assertRaises(TypeError):
+            DocEdit.set_loft_sections(self.a, (self.a, None), [], LoftMatch.in_order())
+
+    def test_a_point_with_no_station_and_one_on_the_wrong_side_refuse(self):
+        order, one = LoftMatch.in_order(), Formula.count(1)
+        with self.assertRaises(EditError) as caught:
+            self.doc.insert(Node.loft(self.a, [], order, one, end=[]))
+        self.assertEqual(caught.exception.variant, "loft_shape")
+        self.assertEqual(caught.exception.inner_variant, "point_station")
+        node = self.doc.insert(Node.loft(self.a, [], order, one, end=up(-1.0)))
+        with self.assertRaises(pncad.EvaluationError) as caught:
+            evaluate(self.doc).value(node)
+        error = caught.exception
+        self.assertEqual((error.kind, error.inner_kind), ("loft", "point_not_past"))
+
+
 class TestSetLoftSections(unittest.TestCase):
     def setUp(self):
         self.doc = Doc()
@@ -118,6 +186,8 @@ class TestSetLoftSections(unittest.TestCase):
                 (self.a, a),
                 [(self.b, up(1.0), b), (self.c, up(2.5), None)],
                 LoftMatch.in_order(),
+                start=None,
+                end=None,
             )
         )
         kept = self.doc.section_ids(self.loft)
@@ -136,7 +206,9 @@ class TestSetLoftSections(unittest.TestCase):
         with self.assertRaises(EditError) as caught:
             self.doc.apply(
                 DocEdit.set_loft_sections(
-                    self.b, (self.a, None), [(self.b, up(1.0), None)], LoftMatch.in_order()
+                    self.b, (self.a, None), [(self.b, up(1.0), None)], LoftMatch.in_order(),
+                    start=None,
+                    end=None,
                 )
             )
         self.assertEqual(caught.exception.variant, "set_loft_sections_on_non_loft")
@@ -161,6 +233,8 @@ class TestSetLoftSections(unittest.TestCase):
                             (self.a, None),
                             [(profile, station, None) for profile, station in then],
                             LoftMatch.in_order(),
+                            start=None,
+                            end=None,
                         )
                     )
                 self.assertEqual(rewritten.exception.variant, "loft_shape")
@@ -181,7 +255,9 @@ class TestSetLoftSections(unittest.TestCase):
         )
         self.doc.apply(
             DocEdit.set_loft_sections(
-                cubic, (self.a, None), [(self.c, up(2.0), None)], LoftMatch.in_order()
+                cubic, (self.a, None), [(self.c, up(2.0), None)], LoftMatch.in_order(),
+                start=None,
+                end=None,
             )
         )
         self.assertEqual(refused(self.doc, cubic).kind, "count_out_of_range")
@@ -193,7 +269,9 @@ class TestSetLoftSections(unittest.TestCase):
         with self.assertRaises(EditError) as caught:
             self.doc.apply(
                 DocEdit.set_loft_sections(
-                    self.loft, (self.a, a), [(self.b, up(1.0), a)], LoftMatch.in_order()
+                    self.loft, (self.a, a), [(self.b, up(1.0), a)], LoftMatch.in_order(),
+                    start=None,
+                    end=None,
                 )
             )
         self.assertEqual(caught.exception.variant, "section_ids_refused")
@@ -311,6 +389,8 @@ class TestLoftMatch(unittest.TestCase):
                     (self.base, a),
                     [(self.neck, up(12.0), b)],
                     LoftMatch.struts(list(zip(self.struts(), keep, strict=True))),
+                    start=None,
+                    end=None,
                 )
             )
 

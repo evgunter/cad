@@ -58,6 +58,7 @@ fn a_turns_vertex_moves_with_the_lofts_height() {
                 by: Formula::named(name, Dimension::Length),
             }],
         }],
+        points: Default::default(),
         matching: LoftMatch::InOrder,
         v_degree: Formula::count(1),
     });

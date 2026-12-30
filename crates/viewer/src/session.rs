@@ -4697,12 +4697,14 @@ impl DocSession {
                 outcome
             }
             SessionOp::AcceptPartVersion { id } => self.accept_part_version(id),
-            SessionOp::SetLoftMatch { node, matching } => {
-                match loft_match_edit(self.committed_doc(), node, matching) {
-                    Ok(edit) => self.commit_written(edit),
-                    Err(refusal) => OpOutcome::refused(refusal),
-                }
-            }
+            SessionOp::SetLoft {
+                node,
+                points,
+                matching,
+            } => match loft_edit(self.committed_doc(), node, (points, matching)) {
+                Ok(edit) => self.commit_written(edit),
+                Err(refusal) => OpOutcome::refused(refusal),
+            },
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
@@ -4773,9 +4775,10 @@ impl DocSession {
             SessionOp::AddLoft {
                 first,
                 then,
+                points,
                 matching,
                 v_degree,
-            } => self.add_loft(first, then, matching, v_degree),
+            } => self.add_loft(first, then, points, matching, v_degree),
             SessionOp::AddSweep {
                 profile,
                 path,
@@ -6579,6 +6582,7 @@ impl DocSession {
         &self,
         first: RecipeNodeId,
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        points: pncad::document::LoftPoints<Formula>,
         matching: pncad::document::LoftMatch<Formula>,
         v_degree: Formula,
     ) -> Result<Creating, Refusal> {
@@ -6586,7 +6590,7 @@ impl DocSession {
         for (profile, _) in &then {
             self.require_kind(*profile, NodeKindWanted::Profile)?;
         }
-        let node = loft_node(first, then, matching, v_degree);
+        let node = loft_node(first, then, points, matching, v_degree);
         Ok(creating(move |run| run.insert(node)))
     }
 
@@ -8270,15 +8274,16 @@ impl DocSession {
                 Some(Node::Assertion(claim)) if claim.shape() == *shape
             ),
             // The match row's choice, against the match the loft has: the
-            // sections are the loft's own ([`loft_match_edit`]).
+            // sections are the loft's own ([`loft_edit`]).
             DocEdit::SetLoftSections {
                 node,
                 first,
                 then,
+                points,
                 matching,
                 fresh,
                 ..
-            } => fresh.is_empty() && loft_stands(doc, *node, first, then, matching),
+            } => fresh.is_empty() && loft_stands(doc, *node, first, then, points, matching),
             // Every other edit submits. The structure of the recipe and
             // the shape of the product: a node inserted, deleted,
             // re-parented or re-pointed has no standing value of its
@@ -10831,6 +10836,7 @@ pub(crate) fn retarget(
 fn loft_node(
     first: RecipeNodeId,
     then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+    points: pncad::document::LoftPoints<Formula>,
     matching: pncad::document::LoftMatch<Formula>,
     v_degree: Formula,
 ) -> Node<ProfileProgram<Formula>, Formula> {
@@ -10845,24 +10851,45 @@ fn loft_node(
                 station,
             })
             .collect(),
+        points,
         matching,
         v_degree,
     }
 }
 
-/// **The loft `node` re-stated with `matching`**
-/// ([`SessionOp::SetLoftMatch`]): each section and station as it is, by
+/// **A loft's slots as the variables they read**, for an edit that states
+/// it again.
+fn read_again(slot: SlotId, var: pncad::document::VarId) -> Formula {
+    Formula::var(var, slot.expr_dimension())
+}
+
+/// **The points `node` ends at, as it has them**, by the variables they
+/// read; none for a node that is no loft.
+pub(crate) fn loft_points(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> pncad::document::LoftPoints<Formula> {
+    let Some(Node::Loft { points, .. }) = doc.node(node) else {
+        return pncad::document::LoftPoints::default();
+    };
+    points.stated(&mut |slot, &var| read_again(slot, var))
+}
+
+/// **The loft `node` re-stated with `points` and `matching`**
+/// ([`SessionOp::SetLoft`]): each section and station as it is, by
 /// the variables it reads.
 ///
 /// # Errors
 ///
 /// The edit door's own, for a node that is no loft.
-fn loft_match_edit(
+fn loft_edit(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
-    matching: pncad::document::LoftMatch<Formula>,
+    (points, matching): (
+        pncad::document::LoftPoints<Formula>,
+        pncad::document::LoftMatch<Formula>,
+    ),
 ) -> Result<DocEdit<ProfileProgram>, Refusal> {
-    use pncad::document::StationMove as M;
     let Some(Node::Loft {
         first,
         first_id,
@@ -10874,23 +10901,15 @@ fn loft_match_edit(
         let error = pncad::document::EditError::SetLoftSectionsOnNonLoft { node };
         return Err(Refusal::Edit(Box::new(error)));
     };
-    let then = then
-        .iter()
-        .map(|section| pncad::document::LoftSection {
+    let then = (then.iter().zip(1..))
+        .map(|(section, k)| pncad::document::LoftSection {
             id: section.id,
             profile: Operand::Var(section.profile),
-            station: (section.station.iter())
-                .map(|step| match *step {
-                    M::Slide { along, by } => M::Slide {
-                        along,
-                        by: Formula::var(by, Dimension::Length),
-                    },
-                    M::Spin { about, by } => M::Spin {
-                        about,
-                        by: Formula::var(by, Dimension::Angle),
-                    },
-                })
-                .collect(),
+            station: pncad::document::stated_station(
+                pncad::document::Stationed::Section(k),
+                &section.station,
+                &mut |slot, &var| read_again(slot, var),
+            ),
         })
         .collect();
     Ok(DocEdit::SetLoftSections {
@@ -10898,23 +10917,26 @@ fn loft_match_edit(
         first: Operand::Var(*first),
         first_id: *first_id,
         then,
+        points,
         matching,
         fresh: Vec::new(),
     })
 }
 
-/// Whether the loft `node` is as [`loft_match_edit`] re-stated it: the
-/// match it has, under the sections it has.
+/// Whether the loft `node` is as [`loft_edit`] re-stated it: the match and
+/// the points it has, under the sections it has.
 fn loft_stands(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     first: &Operand,
     then: &[pncad::document::LoftSection<Operand, Formula>],
+    points: &pncad::document::LoftPoints<Formula>,
     matching: &pncad::document::LoftMatch<Formula>,
 ) -> bool {
     let has = crate::loftmatch::MatchDraft::of(doc, node).and_then(|has| has.stated(None).ok());
     has.as_ref() == Some(matching)
-        && loft_match_edit(doc, node, matching.clone()).is_ok_and(|as_is| {
+        && loft_points(doc, node) == *points
+        && loft_edit(doc, node, (points.clone(), matching.clone())).is_ok_and(|as_is| {
             matches!(as_is, DocEdit::SetLoftSections { first: f, then: t, .. }
                 if f == *first && t == then)
         })

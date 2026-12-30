@@ -346,6 +346,7 @@ fn an_edge_with_no_class_refuses() {
         Node::Loft {
             first: sections[0].into(),
             then: vec![turned(sections[1], 0.4), turned(sections[2], 0.8)],
+            points: Default::default(),
             matching: LoftMatch::InOrder,
             v_degree: Formula::count(2),
             first_id: None,

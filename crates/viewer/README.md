@@ -1458,6 +1458,12 @@ choices are not to be read off the rule above:
   profile that failed), told by its own account and not as a match that
   fails. The *match* row of a loft opens the same tool on
   that loft.
+- **A loft's two ends are each an outline or a point**
+  (`crates/sweep/README.md`, "How a loft ends"), a row for each in the tool.
+  A point is past the outline beside it and never in its place, so choosing
+  one drops nothing that was drawn, and one picked profile is then enough. It
+  starts over the middle of the outline's box, a step out, as three slides
+  of the loft. With one outline there is nothing to match, and no row for it.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of

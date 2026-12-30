@@ -84,9 +84,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
-    StableName, fragment_tail_start,
+    EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun, ProfileEdgeRef,
+    ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
+    fragment_tail_start,
 };
 use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
@@ -922,13 +922,6 @@ fn plural(kind: EntityKind) -> &'static str {
     }
 }
 
-fn cap(e: CapEnd) -> &'static str {
-    match e {
-        CapEnd::Start => "start",
-        CapEnd::End => "end",
-    }
-}
-
 fn meridian(e: MeridianEnd) -> &'static str {
     match e {
         MeridianEnd::Start => "start",
@@ -1069,6 +1062,29 @@ fn head<'n, 's>(
     cites: &mut Cites<'_, '_, 's>,
 ) -> Vec<Item<'n, 's>> {
     let path = &leaf.path[..fragment_tail_start(&leaf.path)];
+    // The points that a loft's wall or seam goes on to are said after it.
+    if let [
+        whole @ (RoleSeg::LoftWall(_) | RoleSeg::LoftSeam(_)),
+        rest @ ..,
+    ] = path
+        && let points @ 1.. = rest
+            .iter()
+            .take_while(|seg| matches!(seg, RoleSeg::LoftPoint(_)))
+            .count()
+        && rest[points..].iter().all(cuts)
+    {
+        let mut items = Vec::new();
+        for part in rest[points..].iter().rev() {
+            items.extend(role(part, leaf, by, cites));
+            items.push(text(" "));
+        }
+        items.extend(role(whole, leaf, by, cites));
+        for (i, point) in rest[..points].iter().enumerate() {
+            items.push(text(if i == 0 { ", to " } else { " and " }));
+            items.extend(role(point, leaf, by, cites));
+        }
+        return items;
+    }
     let (lead, segs) = match path {
         [] => return vec![text(format!("the {}", leaf.kind.noun()))],
         [seg] => return role(seg, leaf, by, cites),
@@ -1177,15 +1193,15 @@ fn role<'n, 's>(
     let one = |s: Sentence| vec![text(s)];
     match seg {
         RoleSeg::OutputBody => one(Sentence::from("the output body")),
-        RoleSeg::Cap(e) => one(Sentence::from(format!("the {} cap", cap(*e)))),
+        RoleSeg::Cap(e) => one(Sentence::from(format!("the {} cap", e.label()))),
         RoleSeg::Lateral(r) => one(sentence!("the side wall over ", run(r, f, by))),
         RoleSeg::RimEdge(c, r) => one(sentence!(
-            format_args!("the {} rim edge over ", cap(*c)),
+            format_args!("the {} rim edge over ", c.label()),
             run(r, f, by)
         )),
         RoleSeg::LateralEdge(v) => one(sentence!("the lateral edge over ", vertex(v, f, by))),
         RoleSeg::CapVertex(c, v) => one(sentence!(
-            format_args!("the {} cap vertex over ", cap(*c)),
+            format_args!("the {} cap vertex over ", c.label()),
             vertex(v, f, by)
         )),
         RoleSeg::LoftWall(at) => one(sentence!(
@@ -1216,6 +1232,7 @@ fn role<'n, 's>(
             ),
             vertex(v, f, by)
         )),
+        RoleSeg::LoftPoint(e) => one(Sentence::from(format!("the loft's {} point", e.label()))),
         RoleSeg::SubArc(q) => one(Sentence::from(format!("sub-arc {} of", u64::from(*q) + 1))),
         RoleSeg::SubArcJoint(q) => one(Sentence::from(format!(
             "the joint of sub-arcs {} and {} of",
@@ -1450,6 +1467,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::names::role::CapEnd;
     use crate::names::role::NameRef;
     use crate::names::role::RunLine;
     use crate::node::StepId;

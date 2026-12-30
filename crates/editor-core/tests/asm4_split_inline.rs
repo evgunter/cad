@@ -2383,6 +2383,7 @@ fn lofted_component(
             then: (1..profiles.len())
                 .map(|k| up(profiles[k], k as f64, None))
                 .collect(),
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
@@ -2411,6 +2412,7 @@ fn lofted_component(
                 first: profiles[0].into(),
                 first_id: Some(ids[0]),
                 then: vec![up(profiles[1], 1.0, Some(ids[1]))],
+                points: Default::default(),
                 matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },

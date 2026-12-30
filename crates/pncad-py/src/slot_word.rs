@@ -24,7 +24,9 @@
 //! address is completed by two integers and an argument role that the
 //! word does not carry; `station_slide` and `station_spin` name one move
 //! of a loft section's station, completed by the section and the
-//! move's place in the station; `strut_fraction` names one end of a strut
+//! move's place in the station; `point_slide` and `point_spin` name one move
+//! of the station of the point a loft ends at, completed by the end and
+//! the move's place; `strut_fraction` names one end of a strut
 //! of a loft's match, completed by the strut and the section; and `value_slide` and `value_spin` a
 //! value's number, completed by the constraint; `side` names one side of a constraint,
 //! completed by the constraint and the side; a loft's `section`, a

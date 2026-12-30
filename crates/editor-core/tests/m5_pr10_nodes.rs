@@ -61,6 +61,7 @@ fn lofted(profiles: &[RecipeNodeId], v_degree: Formula) -> editor_core::Authored
                 }],
             })
             .collect(),
+        points: Default::default(),
         matching: editor_core::LoftMatch::InOrder,
         v_degree,
         first_id: None,

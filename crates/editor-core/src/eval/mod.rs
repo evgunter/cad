@@ -56,7 +56,7 @@ pub(crate) use wire::pose::{
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
 #[doc(hidden)]
-pub use wire::{loft_section_planes, loft_struts};
+pub use wire::{loft_end_points, loft_section_planes, loft_struts};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, measure_between, reference_body_in, resolve_name};
@@ -10755,6 +10755,7 @@ where
             first_id,
             then,
             matching,
+            points,
             v_degree: _,
         } => {
             // The match: its fractions are slots, fed below, and the pieces
@@ -10798,9 +10799,9 @@ where
                 section_id(&section.id);
             }
             h.write_u64(then.len() as u64);
-            for section in then {
-                h.write_u64(section.station.len() as u64);
-                for m in &section.station {
+            let mut station = |moves: &[crate::node::StationMove]| {
+                h.write_u64(moves.len() as u64);
+                for m in moves {
                     let (tag, axis) = match m {
                         crate::node::StationMove::Slide { along, by: _ } => (0, along),
                         crate::node::StationMove::Spin { about, by: _ } => (1, about),
@@ -10812,6 +10813,14 @@ where
                         crate::Axis3::Z => 2,
                     });
                 }
+            };
+            for section in then {
+                station(&section.station);
+            }
+            // A point's station is never empty, so an end with none is
+            // keyed apart from every one.
+            for end in [crate::CapEnd::Start, crate::CapEnd::End] {
+                station(points.at(end).map_or(&[], |point| &point.station));
             }
         }
         // The form of the motion, how a screw's section stands to its axis
@@ -11810,6 +11819,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::LoftSeam => 46,
         S::LoftSectionEdge => 55,
         S::LoftSectionVertex => 56,
+        S::LoftPoint => 78,
         S::SubArc => 62,
         S::SubArcJoint => 61,
         S::AtStrut => 66,
@@ -12011,6 +12021,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(cap(*c));
             run(h, r);
         }
+        RoleSeg::LoftPoint(c) => h.write_tag(cap(*c)),
         RoleSeg::LateralEdge(v) => {
             pv(h, v);
         }

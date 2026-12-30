@@ -38,7 +38,7 @@ use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePaylo
 use crate::mate::reach::Reached;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
-use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
+use crate::node::{Axis3, Node, RecipeNodeId, SlotId, Stationed};
 use crate::program::ProfileProgram;
 use profile::path::prefix::{read_loop, read_path};
 use topo::BooleanOp;
@@ -695,6 +695,7 @@ where
         Node::Loft {
             first,
             then,
+            points,
             matching,
             ..
         } => {
@@ -720,7 +721,14 @@ where
                 .map(|i| seat_view(O::Section(i)))
                 .collect::<Result<Vec<_>, _>>()?;
             constructed(wire_loft(
-                id, &sections, &ids, &stations, matching, &views, vals, tol,
+                id,
+                &sections,
+                &ids,
+                (&stations, points),
+                matching,
+                &views,
+                vals,
+                tol,
             ))
         }
         Node::Sweep { section, motion } => {
@@ -7313,7 +7321,7 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     id: RecipeNodeId,
     profiles: &[RecipeNodeId],
     ids: &[crate::SectionId],
-    stations: &[&[crate::node::StationMove]],
+    (stations, points): (&[&[crate::node::StationMove]], &crate::LoftPoints),
     matching: &crate::LoftMatch,
     views: &[View<'_, T>],
     vals: &SlotValues<T>,
@@ -7324,15 +7332,16 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         .zip(views)
         .map(|(pid, view)| section_value(view, *pid))
         .collect::<Result<Vec<_>, _>>()?;
-    // The v degree admits `1 ..= sections − 1` (`Node::Loft`).
-    if profiles.len() < 2 {
+    // The v degree admits `1 ..= stops − 1`, the points counted with the
+    // sections (`Node::Loft`).
+    let stops = profiles.len() + points.iter().count();
+    if stops < 2 {
         unreachable!(
-            "loft {id} reached evaluation through {} section(s): every edit door that writes a \
-             loft and the load door refuse fewer than two (`edit::loft_structure_fault`)",
-            profiles.len()
+            "loft {id} reached evaluation through one section and to no point: every edit door \
+             that writes a loft and the load door refuse that (`edit::loft_structure_fault`)"
         );
     }
-    let v_degree = need_count(vals, SlotId::VDegree, 1, profiles.len() - 1)?;
+    let v_degree = need_count(vals, SlotId::VDegree, 1, stops - 1)?;
     // The first section is the loft's own plane; each after it stands
     // where its station carries that plane.
     let mut sections: Vec<profile::ValidatedProfile<T>> = Vec::with_capacity(values.len());
@@ -7348,31 +7357,40 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
         };
         sections.push(value.validated.clone().on_plane(plane));
     }
+    // A point stands where its station carries the first section's origin.
+    let end = |end| -> Result<sweep::LoftEnd<T>, NodeErrorKind> {
+        Ok(match points.at(end) {
+            None => sweep::LoftEnd::Outline,
+            Some(point) => {
+                let at = Stationed::Point(end);
+                sweep::LoftEnd::Point(station_frame(at, &point.station, vals)?.origin())
+            }
+        })
+    };
+    let ends = sweep::LoftEnds {
+        start: end(crate::CapEnd::Start)?,
+        end: end(crate::CapEnd::End)?,
+    };
     let pieces: Vec<super::ProfilePieces> = values.iter().map(|v| v.pieces.clone()).collect();
     let joined = kernel_match(matching, profiles, &pieces, vals)?;
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built = sweep::loft_profiles::<T>(
-        &sections,
-        &sweep::LoftEnds::default(),
-        &joined,
-        v_degree,
-        tol,
-    )
-    .map_err(|e| match e {
-        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-            error: Box::new(error),
-            sections: profiles
-                .iter()
-                .zip(&pieces)
-                .map(|(&profile, pieces)| super::SkinSection {
-                    profile,
-                    pieces: pieces.clone(),
-                })
-                .collect(),
+    let built = sweep::loft_profiles::<T>(&sections, &ends, &joined, v_degree, tol).map_err(
+        |e| match e {
+            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+                error: Box::new(error),
+                sections: profiles
+                    .iter()
+                    .zip(&pieces)
+                    .map(|(&profile, pieces)| super::SkinSection {
+                        profile,
+                        pieces: pieces.clone(),
+                    })
+                    .collect(),
+            },
+            other => NodeErrorKind::Loft(other),
         },
-        other => NodeErrorKind::Loft(other),
-    })?;
+    )?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
     // `k` lies between struts `k` and `k + 1`, so it is named by the piece
     // it lies on in each section it spans, with that section's id, and by
@@ -7495,6 +7513,30 @@ pub fn loft_section_planes(
         .collect()
 }
 
+/// **Where the points stand that the loft `node` ends at**, the start's and
+/// the end's, over the document's nominal values, in the first section's own
+/// coordinates, whether or not the loft builds. `None` for an end that is an
+/// outline, a station with no place, and a node that is no loft.
+#[doc(hidden)]
+#[must_use]
+pub fn loft_end_points(
+    doc: &crate::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+) -> [Option<Point3<f64>>; 2] {
+    let stood = || {
+        let found @ crate::Node::Loft { points, .. } = doc.node(node)? else {
+            return None;
+        };
+        let vals = slots::eval_slots(doc, found, doc.nominal_env()).ok()?;
+        Some([crate::CapEnd::Start, crate::CapEnd::End].map(|end| {
+            let point = points.at(end)?;
+            let frame = station_frame(Stationed::Point(end), &point.station, &vals).ok()?;
+            Some(frame.origin())
+        }))
+    };
+    stood().unwrap_or_default()
+}
+
 /// **The struts of the loft `node` as `evaluation` built it**, whatever
 /// match gave them, in the first section's own coordinates, as
 /// [`loft_section_planes`] has its planes: the edges of its body that run
@@ -7532,9 +7574,15 @@ pub fn loft_struts(
             [whole @ .., R::Fragment(Qualifier::Ends(_))] => whole,
             whole => whole,
         };
+        let mut whole = whole.iter().filter(|seg| !matches!(seg, R::LoftPoint(_)));
         matches!(
-            whole,
-            [R::LoftSeam(_)] | [R::LoftWall(_), R::AtStrut(_) | R::AtFacing(..)]
+            (whole.next(), whole.next(), whole.next()),
+            (Some(R::LoftSeam(_)), None, None)
+                | (
+                    Some(R::LoftWall(_)),
+                    Some(R::AtStrut(_) | R::AtFacing(..)),
+                    None
+                )
         )
     };
     (names.iter())
@@ -7568,7 +7616,6 @@ fn section_plane<T: Decide>(
     station: &[crate::node::StationMove],
     vals: &SlotValues<T>,
 ) -> Result<profile::SketchPlane<T>, NodeErrorKind> {
-    use crate::node::StationMove as M;
     if drawn {
         return Err(operand_refusal(
             profile,
@@ -7576,6 +7623,19 @@ fn section_plane<T: Decide>(
             "drawn profile",
         ));
     }
+    let at = Stationed::Section(section);
+    station_frame(at, station, vals).map(profile::SketchPlane::from_frame)
+}
+
+/// **The frame a station carries the first section's own to**: its moves in
+/// order, each a slide along or a spin about one of the first section's axes
+/// through its origin. `at` is what stands there, for its slots.
+fn station_frame<T: Decide>(
+    at: Stationed,
+    station: &[crate::node::StationMove],
+    vals: &SlotValues<T>,
+) -> Result<RigidMotion<T>, NodeErrorKind> {
+    use crate::node::StationMove as M;
     let axis = |a: Axis3| match a {
         Axis3::X => UnitVec3::exact_x(),
         Axis3::Y => UnitVec3::exact_y(),
@@ -7585,11 +7645,11 @@ fn section_plane<T: Decide>(
     for (step, m) in station.iter().enumerate() {
         frame = match m {
             M::Slide { along, by: _ } => {
-                let by = need_scalar(vals, SlotId::StationSlide { section, step })?;
+                let by = need_scalar(vals, at.slide(step))?;
                 pose::slide(frame, axis(*along), by)?
             }
             M::Spin { about, by: _ } => {
-                let by = need_angle(vals, SlotId::StationSpin { section, step })?;
+                let by = need_angle(vals, at.spin(step))?;
                 pose::spin(frame, Point3::origin(), axis(*about), by)?
             }
         };
@@ -7597,7 +7657,7 @@ fn section_plane<T: Decide>(
     let PoseValue::Frame(frame) = frame else {
         unreachable!("a frame slid and spun is a frame")
     };
-    Ok(profile::SketchPlane::from_frame(frame))
+    Ok(frame)
 }
 
 /// **A path operand's value at `T`**, as the path

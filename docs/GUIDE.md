@@ -476,7 +476,7 @@ assert abs(volume - 2.0) < 1e-12
 ```
 
 **Stacked sections make a loft.** `Node.loft(first, then, matching, v_degree)`
-skins a solid through two or more profiles. Each later one comes with
+skins a solid through two or more profiles, or one and a point. Each later one comes with
 its station, a chain of `StationMove.slide(axis, by)` and
 `StationMove.spin(axis, by)` that says where it stands relative to the
 first. `matching` says which points of the profiles join, and a loft
@@ -595,6 +595,44 @@ props = evaluate(doc).value(hood).body().mass_properties(Settle.resolution(1e-6 
 # The hull of an outline of area A and perimeter P and a circle of radius r.
 hull = 6 * (200 / 3 + 60 * 4 / 6 + math.pi * 4**2 / 3)
 assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
+```
+
+**A loft ends at a point.** `end` is a point past the last profile in
+place of a cap, and `start` one before the first, each given by the moves
+that carry the first profile's origin to it. Every wall comes to the one
+vertex there. So a square and a point is a pyramid, and a circle and a
+point a cone, wherever the point stands off the profile's plane. The match
+says nothing of a point, and the degree counts it with the profiles.
+
+```python
+import math
+
+from pncad import Doc, Formula, LoftMatch, Node, Settle, StationMove, circle, evaluate, m, rectangle
+
+doc = Doc()
+base = doc.insert(Node.profile(rectangle((0 * m, 0 * m), 2 * m, 2 * m)))
+ring = doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m)))
+
+
+def volume(node):
+    asked = Settle.resolution(1e-6 * m).within(4096.0)
+    return evaluate(doc).value(node).body().mass_properties(asked).met()
+
+
+over = [StationMove.slide("z", 3 * m)]
+aside = [StationMove.slide("x", 2.5 * m), StationMove.slide("z", 3 * m)]
+for profile, area in [(base, 4.0), (ring, math.pi)]:
+    for point in [over, aside]:
+        node = doc.insert(Node.loft(profile, [], LoftMatch.in_order(), Formula.count(1), end=point))
+        props = volume(node)
+        # A third of base times height, whatever the outline.
+        assert abs(props.volume - area * 3 / 3) <= props.volume_pad + 1e-9
+
+# A point at both ends, one below the profile and one above it.
+under = [StationMove.slide("z", -1 * m)]
+two = doc.insert(Node.loft(base, [], LoftMatch.in_order(), Formula.count(1), start=under, end=over))
+props = volume(two)
+assert abs(props.volume - 4.0 * 4 / 3) <= props.volume_pad + 1e-9
 ```
 
 **A profile carried along a path is a sweep.** A path is a chain that

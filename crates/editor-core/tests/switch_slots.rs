@@ -694,6 +694,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
@@ -708,6 +709,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::Struts(vec![editor_core::LoftStrut {
                 ends: vec![
                     editor_core::LoftStrutEnd::Vertex {
@@ -721,6 +723,33 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                 id: None,
             }]),
             v_degree: Formula::count(1),
+            first_id: None,
+        },
+        Node::Loft {
+            first: nid(1).into(),
+            then: vec![],
+            points: editor_core::LoftPoints {
+                start: Some(editor_core::LoftPoint {
+                    station: vec![
+                        editor_core::StationMove::Spin {
+                            about: editor_core::Axis3::X,
+                            by: ang(0.25),
+                        },
+                        editor_core::StationMove::Slide {
+                            along: editor_core::Axis3::Z,
+                            by: len(-1.0),
+                        },
+                    ],
+                }),
+                end: Some(editor_core::LoftPoint {
+                    station: vec![editor_core::StationMove::Slide {
+                        along: editor_core::Axis3::Z,
+                        by: len(1.0),
+                    }],
+                }),
+            },
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(2),
             first_id: None,
         },
         Node::Sweep {

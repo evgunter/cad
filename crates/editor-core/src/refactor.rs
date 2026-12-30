@@ -3011,6 +3011,7 @@ fn remap_node(
             first,
             first_id: _,
             then,
+            points,
             matching,
             v_degree,
         } => Node::Loft {
@@ -3027,6 +3028,7 @@ fn remap_node(
                         })
                 })
                 .collect::<Result<_, _>>()?,
+            points: points.clone(),
             // Its struts' ends are of the document's own steps, which the
             // caller's maps carry ([`remap_with_selects`]).
             matching: matching.clone(),

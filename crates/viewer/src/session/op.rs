@@ -957,7 +957,8 @@ pub enum SessionOp {
     /// one committed action: a `Node::Loft` skinning `first` and then
     /// each of `then` in skin order, each later section carried to its
     /// station by its moves (slides along and spins about the first
-    /// section's own axes), at v degree `v_degree` (a `Count`). The
+    /// section's own axes), and to each point of `points` past the first or
+    /// the last, at v degree `v_degree` (a `Count`). The
     /// insert door mints the section ids. It lands unplaced, drawn in
     /// its own space (the first section's coordinates), and is selected,
     /// so its stations' numbers and its degree are edited in its slot
@@ -973,6 +974,8 @@ pub enum SessionOp {
         /// Each later section's profile node and its station's moves,
         /// in skin order.
         then: Vec<(RecipeNodeId, Vec<pncad::document::StationMove<Formula>>)>,
+        /// The points it ends at in place of a cap.
+        points: pncad::document::LoftPoints<Formula>,
         /// Which points of the sections join. The insert door mints the
         /// strut ids.
         matching: pncad::document::LoftMatch<Formula>,
@@ -1424,14 +1427,17 @@ pub enum SessionOp {
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
     },
-    /// **Write which points of a loft's sections join**: one
-    /// `DocEdit::SetLoftSections` that keeps every section and station,
-    /// and each strut that states its id, one undo. The match the loft has
-    /// is no action. Whether it joins every vertex once is the loft's own
-    /// refusal where it evaluates.
-    SetLoftMatch {
+    /// **Write which points of a loft's sections join, and the points it
+    /// ends at**: one `DocEdit::SetLoftSections` that keeps every section
+    /// and station, and each strut that states its id, one undo. What the
+    /// loft has is no action. Whether the match joins every vertex once, and
+    /// whether a point is past its outline, are the loft's own refusals
+    /// where it evaluates.
+    SetLoft {
         /// The loft.
         node: RecipeNodeId,
+        /// The points it ends at.
+        points: pncad::document::LoftPoints<Formula>,
         /// Its match.
         matching: pncad::document::LoftMatch<Formula>,
     },
@@ -1966,7 +1972,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
-            | Self::SetLoftMatch { .. }
+            | Self::SetLoft { .. }
             | Self::DrawFree { .. }
             | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
@@ -2081,7 +2087,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
-            | Self::SetLoftMatch { .. }
+            | Self::SetLoft { .. }
             | Self::DrawFree { .. }
             | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
@@ -2341,7 +2347,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
-            | Self::SetLoftMatch { .. }
+            | Self::SetLoft { .. }
             | Self::DrawFree { .. }
             | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
@@ -2504,7 +2510,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
-            | Self::SetLoftMatch { .. }
+            | Self::SetLoft { .. }
             | Self::DrawFree { .. }
             | Self::SetOpeningMode { .. }
             | Self::Repick { .. }
@@ -2627,7 +2633,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
-            | Self::SetLoftMatch { .. }
+            | Self::SetLoft { .. }
             | Self::DrawFree { .. }
             | Self::SetOpeningMode { .. }
             | Self::Repick { .. }

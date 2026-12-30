@@ -188,6 +188,11 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The sections after the first, in skin order, each with its
         /// station and the id it keeps.
         then: Vec<crate::LoftSection<crate::Operand, Formula>>,
+        /// The points the loft ends at. One written where the loft had an
+        /// outline there drops the outline's section from `then`, or from
+        /// `first`, and takes its cap away; it holds no id.
+        #[serde(default, skip_serializing_if = "crate::LoftPoints::is_empty")]
+        points: crate::LoftPoints<Formula>,
         /// Which points of the sections join, each strut with the id it
         /// keeps.
         matching: crate::LoftMatch<Formula>,
@@ -2880,7 +2885,7 @@ impl crate::Say for DefinitionVarKindSentence<'_> {
 /// **Why a loft's shape refuses** ([`EditError::LoftShape`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoftFault {
-    /// Fewer than two sections.
+    /// One section, and no point to end at.
     TooFewSections {
         /// The sections written.
         have: usize,
@@ -2890,6 +2895,12 @@ pub enum LoftFault {
     EmptyStation {
         /// The section, in skin order (the first is `0`).
         section: usize,
+    },
+    /// The point the loft ends at has no station: it stands in the first
+    /// section's plane.
+    PointStation {
+        /// Which end it is at.
+        end: crate::CapEnd,
     },
     /// A strut of the match has other than one end for each section.
     StrutEnds {
@@ -2932,12 +2943,20 @@ impl LoftFault {
                 f,
                 node,
                 format_args!(
-                    " is a loft through {have} section, and a loft passes through two or more"
+                    " is a loft through {have} section, and a loft passes through two or more, \
+                     or ends at a point"
                 )
             ),
             Self::EmptyStation { section } => say!(
                 f,
                 format_args!("section {} of ", geom_core::ordinal(*section)),
+                node,
+                " has no station, so it stands in the first \
+                 section's plane"
+            ),
+            Self::PointStation { end } => say!(
+                f,
+                format_args!("the {} point of ", end.label()),
                 node,
                 " has no station, so it stands in the first \
                  section's plane"
@@ -2988,7 +3007,12 @@ impl LoftFault {
     /// The edit that writes the loft whole.
     fn recourse(&self) -> &'static str {
         match self {
-            Self::TooFewSections { .. } => "write a second section with its station",
+            Self::TooFewSections { .. } => {
+                "write a second section with its station, or a point for the loft to end at"
+            }
+            Self::PointStation { .. } => {
+                "write the moves that carry the first section's origin to the point"
+            }
             Self::EmptyStation { .. } => {
                 "write the moves that carry the first section's plane to its own"
             }
@@ -8526,9 +8550,10 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
     Ok(())
 }
 
-/// **A loft's shape as written**: fewer than two sections
-/// ([`LoftFault::TooFewSections`]), a section after the first with no
-/// station ([`LoftFault::EmptyStation`]), a strut without one end a
+/// **A loft's shape as written**: one section and no point to end at
+/// ([`LoftFault::TooFewSections`]), a section after the first or a point
+/// with no station ([`LoftFault::EmptyStation`],
+/// [`LoftFault::PointStation`]), a strut without one end a
 /// section ([`LoftFault::StrutEnds`]), or one that ends on a piece of
 /// another profile than its section's ([`LoftFault::StrutPiece`]). A
 /// piece whose step a reshaping dropped, or that its step does not draw,
@@ -8546,17 +8571,21 @@ pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(
     let Node::Loft {
         first,
         then,
+        points,
         matching,
         ..
     } = node
     else {
         return None;
     };
-    if then.is_empty() {
+    if then.is_empty() && points.is_empty() {
         return Some(LoftFault::TooFewSections { have: 1 });
     }
     if let Some(k) = then.iter().position(|s| s.station.is_empty()) {
         return Some(LoftFault::EmptyStation { section: k + 1 });
+    }
+    if let Some((end, _)) = points.iter().find(|(_, point)| point.station.is_empty()) {
+        return Some(LoftFault::PointStation { end });
     }
     let sections: Vec<VarId> = core::iter::once(*first)
         .chain(then.iter().map(|section| section.profile))
@@ -10946,6 +10975,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             first,
             first_id,
             then,
+            points,
             matching,
             fresh,
         } => {
@@ -10978,6 +11008,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 first: first.clone(),
                 first_id: *first_id,
                 then: then.clone(),
+                points: points.clone(),
                 matching: matching.clone(),
                 v_degree: Formula::var(v_degree, SlotId::VDegree.expr_dimension()),
             };

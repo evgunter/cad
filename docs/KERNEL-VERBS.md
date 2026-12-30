@@ -22,7 +22,6 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Thread** | a section sweeps along a screw into a finished body (`sweep::screw_sweep`, `crates/sweep/README.md` `[sweep.screw]`), which a document and Python write (`SweepMotion.screw`), and a boolean cuts its walls by planes square to its axis (a tap through a plate, a die) and by cylinders about it (a crest turned down, a hole drilled out, a shank on its end), but not by a cone or by a cylinder exactly as wide as its crest or root yet | keep the other part's faces at the thread square to its axis, round about it and a little wider or thinner than its crest and root, or clear of it |
 | **Sweep whose section scales or varies** | no operation does it in one call | place each station by hand, and loft |
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
-| **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
 | **Rib, text** | nothing but the work | profiles and patterns |
 
 ## Limits of the operations it has

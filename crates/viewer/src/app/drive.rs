@@ -3630,6 +3630,14 @@ mod loft_match {
         driver.settle().expect("settles");
     }
 
+    /// The `nth` thing named `label`, clicked.
+    fn click_nth(driver: &mut Driver, label: &str, nth: usize) {
+        driver
+            .click(label, nth)
+            .unwrap_or_else(|error| panic!("{label} {nth}: {error:?}\n{}", driver.dump()));
+        driver.settle().expect("settles");
+    }
+
     fn drafted(driver: &Driver) -> &crate::loftmatch::MatchDraft {
         driver
             .app
@@ -3882,6 +3890,105 @@ mod loft_match {
             written(&driver)
         );
         assert!(builds(&driver), "{}", driver.dump());
+    }
+
+    /// The points the loft ends at, the start's and the end's, where the
+    /// document stands them.
+    fn ends(driver: &Driver) -> [Option<Point3<f64>>; 2] {
+        editor_core::eval::loft_end_points(driver.session().doc(), loft(driver))
+    }
+
+    /// What closes the loft's ends, by the kinds of its body's names.
+    fn has(driver: &Driver, seg: &pncad::select::RoleSeg) -> bool {
+        let table = driver.session().evaluation().expect("a run");
+        let table = table.table_at(loft(driver)).expect("the loft's names");
+        (table.iter()).any(|(name, _)| name.path.as_slice() == core::slice::from_ref(seg))
+    }
+
+    /// **One profile lofts to a point**: `Point` at the end lets one section
+    /// commit, with nothing to match and so no match row. The point stands a
+    /// step over the middle of the profile's box, as three slides of the
+    /// loft, and its row says so. One undo takes the loft away.
+    ///
+    /// *Red if* one section is withheld with a point, the point stands over
+    /// the profile's own origin where that is not its middle, or a match is
+    /// asked for.
+    #[test]
+    fn a_profile_is_lofted_to_a_point() {
+        let corner = polygon(&[[0.0, 0.0], [0.04, 0.0], [0.04, 0.03], [0.0, 0.03]]);
+        let (mut driver, profiles) = picking(&[corner]);
+        let shown = driver.dump();
+        assert!(driver.click("Commit loft", 0).is_err(), "{shown}");
+        assert!(!shown.contains("In order"), "{shown}");
+        click_nth(&mut driver, "Point", 1);
+        let shown = driver.dump();
+        assert!(!shown.contains("In order"), "nothing to match: {shown}");
+        click(&mut driver, "Commit loft");
+        assert!(builds(&driver), "{}", driver.dump());
+        let [start, end] = ends(&driver);
+        assert!(start.is_none());
+        let at = end.expect("the point");
+        assert_eq!([at.x, at.y, at.z], [0.02, 0.015, 0.01]);
+        let shown = driver.dump();
+        assert!(shown.contains("a point at its end"), "{shown}");
+        assert!(shown.contains("end point height"), "{shown}");
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), profiles, "one undo");
+    }
+
+    /// **A loft there is turns an end to a point and back**, from its row:
+    /// the cap goes and the point's vertex comes, each edit one undo, and at
+    /// the outline again the cap has its name back. A point at the start
+    /// stands under the first outline.
+    ///
+    /// *Red if* the edit makes a second loft or drops a section, or the tool
+    /// opens on other ends than the loft has.
+    #[test]
+    fn a_lofts_ends_turn_to_points_and_back_from_its_row() {
+        use pncad::select::{CapEnd, RoleSeg};
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Commit loft");
+        let made = (loft(&driver), driver.session().doc().ids().len());
+        let cap = RoleSeg::Cap(CapEnd::End);
+        assert!(has(&driver, &cap));
+
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click_nth(&mut driver, "Point", 1);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert!(builds(&driver), "{}", driver.dump());
+        assert_eq!(
+            (loft(&driver), driver.session().doc().ids().len()),
+            made,
+            "the loft there was"
+        );
+        assert!(!has(&driver, &cap), "the cap is gone");
+        assert!(has(&driver, &RoleSeg::LoftPoint(CapEnd::End)));
+        let at = ends(&driver)[1].expect("the point");
+        assert_eq!([at.x, at.y, at.z], [0.0, 0.0, 2.0 * UP]);
+
+        pick(&mut driver, "Loft 1", 0);
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click_nth(&mut driver, "Outline", 1);
+        click_nth(&mut driver, "Point", 0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert!(builds(&driver), "{}", driver.dump());
+        assert!(has(&driver, &cap), "the cap again");
+        let [start, end] = ends(&driver);
+        assert!(end.is_none());
+        let at = start.expect("the point");
+        assert_eq!([at.x, at.y, at.z], [0.0, 0.0, -UP]);
+
+        for _ in 0..2 {
+            driver
+                .key(egui::Key::Z, egui::Modifiers::COMMAND)
+                .expect("undone");
+            driver.settle().expect("settles");
+        }
+        assert!(ends(&driver).iter().all(Option::is_none), "two undos");
+        assert!(has(&driver, &cap));
     }
 
     /// **A section drawn again under a committed match**: the loft says

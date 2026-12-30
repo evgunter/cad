@@ -2379,7 +2379,8 @@ class StationMove:
     """One move of a loft section's station: a slide along, or a spin
     about, one of the first section's own axes (`"x"`, `"y"` or `"z"`)
     through its origin, by one length or one angle. Its number is the
-    loft's `station_slide` / `station_spin` slot."""
+    loft's `station_slide` / `station_spin` slot, or of the station of a
+    point it ends at, its `point_slide` / `point_spin` slot."""
 
     @staticmethod
     def slide(axis: Literal["x", "y", "z"], by: _LengthArg) -> StationMove: ...
@@ -2763,8 +2764,12 @@ class Node:
         then: Sequence[tuple[_Operand, Sequence[StationMove]]],
         matching: LoftMatch,
         v_degree: _CountArg,
+        *,
+        start: Sequence[StationMove] | None = None,
+        end: Sequence[StationMove] | None = None,
     ) -> Node:
-        """A skinned solid through two or more sections: `first`'s
+        """A skinned solid through two or more sections, or through one and
+        to a point: `first`'s
         profile, then each later section as `(profile, station)`, the
         `StationMove`s that carry the first section's plane to its own
         (slides along and spins about the first section's own axes, in
@@ -2775,7 +2780,13 @@ class Node:
         at 1 through three sections or more the loft is one wall per
         strut per slab between two consecutive sections, each interior
         section a ring of edges; at 2 or more one wall per strut spans
-        every section. `DocEdit.set_members` re-points the sections'
+        every section. `start` and `end` are each a point the loft ends at
+        in place of a cap, before its first section and after its last: the
+        `StationMove`s that carry the first section's origin to it. Every
+        wall comes to the one vertex there, so a polygon and a point is a
+        pyramid and a circle and a point a cone, the point over the outline
+        or off it. `matching` says nothing of a point, and `v_degree` counts
+        it with the sections. `DocEdit.set_members` re-points the sections'
         profiles, one per section (else `loft_section_count`), and
         `DocEdit.set_loft_sections` writes them whole with their
         stations."""
@@ -4512,6 +4523,9 @@ class DocEdit:
         first: tuple[_Operand, SectionId | None],
         then: Sequence[tuple[_Operand, Sequence[StationMove], SectionId | None]],
         matching: LoftMatch,
+        *,
+        start: Sequence[StationMove] | None,
+        end: Sequence[StationMove] | None,
     ) -> DocEdit:
         """Write a `Node.loft`'s sections whole, each with its station:
         `first` as `(profile, keep)`, then each later section as
@@ -4523,7 +4537,7 @@ class DocEdit:
         same kernel checks: `slot_var_kind` for a section that is not a
         profile, `slot_dimension_mismatch` for a station move of the
         wrong dimension, `loft_shape` (`fault`: `too_few_sections`,
-        `empty_station`, `strut_ends`, `strut_piece`,
+        `empty_station`, `point_station`, `strut_ends`, `strut_piece`,
         `strut_undrawn`). A station or degree its values make degenerate
         is admitted and refused at evaluation. A node that is not a
         loft refuses `set_loft_sections_on_non_loft`.
@@ -4536,7 +4550,13 @@ class DocEdit:
         (`inner_variant`: `not_this_lofts`, `repeated`) for a `keep`
         this loft does not hold, or one kept twice. A strut of
         `matching` keeps its id the same way, refusing
-        `strut_ids_refused`."""
+        `strut_ids_refused`.
+
+        `start` and `end` are the stations of the points the loft ends at,
+        `Node.loft`'s own, and `None` for an end that is a section. Both are
+        always written, so none is dropped by omission. An end that turns to
+        a point takes its cap away, and every name on the cap and its rims
+        with it."""
 
     @staticmethod
     def set_param(
@@ -6027,6 +6047,7 @@ class SegTag:
     LoftSeam: Final[SegTag]
     LoftSectionEdge: Final[SegTag]
     LoftSectionVertex: Final[SegTag]
+    LoftPoint: Final[SegTag]
     AtStrut: Final[SegTag]
     Between: Final[SegTag]
     AtFacing: Final[SegTag]

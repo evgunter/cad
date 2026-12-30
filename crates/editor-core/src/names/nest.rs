@@ -1902,6 +1902,7 @@ pub(super) mod tests {
                 R::LoftSeam(vec![(SectionId::new(1, 1), v())]),
                 R::LoftSectionEdge(SectionId::new(2, 2), e()),
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
+                R::LoftPoint(CapEnd::End),
                 R::SubArc(1),
                 R::SubArcJoint(2),
                 R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),

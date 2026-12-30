@@ -1870,6 +1870,7 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
                 by: len(1.0),
             }],
         }],
+        points: Default::default(),
         matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,

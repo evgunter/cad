@@ -522,6 +522,7 @@ fn a_spline_wall_refuses_by_kind() {
                     by: len(1.0),
                 }],
             }],
+            points: Default::default(),
             matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,

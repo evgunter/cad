@@ -3437,6 +3437,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     (profile, slid(0.01)),
                     (filled(Seat::LoftSection), slid(0.02)),
                 ],
+                points: pncad::document::LoftPoints::default(),
                 matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
             },
@@ -3530,6 +3531,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
     let out = session.perform(SessionOp::AddLoft {
         first: body,
         then: vec![(profile, slid(0.01))],
+        points: pncad::document::LoftPoints::default(),
         matching: pncad::document::LoftMatch::InOrder,
         v_degree: Formula::count(1),
     });
@@ -4109,6 +4111,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                         by: common::len(0.01),
                     }],
                 }],
+                points: Default::default(),
                 matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
                 first_id: None,

@@ -1460,7 +1460,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
     );
     assert_eq!(
         one.map(|_| ()).map_err(|fault| fault.to_string()),
-        Err("one loft section picked: pick a second".to_owned()),
+        Err("one loft section picked: pick a second, or end the loft at a point".to_owned()),
         "the withheld commit's reason"
     );
     for &node in &sections[1..] {
@@ -1478,6 +1478,7 @@ fn a_loft_is_picked_in_skin_order_committed_and_edited_in_its_slot_rows() {
         first,
         &then,
         Some(0.02),
+        [None; 2],
         pncad::document::LoftMatch::InOrder,
         Notation::CANONICAL,
     )
@@ -1574,6 +1575,7 @@ fn a_lofts_step_is_read_off_its_sections() {
         node(1),
         &[node(2), node(3), node(4)],
         Some(0.0028),
+        [None; 2],
         pncad::document::LoftMatch::InOrder,
         Notation::DEFAULT,
     );
