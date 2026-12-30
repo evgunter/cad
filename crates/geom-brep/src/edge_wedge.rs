@@ -386,7 +386,7 @@ impl<T: Decide> EdgeContact<'_, T> {
         let (over, read_over) = reach.run().map_or_else(
             || (EdgeLevers::Least(points.held_read()), points),
             |run| {
-                let shorter = crate::parting::Shorter::flat(run, band);
+                let shorter = crate::parting::Shorter::flat(run.lever(), band);
                 (
                     EdgeLevers::Parting(shorter),
                     geom_core::Lever::session_box(),
@@ -1770,6 +1770,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let Some(run) = reach.run() else {
             return Ok(());
         };
+        let run = run
+            .read(band)
+            .map_err(|unread| WedgeEscalation::at(WedgeRung::End, unread))?;
         for (sample, station) in self.stations() {
             for faces in self
                 .faces_at(&station, reach.below().length(), band)
@@ -1909,12 +1912,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 
     /// The arm that a crease's sine is levered at over a whole piece, of two
-    /// analytic faces: over the run, at the most that the two bend anywhere on
-    /// it. `None` beside a spline face, whose stations' arms are the piece's,
-    /// as in [`Self::covers`].
+    /// analytic faces whose normals stand to each other as `normals` say: over
+    /// the run, at the most that the two bend from each other anywhere on it
+    /// ([`crate::parting::bend_over`]). `None` beside a spline face, whose
+    /// stations' arms are the piece's, as in [`Self::covers`].
     fn crease_arm_over(
         &self,
         (ta, tb): (T, T),
+        normals: &Normals<T>,
         (reach, band): (crate::ReachBounds<'_, T>, Band),
     ) -> Result<Option<geom_core::Lever<Held<T>>>, AttemptEnd> {
         let faces = [self.plus.surface, self.minus.surface];
@@ -1922,17 +1927,28 @@ impl<T: Decide> WedgeWalk<'_, T> {
             return Ok(None);
         }
         let run = reach.run().ok_or(AttemptEnd::Unsettled)?;
-        let mut shorter = crate::parting::Shorter::flat(run, band);
-        for face in faces {
-            if matches!(face, geom::Surface::Plane { .. }) {
-                continue;
+        let span = (ta.min(tb), ta.max(tb));
+        let mut most = [None; 2];
+        for (most, face) in most.iter_mut().zip(faces) {
+            if !matches!(face, geom::Surface::Plane { .. }) {
+                let bend = crate::curvature_arm::sharpest_bend_along(face, self.carrier, span);
+                *most = Some(bend.ok_or(AttemptEnd::Unsettled)?);
             }
-            let span = (ta.min(tb), ta.max(tb));
-            let bend = crate::curvature_arm::sharpest_bend_along(face, self.carrier, span)
-                .ok_or(AttemptEnd::Unsettled)?;
-            shorter = shorter.bent(Held::read(bend));
         }
-        Ok(Some(shorter.lever()))
+        let squared = match normals {
+            // `1 − c²`, with `c` the least that the product is off zero.
+            Normals::Over(read) => {
+                let least = read.cosine.0.max(-read.cosine.1).max(T::zero());
+                Some(T::one() - least.powi(2))
+            }
+            Normals::Turned { .. } => None,
+        };
+        let shorter = crate::parting::Shorter::flat(run.lever(), band);
+        let bend = crate::parting::bend_over(faces, self.carrier, span, most, squared, || None);
+        Ok(Some(
+            bend.map_or(shorter, |bend| shorter.bent(Held::read(bend)))
+                .lever(),
+        ))
     }
 
     /// [`Self::parts`] over one span `ends`, its ends read `reads` (an edge's
@@ -1978,17 +1994,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
             };
             let bend = match part {
                 Part::Thick(_) => {
-                    let (s1, s2) = (self.plus.surface, self.minus.surface);
-                    let step = (tb - ta).abs();
-                    crate::tangent::tangent_step_bounds(s1, s2, self.carrier, step)
-                        .ok_or(AttemptEnd::Unsettled)?
-                        .argued_drift(band)
-                        .map_err(|_| AttemptEnd::Unsettled)?
+                    let rate = |face: crate::SideFace<'_, T>| {
+                        let over = (ta.min(tb), ta.max(tb));
+                        crate::curvature_arm::bend_rate_along(face.surface, self.carrier, over)
+                            .ok_or(AttemptEnd::Unsettled)
+                    };
+                    length * (rate(self.plus)? + rate(self.minus)?)
                 }
                 Part::Crease(_) | Part::Flat | Part::Stands(_) => T::zero(),
             };
             let crease = match part {
-                Part::Crease(_) => self.crease_arm_over((ta, tb), (reach, band))?,
+                Part::Crease(_) => self.crease_arm_over((ta, tb), &normals, (reach, band))?,
                 Part::Thick(_) | Part::Flat | Part::Stands(_) => None,
             };
             Ok(Drift {
@@ -2207,9 +2223,7 @@ impl<T: Decide> FoldRead<T> {
         let tau = station.tangent().normalize();
         let senses = [walk.plus.sense, walk.minus.sense];
         let [(n1, k1), (n2, k2)] = [0, 1].map(|i| {
-            let chart = faces[i].normal(p);
-            let across = chart.cross(tau).normalize();
-            let bend = faces[i].bend(p, across, chart.norm());
+            let (bend, chart) = crate::parting::across(&faces[i], p, tau);
             (
                 crate::OutwardNormal::from_chart(chart.normalize(), senses[i]).vec(),
                 senses[i].signed(bend),
@@ -2234,10 +2248,10 @@ impl<T: Decide> FoldRead<T> {
             // A bend is positive away from its normal, and the sheets part
             // where each bends toward its own.
             k: -(k1 + k2),
-            spread: about.powi(2) * k1.abs().max(k2.abs()),
+            spread: crate::parting::spread(about.powi(2), [k1, k2]),
             crease: reach.run().map(|run| {
                 let sin = about.abs();
-                crate::parting::station_lever(faces, p, station.tangent(), sin, (run, band))
+                crate::parting::station_lever(faces, p, station.tangent(), sin, (run.lever(), band))
             }),
         }
     }
@@ -2336,14 +2350,14 @@ impl<T: Decide> FoldRead<T> {
             }
             Part::Thick(side) => {
                 past(WedgeRead::Folded, oppose, reach.below().held_read())?;
-                let run = reach.run().ok_or(AttemptEnd::Unsettled)?;
+                let run = reach.run().ok_or(AttemptEnd::Unsettled)?.read(band)?;
                 Ok(self.thick(side, drift, (run, band))?)
             }
             Part::Flat => agreed(agree, reach.below(), band),
             Part::Stands(side) => {
                 let arm = reach.below().held_read();
                 past(WedgeRead::Wedge, self.opening(side, drift), arm)?;
-                let [between, apart] = reach.stand().ok_or(AttemptEnd::Unsettled)?;
+                let crate::Stand { between, apart } = reach.stand().ok_or(AttemptEnd::Unsettled)?;
                 let stand = match side {
                     Convexity::Convex => between,
                     Convexity::Concave => apart,
@@ -2513,7 +2527,13 @@ fn sine_reading<T: Decide>(
             },
             |run| {
                 let sin = about.abs();
-                crate::parting::station_lever([f1, f2], p, station.tangent(), sin, (run, band))
+                crate::parting::station_lever(
+                    [f1, f2],
+                    p,
+                    station.tangent(),
+                    sin,
+                    (run.lever(), band),
+                )
             },
         ),
     }
@@ -3327,8 +3347,8 @@ mod tests {
     struct Runs(f64);
 
     impl crate::ReadRun<f64> for Runs {
-        fn run(&self) -> geom_core::Lever<f64> {
-            fixture_lever(self.0)
+        fn run(&self) -> Option<geom_core::Lever<f64>> {
+            Some(fixture_lever(self.0))
         }
     }
 
@@ -3395,6 +3415,68 @@ mod tests {
         }
     }
 
+    /// **Sheets that pass each other are no blade, however thick they are
+    /// after**: two tubes on one ruling, `0.18` apart at the end of their run,
+    /// of which one leans into the other by `5ε` first, `a²/2κ` at `κ = 1.5`.
+    /// Leaning as far the other way they open, and are one. Red where the
+    /// depth is not asked.
+    #[test]
+    fn sheets_that_pass_each_other_do_not_part() {
+        use crate::FaceSense;
+        let axis = line(0.0, 1.0);
+        let lean = (2.0 * 1.5 * 5.0 * band().zero()).sqrt();
+        let runs = Runs(0.5);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+        for (one, other) in [
+            (FaceSense::AGAINST, FaceSense::ALONG),
+            (FaceSense::ALONG, FaceSense::AGAINST),
+        ] {
+            let parts = |angle: f64| {
+                let (outer, inner) = (tube(2.0, 0.0), tube(0.5, angle));
+                WedgeWalk::along_edge(face(&outer, one), face(&inner, other), &axis, 0.0, 1.0)
+                    .parts(reach, band())
+            };
+            let read = [-lean, lean].map(|angle| parts(angle).is_some());
+            assert!(read == [true, false] || read == [false, true], "{read:?}");
+        }
+    }
+
+    /// **A cusp is asked how thick it is, and says that it is too thin or that
+    /// its faces' run is not read**: the tubes of a blade, tangent. Red where
+    /// every end is taken for thick.
+    #[test]
+    fn a_cusp_with_no_room_in_it_is_told_what_it_wants() {
+        use crate::FaceSense;
+        struct Unread;
+        impl crate::ReadRun<f64> for Unread {
+            fn run(&self) -> Option<geom_core::Lever<f64>> {
+                None
+            }
+        }
+        let axis = line(0.0, 1.0);
+        let (outer, inner) = (tube(2.0, 0.0), tube(0.5, 0.0));
+        let walk = WedgeWalk::along_edge(
+            face(&outer, FaceSense::ALONG),
+            face(&inner, FaceSense::AGAINST),
+            &axis,
+            0.0,
+            1.0,
+        );
+        let alone = crate::ReachBounds::exact(fixture_lever(1.0));
+        let WedgeVerdict::End { end, .. } = edge_wedge_over(&walk, alone, band()) else {
+            panic!("the tubes meet at a wedge end");
+        };
+        let wants = |run: &dyn crate::ReadRun<f64>| {
+            walk.end_is_thick(end, alone.with_run(run), band())
+                .map_err(|thin| (thin.rung(), thin.wants()))
+        };
+        let thick = |bands: f64| Runs((bands * band().escalate() / 0.75).sqrt());
+        assert_eq!(wants(&thick(3.0)), Ok(()));
+        let end = crate::WedgeRung::End;
+        assert_eq!(wants(&thick(0.5)), Err((end, Some(crate::WedgeWant::Room))));
+        assert_eq!(wants(&Unread), Err((end, Some(crate::WedgeWant::Run))));
+    }
+
     /// **No bend makes a blade of two sheets that bend alike**, nor of two
     /// planes: neither is thick at any run.
     #[test]
@@ -3431,11 +3513,12 @@ mod tests {
         use crate::FaceSense;
         struct Stand([f64; 2]);
         impl crate::ReadRun<f64> for Stand {
-            fn run(&self) -> geom_core::Lever<f64> {
-                fixture_lever(1.0)
+            fn run(&self) -> Option<geom_core::Lever<f64>> {
+                Some(fixture_lever(1.0))
             }
-            fn stand(&self) -> Option<[f64; 2]> {
-                Some(self.0)
+            fn stand(&self) -> Option<crate::Stand<f64>> {
+                let [between, apart] = self.0;
+                Some(crate::Stand { between, apart })
             }
         }
         let size = geom_core::Size::fixture;
@@ -3623,6 +3706,51 @@ mod tests {
                 );
                 assert_eq!((at_stations, whole), (crease, crease), "run {run}, {scale}");
             }
+        }
+    }
+
+    /// **How the faces part is one question on the record**: a tube lying askew
+    /// under a floor, and the same tube turned over, are read to part in halves
+    /// and not whole, and the record holds the answer once, with nothing of the
+    /// readings that the halves answered past. Over a run too short for them to
+    /// part, one escalation is left and no verdict. *Breaks if* a reading is
+    /// caught outside the reader door: an escalation stands beside the answer.
+    #[test]
+    fn a_question_answered_in_halves_is_recorded_once() {
+        use crate::FaceSense;
+        let askew = |r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -r),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let (floor, tube) = (plane(Vec3::unit_z()), askew(0.5));
+        let axis = line(0.02, 1.0);
+        for (sense, run, over) in [
+            (FaceSense::ALONG, 1.0, Some(geom_core::Sign::Negative)),
+            (FaceSense::AGAINST, 1.0, Some(geom_core::Sign::Positive)),
+            (FaceSense::AGAINST, 5.0 * band().zero(), None),
+        ] {
+            let faces = [face(&floor, FaceSense::ALONG), face(&tube, sense)];
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], &axis, 0.0, 0.5);
+            let runs = Runs(run);
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+            let asked = geom_core::k_stats::Bracket::open();
+            assert_eq!(walk.parts(reach, band()).is_some(), over.is_some());
+            let left = asked.finish();
+            let part = WedgeRead::FacesPart.erased();
+            let answers = left.verdicts.iter().filter(|v| v.predicate == part);
+            assert_eq!(answers.count(), usize::from(over.is_some()), "{sense:?}");
+            let over_read = left
+                .verdicts
+                .iter()
+                .find(|v| v.predicate == WedgeRead::StandsOver.erased())
+                .map(|v| v.sign);
+            assert_eq!(over_read, over, "{sense:?}");
+            let open: Vec<_> = left.escalations.iter().map(|e| e.predicate()).collect();
+            assert_eq!(open, if over.is_some() { vec![] } else { vec![part] });
         }
     }
 

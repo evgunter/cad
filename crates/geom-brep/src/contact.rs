@@ -374,33 +374,42 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
     fn over(self, p: &Piece<T>) -> Option<(FacesArms<T>, Option<Lever<T>>)> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
         let stretch = (a.min(b), a.max(b));
-        let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
+        let mut held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
         // A cone along a spline carrier is held by the piece itself.
         let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
         let read = self.over_stretch(stretch, along_spline)?;
         let (least, above) = held.clone().fold(read, least_arms);
-        let own = self.faces_read(along_spline).filter_map(|face| {
-            crate::curvature_arm::sharpest_bend_along(face, self.carrier, stretch)
+        let most = self.faces.map(|face| match (face, self.carrier) {
+            (Surface::Cone(_), Curve3::Nurbs(_)) => {
+                held.next().map(|(lo, _)| T::one() / lo.length())
+            }
+            // Along a ruling its bend is its own factor's ([`Ruling`]).
+            (Surface::Cone(_), Curve3::Line(_)) => None,
+            _ => crate::curvature_arm::sharpest_bend_along(face, self.carrier, stretch),
         });
-        let bend = own
-            .chain(held.map(|(lo, _)| T::one() / lo.length()))
-            .reduce(|a, b| a + b);
-        let bend = match self.cylinders_bend(p, stretch) {
-            Some(relative) => bend.map(|bend| bend.min(relative)),
-            None => bend,
-        };
+        let least_down = p.down.iter().map(|n| n.hull().0).reduce(|a, b| a * b);
+        let squared = least_down.map(|least| {
+            let (lo, hi) = p.sine.hull();
+            lo.powi(2).max(hi.powi(2)) / least
+        });
+        // The norms' product is under none only where each norm is.
+        let squared = squared.filter(|_| p.down.iter().all(|n| n.hull().0.structure_positive()));
+        let joint = || self.cylinders_apart(stretch);
+        let bend =
+            crate::parting::bend_over(self.faces, self.carrier, stretch, most, squared, joint);
         Some((FacesArms { least, bend }, above))
     }
 
-    /// **The most that two cylinders bend from each other across a conic both
-    /// hold**, over `p`'s `stretch` ([`crate::parting`]'s bound): `|k₁ − k₂| +
-    /// sin²θ·K`, each `k` a cylinder's bend across the edge, `(τ̂·a)²/r`, and
-    /// `k₂` signed as `n̂₁·n̂₂` is. Two rods crossing square bend as one beside
-    /// a point where they touch, which the sum of what each bends does not say.
+    /// **The most that two cylinders' bends across a conic both hold stand
+    /// apart over `stretch`**, one of them read against the normal on the
+    /// other's side: `|k₁ − k₂|`, each a cylinder's bend across the edge
+    /// ([`crate::parting::across`]), as one form. Two rods crossing square bend
+    /// as one beside a point where they touch, however fast each bends there.
     ///
-    /// `None` for any other pair, and where the piece does not bound the sine
-    /// under one: the product's sign is one over the piece only where it does.
-    fn cylinders_bend(self, p: &Piece<T>, stretch: (T, T)) -> Option<T> {
+    /// The sides are one over the stretch where the normals do not come square
+    /// on it, which the caller asks ([`crate::parting::bend_over`]). `None` for
+    /// any other pair.
+    fn cylinders_apart(self, stretch: (T, T)) -> Option<T> {
         let [
             Surface::Cylinder {
                 frame: f1,
@@ -414,15 +423,7 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
         else {
             return None;
         };
-        let conic = self.carrier.conic()?;
-        let least = p.down.iter().map(|n| n.hull().0).reduce(|a, b| a * b)?;
-        let (lo, hi) = p.sine.hull();
-        let squared = lo.powi(2).max(hi.powi(2)) / least;
-        let turned = p.down.iter().all(|n| n.hull().0.structure_positive());
-        if !(turned && (T::one() - squared).structure_positive()) {
-            return None;
-        }
-        let (h, _) = conic_piece(conic, stretch);
+        let (h, _) = conic_piece(self.carrier.conic()?, stretch);
         let run = bvec_dot(&h.d, &h.d)?;
         let bend = |frame: &geom::Frame<T>, radius: T| {
             let lean = bvec_dot_const(&h.d, frame.axis());
@@ -434,11 +435,10 @@ impl<'a, T: Decide> AlongFaces<'a, T> {
             let off = at - frame.origin();
             off - frame.axis() * off.dot(frame.axis())
         };
-        // copysign-mint: asked — the product is off zero over the piece, its sine being under one
+        // copysign-mint: asked — the product is off zero over the stretch, its sine being under one
         let side = out(f1).dot(out(f2)).unit_sign();
         let (lo, hi) = one.minus(&other.scaled(side)).hull();
-        let most = one.hull().1.max(other.hull().1);
-        Some((lo.abs().max(hi.abs()) + squared * most) / run.hull().0)
+        Some(lo.abs().max(hi.abs()) / run.hull().0)
     }
 
     /// The faces but a cone the caller holds (`cones_held`) or whose ruling
@@ -575,7 +575,8 @@ impl<T: Real> EdgeLevers<T> {
 pub(crate) struct FacesArms<T> {
     /// The least of their arms, from below; `None` where none is read.
     least: Option<Lever<T>>,
-    /// Their sharpest bends together, from above; `None` where neither bends.
+    /// How they bend from each other across the edge, from above
+    /// ([`crate::parting::bend_over`]); `None` where neither bends.
     bend: Option<T>,
 }
 

@@ -328,12 +328,24 @@ pub(crate) fn sliver_text(
     lever: Option<&'static str>,
     at: Option<geom_brep::recourse::ReadAt>,
 ) -> core::fmt::Result {
-    use geom_brep::WedgeRung;
+    use geom_brep::{WedgeRung, WedgeWant};
     let source = &escalation.diag();
     let station = escalation
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
+    let wants = escalation.wants();
     let question = match escalation.rung() {
+        _ if wants == Some(WedgeWant::Room) => format!(
+            "whether the faces at {what} stand clearly apart within the width of the narrower \
+             one{station}"
+        ),
+        _ if wants == Some(WedgeWant::Order) => format!(
+            "whether the faces at {what}, one over the other, keep to their own sides of each \
+             other{station}"
+        ),
+        _ if wants == Some(WedgeWant::Run) => {
+            format!("how far a face goes from {what}, which the kernel does not yet read there")
+        }
         WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
             format!("whether {what} is a corner or smooth{station}")
         }
@@ -352,8 +364,8 @@ pub(crate) fn sliver_text(
              read"
         ),
         WedgeRung::Span => format!(
-            "whether the faces at {what} meet the same way along all of it, between the points \
-             it is read at, which no reading of the whole edge decides there"
+            "whether the faces at {what} meet in one way along all of it: the points it is read at \
+             agree, and between them nothing decides it"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{station}"),
         WedgeRung::Pairing => {
@@ -365,7 +377,7 @@ pub(crate) fn sliver_text(
         WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{station}"),
     };
     let eased = escalation.rung() == WedgeRung::Span && lever.is_some();
-    let ending = if escalation.rung().is_chart_limit() && !eased {
+    let ending = if escalation.is_limit() && !eased {
         at.and_then(|at| escalation.limit_ending(at))
     } else {
         let lever = lever.unwrap_or(geom_core::COINCIDENCE_RECOURSE);

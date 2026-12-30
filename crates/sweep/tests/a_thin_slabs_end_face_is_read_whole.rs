@@ -325,7 +325,7 @@ fn refused_on(faces: &[FaceKey], found: &[ValidationError]) -> bool {
 fn no_crease(finding: &ValidationError) -> bool {
     matches!(
         finding,
-        ValidationError::SliverDihedral { check, .. } if *check == topo::WedgeCheck::Dihedral
+        ValidationError::SliverDihedral { check, .. } if *check == topo::WedgeCheck::Room
     )
 }
 

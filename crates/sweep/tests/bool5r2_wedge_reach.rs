@@ -97,7 +97,12 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// (`R·sin θ ≤ zero`). The dimple's wall is a sliver of the sphere between
 /// two meridians half a tolerance apart, and so are its rims with the two end
 /// walls: a right angle that parts by no more than the wall is wide. The
-/// revolve refuses there.
+/// revolve refuses there, so no body reaches the props door with a pair of
+/// meridians that near.
+///
+/// Turned until the wall is `12ε` wide the ring is built, and each meridian,
+/// levered at the run of its faces and not at its own length, is the sphere
+/// wall's and end wall's `Intersection`.
 ///
 /// Stated against the run's own ε rather than a literal: the row
 /// asserts the window it uses is the window it computed.
@@ -130,5 +135,34 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_at_its_dimples_rim() {
                 if escalation.diag().predicate == geom_brep::WedgeRead::Parting.erased()
         ),
         "the revolve refuses the sliver of a wall, got {got:?}"
+    );
+
+    let wide = 12.0 * zero / R_SPHERE;
+    let t = sweep::test_support::revolve_construction(
+        &vp,
+        axis_y(),
+        Revolution::Partial(wide),
+        Tol::witness(),
+    )
+    .unwrap();
+    let meridians: Vec<_> = t
+        .body
+        .edges()
+        .filter_map(|(_, e)| {
+            let c = t.body.get_curve_geom(e.curve)?.certified()?;
+            matches!(c.carrier(), geom::Curve3::Circle(circle) if (circle.radius() - R_SPHERE).abs() < 1e-12)
+                .then(|| c.description().clone())
+        })
+        .collect();
+    assert_eq!(
+        meridians.len(),
+        2,
+        "the dimple's wall is bounded by two meridians"
+    );
+    assert!(
+        meridians
+            .iter()
+            .all(|d| matches!(d, geom_brep::EdgeDescription::Intersection { .. })),
+        "each meridian is its faces' corner: {meridians:?}"
     );
 }

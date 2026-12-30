@@ -1015,11 +1015,11 @@ fn a_sliver_corner_refuses_where_its_short_side_parts_in_the_band() {
     ] {
         let got = sliver_corner(arm, deg);
         assert!(
-            matches!(&got, Err(f) if f.as_slice().iter().any(|f| matches!(
+            matches!(&got, Err(f) if f.as_slice().iter().all(|f| matches!(
                 f,
                 ValidationError::SliverDihedral { cause, .. }
                     if cause.predicate == geom_brep::WedgeRead::Parting.erased()
-            ))),
+            )) && f.as_slice().len() == 1),
             "arm {arm} ε at {deg}°: {got:?}"
         );
     }

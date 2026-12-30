@@ -230,8 +230,8 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
-/// **The sharpest that an analytic face bends across an edge on `carrier`
-/// over `span`**, from above: a cylinder's bend there ([`across_a_cylinder`]),
+/// **The most that an analytic face bends across an edge on `carrier` over
+/// `span`**, unsigned and from above: a cylinder's bend there ([`across_a_cylinder`]),
 /// an elliptic one's with its section's own over the span
 /// ([`section_radius_along`]), a cone's beside a circle
 /// ([`across_a_cones_rim`]), a torus's beside a conic
@@ -309,10 +309,16 @@ fn section_radius_along<T: geom_core::Decide>(
     sharpest.max(here)
 }
 
-/// **The most of a cone's bend that falls across a circle on it**: its rulings
+/// **The most of a cone's bend that falls across a carrier on it**: its rulings
 /// do not bend, so where the edge leans `c` off the parallel through its point
-/// the direction square to it bends by `c²` of the parallel's. `1` for any
-/// other carrier.
+/// ([`lean_off_parallels`]) the direction square to it bends by `c²` of the
+/// parallel's.
+fn across_a_cones_rim<T: Real>(cone: &geom::Cone<T>, carrier: &Curve3<T>) -> T {
+    lean_off_parallels((cone.held_point(), cone.axis()), carrier).powi(2)
+}
+
+/// **The sine that `carrier` leans by off the parallels about an axis**, from
+/// above, at its every point; `1` for any carrier but a circle.
 ///
 /// The edge and the parallel are square to the ways out from the circle's
 /// centre and from the axis, in planes whose normals stand `|n ∓ a|` apart. The
@@ -324,16 +330,95 @@ fn section_radius_along<T: geom_core::Decide>(
     clippy::disallowed_methods,
     reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
-fn across_a_cones_rim<T: Real>(cone: &geom::Cone<T>, carrier: &Curve3<T>) -> T {
+fn lean_off_parallels<T: Real>(
+    (on, a): (geom_core::Point3<T>, geom_core::Vec3<T>),
+    carrier: &Curve3<T>,
+) -> T {
     let Curve3::Circle(circle) = carrier else {
         return T::one();
     };
-    let (n, a) = (circle.axis(), cone.axis());
-    let centre = geom::Conic::center(circle);
+    let n = circle.axis();
     let apart = (n - a).norm().min((n + a).norm());
-    let off = (centre - cone.held_point()).cross(a).norm();
+    let off = (geom::Conic::center(circle) - on).cross(a).norm();
     let lean = T::integer(3) * apart + T::integer(2) * off / circle.radius();
-    lean.min(T::one()).powi(2)
+    lean.min(T::one())
+}
+
+/// **How fast an analytic face's bend across an edge on `carrier` over `span`
+/// changes along it**, per length, from above; `None` where no reading here
+/// bounds it.
+///
+/// Across the edge is `d = n̂ × τ̂`, so along it `k = II(d, d)` changes by
+/// `∇II(τ, d, d)`, and by `2κ_g·II(d, τ)` as `d` turns in the face with the
+/// carrier, `κ_g` no more than the carrier's own curvature `κ_c`.
+///
+/// - A sphere's `II` is `1/r` of its metric, and a plane's is zero: none.
+/// - A cylinder of either kind bends along its section's direction `e` alone:
+///   `II(d, τ)` is `1/ρ` of `(d·e)(τ·e)`, and `∇II` the section's own change of
+///   bend, `(3/ρ²)·w/(1 + w²)³ ≤ 0.78/ρ²` at its sharpest radius `ρ`
+///   ([`crate::tangent`] derives it), none for a round one, times `τ·e`. A
+///   ruling has no `τ·e`, and a rim square to the axis no `d·e`.
+/// - A surface of revolution bends along its meridian and its parallel by `κ_m`
+///   and `κ_p`, a `D` apart, and by Codazzi `κ_p` changes along the meridian by
+///   no more than `D/ρ`, `ρ` the distance from the axis. An edge that leans off
+///   the parallels by the sine `c` so changes by `c·(2κ_c·D + κ_m′ + 2D/ρ)` at
+///   most, and one along a parallel by none. A cone's `D` is under `1/ρ`; a
+///   torus's and a spindle's is `R/(rρ)`; a spheroid's is under one over its
+///   least radius of curvature `s`, its meridian an ellipse whose bend changes
+///   by the section's bound above.
+#[must_use]
+pub(crate) fn bend_rate_along<T: geom_core::Decide>(
+    s: &Surface<T>,
+    carrier: &Curve3<T>,
+    span: (T, T),
+) -> Option<T> {
+    let (one, two) = (T::one(), T::integer(2));
+    let turn = || geom::carrier_speed::curvature_hi_over(carrier, span);
+    let oval = T::from_f64(0.78);
+    let on_a_cylinder = |axis: geom_core::Vec3<T>, radius: T, bending: T| {
+        let off = match carrier {
+            Curve3::Line(line) => line.dir.get().cross(axis).norm(),
+            _ => one,
+        };
+        off * (two * turn() * lean_to_an_axis(axis, carrier) / radius + bending)
+    };
+    let (frame, differ, changing): (_, T, T) = match s {
+        Surface::Plane { .. } | Surface::Sphere { .. } => return Some(T::zero()),
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::Cylinder { frame, radius } => {
+            return Some(on_a_cylinder(frame.axis(), radius.get(), T::zero()));
+        }
+        Surface::EllipticCylinder { frame, section } => {
+            let sharpest = section.sharpest();
+            let bending = oval / sharpest.powi(2);
+            return Some(on_a_cylinder(frame.axis(), sharpest, bending));
+        }
+        // `D·ρ`, which the distance from the axis divides below.
+        Surface::Cone(cone) => ((cone.held_point(), cone.axis()), one, T::zero()),
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = s.revolved_radii();
+            (
+                (frame.origin(), frame.axis()),
+                major.abs() / minor,
+                T::zero(),
+            )
+        }
+        Surface::Spheroid { frame, radii } => {
+            let sharpest = least_spheroid_arm(*radii).length();
+            let changing = oval / sharpest.powi(2);
+            ((frame.origin(), frame.axis()), one, changing)
+        }
+    };
+    let (lo, _) = crate::contact::parallel_radii_along(frame, carrier, span)?;
+    if !lo.structure_positive() {
+        return None;
+    }
+    let differ = match s {
+        Surface::Spheroid { radii, .. } => one / least_spheroid_arm(*radii).length(),
+        _ => differ / lo,
+    };
+    let lean = lean_off_parallels(frame, carrier);
+    Some(lean * (two * turn() * differ + changing + two * differ / lo))
 }
 
 /// **How a torus or a spindle bends across a conic on it, no more**: `κ_par +
@@ -364,12 +449,17 @@ fn across_a_tubes_rim<T: Real>(
 /// its direction's; that of a curve in a plane is no more than the plane's
 /// normal stands off the axis, so a rim square to the axis is charged none.
 fn across_a_cylinder<T: Real>(axis: geom_core::Vec3<T>, carrier: &Curve3<T>) -> T {
+    lean_to_an_axis(axis, carrier).powi(2)
+}
+
+/// `|τ̂·a|` along `carrier`, from above ([`across_a_cylinder`]).
+fn lean_to_an_axis<T: Real>(axis: geom_core::Vec3<T>, carrier: &Curve3<T>) -> T {
     let lean = match (carrier, carrier.conic()) {
         (Curve3::Line(line), _) => line.dir.get().dot(axis).abs(),
         (_, Some(conic)) => conic.axis().cross(axis).norm(),
         _ => T::one(),
     };
-    lean.min(T::one()).powi(2)
+    lean.min(T::one())
 }
 
 /// **The arm of a ring's bend round its axis** at the distance `off` from
@@ -577,6 +667,110 @@ mod tests {
         };
         assert!(on(0.0) < 1e-20, "{}", on(0.0));
         assert!(on(0.9) > 0.5, "{}", on(0.9));
+    }
+
+    /// **A face's bend across an edge moves along it by no more than its rate
+    /// says**: every kind of analytic face along curves on it that lean, or
+    /// that lie along a symmetry of it and move the bend by none.
+    ///
+    /// Mutants: a rate halved; the parallels' own change left out, red on the
+    /// ring's meridian and the cone's ruling.
+    #[test]
+    fn a_bend_moves_along_its_edge_by_no_more_than_its_rate() {
+        use geom::Surface;
+        use geom::{Cone, ConeSlope, Frame, Radius, RingTorus, SectionAxes, SpheroidRadii};
+        let tol = geom_core::Tol::witness();
+        let size = geom_core::Size::fixture;
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let frame = Frame::new(Point3::origin(), z, x);
+        let round = Surface::Cylinder {
+            frame,
+            radius: Radius::fixture(1.0, tol),
+        };
+        let flat = Surface::EllipticCylinder {
+            frame,
+            section: SectionAxes::fixture(1.0, 0.4, tol),
+        };
+        let ring = Surface::Torus {
+            frame,
+            ring: RingTorus::fixture(1.0, 0.4, tol),
+        };
+        let egg = Surface::Spheroid {
+            frame,
+            radii: SpheroidRadii::fixture(1.0, 0.4, tol),
+        };
+        let cone = Surface::Cone(Cone::at_apex(frame, ConeSlope::fixture(1.0)));
+        let ball = Surface::Sphere {
+            frame,
+            radius: Radius::fixture(1.0, tol),
+        };
+        let o = Point3::origin();
+        let slant = |b: f64| Curve3::ellipse(o, y - z, size(1.0), size(b * 2.0_f64.sqrt()), x);
+        let parallel = |r: f64, up: f64| Curve3::circle(Point3::new(0.0, 0.0, up), z, size(r), x);
+        let edges = [
+            ("a slant cut", &round, slant(1.0).unwrap(), false),
+            (
+                "a slant cut of an oval",
+                &flat,
+                slant(0.4).unwrap_or_else(|_| unreachable!()),
+                false,
+            ),
+            ("a square cut", &round, parallel(1.0, 0.0), true),
+            (
+                "a ring's meridian",
+                &ring,
+                Curve3::circle(Point3::new(1.0, 0.0, 0.0), y, size(0.4), x),
+                false,
+            ),
+            ("a ring's top", &ring, parallel(1.0, 0.4), true),
+            (
+                "an egg's meridian",
+                &egg,
+                Curve3::ellipse(o, y, size(1.0), size(0.4), x).unwrap(),
+                false,
+            ),
+            ("an egg's parallel", &egg, parallel(1.0, 0.0), true),
+            (
+                "a cone's ruling",
+                &cone,
+                Curve3::line(
+                    Point3::new(0.3, 0.0, 0.3),
+                    geom_core::UnitVec3::chord(x + z).0,
+                ),
+                false,
+            ),
+            ("a cone's parallel", &cone, parallel(1.0, 1.0), true),
+            ("a ball's great circle", &ball, parallel(1.0, 0.0), true),
+        ];
+        for (what, face, edge, still) in &edges {
+            let across = |t: f64| {
+                let jet = crate::dihedral::FaceJet::Implicit(face);
+                crate::parting::across(&jet, edge.eval(t), edge.deriv(t).normalize()).0
+            };
+            let mut nearest = f64::INFINITY;
+            for i in 0..64 {
+                let (a, b) = (f64::from(i) * 0.02, f64::from(i + 1) * 0.02);
+                let Some(rate) = super::bend_rate_along(face, edge, (a, b)) else {
+                    // The egg's axis alone is left unread.
+                    assert_eq!(*what, "an egg's meridian");
+                    continue;
+                };
+                if *still {
+                    assert!(rate < 1e-12, "{what}: {rate}");
+                }
+                let run = geom::carrier_speed::length_hi(edge, a, b);
+                let moved = (across(b) - across(a)).abs();
+                assert!(
+                    moved <= rate * run + 1e-12,
+                    "{what} at {a}: {moved} {rate} {run}"
+                );
+                nearest = nearest.min(rate * run / moved.max(1e-9));
+            }
+            assert!(
+                *still || nearest < 100.0,
+                "{what} is read loosely: {nearest}"
+            );
+        }
     }
 
     /// **A spheroid's arms over a run hold its arm at every point of it**:

@@ -430,12 +430,15 @@ mod support_rows {
     struct Runs(f64);
 
     impl crate::ReadRun<f64> for Runs {
-        fn run(&self) -> Lever<f64> {
-            lever(self.0)
+        fn run(&self) -> Option<Lever<f64>> {
+            Some(lever(self.0))
         }
 
-        fn stand(&self) -> Option<[f64; 2]> {
-            Some([self.0; 2])
+        fn stand(&self) -> Option<crate::Stand<f64>> {
+            Some(crate::Stand {
+                between: self.0,
+                apart: self.0,
+            })
         }
     }
 

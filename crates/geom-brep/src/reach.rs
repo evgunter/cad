@@ -58,19 +58,65 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
+/// **How far each of an edge's two faces gets from the other's surface, the
+/// lesser of the two**, from below ([`ReadRun::stand`]). It is never negative:
+/// zero where one of them gets nowhere on that side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand<T> {
+    /// On the side where the material is between them, a blade's.
+    pub between: T,
+    /// On the side where the void is, a slit's.
+    pub apart: T,
+}
+
 /// **Reads how far the shorter of an edge's two faces runs from it**
 /// ([`ReachBounds::with_run`]), from below, on first ask.
 pub trait ReadRun<T: Real> {
-    /// The run, off the faces' boundaries.
-    fn run(&self) -> Lever<T>;
+    /// The run, off the faces' boundaries; `None` where how far one of them
+    /// goes is not read, which says nothing of its width.
+    fn run(&self) -> Option<Lever<T>>;
 
-    /// **How far each face gets from the other's surface, the lesser of the
-    /// two**, from below: on the side where the material is between them, and
-    /// on the side where the void is. Negative or zero where one of them gets
-    /// nowhere on that side. `None` where a face's surface has no distance
-    /// read off it.
-    fn stand(&self) -> Option<[T; 2]> {
+    /// **How far each face gets from the other's surface** ([`Stand`]). `None`
+    /// where a face's surface has no distance read off it.
+    fn stand(&self) -> Option<Stand<T>> {
         None
+    }
+}
+
+/// **How far the shorter of an edge's two faces runs from it**, as a reach
+/// holds it ([`ReachBounds::run`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Run<T: Real>(Option<Lever<T>>);
+
+impl<T: Real> Run<T> {
+    /// The run as a lever that shows a crease or nothing: an unread one is of
+    /// no length, over which no two faces are shown to part.
+    pub(crate) fn lever(self) -> Lever<T> {
+        self.0
+            .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
+    }
+
+    /// The run, for a verdict that says a face is too narrow.
+    ///
+    /// # Errors
+    ///
+    /// The run unread, which is said as that and not as a width.
+    pub(crate) fn read(self, band: Band) -> Result<Lever<T>, geom_core::Indeterminate> {
+        self.0
+            .ok_or_else(|| crate::dihedral_side::unread(crate::dihedral::WedgeRead::Run, band))
+    }
+
+    fn is(self, other: Self) -> bool {
+        alike(self.0, other.0)
+    }
+}
+
+/// Whether two levers are one value, or neither is there.
+fn alike<T: Real>(a: Option<Lever<T>>, b: Option<Lever<T>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.length().same_value(b.length()),
+        _ => false,
     }
 }
 
@@ -176,12 +222,13 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     /// conceded at the reach is not then decided at the run. `None` where the
     /// faces' boundaries do not hold the edge.
     #[must_use]
-    pub(crate) fn run(self) -> Option<Lever<T>> {
-        Some(self.run?.run().min(self.points))
+    pub(crate) fn run(self) -> Option<Run<T>> {
+        let run = self.run?.run();
+        Some(Run(run.map(|run| run.min(self.points))))
     }
 
     /// How far the two faces get from each other ([`ReadRun::stand`]).
-    pub(crate) fn stand(self) -> Option<[T; 2]> {
+    pub(crate) fn stand(self) -> Option<Stand<T>> {
         self.run?.stand()
     }
 
@@ -238,7 +285,7 @@ pub(crate) struct HeldReach<T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     exact: bool,
-    run: Option<Lever<T>>,
+    run: Option<Run<T>>,
 }
 
 impl<T: Real> HeldReach<T> {
@@ -268,16 +315,15 @@ impl<T: Real> HeldReach<T> {
             run,
         } = *self;
         let asked = Self::of(reach.alone());
-        let same = |a: Lever<T>, b: Lever<T>| a.length().same_value(b.length());
-        let alike = |a: Option<Lever<T>>, b: Option<Lever<T>>| match (a, b) {
+        let runs = || match (run, reach.run()) {
             (None, None) => true,
-            (Some(a), Some(b)) => same(a, b),
+            (Some(held), Some(run)) => held.is(run),
             _ => false,
         };
         exact == asked.exact
-            && same(points, asked.points)
+            && points.length().same_value(asked.points.length())
             && alike(cap, asked.cap)
-            && alike(run, reach.run())
+            && runs()
     }
 }
 
@@ -330,11 +376,11 @@ impl<T: Real> ReadAbove<T> for CoverWatch<'_, T> {
 }
 
 impl<T: Real> ReadRun<T> for CoverWatch<'_, T> {
-    fn run(&self) -> Lever<T> {
-        self.reach.run.map_or(self.reach.points, ReadRun::run)
+    fn run(&self) -> Option<Lever<T>> {
+        self.reach.run?.run()
     }
 
-    fn stand(&self) -> Option<[T; 2]> {
+    fn stand(&self) -> Option<Stand<T>> {
         self.asked.set(true);
         self.reach.stand()
     }
@@ -376,15 +422,16 @@ impl<'r, T: Real> TangentFree<'r, T> {
 }
 
 impl<T: Real> ReadRun<T::Value> for TangentFree<'_, T> {
-    fn run(&self) -> Lever<T::Value> {
-        self.reach
-            .run
-            .map_or(self.reach.points, ReadRun::run)
-            .projected()
+    fn run(&self) -> Option<Lever<T::Value>> {
+        Some(self.reach.run?.run()?.projected())
     }
 
-    fn stand(&self) -> Option<[T::Value; 2]> {
-        Some(self.reach.run?.stand()?.map(|x| x.projected()))
+    fn stand(&self) -> Option<Stand<T::Value>> {
+        let Stand { between, apart } = self.reach.run?.stand()?;
+        Some(Stand {
+            between: between.projected(),
+            apart: apart.projected(),
+        })
     }
 }
 

@@ -68,7 +68,10 @@
 //! bounded by how far the faces run and how they curve, never by how
 //! long the edge is: an edge's own extent would read a short arc
 //! between large faces at dihedral δ as δ², a wedge the faces open
-//! at δ. `sin θ` is used rather
+//! at δ. That tells a tangency from two planes that differ. At a station of
+//! an edge a corner is asked for more, that the faces part past the band
+//! over the run of the *shorter* of them, however they bend
+//! ([`crate::parting`]). `sin θ` is used rather
 //! than θ itself: identical to first order where the band lives, exact
 //! at the π-coincidence case (antiparallel normals also classify
 //! Smooth — tangent *planes*, not oriented normals, are compared), and
@@ -270,6 +273,9 @@ geom_core::decisions! {
         TurnsAt,
         /// How deep the two faces pass each other before they part.
         SheetsPass,
+        /// How far the shorter face runs from the edge, which its boundary
+        /// does not say: it is not read, and no width is.
+        Run,
     }
 }
 
@@ -476,7 +482,9 @@ pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginT
 /// the class it belongs to.
 ///
 /// `reach` is the faces' extent (module docs): how far the farther of
-/// the edge's two faces runs from it, never the edge's own extent.
+/// the edge's two faces runs from it, never the edge's own extent. A point
+/// has no edge and so no shorter face's run: a corner here is two tangent
+/// planes that differ over the reach.
 ///
 /// # Errors
 ///
@@ -564,7 +572,8 @@ pub(crate) fn read_faces<T: Decide>(
         && let (Some(tangent), Some(run)) = (tangent, reach.run())
     {
         let sin = g1.cross(g2).norm() / (g1.norm() * g2.norm());
-        crate::parting::parts([f1, f2], p, tangent, sin, (run, band))
+        run.read(band)
+            .and_then(|run| crate::parting::parts([f1, f2], p, tangent, sin, (run, band)))
             .map_err(|diag| FirstOrderEscalation::Lever(LeverEscalation::reading(diag)))?;
     }
     let reading = Reading {
@@ -1044,6 +1053,21 @@ impl SpanCap {
     }
 }
 
+/// **What an edge's two faces want where it is not their angle that is in
+/// question** ([`WedgeEscalation::wants`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WedgeWant {
+    /// Room: over the width of the narrower face the two are not clearly
+    /// apart ([`WedgeRead::Parting`], [`WedgeRead::Thickness`]).
+    Room,
+    /// To stay apart: one passes through the other before they part
+    /// ([`WedgeRead::SheetsPass`]).
+    Order,
+    /// A width: how far one of them goes from the edge is not read
+    /// ([`WedgeRead::Run`]), which no size of the wedge moves.
+    Run,
+}
+
 /// An escalation of an edge's wedge, with the rung that raised it and,
 /// where a station raised it, that station's sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1105,14 +1129,34 @@ impl WedgeEscalation {
         }
     }
 
+    /// What the two faces want of width, where that is what could not be
+    /// decided; `None` for a question of their angle or of a chart.
+    #[must_use]
+    pub fn wants(&self) -> Option<WedgeWant> {
+        [
+            (WedgeRead::Parting, WedgeWant::Room),
+            (WedgeRead::Thickness, WedgeWant::Room),
+            (WedgeRead::SheetsPass, WedgeWant::Order),
+            (WedgeRead::Run, WedgeWant::Run),
+        ]
+        .into_iter()
+        .find_map(|(read, want)| (self.diag.predicate == read.erased()).then_some(want))
+    }
+
+    /// Whether it is a limit of the kernel's reading, of a chart
+    /// ([`WedgeRung::is_chart_limit`]) or of a width ([`WedgeWant::Run`]).
+    #[must_use]
+    pub fn is_limit(&self) -> bool {
+        self.rung.is_chart_limit() || self.wants() == Some(WedgeWant::Run)
+    }
+
     /// **The ending at `at` of an escalation no lever of the wedge
-    /// reaches** ([`WedgeRung::is_chart_limit`]): the last resort where a
-    /// cap ran out ([`Self::ran_out`]), no way through yet otherwise. A
-    /// rung a lever reaches gives `None`.
+    /// reaches** ([`Self::is_limit`]): the last resort where a cap ran out
+    /// ([`Self::ran_out`]), no way through yet otherwise. A rung a lever
+    /// reaches gives `None`.
     #[must_use]
     pub fn limit_ending(&self, at: impl Into<crate::recourse::ReadAt>) -> Option<String> {
-        self.rung
-            .is_chart_limit()
+        self.is_limit()
             .then(|| crate::recourse::span_ending(&self.diag, self.ran_out(), at))
     }
 

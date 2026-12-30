@@ -323,8 +323,8 @@ impl core::fmt::Display for TurnUnread {
                  whole edge",
             ),
             Self::Undecided => f.write_str(
-                "the two faces run on past the edge so nearly flat that whether they turn there \
-                 is undecided at this tolerance",
+                "the two faces part at the edge, but whether they turn there is undecided at this \
+                 tolerance: they run on so nearly flat, or lie one over the other",
             ),
             Self::NotFinished(why) => write!(f, "{why}"),
         }

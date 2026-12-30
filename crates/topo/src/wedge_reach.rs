@@ -639,7 +639,7 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     /// it are read ([`geom_brep::ReadRun`]). `None` for an edge its faces'
     /// boundaries do not hold yet.
     edge: Option<EdgeKey>,
-    runs: OnceCell<[geom_core::Lever<T>; 2]>,
+    runs: OnceCell<[Option<geom_core::Lever<T>>; 2]>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -679,51 +679,56 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         }
     }
 
-    /// **How far `face` runs from this edge where its one loop winds about a
-    /// line clear of the edge** ([`geom_brep::wound_run`]): a disc on its rim,
-    /// a sphere's cap or the rest of the sphere, a tilted cut, a lid on a
-    /// closed spline. `None` for a face with another loop, and from a straight
-    /// edge, which a loop's stations stand off as far as the loop goes.
-    fn wound_run(&self, face: FaceKey) -> Option<geom_core::Lever<T>> {
+    /// **How far `face` runs from this edge where its loops wind about a line
+    /// clear of the edge** ([`geom_brep::wound_run`]), where that is past
+    /// `held`: a disc on its rim, a sphere's cap or the rest of the sphere, a
+    /// tilted cut, a lid on a closed spline. `None` from a straight edge, which
+    /// a loop's stations stand off as far as the loop goes.
+    fn wound_run(&self, face: FaceKey, held: geom_core::Lever<T>) -> Option<geom_core::Lever<T>> {
         if matches!(self.carrier, Curve3::Line(_)) {
             return None;
         }
         let body = self.reader.points.body;
-        let mut loops = body.proven_face(face).boundary_by_loop();
-        let (_, members, _) = loops.next()?;
-        if loops.next().is_some() {
-            return None;
+        let mut curves = Vec::new();
+        for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+            for member in members {
+                // loop-discard: audited — a lone vertex is no part of a closed
+                // curve, and turns about no line
+                let BoundaryMember::Edge { he, edge, .. } = member else {
+                    continue;
+                };
+                let curve = edge.certified()?;
+                let (t0, t1) = curve.params();
+                let ahead = body.get_edge(edge.key())?.he_plus == he;
+                let span = if ahead { (t0, t1) } else { (t1, t0) };
+                curves.push((edge.key(), curve.carrier(), span));
+            }
         }
-        let curves = members.iter().map(|member| {
-            // loop-discard: audited — the face is not raised and keeps its
-            // stations' run: a lone vertex is no part of a closed curve
-            let BoundaryMember::Edge { he, edge, .. } = member else {
-                return None;
-            };
-            let curve = edge.certified()?;
-            let (t0, t1) = curve.params();
-            let ahead = body.get_edge(edge.key())?.he_plus == *he;
-            let span = if ahead { (t0, t1) } else { (t1, t0) };
-            Some((edge.key(), curve.carrier(), span))
-        });
-        let curves = curves.collect::<Option<Vec<_>>>()?;
         let own = curves.iter().find(|(key, ..)| Some(*key) == self.edge)?.1;
         let arcs: Vec<_> = curves.iter().map(|&(_, arc, span)| (arc, span)).collect();
-        geom_brep::wound_run(own, &arcs)
+        geom_brep::wound_run(own, &arcs, held)
     }
 
-    /// Each face's run from the edge's carrier
-    /// ([`WedgeReach::runs_from_edge`]), read once, and the farther of that and
-    /// [`Self::wound_run`]: the stations of a face that the edge's own closed
-    /// curve bounds all lie on the curve, and read no run.
-    pub(crate) fn runs(&self) -> [geom_core::Lever<T>; 2] {
+    /// Each face's run from the edge's carrier: the farther of
+    /// [`WedgeReach::runs_from_edge`] and [`Self::wound_run`], read once.
+    ///
+    /// The stations of a face that the edge's own closed curve bounds all lie
+    /// on the curve, and say nothing of how far it goes. So where they stand
+    /// no more than ε off it and no line is shown to be met, the run is
+    /// **unread**: `None`, and never a short one.
+    pub(crate) fn runs(&self) -> [Option<geom_core::Lever<T>>; 2] {
         *self.runs.get_or_init(|| {
             let stations = self
                 .reader
                 .runs_from_edge(self.faces, self.carrier, self.interval);
-            [0, 1].map(|k| match self.wound_run(self.faces[k]) {
-                Some(run) => run.max(stations[k]),
-                None => stations[k],
+            let nothing = self.reader.band.zero();
+            [0, 1].map(|k| {
+                let held = stations[k];
+                let read = || (held.length() - T::from_f64(nothing)).structure_positive();
+                match self.wound_run(self.faces[k], held) {
+                    Some(run) => Some(run.max(held)),
+                    None => read().then_some(held),
+                }
             })
         })
     }
@@ -767,12 +772,12 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
 }
 
 impl<T: Decide> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
-    fn run(&self) -> geom_core::Lever<T> {
+    fn run(&self) -> Option<geom_core::Lever<T>> {
         let [a, b] = self.runs();
-        a.min(b)
+        Some(a?.min(b?))
     }
 
-    fn stand(&self) -> Option<[T; 2]> {
+    fn stand(&self) -> Option<geom_brep::Stand<T>> {
         let body = self.reader.points.body;
         // How far `face` gets inside the surface of `other`, whose material is
         // there, and how far outside it.
@@ -788,7 +793,10 @@ impl<T: Decide> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
         };
         let [one, other] = self.faces;
         let ([a, b], [c, d]) = (off(one, other)?, off(other, one)?);
-        Some([a.min(c), b.min(d)])
+        Some(geom_brep::Stand {
+            between: a.min(c),
+            apart: b.min(d),
+        })
     }
 }
 
@@ -926,7 +934,7 @@ mod wedge_reach_rows {
     /// **A loop out along an arc and back along it bounds no disc**: a plane
     /// and a sphere's two faces between two edges on one half of their
     /// circle, the second run back, its circle stated as the first's or with
-    /// its seam turned to round apart from it. Its run is 0 off either edge.
+    /// its seam turned to round apart from it. Its run is unread off either edge.
     /// Red, at the circle's radius, where a loop is read by its curves alone
     /// and not by the way it walks them.
     #[test]
@@ -986,7 +994,7 @@ mod wedge_reach_rows {
             assert_eq!(body.edges().count(), 2, "out and back");
             for (edge, _) in body.edges() {
                 let run = super::edge_wedge_reach(&body, edge, band()).unwrap().run();
-                assert!(run.length().abs() < 1e-12, "seam {seam}, {edge:?}: {run:?}");
+                assert!(run.is_none(), "seam {seam}, {edge:?}: {run:?}");
             }
         }
     }
