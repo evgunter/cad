@@ -22,8 +22,12 @@ By the same reading a block with a 45° chamfer of leg under 0.586 `t`, or a
 round of radius under `t`, does not shell at all, closed or opened (worked
 out from the offset, not run). If so, that is most small edge breaks.
 
+The square end asks for it too: a block with a chamfer or round narrower than
+the wall opens to a flat rim and a straight inside, and only this stands in
+its way.
+
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses` is the same fault for
-the pieces of one round wall. Found while weighing the end of a wall behind a
+the pieces of one round wall. Found while weighing how a wall ends behind a
 small chamfer (the design-fork log, PR 12367).
 
 ## Done when
