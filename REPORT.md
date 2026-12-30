@@ -13,7 +13,7 @@ Mutants: `review/mutants.patch`, switched by `REV_MUT=<name>`; `REV_MUT=main` is
 refuses is served with a cavity that crosses itself.** `shell.rs`, `near_walls_part` (`passed_near |= !by_boxes`),
 `in_plan.rs`, `Facing::boxes_part` and `Parted::ByBoxes`. DEMONSTRATED, sure.
 - Input: a drum of radius 4, z -1 to 3, centre (1, 5); two arms out of its side, `[0,1]x[0,1.5]x[0,1]` and
-  `[1.1,2.1]x[0,1.5]x[1.1,2]`; a coaxial-to-z round void of radius 2.9 at (1, 6), z 1.35 to 1.65, so its rim is 0.1
+  `[1.1,2.1]x[0,1.5]x[1.1,2]`; a round void (axis along z) of radius 2.9 at (1, 6), z 1.35 to 1.65, so its rim is 0.1
   from the drum's wall; wall t = 0.1, `f64`. Probe `a_void_beside_two_arms_of_a_drum`.
 - Main (its own `shell.rs`, rebuilt, not only the mutant): `CavityCrosses`, the right answer. Head, unmutated: `Ok`,
   volume 26.43. Same with the rim at 0.15 (26.24). The rim's twin (r + t = 3.0 about y = 6) reaches y = 9.0 and the drum's twin
@@ -89,7 +89,7 @@ second plane left out) also lives. DEMONSTRATED that they live; the reason is ar
    3480 random shells (floors tilted 1e-10 to 0.2, 0 to 2 faces opened): no wrong body. With the gate removed (`near_out`)
    1290 still give none, only other words: `moved_walls_cross` catches them. It fell for round walls beside such a pair (M1).
 2. **Held.** An outer corner of each outside the other is enough for connected faces with disjoint outlines, holes included. Ring in ring, disc in
-   ring, off-centre circles of 2 and 3 arcs, 26 shells to closed forms. Conics and splines: only arcs were run. A face with
+   ring, off-centre circles of 2 and 3 arcs, 42 shells to closed forms. Conics and splines: only arcs were run. A face with
    no edge refuses (`outlines` is `None`).
 3. **Held for refusing**, partly for words (m5, n1).
 4. **Fell in the other direction** (M1). No loss found: of the same 3480 shells main serves none that head refuses, and head serves 108 more, all
@@ -147,4 +147,4 @@ closed edges did shell). `eccentric` at 300 m did not build, so round parts of t
 
 The coordinator sent the author's own finding on `has_room` while I worked; M2 confirms and widens it. I opened nothing under the isolated paths.
 
-Start 03:46 UTC, end 05:05 UTC, 2026-12-30. Tokens: input missing, output missing, cache write missing, cache read missing.
+Start 03:46 UTC, end 05:02 UTC, 2026-12-30. Tokens: input missing, output missing, cache write missing, cache read missing.
