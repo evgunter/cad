@@ -2303,7 +2303,12 @@ const MAX_REFINE: u32 = 20;
 /// `axis`; a plane's `normal` for the axis). A cone's origin is the point
 /// that it is held at. `None` off an analytic chart.
 pub(crate) fn chart_frame<T: Real>(surface: &Surface<T>) -> Option<(Point3<T>, [Vec3<T>; 3])> {
-    let frame = surface.frame()?;
+    let mut frame = surface.frame()?;
+    if geom_core::canonical_form::fault(3)
+        && let Some(c) = surface.cone()
+    {
+        frame = c.apex_frame();
+    }
     let (axis, u_ref) = (frame.axis(), frame.u_ref());
     Some((frame.origin(), [u_ref, axis.cross(u_ref), axis]))
 }
@@ -2559,7 +2564,11 @@ fn nappe_of<T: Decide>(
     mid: T,
     band: Band,
 ) -> Result<Nappe, PcurveCertifyError> {
-    let above = cone.above_apex(mid);
+    let above = if geom_core::canonical_form::fault(10) {
+        mid
+    } else {
+        cone.above_apex(mid)
+    };
     match decide(ProjectedRead::Nappe, Margin::of(above), band).map_err(|cause| {
         PcurveCertifyError::Escalated {
             check: PcurveCheck::Sector,
@@ -3176,7 +3185,13 @@ impl Meters<geom_core::Interval> {
         let depth = (-low).max(zero);
         let form = depth + (depth.powi(2) + f).sqrt();
         let line = over.map_or(form, |over| over.min(form)).min(corners);
-        let above = |z| z + axis_run(cone);
+        let above = |z| {
+            if geom_core::canonical_form::fault(2) {
+                z - axis_run(cone)
+            } else {
+                z + axis_run(cone)
+            }
+        };
         let (lowest, _) = upright((above(z.0), above(z.1)), nappe);
         let behind = (-foot_along((sin, cos), rho.0, lowest)).max(zero);
         (line.powi(2) + behind.powi(2)).sqrt()
@@ -3435,7 +3450,15 @@ impl Meters<geom_core::Interval> {
             } => {
                 let cone = (radius, sin, cos);
                 let on = |x: Interval| upright((x, x), nappe).0;
-                if !positive(foot_along((sin, cos), rho, on(z + axis_run(cone)))) {
+                if !positive(foot_along(
+                    (sin, cos),
+                    rho,
+                    on(if geom_core::canonical_form::fault(8) {
+                        z
+                    } else {
+                        z + axis_run(cone)
+                    }),
+                )) {
                     return None;
                 }
                 rho * cos + on(cone_axial(cone, z))
@@ -4625,7 +4648,13 @@ fn apex_reading<T: Decide>(
         let (low, high) = metres
             .map(Held::read)
             .axial((Held::bound(span.z.0), Held::bound(span.z.1)));
-        let axial = low.abs().max(high.abs());
+        let axial = if geom_core::canonical_form::fault(5) {
+            (Held::bound(span.z.0) * s)
+                .abs()
+                .max((Held::bound(span.z.1) * s).abs())
+        } else {
+            low.abs().max(high.abs())
+        };
         // Decided by its sign alone, as the part's lever is.
         let floor = rho_lo - d;
         require_positive_read(
@@ -5067,7 +5096,14 @@ pub(crate) fn line_off_cone_form<T: Real>(
     };
     let dq = q1 - q0;
     let chord = (dq.x.powi(2) + dq.y.powi(2)) * cos.powi(2) - dq.z.powi(2) * sin.powi(2);
-    let terms = q0.norm_squared() + q1.norm_squared() + dq.norm_squared() + radius.powi(2);
+    let terms = q0.norm_squared()
+        + q1.norm_squared()
+        + dq.norm_squared()
+        + if geom_core::canonical_form::fault(11) {
+            T::zero()
+        } else {
+            radius.powi(2)
+        };
     segment_form_sup(form(q0), form(q1), chord, terms)
 }
 
@@ -5662,7 +5698,13 @@ pub(super) fn projected_envelope<T: Decide>(
             let (s, c) = cone.slope().sin_cos();
             terms.add_bound(
                 EnvelopeTerm::FidelityV,
-                (radius - cone.radius()).abs() * s.abs(),
+                if geom_core::canonical_form::fault(6) {
+                    T::zero()
+                } else if geom_core::canonical_form::fault(20) {
+                    (radius - cone.radius()).abs() * sin.abs()
+                } else {
+                    (radius - cone.radius()).abs() * s.abs()
+                },
             );
             // The slant direction's radial and axial components moved.
             let drift = harmonic_sup_scalar(sin - s, cos - c);

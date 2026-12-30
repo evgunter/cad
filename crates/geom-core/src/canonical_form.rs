@@ -376,7 +376,11 @@ impl<S: Real> CanonicalSurface<S> {
             ),
             Self::Cone { radius, sin, cos } => {
                 let across = two * cos.powi(2);
-                let axial = cone_axial((radius, sin, cos), q.z);
+                let axial = if fault(9) {
+                    q.z * sin
+                } else {
+                    cone_axial((radius, sin, cos), q.z)
+                };
                 Vec3::new(across * q.x, across * q.y, -(two * sin * axial))
             }
             Self::Torus { major, minor } => {
@@ -650,4 +654,16 @@ mod tests {
             });
         }
     }
+}
+
+/// Probe only: which fault is planted.
+#[must_use]
+pub fn fault(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| {
+        std::env::var("REVIEW_FAULT")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(0)
+    }) == n
 }

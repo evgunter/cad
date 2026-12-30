@@ -981,7 +981,13 @@ pub(super) fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item =
         Meters::Cone {
             radius, sin, cos, ..
         } => {
-            let axial = |z: T| cone_axial((radius, sin, cos), z).abs();
+            let axial = |z: T| {
+                if geom_core::canonical_form::fault(1) {
+                    (z * sin).abs()
+                } else {
+                    cone_axial((radius, sin, cos), z).abs()
+                }
+            };
             rho * cos + axial(lo[2]).max(axial(hi[2]))
         }
         Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
@@ -1459,6 +1465,7 @@ pub(super) fn lever_length<T: Decide>(
         .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
         Meters::Plane => T::zero(),
+        Meters::Cone { .. } if geom_core::canonical_form::fault(4) => T::zero(),
         Meters::Cylinder { radius }
         | Meters::Sphere { radius }
         | Meters::Cone { radius, .. }

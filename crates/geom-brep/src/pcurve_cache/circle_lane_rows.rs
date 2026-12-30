@@ -740,7 +740,11 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
         &q3(apex - Point3::origin()),
     );
     let u = q3(frame.u_ref());
-    let v = q_cross(&q3(frame.axis()), &u);
+    let v = if std::env::var("REVIEW_V").is_ok() {
+        q3(frame.v_ref())
+    } else {
+        q_cross(&q3(frame.axis()), &u)
+    };
     let k = Q::of(slope.get());
     let k2 = k.mul(&k);
     let cc = Q::of(1.0).div(&Q::of(1.0).add(&k2));

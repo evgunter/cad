@@ -426,7 +426,13 @@ impl ImplicitForm {
             Meters::Cone {
                 radius, sin, cos, ..
             } => {
-                let rim = within(radius).mul(within(cos));
+                let rim = if geom_core::canonical_form::fault(7) {
+                    within(radius)
+                        .mul(within(cos))
+                        .mul(ErrorBounded::exact(-1.0))
+                } else {
+                    within(radius).mul(within(cos))
+                };
                 cone(
                     within2(cos),
                     &radial(),

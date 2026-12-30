@@ -962,3 +962,81 @@ fn a_projected_image_is_one_or_a_refusal_wherever_the_cone_is_held() {
         }
     }
 }
+
+/// Review probe: an image whose radius and slope are both another cone's.
+#[test]
+fn review_probe_the_radius_and_the_slope_moved_together() {
+    use geom_core::{Interval, Real as _};
+    for (k, wide, dr) in [
+        (1e-6, 1e-3, 1e-5),
+        (1e-6, 1e-2, 1e-5),
+        (0.0009765625, 0.1, 1e-6),
+    ] {
+        let t = twice(k);
+        let net = quarter_net(k, 0.0);
+        let on = Surface::Cone(t.circle);
+        let Ok(Pcurve::Projected(image)) = super::chart_pcurve_over(&net, 0.0, 1.0, &on, band())
+        else {
+            panic!("an image")
+        };
+        let mut image = *image;
+        let super::projected::ProjectedChart::Cone { nappe, .. } = image.chart else {
+            panic!("a cone's")
+        };
+        let (sin, cos) = geom::ConeSlope::fixture(wide).sin_cos();
+        image.chart = super::projected::ProjectedChart::Cone {
+            sin,
+            cos,
+            radius: 1.0 + dr,
+            nappe,
+        };
+        let off = (0..=16)
+            .map(|i| {
+                let at = f64::from(i) / 16.0;
+                let read = image.eval(at);
+                on.eval(read.x, read.y).distance(net.eval(at))
+            })
+            .fold(0.0, f64::max);
+        let d = super::projected::image_distance(
+            &image,
+            (0.0, 1.0),
+            &net,
+            &on,
+            band(),
+            Some(crate::FittedLane::<f64>::certified()),
+        );
+        eprintln!("PROBE k {k:e} slope {wide:e} dr {dr:e}: off {off:e}, f64 image_distance {d:?}");
+        eprintln!(
+            "PROBE   f64 certify {:?}",
+            projected_envelope(image, &net, &on)
+        );
+        let f = Interval::from_f64;
+        let (ci, si) = (
+            net.fixture_at(geom_core::lift::Stated(f)),
+            on.fixture_at(geom_core::lift::Stated(&f)),
+        );
+        let Ok(Pcurve::Projected(ii)) = super::chart_pcurve_over(&ci, f(0.0), f(1.0), &si, band())
+        else {
+            panic!("an image")
+        };
+        let mut ii = *ii;
+        ii.chart = super::projected::ProjectedChart::Cone {
+            sin: f(sin),
+            cos: f(cos),
+            radius: f(1.0 + dr),
+            nappe,
+        };
+        let r = super::PcurveCache::certify_projected(
+            ii,
+            f(0.0),
+            f(1.0),
+            &ci,
+            &si,
+            band(),
+            Some(crate::FittedLane::<Interval>::certified()),
+        )
+        .map(|held| held.certificate().envelope);
+        eprintln!("PROBE   Interval certify {r:?}");
+    }
+    panic!("PROBE: read the lines above");
+}
