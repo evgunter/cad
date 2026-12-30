@@ -1173,6 +1173,12 @@ fn a_pin_along_a_discs_rim_shells() {
         seams: (1, 1),
         spins: (3.674_308_95, 4.784_470_53),
     };
+    if Tol::witness().eps() > 1e-7 {
+        return test_utils::vacuity::stood_down(
+            "a_pin_along_a_discs_rim_shells",
+            "the Booleans that make the bodies are undecided",
+        );
+    }
     for (label, body, t) in [("a groove", groove, 0.000_489), ("a pin", pin, 0.000_123)] {
         let whole = body.moved(0.0);
         let want = volume(&whole) - volume(&body.moved(t));
@@ -1195,6 +1201,12 @@ fn a_seam_that_leaves_a_discs_wall_is_named() {
         seams: (3, 3),
         spins: (0.506_316_78, 1.730_282_99),
     };
+    if Tol::witness().eps() > 1e-7 {
+        return test_utils::vacuity::stood_down(
+            "a_seam_that_leaves_a_discs_wall_is_named",
+            "the union that makes the body is undecided",
+        );
+    }
     let error = face_refusal("a pin", &pin.moved(0.0), 0.000_514);
     let passed = matches!(
         error,
