@@ -511,12 +511,15 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
 /// Refuses where a wall reaches the opened face `face` behind the kept face
 /// `narrow` ([`SquareEndBar::Behind`]). The two share the edge of `he`.
 ///
-/// It is the wall of a face that `narrow` ends at on its other side, where the
-/// opened face begins less than the thickness in from that one, and that one
-/// less than the thickness down from the opened face. So a chamfer that is
-/// long one way is a wall like another, as a side that leans is. Each is read at
-/// [`STATIONS`] of its edge, and once is enough. A face that comes to an end of
-/// the opened face's edge is not behind it, but next to it.
+/// It is the wall of a face that `narrow` ends at on its other side, where a
+/// round between that face and the opened one, of the radius that `narrow`
+/// leaves room for, has a radius of less than the thickness: a round of radius
+/// `r` begins `r·(1 − cos φ)` inside the other face, `φ` being the turn between
+/// the two. It is read from each of the two, so a chamfer that is long one way is
+/// a wall like another, as a side that leans is, and one that turns little is as
+/// wide as the round it stands for. Each is read at [`STATIONS`] of its edge, and
+/// once is enough. A face that comes to an end of the opened face's edge is not
+/// behind it, but next to it.
 fn behind_narrow<T: Decide + crate::props::AtRestPolicy>(
     site: &Site<'_, T>,
     (face, narrow): (FaceKey, FaceKey),
@@ -530,10 +533,14 @@ fn behind_narrow<T: Decide + crate::props::AtRestPolicy>(
         let at = (0..=STATIONS).map(|k| T::station(span.0, span.1, k, STATIONS));
         Ok(at.map(|t| carrier.eval(t)).collect())
     };
-    // How far `p` is inside `of`.
+    // How far `p` is inside `of`, and the way out of it there.
     let depth = |of: FaceKey, p: Point3<T>| {
         let view = body.proven_face(of);
         -(view.record().sense).signed(height(view.expect_described(), p))
+    };
+    let out = |of: FaceKey, p: Point3<T>| {
+        let view = body.proven_face(of);
+        implicit_outward_normal(view.expect_described(), view.record().sense, p).vec()
     };
     // Across a flat face from an outline of it is another edge break, and a hole
     // in it has the whole face round it. A hole so near is what the end runs into.
@@ -560,7 +567,12 @@ fn behind_narrow<T: Decide + crate::props::AtRestPolicy>(
         let comes_near = |of: FaceKey, he: HeKey| -> Result<bool, ShellError<T>> {
             for p in points(he)? {
                 let depth = depth(of, p);
-                if read(depth)? && read(site.thickness - depth)? {
+                // No two faces turn further than right round.
+                if !read(depth)? || !read(site.thickness * T::from_f64(2.0) - depth)? {
+                    continue;
+                }
+                let room = T::one() - out(face, p).dot(out(wall, p));
+                if read(site.thickness * room - depth)? {
                     return Ok(true);
                 }
             }

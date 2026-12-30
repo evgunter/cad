@@ -83,14 +83,20 @@ code is `crates/topo/src/shell/square.rs`.
 - **An opened body with uneven walls does not shell again**, since four planes
   meet at a corner of its mouth
   (`an-opened-cup-with-uneven-walls-does-not-shell-again`).
-- **A kept face counts as narrower than the wall where it is so both ways**: the
-  opened face begins less than `t` in from the wall behind it, and that wall less
-  than `t` down from the opened face. A 45° chamfer is so for a leg under `t`, and
-  a round for a radius under `t`. A face long one way is a side that leans, and has
-  an end of its own.
+- **A kept face counts as narrower than the wall where a round in its place
+  would have a radius under `t`**, read from the opened face and from the wall
+  behind it: a round of radius `r` begins `r·(1 − cos φ)` inside the other face,
+  with `φ` the turn between the two. A round is so for a radius under `t`, and a
+  45° chamfer for a leg under `t`. A face long one way is a side that leans, and
+  one that turns little, as on a body of twenty sides, is as wide as the round
+  it stands for: each has an end of its own.
+- **An end can still cut into the wall behind it**, between a slight turn and a
+  sharp one, and that refuses by itself (`Thinned`).
 - What the end square to the wall does not build has a row each:
   `a-square-end-along-an-elliptic-edge-is-not-built`,
-  `a-shallow-tray-with-a-round-edge-does-not-open-square` and
+  `a-shallow-tray-with-a-round-edge-does-not-open-square`,
+  `a-short-side-of-a-mouth-between-two-square-ends-refuses`,
+  `an-overhang-far-from-a-round-edge-refuses-a-square-opening` and
   `a-square-end-refuses-where-a-seam-slides-past-a-corner`. Three walls or more
   that end at different heights at one corner refuse as well.
 - A name says what an end stands at. A corner whose ends become level loses

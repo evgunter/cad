@@ -361,6 +361,73 @@ fn what_stands_clear_of_the_ends_is_no_bar() {
     assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()));
 }
 
+/// **A face that turns little is as wide as the round that it stands for.** The
+/// wall behind it is less than the thickness under the mouth and to the side,
+/// and a round of three times the thickness has room there.
+#[test]
+fn a_wall_behind_a_face_that_turns_little_is_no_wall_of_the_mouth() {
+    let (l, h, p, side) = (4.0, 3.0, 4.0, 0.4);
+    let out = |deg: f64| (deg.to_radians().sin(), deg.to_radians().cos());
+    let (one, two) = (out(18.0), out(36.0));
+    let a = (p, h);
+    let b = (a.0 + side * one.1, a.1 - side * one.0);
+    let down = 2.0;
+    let c = (b.0 + down * two.1 / two.0, b.1 - down);
+    let body = bar(&[(0.0, 0.0), (c.0, 0.0), c, b, a, (0.0, h)], l);
+    let foot = (a.0 - T * one.0, a.1 - T * one.1);
+    let half = T * 9.0_f64.to_radians().tan();
+    let inner = (
+        b.0 - T * one.0 - half * one.1,
+        b.1 - T * one.1 + half * one.0,
+    );
+    let steep = c.0 - T;
+    let hollow = [
+        (T, T),
+        (steep, T),
+        (steep, inner.1 - (steep - inner.0) * two.0 / two.1),
+        inner,
+        foot,
+        a,
+        (T, h),
+    ];
+    let hollow = area(&hollow) * (l - 2.0 * T);
+    opens(
+        "two slight turns",
+        &body,
+        &[facing(&body, Vec3::unit_y())],
+        T,
+        hollow,
+    );
+}
+
+/// **An end may not cut into the wall behind it.** Between a slight turn and a
+/// sharp one a narrow side has room for a round as wide as the wall is thick,
+/// and its end comes in through the side of the wall behind, which would be
+/// left thinner.
+#[test]
+fn an_end_that_cuts_into_the_wall_behind_it_refuses() {
+    let (l, h, p) = (4.0, 3.0, 4.0);
+    let (slight, sharp) = (10.0_f64.to_radians(), 70.0_f64.to_radians());
+    for (share, opens_there) in [(0.82, false), (0.92, true)] {
+        let side = share * T;
+        let a = (p, h);
+        let b = (a.0 + side * slight.cos(), a.1 - side * slight.sin());
+        let down = 2.0;
+        let c = (b.0 + down / sharp.tan(), b.1 - down);
+        let body = bar(&[(0.0, 0.0), (c.0, 0.0), c, b, a, (0.0, h)], l);
+        let mouth = facing(&body, Vec3::unit_y());
+        let what = format!("a side of {share} t");
+        if opens_there {
+            let made = open(&body, &[mouth], T, OpeningMode::SquareToWall);
+            let made = made.unwrap_or_else(|error| panic!("{what}: {error}"));
+            let mesh = mesh::tessellate(&made.body, 1e-3, Tol::witness()).expect("it meshes");
+            assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()));
+        } else {
+            refuses(&what, &body, &[mouth], T, SquareEndBar::Thinned);
+        }
+    }
+}
+
 /// **A wall behind a chamfer or a round narrower than itself has no square
 /// end**, and the refusal says to break that edge after shelling. A chamfer
 /// longer than the wall is thick, by a fifth here, has a wall of its own.

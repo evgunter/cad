@@ -1776,7 +1776,13 @@ The end square to the wall is not built (`NoSquareEnd`), where the mouth narrows
 - where two walls end at different heights and the step between them would
   have an edge that is no line, circle or open conic;
 - where moving a round wall in carries its seam past a corner of the opening
-  (`work/shell/a-square-end-refuses-where-a-seam-slides-past-a-corner.md`).
+  (`work/shell/a-square-end-refuses-where-a-seam-slides-past-a-corner.md`);
+- along a side that the ends on either side of it use up
+  (`work/shell/a-short-side-of-a-mouth-between-two-square-ends-refuses.md`);
+- beside a wall that runs smoothly into the opened face, where the body is
+  too thin somewhere else under that face for the whole of it to be moved in as
+  deep as the end goes
+  (`work/shell/an-overhang-far-from-a-round-edge-refuses-a-square-opening.md`).
 
 It refuses too where the body is so shallow that an end would reach the wall
 across from it (`OpeningShallow`,
@@ -1804,10 +1810,10 @@ further than `t` from the opened face it stands opposite
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
 walls that leave none of the opening (`OpeningFilled`), a wall with no end square
 to itself behind a chamfer or a round narrower than it is (`NoSquareEnd`,
-`Behind`: the opened face begins less than `t` in from the wall's face, and that
-face less than `t` down from the opened one), and two walls of which
-one's outside just touches the other's inside, since something there is exactly
-`t` away (`OpeningTouched`).
+`Behind`: a round in that face's place would have a radius under `t`), a wall
+that the end next to it would leave thinner than `t` (`Thinned`), and two walls of
+which one's outside just touches the other's inside, since something there is
+exactly `t` away (`OpeningTouched`).
 
 - *Not yet*: whether the cavity crosses itself is asked in the interval
   lanes, and at `f64` only of a body that holds two flat walls closer
