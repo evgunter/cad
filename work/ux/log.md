@@ -5243,3 +5243,7 @@ picks the track up:
 2026-12-29: **a note from the daily UX drive.**
 - Today's part: a keyed shaft (a 12 mm circle extruded 40 mm, a 4 × 3 mm keyway cut 10 mm into one end); the cut built. Seen again and noted on their rows: `a-first-loop-on-a-face-lands-on-the-faces-corner` (a 10 × 10 mm square on a 12 mm end cap), `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (2 cautions), `a-used-profiles-outline-is-drawn-over-the-finished-part`.
 - On main `7c27c45210`, the two rows of 2026-12-28 still reproduce. A lean typed into a circle's extrude was refused on the 2026-12-27 build; on this main it builds and draws its line, so no row is filed for it.
+
+2026-12-30: **a note from the daily UX drive.**
+- Today's part: a pipe elbow (a 90° hollow bend, 30 mm bend radius, 20 mm pipe, 2 mm wall, with a 20 mm straight run united onto one end), driven on the build of main `7c27c45210` while today's main compiled.
+- Filed: P2 `an-elbow-tube-is-sized-in-torus-words`. Seen again, noted on their rows: `a-first-loop-on-a-face-lands-on-the-faces-corner` (the end cap's circles land at the bend's centre), `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (12 cautions on the union).

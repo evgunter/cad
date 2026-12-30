@@ -44,3 +44,12 @@ the bore's edge, wholly off the band.
 On a 12 mm shaft's end cap, **Add rectangle loop** gives a 10 × 10 mm
 square at the cap's centre: its corners stand 7.07 mm out, past the 6 mm
 rim. The face is read for the frame and not for the size.
+
+## Seen again on a tube's end cap (daily UX drive, 2026-12-30)
+
+On a hollow elbow's end cap ("the start wedge cap of Hollow tube 1"), two
+**Add circle loop** presses put a 5 mm and a 3 mm circle at the cap
+frame's origin, which is the bend's centre, 30 mm off the cap: both are
+drawn in empty space. Centring them on the pipe's end took knowing that
+the cap's own centre is at `x = 30 mm` in its frame (the bend radius);
+nothing offers "concentric with this face".

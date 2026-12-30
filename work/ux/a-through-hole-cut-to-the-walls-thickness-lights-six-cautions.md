@@ -64,3 +64,7 @@ one subtraction of a circular pattern of the cutter, light **9 cautions**.
 A blind keyway, drawn on a shaft's end cap and extruded `-10 mm` into it,
 lights **2 cautions** (daily UX drive, 2026-12-29): the cutter's start cap
 lies in the end cap it was drawn on.
+
+A union, too (daily UX drive, 2026-12-30): a straight pipe drawn on a
+hollow elbow's end cap, extruded 20 mm and united with the elbow, lights
+**12 cautions**.
