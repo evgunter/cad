@@ -1155,9 +1155,8 @@ impl RimPin {
 /// **Two walls a little out of parallel shell**, whose loop is hundreds of
 /// times as long as the disc that keeps only its side. Followed whole, the
 /// first one's loop ends undecided far out, so it is red where the section is
-/// read only whole. The second is a pin with a seam that a corner passes: the
-/// part of the loop near an edge does not hold its end, and the pin shells with
-/// that seam taken off and laid again.
+/// read only whole. In the second, the part of a loop near one edge does not
+/// hold that edge's end.
 #[test]
 fn a_pin_along_a_discs_rim_shells() {
     let groove = RimPin {
@@ -1185,6 +1184,56 @@ fn a_pin_along_a_discs_rim_shells() {
         };
         let want = volume(&whole) - volume(&inset);
         shells(label, &whole, t, &[], want, 1e-8);
+    }
+}
+
+/// **A slanted hole in a frustum shells, whose corner has no place on the part of
+/// the loop near its edges**: 2.9 mm off the axis of a wall that narrows by 3.5°,
+/// at 16° and at 21°. Red where a move that refuses on such a part is not made
+/// again with the whole loop.
+#[test]
+fn a_corner_off_the_part_of_the_loop_near_its_edges_shells() {
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let holes = [
+        (
+            15.621_f64,
+            0.061_24,
+            0.001_028_2,
+            0.002_900_8,
+            1,
+            (5.3045, 5.2361),
+            0.000_956_5,
+        ),
+        (
+            21.413,
+            0.053_28,
+            0.002_038_8,
+            -0.002_155_7,
+            2,
+            (2.0262, 4.0009),
+            0.000_955_2,
+        ),
+    ];
+    for (degrees, slope, radius, off, seams, (own, runs), t) in holes {
+        let label = format!("a hole at {degrees}° in a frustum");
+        let slant = degrees.to_radians();
+        let half = 0.016 / slant.tan() + 0.014 / slant.sin() + 0.006;
+        let moved = |t: f64| {
+            let wall = frustum((BIG, slope, half), t);
+            let wall = placed(&wall, Vec3::unit_x(), -core::f64::consts::FRAC_PI_2, still);
+            let wall = placed(&wall, Vec3::unit_z(), runs, still);
+            let hole = rod_of_arcs(radius + t, (-0.2, 0.2), seams, 0.0, tol);
+            let hole = placed(&hole, Vec3::unit_z(), own, still);
+            let hole = placed(&hole, Vec3::unit_y(), slant, Vec3::new(0.0, off, 0.0));
+            match topo::subtract(&wall, &hole, tol) {
+                Ok(BooleanResult::Body(made)) => made.body,
+                other => panic!("{label}: {other:?}"),
+            }
+        };
+        let whole = moved(0.0);
+        let want = volume(&whole) - volume(&moved(t));
+        shells(&label, &whole, t, &[], want, 1e-8);
     }
 }
 
