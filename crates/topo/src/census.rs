@@ -4569,10 +4569,8 @@ type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// about the edge's own direction from its minus half's sheet to its
 /// plus half's: an interior direction comes from the sector rungs
 /// ([`geom_brep::sector_shape::sector_shape`]), which refuse a spike, and
-/// whether a direction lies strictly inside it is tier 3's pinch-corner
-/// reading ([`crate::validate::wedge_holds_named`], under names of its
-/// own, [`LINE_WEDGE`]), the same question that
-/// check asks of two corners at a pinch vertex. Two wedges overlap
+/// whether a direction lies strictly inside it is the line's own reading
+/// ([`strictly_inside`]), over how far each sheet runs. Two wedges overlap
 /// where a sheet or the interior direction of one lies strictly inside
 /// the other: two arcs of a circle share an interior point exactly
 /// where one holds an end or a middle of the other.
@@ -4923,6 +4921,14 @@ fn sheet_reach<T: Decide>(
 ///   is longer than the band has both say the same.
 ///
 /// Two sheets along one ray are no wedge here: [`wedge`] refuses them.
+///
+/// A corner's two readings (`validate::wedge_holds_tied` and
+/// [`crate::star::corner::corner_holds`]) are readers of their own, since the
+/// sides they order leave a point along edges that bend, and are read one
+/// order down where they leave as one, where a line's sheets are read by
+/// their first order alone. The first weighs a pair by one side's length,
+/// which is a defect of it
+/// (`work/honeone/pinch-corner-wedge-levers-a-pair-by-one-side.md`).
 fn strictly_inside<T: Decide>(
     w: &Wedge<T>,
     v: WedgeRay<T>,
