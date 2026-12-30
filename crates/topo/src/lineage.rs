@@ -354,7 +354,8 @@ impl Lineage {
     /// it was. An edge a join grew needs no such list, since an edge that
     /// took in part of what the op made bounds a face the op made.
     pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
-        self.merged.values().map(|&by| self.joined(by))
+        let merged = self.merged.values().map(|&by| self.joined(by));
+        merged.chain(self.grown.iter().copied())
     }
 
     /// `cell`'s fate: its row, else held by itself.
@@ -1155,6 +1156,14 @@ impl ConeCopies {
     pub fn copies(&self) -> impl Iterator<Item = (VertexKey, VertexKey, usize)> + '_ {
         let rows = self.rows().iter().zip(&self.after);
         rows.map(|(&(copy, of), &after)| (copy, of, after))
+    }
+
+    /// The vertex that `copy` copies and how many fusions came before it,
+    /// where a row made `copy`.
+    #[must_use]
+    pub fn copied(&self, copy: VertexKey) -> Option<(VertexKey, usize)> {
+        let made = self.copies().find(|&(made, ..)| made == copy);
+        made.map(|(_, of, after)| (of, after))
     }
 
     /// The vertex `vertex` was split off through every split
