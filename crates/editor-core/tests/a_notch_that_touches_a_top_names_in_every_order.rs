@@ -53,7 +53,7 @@ fn notched(outline: &[(f64, f64)], y: (f64, f64)) -> (ProfileDoc, Vec<RecipeNode
 
 /// A block with a notch from below, its feet at `feet` and its tip at
 /// `(3, tip)`, over x from −1 to `end`.
-fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
+pub(crate) fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
     vec![
         (-1.0, -1.0),
         (feet.0, -1.0),
@@ -67,7 +67,10 @@ fn outline(feet: (f64, f64), tip: f64, end: f64) -> Vec<(f64, f64)> {
 
 /// Each name of `node`'s table, read past the node's own id → where what it
 /// names stands: its vertices, to a millionth.
-fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<String>>> {
+pub(crate) fn placed(
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> BTreeMap<String, Vec<Vec<String>>> {
     let body = body_of(ev, node);
     let at = |v: VertexKey| {
         let p = topo::readback::vertex_point(&body, v).expect("a live vertex");
@@ -107,7 +110,7 @@ fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<String, Vec<Vec<
 
 /// Every order of `members` intersects, and each name stands at one place in
 /// all of them. The table of the first.
-fn alike(
+pub(crate) fn alike(
     label: &str,
     doc: &ProfileDoc,
     members: &[RecipeNodeId],
@@ -146,7 +149,7 @@ fn alike(
 /// How many vertices each name of `table` holds that stands at the point `at`
 /// alone, least first: `[1, 1]` is two names of one vertex each, and `[2]` one
 /// name tied between two.
-fn held_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> Vec<usize> {
+pub(crate) fn held_at(table: &BTreeMap<String, Vec<Vec<String>>>, at: [f64; 3]) -> Vec<usize> {
     let at = format!("{at:?}");
     let mut held: Vec<usize> = table
         .values()
@@ -180,8 +183,8 @@ fn a_tip_that_runs_past_both_rims_names_in_both_orders() {
 }
 
 /// The tip ends inside the top, so its two ends are corners of the notched
-/// block. Each of the two vertices there is that corner, and nothing tells
-/// them apart: they are one tied name.
+/// block. Each of the two vertices there is that corner, and the naming ties
+/// them, as it did in the order that named before.
 #[test]
 fn a_tip_that_ends_inside_the_top_names_in_both_orders() {
     let (doc, members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (1.0, 5.0));
@@ -207,4 +210,23 @@ fn a_third_member_names_in_every_order() {
     let (doc, third) = block_on(doc, members[0], (-1.0, 6.0), (-1.0, 8.0), -1.0, 5.0);
     members.push(third);
     alike("three members", &doc, &members);
+}
+
+/// Two solids of one assembly under one notch: each has its own vertices
+/// fused and parted, in one run of the boolean, and each copy is still told
+/// what it is.
+#[test]
+fn a_tip_over_two_solids_of_an_assembly_names_in_both_orders() {
+    let (doc, members) = notched(&outline((2.0, 4.0), 2.0, 9.0), (-1.0, 10.0));
+    let (doc, beside) = block_on(doc, members[0], (0.0, 8.0), (7.0, 9.0), 0.0, 2.0);
+    let (doc, both) = insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::spelled(vec![members[0].into(), beside.into()]),
+        },
+    );
+    let table = alike("two solids", &doc, &[both, members[1]]);
+    for y in [0.0, 6.0, 7.0, 9.0] {
+        assert_eq!(held_at(&table, [3.0, y, 2.0]), [1, 1], "y = {y}");
+    }
 }

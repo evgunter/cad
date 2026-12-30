@@ -439,8 +439,9 @@
 //!   side of the plane, the patch lying in the net's convex hull (its
 //!   weights are positive); a net within the zero band everywhere is
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
-//!   collapsed side not decided clear of the plane refuses at the door
-//!   (R-reach). Through the march door the boundary pass refuses a graze
+//!   collapsed side in band of the plane refuses at the door (R-reach), and
+//!   one on it by name, whatever the value lists
+//!   (`section_table::clear_of_poles`). Through the march door the boundary pass refuses a graze
 //!   or a side held tangent (R-tan, named), whatever the plane face
 //!   reaches (F1 has declined by here), and the regularity sweep reads
 //!   the surfaces loop-free: the wall's normal bounded off the
@@ -989,7 +990,9 @@ fn spline_implicit<T: crate::props::AtRestPolicy>(
 ) -> Section<T> {
     let whole = |s: &geom_brep::PairSection<T>| Some(s.read_whole(lane, band));
     match geom_brep::pair_section(f, g, None, lane, band) {
-        Ok(geom_brep::SectionRead::Built(section)) => of_listed(&Ok(section), band, whole),
+        Ok(geom_brep::SectionRead::Built(section)) => {
+            of_listed(&super::section_table::clear_of_poles(section), band, whole)
+        }
         Ok(geom_brep::SectionRead::Elsewhere(_)) => Section::Intractable,
         Err(e) => of_listed(&Err(e), band, whole),
     }
