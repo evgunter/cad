@@ -7378,7 +7378,7 @@ fn stands_inside<T: Decide>(
 ) -> Result<bool, ReplaceFaceError<T>> {
     let margin = Margin::of(read_over.room(reach));
     decide(ReplaceFaceRead::MovedEdgeInRegion, margin, band)
-        .map(|sign| sign == Sign::Positive)
+        .map(|_| true)
         .map_err(|source| ReplaceFaceError::Escalated {
             source: source.erased(),
         })
