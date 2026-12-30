@@ -394,15 +394,15 @@ impl Edge {
     /// shown to stand within [`CONE`] of that, or the carrier is a fitted one and
     /// the chord no longer than [`STRETCH`].
     fn axis(&self, (lo, hi): (f64, f64), band: Band) -> Option<Vec3<Interval>> {
-        let [from, to] = [lo, hi].map(|t| self.carrier.eval(Interval::from_f64(t)));
+        let [from, to] = [lo, hi].map(|t| self.carrier.eval(point(t)));
         let chord = to - from;
-        let least = Interval::from_f64(STRETCH * band.zero()).powi(2);
+        let least = point(STRETCH * band.zero()).powi(2);
         if is_fitted(&self.carrier) && !positive(chord.norm_squared() - least) {
             return None;
         }
         let middle = |x: Interval| {
             let e = x.ends()?;
-            Some(Interval::from_f64(geom::mid_param(e.lo(), e.hi())))
+            Some(point(geom::mid_param(e.lo(), e.hi())))
         };
         let axis = Vec3::new(middle(chord.x)?, middle(chord.y)?, middle(chord.z)?);
         self.keeps_to(axis, (lo, hi), CUTS).then_some(axis)
@@ -413,8 +413,7 @@ impl Edge {
     fn keeps_to(&self, axis: Vec3<Interval>, (lo, hi): (f64, f64), cuts: u32) -> bool {
         let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
         let along = slope.dot(axis);
-        let within =
-            Interval::from_f64(CONE).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
+        let within = point(CONE).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
         // `sin ≤ CONE·cos` is no more than `sin ≤ CONE`.
         if positive(along) && positive(within) {
             return true;
@@ -447,6 +446,11 @@ struct Sheeted {
     turns: bool,
 }
 
+/// The one number `x`.
+fn point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
 /// Whether `x` is certified and more than zero.
 fn positive(x: Interval) -> bool {
     x.ends().is_some_and(|e| e.lo() > 0.0)
@@ -476,7 +480,7 @@ impl Piece {
     /// zero only where the two edges run exactly parallel, and where they do
     /// not they keep a sign past the place that the sheets cross.
     fn sheets_apart(&self, other: &Self, run: Run, axis: Vec3<Interval>) -> bool {
-        let square = |x: f64| Interval::from_f64(x).powi(2);
+        let square = |x: f64| point(x).powi(2);
         let long = axis.norm_squared();
         // Whether the normal stands across the axis, to within `LEAN`.
         let across = |m: Vec3<Interval>| {
