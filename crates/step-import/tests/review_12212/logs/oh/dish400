@@ -1,0 +1,19 @@
+
+running 1 test
+CUT dish of 400 m: a wall (3, 4), degrees (2, 3), shown true 0.45s
+CUT dish of 400 m: a wall (3, 4), degrees (2, 3), shown true 0.44s
+CUT dish of 400 m: a wall (3, 4), degrees (2, 3), shown true 0.44s
+CUT dish of 400 m: a wall (3, 4), degrees (2, 3), shown true 0.53s
+
+thread 'cuts::c_torus_of_a_size' (21556) panicked at crates/step-import/tests/review_12212/ops.rs:1040:5:
+turned is not a finished body: NotFinished { findings: [OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, positive: false }, margin: MarginDiag(Value(-477.07537337361146, None, ZeroWord(0))) }, PastWall { wall: BoxWall { axis: Y, positive: false }, margin: MarginDiag(Value(-338.2271198044539, None, ZeroWord(0))) }, PastWall { wall: BoxWall { axis: Z, positive: true }, margin: MarginDiag(Value(-284.03124518346795, None, ZeroWord(0))) }, PastWall { wall: BoxWall { axis: Z, positive: false }, margin: MarginDiag(Value(-95.8663681118478, None, ZeroWord(0))) }]) }] }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test cuts::c_torus_of_a_size ... FAILED
+
+failures:
+
+failures:
+    cuts::c_torus_of_a_size
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 29 filtered out; finished in 1.98s
+

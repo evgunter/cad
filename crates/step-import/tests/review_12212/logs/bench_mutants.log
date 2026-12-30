@@ -1,0 +1,9 @@
+M4 no charge for the partner net -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M8 v seam: first piece alone -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M10 window a row short -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M13 weights of the sides unread -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M14 past a right angle -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M15 slopes read at one end cell -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M16 parted by the guess -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M20 wide cells parted however they turn -> diagonal false clearances: 0 ; fuzz bad: 0 0
+M1+M2 the second direction not asked at all -> diagonal false clearances: 4 ; fuzz bad: 0 0

@@ -1,0 +1,3 @@
+export CARGO_BUILD_JOBS=3 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
+S=/tmp/claude-0/s/495522878039/scratchpad
+T=/tmp/claude-0/s/495522878039/scratchpad/t-head/release/deps/review_12212-d7d692b5df47392a

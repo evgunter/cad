@@ -1,0 +1,26 @@
+
+running 1 test
+CUT spring 2 round: swept in 0.8s, volume 0.483161498
+CUT spring 2 round: a wall (3, 25), degrees (2, 3), shown false 0.00s
+CUT spring 2 round: a wall (3, 25), degrees (2, 3), shown false 0.00s
+CUT spring 2 round: a wall (3, 25), degrees (2, 3), shown false 0.00s
+CUT spring 2 round: a wall (3, 25), degrees (2, 3), shown false 0.00s
+RES spring 2 round: less: body 0.3723341410 faces 6 tier3 true [37.6s]
+test cuts::c_spring has been running for over 60 seconds
+RES spring 2 round: common: body 0.1108273074 faces 6 tier3 true [27.1s]
+CUT spring 2 round: parts 0.372334141 + 0.110827307 against 0.483161498
+RES spring 2 round: UNION l r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225214817197529e-9, None, ZeroWord(0))), terminal_sliv [3.1s]
+RES spring 2 round: UNION r l: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.2252150557177995e-9, None, ZeroWord(0))), terminal_sli [3.1s]
+RES spring 2 round: common l r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225214817197529e-9, None, ZeroWord(0))), terminal_sliv [3.0s]
+RES spring 2 round: l less r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225214817197529e-9, None, ZeroWord(0))), terminal_sliv [3.1s]
+RES TURNED spring 2 round: less: body 0.3723341860 faces 6 tier3 true [76.5s]
+RES TURNED spring 2 round: common: body 0.1108272799 faces 6 tier3 true [68.1s]
+CUT TURNED spring 2 round: parts 0.372334186 + 0.110827280 against 0.483161498
+RES TURNED spring 2 round: UNION l r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225298590517576e-9, None, ZeroWord(0))), terminal_sliv [3.7s]
+RES TURNED spring 2 round: UNION r l: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225298447032726e-9, None, ZeroWord(0))), terminal_sliv [3.5s]
+RES TURNED spring 2 round: common l r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225298590517576e-9, None, ZeroWord(0))), terminal_sliv [3.4s]
+RES TURNED spring 2 round: l less r: REFUSED Escalated(AskedReading { decision: Coincidence(SectorSide, Moot), diag: Indeterminate { margin: MarginDiag(Value(-2.225298590517576e-9, None, ZeroWord(0))), terminal_sliv [3.6s]
+test cuts::c_spring ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 262.38s
+

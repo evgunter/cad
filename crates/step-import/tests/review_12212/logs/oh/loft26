@@ -1,0 +1,24 @@
+
+running 1 test
+CUT loft leaning 2.6: a wall (2, 3), degrees (1, 2), shown false 0.03s
+CUT loft leaning 2.6: a wall (2, 3), degrees (1, 2), shown true 0.00s
+CUT loft leaning 2.6: a wall (2, 3), degrees (1, 2), shown false 0.03s
+CUT loft leaning 2.6: a wall (2, 3), degrees (1, 2), shown true 0.00s
+RES loft leaning 2.6: less: body 2.8000000000 faces 6 tier3 true [1.5s]
+RES loft leaning 2.6: common: body 5.2000000000 faces 6 tier3 true [0.9s]
+CUT loft leaning 2.6: parts 2.800000000 + 5.200000000 against 8.000000000
+RES loft leaning 2.6: UNION l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES loft leaning 2.6: UNION r l: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(3v1), other_kind: Nurbs } [0.0s]
+RES loft leaning 2.6: common l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES loft leaning 2.6: l less r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES TURNED loft leaning 2.6: less: body 2.8000000000 faces 6 tier3 true [1.3s]
+RES TURNED loft leaning 2.6: common: body 5.2000000000 faces 6 tier3 true [1.2s]
+CUT TURNED loft leaning 2.6: parts 2.800000000 + 5.200000000 against 8.000000000
+RES TURNED loft leaning 2.6: UNION l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES TURNED loft leaning 2.6: UNION r l: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(3v1), other_kind: Nurbs } [0.0s]
+RES TURNED loft leaning 2.6: common l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES TURNED loft leaning 2.6: l less r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+test cuts::c_loft_leans ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 5.43s
+

@@ -1,0 +1,22 @@
+
+running 1 test
+RES 2.6: imported, volume 1.2750000000, faces [Plane, Plane, Plane, Nurbs, Plane, Plane]
+CUT lean 2.6, through the wall: a wall (4, 2), degrees (3, 1), shown false 2.14s
+RES lean 2.6, through the wall: less: body 0.5100000000 faces 6 tier3 true [0.5s]
+RES lean 2.6, through the wall: common: body 0.7650000000 faces 6 tier3 true [0.5s]
+CUT lean 2.6, through the wall: parts 0.510000000 + 0.765000000 against 1.275000000
+RES lean 2.6, through the wall: UNION l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+RES lean 2.6, through the wall: UNION r l: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(4v1), other_kind: Nurbs } [0.3s]
+RES lean 2.6, through the wall: common l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+RES lean 2.6, through the wall: l less r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+RES TURNED lean 2.6, through the wall: less: body 0.5100000000 faces 6 tier3 true [0.9s]
+RES TURNED lean 2.6, through the wall: common: body 0.7650000000 faces 6 tier3 true [0.8s]
+CUT TURNED lean 2.6, through the wall: parts 0.510000000 + 0.765000000 against 1.275000000
+RES TURNED lean 2.6, through the wall: UNION l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+RES TURNED lean 2.6, through the wall: UNION r l: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(4v1), other_kind: Nurbs } [0.3s]
+RES TURNED lean 2.6, through the wall: common l r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+RES TURNED lean 2.6, through the wall: l less r: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(4v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.3s]
+test cuts::c_lean ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 7.26s
+

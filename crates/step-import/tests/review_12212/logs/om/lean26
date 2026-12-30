@@ -1,0 +1,22 @@
+
+running 1 test
+RES 2.6: imported, volume 1.2750000000, faces [Plane, Plane, Plane, Nurbs, Plane, Plane]
+CUT lean 2.6, through the wall: a wall (4, 2), degrees (3, 1), shown false 0.00s
+RES lean 2.6, through the wall: less: body 0.5100000000 faces 6 tier3 true [1.0s]
+RES lean 2.6, through the wall: common: body 0.7650000000 faces 6 tier3 true [0.5s]
+CUT lean 2.6, through the wall: parts 0.510000000 + 0.765000000 against 1.275000000
+RES lean 2.6, through the wall: UNION l r: body 1.2750000000 faces 6 tier3 true [0.7s]
+RES lean 2.6, through the wall: UNION r l: body 1.2750000000 faces 6 tier3 true [0.6s]
+RES lean 2.6, through the wall: common l r: empty [4.0s]
+RES lean 2.6, through the wall: l less r: body 0.5100000000 faces 6 tier3 true [5.2s]
+RES TURNED lean 2.6, through the wall: less: body 0.5100000000 faces 6 tier3 true [1.6s]
+RES TURNED lean 2.6, through the wall: common: body 0.7650000000 faces 6 tier3 true [1.8s]
+CUT TURNED lean 2.6, through the wall: parts 0.510000000 + 0.765000000 against 1.275000000
+RES TURNED lean 2.6, through the wall: UNION l r: body 1.2750000000 faces 6 tier3 true [1.8s]
+RES TURNED lean 2.6, through the wall: UNION r l: body 1.2750000000 faces 6 tier3 true [1.4s]
+RES TURNED lean 2.6, through the wall: common l r: empty [8.6s]
+RES TURNED lean 2.6, through the wall: l less r: body 0.5100000000 faces 6 tier3 true [12.0s]
+test cuts::c_lean ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 23 filtered out; finished in 39.34s
+

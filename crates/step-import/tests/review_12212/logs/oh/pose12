@@ -1,0 +1,26 @@
+
+running 1 test
+RES leg: imported, volume 0.1072227319, faces [Nurbs, Plane, Plane, Plane, Plane, Plane]
+RES leg: imported, volume 0.2203203366, faces [Nurbs, Plane, Plane, Plane, Plane, Plane]
+RES pose: holed: body 0.6596796634 faces 12 tier3 true [3.9s]
+RES pose: near 0.107222732 holed 0.659679663; right: union 0.661108662 common 0.105793733 less 0.001428999
+RES pose: union near holed: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES pose: union holed near: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+RES pose: common near holed: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES pose: common holed near: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+RES pose: less near holed: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } [0.0s]
+RES pose: less holed near: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+RES fold near holed top: Refused(Judgement { a: 0, b: 1, error: CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } })
+RES fold top near holed: Refused(Judgement { a: 1, b: 2, error: CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } })
+RES fold holed top near: Refused(Judgement { a: 0, b: 2, error: CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } })
+RES fold near off holed: Refused(Judgement { a: 0, b: 2, error: CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(7v1), other_kind: Nurbs } })
+RES fold off holed near: Refused(Judgement { a: 1, b: 2, error: CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(7v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } })
+RES chain: near low: empty [0.4s]
+RES chain: near high: body 0.1072227319 faces 6 tier3 true [2.0s]
+RES legs: near and far: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+RES legs: near less far: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+RES legs: near common far: REFUSED CurvedPairUnsupported { op: None, site: OneSheetUnshown(ComesNear), operand: A, face: FaceKey(1v1), kind: Nurbs, other_face: FaceKey(1v1), other_kind: Nurbs } [0.0s]
+test ops::the_pose_and_folds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 23.48s
+

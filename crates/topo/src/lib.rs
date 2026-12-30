@@ -2413,3 +2413,18 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// REVIEW 12212 probe door: `None` where shown, else why not; asked at a band.
+#[doc(hidden)]
+pub fn review_one_sheet_at<T: geom_core::SpanLocate>(
+    s: &geom::Surface<T>,
+    zero: f64,
+    clear: f64,
+) -> Result<(), crate::boolean::SheetUnshown> {
+    one_sheet::keeps_to_one_sheet(s, geom_core::Band::new(zero, clear).expect("a band"))
+}
+/// The same at 1e-9, 1e-8.
+#[doc(hidden)]
+pub fn review_one_sheet<T: geom_core::SpanLocate>(s: &geom::Surface<T>) -> bool {
+    review_one_sheet_at(s, 1e-9, 1e-8).is_ok()
+}
