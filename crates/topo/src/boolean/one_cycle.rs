@@ -420,7 +420,9 @@ fn fuse_at<T: Decide + crate::props::AtRestPolicy>(
         };
     }
     let joint = super::zip::Joint::between(body, at[0], at[1]).ok_or_else(gone)?;
-    super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)
+    // The joint runs across two cycles, so it divides no face.
+    let fusion = super::zip::fuse_by_joint(body, joint, ends[0], joint_desync, tol)?;
+    Ok(fusion.consuming())
 }
 
 /// The records after `made`, the record two cycles were joined at, became
@@ -479,7 +481,7 @@ fn reread<T: Decide + crate::props::AtRestPolicy>(
     let landed = crate::contact_records::landings(
         &cells,
         &lineage,
-        (&[body], None),
+        (&[body], &[]),
         &mut crate::contact_records::Confirms::new(1),
         band,
         T::region_lane(),

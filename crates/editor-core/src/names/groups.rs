@@ -134,6 +134,9 @@ pub(crate) struct Rederived {
     pub(crate) groups: GroupRecord,
     /// The vertex bases the fold's entity-followed groups answer for.
     pub(crate) by_fold: BTreeSet<StableName>,
+    /// The edges that share the line their name cites with another
+    /// (`names::shared_lines`), which the fold's own steps may not see.
+    pub(crate) shared: BTreeSet<topo::EdgeKey>,
 }
 
 /// One group's count, as the rung reads it: the distinct entities of

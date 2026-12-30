@@ -17,12 +17,12 @@ use sweep::blend::{BandSense, BlendError, RimSide, UnbuiltRun, chamfer_edges, fi
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::{AtRestBody, ContactMark, EdgeKey, FaceKey};
 
-const PIPE: f64 = 0.010;
-const PIPE_LONG: f64 = 0.080;
-const BRANCH: f64 = 0.006;
+pub(crate) const PIPE: f64 = 0.010;
+pub(crate) const PIPE_LONG: f64 = 0.080;
+pub(crate) const BRANCH: f64 = 0.006;
 const BRANCH_LONG: f64 = 0.040;
-const HOLE: f64 = 0.003;
-const BALL: f64 = 0.001;
+pub(crate) const HOLE: f64 = 0.003;
+pub(crate) const BALL: f64 = 0.001;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -30,7 +30,7 @@ fn tol() -> Tol {
 
 /// A rod of radius `r`, `h` long from `plane`'s origin along its normal,
 /// whose seam stands on the plane's first axis.
-fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
+pub(crate) fn rod(plane: SketchPlane<f64>, r: f64, h: f64) -> AtRestBody<f64> {
     let ring = RawLoop::new([(
         Point2::new(r, 0.0),
         Segment::Arc(Arc2 {
@@ -56,7 +56,7 @@ fn pipe(long: f64) -> AtRestBody<f64> {
 }
 
 /// A plane at `o` whose axes are the units along `u` and `v`.
-fn plane(o: [f64; 3], u: [f64; 3], v: [f64; 3]) -> SketchPlane<f64> {
+pub(crate) fn plane(o: [f64; 3], u: [f64; 3], v: [f64; 3]) -> SketchPlane<f64> {
     let [x, y, z] = o;
     let [u, v] = [u, v].map(|[x, y, z]| Vec3::new(x, y, z));
     sweep::test_support::sketch_from_axes(Point3::new(x, y, z), u, v, tol())
@@ -83,12 +83,12 @@ fn cross(from: f64, r: f64, at: f64) -> AtRestBody<f64> {
     )
 }
 
-fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+pub(crate) fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     let made = topo::union(a, b, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
 
-fn cut(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+pub(crate) fn cut(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     let made = topo::subtract(a, b, tol()).unwrap();
     made.body().unwrap().body.clone()
 }
@@ -107,11 +107,11 @@ fn seamed(drilled: bool, wide: f64, narrow: f64) -> AtRestBody<f64> {
 }
 
 /// A branch along x on a pipe `long` long.
-fn tee(long: f64) -> AtRestBody<f64> {
+pub(crate) fn tee(long: f64) -> AtRestBody<f64> {
     united(&pipe(long), &rod(SketchPlane::yz(), BRANCH, BRANCH_LONG))
 }
 
-fn shaft() -> AtRestBody<f64> {
+pub(crate) fn shaft() -> AtRestBody<f64> {
     let back = RigidMotion::translation(Vec3::new(-0.020, 0.0, 0.0)).unwrap();
     let hole = topo::transform_rigid(&*rod(SketchPlane::yz(), HOLE, 0.040), &back).unwrap();
     let hole = topo::test_support::finished("hole", hole, tol());
@@ -120,7 +120,7 @@ fn shaft() -> AtRestBody<f64> {
 
 /// The edges between two cylinders of unlike radii, on the side of x that
 /// `side` names.
-fn rim(b: &AtRestBody<f64>, side: f64) -> Vec<EdgeKey> {
+pub(crate) fn rim(b: &AtRestBody<f64>, side: f64) -> Vec<EdgeKey> {
     b.edges()
         .map(|(e, _)| e)
         .filter(|&e| {
