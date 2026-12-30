@@ -601,6 +601,8 @@ mod an_ellipse_arc_refuses_every_sweep_as_unbuilt;
 mod an_inside_out_thin_tube_operand;
 #[path = "an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed.rs"]
 mod an_interior_loop_on_a_one_band_ball_is_cut_in_and_its_cut_closed;
+#[path = "an_island_of_a_closed_sheet_merges_back.rs"]
+mod an_island_of_a_closed_sheet_merges_back;
 #[path = "an_operations_searches_start_at_the_boxes.rs"]
 mod an_operations_searches_start_at_the_boxes;
 #[path = "at_rest_pcurve_faces.rs"]
@@ -2163,6 +2165,8 @@ mod review_pair_walk_names;
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
 #[path = "a_plane_a_loft_only_touches.rs"]
 mod a_plane_a_loft_only_touches;
+#[path = "a_ray_beside_a_ruling_crosses_no_face_far_off_it.rs"]
+mod a_ray_beside_a_ruling_crosses_no_face_far_off_it;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]

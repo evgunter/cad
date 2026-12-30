@@ -361,8 +361,7 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   undecided reading outside any question of the reader door.
   - **Written, not merged** (`attempts/ladder-answers-1`, then `-2`): `chart_singularity`'s
     `Sides::holds`, `sphere_region_material_sign`; `cycles_wrap`, `walls_cross`,
-    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link::place` if PR 10855's
-    ruling leaves it standing.
+    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link`'s `place`.
   - **`climb_paths` and `path_ring_side`** (`chord_join`), by themselves: a draw of
     two decided paths that differ comes first. If a member can have them differ, it is
     an agreeing ladder.
@@ -395,3 +394,29 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),
     `link::second_order`'s `thorns` (an unread pair ends it, so none is kept), and
     `junction_end_boundary_clear` (its marker proves it).
+- 2026-12-29 — **Part 2, the fourth group, in `topo`** (`attempts/ladder-answers-2`): six
+  questions, `cycles_wrap` (`ShellRead::GroupWraps`), `walls_cross`
+  (`MovedWallsCross`), `pairs_parity` (`RingPathRead::Parity`), `gaps_apart`
+  (`ReplaceFaceRead::GapPast`), `carried_alike` (`CarriedAlike`) and `link`'s `place`
+  (`LinkRead::InSector`). Each has a box row, red under a reading in band dropped at
+  its site.
+  - The parity and the place have three answers, and each is a verdict of its own. A
+    place asked inside an attempt that is given up leaves nothing
+    (`a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it`).
+  - At `carried_alike`'s two sides a fault that passes a side in band cannot answer: it
+    has no image, and the next step panics on it. One that reads it as a side with no
+    image does, and turns the row red.
+  - *Left as it is*: `place` reads both turns of a wedge at once, so a wedge that one
+    turn rules out leaves the other's reading open beside the answer, and a leaf is
+    split for it. It was so before.
+  - **A question refused on no margin leaves `DoorRead::Unanswered`, which ends a drive
+    at its witness, and that is owed only where a box's width may have lost the
+    reading.** Without a question the refusal left nothing. `place` is refused so at a
+    corner's own point, its callers go past it and answer, and a gap held at nought
+    between two cells that touch was refused at every width (PR 12244's review; on no
+    main). `AttemptEnd::Decided` is a site's claim that every member is refused alike,
+    and leaves nothing. `place` makes it by `Unsettled::lost_over_a_box`, and
+    `pairs_parity` for a piece of no length. Rows:
+    `a_refusal_that_every_member_shares_leaves_nothing_open`,
+    `a_box_refused_with_nothing_open_is_refused_at_every_member`, and the drive
+    `a_gap_held_at_nought_between_cells_that_touch_certifies_interval`.
