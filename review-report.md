@@ -109,6 +109,10 @@ cannot be taken again as the README says.
 moved from `CurvedPierceUnsupported` to a later `GermSectionUnbuilt`. Both ran on a loaded machine. Over
 the first four sets the totals are 6,918 s against main's 5,782 s.
 
+**11. NOTE. Three of the unit's files are not rustfmt-clean at the frozen head**: `chain.rs`, `near.rs` and
+`two_certificates.rs` in `analysis/splice/span-lies/`. sure, DEMONSTRATED: `local-scripts/hooks/pre-push`
+refuses a new branch cut from this head because of them. This review's branch is therefore cut from main.
+
 ## The claims
 
 | | verdict | by |
