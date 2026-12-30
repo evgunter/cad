@@ -38,9 +38,9 @@
 //! a fitted spline does not certify, and none has to be: what is owed is that
 //! it stands near it, and that two that are read at one place agree.
 //!
-//! **What an axis is** ([`Edge::axis`]). A fixed vector for a stretch of one of
-//! the two edges, whose carrier's slope stays all over the stretch within
-//! [`CONE`] of it. A fitted carrier is certified by its place, so its stretch
+//! **What an axis is** ([`Edge::axis`]). The chord of a stretch of one of the two
+//! edges, whose carrier's slope stays all over the stretch within [`CONE`] of
+//! it. A fitted carrier is certified by its place, so its stretch
 //! is also to be long against what the band lets it stray by ([`STRETCH`]):
 //! any curve that is within that of it goes the axis's way over the
 //! stretch, to within a quarter. A shorter piece has the axis of the stretch
@@ -93,6 +93,11 @@ const CONE: f64 = 0.125;
 /// each face's own end within one of its edge: a curve no more than two off it
 /// goes at most `asin(4/16)` off its way over the stretch.
 const STRETCH: f64 = 16.0;
+
+/// How often a stretch is cut in half to enclose its slopes, where an axis is
+/// asked for. An enclosure over a long one is wider than its slopes are.
+// work-bound: cap — the stretch has no axis, and its halves are asked: `CurvedUnread::SheetsNotShownApart` where none has one
+const CUTS: u32 = 6;
 
 /// The least cosine that a turn's product has with the axis: past
 /// `sin(2·asin CONE)`, which is under it, so that the product has one sign
@@ -160,22 +165,14 @@ pub(super) fn keep_apart<T: Real>(
     run: Run,
     band: Band,
 ) -> Result<(), WedgeRefusal> {
-    let new: Result<_, WedgeRefusal> = T::certified(RunApart {
+    T::certified(RunApart {
         body,
         a,
         b,
         run,
         band,
         most: MOST_PAIRS,
-    });
-    let way = match run {
-        Run::Together => super::run_sheets_old::Run::Together,
-        Run::Opposed => super::run_sheets_old::Run::Opposed,
-    };
-    let old = super::run_sheets_old::keep_apart(body, (a, b), way, band);
-    println!("RUNS old {} new {}", old.is_ok(), new.is_ok());
-    assert!(old.is_err() || new.is_ok(), "LOST RUN {a:?} {b:?}");
-    new?;
+    })?;
     Ok(())
 }
 
@@ -281,7 +278,6 @@ impl<T: Real> geom_core::CertifyHalf<T> for RunApart<'_, T> {
                 }
             }
         }
-        println!("PAIRS {read}");
         Ok(())
     }
 }
@@ -394,31 +390,38 @@ impl Edge {
     }
 
     /// **An axis for the edge over the stretch `(lo, hi)`** of its parameters
-    /// (module docs): the middle of its slopes over it, of any length. `None`
-    /// where they do not all stand within [`CONE`] of that, or the carrier is a
-    /// fitted one and the stretch no longer than [`STRETCH`].
+    /// (module docs): its chord. `None` where its slopes over the stretch are not
+    /// shown to stand within [`CONE`] of that, or the carrier is a fitted one and
+    /// the chord no longer than [`STRETCH`].
     fn axis(&self, (lo, hi): (f64, f64), band: Band) -> Option<Vec3<Interval>> {
-        let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
-        let middle = |x: Interval| {
-            let e = x.ends()?;
-            Some(Interval::from_f64(geom::mid_param(e.lo(), e.hi())))
-        };
-        let axis = Vec3::new(middle(slope.x)?, middle(slope.y)?, middle(slope.z)?);
-        let along = slope.dot(axis);
-        let within =
-            Interval::from_f64(CONE).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
-        // `sin ≤ CONE·cos` is no more than `sin ≤ CONE`.
-        if !positive(along) || !positive(within) {
+        let [from, to] = [lo, hi].map(|t| self.carrier.eval(point(t)));
+        let chord = to - from;
+        let least = point(STRETCH * band.zero()).powi(2);
+        if is_fitted(&self.carrier) && !positive(chord.norm_squared() - least) {
             return None;
         }
-        if is_fitted(&self.carrier) {
-            let [from, to] = [lo, hi].map(|t| self.carrier.eval(Interval::from_f64(t)));
-            let least = Interval::from_f64(STRETCH * band.zero()).powi(2);
-            if !positive((to - from).norm_squared() - least) {
-                return None;
-            }
+        let middle = |x: Interval| {
+            let e = x.ends()?;
+            Some(point(geom::mid_param(e.lo(), e.hi())))
+        };
+        let axis = Vec3::new(middle(chord.x)?, middle(chord.y)?, middle(chord.z)?);
+        self.keeps_to(axis, (lo, hi), CUTS).then_some(axis)
+    }
+
+    /// Whether every slope of the carrier over `(lo, hi)` is shown to stand
+    /// within [`CONE`] of `axis`, the stretch cut in half up to `cuts` times over.
+    fn keeps_to(&self, axis: Vec3<Interval>, (lo, hi): (f64, f64), cuts: u32) -> bool {
+        let slope = self.carrier.deriv(Interval::from_bounds(lo, hi));
+        let along = slope.dot(axis);
+        let within = point(CONE).powi(2) * along.powi(2) - slope.cross(axis).norm_squared();
+        // `sin ≤ CONE·cos` is no more than `sin ≤ CONE`.
+        if positive(along) && positive(within) {
+            return true;
         }
-        Some(axis)
+        let mid = geom::mid_param(lo, hi);
+        cuts > 0
+            && self.keeps_to(axis, (lo, mid), cuts - 1)
+            && self.keeps_to(axis, (mid, hi), cuts - 1)
     }
 }
 
@@ -441,6 +444,11 @@ struct Sheeted {
     along: bool,
     /// Whether the face is a spline's.
     turns: bool,
+}
+
+/// The one number `x`.
+fn point(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
 }
 
 /// Whether `x` is certified and more than zero.
@@ -472,7 +480,7 @@ impl Piece {
     /// zero only where the two edges run exactly parallel, and where they do
     /// not they keep a sign past the place that the sheets cross.
     fn sheets_apart(&self, other: &Self, run: Run, axis: Vec3<Interval>) -> bool {
-        let square = |x: f64| Interval::from_f64(x).powi(2);
+        let square = |x: f64| point(x).powi(2);
         let long = axis.norm_squared();
         // Whether the normal stands across the axis, to within `LEAN`.
         let across = |m: Vec3<Interval>| {
@@ -500,8 +508,3 @@ impl Piece {
         })
     }
 }
-
-#[cfg(test)]
-#[allow(warnings, clippy::all)]
-#[path = "run_probe.rs"]
-mod probe;

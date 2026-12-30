@@ -13837,11 +13837,7 @@ mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
-#[cfg(test)]
-mod probe_jaws;
 mod run_sheets;
-#[allow(warnings, clippy::all)]
-mod run_sheets_old;
 mod spline_apart;
 #[cfg(test)]
 mod standing_rows;
