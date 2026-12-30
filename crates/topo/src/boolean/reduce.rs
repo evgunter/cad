@@ -2187,7 +2187,8 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // touch at an end the found crossings are the cover's to
         // contradict and are not placed; a touch inside the span is
         // no contradiction, and a window the face may hold still
-        // refuses.
+        // refuses. Only a spline has one: the spiric's door reads a
+        // graze as a window over its whole span.
         let touches = inside_touch(&answer);
         let answer = if touch_at_end.is_some() {
             touches_of(answer)
