@@ -4,7 +4,7 @@ kind: issue
 title: A corner where four flat faces meet refuses a shell, where the walls would split it
 status: open
 opened: 2026-12-30
-priority: P3
+priority: P1
 cost: H
 ---
 
