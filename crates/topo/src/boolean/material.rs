@@ -26,7 +26,7 @@ use super::holdings::{Held, HeldRefusal, Holdings};
 use super::nary::ToolMaterial;
 use super::ops::{BooleanBody, FusedEdge, FusedTool, KilledSplits, OperandKeys};
 use super::overlap::{CarrierRegion, RegionCell, RegionMeets};
-use super::{BooleanError, Cell, Operand, OperandRecords, ToolFold, ToolStep};
+use super::{BooleanError, Cell, Operand, OperandRecords, ToolFold, ToolStep, ToolVertex};
 use crate::body::Body;
 use crate::coincidence::{Backing, RowCell};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
@@ -65,7 +65,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             body: fused.body.clone(),
             records: fused.contacts().carried(),
             through,
-            folds: vec![fold_of(material, Some)?],
+            folds: vec![fold_of(material, Some, Some)?],
         });
     }
     let mut body = crate::carve::solids_alone(tool, standing).map_err(|_| {
@@ -91,7 +91,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             &material.body().contacts().carried(),
             &mut records,
         )?;
-        folds.push(fold_of(material, |e| keys.edge(e))?);
+        folds.push(fold_of(material, |e| keys.edge(e), |v| keys.vertex(v))?);
     }
     let (mut records, moved) = through.onto_material(riding, records, (tool, &body));
     if !moved.is_empty() {
@@ -162,27 +162,40 @@ impl<T: AtRestPolicy> Assembled<T> {
             through, mut folds, ..
         } = self;
         through.restate(out, bodies, band)?;
-        for (_, e) in folds.iter_mut().flat_map(|fold| &mut fold.edges) {
-            *e = through.edge(*e);
+        for fold in &mut folds {
+            for (_, e) in &mut fold.edges {
+                *e = through.edge(*e);
+            }
+            for (_, v) in &mut fold.vertices {
+                *v = through.tool_vertex(*v, bodies[1])?;
+            }
         }
         out.lost.fused_by(folds);
         Ok(())
     }
 }
 
-/// `material`'s fold, each edge it ended with given by `key`.
+/// `material`'s fold, each edge and vertex it ended with given by its key
+/// in the material. Which vertices are the tool's is [`Through::tool_vertex`]'s
+/// to say.
 ///
 /// # Errors
 ///
-/// [`BooleanError::JoinDesync`] where `key` gives none.
+/// [`BooleanError::JoinDesync`] where `edge` or `vertex` gives no key.
 fn fold_of<T: AtRestPolicy>(
     material: ToolMaterial<T>,
-    key: impl Fn(EdgeKey) -> Option<EdgeKey>,
+    edge: impl Fn(EdgeKey) -> Option<EdgeKey>,
+    vertex: impl Fn(VertexKey) -> Option<VertexKey>,
 ) -> Result<ToolFold<T>, BooleanError> {
     let last: &Body<T> = &material.body().body;
     let edges = last
         .edges()
-        .map(|(e, _)| Some((e, key(e)?)))
+        .map(|(e, _)| Some((e, edge(e)?)))
+        .collect::<Option<_>>()
+        .ok_or(BooleanError::JoinDesync { what: UNREAD })?;
+    let vertices = last
+        .vertices()
+        .map(|(v, _)| Some((v, ToolVertex::Made(vertex(v)?))))
         .collect::<Option<_>>()
         .ok_or(BooleanError::JoinDesync { what: UNREAD })?;
     let step = |step: super::NaryStep<T>| ToolStep {
@@ -195,6 +208,7 @@ fn fold_of<T: AtRestPolicy>(
     Ok(ToolFold {
         steps: material.steps.into_iter().map(step).collect(),
         edges,
+        vertices,
     })
 }
 
@@ -286,6 +300,11 @@ fn same_pairs(
 /// beside it, for [`BooleanError::JoinDesync`].
 const UNHELD: &str = "a cut's material finished holding other records than the ones read back to \
                       its tool";
+
+/// A vertex that the fusing made under a key of the tool's
+/// ([`Through::tool_vertex`]), for [`BooleanError::JoinDesync`].
+const SHARED_KEY: &str = "a vertex that uniting a cut's tool made has the key of one of the tool's \
+                          own";
 
 /// What a fold refused to read back, for [`BooleanError::JoinDesync`].
 const UNREAD: &str = "a cell or record of a cut's material reads back to no cell or record of its \
@@ -1233,6 +1252,28 @@ impl Through {
     /// ([`Self::crossings`]) or the cut's own.
     fn vertex(&self, v: VertexKey) -> VertexKey {
         self.vertices.get(&v).copied().unwrap_or(v)
+    }
+
+    /// What `v`, a vertex of the material, is of `tool`. The material is
+    /// grown in a copy of the tool's own arena, whose keys it never uses
+    /// again, so a vertex that the union made has a key that no vertex of the
+    /// tool has.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::JoinDesync`] where the tool has a vertex of that key:
+    /// the cut's naming would read the one as the other.
+    fn tool_vertex<T: geom_core::Real>(
+        &self,
+        v: ToolVertex,
+        tool: &Body<T>,
+    ) -> Result<ToolVertex, BooleanError> {
+        let (ToolVertex::Own(v) | ToolVertex::Made(v)) = v;
+        match self.vertices.get(&v) {
+            Some(&own) => Ok(ToolVertex::Own(own)),
+            None if tool.get_vertex(v).is_none() => Ok(ToolVertex::Made(v)),
+            None => Err(BooleanError::JoinDesync { what: SHARED_KEY }),
+        }
     }
 
     /// The last edge of the material that [`Self::hops`] leads `e` to.

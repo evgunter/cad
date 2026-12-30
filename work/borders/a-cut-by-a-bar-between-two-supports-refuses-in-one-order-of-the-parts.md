@@ -66,3 +66,11 @@ has no entry in the holders or a record cites no place. In `restate` and
 `vertex` return an unknown key unchanged, and it is refused only later, by
 `held_by(tool)` or `tool.get_face`. Next step: give each site its own words, or
 log the site, and run the one order that refuses.
+
+## A pinwheel of three boxes, 2026-12-29
+
+Three boxes that touch each other in a ring refuse with the same words:
+x 2..3, y 2..3, z 0..3; x 1..2, y 0..3, z 0..2; and x 0..3, y 1..2, z 2..3. United first, they
+cut a block of 1.5..2.5 each way to 0.25, and one of -1..5 each way to 204. That the cause is the one
+above is a guess. The first place to look is `Through::images`
+(`crates/topo/src/boolean/material.rs`).

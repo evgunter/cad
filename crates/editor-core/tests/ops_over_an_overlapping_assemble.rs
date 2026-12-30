@@ -963,18 +963,17 @@ fn a_cut_by_the_crossed_bars_cuts_by_their_material() {
     }
 }
 
-/// **A cut that leaves the crossing of the bars' skins refuses its
-/// names**: the block `t` about both bars' tops keeps four vertices where
-/// an edge of one bar pierces a side of the other. The kernel builds the
-/// cut (`crates/topo/tests/a_boolean_of_overlapping_solids.rs`), and a
-/// vertex where cells of one operand alone cross has no name yet
-/// (`work/bypiece/a-vertex-where-a-cuts-tool-pieces-cross-has-no-name.md`).
+/// **A cut that leaves the crossing of the bars' skins names it**: the block
+/// `t` about both bars' tops keeps four vertices where an edge of one bar
+/// pierces a side of the other
+/// (`intent_dprime3_assemble_product_slot::a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines`
+/// checks what they are named). It builds at `Interval` too.
 #[test]
-fn a_cut_leaving_the_crossing_of_the_bars_skins_refuses_its_names() {
+fn a_cut_leaving_the_crossing_of_the_bars_skins_is_named() {
     let (doc, x, _, asm) = crossed("cut-by-crossed-bars");
     let (doc, t) = block_in(doc, x, T);
     let (doc, cut) = boolean(doc, '−', t.into(), asm);
-    assert_refused("t − ⊔", &doc, cut, "FusedToolPoint");
+    assert_built("t − ⊔", &doc, cut, 0, 1, 14.75);
 }
 
 /// **A cut that leaves a rim where two bars meet names it**: a strip through

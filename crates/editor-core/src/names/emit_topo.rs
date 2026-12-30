@@ -33,7 +33,7 @@ use super::seam_pair;
 use super::shared_lines::{Cited, SharedLines};
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
-use super::tool_edges::{Kept, Lain, Lies, ToolEdges};
+use super::tool_edges::{Kept, Lain, Lies, Meeting, ToolEdges, ToolPoint};
 use crate::node::RecipeNodeId;
 use geom_core::Tol;
 
@@ -1745,13 +1745,22 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     // copy's divider walls (N2), read through the faces' obstacles. The
     // corner's faces are its parent, and its pieces are the faces that
     // hold part of them (`held_by`).
+    let tool_edges = ToolEdges::of(lost.fused(), naming, b.body, bnd)?;
     let corner_faces = |side: OpSide<VertexKey>| {
         let (op, k) = side.of(a, b);
-        let faces = live_vertex_faces(
-            op.body,
-            k,
-            "its operand's table names the corner, and a table names its own body's live entities",
-        );
+        let made = match side {
+            OpSide::A(_) => None,
+            OpSide::B(k) => tool_edges.made_faces(k),
+        };
+        let faces = made.unwrap_or_else(|| {
+            let at = live_vertex_faces(
+                op.body,
+                k,
+                "its operand's table names the corner, and a table names its own body's live \
+                 entities",
+            );
+            at.into_iter().collect()
+        });
         faces.into_iter().map(move |f| side.with(f))
     };
     // Whether a face of the corner has a part at result vertex `v`.
@@ -1766,7 +1775,6 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         obstacles.split_corner(body, &parent, copies, &pieces, &wall)
     };
 
-    let tool_edges = ToolEdges::of(lost.fused(), naming, b.body, bnd)?;
     let (edge_groups, side_holds, descent) = name_boolean_edges(
         node,
         op,
@@ -2633,7 +2641,18 @@ fn name_boolean_edges<T: Decide>(
             [one] => {
                 let (r0, r1) = edge_ends(op.body, root_key);
                 let (e0, e1) = edge_ends(body, *one);
-                let at = |v| operand_vertex_keys(naming, inv_vertices, &fused, v);
+                let at = |v| {
+                    let mut keys = operand_vertex_keys(naming, inv_vertices, &fused, v)?;
+                    // A corner that parts of a cut's tool share has the key
+                    // of one of them, and is each.
+                    let shared = keys.iter().filter(|(of, _)| *of == topo::Operand::B);
+                    let shared: Vec<VertexKey> = shared.map(|&(_, k)| k).collect();
+                    for k in shared {
+                        let corners = tool_edges.corners_at(k, b.table)?;
+                        keys.extend(corners.into_iter().map(|w| (topo::Operand::B, w)));
+                    }
+                    Ok::<_, NamingError>(keys)
+                };
                 let (k0, k1) = (at(e0)?, at(e1)?);
                 let side = root.operand();
                 (k0.contains(&(side, r0)) && k1.contains(&(side, r1)))
@@ -3009,7 +3028,7 @@ fn name_boolean_vertices<T: Decide>(
     // leaves at its point is named as a point of its edge's interior, as
     // one a hair away would be. Where the result vertex is still one, its
     // edge names it (`emit::finish`).
-    let named_in_at =
+    let upstream_at =
         |v: VertexKey, side: OpSide<VertexKey>| -> Result<Option<Upstream>, NamingError> {
             let (op, k) = side.of(a, b);
             let name = op.table.name_of(&ent(0, EntityKey::Vertex(k)));
@@ -3020,11 +3039,43 @@ fn name_boolean_vertices<T: Decide>(
             }
             upstream_name(op.table, op.node, ent(0, EntityKey::Vertex(k))).map(Some)
         };
-    // The vertex named as operand vertex `side`, its upstream `u`.
-    let identity_of = |side: OpSide<VertexKey>, u: Upstream| {
-        let parent = side.map(EntityKey::Vertex).parent();
-        let (name, lineage) = side.cite_whole(node, a, b, &u);
-        (name, lineage, parent)
+    // The corners of the operands that `side` is at result vertex `v`, each
+    // with its name as this node cites it. The key of a vertex of a cut's
+    // fused tool is none or one of the corners that it is
+    // ([`ToolEdges::at_vertex`]), and one that is no corner of the tool is
+    // the point that its parts make, named for the tool's lines alone
+    // ([`tool_point`]), whatever of the other operand meets it.
+    let named_in_at = |v: VertexKey, side: OpSide<VertexKey>| -> Result<Vec<Corner>, NamingError> {
+        let at = match side {
+            OpSide::A(_) => None,
+            OpSide::B(k) => tool_edges.at_vertex(k, b.table)?,
+        };
+        let corners = match at {
+            None => vec![side],
+            Some(ToolPoint::Corners(ks)) => ks.into_iter().map(OpSide::B).collect(),
+            Some(ToolPoint::Made(lines)) => {
+                let point = tool_point(node, v, &lines, a, b, bnd)?;
+                let named = point.map(|(name, tied)| Corner {
+                    side,
+                    name,
+                    lineage: Lineage::minted(tied),
+                });
+                return Ok(named.into_iter().collect());
+            }
+            Some(ToolPoint::Untold) => Vec::new(),
+        };
+        let mut out = Vec::with_capacity(corners.len());
+        for corner in corners {
+            if let Some(u) = upstream_at(v, corner)? {
+                let (name, lineage) = corner.cite_whole(node, a, b, &u);
+                out.push(Corner {
+                    side: corner,
+                    name,
+                    lineage,
+                });
+            }
+        }
+        Ok(out)
     };
     // Candidate seam-vertex names, grouped for multiplicity: each name →
     // (descends-from-a-tie, vertices).
@@ -3036,12 +3087,11 @@ fn name_boolean_vertices<T: Decide>(
     // `BooleanNaming::cone_splits`). Keyed by the operand vertex it is
     // as well as its name, so a tied name's candidates are corners
     // apart, wherever they lie.
-    struct Corner {
+    struct Held {
         parent: Parent,
         held: CornerCopies,
     }
-    let mut corners: BTreeMap<(NameRef, ParentEntities<OpSide<VertexKey>>), Corner> =
-        BTreeMap::new();
+    let mut corners: BTreeMap<(NameRef, ParentEntities<OpSide<VertexKey>>), Held> = BTreeMap::new();
     for (v, _) in body.vertices() {
         // A vertex that is one of an operand's own vertices is that
         // vertex (N2), read at every operand key the boolean leaves at
@@ -3074,15 +3124,33 @@ fn name_boolean_vertices<T: Decide>(
             |side| named_in_at(v, side),
             |side| corner_at(side, v),
         )?;
+        if held.is_empty() {
+            for &(of, k) in &own_keys {
+                if of == topo::Operand::B
+                    && let Some(ToolPoint::Untold) = tool_edges.at_vertex(k, b.table)?
+                {
+                    return Err(fused_tool_point(v));
+                }
+            }
+        }
         if !held.is_empty() {
-            let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
+            let sides: BTreeSet<_> = held.iter().map(|corner| corner.side).collect();
             let mut said: Vec<_> = held
                 .into_iter()
-                .map(|(side, u)| identity_of(side, u))
+                .map(
+                    |Corner {
+                         side,
+                         name,
+                         lineage,
+                     }| {
+                        (name, lineage, side.map(EntityKey::Vertex).parent())
+                    },
+                )
                 .collect();
             // **Several corners of that operand that fused into one vertex are
             // one set** (N2), as several members' are at a union: no one of
-            // them is chosen by which the join kept.
+            // them is chosen by which the join kept, here or where a cut's
+            // tool was united.
             let one = if said.len() == 1 { said.pop() } else { None };
             let (name, lineage, parent) = one.unwrap_or_else(|| {
                 let tied = said.iter().any(|(_, lineage, _)| lineage.tied());
@@ -3104,7 +3172,7 @@ fn name_boolean_vertices<T: Decide>(
             });
             let at = corners
                 .entry((name.clone(), BTreeSet::from([sides])))
-                .or_insert_with(|| Corner {
+                .or_insert_with(|| Held {
                     parent,
                     held: CornerCopies {
                         name,
@@ -3535,6 +3603,23 @@ fn name_boolean_vertices<T: Decide>(
         let slot = groups.entry(name).or_insert((false, Vec::new()));
         slot.0 |= from_tie;
         slot.1.push(v);
+    }
+    // Two points at which the same lines of a cut's tool meet in the same
+    // senses tie (N4), as they do in the table of a union of its parts.
+    let mut points: BTreeMap<NameRef, usize> = BTreeMap::new();
+    for (name, sides) in corners.keys() {
+        let made = |s: &OpSide<VertexKey>| match s {
+            OpSide::A(_) => false,
+            OpSide::B(k) => tool_edges.made_faces(*k).is_some(),
+        };
+        if sides.iter().flatten().any(made) {
+            *points.entry(name.clone()).or_default() += 1;
+        }
+    }
+    for ((name, _), c) in &mut corners {
+        if points.get(name).is_some_and(|&n| n > 1) {
+            c.held.lineage = Lineage::minted(true);
+        }
     }
     let mut held = Vec::with_capacity(corners.len());
     for ((_, sides), c) in corners {
@@ -4018,6 +4103,123 @@ fn senses_at<'n, T: Decide>(
     Ok((out, fused.into_values().collect()))
 }
 
+/// **The name of a point that uniting a cut's tool made**, `v` in the cut's
+/// result, where the tool's `lines` meet (N2, `names/README.md`), as a union
+/// of the tool's parts names it, with whether it descends from a tie: the
+/// `Crossing` of one line and the face across it, or the `EdgeCrossing` of
+/// several. A line lies in the closed body of the tool's other solids on just
+/// the sides of the point on which the material has it no more
+/// ([`Meeting::rims`]). `None` where no line meets anything there.
+///
+/// # Errors
+///
+/// [`NamingError::UnsupportedSeamVertex`] where one line meets several faces;
+/// or as [`sense_of`] and [`sense_along_line`].
+fn tool_point<T: Decide>(
+    node: RecipeNodeId,
+    v: VertexKey,
+    lines: &Meeting,
+    a: &OperandCtx<'_, T>,
+    b: &OperandCtx<'_, T>,
+    bnd: geom_core::Band,
+) -> Result<Option<(NameRef, bool)>, NamingError> {
+    let (side, mut tied) = (topo::Operand::B, false);
+    let cite = |n: &NameRef| OpSide::on(side, ()).cite(node, a, b, n);
+    let (mut edges, mut senses) = (BTreeSet::new(), Vec::with_capacity(lines.rims.len()));
+    for (&edge, has) in &lines.rims {
+        let up = upstream_name(b.table, b.node, ent(0, EntityKey::Edge(edge)))?;
+        tied |= up.tied;
+        let [before, after] = has.map(|has| BTreeSet::from([!has]));
+        let sense = edge_reading(b.body, b.table, edge, &up.name)
+            .read(stored_sense(v, &before, &after)?, |s| {
+                cite(&NameRef::new(s.clone()))
+            })
+            .ok();
+        senses.push(EdgeSense {
+            edge: OpSide::B(edge),
+            name: (*up.name).clone(),
+            sense,
+        });
+        edges.insert(up.name);
+    }
+    let edges: Vec<NameRef> = edges.into_iter().collect();
+    let mut run = Vec::new();
+    for on in flush_lines(&edges, b, bnd)? {
+        let mut read = Vec::with_capacity(on.len());
+        for e in &on {
+            read.push((edge_line(&cite(e)), sense_of(v, &senses, side, e)?));
+        }
+        run.push(RunLine {
+            line: line_name(node, read.iter().map(|(l, _)| l.clone())),
+            sense: sense_along_line(v, read)?,
+        });
+    }
+    // A face of the material by the tool's faces that it holds.
+    let mut face = |held: &[FaceKey]| -> Result<NameRef, NamingError> {
+        let mut cited = Vec::with_capacity(held.len());
+        for &f in held {
+            let up = upstream_name(b.table, b.node, ent(0, EntityKey::Face(f)))?;
+            cited.push(OpSide::B(f).cite_whole(node, a, b, &up));
+        }
+        let of = HeldFace::of(node, cited, held.iter().copied().collect());
+        tied |= of.lineage.tied();
+        Ok(of.base)
+    };
+    // Seams between the same two names are one line, as their edges are one
+    // group.
+    let mut seams: BTreeMap<[NameRef; 2], [bool; 2]> = BTreeMap::new();
+    for ([x, y], &[before, after]) in &lines.seams {
+        let (x, y) = (face(x)?, face(y)?);
+        let (line, has) = if y < x {
+            ([y, x], [after, before])
+        } else {
+            ([x, y], [before, after])
+        };
+        let on = seams.entry(line).or_default();
+        *on = [on[0] | has[0], on[1] | has[1]];
+    }
+    for ([x, y], has) in seams {
+        // It runs in along the side whose loop runs it into the others.
+        let sense = match has {
+            [true, true] => Sense::Outside,
+            [true, false] => Sense::Through {
+                entering: vec![x.clone()],
+            },
+            _ => Sense::Through {
+                entering: vec![y.clone()],
+            },
+        };
+        let seam = name1(EntityKind::Edge, node, RoleSeg::Seam { a: x, b: y });
+        run.push(RunLine {
+            line: edge_line(&NameRef::new(seam)),
+            sense,
+        });
+    }
+    let seg = if run.len() >= 2 {
+        run.sort();
+        RoleSeg::EdgeCrossing(run)
+    } else {
+        let Some(RunLine { line: edge, sense }) = run.pop() else {
+            return Ok(None);
+        };
+        let across: Result<BTreeSet<NameRef>, _> =
+            lines.across.iter().map(|held| face(held)).collect();
+        let mut across = across?.into_iter();
+        match (across.next(), across.next()) {
+            (None, _) => return Ok(None),
+            (Some(face), None) => RoleSeg::Crossing { edge, sense, face },
+            (Some(_), Some(_)) => {
+                return Err(NamingError::UnsupportedSeamVertex {
+                    vertex: v,
+                    shape: SeamVertexShape::LineAcrossSeveralFaces,
+                });
+            }
+        }
+    };
+    let name = canonical::form(name1(EntityKind::Vertex, node, seg));
+    Ok(Some((NameRef::new(name), tied)))
+}
+
 /// The refusal of a point where the parts of a cut's fused tool meet.
 fn fused_tool_point(vertex: VertexKey) -> NamingError {
     NamingError::UnsupportedSeamVertex {
@@ -4367,6 +4569,14 @@ fn sense_of(
     first.sense.clone().ok_or(bug(UNSIDED))
 }
 
+/// A corner of an operand that a result vertex is, as the result cites it.
+#[derive(Clone)]
+struct Corner {
+    side: OpSide<VertexKey>,
+    name: NameRef,
+    lineage: Lineage,
+}
+
 /// The operand vertices that a result vertex stands for, and the operand keys
 /// there.
 type CornersRead<'a> = (
@@ -4375,7 +4585,9 @@ type CornersRead<'a> = (
 );
 
 /// **The corners of one operand that result vertex `vertex` is**, each with
-/// its upstream name: none where no operand names it. Each of `read` is the
+/// its name: none where no operand names it. `named_in` gives the named
+/// corners that one operand vertex is, which is several where a cut's tool was
+/// united at a corner of several parts. Each of `read` is the
 /// operand vertices that it stands for and the operand keys there, those of
 /// its own and then those it shares with the vertex it copies
 /// ([`StandsFor`]); the second is read only where the first names nothing, and
@@ -4396,16 +4608,18 @@ fn corners_held(
     vertex: VertexKey,
     read: [CornersRead<'_>; 2],
     contacts: &topo::ReductionContacts,
-    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Vec<Corner>, NamingError>,
     reaches: impl Fn(OpSide<VertexKey>) -> bool,
-) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+) -> Result<Vec<Corner>, NamingError> {
     let [own, shared] = read;
     let own = corners_read(vertex, own, contacts, &named_in)?;
     if !own.is_empty() {
         return Ok(own);
     }
     corners_read(vertex, shared, contacts, |side| {
-        Ok(named_in(side)?.filter(|_| reaches(side)))
+        let mut named = named_in(side)?;
+        named.retain(|corner| reaches(corner.side));
+        Ok(named)
     })
 }
 
@@ -4414,19 +4628,19 @@ fn corners_read(
     vertex: VertexKey,
     (stand, keys): CornersRead<'_>,
     contacts: &topo::ReductionContacts,
-    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
-) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Vec<Corner>, NamingError>,
+) -> Result<Vec<Corner>, NamingError> {
     let corners_among = |among: &[OpSide<VertexKey>]| {
-        let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
+        let mut found: Vec<Corner> = Vec::new();
         for &side in among {
-            let first = found.first().map(|(first, _)| first.operand());
-            if first.is_some_and(|o| o != side.operand())
-                || found.iter().any(|(held, _)| *held == side)
-            {
+            let first = found.first().map(|first| first.side.operand());
+            if first.is_some_and(|o| o != side.operand()) {
                 continue;
             }
-            if let Some(u) = named_in(side)? {
-                found.push((side, u));
+            for corner in named_in(side)? {
+                if !found.iter().any(|held| held.side == corner.side) {
+                    found.push(corner);
+                }
             }
         }
         Ok::<_, NamingError>(found)
@@ -4454,8 +4668,8 @@ fn contact_identity(
     vertex: VertexKey,
     keys: &BTreeSet<(topo::Operand, VertexKey)>,
     contacts: &topo::ReductionContacts,
-    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
-) -> Result<Option<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Vec<Corner>, NamingError>,
+) -> Result<Vec<Corner>, NamingError> {
     let mut named = Vec::new();
     for row in contacts.vv() {
         let partner = if keys.contains(&(topo::Operand::A, row.a)) {
@@ -4465,8 +4679,9 @@ fn contact_identity(
         } else {
             continue;
         };
-        if let Some(u) = named_in(partner)? {
-            named.push((partner, u));
+        let corners = named_in(partner)?;
+        if !corners.is_empty() {
+            named.push(corners);
         }
     }
     one_partner(vertex, named)
@@ -4474,30 +4689,35 @@ fn contact_identity(
 
 /// The one contact-record partner a vertex is named by, from the
 /// named partners of EVERY row that pairs it: none is no partner, one
-/// name — however many rows carry it — is that partner (tie-descended
-/// if any row's is), and several distinct names refuse
+/// by its operand and its names, however many rows carry it, is that partner
+/// (tie-descended if any row's is), and several distinct ones refuse
 /// ([`NamingError::SeamVertexPartners`]) rather than choose.
-fn one_partner<K: Copy>(
-    vertex: VertexKey,
-    named: Vec<(OpSide<K>, Upstream)>,
-) -> Result<Option<(OpSide<K>, Upstream)>, NamingError> {
-    let mut distinct: Vec<(OpSide<K>, Upstream)> = Vec::new();
-    for (side, u) in named {
-        match distinct
-            .iter_mut()
-            .find(|(s, d)| s.operand() == side.operand() && d.name == u.name)
-        {
-            Some((_, d)) => d.tied |= u.tied,
-            None => distinct.push((side, u)),
+fn one_partner(vertex: VertexKey, named: Vec<Vec<Corner>>) -> Result<Vec<Corner>, NamingError> {
+    let called = |of: &[Corner]| -> BTreeSet<(topo::Operand, NameRef)> {
+        let each = of.iter().map(|c| (c.side.operand(), c.name.clone()));
+        each.collect()
+    };
+    let mut distinct: Vec<Vec<Corner>> = Vec::new();
+    for row in named {
+        match distinct.iter_mut().find(|d| called(d) == called(&row)) {
+            Some(d) => {
+                if row.iter().any(|c| c.lineage.tied()) {
+                    *d = row;
+                }
+            }
+            None => distinct.push(row),
         }
     }
     if distinct.len() > 1 {
-        let mut candidates: Vec<StableName> =
-            distinct.iter().map(|(_, u)| (*u.name).clone()).collect();
+        let mut candidates: Vec<StableName> = distinct
+            .iter()
+            .flatten()
+            .map(|c| (*c.name).clone())
+            .collect();
         candidates.sort();
         return Err(NamingError::SeamVertexPartners { vertex, candidates });
     }
-    Ok(distinct.pop())
+    Ok(distinct.pop().unwrap_or_default())
 }
 
 /// The operand edge a seam vertex's parent name denotes, if it is a
@@ -5992,7 +6212,7 @@ pub(super) const UNSIDED: &str = "a crossed seam edge's two faces match its side
 /// broken orbit): `held` says why the caller holds it live, in a body
 /// every door keeps tier-1-valid.
 #[track_caller]
-fn live_vertex_edges<T: geom_core::Real>(
+pub(super) fn live_vertex_edges<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     held: &'static str,
@@ -6011,7 +6231,7 @@ fn live_vertex_edges<T: geom_core::Real>(
 /// broken orbit): `held` says why the caller holds it live, in a body
 /// every door keeps tier-1-valid.
 #[track_caller]
-fn live_vertex_faces<T: geom_core::Real>(
+pub(super) fn live_vertex_faces<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     held: &'static str,
@@ -6316,16 +6536,27 @@ mod tests {
         }
     }
 
+    /// The corner at `side` that the result cites as `up`.
+    fn corner(side: OpSide<VertexKey>, up: Upstream) -> Corner {
+        Corner {
+            side,
+            lineage: Lineage::minted(up.tied),
+            name: up.name,
+        }
+    }
+
     #[test]
     fn one_partner_takes_one_name_however_many_rows_carry_it() {
         let v = VertexKey::default();
-        assert!(one_partner::<()>(v, Vec::new()).unwrap().is_none());
-        let b = OpSide::B(());
-        let (_, got) = one_partner(v, vec![(b, upstream(3, false)), (b, upstream(3, true))])
-            .unwrap()
-            .expect("two rows naming one partner decide it");
+        assert!(one_partner(v, Vec::new()).unwrap().is_empty());
+        let b = OpSide::B(v);
+        let rows = [false, true].map(|tied| vec![corner(b, upstream(3, tied))]);
+        let got = one_partner(v, rows.into()).unwrap();
+        let [got] = &got[..] else {
+            panic!("two rows naming one partner decide it")
+        };
         assert_eq!(got.name, upstream(3, false).name);
-        assert!(got.tied, "tie-descended if any row's partner is");
+        assert!(got.lineage.tied(), "tie-descended if any row's partner is");
     }
 
     /// **A vertex parted from another is its own corners, and the set that
@@ -6345,9 +6576,9 @@ mod tests {
         // A's `a1` has no name.
         let named_in = |side: OpSide<VertexKey>| {
             Ok(match side {
-                OpSide::B(k) if k == b1 => Some(upstream(3, false)),
-                OpSide::B(k) if k == b2 => Some(upstream(4, false)),
-                _ => None,
+                OpSide::B(k) if k == b1 => vec![corner(side, upstream(3, false))],
+                OpSide::B(k) if k == b2 => vec![corner(side, upstream(4, false))],
+                _ => Vec::new(),
             })
         };
         let read_at = |own: &[OpSide<VertexKey>],
@@ -6356,7 +6587,7 @@ mod tests {
             let read = [(own, &none), (shared, &none)];
             let held =
                 corners_held(a1, read, &contacts, named_in, |side| here.contains(&side)).unwrap();
-            held.into_iter().map(|(side, _)| side).collect::<Vec<_>>()
+            held.into_iter().map(|c| c.side).collect::<Vec<_>>()
         };
         let set = [OpSide::B(b2), OpSide::B(b1)];
         let read =
@@ -6375,8 +6606,8 @@ mod tests {
         let Err(NamingError::SeamVertexPartners { vertex, candidates }) = one_partner(
             v,
             vec![
-                (OpSide::B(()), upstream(3, false)),
-                (OpSide::B(()), upstream(4, false)),
+                vec![corner(OpSide::B(v), upstream(3, false))],
+                vec![corner(OpSide::B(v), upstream(4, false))],
             ],
         ) else {
             panic!("two distinct partners must refuse as SeamVertexPartners")

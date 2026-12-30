@@ -2149,11 +2149,11 @@ pub use boolean::{
     RunLeft, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler,
     Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry,
     SlitFaceGap, SlitLineGap, SolidFrom, SolidRun, SolidRuns, SphereQuestion, SubstitutedFace,
-    SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace,
-    UnreadPartner, VfContact, VvContact, WallRung, WedgeFault, WedgeRun, boolean_by_solid,
-    boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
-    tangent_pair_relation, union,
+    SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, ToolVertex, TrimUnread,
+    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, WedgeFault, WedgeRun,
+    boolean_by_solid, boolean_op_with, boolean_placed, boolean_reduce, decision_words,
+    flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
+    subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,

@@ -2,10 +2,12 @@
 id: a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them
 kind: issue
 title: A corner that two parts of a cut's tool share is named for one of them, by the order of the parts
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: M
+branch: borders/a-point-a-tools-parts-make-is-named
+closed: 2026-12-29
 ---
 
 ## What a user meets
@@ -46,5 +48,12 @@ bevels in place of the rounds give the same corners.
 ## Done when
 
 The vertex is `Merged` of the two corners in every order, and a test holds a cut by two
-and by three such parts to it. The *Not yet* in the
-row named above comes out then, with its vertices compared as its edges are.
+and by three such parts to it.
+
+## Closed (2026-12-29)
+
+A vertex of the united tool is read by where it stands: every corner of the tool at its
+point, on a face that one of its faces holds (`ToolEdges::at_vertex`). Several are the
+`Merged` of them. Held by `a_corner_that_parts_of_a_cuts_tool_share_is_of_all_of_them`
+(`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`), with two parts and with
+three, in every order.

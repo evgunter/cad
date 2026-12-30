@@ -1418,8 +1418,7 @@ fn check_cut_faces(
 
 /// The plate a tool lies on, 2 long, 1 wide and 0.2 high, and a bar on it
 /// from end to end between `y`. The rims at the bar's ends run flush with the
-/// plate's, so none crosses another
-/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+/// plate's, so none crosses another.
 fn bar(label: &'static str, y: (f64, f64)) -> (&'static str, Mem) {
     (label, b((-1.0, 1.0), y, (0.2, 0.2)))
 }

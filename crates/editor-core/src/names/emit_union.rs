@@ -1931,18 +1931,11 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             .collect()
     }
 
-    /// **The other finished vertices' corners**: of the member vertices `at`
-    /// finished vertex `v`'s point, those that are the corner of another
-    /// finished vertex on the point and not of `v`, each by its member's
-    /// index.
-    ///
-    /// Two members' tips that meet at a point of one joined floor are two
-    /// finished vertices, and the floor holds a face of both members at each.
-    /// So a face held at every finished vertex on the point tells none of
-    /// them from another, and a member vertex is another's corner where
-    /// another holds one of its remaining faces and `v` holds none of them.
-    /// One with no remaining face at any of them is not returned, nor is any
-    /// where `v` would be left with none.
+    /// **Of the member vertices `at` finished vertex `v`'s point, those that
+    /// are another finished vertex's corner and not `v`'s.** Two members'
+    /// tips that meet at a point of one joined floor are two finished
+    /// vertices, and the floor holds a face of both members at each
+    /// ([`corners_of_others`]).
     fn others_corners(
         &self,
         v: topo::VertexKey,
@@ -1956,30 +1949,14 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             return BTreeSet::new();
         };
         let round: Vec<_> = on.iter().map(|&u| (u, self.faces_round(u))).collect();
-        let telling = |i: usize, w: topo::VertexKey| {
-            let faces = self.member_by_index(i).body.faces_of_vertex(w);
-            let mut faces: Vec<MemberFace> = faces.into_iter().flatten().map(|f| (i, f)).collect();
-            faces.retain(|f| !round.iter().all(|(_, held)| held.contains(f)));
-            faces
-        };
-        let mut others = BTreeSet::new();
-        let mut all = true;
-        for (&i, at) in at {
-            for &(w, _) in at {
-                let telling = telling(i, w);
-                let mut holders = round
-                    .iter()
-                    .filter(|(_, held)| telling.iter().any(|f| held.contains(f)))
-                    .map(|&(u, _)| u)
-                    .peekable();
-                if holders.peek().is_some() && holders.all(|u| u != v) {
-                    others.insert((i, w));
-                } else {
-                    all = false;
-                }
-            }
-        }
-        if all { BTreeSet::new() } else { others }
+        let corners = at.iter().flat_map(|(&i, at)| {
+            at.iter().map(move |&(w, _)| {
+                let faces = self.member_by_index(i).body.faces_of_vertex(w);
+                let faces = faces.into_iter().flatten().map(|f| (i, f)).collect();
+                ((i, w), faces)
+            })
+        });
+        corners_of_others(v, &round, corners)
     }
 
     /// **The name of the member vertices finished vertex `v` is**, if any:
@@ -2030,6 +2007,37 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             corners,
         }))
     }
+}
+
+/// **Of the `corners` at the point of vertex `v`, those that another vertex
+/// on it is and `v` is not**, each corner with its own faces, and each vertex
+/// of a united body on the point (`round`) with the members' faces that the
+/// faces round it hold. A face held at every one of them tells none from
+/// another, so a corner is that of those which hold another of its faces. One
+/// with no other face at any of them, and all of them where `v` would be left
+/// none, stay `v`'s.
+pub(super) fn corners_of_others<K: Ord, F: Ord>(
+    v: topo::VertexKey,
+    round: &[(topo::VertexKey, BTreeSet<F>)],
+    corners: impl IntoIterator<Item = (K, Vec<F>)>,
+) -> BTreeSet<K> {
+    let mut others = BTreeSet::new();
+    let mut all = true;
+    for (corner, faces) in corners {
+        let mut telling = faces;
+        telling.retain(|f| !round.iter().all(|(_, held)| held.contains(f)));
+        let mut holders = round
+            .iter()
+            .filter(|(_, held)| telling.iter().any(|f| held.contains(f)))
+            .map(|&(u, _)| u)
+            .peekable();
+        if holders.peek().is_some() && holders.all(|u| u != v) {
+            others.insert(corner);
+        } else {
+            all = false;
+        }
+    }
+    if all { BTreeSet::new() } else { others }
 }
 
 /// A member's several vertices at one point, of several names, none of which

@@ -18,11 +18,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::fixture;
-use editor_core::names::{EntityKey, EntityRef, Entry};
+use editor_core::names::{EntityKey, EntityRef, Entry, Qualifier};
 use editor_core::{
     Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, NameRef,
-    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, Sense, SplitHalf, StableName, ValuePayload,
-    VarId, apply,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, RunLine, Sense, SplitHalf, StableName,
+    ValuePayload, VarId, apply,
 };
 use fixture::{desc, len, on_frame, run, square};
 use geom_core::Tol;
@@ -707,11 +707,6 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
     );
 }
 
-/// How a cut that holds a point where two of its tool's parts meet refuses
-/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
-const PARTS_MEET: &str = "stands where parts of the cutting tool meet. Recourse: unite the \
-                          tool's parts first, and cut with the union";
-
 /// **A cut by `parts` put together as an `Assemble`**, in one document:
 /// the assembly, its cut from `from`, the union of the same parts, which is
 /// the same material, and `from` cut by that.
@@ -855,24 +850,104 @@ impl Fused {
 
     /// Each name of the cut and where the cells it names stand.
     fn placed_names(&self, ev: &Evaluation<f64>) -> BTreeMap<StableName, BTreeSet<String>> {
-        let body = body_of(ev, self.cut);
-        fixture::table(ev, self.cut)
+        Self::placed(ev, self.cut)
+    }
+
+    /// Each name of `node` and where the cells it names stand.
+    fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, BTreeSet<String>> {
+        let body = body_of(ev, node);
+        fixture::table(ev, node)
             .iter()
             .map(|(name, entry)| (name.clone(), corners(&body, entry)))
             .collect()
     }
 
-    /// Why the cut refuses in each order of the parts.
-    fn refusals(&self) -> [String; 2] {
-        [&self.doc, &self.turned()].map(|doc| {
-            let ev = run(doc, &EvalOptions::default());
-            assert!(ev.value(self.by_union).is_some(), "the way round builds");
-            ev.node_error(self.cut)
-                .expect("the cut refuses")
-                .kind
-                .to_string()
-        })
+    /// **How many vertices of the tool alone the cut holds**, of two kinds:
+    /// the points that uniting the parts made, and the corners that several
+    /// parts share. Each vertex that the cut by the parts' union takes from
+    /// the union is checked to be the same in the cut by the parts, by the
+    /// same lines, faces and senses, in every order of the parts.
+    ///
+    /// A vertex of the block with the tool is not compared: its name holds a
+    /// face of the tool, which the union can hold in pieces.
+    fn made_and_shared(&self, at: &str) -> [usize; 2] {
+        let united = Self::placed(&run(&self.doc, &EvalOptions::default()), self.by_union);
+        let of_union = |name: &StableName| match name.path.as_slice() {
+            [RoleSeg::From { read, of }] if name.kind == EntityKind::Vertex => {
+                (self.doc.output(self.union, 0) == Some(*read)).then(|| of.path.first().cloned())
+            }
+            _ => None,
+        };
+        let theirs: BTreeSet<&String> = (united.iter())
+            .filter(|(name, _)| of_union(name).is_some())
+            .flat_map(|(_, at)| at)
+            .collect();
+        let at_each = |node, names: &BTreeMap<StableName, BTreeSet<String>>| {
+            let tool = self.doc.output(node, 0);
+            let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (name, at) in names.iter().filter(|(n, _)| n.kind == EntityKind::Vertex) {
+                for p in at.iter().filter(|p| theirs.contains(p)) {
+                    out.entry(p.clone()).or_default().push(said(name, tool));
+                }
+            }
+            out.values_mut().for_each(|names| names.sort());
+            out
+        };
+        let cut = at_each(self.seat, &self.one_table(at));
+        assert_eq!(cut, at_each(self.union, &united), "{at}");
+        let of_union = |made: fn(&RoleSeg) -> bool| {
+            let first = united.keys().filter_map(of_union).flatten();
+            first.filter(made).count()
+        };
+        [
+            of_union(|seg| matches!(seg, RoleSeg::Crossing { .. } | RoleSeg::EdgeCrossing(_))),
+            of_union(|seg| matches!(seg, RoleSeg::Merged(_))),
+        ]
     }
+}
+
+/// `name` with every name that a cut's tool, `tool`, passed on said as the tool
+/// says it: a cut by an assembly and one by the union of its parts say one
+/// thing alike.
+fn said(name: &StableName, tool: Option<VarId>) -> String {
+    let set = |names: &[StableName]| {
+        let mut each: Vec<String> = names.iter().map(|n| said(n, tool)).collect();
+        each.sort();
+        each.join(" + ")
+    };
+    let sense = |sense: &Sense| match sense {
+        Sense::Through { entering } => {
+            let mut each: Vec<String> = entering.iter().map(|n| said(n, tool)).collect();
+            each.sort();
+            format!("into {}", each.join(" + "))
+        }
+        touch => format!("{touch:?}"),
+    };
+    let seg = |seg: &RoleSeg| match seg {
+        RoleSeg::From { read, of } if Some(*read) == tool => said(of, tool),
+        RoleSeg::From { read, of } => format!("{read:?}.{}", said(of, tool)),
+        RoleSeg::Merged(of) => format!("{{{}}}", set(of)),
+        RoleSeg::Seam { a, b } => {
+            let mut sides = [a, b].map(|side| said(side, tool));
+            sides.sort();
+            format!("seam({})", sides.join(" | "))
+        }
+        RoleSeg::Crossing {
+            edge,
+            face,
+            sense: s,
+        } => format!("{} x {} {}", said(edge, tool), said(face, tool), sense(s)),
+        RoleSeg::EdgeCrossing(run) => {
+            let line = |l: &RunLine| format!("{} {}", said(&l.line, tool), sense(&l.sense));
+            let mut lines: Vec<String> = run.iter().map(line).collect();
+            lines.sort();
+            format!("[{}]", lines.join(" ; "))
+        }
+        RoleSeg::Fragment(Qualifier::Borders(walls)) => format!("<{}>", set(walls)),
+        own => format!("{own:?}"),
+    };
+    let path: Vec<String> = name.path.iter().map(seg).collect();
+    path.join("/")
 }
 
 /// The corners of the cells `entry` names, rounded.
@@ -1045,21 +1120,19 @@ fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
     assert_eq!(runs, [(2, vec!["(0.05 0.2 0.2)".to_owned()])], "{names:#?}");
 }
 
-/// **A bolt that overhangs its plate's edge.** Where the block holds the
-/// point at which the bolt's bottom rim crosses the plate's top rim, the
-/// cut refuses by name, saying how to go round it. Where it does not, the
-/// cut is named, the plate's rim beyond the bolt by the plate's own edge.
+/// **A square bolt that overhangs its plate's edge.** Where the block holds
+/// the point at which the bolt's bottom rim crosses the plate's top rim, the
+/// cut names it for the two rims, as the parts' union does. Where it does
+/// not, the plate's rim beyond the bolt is named by the plate's own edge.
 ///
 /// *Breaks if* the point the fusing made panics or takes a name that says
 /// nothing of its two rims, or a piece of the plate's edge with the bolt
 /// between it and the edge's own key is lost.
 #[test]
-fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing() {
+fn a_bolt_over_its_plates_edge_is_named_where_their_rims_cross() {
     let bolt = [([1.05, 0.0, 0.2], 0.2, 0.5)];
     let holds = Fused::of("dprime3-over", &bolt, ([1.0, 0.2, 0.1], 0.1, 0.3));
-    for why in holds.refusals() {
-        assert!(why.ends_with(PARTS_MEET), "{why}");
-    }
+    assert_eq!(holds.made_and_shared("over the edge"), [1, 0]);
     for y in [-0.6, 0.6] {
         let beyond = Fused::of("dprime3-beyond", &bolt, ([1.0, y, 0.1], 0.1, 0.3));
         beyond.names("beyond the bolt");
@@ -1069,9 +1142,7 @@ fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing()
 /// **A bar over the edges of what it lies on.** Its long bottom edges cross
 /// a support's rim more than once, so uniting the parts splits each of them
 /// again and again: a piece is split off a piece. A block that holds the
-/// bar's end alone is named. One that holds the bar's whole length holds the
-/// points where its rims cross a support's too, and refuses by name, saying how
-/// to go round it.
+/// bar's whole length holds the points where its rims cross a support's too.
 ///
 /// *Breaks if* a piece of a piece is given two parents, which panics: the
 /// record of its split says the piece before it, and the tool's edge it is
@@ -1087,32 +1158,223 @@ fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
         support([-0.25, 0.25]),
         support([1.0, 1.5]),
     ];
-    for (label, parts) in [("one", &one[..]), ("three", &three[..])] {
+    for (label, parts, made) in [("one", &one[..], 4), ("three", &three[..], 12)] {
         let clear = [[1.6, 2.5], [-0.4, 0.4], [0.1, 0.3]];
         Fused::of_boxes("dprime3-bar", parts, clear).names(label);
         let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
-        for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
-            assert!(why.ends_with(PARTS_MEET), "{label}: {why}");
-        }
+        let wide = Fused::of_boxes("dprime3-bar-wide", parts, wide);
+        assert_eq!(wide.made_and_shared(label), [made, 0], "{label}");
     }
 }
 
 /// **An edge that uniting two parts split, and uniting a third split again,
 /// is on record as split from one edge.** A bar lies on two feet and a block is
-/// cut by the three, whose bottom rims cross the feet's top ones inside it: the
-/// cut refuses by that point's name.
+/// cut by the three, whose bottom rims cross the feet's top ones inside it.
 ///
 /// *Breaks if* the record gives such an edge a second parent.
 #[test]
-fn a_bar_on_two_feet_refuses_for_the_point_alone() {
+fn a_bar_on_two_feet_is_named_where_their_rims_cross() {
     let parts = [
         [[-1.5, -1.0], [-1.0, 1.0], [-0.1, 0.1]],
         [[1.0, 1.5], [-1.0, 1.0], [-0.1, 0.1]],
         [[-2.0, 2.0], [-0.2, 0.2], [0.1, 0.3]],
     ];
     let from = [[-3.0, 3.0], [-0.5, 0.5], [0.05, 0.4]];
-    for why in Fused::of_boxes("dprime3-feet", &parts, from).refusals() {
-        assert!(why.ends_with(PARTS_MEET), "{why}");
+    let cut = Fused::of_boxes("dprime3-feet", &parts, from);
+    assert_eq!(cut.made_and_shared("two feet"), [8, 0]);
+}
+
+/// **A point that uniting a cut's tool made is named for what the tool's own
+/// lines do there**, whatever of the block meets it, and as the union of the
+/// parts names it. The parts are two bars that cross, one a little higher, so
+/// that an edge of one runs into a side of the other; a bolt over its plate's
+/// edge, whose rims cross where one lies on the other's face; two bars with
+/// edges on one line, which a post's side takes from a point on; and three
+/// boxes that share the corner of a pocket, each with one wall of it, where
+/// no part's edge comes.
+///
+/// *Breaks if* the block's face, edge or corner is read into the name, a rim
+/// that lies on a part's face is read as outside it, a part's edge that runs
+/// on past the material's is left out, or a point of seams alone refuses.
+#[test]
+fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
+    let bars = [
+        [[-2.0, 2.0], [-0.5, 0.5], [0.0, 1.0]],
+        [[-0.5, 0.5], [-2.0, 2.0], [0.25, 1.25]],
+    ];
+    let bolt = [
+        [[-1.0, 1.0], [-1.0, 1.0], [0.0, 0.2]],
+        [[0.8, 1.3], [-0.2, 0.2], [0.2, 0.7]],
+    ];
+    let pocket = [
+        [[-1.0, 0.0], [-1.0, 1.0], [-1.0, 1.0]],
+        [[-1.0, 1.0], [-1.0, 0.0], [-0.9, 0.9]],
+        [[-0.9, 0.9], [-0.9, 0.9], [-1.0, 0.0]],
+    ];
+    let flush = [
+        [[1.0, 3.0], [1.0, 4.0], [2.0, 4.0]],
+        [[1.0, 2.0], [0.0, 3.0], [2.0, 3.0]],
+        [[0.0, 1.0], [2.0, 3.0], [1.0, 3.0]],
+    ];
+    let wide = [[-1.5, 1.5], [-1.5, 1.5], [0.5, 2.5]];
+    for (what, parts, from, made) in [
+        ("crossed bars", &bars[..], wide, 4),
+        // The bolt's bottom rim runs over the plate's edge at (1, 0.2, 0.2).
+        (
+            "inside the block",
+            &bolt,
+            [[0.9, 1.1], [0.1, 0.3], [0.1, 0.3]],
+            1,
+        ),
+        (
+            "on its face",
+            &bolt,
+            [[0.9, 1.0], [0.1, 0.3], [0.1, 0.3]],
+            1,
+        ),
+        (
+            "on its other face",
+            &bolt,
+            [[1.0, 1.1], [0.1, 0.3], [0.1, 0.3]],
+            1,
+        ),
+        // The rest of the block runs on past the point along one rim.
+        (
+            "on its bottom",
+            &bolt,
+            [[0.9, 1.1], [0.1, 0.3], [0.2, 0.3]],
+            0,
+        ),
+        ("on its top", &bolt, [[0.9, 1.1], [0.1, 0.3], [0.1, 0.2]], 0),
+        (
+            "on its edge",
+            &bolt,
+            [[0.9, 1.0], [0.2, 0.3], [0.1, 0.3]],
+            1,
+        ),
+        // The two bars' bottom edges lie on one line, over different lengths,
+        // and the post's side takes that line from (1, 2, 2) on: what is left
+        // of it there is of the longer one.
+        (
+            "a line of two parts",
+            &flush,
+            [[0.5, 1.5], [1.5, 2.5], [1.5, 2.5]],
+            1,
+        ),
+        (
+            "a pocket of three",
+            &pocket,
+            [[-0.2, 0.2], [-0.2, 0.2], [-0.2, 0.2]],
+            1,
+        ),
+    ] {
+        let cut = Fused::of_boxes("dprime3-points", parts, from);
+        assert_eq!(cut.made_and_shared(what), [made, 0], "{what}");
+    }
+    // The same two bars, and a post whose corner touches that line: it is of
+    // both, and outside the post on each side, though the shorter bar's edge
+    // starts past the end of what is left before the point.
+    let part = |[x, y, z]: [[f64; 2]; 3]| (oblong(x, y), z);
+    let post = vec![(1.0, 2.0), (2.0, 1.0), (3.0, 2.0), (2.0, 3.0)];
+    let parts = vec![part(flush[0]), part(flush[1]), (post, [1.0, 3.0])];
+    let from = part([[0.5, 1.5], [1.5, 2.5], [1.5, 2.5]]);
+    let touch = Fused::of_prisms("dprime3-points", parts, from);
+    assert_eq!(touch.made_and_shared("a touched line of two parts"), [1, 0]);
+    // At a corner of the block the block's own vertex is there too, and the
+    // cut has that one, under the block's name for it.
+    let corner = [[1.0, 1.1], [0.2, 0.3], [0.2, 0.3]];
+    let cut = Fused::of_boxes("dprime3-points", &bolt, corner);
+    assert_eq!(cut.made_and_shared("at its corner"), [0, 0]);
+    let there = |names: BTreeMap<StableName, BTreeSet<String>>| {
+        let point = BTreeSet::from(["(1 0.2 0.2)".to_owned()]);
+        let on = names.into_iter().filter(|(_, at)| *at == point);
+        on.map(|(name, _)| name).collect::<Vec<_>>()
+    };
+    let own = Fused::placed(&run(&cut.doc, &EvalOptions::default()), cut.from);
+    let own = there(own);
+    assert_eq!(own.len(), 1);
+    assert_eq!(there(cut.one_table("at its corner")), own);
+}
+
+/// **A point on an edge of a part that uniting the parts dropped refuses**,
+/// in both orders. A round post and a round bar of one radius overlap, and
+/// the edges between the halves of the post's wall touch the bar from outside.
+/// The bar's end leaves the wall open, so the halves are one face and the edge
+/// is gone, though the bar covers none of it. The bar moved across by 0.01
+/// covers one of the two edges and leaves the other clear.
+///
+/// *Breaks if* an edge that the uniting dropped is read as one that a part
+/// covers: the point is then named as a crossing.
+#[test]
+fn a_point_on_an_edge_that_uniting_a_cuts_tool_dropped_refuses() {
+    let over = |across: f64| {
+        let (mut doc, frame) = block(doc("dprime3-dropped"), [0.0; 2], 1.0, 1.0);
+        let mut rods = Vec::new();
+        for (at, [u, v], length) in [
+            ([1.0, 1.5, 1.0], [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], 2.0),
+            (
+                [0.5, 1.5 + across, 2.0],
+                [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                4.0,
+            ),
+        ] {
+            let mut section = desc(Vec::new());
+            let circle = editor_core::LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+            };
+            section.loops.push(circle.into());
+            let (d, profile) = put(doc, Node::Profile(section));
+            let (profile, distance) = (profile.into(), len(length));
+            let slide = editor_core::straight();
+            let rod = Node::Extrude {
+                profile,
+                distance,
+                slide,
+            };
+            let (d, rod) = put(d, rod);
+            let placed;
+            (doc, placed) = fixture::against(d, frame, rod, &fixture::axes_at(at, u, v));
+            rods.push(placed);
+        }
+        let (doc, from) = laid_out(doc, frame, oblong([-0.5, 3.5], [0.0, 3.0]), [0.0, 2.8]);
+        Fused::less(doc, rods, from)
+    };
+    let touch = over(0.0);
+    for doc in [&touch.doc, &touch.turned()] {
+        let ev = run(doc, &EvalOptions::default());
+        let error = ev.node_error(touch.by_union);
+        assert!(error.is_none(), "the way round builds: {error:?}");
+        let said = ev
+            .node_error(touch.cut)
+            .expect("it refuses")
+            .kind
+            .to_string();
+        assert!(said.contains("stands where parts"), "{said}");
+    }
+    let [made, _] = over(0.01).made_and_shared("moved across");
+    assert_eq!(made, 5);
+}
+
+/// **A corner that several parts of a cut's tool share is the `Merged` of
+/// them**, in every order of the parts.
+///
+/// *Breaks if* the cut names it by the key that uniting the parts kept, which
+/// is of the part that came first.
+#[test]
+fn a_corner_that_parts_of_a_cuts_tool_share_is_of_all_of_them() {
+    let two = [
+        [[1.0, 4.0], [0.0, 3.0], [0.0, 3.0]],
+        [[1.0, 3.0], [0.0, 4.0], [2.0, 3.0]],
+    ];
+    let three = [two[0], two[1], [[1.0, 2.0], [0.0, 1.0], [1.5, 3.0]]];
+    for (what, parts) in [("two", &two[..]), ("three", &three)] {
+        let cut = Fused::of_boxes(
+            "dprime3-shared",
+            parts,
+            [[0.0, 3.0], [0.0, 2.0], [1.0, 4.0]],
+        );
+        assert_eq!(cut.made_and_shared(what)[1], 1, "{what}");
     }
 }
 
@@ -1500,16 +1762,21 @@ fn a_copy_of_a_joined_tool_is_named_in_every_order() {
     assert_eq!(cut.lies("a copied tool", seam), Lies::Seam);
     cut.cut = second;
     cut.one_table("one of a row of cuts");
+
+    let parts = [
+        [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]],
+        [[-0.2, 1.0], [-0.2, 0.2], [0.2, 0.5]],
+    ];
+    let from = [[-1.0, 0.9], [-1.0, 1.0], [0.1, 0.4]];
+    let mut cut = Fused::of_boxes("dprime3-point-row", &parts, from);
+    let (doc, _, row) = fixture::linear(cut.doc.clone(), cut.cut, [1.0, 0.0, 0.0], 5.0, 2);
+    (cut.doc, cut.cut) = fixture::member(doc, row, 1);
+    cut.one_table("points in one of a row of cuts");
 }
 
 /// **Two parts stacked on one round rim are cut as their union is, in both
 /// orders**: two posts of one radius, and two plates with one bore through both.
-/// A cut that holds the joint, and one that ends on it. Both orders name the same
-/// cells.
-///
-/// *Not yet* by the same names: a corner of both parts is named for one of them,
-/// and the edges that end there with it
-/// (`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`).
+/// A cut that holds the joint, and one that ends on it.
 ///
 /// *Breaks if* the fold of the tool's parts is told of their seat alone, and not
 /// that their round walls are flush.
@@ -1546,17 +1813,119 @@ fn parts_stacked_on_one_round_rim_are_cut_as_their_union() {
             let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), z);
             let at = format!("drilled {drilled}, z {z:?}");
             let cut = Fused::less(doc, parts, from);
-            let [cells, turned] = [&cut.doc, &cut.turned()].map(|doc| {
-                let ev = run(doc, &EvalOptions::default());
-                let [got, want] = [cut.cut, cut.by_union].map(|n| Fused::volume(&ev, n));
-                assert!((got - want).abs() < 1e-9, "{at}: {got} against {want}");
-                let mut cells: Vec<_> = (cut.placed_names(&ev).into_iter())
-                    .map(|(name, at)| (name.kind, at))
-                    .collect();
-                cells.sort();
-                cells
+            cut.made_and_shared(&at);
+        }
+    }
+}
+
+/// A round part of a cut's tool.
+#[derive(Clone, Copy)]
+enum Round {
+    /// Of this radius.
+    Post(f64),
+    /// Square, of this half-width, with a hole of this radius through it.
+    Plate(f64, f64),
+}
+
+/// `parts`, each 0.2 thick and on the axis of z, stacked from z = 0 and cut
+/// from a block that holds a piece of each joint, all of it moved by `pose`.
+fn stacked(label: &str, parts: &[Round], pose: &geom_core::RigidMotion<f64>) -> Fused {
+    use editor_core::LoopProgram;
+    let circle = |radius| LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(radius),
+    };
+    let square = |half: f64| {
+        LoopProgram::polygon(oblong([-half, half], [-half, half])).expect("finite corners")
+    };
+    let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
+    let top = 0.2 * parts.len() as f64;
+    let mut laid = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let loops = match *part {
+            Round::Post(radius) => vec![circle(radius).into()],
+            Round::Plate(half, hole) => vec![square(half).into(), circle(hole).into()],
+        };
+        let profile = editor_core::ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        };
+        laid.push((Node::Profile(profile), 0.2 * k as f64, 0.2));
+    }
+    let profile = fixture::desc(vec![oblong([-0.1, 1.2], [-0.7, 0.8])]);
+    laid.push((Node::Profile(profile), 0.1, top - 0.2));
+    let mut placed = Vec::new();
+    for (profile, z, height) in laid {
+        let (d, profile) = put(doc, profile);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: editor_core::straight(),
+        };
+        let (d, body) = put(d, extrude);
+        let at = pose.compose(editor_core::test_support::shift([0.0, 0.0, z]));
+        let part;
+        (doc, part) = fixture::against(d, frame, body, &at.unwrap());
+        placed.push(part);
+    }
+    let from = placed.pop().expect("the block is the last laid out");
+    Fused::less(doc, placed, from)
+}
+
+/// **A cut by round parts that rest on each other** builds and is named in
+/// every order of them, as drawn and turned. The seat is on the assembly's
+/// record. That the two walls which end at its rim run on into each other is on
+/// none, so the cut reads it.
+///
+/// *Breaks if* the parts are united on their records alone: the one's rim is
+/// then an edge that lies in the other's wall, and nothing says so.
+#[test]
+fn a_cut_by_round_parts_stacked_is_named_in_every_order() {
+    use Round::{Plate, Post};
+    let turned = editor_core::rotate_then_translate(
+        [0.36, 0.48, 0.8],
+        0.7,
+        [0.3, -0.2, 0.1],
+        fixture::band(),
+    );
+    let poses = [
+        ("as drawn", editor_core::test_support::shift([0.0; 3])),
+        ("turned", turned.unwrap()),
+    ];
+    // Beside each stack, how many of its walls are of two parts or more.
+    for (what, parts, merged) in [
+        ("posts of one radius", &[Post(0.3), Post(0.3)][..], 1),
+        ("a head on a shank", &[Post(0.2), Post(0.3)], 0),
+        ("three posts", &[Post(0.3), Post(0.3), Post(0.3)], 1),
+        ("a waist", &[Post(0.3), Post(0.2), Post(0.3)], 0),
+        ("plates of one hole", &[Plate(1.0, 0.3), Plate(1.0, 0.3)], 2),
+        ("a smaller plate", &[Plate(1.0, 0.3), Plate(0.6, 0.3)], 1),
+        ("a wider hole", &[Plate(1.0, 0.3), Plate(1.0, 0.4)], 1),
+        (
+            "a head on a drilled plate",
+            &[Plate(1.0, 0.3), Post(0.5)],
+            0,
+        ),
+    ] {
+        for (posed, pose) in &poses {
+            let at = format!("{what}, {posed}");
+            let names = stacked("dprime3-stacked", parts, pose).one_table(&at);
+            // The tool's part whose wall `name` is.
+            let part = |name: &StableName| match name.path.first() {
+                Some(RoleSeg::From { of, .. }) => match of.path.first() {
+                    Some(&RoleSeg::From { read, .. }) => read,
+                    other => panic!("{at}: the tool names its walls by its parts: {other:?}"),
+                },
+                other => panic!("{at}: a wall of the tool: {other:?}"),
+            };
+            let of_several = names.keys().filter(|name| match name.path.first() {
+                Some(RoleSeg::Merged(of)) if name.kind == EntityKind::Face => {
+                    of.iter().map(part).collect::<BTreeSet<_>>().len() > 1
+                }
+                _ => false,
             });
-            assert_eq!(cells, turned, "{at}");
+            assert_eq!(of_several.count(), merged, "{at}: {names:#?}");
         }
     }
 }

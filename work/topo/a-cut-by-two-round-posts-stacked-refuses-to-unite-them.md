@@ -2,11 +2,12 @@
 id: a-cut-by-two-round-posts-stacked-refuses-to-unite-them
 kind: issue
 title: A cut whose tool is two parts stacked on one round rim, two drilled plates or two posts of one radius, refuses while it unites them, and their Union builds
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: M
-branch: borders/stacked-round-tools
+branch: borders/a-point-a-tools-parts-make-is-named
+closed: 2026-12-29
 ---
 
 ## What a user meets
@@ -51,11 +52,17 @@ the volume of the cut by their `Union`:
 (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`). The smaller upper plate
 was not run.
 
-The names are the same in both orders but for the corners that both parts have, and the
-edges that end there. That is
-`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`.
-
 ## Done when
 
 The cut builds in both orders. Its names are then new ground: no scene has yet shown an
 edge that two round parts share to `crates/editor-core/src/names/tool_edges.rs`.
+
+## Closed (2026-12-29)
+
+PR 11556 cured the refusal: the fold is told what the parts' own union says of the walls beside
+a seat. The names are the same in every order since the corners that both parts have are the
+`Merged` of them
+(`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`). Held by
+the row above, and by `a_cut_by_round_parts_stacked_is_named_in_every_order` (same file), over eight
+stacks, drawn and turned: posts of one radius and of two, a waist, three posts, drilled plates, the
+smaller upper plate, a wider hole and a head on a drilled plate.
