@@ -14,6 +14,8 @@ A group in the product lists a pattern of three boxes. A is a union of boxes 0 a
 
 **A doubling beside it**, from the same look and not measured on main: with a split of each box and a union A of boxes 0 and 2, the group lists the upper halves 0 and 2. Add box 2, then A: both upper halves are there twice, once by themselves and once in A.
 
-**Cause, read.** An add of a whole feature is a sweep of the group's list (`AsNow::read`, `crates/viewer/src/group.rs`). There B is another version of box 2 than C, and gives way whole, with what it has beside that box. An add of one body does not do this (`AsNow::read_as_shown`).
+**Cured with PR 12360**: a version gives way only where everything that it comes from is in what is added too (`rivals_of`, `crates/viewer/src/group.rs`), for a whole feature as for one body. In the first scene B stays, and box 1 with it. In the second the upper halves give way to A. Rows: `unions_that_share_a_body_stand_side_by_side` in `crates/viewer/tests/one_body_at_a_time.rs`, for the first.
 
-**Done when** no add of a whole feature takes out a body whose material nothing else in the product has, unless the button says so, and both scenes are rows.
+**Still open.** An add of a whole feature is a sweep of the group's list (`AsNow::read`), and no test asks of it that no body is lost: `Scene::loses_nothing` in `one_body_at_a_time.rs` asks that of an add of one body only. **One loss is left there**, as on main and said by the button: where a feature cuts box 0 with box 1 and the group lists the boxes, an add of the whole pattern has "the pattern of Extrude[0] and the pattern of Extrude[1]" give way to the cut, and box 1, the tool, is in nothing (3 boxes to 2). In the second scene box 2 also stays beside A, since it was added by itself and stands in the product's own list, which an add leaves as it was written.
+
+**Done when** `loses_nothing` holds over adds of whole features too, for the scenes of that file, and the second scene is a row.

@@ -36,7 +36,7 @@ pub(crate) fn row(input: impl Into<Operand>, axis: TargetAxis, count: i64, by: f
 }
 
 /// The product's volume, in boxes.
-fn boxes(session: &DocSession, what: &str) -> f64 {
+pub(crate) fn boxes(session: &DocSession, what: &str) -> f64 {
     let tol = Tol::witness();
     let (doc, eval) = session.landed_pair().expect("landed");
     let body = pncad::document::product(doc, eval, tol)

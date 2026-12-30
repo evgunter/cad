@@ -2088,15 +2088,18 @@ made of it since. A union takes the place of each of its bodies that is
 listed, and of no other member of a family that it takes some of. Where
 features each made something of one member, two shells of one box say, a group
 has one of them: the one that the add is of, in the other's place, and an add
-that is of neither is held and names the two. Of groups that stand apart, one
-gives a body up, and the button says that. Where a listed body gives way and a
-split on the way from it left another half that nothing else in the product
-holds, that half comes with the asked body, and the button says so; what a cut
-removed never comes. A cut's tool stays, and so does the body that an image or
-a pattern's copy is of. The one body of a feature is one body too, where the
-group lists the family of what it was made of. Only an add of a whole feature,
-or of a group that the product does not have, brings what the listed bodies
-have become. The product's own list stays as it was written. *Not yet*:
+that is of neither is held and names the two. One that has another body as
+well stays, a union of the box and a post say, and the two stand side by side:
+a body that is there twice is seen, and a lost one is not. Of groups that
+stand apart, one gives a body up, and the button says that. Where a listed
+body gives way and a split on the way from it left another half that nothing
+else in the product holds, that half comes with the asked body, and the button
+says so; what a cut removed never comes. A cut's tool stays, and so does the
+body that an image or a pattern's copy is of. The one body of a feature is one
+body too, where the group lists the family of what it was made of. Only an add
+of a whole feature, or of a group that the product does not have, brings what
+the listed bodies have become. The product's own list stays as it was written.
+*Not yet*:
 
 - An add of a whole feature is read through one group, so where a second one
   shows a member of it, that is there twice

@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 
 use crate::common;
+use crate::rows_in_lists::boxes;
 use pncad::document::{
     BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, SlotId, VarId,
 };
@@ -858,14 +859,15 @@ fn a_washer_on_the_repeated_bolt_comes_with_the_group() {
     );
 }
 
-/// **A second version of a plate the group holds is not listed over the
-/// first**: a fillet of the plate, beside another fillet of it, or beside
-/// the plate united with one bolt of a pattern.
+/// **A second version of a plate takes the place of the first where that has
+/// nothing else**: a fillet of the plate goes for another fillet of it. Beside the
+/// plate united with one bolt of a pattern it comes beside the union, since the
+/// bolt is in nothing else: the plate is there twice, which is seen, and the bolt
+/// is not lost, which is not.
 ///
-/// Red if a press on the second lists both: one plate, twice.
+/// Red if both fillets are listed, or if the union goes and the bolt with it.
 #[test]
-fn a_second_version_of_a_plate_is_not_listed_over_the_first() {
-    let mut both = Vec::new();
+fn a_second_version_of_a_plate_takes_the_place_of_one_with_nothing_else() {
     for welded in [false, true] {
         let (mut session, plate, bolt) = plate_and_bolt("r9783d-versions");
         let copy = placed(&mut session, bolt, "bolt");
@@ -880,24 +882,19 @@ fn a_second_version_of_a_plate_is_not_listed_over_the_first() {
             filleted(&mut session, plate, 0.001).expect("a fillet")
         };
         let second = filleted(&mut session, plate, 0.0005).expect("a fillet");
-        did(
-            &mut session,
-            SessionOp::AddToProduct {
-                node: first,
-                body: None,
-            },
-        );
-        let _ = session.perform(SessionOp::AddToProduct {
-            node: second,
-            body: None,
-        });
-        session.pump();
+        let add = |node| SessionOp::AddToProduct { node, body: None };
+        did(&mut session, add(first));
+        let before = boxes(&session, "the first");
+        did(&mut session, add(second));
         let listed = entries(session.committed_doc());
-        if listed.contains(&first) && listed.contains(&second) {
-            both.push(welded);
-        }
+        assert!(listed.contains(&second), "welded: {welded}");
+        assert_eq!(listed.contains(&first), welded, "welded: {welded}");
+        // The plate is two of these boxes, and a fillet takes less than a hundredth
+        // of one off it.
+        let gained = boxes(&session, "the second") - before;
+        let want = if welded { 2.0 } else { 0.0 };
+        assert!((gained - want).abs() < 0.01, "welded: {welded}: {gained}");
     }
-    assert!(both.is_empty(), "both versions listed, welded: {both:?}");
 }
 
 /// **A mated pair stays one group when a cut is made of what they were
