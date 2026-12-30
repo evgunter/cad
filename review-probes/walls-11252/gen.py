@@ -11,6 +11,25 @@ def orders(ids,n):
     a=list(itertools.permutations(ids)); return a if len(a)<=n else [tuple(ids),tuple(ids[::-1])]+q.sample(a,n-2)
 def U(ids,n): return list(dict.fromkeys(f'U =U{"".join(o)} {" ".join(o)}' for o in orders(ids,n)))
 POSES=[np.eye(3),rot((1,2,3),37)]
+if which=='starts':
+    fr1=lambda i,z0,z1,turn: frustum(i,(0,0,z0),Z,1.+z0*.25,1.+z1*.25,z1-z0,turn,X)
+    for k in range(N):
+        zn_gen.G=q.choice([np.eye(3),rot((1,2,3),37)]); kind=q.choice(['rods3','rods3','rods2','cones','rodcone','rods3s']); st=[q.choice([0,20,60,140,200,300]) for _ in range(3)]; S=[]; A=[]; ids='ab'
+        if kind[:4]=='rods':
+            S=[cyl('a',0,0,1.,0.,1.,st[0]),cyl('b',0,0,1.,.7,1.6,st[1])]
+            if '3' in kind: S.append(cyl('c',0,0,1.,q.choice([1.6,1.3,.9,.4]),2.2,st[2])); ids+='c'
+        elif kind=='cones': S=[fr1('a',0.,1.,st[0]),fr1('b',.6,1.8,st[1])]
+        else: S=[cyl('a',0,0,1.,0.,1.,st[0]),frustum('b',(0,0,q.choice([1.,.8])),Z,1.,.6,1.,st[1],X)]
+        # a post over a rim's start, beside it, or ending on the line of a start; a pocket that interrupts a rim
+        at=q.choice(st[:len(ids)]); az=at+q.choice([0,0,17,-17,90]); c,sn=math.cos(az*D),math.sin(az*D); w=q.choice([.3,.17])
+        sq=[(x*c-y*sn,x*sn+y*c) for x,y in ((.5,-w),(1.5,-w),(1.5,w),(.5,w))]; z0=q.choice([0.,-.2,.5,.8]); S.append(pr('p',sq,z0,q.choice([2.5,1.2,1.0,.9 if z0<.8 else 1.3])))
+        if q.random()<.5: # one wall of the post through the start itself
+            sq=[P(1.,at),P(2.,at),P(2.,at+30),P(1.,at+40)] if kind!='cones' else sq; S[-1]=pr('p',sq,z0,2.5)
+        asks=U(ids+'p',8)+['U w '+' '.join(ids),'S =Swp w p']
+        if q.random()<.5:
+            az+=q.choice([0,8]); c,sn=math.cos(az*D),math.sin(az*D); S.append(pr('g',[(x*c-y*sn,x*sn+y*c) for x,y in ((.8,-.1),(1.3,-.1),(1.3,.1),(.8,.1))],.6,q.choice([1.1,1.8]))); asks+=['S =Swg w g','S =Swgp w g p','S =Swpg w p g','S ag a g','U =Uagb ag b','U =Ubag b ag']
+        scene(f'st{k}_{kind}_{"_".join(map(str,st[:len(ids)]))}',S,asks)
+    N=0
 if which=='least':
     for a_ in ('rod','pipe'):
         for ta,tb in ((0,0),(0,200),(0,60),(200,0),(60,60),(200,200),(0,45),(20,200)):

@@ -154,6 +154,25 @@ fn scene(name: &str, lines: &[String]) {
         let pt = |v| { let p = topo::readback::vertex_point(&body, v).unwrap(); format!("{:.6},{:.6},{:.6}", p.x + 0.0, p.y + 0.0, p.z + 0.0).replace("-0.000000", "0.000000") };
         let geo = topo::validate_geometric(&body, Tol::witness()).is_ok();
         let vol = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let s = topo::test_support::finished(name, body.clone(), Tol::witness()); topo::test_support::pinned_volume(name, &s, Tol::witness()).volume })).unwrap_or(f64::NAN);
+        if std::env::var("PROBE_RECORDS").is_ok() {
+            // Each contact record: where its two cells stand, and the member cells that the decision behind it names.
+            let value = ev.value(id).unwrap();
+            let cell = |c: topo::Cell| -> String { let mut p: Vec<String> = match c {
+                topo::Cell::Vertex(v) => vec![pt(v)],
+                topo::Cell::Edge(e) => { let (s, t) = body.edge_vertices(e).unwrap(); vec![pt(s), pt(t)] }
+                topo::Cell::Face(f) => fixture::face_vertices(&body, f).into_iter().map(&pt).collect(),
+            }; p.sort(); format!("{}[{}]", match c { topo::Cell::Vertex(_) => "V", topo::Cell::Edge(_) => "E", topo::Cell::Face(_) => "F" }, p.join(" ")) };
+            let mut rows: Vec<String> = value.contacts().rows().iter().map(|r| {
+                let mut at: Vec<String> = r.record.cells().into_iter().map(&cell).collect(); at.sort();
+                let mut cites: Vec<String> = r.cites.iter().map(|b| match b {
+                    topo::Backing::Decided(k) => { let c = &value.coincidences[k as usize]; let mut n: Vec<String> = c.cells.iter().map(|c| match c { editor_core::NamedCell::Entity { name, .. } => clean(name.to_string()), other => clean(format!("{other:?}")) }).collect(); n.sort(); format!("{:?} [{}]", c.relation, n.join(" / ")).split("margin").next().unwrap().to_owned() }
+                    other => clean(format!("{other:?}")),
+                }).collect(); cites.sort();
+                format!("{}\t{}", at.join(" ~ "), cites.join(" & "))
+            }).collect();
+            rows.sort();
+            for r in rows { println!("R\t{name}\t{a}\t{r}"); }
+        }
         println!("C\t{name}\t{a}\t{}", std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| meshed(&corpus::finished_of(&ev, id)))).unwrap_or_else(|_| "MESHPANIC".into()));
         println!("B\t{name}\t{a}\tvol={vol:.8} F{} E{} V{} geo={geo}", body.faces().count(), body.edges().count(), body.vertices().count());
         for (n, entry) in table(&ev, id).iter() {
