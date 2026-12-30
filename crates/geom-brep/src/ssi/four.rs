@@ -1510,7 +1510,25 @@ pub(in crate::ssi) mod tests {
                 assert_eq!(spans((&ia, &ib), ends, eps), Ok(()), "{from} at {eps:e}");
                 let short = [([0.01, 0.01, 0.5, v2[0] + 0.005], 1), ends[1]];
                 assert!(spans((&a, &b), short, eps).is_err(), "{from} at {eps:e}");
+                // On the first wall's two sides, and off the second's place there.
+                let beside = [([0.0, 0.0, 0.5, v2[0] + 0.005], 1), ends[1]];
+                assert!(spans((&a, &b), beside, eps).is_err(), "{from} at {eps:e}");
             }
+        }
+    }
+
+    /// **Two ends on a box's sides make an arc only where the section runs
+    /// between them**: the slice halfway holds a point of it where the walls
+    /// cross, and none where the second stands clear of the first.
+    #[test]
+    fn a_section_between_two_ends_is_found_on_the_slice_halfway() {
+        let a = bilinear(|i, j| [0.0, i, j]);
+        let b = across_the_first(2.0, -0.5, false);
+        let clear = bilinear(|i, j| [i + 0.5, 2.0 * j - 0.5, 2.0 * j - 0.5]);
+        let ends = [([0.0, 0.0, 0.5, 0.25], 1), ([1.0, 1.0, 0.5, 0.75], 1)];
+        for (b, runs) in [(&b, true), (&clear, false)] {
+            let domain = Box4::of_charts(&a, b);
+            assert_eq!(super::crosses_between(&boxed(&a, b), domain, ends), runs);
         }
     }
 

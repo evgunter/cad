@@ -3,7 +3,7 @@
 //! the `x` axis, and a graph over `x ∈ [0.4, 1.4]`, `y ∈ [−½, ½]`, its `u = 0`
 //! side on `x = 0.4`. The two sides cross at `(0.4, 0, 0)`.
 
-use super::{alone, eps, height, known, read, wall};
+use super::{alone, eps, height, known, read, stand, wall};
 use crate::ssi::pair::{PairReading, PairRegion};
 use crate::ssi::{BranchEnd, ChartAxis, ChartEnd, ChartSide, PairMeet, SsiError};
 use geom::NurbsSurface;
@@ -35,10 +35,11 @@ const GRAPH_SIDE: ChartSide = ChartSide {
     end: ChartEnd::Low,
 };
 
-/// The crossing of the two sides, in the order of the pair.
-fn meet(turned: bool) -> AdmittedPair {
+/// The crossing of the two sides, at `along` on the graph's, in the order of
+/// the pair.
+fn meet(turned: bool, along: f64) -> AdmittedPair {
     let mut sides = [PLANE_SIDE, GRAPH_SIDE];
-    let mut at = [0.4, 0.5];
+    let mut at = [0.4, along];
     if turned {
         sides.reverse();
         at.reverse();
@@ -51,8 +52,16 @@ fn meet(turned: bool) -> AdmittedPair {
 
 /// The pair read in both orders, with the crossing handed in.
 fn both(walls: &[NurbsSurface<f64>; 2]) -> [Result<PairReading, SsiError>; 2] {
+    both_at(walls, 0.5)
+}
+
+/// [`both`], the crossing at `along` on the graph's side.
+fn both_at(walls: &[NurbsSurface<f64>; 2], along: f64) -> [Result<PairReading, SsiError>; 2] {
     let [a, b] = walls;
-    [read((a, b), meet(false)), read((b, a), meet(true))]
+    [
+        read((a, b), meet(false, along)),
+        read((b, a), meet(true, along)),
+    ]
 }
 
 /// The two ends of the one branch read, in space; `None` for anything else.
@@ -88,6 +97,28 @@ fn a_branch_starts_where_two_sides_cross() {
                 assert_eq!(near, 1, "{c} {shift} {turned}: {ends:?}");
                 assert!(got.as_ref().is_ok_and(|r| r.regions.is_empty()));
             }
+        }
+    }
+}
+
+/// **A branch that ends close to where it starts keeps both its ends**: the
+/// graph stops at `y = 0.02`, so the branch leaves by that side a fiftieth
+/// from its start, nearer than the widest cell reaches.
+#[test]
+fn a_branch_that_ends_beside_its_start_keeps_both_ends() {
+    let far = 0.02;
+    let graph = height(&[((0, 0), 0.5), ((1, 0), 1.0), ((0, 1), -0.5 - far)]);
+    let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
+    let graph = wall(graph, (0.4, 1.0), (-0.5, 0.5 + far));
+    let ends = [Point3::new(0.4, 0.0, 0.0), Point3::new(0.4 + far, far, 0.0)];
+    for (turned, got) in both_at(&[plane, graph], 0.5 / (0.5 + far))
+        .iter()
+        .enumerate()
+    {
+        let read = one_branch(got).unwrap_or_else(|| panic!("{turned}: one branch, {got:?}"));
+        for end in ends {
+            let near = read.iter().filter(|p| p.distance(end) <= 0.5 * eps());
+            assert_eq!(near.count(), 1, "{turned}: {end:?} of {read:?}");
         }
     }
 }
@@ -158,6 +189,33 @@ fn a_branch_along_one_of_the_sides_refuses() {
     for shape in [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, -1.0, 1.0]] {
         for got in both(&walls(shape, 0.0)) {
             assert!(got.is_err(), "{shape:?}: {got:?}");
+        }
+    }
+}
+
+/// **A crossing within a standing corner's cell is that corner**, listed once:
+/// the graph is `z = X + y` over `y ≥ 0`, so its corner stands on the plane's
+/// side, and the crossing is handed in a fraction of ε along from it.
+#[test]
+fn a_crossing_beside_a_standing_corner_is_not_listed_twice() {
+    let graph = height(&[((1, 0), 1.0), ((0, 1), 1.0)]);
+    let plane = wall([[0.0; 4]; 3], (0.0, 1.0), (0.0, 1.0));
+    let graph = wall(graph, (0.4, 1.0), (0.0, 1.0));
+    for along in [0.0, 0.2 * eps()] {
+        for turned in [false, true] {
+            let mut held = stand(0.4, turned);
+            held.meets = meet(turned, along).meets;
+            let pair = if turned {
+                (&graph, &plane)
+            } else {
+                (&plane, &graph)
+            };
+            let got = read(pair, held);
+            assert!(alone(&got, 1), "{along:e} {turned}: {got:?}");
+            assert!(
+                matches!(&got, Ok(r) if matches!(r.regions[0], PairRegion::Stand(_))),
+                "{along:e} {turned}: {got:?}"
+            );
         }
     }
 }
