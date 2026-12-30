@@ -145,29 +145,6 @@ pub(super) fn made(
     }
 }
 
-/// **A screw's row pinned red since LATHE PR 11775** (a Boolean's output
-/// stage makes a cut edge's image on a spline wall once): the cut leaves a
-/// face whose trim no volume lane reads, so the Boolean refuses its result
-/// unfinished (`work/lathe/a-cut-screws-wall-has-a-face-no-volume-lane-reads-since-one-image-per-edge.md`).
-/// At 1e-6 the refusal reaches the row as its finding, a NURBS face's sides
-/// on different chart lines; at the other rows as its sentence.
-pub(super) fn pinned_since_one_image(
-    what: &str,
-    stops: &[f64],
-    row: impl FnOnce() + std::panic::UnwindSafe,
-) {
-    let eps = tol().eps();
-    let says: &[&str] = if eps == 1e-6 {
-        &[
-            "QuadratureUnsupported",
-            "a stepped trim is outside the rectangle lane",
-        ]
-    } else {
-        &["the kernel cannot yet measure a face of this kind"]
-    };
-    test_utils::pinned_red::row(eps, stops, what, says, row);
-}
-
 /// [`holds_walls`] of a body with one M6 thread or its hole, whose section
 /// has four sides.
 fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
@@ -329,15 +306,6 @@ fn every_body(
 /// off the wall.
 #[test]
 fn a_tap_a_die_a_bar_and_a_join_keep_their_screw() {
-    pinned_since_one_image(
-        "a tap, a die, a bar and a join",
-        &[test_utils::least_eps()],
-        a_tap_a_die_a_bar_and_a_join_keep_their_screw_row,
-    );
-}
-
-/// The row [`a_tap_a_die_a_bar_and_a_join_keep_their_screw`] runs, under its pin.
-fn a_tap_a_die_a_bar_and_a_join_keep_their_screw_row() {
     every_body("right", &Pose::upright(), (0.1 * P, 1.0), 1.0, stands);
     every_body("left", &Pose::leaning(), (0.7 * P, -1.0), 2.0, stands);
 }
@@ -393,15 +361,6 @@ fn thinnest() -> f64 {
 /// turn fits between them. The tool may stop inside the plate.
 #[test]
 fn a_plane_cuts_a_wall_at_any_height() {
-    pinned_since_one_image(
-        "a plane cuts a wall at any height",
-        &[test_utils::least_eps()],
-        a_plane_cuts_a_wall_at_any_height_row,
-    );
-}
-
-/// The row [`a_plane_cuts_a_wall_at_any_height`] runs, under its pin.
-fn a_plane_cuts_a_wall_at_any_height_row() {
     // Past the band's far edge, in climbs.
     let hair = 20.0 * tol().eps() / P;
     let rows = [

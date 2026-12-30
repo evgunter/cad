@@ -216,24 +216,6 @@ fn azimuth(i: u32) -> f64 {
 /// either normal; at 1e-12 the 8th, 9th and 15th azimuths.
 #[test]
 fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
-    // Pinned red at the least ε since EMBEDCORNER PR 11495 (an edge into a face's
-    // corner is a tier-3 fact): the side's refusal names an unparted corner and a
-    // crossed pinch beside the ellipse's rounding (`work/embedcorner/a-seam-split-a-hair-off-tangency-adds-an-unparted-corner-to-its-rounding-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a seam split a hair off tangency",
-        &[
-            "a side refuses on the ellipse's own rounding alone",
-            "EdgeIntoCornerUnparted",
-            "PinchCornerCrossed",
-        ],
-        a_seam_split_a_hair_off_tangency_reads_no_side_inside_out_row,
-    );
-}
-
-/// The row [`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`] runs, under its pin.
-fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out_row() {
     let tol = Tol::witness();
     let family = [2e-7, 5e-7]
         .into_iter()

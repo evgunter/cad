@@ -184,24 +184,6 @@ impl Seam {
 /// put the ellipse's semi-major axis at `10⁶`–`10⁷`.
 #[test]
 fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
-    // Pinned red at the least ε since EMBEDCORNER PR 11495 (an edge into a face's
-    // corner is a tier-3 fact): the refusal names an unparted corner and a crossed
-    // pinch beside the ellipse's rounding (`work/embedcorner/a-seam-split-a-hair-off-tangency-adds-an-unparted-corner-to-its-rounding-at-the-least-eps.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
-        "a split through a seam vertex",
-        &[
-            "every finding is the ellipse's own rounding",
-            "EdgeIntoCornerUnparted",
-            "PinchCornerCrossed",
-        ],
-        a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses_row,
-    );
-}
-
-/// The row [`a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses`] runs, under its pin.
-fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses_row() {
     let mut answered = 0;
     let mut refused_at_rest = 0;
     for phi in [2.2_f64, 0.9] {

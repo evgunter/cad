@@ -332,13 +332,30 @@ fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
 /// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
 /// measures to, and a trimmed spline wall's bracket there is wider than
 /// the band on these; each reads within its own bracket of its oracle.
-/// The brick's and the rod's results across the lofted cylinder's wall are
-/// measured to the band since LATHE PR 11816 read an uncut lofted wall's
-/// volume once, along its strips, and are not pinned.
 /// The wavy loft's meet stops at its floor short of the resolution. The
 /// lofted cylinder less the slab ends on a round that is within its band, and
 /// is held to it ([`Stops::InBand`]).
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
+    (
+        "lofted cylinder × a brick across the wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∪B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∖B",
+        COARSE,
+        Stops::Wide,
+    ),
     (
         "lofted cylinder × a slab through every wall / O∪B",
         COARSE,
