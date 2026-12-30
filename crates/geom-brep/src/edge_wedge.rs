@@ -3907,42 +3907,76 @@ mod tests {
         }
     }
 
-    /// **A round face's own radius is a lever beside a wall too**, as it is
-    /// beside another round face: a wall that leans by a hundred bands over a
-    /// tube a thousandth of the crease's reach wide parts from it by a tenth of
-    /// one, and has no turn. Red where the reach alone is asked.
+    /// **A lean beside a thin tube is told by how far the tube goes from the
+    /// edge.** Along its ruling that is twice its radius, a thousandth of the
+    /// crease's reach: a wall that leans by a hundred bands parts from it by
+    /// a fifth of one, and has no turn. Round its rim the tube runs on along
+    /// its axis as far as the wall does, and the same lean turns. Red where
+    /// the reach alone is asked, and where the radius is taken for a lever.
     #[test]
-    fn a_wall_beside_a_thin_tube_leans_by_the_tubes_own_radius() {
+    fn a_lean_beside_a_thin_tube_is_told_by_how_far_the_tube_goes() {
+        use geom_core::spline::KnotVector;
         let zero = band().zero();
         let thin = 1e-3;
-        let tube = Surface::Cylinder {
-            frame: geom::Frame::new(Point3::new(0.0, 0.0, -thin), Vec3::unit_x(), Vec3::unit_z()),
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let tube = |frame: geom::Frame<f64>| Surface::Cylinder {
+            frame,
             radius: geom::Radius::fixture(thin, geom_core::Tol::witness()),
         };
-        let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
-        let turns = |bands: f64| {
-            let knots =
-                || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-            let lean = bands * zero;
-            let control = vec![
-                Point3::new(0.0, 0.0, 0.0),
-                Point3::new(0.0, 1.0, -lean),
-                Point3::new(1.0, 0.0, 0.0),
-                Point3::new(1.0, 1.0, lean),
-            ];
-            let wall = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]);
-            let wall = Surface::Nurbs(std::sync::Arc::new(wall.unwrap()));
-            let faces = [&wall, &tube].map(|on| face(on, crate::FaceSense::ALONG));
-            let axis = line(0.0, 1.0);
-            let walk = WedgeWalk::along_edge(faces[0], faces[1], &axis, 0.0, 1.0);
-            let walk = walk.on_rows(Some(row.clone()), None);
-            let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-            let read = walk.changes(reach, band()).expect("a row of the wall");
-            read.ok().map(|changes| changes.len())
+        let clamped = |degree: usize| {
+            let runs = [0.0, 1.0].map(|k| vec![k; degree + 1]).concat();
+            KnotVector::clamped(runs, degree).unwrap()
         };
-        assert_eq!(turns(100.0), Some(0), "a tenth of the band");
-        assert_eq!(turns(4e3), None, "in the band");
-        assert_eq!(turns(1e5), Some(1), "past it");
+        let turns = |rows: Vec<[Point3<f64>; 2]>,
+                     weights: Vec<f64>,
+                     tube: &Surface<f64>,
+                     edge: &geom::Curve3<f64>,
+                     to: f64| {
+            let knots = (clamped(rows.len() - 1), clamped(1));
+            let weights = weights.into_iter().flat_map(|w| [w; 2]).collect();
+            let wall = geom::NurbsSurface::new(knots.0, knots.1, rows.concat(), weights);
+            let wall = Surface::Nurbs(std::sync::Arc::new(wall.unwrap()));
+            let row = if matches!(edge, geom::Curve3::Line(_)) {
+                crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0))
+            } else {
+                let rim = crate::pick_arc_rim(edge, (0.0, to), &wall, band());
+                rim.expect("it is read").expect("a rim of the wall")
+            };
+            let faces = [&wall, tube].map(|on| face(on, crate::FaceSense::ALONG));
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], edge, 0.0, to);
+            let read = walk.on_rows(Some(row), None).changes(reach, band());
+            let read = read.expect("a row of the wall").expect("it is told");
+            read.len()
+        };
+        let along = geom::Frame::new(Point3::new(0.0, 0.0, -thin), Vec3::unit_x(), Vec3::unit_z());
+        let beside_a_ruling = |bands: f64| {
+            let lean = bands * zero;
+            let rows = [(0.0, -lean), (1.0, lean)]
+                .map(|(x, up)| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, up)]);
+            turns(
+                rows.to_vec(),
+                vec![1.0; 2],
+                &tube(along),
+                &line(0.0, 1.0),
+                1.0,
+            )
+        };
+        assert_eq!(beside_a_ruling(100.0), 0, "a fifth of the band");
+        assert_eq!(beside_a_ruling(1e5), 1, "two hundred bands");
+
+        let home = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let rim = geom::Circle::new(home, geom_core::Size::fixture(thin));
+        let quarter = [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let out = [-1.0, 0.0, 1.0].map(|way| way * 100.0 * zero);
+        let rows = quarter.iter().zip(out).map(|(&(x, y), out)| {
+            let on = |r: f64, z: f64| Point3::new(r * x, r * y, z);
+            [on(thin, 0.0), on(thin + out, 1.0)]
+        });
+        let weights = vec![1.0, 0.5f64.sqrt(), 1.0];
+        let edge = geom::Curve3::Circle(rim);
+        let quarter = core::f64::consts::FRAC_PI_2;
+        let round = turns(rows.collect(), weights, &tube(home), &edge, quarter);
+        assert_eq!(round, 1, "a hundred bands, a metre from the rim");
     }
 
     /// **A flat wall lies flat however short its chart's first knot span

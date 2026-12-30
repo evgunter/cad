@@ -234,8 +234,7 @@ pub(crate) fn changes_over<T: Decide>(
 #[derive(Clone, Copy)]
 struct Levers<'a, T: Real> {
     arms: ContactArms<'a, T>,
-    /// The two faces, where either is round: its own arm is then folded into
-    /// `arms` over each piece.
+    /// The two faces, where the cover lies between analytic ones.
     faces: Option<AlongFaces<'a, T>>,
 }
 
@@ -296,7 +295,7 @@ fn turns_along<T: Decide>(
     let cover = cover(faces, carrier, span, band)?;
     let along = EdgeSpans::of(carrier, span);
     let narrower = |stretch| {
-        let reach = faces.map(|face| reach_over(face, span, stretch, band));
+        let reach = faces.map(|face| reach_over(face, (carrier, span), stretch, band));
         reach.into_iter().flatten().reduce(T::min)
     };
     let edge = Edge {
@@ -306,7 +305,7 @@ fn turns_along<T: Decide>(
     let pair = [faces[0].0, faces[1].0];
     let levers = Levers {
         arms,
-        faces: pair.into_iter().any(is_round).then_some(AlongFaces {
+        faces: super::conic_reaches(pair, carrier).then_some(AlongFaces {
             faces: pair,
             carrier,
             span,
@@ -987,9 +986,10 @@ pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band
 
 /// **How far a face goes from the edge between two of the carrier's
 /// parameters**, at most: its farthest point there from the edge's point at its
-/// own height, in metres. Read where the face's chart runs along the edge
-/// in one straight span, as a loft's slab wall does; `None` elsewhere, and
-/// for a plane.
+/// own height, in metres. Read of a round face by its size: across its axis
+/// from a ruling, and from any edge of one that is bounded. Read of a spline
+/// face where its chart runs along the edge in one straight span, as a loft's
+/// slab wall does. `None` elsewhere, and for a plane.
 ///
 /// Every net row of such a chart is a line along the edge, and a point of
 /// the face at `s` is a mean of the rows' points at `s` (positive weights),
@@ -999,10 +999,13 @@ pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band
 /// distance from the edge's is convex in `s`: greatest at one of the ends.
 fn reach_over<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),
-    span: (T, T),
+    (carrier, span): (&Curve3<T>, (T, T)),
     (from, to): (T, T),
     band: Band,
 ) -> Option<T> {
+    if is_round(face.0) {
+        return round_reach(face.0, carrier, (from, to));
+    }
     let (chart, image) = super::wall(face.0, face.1)?;
     let row = PosedRow::of(chart, image.0, span, band)?.ok()?;
     let net = &row.row.chart;
@@ -1028,10 +1031,33 @@ fn reach_over<T: Decide>(
         .reduce(T::max)
 }
 
+/// [`reach_over`] of a round face: its greatest width, square to its axis at
+/// the edge's own height where the edge is a ruling, and anywhere where the
+/// face is bounded. `None` round the rim of a face that runs on along its axis.
+fn round_reach<T: Decide>(face: &Surface<T>, carrier: &Curve3<T>, (from, to): (T, T)) -> Option<T> {
+    let on_a_ruling = matches!(carrier, Curve3::Line(_));
+    let half = match *face {
+        Surface::Cylinder { radius, .. } if on_a_ruling => radius.get(),
+        Surface::EllipticCylinder { section, .. } if on_a_ruling => section.greatest(),
+        Surface::Cone(cone) if on_a_ruling => {
+            let axis = (cone.held_point(), cone.axis());
+            super::parallel_radii_along(axis, carrier, (from.min(to), from.max(to)))?.1
+        }
+        Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Spheroid { radii, .. } => radii.equatorial_radius().max(radii.polar_radius()),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
+            let (major, minor) = face.revolved_radii();
+            major.abs() + minor
+        }
+        _ => return None,
+    };
+    Some(T::from_f64(2.0) * half)
+}
+
 /// [`reach_over`] the edge from the carrier's `t` to its `end`.
 pub(crate) fn reach_past<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),
-    span: (T, T),
+    (carrier, span): (&Curve3<T>, (T, T)),
     (t, end): (T, EdgeEnd),
     band: Band,
 ) -> Option<T> {
@@ -1039,7 +1065,7 @@ pub(crate) fn reach_past<T: Decide>(
         EdgeEnd::Start => span.0,
         EdgeEnd::Finish => span.1,
     };
-    reach_over(face, span, (t, end), band)
+    reach_over(face, (carrier, span), (t, end), band)
 }
 
 impl<T: Decide> Directions<T> {
@@ -1592,7 +1618,7 @@ mod tests {
         let held = crate::PcurveCache::certify(image, 0.0, 1.0, &carrier, &wall, band).unwrap();
         let read = reach_over(
             (&wall, Some(HeldImage::of(&held))),
-            span,
+            (&carrier, span),
             (0.45, 0.55),
             band,
         );

@@ -355,8 +355,8 @@ pub(crate) struct ContactArms<'r, T: Real> {
     pub(crate) touching: crate::ReachBounds<'r, T>,
 }
 
-/// **The two faces a cover is read between, along its carrier**, of which
-/// a spline one bounds no arm here: each analytic face's curvature arm is bounded over each piece's own stretch
+/// **The analytic faces a cover is read between, along its carrier**:
+/// each face's curvature arm is bounded over each piece's own stretch
 /// ([`crate::curvature_arm::arms_along`]), except a cone's along a line.
 /// A line on a cone is a ruling, along which the cone's arm, its parallel
 /// radius `r(t) = |t − t_apex|·|v⊥|`, is affine in the piece's parameter
@@ -377,10 +377,9 @@ impl<T: Decide> AlongFaces<'_, T> {
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
         let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
-        // A piece between two analytic faces holds a cone along a ruling or
-        // a spline carrier itself.
-        let cones_held = !(p.rulings.is_empty() && p.parallels.is_empty());
-        let read = self.over_stretch((a.min(b), a.max(b)), cones_held)?;
+        // A cone along a spline carrier is held by the piece itself.
+        let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
+        let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
         Some(held.fold(read, least_arms))
     }
 
@@ -411,16 +410,16 @@ impl<T: Decide> AlongFaces<'_, T> {
 
     /// The faces' arms over the whole edge ([`Self::over`]).
     fn over_edge(self) -> Option<Bounds<T>> {
-        self.over_stretch(self.span, matches!(self.carrier, Curve3::Line(_)))
+        self.over_stretch(self.span, false)
     }
 
     /// The faces' arms over `piece`, a cone's left out where the caller
-    /// holds it (`cones_held`).
+    /// holds it (`cones_held`) or it is a ruling's.
     fn over_stretch(self, piece: (T, T), cones_held: bool) -> Option<Bounds<T>> {
+        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
         self.faces
             .into_iter()
-            .filter(|face| face.spline_chart().is_none())
-            .filter(|face| !(cones_held && matches!(face, Surface::Cone(_))))
+            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's and a spheroid's arm varies along the
                 // carrier; any other face's is one over every stretch,

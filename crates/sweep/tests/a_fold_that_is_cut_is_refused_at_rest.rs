@@ -11,7 +11,7 @@
 )]
 
 use geom_brep::ChangeKind;
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::test_support::{loft_body_unparted, rectangle_to_split_circle, stacked_at};
 use sweep::{LoftMatch, Lofted};
 use topo::construction::Construct;
@@ -493,4 +493,207 @@ fn a_fold_is_told_beside_an_undecided_turn_of_its_edge() {
     for by in [zero, 1e-5] {
         folds_inside([0.5, 20.0], back, by);
     }
+}
+
+/// **So it is where one of the walls is stored as a cylinder.** The wall over
+/// the arc at `(5, 0)` is a cylinder about the axis, and the one beside it
+/// leaves the strut there on one side of that cylinder at the bottom and on
+/// the other at the top, folded against it halfway. Told alike with the arc's
+/// wall on its net, which the loft builds, and moved to the cylinder it is;
+/// the body moved so has other findings, so the vertices alone are asked.
+#[test]
+fn a_fold_cut_beside_a_round_wall_is_refused_as_beside_its_net() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let arc = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let section = |rest: [(f64, f64); 6]| {
+        let straight = rest.map(|(x, y)| (Point2::new(x, y), 0.0));
+        let ring = [vec![(Point2::new(5.0, 0.0), arc)], straight.to_vec()].concat();
+        vec![profile::test_support::bulge_loop(ring)]
+    };
+    let sections = [
+        section([
+            (0., 5.),
+            (0., 4.5),
+            (1., 4.2),
+            (2., 3.7),
+            (3., 3.),
+            (4., 1.73),
+        ]),
+        section([
+            (0., 5.),
+            (-10., 5.),
+            (-10., -10.),
+            (15., -10.),
+            (15., 5.),
+            (6., 1.73),
+        ]),
+    ];
+    let built = loft_body_unparted::<f64>(&sections, &stacked_at(&[0.0, 10.0]), 1, tol);
+    let mut body = built.expect("it builds").body;
+    let stands = |edge: EdgeKey| {
+        let (t0, t1) = curve(&body, edge).params();
+        let ends = [t0, t1].map(|t| curve(&body, edge).carrier().eval(t));
+        (ends.iter()).all(|p| (p.x - 5.0).abs() < 1e-9 && p.y.abs() < 1e-9)
+    };
+    let strut = body
+        .edges()
+        .map(|(edge, _)| edge)
+        .find(|&edge| stands(edge));
+    let strut = strut.expect("the strut at the arc's start");
+    let (t0, t1) = curve(&body, strut).params();
+    let made = body
+        .split_edge(strut, 0.5 * (t0 + t1), tol)
+        .expect("it cuts");
+    let sides = topo::readback::edge_sides(&body, strut).unwrap();
+    let on_the_arc = |surface| {
+        let chart = body.get_surface(surface).unwrap().spline_chart();
+        let (along, across) = chart.expect("a net").control_counts();
+        along.max(across) == 3
+    };
+    let wall = [sides.plus.surface, sides.minus.surface]
+        .into_iter()
+        .find(|&surface| on_the_arc(surface))
+        .expect("the arc's wall");
+    let round = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(5.0, tol),
+    };
+    let moved = body.with_surface_moved_for_tests(wall, round).unwrap();
+    for (told, body) in [("its net", &body), ("a cylinder", &moved)] {
+        let findings = topo::test_support::turned_vertices(body, &[], band);
+        each_folds(&findings, &[(made.vertex, [strut, made.new_edge])], told);
+    }
+}
+
+/// A body turned about y whose two walls meet round the unit circle at
+/// `y = 0`, folded over each other or `side_by_side`, its circle cut `off` the
+/// two places, a quarter turn from its start and three, where it runs along x;
+/// each wall then changed for the cylinder through the circle that leans along
+/// x by its own of `leans`, so that they turn there. With the circle's edges
+/// and the cuts.
+fn two_leaned(
+    side_by_side: bool,
+    leans: [f64; 2],
+    off: f64,
+) -> (Body<f64>, Vec<EdgeKey>, Vec<VertexKey>) {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let ring: &[(f64, f64)] = if side_by_side {
+        &[(0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (0.7, 1.0), (0.0, 1.0)]
+    } else {
+        &[(0.7, -1.0), (1.0, -1.0), (1.0, 0.0)]
+    };
+    let ring = ring.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+    let whole = sweep::Revolution::Full;
+    let mut body = sweep::test_support::revolved_about_y(ring.collect(), whole, tol);
+    let on_the_circle = |edge: EdgeKey| {
+        let curve = curve(&body, edge);
+        let at = curve.carrier().eval(curve.params().0);
+        matches!(curve.carrier(), geom::Curve3::Circle(_))
+            && at.y.abs() < 1e-9
+            && (at.x.hypot(at.z) - 1.0).abs() < 1e-9
+    };
+    let rim = body
+        .edges()
+        .map(|(edge, _)| edge)
+        .find(|&e| on_the_circle(e));
+    let mut rim = vec![rim.expect("the circle")];
+    let geom::Curve3::Circle(circle) = *curve(&body, rim[0]).carrier() else {
+        unreachable!("it is on the circle")
+    };
+    let mut cuts = Vec::new();
+    for quarters in [0.5, 1.5] {
+        let at = quarters * core::f64::consts::PI + off;
+        let made = body.split_edge(*rim.last().unwrap(), at, tol).unwrap();
+        rim.push(made.new_edge);
+        cuts.push(made.vertex);
+    }
+    let sides = topo::readback::edge_sides(&body, rim[0]).unwrap();
+    for surface in [sides.plus.surface, sides.minus.surface] {
+        let below = matches!(
+            body.get_surface(surface),
+            Ok(geom::Surface::Cylinder { .. })
+        );
+        let along = Vec3::new(leans[usize::from(!below)], 1.0, 0.0).normalize();
+        let along = geom::stated_direction(along);
+        let role = geom_core::SizeRole::Computed;
+        let wall = geom::Surface::swept_from_conic(&circle, along, role, band).unwrap();
+        body = body.with_surface_moved_for_tests(surface, wall).unwrap();
+    }
+    (body, rim, cuts)
+}
+
+/// **Two round walls that fold along the edge between them are refused**, cut
+/// at their folds, at the vertices, or a little off them, where the edge that
+/// holds the fold reads no class. The same walls side by side lie flat there,
+/// and nothing says that they fold. The walls are moved, so the bodies have
+/// other findings, and the vertices are asked alone.
+#[test]
+fn two_round_walls_that_fold_along_their_edge_are_refused_at_rest() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let zero = band.zero();
+    for leans in [[0.4, 0.0], [0.0, -0.4]] {
+        for off in [0.0, 1e3 * zero, -1e4 * zero] {
+            for side_by_side in [false, true] {
+                let (body, _, cuts) = two_leaned(side_by_side, leans, off);
+                let findings = if off == 0.0 {
+                    topo::test_support::turned_vertices(&body, &[], band)
+                } else {
+                    topo::validate_geometric(&body, tol).unwrap_err()
+                };
+                let folds = |finding: &&ValidationError| match finding {
+                    ValidationError::TurnFolds { vertex, kind, .. } => {
+                        assert!(cuts.contains(vertex));
+                        *kind == ChangeKind::Fold
+                    }
+                    ValidationError::EdgeTurnFolds { kind, .. } => *kind == ChangeKind::Fold,
+                    ValidationError::TurnUndecidedAtRest { .. } => panic!("{finding:?}"),
+                    _ => false,
+                };
+                let told = findings.iter().filter(folds).count();
+                let want = if side_by_side { 0 } else { 2 };
+                assert_eq!(told, want, "{leans:?} {off:e}: {findings:?}");
+            }
+        }
+    }
+}
+
+/// **An edge between two round walls is parted as one beside a spline wall
+/// is** ([`Construct::part_at_changes`]): at each place where they turn and lie
+/// flat; refused where they fold; and refused, undecided, where they lean apart
+/// by what the band does not tell.
+#[test]
+fn an_edge_between_two_round_walls_is_parted_where_it_turns() {
+    use topo::PartingRefusal;
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let part = |side_by_side: bool, lean: f64| {
+        // Each of the first two pieces holds one of the turns.
+        let (mut body, rim, _) = two_leaned(side_by_side, [0.0, lean], 0.3);
+        let parted = rim[..2].iter().map(|&edge| {
+            let run = body.part_at_changes(edge, band, tol);
+            run.map(|run| run.turns().count())
+                .map_err(|stopped| *stopped.refusal)
+        });
+        parted.collect::<Result<Vec<_>, _>>()
+    };
+    assert_eq!(part(true, 0.4), Ok(vec![1, 1]), "flat");
+    let fold = part(false, 0.4);
+    assert!(
+        matches!(
+            fold,
+            Err(PartingRefusal::NotFlat {
+                kind: ChangeKind::Fold,
+                ..
+            })
+        ),
+        "{fold:?}"
+    );
+    let in_the_band = part(true, 4.0 * band.zero());
+    assert!(
+        matches!(in_the_band, Err(PartingRefusal::Undecided { .. })),
+        "{in_the_band:?}"
+    );
 }

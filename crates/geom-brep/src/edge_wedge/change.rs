@@ -187,10 +187,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// beside it. What is undecided by both, and cannot be told, refuses. Two
     /// changes within the band of each other along the edge are none.
     ///
-    /// *Not yet*: a face's width is read only where its chart runs along the
-    /// edge in one straight span, as a loft's slab wall does. Any other spline
-    /// face is asked at the crease's reach alone, and an analytic one at its
-    /// own radius of curvature where that is less
+    /// *Not yet*: a spline face's width is read only where its chart runs along
+    /// the edge in one straight span, as a loft's slab wall does, and an
+    /// analytic one's only along a ruling, or where the face is bounded. Any
+    /// other face is asked at the crease's reach alone
     /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
     ///
     /// The piece at each end is halved on toward the vertex, where a face
@@ -263,7 +263,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
                 let past = place(change).zip(change.beside);
                 past.is_some_and(|past| {
                     on_values.faces.into_iter().any(|face| {
-                        reach_past(face, span, past, band).is_some_and(|far| {
+                        reach_past(face, (carrier, span), past, band).is_some_and(|far| {
                             let read =
                                 decide_magnitude(ContactRead::ChangePast, Margin::of(far), band);
                             matches!(read, Ok(Magnitude::Zero))
