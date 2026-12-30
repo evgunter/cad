@@ -776,6 +776,74 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
     }
 }
 
+/// **An arc of the circle that two lengths meet at is the arc it was, whatever
+/// the faces beside it became.** One length is in six arcs, and each of two
+/// branches of 5.3 mm covers two of its cuts, with the cut between them covered by
+/// both. On the inset walls the branches draw back from those cuts, and the faces at
+/// a branch's two ends are one: two such faces side by side, and an arc of the
+/// circle beside each. Which of the two lengths is in six arcs is which end of a
+/// branch the circle is at.
+#[test]
+fn an_arc_between_two_lengths_is_itself_beside_joined_faces() {
+    let (t, tol) = (0.001, Tol::witness());
+    for up in [1.0, -1.0] {
+        let label = format!("two joined faces at a joint, on the side {up}");
+        let branch = |z: f64, turn| Cross {
+            r: 0.0053,
+            ..crossing(false, up * z, turn)
+        };
+        let run = Run {
+            half: REACH,
+            arcs: 6,
+            seam: 30.0,
+            crosses: &[branch(0.0075, 0.0), branch(0.0215, 60.0)],
+        };
+        let length =
+            |span, arcs, seam| finished("a length", rod_of_arcs(BIG, span, arcs, seam, tol), tol);
+        let [plain, cut] = [((-REACH, 0.0), 1, 200.0), ((0.0, REACH), 6, 30.0)];
+        let spans = |(z0, z1): (f64, f64)| if up > 0.0 { (z0, z1) } else { (-z1, -z0) };
+        let [plain, cut] = [plain, cut].map(|(z, arcs, seam)| length(spans(z), arcs, seam));
+        let body = match run.crossed(united(&plain, &cut), 0.0, tol) {
+            Ok(body) => body,
+            Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
+                test_utils::vacuity::stood_down(&label, "its Boolean is undecided");
+                continue;
+            }
+            Err(e) => panic!("{label}: it builds, got {e:?}"),
+        };
+        let want = run.volume(0.0) - run.volume(t);
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(&label, &body, (t, 5.0), &[], (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        println!("{label}: {:?}", said.other_faces(&body));
+        // The circle's arcs: an edge with one wall on both of its sides that
+        // turns about it.
+        let on_the_joint = |body: &Body<f64>, edge| {
+            let [a, b] = topo::edge_faces(body, edge).map(|f| body.get_face(f).unwrap().surface);
+            let curve = body.edge(edge).unwrap().certified().unwrap().carrier();
+            a == b && matches!(curve, geom::Curve3::Circle(_))
+        };
+        let mut arcs = 0;
+        for (moved, origin) in &said.edges {
+            if out.body.get_edge(*moved).is_none() || !on_the_joint(&out.body, *moved) {
+                continue;
+            }
+            let of = origin.edges();
+            println!("{label}: {moved:?} is {origin:?}");
+            assert!(
+                of.iter().all(|&e| on_the_joint(&body, e)),
+                "{label}: {origin:?}"
+            );
+            assert!(
+                matches!(origin, topo::EdgeOrigin::Edge(_)),
+                "{label}: {moved:?} is {origin:?}"
+            );
+            arcs += 1;
+        }
+        assert_eq!(arcs, 7, "{label}");
+    }
+}
+
 /// **A hole at a joint of two lengths narrows off their seams**: moved alone
 /// from 6 to 5 mm it uncovers the place where the seams cross the circle
 /// that the lengths meet at, and each runs on to it.
@@ -1037,6 +1105,9 @@ fn a_parted_walls_loose_corners_are_joined_on_every_part() {
 /// unlike arcs. Its holes are 9.38 mm apart along it and turned 20° from each
 /// other, clear of each other at 3.95 and 3.88 mm; on the inset walls the two
 /// are 9.83 across. The second body has a third hole beside them.
+///
+/// The last is a small face with its cuts covered ([`SmallFace`]), whose run keeps
+/// its faces. Farther along, two holes of 2 mm cross each other's way 4.5 mm apart.
 #[test]
 fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
     let tol = Tol::witness();
@@ -1076,13 +1147,31 @@ fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
             crosses: &holes[..count],
         };
         let body = crossed.crossed(run.clone(), 0.0, tol).expect("it builds");
-        let got = topo::shell(&body, 0.001, tol, geom_core::WorkAllowance::ONE);
-        assert!(
-            matches!(got, Err(topo::ShellError::CavityCrosses { .. })),
-            "{count} holes: {:?}",
-            got.map(|_| "it shells")
-        );
+        crosses_itself(&format!("{count} holes"), &body);
     }
+
+    let small = SmallFace {
+        across: 0.0012,
+        far: vec![1.75, 2.0 * PI - 1.75],
+        branch: 0.004,
+        apart: 0.0012,
+        holes: vec![(0.001, 0.0, 0.0)],
+    };
+    let far = [(0.018, 45.0), (0.0225, 135.0)];
+    let far = far.map(|(z, turn)| hole(0.002, z, turn, 0.0, true));
+    let body = small.inset(0.0).expect("it builds");
+    let body = small.run(&far).crossed(body, 0.0, tol).expect("it builds");
+    crosses_itself("beside a small face", &body);
+}
+
+/// `body` refuses to shell by 1 mm, since its cavity crosses itself.
+fn crosses_itself(label: &str, body: &AtRestBody<f64>) {
+    let got = topo::shell(body, 0.001, Tol::witness(), geom_core::WorkAllowance::ONE);
+    assert!(
+        matches!(got, Err(topo::ShellError::CavityCrosses { .. })),
+        "{label}: {:?}",
+        got.map(|_| "it shells")
+    );
 }
 
 /// **A cut's line that comes out on ground that was covered.** Two branches of

@@ -323,8 +323,8 @@ fn faces_lie(
         if after.get_face(moved).is_none() {
             continue;
         }
-        let kinds = (before.face_surface(of[0]), after.face_surface(moved));
-        let (Ok(was), Ok(is)) = kinds else {
+        let kinds = (surface(before, of[0]), surface(after, moved));
+        let (Some(was), Some(is)) = kinds else {
             return Err(format!("{moved:?} or {:?} has no surface", of[0]));
         };
         if core::mem::discriminant(was) != core::mem::discriminant(is) {
@@ -383,13 +383,15 @@ struct Back {
     up: f64,
 }
 
+/// The surface of `face`, where the body holds both.
+fn surface(body: &Body<f64>, face: FaceKey) -> Option<&geom::Surface<f64>> {
+    body.face(face)?.surface().ok()
+}
+
 impl Back {
     /// `None` for a face on neither.
     fn of(before: &Body<f64>, after: &Body<f64>, (old, moved): (FaceKey, FaceKey)) -> Option<Self> {
-        let surfaces = (before.face_surface(old), after.face_surface(moved));
-        let (Ok(old), Ok(new)) = surfaces else {
-            return None;
-        };
+        let (old, new) = (surface(before, old)?, surface(after, moved)?);
         let chart = crate::chart::Chart::of(old)?;
         let (origin, axis) = (chart.frame().origin(), chart.frame().axis());
         let (away, up) = match (old, new) {

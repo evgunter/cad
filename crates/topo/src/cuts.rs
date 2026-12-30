@@ -1303,8 +1303,6 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     // What the first of them refused, which a turn of the wall helps, as it
     // need not help what is refused with another in its place.
     let mut unjoined: Option<ReplaceFaceError<T>> = None;
-    // Whether a move left a face no width with its cuts on.
-    let mut used_up = false;
     // Each time round takes a line off that was not off before, and a body
     // has finitely many.
     loop {
@@ -1321,9 +1319,8 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             return Err(unjoined.unwrap_or(last));
         };
         lines.push(line);
-        used_up |= last.uses_a_face_up();
         match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
-            Ok((joins, moved)) => return Ok((joins, moved.remade_if(used_up))),
+            Ok(moved) => return Ok(moved),
             Err(NotMoved::Move(refused)) => {
                 let Refused {
                     refusal,

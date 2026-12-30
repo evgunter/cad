@@ -1201,12 +1201,6 @@ pub(crate) enum MayTurnOn {
 }
 
 impl<T: Real> ReplaceFaceError<T> {
-    /// Whether a face with no width left is what refused.
-    pub(crate) fn uses_a_face_up(&self) -> bool {
-        let used_up = |cause: &PassCause<T>| matches!(cause, PassCause::UsedUp(_));
-        matches!(self, Self::MovedCornersPass { cause, .. } if used_up(cause))
-    }
-
     /// **Whether a straight cut may be what refused**, and where to look for
     /// it. A refusal decides it here, beside its own definition: one that says
     /// [`MayTurnOn::NoCut`] ends the search for a cut to take off.

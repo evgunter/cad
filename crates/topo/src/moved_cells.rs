@@ -151,12 +151,6 @@ impl MovedCells {
         self.remade
     }
 
-    /// The same map, [`Self::remade`] where `so` says that it is, whatever it was.
-    pub(crate) fn remade_if(mut self, so: bool) -> Self {
-        self.remade |= so;
-        self
-    }
-
     /// What `moved` is of the old faces.
     #[must_use]
     pub fn face(&self, moved: FaceKey) -> FaceOrigin {
