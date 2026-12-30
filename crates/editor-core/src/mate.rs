@@ -1360,7 +1360,8 @@ impl crate::spoken::Say for LeverRefusal {
             Self::AlongItsAxis { across, least } => {
                 use geom_core::{Dimension, Notation, Tell as _, Told};
                 let degrees = |sine: &f64| {
-                    let off = Told::computed(&sine.min(1.0).asin(), Dimension::Angle);
+                    let off =
+                        Told::computed(&geom_core::Real::asin(sine.min(1.0)), Dimension::Angle);
                     off.told_in(Notation {
                         angle: geom_core::quantity::DEG,
                         ..Notation::CANONICAL

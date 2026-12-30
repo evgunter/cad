@@ -4857,7 +4857,6 @@ failure-output = "immediate-final"
 #   2.2 s  editor-core::all a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across
 #   1.4 s  editor-core::all a_direction_ends_a_turn::senses_that_contradict_carry_no_mate
 #   1.1 s  editor-core::all a_cut_makes_a_finer_pose::a_pivot_that_lets_a_lean_turn_away_is_not_offered
-#   1.5 s  editor-core::all flag_and_pivot_structural::a_bolt_mated_by_its_holes_axis_taken_with_a_face_is_fitted
 #   1.3 s  editor-core::all a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given
 #   0.6 s  editor-core::all a_direction_ends_a_turn::two_turns_in_a_row_are_held_to_the_product_of_their_sines
 #   1.0 s  editor-core::all a_direction_ends_a_turn::a_direction_turned_over_leaves_the_axis_it_was_taken_with
@@ -7120,7 +7119,6 @@ not (
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::senses_that_contradict_carry_no_mate)) |
   (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_pivot_that_lets_a_lean_turn_away_is_not_offered)) |
-  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_mated_by_its_holes_axis_taken_with_a_face_is_fitted)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::two_turns_in_a_row_are_held_to_the_product_of_their_sines)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_direction_turned_over_leaves_the_axis_it_was_taken_with)) |
