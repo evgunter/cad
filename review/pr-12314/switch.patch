@@ -1,0 +1,19 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index 136936fb03..b29bb936b7 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -7918,6 +7918,14 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
+             if fragments.len() < 2 {
+                 continue;
+             }
++            if divided.iter().any(Option::is_some) {
++                if std::env::var_os("RV_TWO").is_some() {
++                    return Err(BooleanError::JoinDesync {
++                        what: "a row the reduction found names two faces the join divided",
++                    });
++                }
++                println!("BOTH divided");
++            }
+             let chords = interior(side)
+                 .chords(&fragments)
+                 .map_err(|PathUnread| unread(cell))?;
