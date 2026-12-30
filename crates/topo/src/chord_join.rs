@@ -5349,6 +5349,22 @@ impl<T: Decide> IslandReading<T> {
         Ok((q, spec.carrier.deriv(t) * (t1 - t0)))
     }
 
+    /// This reading with its paths arriving at the closing chord's point at
+    /// `share` hundredths of its span ([`Self::beside_the_middle`]).
+    fn aimed_beside(
+        &self,
+        (body, face): (&Body<T>, FaceKey),
+        (run, closing): ((HalfEdgeKey, HalfEdgeKey), Option<&EdgeCurveSpec<T>>),
+        share: u32,
+        band: Band,
+    ) -> Result<Result<Self, Indeterminate>, JoinError> {
+        let at = Self::along_chord(body, run, closing, Some(share))?;
+        // The closing chord's arc is the curve's last.
+        let on = self.arcs.len() - 1;
+        let curve = (self.wall.clone(), std::sync::Arc::clone(&self.arcs), on);
+        Self::arriving(body, face, curve, self.wall.arrival(at), band)
+    }
+
     /// **The winding read off the paths to the closing chord at each of
     /// [`OFF_THE_MIDDLE`]**, `run` and `closing` the ones this reading was made
     /// of ([`Self::closed_by`]). `Ok(None)` where neither place tells.
@@ -5375,12 +5391,8 @@ impl<T: Decide> IslandReading<T> {
     {
         let (mut told, mut undecided) = (None, None);
         let (mut unread, mut offered) = (None, false);
-        // The closing chord's arc is the curve's last.
-        let on = self.arcs.len() - 1;
         for share in OFF_THE_MIDDLE {
-            let at = Self::along_chord(body, run, closing, Some(share))?;
-            let curve = (self.wall.clone(), std::sync::Arc::clone(&self.arcs), on);
-            let wound = match Self::arriving(body, face, curve, self.wall.arrival(at), band) {
+            let wound = match self.aimed_beside((body, face), (run, closing), share, band) {
                 Ok(Ok(island)) => island.winding(body, face, band),
                 Ok(Err(diag)) => Ok(Err(diag)),
                 Err(e) => Err(e),
@@ -5739,14 +5751,15 @@ impl<T: Decide> IslandReading<T> {
 /// **Where on an edge a path arrives when its midpoint says nothing**, as
 /// hundredths of the edge's span. A drawn hole is symmetric: from the middle of
 /// the opening across the axis, every path to the midpoint of a round hole's
-/// half grazes the hole's top or runs through its corners. A hole square to a
-/// ball's poles is too: the middle of the chord that closes its rim stands
-/// across from the rim's own vertex on a meridian, so that the paths from the
-/// poles run through that vertex. So the middle tells nothing just where a pole or an
-/// axis stands in the edge's own symmetry. These points lie on no symmetry
-/// of an edge, and neither is the other's mirror, so that a symmetry which
-/// silences one leaves the other. Any two such would do: which they are changes
-/// no answer ([`paths_rung`]'s premise).
+/// half grazes the hole's top or runs through its corners. A round hole square
+/// to a ball's poles is too, at the middle of the chord that closes its rim:
+/// the poles' meridians run along the rim there, and the ball's own seam sees
+/// it only through the rim's one vertex. So the middle is silent just where the
+/// poles or an axis stand in the edge's own symmetry. **These two points lie on no
+/// symmetry of an edge, and neither is the other's mirror**, so a symmetry
+/// that silences one leaves the other to tell. Thirty and sixty-three are the
+/// current means: which such points are asked changes no answer ([`paths_rung`]'s
+/// premise).
 // work-bound: construction — where these places decide nothing, paths that turn on the way are asked, and then no side is said
 const OFF_THE_MIDDLE: [u32; 2] = [30, 63];
 
