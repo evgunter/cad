@@ -1769,8 +1769,9 @@ rulings share no direction meet in a bounded section, and it is read whole, so
 no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
 serve, or there is no such bound, the section is read near the edge. It is read
 there first where the whole is many times as long as the body, as between two
-walls a little out of parallel, and whole where the near part does not hold the
-edge's ends. The arc is held inside the region its section was read over, and
+walls a little out of parallel. That order is one of work alone: a move that
+refuses so is made again with every section read whole first, and no refusal
+rests on the shorter reading. The arc is held inside the region its section was read over, and
 read again over a wider one where it leaves the first. An edge on a loop that was
 read only in part, with an end that is not on that part, refuses and says so.
 A corner on that pair alone lands on their moved section, and at its node

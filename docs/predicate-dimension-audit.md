@@ -1016,7 +1016,7 @@ which is what actually moves the number.
 | offset_derive.rs (`kept_root`, `own_crossing`) | `topo::OffsetDeriveRead::CornerSense` | the sine at which a moved corner's edge crosses the third face, levered at the edge's reach from there: at the old corner, at the root found, and at each other crossing within that reach, one question each. Two that differ look for the crossing of the old corner's sense. The old corner's: a `Zero` keeps the root, as does the band at a point, off the record; over a box an undecided one refuses | m | OK |
 | offset_derive.rs (`own_crossing`) | `topo::OffsetDeriveRead::CornerSide` | the third face's residual at the point the root is sought from. Read on a wall that the edge's carrier can cross twice in one sense: with the old corner's sense, its sign says whether the next crossing back or ahead is the corner's; `Zero` has no root | m | OK |
 | replace_face.rs (`past_its_reading`) | `topo::ReplaceFaceRead::MovedCornerInRegion` | the radius of the ball a moved edge's section was read across, less a corner's distance from its centre. Routing only: `Zero` or `Negative` reads the section again over a ball that holds the corners | m | OK |
-| replace_face.rs (`read_across`) | `topo::ReplaceFaceRead::WholeSectionWidth` | the radius of the ball that holds two moved walls' whole section, less thirty-two times that of the ball about the edge. Routing only: `Positive` reads the section near the edge ahead of the whole, and each is read where the other does not serve | m | OK |
+| replace_face.rs (`read_across`) | `topo::ReplaceFaceRead::WholeSectionWidth` | the radius of the ball that holds two moved walls' whole section, less thirty-two times that of the ball about the edge. A steer (F108): `Positive` reads the section near the edge ahead of the whole, and a move that then refuses is made again with the whole first | m | OK |
 | replace_face.rs (`on_its_turn`) | `topo::ReplaceFaceRead::MovedArcSide` | on a moved loop of two corners, how nearly the two walls somewhere on one arc face as they did at an old arc's middle, less the same on the rest of the loop (`faces_most`: the lesser of two cosines, the most of it over the arc). Read for a turn's name only: an arc that is not shown the edge's own is left for `corners_in_order` | 1 | OK |
 | replace_face.rs (`is_ahead`, for `corners_in_order` at the three offset doors and for `on_its_turn`) | `topo::ReplaceFaceRead::MovedEdgeRun` | a run of parameter along a moved edge's carrier: between its corners, `t₁ − t₀`; on a closed carrier, what that leaves of the turn; and a point's foot from each corner. Metered at the carrier's least speed on a closed form (`carrier_speed::speed_inf`: 1 on a line, a circle's radius, an ellipse's smaller semi-axis, a spiric's tube radius) and levered at a spline's speed where the run starts. `corners_in_order` requires `Positive`, else the corners pass each other (`MovedCornersPass`); `on_its_turn` only places a point before or after another | m | OK; first order on a spline |
 | cuts.rs (`along`) | `topo::CutRead::OneLine` | an end's distance from the other cut's line. `Zero` at both ends puts two cuts on one line | m | OK |
@@ -3644,6 +3644,21 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::steer_at(.., "F107", band)`**, the linear band: the
   roots stop being placed by the gap within the band of a touch, and not
   within a rounding of one.
+
+- **F108** (added by SHELL's one ball for a moved loop) which reading of a
+  loop much longer than its edge a move takes first, in
+  `topo/src/replace_face.rs` `read_across`, in metres:
+  `ReplaceFaceRead::WholeSectionWidth`, whether the ball that holds the whole
+  section is more than thirty-two times as wide as the one about the edge.
+
+  **Kind: search.** It sets the order of the work and no answer. A move that
+  refuses with a loop read near its edge is made again with the whole of each
+  section read first (`move_charts`), so no refusal rests on the choice. A move
+  that goes through has every edge's ends on the section that was read, held
+  inside that reading, and its boundary checked as any other's
+  (`moved_boundary_holds`).
+
+  **Carried as `k_stats::steer_at(.., "F108", band)`**, the linear band.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

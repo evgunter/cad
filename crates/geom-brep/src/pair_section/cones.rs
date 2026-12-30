@@ -350,6 +350,7 @@ pub(super) fn whole_ball<T: Decide>(
     };
     let half_angle = |c: &geom::Cone<T>| {
         let (sin, cos) = c.slope().sin_cos();
+        // atan2: turn — a ruling's angle from the axis
         sin.atan2(cos)
     };
     let apex = cone.apex();
@@ -369,6 +370,7 @@ pub(super) fn whole_ball<T: Decide>(
     };
     let own = half_angle(cone);
     // An arc cosine near one loses half its digits, and a small angle with them.
+    // atan2: turn — between the lines of the two axes
     let between = (cone.axis().cross(axis).norm()).atan2(cone.axis().dot(axis).abs());
     let apart = (between - own - open).max((own - open).abs() - between);
     let lever = reach.ball().lever_from(apex);
