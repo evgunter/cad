@@ -730,7 +730,7 @@ fn a_whole_side_wall_disconnects_the_caps() {
 /// exactly those edges, the seam itself only where it kept its key.
 fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
     let rim = &shelled.naming.rims[0];
-    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|&(_, s)| s).collect();
+    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|of| of.seam).collect();
     seams.dedup();
     let [seam] = seams[..] else {
         panic!(
@@ -741,7 +741,7 @@ fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
     let mut want: Vec<topo::Cell> = rim
         .seam_pieces
         .iter()
-        .map(|&(piece, _)| topo::Cell::Edge(piece))
+        .map(|of| topo::Cell::Edge(of.piece))
         .collect();
     want.sort();
     assert_eq!(want.len(), 2, "{what}: one seam piece per band");

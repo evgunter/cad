@@ -671,10 +671,7 @@ impl<T: Real> Lie<T> {
         // loop, and a bound that is of the same edges as an edge of the loop
         // is on it, whichever piece either is.
         let at_outer = |part: &RimPart| {
-            let far = match part.of {
-                RimOutline::Opened => RimOutline::Hollow,
-                RimOutline::Hollow => RimOutline::Opened,
-            };
+            let far = part.of.other();
             let outer = self.outlines.iter().find(|o| o.of == far && !o.ring);
             let outer = outer.unwrap_or_else(|| unreachable!("a face has an outer loop"));
             outer.edges.iter().any(|&edge| {

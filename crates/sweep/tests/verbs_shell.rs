@@ -3473,7 +3473,7 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
     let pieces: Vec<topo::EdgeKey> = record
         .rims
         .iter()
-        .flat_map(|rim| rim.seam_pieces.iter().map(|&(piece, _)| piece))
+        .flat_map(|rim| rim.seam_pieces.iter().map(|of| of.piece))
         .collect();
     for (edge, _) in body.edges() {
         let (twin, survivor) = (twin_edges.contains(&edge), source.get_edge(edge).is_some());
@@ -3591,13 +3591,15 @@ fn audit_record(what: &str, source: &Body<f64>, chart: &[FaceKey], shelled: &top
             );
             assert_part_rows(what, (source, &rim.sources), body, record, part, &faces);
         }
-        let seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|&(e, _)| e).collect();
+        let seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|of| of.piece).collect();
         if let [first, second] = seams[..] {
             let [near, far] = &rim.parts[..] else {
                 panic!("{what}: a divided seam has a band at each end")
             };
-            let (divided, again) = (rim.seam_pieces[0].1, rim.seam_pieces[1].1);
+            let (divided, again) = (rim.seam_pieces[0].seam, rim.seam_pieces[1].seam);
             assert_eq!(divided, again, "{what}: both pieces are of one seam");
+            let of = rim.seam_pieces.iter().map(|of| of.of);
+            assert!(of.eq([kind; 2]), "{what}: and of one region's");
             let bounding = boundary_edges(source, &rim.sources);
             assert_eq!(
                 bounding.iter().filter(|&&e| e == divided).count(),

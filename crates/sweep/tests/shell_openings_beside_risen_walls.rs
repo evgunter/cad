@@ -112,15 +112,34 @@ fn open(
     crate::common::shell_flat(body, t * 1e-3, faces, Tol::witness(), budget)
 }
 
-/// `body` opens at `faces`: valid at rest, `shells` shells of volume `want`,
-/// and it meshes.
+/// `body` opens at `faces`, as [`stands`] has it, and each rim covers what it
+/// should, once ([`covers_once`]).
 fn opens_in(
     what: &str,
     body: &AtRestBody<f64>,
     faces: &[FaceKey],
     t: f64,
-    (want, shells): (f64, usize),
+    whole: (f64, usize),
 ) -> Shelled<f64> {
+    let (made, mesh) = stands(what, body, faces, t, whole);
+    let what = format!("{what} at {t} mm");
+    let operand =
+        mesh::tessellate(body, 1e-4, Tol::witness()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    for rim in &made.naming.rims {
+        covers_once(&what, rim, body, &operand, &mesh);
+    }
+    made
+}
+
+/// `body` opens at `faces`: valid at rest, `shells` shells of volume `want`,
+/// and it meshes.
+fn stands(
+    what: &str,
+    body: &AtRestBody<f64>,
+    faces: &[FaceKey],
+    t: f64,
+    (want, shells): (f64, usize),
+) -> (Shelled<f64>, mesh::Mesh) {
     let tol = Tol::witness();
     let what = format!("{what} at {t} mm");
     let made = open(body, faces, t).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -143,11 +162,7 @@ fn opens_in(
         Ok(()),
         "{what}: the mesh"
     );
-    let operand = mesh::tessellate(body, 1e-4, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    for rim in &made.naming.rims {
-        covers_once(&what, rim, body, &operand, &mesh);
-    }
-    made
+    (made, mesh)
 }
 
 /// A triangle flattened onto a rim's surface, in millimetres.
@@ -553,10 +568,16 @@ fn round_wall(body: &AtRestBody<f64>, r: f64) -> FaceKey {
 
 /// The turning of an outline about the y axis.
 fn turned(outline: &[(f64, f64)], way: Revolution<f64>) -> AtRestBody<f64> {
+    let straight: Vec<_> = outline.iter().map(|&(x, y)| (x, y, 0.0)).collect();
+    turned_bulged(&straight, way)
+}
+
+/// The same of an outline whose sides bulge.
+fn turned_bulged(outline: &[(f64, f64, f64)], way: Revolution<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let verts = outline
         .iter()
-        .map(|&(x, y)| (Point2::new(x * 1e-3, y * 1e-3), 0.0))
+        .map(|&(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge))
         .collect();
     finished("the turned part", revolved_about_y(verts, way, tol), tol)
 }
@@ -1151,20 +1172,126 @@ fn a_round_floored_pocket_opens_beside_a_slot_by_its_wall() {
     }
 }
 
-/// A tube with a flange at one end, and with one at each, turned all the way
-/// round: its narrow wall goes all the way round between two boundaries, and
-/// the hollow behind it runs on under a flange, past one of them or both.
-/// The surgery there cuts a band at each boundary, inside the wall.
+/// The volume that an outline sweeps, turned all the way round.
+fn swept(outline: &[(f64, f64)]) -> f64 {
+    let next = outline.iter().cycle().skip(1);
+    let slab = |(&(r, y), &(s, z)): (&(f64, f64), &(f64, f64))| {
+        PI / 3. * (z - y) * (r * r + r * s + s * s)
+    };
+    outline.iter().zip(next).map(slab).sum()
+}
+
+/// `body` opens at `wall`, which goes all the way round, and the wall ends in
+/// a band at each boundary: which region each lies in, and the heights that
+/// it is between.
+fn ends_in_bands(
+    what: &str,
+    body: &AtRestBody<f64>,
+    wall: FaceKey,
+    t: f64,
+    whole: (f64, usize),
+    bands: [(RimOutline, Span); 2],
+) -> Shelled<f64> {
+    let (made, _) = stands(what, body, &[wall], t, whole);
+    let what = format!("{what} at {t} mm");
+    let rim = &made.naming.rims[0];
+    assert_eq!(rim.parts.len(), 2, "{what}");
+    assert_eq!(rim.seam_pieces.len(), 2, "{what}: a seam to each");
+    assert!(rim.crossings.is_empty(), "{what}: nothing crosses");
+    let height = |v| {
+        made.body
+            .vertex_points()
+            .find(|(k, _)| *k == v)
+            .unwrap()
+            .1
+            .y
+            * 1e3
+    };
+    for (((part, seam), place), (of, (low, high))) in (rim.parts.iter())
+        .zip(&rim.seam_pieces)
+        .zip([RimPlace::Round, RimPlace::Hole])
+        .zip(bands)
+    {
+        assert_eq!((part.of, part.place), (of, place), "{what}");
+        assert_eq!(
+            seam.of, of,
+            "{what}: a band is cut from its own region's seam"
+        );
+        assert!(
+            boundary(&made.body, part.face).contains(&seam.piece),
+            "{what}"
+        );
+        let ends = made.body.edge_vertices(seam.piece).unwrap();
+        let (a, b) = (height(ends.0), height(ends.1));
+        assert!(
+            (a.min(b) - low).abs() < 1e-9 && (a.max(b) - high).abs() < 1e-9,
+            "{what}: a band from {a} to {b}, not {low} to {high}"
+        );
+    }
+    made
+}
+
+const FLANGED: [(f64, f64); 6] = [
+    (4., 0.),
+    (20., 0.),
+    (20., 10.),
+    (10., 10.),
+    (10., 40.),
+    (4., 40.),
+];
+
+/// A tube with a flange, at its narrow wall: the hollow goes on past the wall
+/// under the flange, whose end faces into it, and at the plain end the wall
+/// ends in the opened face.
 #[test]
-fn a_flanged_tubes_narrow_wall_does_not_open() {
-    let flanged = [
+fn a_flanged_tube_opens_at_its_narrow_wall() {
+    use RimOutline::{Hollow, Opened};
+    let body = turned(&FLANGED, Revolution::Full);
+    // The other way up, so that the flange is at the seam's other end.
+    let over = [
         (4., 0.),
-        (20., 0.),
-        (20., 10.),
-        (10., 10.),
-        (10., 40.),
+        (10., 0.),
+        (10., 30.),
+        (20., 30.),
+        (20., 40.),
         (4., 40.),
     ];
+    let turned_over = turned(&over, Revolution::Full);
+    for t in WALLS {
+        let hollow = [
+            (4. + t, t),
+            (20. - t, t),
+            (20. - t, 10. - t),
+            (10., 10. - t),
+            (10., 40. - t),
+            (4. + t, 40. - t),
+        ];
+        let want = swept(&FLANGED) - swept(&hollow);
+        let low = [(Hollow, (10. - t, 10.)), (Opened, (40. - t, 40.))];
+        let high = [(Opened, (0., t)), (Hollow, (30., 30. + t))];
+        for (what, body, bands) in [
+            ("a flange below", &body, low),
+            ("a flange above", &turned_over, high),
+        ] {
+            let wall = round_wall(body, 10.);
+            let made = ends_in_bands(what, body, wall, t, (want, 1), bands);
+            // A circle at each corner of the outline and of the hollow's, a
+            // seam to each round wall left, and one to each band.
+            let counts = (
+                made.body.vertices().count(),
+                made.body.edges().count(),
+                made.body.faces().count(),
+            );
+            assert_eq!(counts, (12, 18, 12), "{what} at {t} mm");
+            assert!(made.naming.edge_joins.is_empty(), "{what} at {t} mm");
+        }
+    }
+}
+
+/// A flange at each end: both ends of the wall are the hollow's, and nothing
+/// of the opened face is left.
+#[test]
+fn a_bobbin_opens_at_its_narrow_wall() {
     let bobbin = [
         (4., 0.),
         (20., 0.),
@@ -1175,14 +1302,229 @@ fn a_flanged_tubes_narrow_wall_does_not_open() {
         (20., 50.),
         (4., 50.),
     ];
-    for (what, outline) in [("a flanged tube", &flanged[..]), ("a bobbin", &bobbin)] {
-        let body = turned(outline, Revolution::Full);
-        for t in WALLS {
-            let past = refused(what, &body, round_wall(&body, 10.), t).to_string();
-            assert!(
-                past.contains("strictly between its two boundaries"),
-                "{past}"
-            );
+    let body = turned(&bobbin, Revolution::Full);
+    let wall = round_wall(&body, 10.);
+    for t in WALLS {
+        let hollow = [
+            (4. + t, t),
+            (20. - t, t),
+            (20. - t, 10. - t),
+            (10., 10. - t),
+            (10., 40. + t),
+            (20. - t, 40. + t),
+            (20. - t, 50. - t),
+            (4. + t, 50. - t),
+        ];
+        let want = swept(&bobbin) - swept(&hollow);
+        let ends = [(10. - t, 10.), (40., 40. + t)].map(|span| (RimOutline::Hollow, span));
+        let made = ends_in_bands("a bobbin", &body, wall, t, (want, 1), ends);
+        assert!(
+            made.body.get_face(wall).is_none(),
+            "the opened face is gone"
+        );
+    }
+}
+
+/// A neck in a cone and one in a ball, each above a flange: the hollow goes on
+/// along the cone, and round the ball.
+#[test]
+fn a_flanged_neck_that_is_no_cylinder_opens() {
+    use RimOutline::{Hollow, Opened};
+    let kind = |body: &AtRestBody<f64>, on: fn(&geom::Surface<f64>) -> bool| {
+        let found = body.faces().map(|(face, _)| face);
+        let found: Vec<_> = found
+            .filter(|&face| on(body.face_surface(face).unwrap()))
+            .collect();
+        let [only] = found[..] else {
+            panic!("{} faces of the kind", found.len())
+        };
+        only
+    };
+    let neck = |y: f64| 13. - y / 10.;
+    let outline = [
+        (4., 0.),
+        (20., 0.),
+        (20., 10.),
+        (neck(10.), 10.),
+        (neck(40.), 40.),
+        (4., 40.),
+    ];
+    let cone = turned(&outline, Revolution::Full);
+    let on_cone = kind(&cone, |s| matches!(s, geom::Surface::Cone { .. }));
+    // The ball of radius 25 about 25 up the axis, from 10 to 40.
+    let bulge = (0.6f64.asin() / 2.).tan();
+    let belly = [
+        (4., 0., 0.),
+        (30., 0., 0.),
+        (30., 10., 0.),
+        (20., 10., bulge),
+        (20., 40., 0.),
+        (4., 40., 0.),
+    ];
+    let ball = turned_bulged(&belly, Revolution::Full);
+    let on_ball = kind(&ball, |s| matches!(s, geom::Surface::Sphere { .. }));
+    let zone = |low: f64, high: f64| {
+        let below = |y: f64| 625. * (y - 25.) - (y - 25.).powi(3) / 3.;
+        PI * (below(high) - below(low))
+    };
+    let ring = |inner: f64, outer: f64, high: f64| PI * (outer * outer - inner * inner) * high;
+    for t in WALLS {
+        let bands = [(Hollow, (10. - t, 10.)), (Opened, (40. - t, 40.))];
+        let hollow = [
+            (4. + t, t),
+            (20. - t, t),
+            (20. - t, 10. - t),
+            (neck(10. - t), 10. - t),
+            (neck(40. - t), 40. - t),
+            (4. + t, 40. - t),
+        ];
+        let want = swept(&outline) - swept(&hollow);
+        ends_in_bands("a cone's neck", &cone, on_cone, t, (want, 1), bands);
+        let whole = ring(4., 30., 10.) + zone(10., 40.) - ring(0., 4., 30.);
+        let hollow =
+            ring(4. + t, 30. - t, 10. - 2. * t) + zone(10. - t, 40. - t) - ring(0., 4. + t, 30.);
+        ends_in_bands("a ball's", &ball, on_ball, t, (whole - hollow, 1), bands);
+    }
+}
+
+/// A bore with a lip at its end, from inside: the hollow goes on into the lip.
+#[test]
+fn a_lipped_bore_opens_at_its_wall() {
+    use RimOutline::{Hollow, Opened};
+    let outline = [
+        (8., 0.),
+        (20., 0.),
+        (20., 40.),
+        (4., 40.),
+        (4., 30.),
+        (8., 30.),
+    ];
+    let body = turned(&outline, Revolution::Full);
+    let wall = round_wall(&body, 8.);
+    for t in WALLS {
+        let hollow = [
+            (8., t),
+            (20. - t, t),
+            (20. - t, 40. - t),
+            (4. + t, 40. - t),
+            (4. + t, 30. + t),
+            (8., 30. + t),
+        ];
+        let want = swept(&outline) - swept(&hollow);
+        let on = (body.edges()).find(|&(e, _)| {
+            let ends = body.edge_vertices(e).unwrap();
+            ends.0 != ends.1 && boundary(&body, wall).contains(&e)
+        });
+        // The outline goes down the bore, and so does its seam.
+        let (first, _) = body.edge_vertices(on.unwrap().0).unwrap();
+        let up = body.vertex_points().find(|(k, _)| *k == first).unwrap().1.y < 1e-3;
+        let mut bands = [(Opened, (0., t)), (Hollow, (30., 30. + t))];
+        if !up {
+            bands.reverse();
+        }
+        ends_in_bands("a lipped bore", &body, wall, t, (want, 1), bands);
+    }
+}
+
+/// A void of the flanged tube's shape: the wall is round the void, and it is
+/// the opened face that goes on past the flange's wall.
+#[test]
+fn a_flanged_void_opens_at_its_narrow_wall() {
+    use RimOutline::{Hollow, Opened};
+    let block = [(0., -20.), (40., -20.), (40., 60.), (0., 60.)];
+    let body = less(
+        &turned(&block, Revolution::Full),
+        &turned(&FLANGED, Revolution::Full),
+    );
+    let wall = round_wall(&body, 10.);
+    for t in WALLS {
+        let inset = [
+            (0., -20. + t),
+            (40. - t, -20. + t),
+            (40. - t, 60. - t),
+            (0., 60. - t),
+        ];
+        let round = [
+            (4. - t, -t),
+            (20. + t, -t),
+            (20. + t, 10. + t),
+            (10., 10. + t),
+            (10., 40. + t),
+            (4. - t, 40. + t),
+        ];
+        let want = swept(&block) - swept(&inset) + swept(&round) - swept(&FLANGED);
+        let bands = [(Opened, (10., 10. + t)), (Hollow, (40., 40. + t))];
+        ends_in_bands("a flanged void", &body, wall, t, (want, 3), bands);
+    }
+}
+
+/// A narrow wall no longer than the wall is thick: the hollow under the flange
+/// comes up level with its foot, or stops short of it.
+#[test]
+fn a_flanged_tubes_short_wall_is_filled() {
+    let short = |y: f64| {
+        let mut outline = FLANGED;
+        outline[4].1 = y;
+        outline[5].1 = y;
+        turned(&outline, Revolution::Full)
+    };
+    let body = short(11.5);
+    let wall = round_wall(&body, 10.);
+    touches("a short wall", &body, wall, 1.5, false);
+    let filled = refused("a short wall", &body, wall, 2.);
+    assert!(
+        matches!(filled, ShellError::OpeningFilled { .. }),
+        "{filled}"
+    );
+    let hollow = [
+        (5., 1.),
+        (19., 1.),
+        (19., 9.),
+        (10., 9.),
+        (10., 10.5),
+        (5., 10.5),
+    ];
+    let mut whole = FLANGED;
+    whole[4].1 = 11.5;
+    whole[5].1 = 11.5;
+    let want = swept(&whole) - swept(&hollow);
+    let bands = [
+        (RimOutline::Hollow, (9., 10.)),
+        (RimOutline::Opened, (10.5, 11.5)),
+    ];
+    ends_in_bands("a short wall", &body, wall, 1., (want, 1), bands);
+}
+
+#[test]
+fn zz_dome() {
+    for outline in [
+        vec![
+            (0., 0., 0.),
+            (20., 0., 0.),
+            (20., 5., 0.),
+            (10., 5., (PI / 8.).tan()),
+            (0., 15., 0.),
+        ],
+        vec![
+            (0., 0., 0.),
+            (20., 0., 0.),
+            (20., 5., 0.),
+            (10., 5., 0.),
+            (0., 15., 0.),
+        ],
+    ] {
+        let body = turned_bulged(&outline, Revolution::Full);
+        for (f, _) in body.faces() {
+            let on = body.face_surface(f).unwrap();
+            if matches!(
+                on,
+                geom::Surface::Sphere { .. } | geom::Surface::Cone { .. }
+            ) {
+                match open(&body, &[f], 1.) {
+                    Ok(_) => println!("DOME opens"),
+                    Err(e) => println!("DOME {e}"),
+                }
+            }
         }
     }
 }
