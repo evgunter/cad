@@ -7,11 +7,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::tol::{band, eps};
+use core::f64::consts::TAU;
+
 use geom::{Curve3, Frame, Radius, Surface};
 use geom_brep::{IncidenceRead, Pcurve, PcurveCache, chart_pcurve_over, read_incidence};
 use geom_core::lift::Stated;
 use geom_core::scalar_map::Included as _;
-use geom_core::{Interval, Point3, Real, Size, Tol, Vec3};
+use geom_core::{Interval, Point3, Size, Tol, Vec3};
 
 fn frame() -> Frame<f64> {
     Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
@@ -144,11 +146,13 @@ fn ended<V>(got: &Result<V, geom_brep::PcurveCertifyError>) -> &'static str {
 }
 
 /// **An edge within `ε` of the wall is on it, and its image is the general
-/// one**, which certifies and follows it: a closed form taken on the edge's
-/// answer is of the wrong section, and refuses at its certificate. An edge
-/// past `ε` is in band, and one a hundred off refuses. A torus's form is of
-/// degree four, and at `1e-12` its rounding, which the bound pays for, is most
-/// of `ε`: half of one more is in band there.
+/// one, where its conic is decidedly off the wall over its turn.** The image
+/// certifies and follows the edge: a closed form taken on the edge's answer is
+/// of the wrong section, and refuses at its certificate. An edge past `ε` is in
+/// band, and one a hundred off refuses. A torus's form is of degree four, and
+/// at `1e-12` its rounding along a conic of 2 m, which the bound pays for, is
+/// most of `ε`: an edge half of one off may be in band there, and refuses as
+/// undecided.
 #[test]
 fn an_edge_within_eps_of_a_wall_takes_the_general_image() {
     let lift = Interval::from_f64;
@@ -165,19 +169,19 @@ fn an_edge_within_eps_of_a_wall_takes_the_general_image() {
             (100.0, "off"),
         ] {
             let rounded = matches!(wall, Surface::Torus { .. }) && eps() < 1e-11;
-            if rounded && k.abs() == 0.5 {
-                continue;
-            }
+            let meets = |got: &str| got == want || rounded && k.abs() == 0.5 && got == "in band";
             for (which, carrier) in conics(at, normal, along, k * eps()).into_iter().enumerate() {
                 let [t0, t1] = edge(&carrier);
                 let what = format!("{what}, conic {which}, {k} ε off");
+                let turn = read_incidence(&carrier, 0.0, TAU, &wall, band());
+                assert_eq!(ended(&turn), "off", "{what}, over its turn: {turn:?}");
                 let held = carrier.fixture_at(Stated(lift));
                 let read = read_incidence(&carrier, t0, t1, &wall, band());
-                assert_eq!(ended(&read), want, "{what}: {read:?}");
+                assert!(meets(ended(&read)), "{what}: {read:?}");
                 let read = read_incidence(&held, lift(t0), lift(t1), &wide, band());
-                assert_eq!(ended(&read), want, "{what}, over intervals: {read:?}");
+                assert!(meets(ended(&read)), "{what}, over intervals: {read:?}");
                 let image = chart_pcurve_over(&carrier, t0, t1, &wall, band());
-                assert_eq!(ended(&image), want, "{what}: {image:?}");
+                assert!(meets(ended(&image)), "{what}: {image:?}");
                 let Ok(image) = image else { continue };
                 assert_eq!(
                     matches!(image, Pcurve::Projected(_)),
