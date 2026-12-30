@@ -180,9 +180,13 @@ fn every_fused_vertex_of_the_lattice_corpus_settles_on_a_live_cell() {
                     let settler = out.naming.settler(body);
                     for d in &out.naming.discards {
                         let lost = out.lost.of(d);
-                        for &topo::LostStretch { edge, ends } in
-                            d.bordered.iter().chain(&d.bordered_through)
+                        for &topo::LostStretch {
+                            edge,
+                            ends,
+                            reaches,
+                        } in d.bordered.iter().chain(&d.bordered_through)
                         {
+                            assert_eq!(reaches, (true, true), "{who}: no cut breaks an edge here");
                             assert!(
                                 runs_between(lost.body(), edge, [ends.0, ends.1].map(point)),
                                 "{who}: the region's edge {edge:?} does not run between the \

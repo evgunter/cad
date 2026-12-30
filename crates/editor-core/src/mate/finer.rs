@@ -2,9 +2,11 @@
 //! `[placement.mates]`): which pose two read off one body determine, the
 //! order several mates are taken in to make one ([`order_of`], off their
 //! kinds), and the mate itself ([`finer_mate`]), written only where it says
-//! everything the two it stands for say.
+//! everything the two it stands for say. [`said_apart`] is the way back:
+//! the mates a finer one was made of.
 
-use geom_core::{Band, Tol};
+use geom_core::linalg::Point3;
+use geom_core::{Band, Tol, UnitVec3};
 
 use super::solve::mate_implies;
 use super::{Mate, MateSense, MateSide, Mating, Sensed, SubgroupFamily};
@@ -288,9 +290,15 @@ impl core::error::Error for NoFinerMate {}
 /// holds none, so what a mate asks opposed is turned over inside its
 /// `to`: `held`'s pose, and the plane a flag's side is read off.
 ///
+/// An axis read off a straight edge that bounds the plane's own face cuts it
+/// nowhere, and the one mate is then the flag of the two. A flag's line lies
+/// in its plane, so where the plane mate stands off, the two edges stand off
+/// by as much, one over the other, and are not on one line.
+///
 /// `None` where the kinds determine none in this order. The poses are read
 /// against `ev`, an evaluation of `doc`, and the mate is written only where
-/// every place it leaves the copy holds both ([`mate_implies`]).
+/// every place it leaves the copy holds both ([`mate_implies`]), but for
+/// that offset between two edges.
 ///
 /// # Errors
 ///
@@ -303,11 +311,11 @@ pub fn finer_mate(
     tol: Tol,
 ) -> Result<Option<Mating>, NoFinerMate> {
     let mut minted = doc.clone();
-    let asked = [
+    let mut asked = [
         Asked::read(&mut minted, ev, (Paired::Held, held), tol)?,
         Asked::read(&mut minted, ev, (Paired::By, by), tol)?,
     ];
-    let Some(one) = said_together(doc, held, by) else {
+    let Some(cut) = finer_written(doc, held, by) else {
         return Ok(None);
     };
     let band = Band::linear(tol).ok();
@@ -321,22 +329,36 @@ pub fn finer_mate(
             return Err(NoFinerMate::OneSays { mate: which });
         }
     }
-    let pose = |doc: &mut ProfileDoc, side| {
-        let read = one.side(side);
-        let var = crate::edit::mint_side(doc, seat(0, side), read)
-            .ok_or(NoFinerMate::Unwritten { side })?;
-        crate::eval::bound_pose(doc, ev, seat(0, side), var, tol).map_err(|error| {
-            NoFinerMate::NoFinerPose {
-                side,
-                error: Box::new(error),
-            }
-        })
+    let mut posed = |one: &Mating| {
+        let mut pose = |side| {
+            let read = one.side(side);
+            let var = crate::edit::mint_side(&mut minted, seat(0, side), read)
+                .ok_or(NoFinerMate::Unwritten { side })?;
+            crate::eval::bound_pose(&minted, ev, seat(0, side), var, tol).map_err(|error| {
+                NoFinerMate::NoFinerPose {
+                    side,
+                    error: Box::new(error),
+                }
+            })
+        };
+        let on = pose(MateSide::On)?;
+        Ok((on, mated(one.sensed.map(|s| s.sense), pose(MateSide::To)?)))
     };
-    let on = pose(&mut minted, MateSide::On)?;
-    let to = mated(
-        one.sensed.map(|s| s.sense),
-        pose(&mut minted, MateSide::To)?,
-    );
+    // An edge along a face cuts it at no one point, and is the line of its
+    // flag where it bounds it.
+    let (one, (on, to)) = match posed(&cut) {
+        Ok(poses) => (cut, poses),
+        Err(refused) => match along_an_edge(doc, held, by) {
+            Some(Along { flag, axis, edge }) if uncut(&refused) => {
+                let poses = posed(&flag)?;
+                // The edge stands off with its face, which is held whole.
+                let nth = usize::from(axis == Paired::By);
+                asked[nth] = Asked::read(&mut minted, ev, (axis, &edge), tol)?;
+                (flag, poses)
+            }
+            _ => return Err(refused),
+        },
+    };
     let kind = to.kind();
     let undecided = NoFinerMate::Undecided { kind };
     let Some(band) = band else {
@@ -435,51 +457,70 @@ impl Asked {
     /// Why the one mate of the poses `one` does not hold this one.
     fn why(&self, one: (&PoseValue<f64>, &PoseValue<f64>), band: Band) -> NoFinerMate {
         let kind = one.1.kind();
-        let way = |pose: &PoseValue<f64>| match pose {
-            PoseValue::Direction { dir } | PoseValue::Pivot { dir, .. } => Some(*dir),
-            PoseValue::Axis(line) => Some(line.dir()),
-            PoseValue::Plane { normal, .. } => Some(*normal),
-            PoseValue::Point { .. } | PoseValue::Flag(_) | PoseValue::Frame(_) => None,
-        };
-        let (Some(on), Some(to)) = (way(&self.on), way(&self.to)) else {
+        let (Some(on), Some(to)) = (one_direction(&self.on), one_direction(&self.to)) else {
             return NoFinerMate::Misfit { kind };
         };
         let faces = |dir| {
             let asks = [on, dir].map(|dir| PoseValue::Direction { dir });
             mate_implies(one, (&asks[0], &asks[1]), band) == Some(true)
         };
-        // Whether the two lie at one angle on both sides, neither square: a
-        // frame about the pivot's axis towards this direction carries the
-        // copy's onto the target's.
-        let one_angle = || {
-            let about = |pose: &PoseValue<f64>, toward: geom_core::UnitVec3<f64>| {
-                let PoseValue::Pivot { point, dir } = pose else {
-                    return None;
-                };
-                let site = topo::PoseQueryRead::UnitNorm;
-                geom_core::RigidMotion::from_aim_and_reference(
-                    *point,
-                    *dir,
-                    toward.get(),
-                    site,
-                    band,
-                )
-                .ok()
-                .map(PoseValue::Frame)
-            };
-            let framed = about(one.0, on).zip(about(one.1, to));
-            let asks = [on, to].map(|dir| PoseValue::Direction { dir });
-            framed.is_some_and(|(on, to)| {
-                mate_implies((&on, &to), (&asks[0], &asks[1]), band) == Some(true)
-            })
-        };
         if faces(-to) {
             NoFinerMate::Opposite
-        } else if one_angle() {
+        } else if stand_alike(one, (on, to), band) == Some(true) {
             NoFinerMate::NotSquare
         } else {
             NoFinerMate::Misfit { kind }
         }
+    }
+}
+
+/// **The one direction of a pose that has one**: a plane's normal, an
+/// axis's, a pivot's, or a direction's own.
+#[must_use]
+pub fn one_direction(pose: &PoseValue<f64>) -> Option<UnitVec3<f64>> {
+    match pose {
+        PoseValue::Direction { dir } | PoseValue::Pivot { dir, .. } => Some(*dir),
+        PoseValue::Axis(line) => Some(line.dir()),
+        PoseValue::Plane { normal, .. } => Some(*normal),
+        PoseValue::Point { .. } | PoseValue::Flag(_) | PoseValue::Frame(_) => None,
+    }
+}
+
+/// **Whether a mate's own directions can be brought together with the mate
+/// `held` in place**: whether the copy's, `on`, stands to what `held` brings
+/// together there at the angle that the target's, `to`, does on the target.
+/// `None` where the tolerance cannot tell.
+///
+/// Where `held` leaves no turn, or leaves one about the direction itself, it
+/// is whether `held` has them one already. Where it leaves a turn about one
+/// direction, a frame about that towards `on` on the copy, and towards `to`
+/// on the target, carries the one onto the other just where the angles are
+/// the same.
+#[must_use]
+pub fn stand_alike(
+    held: (&PoseValue<f64>, &PoseValue<f64>),
+    (on, to): (UnitVec3<f64>, UnitVec3<f64>),
+    band: Band,
+) -> Option<bool> {
+    let asks = [on, to].map(|dir| PoseValue::Direction { dir });
+    let meets = |kept| mate_implies(kept, (&asks[0], &asks[1]), band);
+    if meets(held) == Some(true) {
+        return Some(true);
+    }
+    let about = |held: &PoseValue<f64>, toward: UnitVec3<f64>| {
+        geom_core::RigidMotion::from_aim_and_reference(
+            Point3::origin(),
+            one_direction(held)?,
+            toward.get(),
+            topo::PoseQueryRead::UnitNorm,
+            band,
+        )
+        .ok()
+        .map(PoseValue::Frame)
+    };
+    match about(held.0, on).zip(about(held.1, to)) {
+        Some((on, to)) => meets((&on, &to)),
+        None => meets(held),
     }
 }
 
@@ -497,30 +538,281 @@ fn flipped_read(side: &RoleRead<Operand>) -> Option<RoleRead<Operand>> {
     }
 }
 
-/// [`finer_mate`]'s mate, off the two kinds alone.
-fn said_together(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mating> {
-    let kind = |read: &RoleRead<Operand>| match read.role {
+/// Whether `refused` is an axis and a plane that do not cross.
+fn uncut(refused: &NoFinerMate) -> bool {
+    use crate::pose::{CutOf, PoseConstruction};
+    matches!(refused, NoFinerMate::NoFinerPose { error, .. } if matches!(
+        &**error,
+        NodeErrorKind::PoseDegenerate {
+            construction: PoseConstruction::Cut {
+                cut: CutOf::PlaneByAxis | CutOf::AxisByPlane
+            },
+            ..
+        }
+    ))
+}
+
+/// What [`along_an_edge`] makes of two mates.
+struct Along {
+    flag: Mating,
+    /// Which of the two is the axis mate.
+    axis: Paired,
+    /// That mate, its `to` stood off as the plane's is.
+    edge: Mating,
+}
+
+/// **The flag mate of a plane mate and an axis mate read off edges**, in
+/// either order: each side the flag of the plane's face along the edge,
+/// stood off and turned over as the plane is. `None` where a side is read
+/// off anything but a face and an edge alone, each as it is read: a side that
+/// a variable names is read through the name, so the flag reads its face.
+fn along_an_edge(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Along> {
+    /// `plane` with what it reads of its face put in its place, and its
+    /// flips kept where `flips`.
+    fn stood(
+        doc: &ProfileDoc,
+        plane: &RoleRead<Operand>,
+        flips: bool,
+        face: &dyn Fn(&Operand) -> PoseDef<Operand, crate::Formula>,
+    ) -> Option<RoleRead<Operand>> {
+        let plane = defined(doc, plane);
+        let (Operand::Pose(def), None) = (&plane.read, plane.role) else {
+            return None;
+        };
+        let def = match &**def {
+            PoseDef::Plane { face: read } => face(read),
+            PoseDef::Slide { pose, along, by } => PoseDef::Slide {
+                pose: stood(doc, pose, flips, face)?,
+                along: along.clone(),
+                by: by.clone(),
+            },
+            PoseDef::Flip { pose } if flips => PoseDef::Flip {
+                pose: stood(doc, pose, flips, face)?,
+            },
+            PoseDef::Flip { pose } => return stood(doc, pose, flips, face),
+            _ => return None,
+        };
+        Some(RoleRead::plain(Operand::Pose(Box::new(def))))
+    }
+    let kind = |mate: &Mating| kind_of(doc, &mate.on);
+    let (plane, (axis, along)) = match (kind(held)?, kind(by)?) {
+        (K::Plane, K::Axis) => (held, (Paired::By, by)),
+        (K::Axis, K::Plane) => (by, (Paired::Held, held)),
+        _ => return None,
+    };
+    let edge = |side: &RoleRead<Operand>| {
+        let side = defined(doc, side);
+        match (&side.read, side.role) {
+            (Operand::Pose(def), None) => match &**def {
+                PoseDef::Axis { of } => Some(of.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    let (on, to) = (edge(&along.on)?, edge(&along.to)?);
+    let flag = |plane: &RoleRead<Operand>, edge: &Operand| {
+        stood(doc, plane, true, &|face| PoseDef::Flag {
+            face: face.clone(),
+            edge: edge.clone(),
+        })
+    };
+    Some(Along {
+        flag: Mating {
+            on: flag(&plane.on, &on)?,
+            to: flag(&turned(plane), &to)?,
+            sensed: None,
+        },
+        axis,
+        edge: Mating {
+            to: stood(doc, &plane.to, false, &|_| PoseDef::Axis { of: to.clone() })?,
+            ..along.clone()
+        },
+    })
+}
+
+/// `side`'s kind, through its role.
+fn kind_of(doc: &ProfileDoc, read: &RoleRead<Operand>) -> Option<K> {
+    match read.role {
         Some(role) => Some(role.kind()),
         None => super::pin::operand_kind(doc, &read.read),
+    }
+}
+
+/// `side` with an anonymous variable as its definition.
+fn written(doc: &ProfileDoc, side: &RoleRead<Operand>) -> RoleRead<Operand> {
+    let read = match &side.read {
+        Operand::Var(var) => doc.written_operand(*var),
+        other => other.clone(),
     };
+    RoleRead {
+        read,
+        role: side.role,
+    }
+}
+
+/// `side` with a variable as its definition, whether or not it has a name.
+fn defined(doc: &ProfileDoc, side: &RoleRead<Operand>) -> RoleRead<Operand> {
+    let read = match &side.read {
+        Operand::Var(var) => doc.defining_operand(*var),
+        other => other.clone(),
+    };
+    RoleRead {
+        read,
+        role: side.role,
+    }
+}
+
+/// `mate`'s `to`, turned over where it is opposed: by a flip, or by the one
+/// it has taken out, since the door takes no flip of a flip that reads
+/// through a role.
+fn turned(mate: &Mating) -> RoleRead<Operand> {
+    if mate.sensed.is_none_or(|s| s.sense == MateSense::Same) {
+        return mate.to.clone();
+    }
+    flipped_read(&mate.to).unwrap_or_else(|| {
+        RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
+            pose: mate.to.clone(),
+        })))
+    })
+}
+
+/// **Whether mates of `kinds` repeat an equation**, so one bundle refuses
+/// them apart ([`super::MateFault::Overconstrained`]): off the kinds alone,
+/// as the door reads it.
+#[must_use]
+pub fn repeat_an_equation(kinds: &[K]) -> bool {
+    let families: Vec<SubgroupFamily> = kinds.iter().filter_map(|kind| kind.symmetry()).collect();
+    let apart: u8 = families.iter().map(|family| family.codimension()).sum();
+    super::pin::residual(families).codimension() != apart
+}
+
+/// **The mates a cut mate says, in the order it takes them**: the one held
+/// whole, and each after it read for what those before leave open. What
+/// [`finer_written`] makes one of, one by one, is the mate again. A mate
+/// that is no cut of both its sides by one table, or one of whose parts is
+/// no mate the door would take alone, is answered as it is.
+///
+/// A part whose sense the cut does not read holds none (`sensed` is `None`):
+/// what a pivot or a frame is cut by, whose flip changes nothing.
+#[must_use]
+pub fn said_apart(doc: &ProfileDoc, mate: &Mating) -> Vec<Mating> {
+    apart(doc, mate).unwrap_or_else(|| vec![mate.clone()])
+}
+
+/// [`said_apart`] of a cut; `None` for a mate that is none.
+fn apart(doc: &ProfileDoc, mate: &Mating) -> Option<Vec<Mating>> {
+    use crate::pose::CutOf;
+    let ((on, on_over), (to, to_over)) = (unflipped(doc, &mate.on), unflipped(doc, &mate.to));
+    let over = on_over != to_over;
+    let cut = |side: &RoleRead<Operand>| match (&side.read, side.role) {
+        (Operand::Pose(def), None) => match &**def {
+            PoseDef::Cut { pose, by } => Some((
+                crate::pose::cut_of(kind_of(doc, pose)?, kind_of(doc, by)?)?,
+                [pose.clone(), by.clone()],
+            )),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (of, [held_on, by_on]) = cut(&on)?;
+    let (to_of, [held_to, by_to]) = cut(&to)?;
+    if of != to_of {
+        return None;
+    }
+    let part = |on, to, sense| alone(doc, on, to, sense);
+    let opposed = mate.sensed.is_some_and(|s| s.sense == MateSense::Opposed);
+    let orient = mate.orient();
+    match of {
+        // Turned over, a flag keeps the side its line is cut on.
+        CutOf::PlaneByPlane => Some(vec![
+            part(held_on, held_to, over)?,
+            part(by_on, by_to, false)?,
+        ]),
+        CutOf::PlaneByAxis | CutOf::AxisByPlane if !over => {
+            let mut held = part(held_on, held_to, opposed)?;
+            if let Some(sensed) = &mut held.sensed {
+                sensed.orient = orient;
+            }
+            let by = Mating {
+                sensed: None,
+                ..part(by_on, by_to, false)?
+            };
+            Some(vec![held, by])
+        }
+        CutOf::FlagByPlane if !over => {
+            let held = Mating {
+                on: held_on,
+                to: held_to,
+                sensed: None,
+            };
+            let mut parts = said_apart(doc, &held);
+            parts.push(Mating {
+                sensed: None,
+                ..part(by_on, by_to, false)?
+            });
+            Some(parts)
+        }
+        // A frame's half turn is about its `x`, which no flag's is.
+        CutOf::PlaneByAxis | CutOf::AxisByPlane | CutOf::FlagByPlane => None,
+    }
+}
+
+/// `side` as written with its plain flips taken off, and whether they were
+/// odd.
+fn unflipped(doc: &ProfileDoc, side: &RoleRead<Operand>) -> (RoleRead<Operand>, bool) {
+    let mut at = written(doc, side);
+    let mut over = false;
+    while let Some(inner) = flipped_read(&at) {
+        at = written(doc, &inner);
+        over = !over;
+    }
+    (at, over)
+}
+
+/// One plane or axis of a cut mate as a mate alone, opposed where the flips
+/// on its two sides and `over` are odd; `None` where a side still reads
+/// reversed, which the door refuses.
+fn alone(
+    doc: &ProfileDoc,
+    on: RoleRead<Operand>,
+    to: RoleRead<Operand>,
+    over: bool,
+) -> Option<Mating> {
+    let ((on, on_over), (to, to_over)) = (unflipped(doc, &on), unflipped(doc, &to));
+    let sense = if (on_over != to_over) != over {
+        MateSense::Opposed
+    } else {
+        MateSense::Same
+    };
+    let mut minted = doc.clone();
+    let mut mint = |side, read| crate::edit::mint_side(&mut minted, seat(0, side), read);
+    let stored = Mate {
+        on: mint(MateSide::On, &on)?,
+        to: mint(MateSide::To, &to)?,
+        sensed: Some(Sensed::new(sense)),
+    };
+    super::reversed_side(&minted, &stored)
+        .is_none()
+        .then_some(Mating {
+            on,
+            to,
+            sensed: Some(super::SenseWritten::new(sense)),
+        })
+}
+
+/// **[`finer_mate`]'s cut mate, off the two kinds alone**: nothing is
+/// evaluated, so whether it holds both, or evaluates at all, is not said.
+/// `None` where the kinds make none in this order.
+#[must_use]
+pub fn finer_written(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mating> {
+    let kind = |read: &RoleRead<Operand>| kind_of(doc, read);
     let side = |held: &RoleRead<Operand>, by: &RoleRead<Operand>| {
         let made = Operand::Pose(Box::new(finer_pose(held, by, kind)?));
         let of = super::pin::operand_kind(doc, &made);
         Some((RoleRead::plain(made), of?))
     };
     let (on, of) = side(&held.on, &by.on)?;
-    // Turned over by a flip, or by the one it has taken out: the door takes
-    // no flip of a flip that reads through a role.
-    let turned = |mate: &Mating| {
-        if mate.sensed.is_none_or(|s| s.sense == MateSense::Same) {
-            return mate.to.clone();
-        }
-        flipped_read(&mate.to).unwrap_or_else(|| {
-            RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip {
-                pose: mate.to.clone(),
-            })))
-        })
-    };
     let sensed = super::holds_sense(of);
     let whole = if sensed {
         held.to.clone()

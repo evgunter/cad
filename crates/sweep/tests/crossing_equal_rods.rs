@@ -352,7 +352,7 @@ fn a_rim_in_the_gap_off_the_bisector_plane_escalates() {
     // it escalates too, never building or refusing as a node.
     let r = topo::union(&b, &a, tol);
     assert!(
-        matches!(r, Err(BooleanError::Escalated { .. })),
+        matches!(r, Err(BooleanError::Escalated(..))),
         "B ∪ A escalates, got {r:?}"
     );
 }
@@ -407,7 +407,7 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
             Some((
                 topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
                 diag,
-            )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
+            )) if diag.predicate == topo::FactoredCrossingRead::InBisector.erased()
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
@@ -483,10 +483,7 @@ fn a_pair_equal_to_within_the_band_escalates_on_the_partner_wall() {
         assert!(
             matches!(
                 r,
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Containment { .. },
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), topo::BooleanDecision::Containment { .. })
             ),
             "{what}: {r:?}"
         );
@@ -565,7 +562,7 @@ fn escalates_on_the_lever(r: &Result<BooleanResult<f64>, BooleanError>) -> bool 
         Some((
             topo::BooleanDecision::Coincidence(topo::Coincide::EdgeOnCurvedFace, _),
             diag,
-        )) if diag.predicate == Some(topo::FactoredCrossingRead::InBisector.erased())
+        )) if diag.predicate == topo::FactoredCrossingRead::InBisector.erased()
     )
 }
 
@@ -665,7 +662,7 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
                         _
                     ),
                     diag,
-                )) if diag.predicate == Some(topo::FactoredCrossingRead::EndOnPartner.erased())
+                )) if diag.predicate == topo::FactoredCrossingRead::EndOnPartner.erased()
             ),
             "shift {shift:e}: A ∪ B escalates on the rim's end on the partner wall, got {r:?}"
         );

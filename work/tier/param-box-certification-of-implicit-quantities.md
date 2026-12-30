@@ -109,10 +109,16 @@ The section that is marched and has no lane at this scalar is the first stopper 
 
 - two rods crossing at right angles, radius 0.5 and 0.3, their axes p = 0.1 apart, p boxed: at both widths;
 - the same with the axes meeting and the smaller radius boxed: at ±1e-6 (at ±1e-3 it is
-  `work/boxfinish/a-crossing-of-two-rods-with-one-radius-boxed-reads-a-root-of-r-squared-less-its-magnitude-times-r.md`);
+  `work/boxwidth/a-crossing-of-two-rods-with-one-radius-boxed-reads-a-root-of-r-squared-less-its-magnitude-times-r.md`);
 - a ball of radius 1 and a rod of radius 0.25 along x, 0.3 off the plane of the ball's seam, that
   distance boxed: at both widths.
 
 In the same survey a plate and a square tube, turned 30° about its axis or tilted 30°, certify over
 ±1e-3 for −, ∩ and ∪, and a box and a round rod through it, the radius boxed, over ±1e-6. On PR 11155's
 head `0e906bd3355` the rod certifies over ±1e-3 for all three, and over ±1e-2 for −.
+
+## Read 2026-12-26 (nothing run)
+
+- Part (3) is not built: `RefusalReason` in `crates/editor-core/src/drive.rs` has no `Implicit` variant.
+- The names above have moved. The SSI pair is `SectionLimbRead::OnLocus` and `OnLocusFoot` in `crates/geom-brep/src/ssi/certify.rs`, which has gained a third, `OnLocusStoppedFoot`; the plane × NURBS one is likely `CertCheck::PlaneNurbsOnLocus`; the offset corner is `OffsetDeriveRead::CornerOnSurface` in `offset_derive.rs`.
+- So a refusal naming the frontier can be keyed on typed predicates. `OnLocusStoppedFoot` is not in the census of four, and whether it belongs there was not traced.

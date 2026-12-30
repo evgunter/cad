@@ -137,10 +137,10 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
 /// where its stretch honestly collapses.
 #[test]
 fn probe_cone_and_torus_arms_are_inf_side_and_refuse_at_the_degeneracy() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     // Clear of the apex: the inf arm is `v_inf·sin α`, strictly under
     // the sup arm `v_sup·sin α` that the escape lane would quote.
     let (arm_u, arm_v) = arm_values(certified_arms(&cone, 1.0, 3.0, band())).unwrap();
@@ -419,7 +419,7 @@ fn a_matched_regions_area_is_read_less_the_gap() {
     );
     let got = overlap_of_regions(&a, &b, false, band());
     assert!(
-        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == Some(ChartRegionRead::Area.erased())),
+        matches!(got, Err(ChartRegionError::Escalated(d)) if d.predicate == ChartRegionRead::Area.erased()),
         "{got:?}"
     );
 }
@@ -484,16 +484,16 @@ fn probe_seam_straddle_and_exact_full_wrap() {
     let a = uv(rect(0.1, 0.0, 1.0, 1.0), vec![]);
     let b = uv(rect(0.5, 0.0, 1.5, 1.0), vec![]);
     assert!(seam_gate(&cyl, &a, &b, band()).is_ok());
-    // τ apart: different pinned branches.
+    // τ apart: different pinned branches, read on the copy a period back.
     let c = uv(rect(0.1 + tau, 0.0, 1.0 + tau, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &a, &c, band()),
-        Err(ChartRegionError::SeamBranch { .. })
+        Ok((_, copies)) if copies == [[-1, 0]]
     ));
     // EXACT full wrap: span is exactly τ ⇒ the Zero outcome passes.
     let w = uv(rect(0.0, 0.0, tau, 1.0), vec![]);
     assert!(seam_gate(&cyl, &w, &w, band()).is_ok());
-    // A hair over τ, well outside the band at r = 2: refuses.
+    // A face a hair over τ, well outside the band at r = 2: refuses.
     let over = uv(rect(0.0, 0.0, tau + 1e-6, 1.0), vec![]);
     assert!(matches!(
         seam_gate(&cyl, &over, &over, band()),

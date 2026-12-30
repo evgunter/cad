@@ -52,6 +52,20 @@ Three opened bodies that build at f64 and cross themselves, tier 3 `Ok`
 - a cone of radius 30 mm under a flat opened top, its apex at 8 of 11 mm,
   at `t` = 2.9 to 4 mm. `Interval` refuses it at 2.9 and 3.
 
+**A closed cavity does too, now that its corners are solved** (2026-12-29,
+`shell/axial-corner-pairs`). A turned outline whose corners join two arcs
+refused at those corners, and shells since. Of some 750 bodies built from
+random outlines about 1 m across with a wall of 0.12 m, three cross
+themselves at f64, two walls that share no corner passing through each
+other; main builds one of the three. One, at `t` = 0.12, sealed: from (0, 0)
+a line to (0.7622670637585798, 0), an arc of radius 0.8208585486617439
+turning by -1.219687424613743 to (1.4229693504648984, 0.669022734849853), of
+0.8867931997786155 by -1.2505823512838248 to (2.3036672674723584,
+1.2186630116721813), of 0.8691673004430244 by 0.4553714042984096 to
+(2.367880582587864, 1.6057561900143773), and of 4.253711125578421 by
+-0.5903626073294127 back to the axis at (0, 0.8857682972985685). Its second
+arc's wall and its roof's cross at (2.1617, 1.3373).
+
 **What it waits on.** Asked at f64 on PR 6885's branch (local
 `--profile ci` and hosted CI agree), the gate refused 32 valid bodies
 that run at f64 only. They are the engine limits of the at-rest gate
@@ -151,7 +165,7 @@ window.
 | `shell9_probe::sphere_grafted_body_is_tier_3_valid_…` | the same | the same | the same | pole |
 | `shell9_r2_probes::r2_e2e_two_arc_sphere_hollows_and_tessellates` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_tangent_dome_shells_at_its_tangent_circle` | `Budget(Pairs)`; spent on `1v1 × 2v1` across `Edge(1v1)` | sphere × sphere (beside two cylinders and a plane) | 45,835 / 19,701 / 65,523 / 0 / 79 | pole |
-| `shell_curved_mouth::opening_a_tangent_dome_refuses_two_equidistant_roots` | the same | the same | the same | pole |
+| `shell_curved_mouth::opening_a_tangent_dome_refuses_a_touch_that_opens_to_both_sides` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root` | the same | the same | 45,881 / 19,655 / 65,523 / 17 / 85 | pole |
 | `verbs_shell::the_full_period_torus_shells_solid_and_hollow_alike` | `Budget(Pairs)`; spent on `1v5 × 4v1`, `2v3 × 3v1` (no shared cell) | torus × torus, nested | 52,548 / 12,988 / 65,526 / 11,642 / 352 | nested tori |
 | `shell7_r2_probes::e2e_a_consumer_shells_classifies_measures_and_tessellates_tori` | the same | the same | the same | nested tori |
@@ -359,3 +373,15 @@ So until the switch lands, a shelled document's witness cannot
 certify at its own nominal. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
 pins `vessel` and `cup` to this row; the switch removes both pins.
+
+## Read 2026-12-26 (nothing run)
+
+What does the switch still wait on? On main `CavityGate::at` (`crates/topo/src/shell.rs`) still answers
+`WaitsOnTheEngineRows` wherever `clearance_lane` is `None`, and both f64 pins are still in place
+(`shell5_r2_probes`, `a_move_through_a_neighbour_inverts_the_body`). But of the six rows in `refs`, five are
+closed: the thin torus, the eight tour bodies, the plane cap, the departure corner and the cavity ask's
+cost. Only `the-at-rest-gate-certifies-embedding` is open. The 32 in the title is the first count of
+November; the section measured on 2026-12-06 above replaces it. What stands between is the 2026-12-06
+residue, asked again now that the thin torus's row is closed, and the slow-set moves that section lists.
+Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
+at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.

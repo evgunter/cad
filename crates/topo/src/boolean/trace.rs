@@ -315,10 +315,10 @@ fn on_nappe<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> Result<bool, TraceFault> {
-    let (Surface::Cone { frame, .. }, Some(nappe)) = (surface, nappe) else {
+    let (Surface::Cone(cone), Some(nappe)) = (surface, nappe) else {
         return Ok(true);
     };
-    let station = (point - frame.origin()).dot(frame.axis());
+    let station = (point - cone.apex()).dot(cone.axis());
     match sign_as(TraceRead::ConeNappe, Margin::of(station), band)? {
         Sign::Zero => Err(TraceFault::Apex),
         Sign::Positive => Ok(nappe == Nappe::Opening),
@@ -355,7 +355,7 @@ pub fn face_held<T: Decide>(
             panic!("face_held: {face:?} does not resolve")
         }
     };
-    if !matches!(view.surface(), Ok(Surface::Cone { .. })) {
+    if !matches!(view.surface(), Ok(Surface::Cone(_))) {
         return Ok(None);
     }
     match crate::offset_nappe::face_nappe_reading(body, face, band) {
@@ -804,8 +804,12 @@ pub fn plane_misses<T: Decide>(
             let (lo, hi) = cover.range_along(point, normal);
             (T::zero() - hi).max(lo)
         }
-        Surface::Cone { .. } => return Ok(false),
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Cone(_) => return Ok(false),
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             return Err(TraceFault::Unsupported {
                 carrier: surface.kind(),
             });
@@ -951,14 +955,14 @@ mod nappe_rows {
     }
 
     fn cone() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 1.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        }
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ))
     }
 
     /// A line from `(-2, y, z)` along `+x`, read 4 long on the cone's

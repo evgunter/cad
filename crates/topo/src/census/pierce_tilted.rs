@@ -120,6 +120,18 @@ type PoseRead<T> = (Found, [Point3<T>; 2], Point3<T>, Vec3<T>);
 /// where the turned prism does not certify at the run's ε (at `Interval`,
 /// whose rotation's enclosures pass 1e-12).
 fn read_pose<T: Decide + crate::props::AtRestPolicy>(p: &Pose, band: Band) -> Option<PoseRead<T>> {
+    let (body, face, ends, o) = turned::<T>(p)?;
+    let pair = Pair::new(&body, face, ends);
+    let n = pair.f().normal;
+    Some((found(&pair.read(band)), ends, o, n))
+}
+
+/// The turned prism with its cap's origin moved, the cap, the world ends
+/// and that origin; `None` as [`read_pose`].
+#[allow(clippy::type_complexity)] // one fixture's parts
+fn turned<T: Decide + crate::props::AtRestPolicy>(
+    p: &Pose,
+) -> Option<(Body<T>, FaceKey, [Point3<T>; 2], Point3<T>)> {
     let (poly, _) = profile(p.kind, p.w);
     let prism = crate::test_support_fixtures::prism_z::<T>(&poly, 0.0, 1.0, Tol::witness());
     let m = motion::<T>(p);
@@ -128,16 +140,23 @@ fn read_pose<T: Decide + crate::props::AtRestPolicy>(p: &Pose, band: Band) -> Op
     let o = m.transform_point(Point3::new(p.far.0, p.far.1, 1.0).map(T::from_f64));
     move_origin(&mut body, face, o);
     let ends = local_ends(p).map(|q| m.transform_point(q.map(T::from_f64)));
-    let pair = Pair::new(&body, face, ends);
-    let n = pair.f().normal;
-    Some((found(&pair.read(band)), ends, o, n))
+    Some((body, face, ends, o))
 }
 
 /// The exact crossing of the stored plane with the stored ends, in the
 /// profile's local coordinates (to a few ulps), and its signed distance
 /// into the polygon.
 fn truth(p: &Pose, ends: [Point3<f64>; 2], o: Point3<f64>, n: Vec3<f64>) -> f64 {
-    let x = exact_crossing(o, n, ends).expect("an edge across the plane") - Point3::origin();
+    side(
+        p,
+        exact_crossing(o, n, ends).expect("an edge across the plane"),
+    )
+}
+
+/// The signed distance of the world point `x` into the profile, along the
+/// cap (to a few ulps).
+fn side(p: &Pose, x: Point3<f64>) -> f64 {
+    let x = x - Point3::origin();
     let m = motion::<f64>(p);
     let col = |v: Vec3<f64>| {
         let c = m.transform_point(Point3::origin() + v) - Point3::origin();
@@ -145,6 +164,28 @@ fn truth(p: &Pose, ends: [Point3<f64>; 2], o: Point3<f64>, n: Vec3<f64>) -> f64 
     };
     let local = (col(Vec3::new(1.0, 0.0, 0.0)), col(Vec3::new(0.0, 1.0, 0.0)));
     signed(&profile(p.kind, p.w).0, local)
+}
+
+/// Whether `f64`'s reading `got`, where it differs from the exact crossing's,
+/// is the one its own place has: the point [`pierce_span`] places stands
+/// within the admission floor of the plane, and on the side of the profile
+/// that `got` says, or within `margin` of its boundary. The edge is then
+/// within the floor of the plane from that point to the exact crossing, and
+/// passes the profile's boundary between the two: the edge–edge pass's
+/// contact.
+fn admitted(pose: &Pose, got: Found, band: Band, margin: f64) -> bool {
+    let (body, face, ends, _) = turned::<f64>(pose).expect("a pose already read");
+    let pair = Pair::new(&body, face, ends);
+    let (Some(t), Some(height)) = (pair.span(band), pair.placed_height(band)) else {
+        return false;
+    };
+    let inside = side(pose, pair.e.p0 + pair.e.dir.get() * (t * pair.e.len));
+    let own = match got {
+        Found::Pierce => inside > -margin,
+        Found::Nothing => inside < margin,
+        Found::Refused => true,
+    };
+    own && height <= geom_core::tolerance::ADMISSION_FLOOR
 }
 
 fn draw(r: &mut Rng, eps: f64, far_max: f64) -> Pose {
@@ -181,7 +222,9 @@ fn draw(r: &mut Rng, eps: f64, far_max: f64) -> Pose {
 /// **A grazing edge across a tilted non-convex cap is pierced where it
 /// pierces**: every pose drawn, at each ε, read right or refused at
 /// `f64` and at [`Interval`]. A pose within `2Kε` of the profile's
-/// boundary is not read.
+/// boundary is not read. At `f64` the crossing is placed by the residuals'
+/// rounding over the edge's slope, so a reading that differs from the exact
+/// crossing's is right where it is its own place's ([`admitted`]).
 #[test]
 fn a_grazing_edge_across_a_tilted_non_convex_cap_is_read_pierced_where_it_pierces() {
     let label = "census_tilted_cap_pierce";
@@ -216,7 +259,7 @@ fn a_grazing_edge_across_a_tilted_non_convex_cap_is_read_pierced_where_it_pierce
             held += usize::from(f == Found::Refused);
             held_iv += usize::from(iv == Found::Refused);
             let wrong = |got: Found| got != Found::Refused && got != want;
-            if wrong(f) || wrong(iv) {
+            if (wrong(f) && !admitted(&pose, f, band, margin)) || wrong(iv) {
                 bad.push(format!(
                     "ε {eps:e} {pose:?}: {inside:e} inside, f64 {f:?}, Interval {iv:?}"
                 ));
@@ -234,6 +277,72 @@ fn a_grazing_edge_across_a_tilted_non_convex_cap_is_read_pierced_where_it_pierce
         test_utils::fuzz::replay(),
         bad[..bad.len().min(8)].join("\n")
     );
+}
+
+/// **A crossing placed in the notch beside the one it has inside the cap is
+/// the edge–edge pass's**: a V notch 3.7 mm wide at its mouth, the edge
+/// across it 1.9 µm below its tip at a slope of `1e-10`. The crossing is
+/// 8.9e-8 inside the cap, by the exact measure. `f64` rounds the lever by
+/// `3e-17` in `5.6e-11`, which moves the place 1.8e-7 along the edge, into the
+/// notch, where the edge stands `1.7e-17` off the plane. Whatever the pair
+/// reads there is its place's own ([`admitted`]), and the edge–edge pass
+/// finds the edge across both of the notch's sides, so no reading of the
+/// place leaves the contact unsaid.
+#[test]
+fn a_crossing_placed_in_a_notch_beside_it_is_the_edge_edge_passs() {
+    let band = Band::new(1e-12, 1e-11).unwrap();
+    let pose = Pose {
+        kind: 0,
+        w: 0.001_838_167_520_327_245_4,
+        axis: [
+            0.654_304_733_037_529_2,
+            -0.630_279_294_060_973_6,
+            0.417_891_526_359_040_3,
+        ],
+        angle: 1.121_394_752_834_377,
+        far: (7.887_520_103_058_114, 0.204_937_477_808_473_38),
+        aim: (0.500_000_792_768_357_5, 0.499_999_529_331_498_8),
+        theta: 1.009_604_329_416_778_7,
+        half: 0.291_071_808_465_769_5,
+        off: 2.824_809_835_200_717_2e-11,
+    };
+    let (got, ends, o, n) = read_pose::<f64>(&pose, band).unwrap();
+    let inside = truth(&pose, ends, o, n);
+    assert!((8e-8..1e-7).contains(&inside), "{inside:e} inside");
+    assert!(
+        got != Found::Nothing || admitted(&pose, got, band, 2.0 * band.escalate()),
+        "read {got:?} at a place that does not say so"
+    );
+    let (body, face, ends, _) = turned::<f64>(&pose).unwrap();
+    let pair = Pair::new(&body, face, ends);
+    let declared = pair.declared();
+    let crossed = pair
+        .geo
+        .edges
+        .iter()
+        .filter(|side| {
+            let mut errors = PairFindings::stand_in();
+            let _ = pair_edge_edge(
+                &body,
+                &pair.geo,
+                &declared,
+                band,
+                &pair.e,
+                side,
+                &mut errors,
+            );
+            errors.into_iter().any(|e| {
+                matches!(
+                    e,
+                    ValidationError::UnrecordedContact {
+                        contact: CensusContact::EdgeEdgeCross { .. },
+                        ..
+                    }
+                )
+            })
+        })
+        .count();
+    assert_eq!(crossed, 2, "the notch's two sides");
 }
 
 /// **No pose panics either scalar**: the same caps, origins out to

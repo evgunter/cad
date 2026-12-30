@@ -22,15 +22,15 @@
 //! folded at its far corner, though its point is a wall's length from the
 //! lens.
 //!
-//! `P` is any boundary point of `f` that is not the chord's own end by
-//! identity (a topology vertex, or one chord point of one edge); a point
-//! of another edge at the same position is read. The identity is read
-//! rather than left to (2): a chord's own end, its foot read back through
-//! the carrier's parameter, can land a rounding inside the arc, where (1)
-//! reads its degenerate triangle as a tie; every row that meshes a cut
-//! body goes wrong without it. (2) is strict: a foot at an end bitwise is
-//! that end's; no body read places another point's foot there, so no row
-//! holds the strictness.
+//! `P` is any boundary point of `f` that does not stand, bitwise, on an
+//! end of the chord: the end itself, or another vertex at its position,
+//! where the body is pinched and holds one vertex per cone. No cut takes
+//! such a point out of a lens. That is read rather than left to (2): the
+//! point's foot, read back through the carrier's parameter, can land a
+//! rounding inside the arc, where (1) reads its degenerate triangle as a
+//! tie; every row that meshes a cut body goes wrong without it. (2) is
+//! strict: a foot at an end bitwise is that end's; no body read places
+//! another point's foot there, so no row holds the strictness.
 //!
 //! A round reads every face against the same chords and applies its cuts
 //! together, so no order of faces or edges is read: a chord a round finds
@@ -77,21 +77,27 @@ use crate::types::TessellateError;
 /// (`tests::the_lens_budget_refuses_typed_when_it_is_spent`).
 pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 
-/// **The faces the rule reads**: a plane, a cylinder and a cone, the
-/// surfaces `[mesh.sizing]`'s rim-chord rule names, on its measurement.
+/// **The faces the rule reads**: a plane, a cylinder of either kind and a
+/// cone, the surfaces `[mesh.sizing]`'s rim-chord rule names, on its
+/// measurement (an elliptic cylinder is a circular one stretched, and a
+/// stretch keeps which side of a chord a point is on).
 /// Reading every surface changes no body the suites read, so no row holds
 /// the list; it is the rule's scope.
 pub(crate) fn reads(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+        Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
     )
 }
 
 /// One edge's chain as the rounds read and cut it: the carrier, its
 /// parameters (ends included, `he_plus`-forward) and their points (the
-/// ends the topology vertices' own, bitwise; every other the carrier's at
-/// its parameter, the point the chord pass mints).
+/// ends the topology vertices' own, bitwise; a corner that rests on the edge
+/// ([`Chain::rest`]) at its own position, bitwise; every other the carrier's
+/// at its parameter, the point the chord pass mints).
 #[derive(Clone)]
 pub(crate) struct Chain<'a> {
     carrier: &'a Curve3<f64>,
@@ -128,7 +134,9 @@ impl<'a> Chain<'a> {
     }
 
     /// The same edge's chain at the interior parameters `interior`, in
-    /// order, its ends kept.
+    /// order, its ends kept. Every interior point is the carrier's, so a
+    /// corner laid by [`Self::rest`] is not kept: the division lays rims
+    /// again by this, and corners are laid on straight edges, which are none.
     pub(crate) fn at(&self, interior: impl IntoIterator<Item = f64>) -> Self {
         let last = self.ts.len() - 1;
         let mut ts = vec![self.ts[0]];
@@ -156,6 +164,63 @@ impl<'a> Chain<'a> {
     pub(crate) fn interior(&self) -> impl Iterator<Item = (f64, Point3<f64>)> + '_ {
         let last = self.ts.len() - 1;
         (1..last).map(|i| (self.ts[i], self.points[i]))
+    }
+
+    /// **Lays `points`, corners that rest on this chain's inside, on it**
+    /// (`crate::rests`), each at its own position to the bit and at its foot's
+    /// parameter. A scheduled point within rounding of one
+    /// ([`Self::one_place`]) gives way to it. One that close to an end, or
+    /// whose foot is not inside the chain, is that end's place, and of two
+    /// that close to each other the nearer to the start serves both.
+    pub(crate) fn rest(&mut self, points: Vec<Point3<f64>>) {
+        let last = self.ts.len() - 1;
+        let (t0, t1) = (self.ts[0], self.ts[last]);
+        let (start, end) = (self.points[0], self.points[last]);
+        let mid = geom_core::mid_param(t0, t1);
+        let mut rests: Vec<(f64, Point3<f64>)> = points
+            .into_iter()
+            .filter_map(|p| match self.carrier.nearest(p, mid) {
+                Nearest::At(t) => (t > t0 && t < t1).then_some((t, p)),
+                Nearest::Every { .. } | Nearest::Unread => None,
+            })
+            .filter(|&(_, p)| !Self::one_place(p, start) && !Self::one_place(p, end))
+            .collect();
+        rests.sort_by(|(s, p), (t, q)| {
+            let along = s.total_cmp(t);
+            let place = |a: &Point3<f64>, b: &Point3<f64>| {
+                (a.x.total_cmp(&b.x))
+                    .then(a.y.total_cmp(&b.y))
+                    .then(a.z.total_cmp(&b.z))
+            };
+            along.then_with(|| place(p, q))
+        });
+        rests.dedup_by(|next, kept| Self::one_place(next.1, kept.1));
+        if rests.is_empty() {
+            return;
+        }
+        let mut laid: Vec<(f64, Point3<f64>)> = self
+            .interior()
+            .filter(|&(_, p)| !rests.iter().any(|&(_, q)| Self::one_place(p, q)))
+            .chain(rests.iter().copied())
+            .collect();
+        laid.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.ts = core::iter::once(t0)
+            .chain(laid.iter().map(|l| l.0))
+            .chain([t1])
+            .collect();
+        self.points = core::iter::once(start)
+            .chain(laid.iter().map(|l| l.1))
+            .chain([end])
+            .collect();
+    }
+
+    /// Whether `p` and `q` stand too near each other for a triangle between
+    /// them to be read: the distance within which two lines of a run are one
+    /// ([`crate::division::LINE_RESOLUTION`]).
+    fn one_place(p: Point3<f64>, q: Point3<f64>) -> bool {
+        let scale = crate::validate::coordinate_scale([p, q, q]);
+        let reach = crate::division::LINE_RESOLUTION * crate::validate::rounding_allowance(scale);
+        (p - q).norm() <= reach
     }
 
     /// Point `i`'s identity.
@@ -433,8 +498,11 @@ fn read_face(
             let candidates = boundary.meeting(&lens_region(chain, j, sag));
             *read += candidates.len();
             for k in candidates {
-                let (id, p) = boundary.points[k];
-                if id == chain.id(ek, j) || id == chain.id(ek, j + 1) {
+                let (_, p) = boundary.points[k];
+                if [j, j + 1]
+                    .iter()
+                    .any(|&i| at_bits(p) == at_bits(chain.points[i]))
+                {
                     continue;
                 }
                 let Some(t) = foot_on(chain, j, p, face.band) else {
@@ -453,6 +521,11 @@ fn read_face(
         }
     }
     fired
+}
+
+/// Where `p` stands, to the bit: the vertices of a pinch store one point.
+fn at_bits(p: Point3<f64>) -> [u64; 3] {
+    p.to_array().map(f64::to_bits)
 }
 
 /// The rounding allowance at the coordinate scale of `points`.

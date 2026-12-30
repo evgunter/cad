@@ -98,7 +98,7 @@ pub fn document() -> CorpusDoc {
 
     let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -110,7 +110,11 @@ pub fn document() -> CorpusDoc {
     // The top: the extrude's END cap, the face the sweep vector points
     // out of. Authored, not queried — a designation FREEZES, so the
     // document states the face it means.
-    let cup = r.insert(Node::shell(blank, len(T), vec![top(blank)]));
+    let cup = r.insert(Node::shell(
+        blank,
+        len(T),
+        crate::fixture::flat(vec![top(blank)]),
+    ));
 
     r.place_part(cup);
 

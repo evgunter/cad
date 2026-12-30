@@ -136,8 +136,8 @@ fn assert_edge_pinches_refuse<
         assert!(
             matches!(
                 got,
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     ..
                 })
             ),

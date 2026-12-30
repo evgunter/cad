@@ -715,7 +715,7 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     });
     shape.or_else(|| {
-        let (id, fault) = snapshot.first_line_fault()?;
+        let (id, _, fault) = snapshot.first_line_fault()?;
         Some(SnapshotError::AxisLine {
             node: snapshot.spoken(id),
             fault,
@@ -1514,10 +1514,10 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// A revolve or a screw whose line can be no axis of its section — the edit
     /// doors' [`crate::EditError::AxisLine`].
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
         /// Why.
         fault: crate::LineFault,
@@ -2601,13 +2601,13 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // and neither reading as half of one list. A carrier added to
     // `Carrier` is checked here without being remembered into this door.
     for carrier in doc.name_carriers() {
-        // A level spelled in a part's ids is let through, and only it
-        // ([`crate::doc::ReadIn`], the edit doors' one question), whether
-        // or not the part's copy is still here: a node the mint log lacks
-        // is a part's, and what reads its name says so. Every level around
-        // it is this document's and is held to every rule below, level by
-        // level as the edit doors hold it (`edit::check_name_steps`).
-        let spelled = doc.read_of(carrier).spells(carrier.name());
+        // What stands under an instance's mark is its part's to answer
+        // for, and a level of a node that the mint log lacks is let through
+        // too ([`crate::Doc::spells`]): what reads the name says so. Every
+        // level around them is this document's and is held to every rule
+        // below, level by level as the edit doors hold it
+        // (`edit::check_name_steps`).
+        let spelled = doc.spells(carrier.name());
         let steps = spelled.steps();
         let reads = spelled.reads;
         // Every read it carries, against the mint log: the entity
@@ -3273,7 +3273,7 @@ mod tests {
         let (doc, profile) = insert(
             doc,
             Box::new(Node::Profile(crate::program::ProfileProgram {
-                loops: vec![triangle],
+                loops: vec![triangle.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -3300,7 +3300,9 @@ mod tests {
         let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
-        let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let crate::program::LoopEntry::Drawn(crate::program::LoopProgram::Chain(steps)) =
+            &mut program.loops[0]
+        else {
             panic!("a polygon is a chain");
         };
         // A trace read by a profile that is drawn on nothing.
@@ -3332,7 +3334,7 @@ mod tests {
     /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        use crate::program::{LoopEntry, LoopProgram, PathFault, ProgramRefusal, ProgramStep};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path", tol);
         let applied = doc
@@ -3349,17 +3351,17 @@ mod tests {
         let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
-        let LoopProgram::Chain(steps) = &program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &program.loops[0] else {
             panic!("a straight path is a chain");
         };
-        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+        let (ProgramStep::Start(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
             panic!("a straight path is a point, a heading and a line");
         };
         let circle = LoopProgram::Circle {
             centre: *centre,
             radius: *radius,
         };
-        program.loops[0] = circle;
+        program.loops[0] = circle.into();
         match save(&doc, tol) {
             Err(PersistError::ProfileProgram { node, refusal }) => {
                 assert_eq!(node, doc.spoken(path));
@@ -3376,13 +3378,13 @@ mod tests {
     /// load doors: its steps are evaluation's to judge.
     #[test]
     fn the_load_door_holds_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
+        use crate::program::{LoopEntry, LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
         let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
             panic!("a straight path is a path");
         };
-        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));

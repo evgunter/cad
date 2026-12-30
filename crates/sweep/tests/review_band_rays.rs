@@ -101,10 +101,94 @@ fn read<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// The whole question about a point ([`topo::point_in_solid`]), read as
+/// [`read`] reads one ray.
+fn whole<T: Decide + topo::AtRestPolicy>(body: &Body<T>, q: Point3<T>, band: Band) -> Log {
+    let frame = Bracket::open();
+    let r = topo::point_in_solid(body, q, band, Tol::witness());
+    let log = frame.finish();
+    let side = match r {
+        Ok(topo::SolidContainment::In) => Some(true),
+        Ok(topo::SolidContainment::Out) => Some(false),
+        // A point on the boundary is held by a face, and casts no ray.
+        Ok(topo::SolidContainment::OnBoundary) | Err(_) => None,
+    };
+    (
+        side,
+        log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+        log.escalations.len(),
+        format!("{r:?}"),
+    )
+}
+
+/// How far before a pose's aim [`whole`] is asked, along `x`, which a point's
+/// walk casts its first ray along: so that ray runs at the aim.
+const BACK: f64 = 0.25;
+
+/// `aim`, [`BACK`] before it.
+fn before<T: Real>(aim: Point3<T>) -> Point3<T> {
+    aim - Vec3::unit_x() * T::from_f64(BACK)
+}
+
+/// The whole questions of a row: how many boxes answered with nothing open,
+/// and the members beside them that refuse, read another side, or leave
+/// another record.
+#[derive(Default)]
+struct Whole {
+    clean: usize,
+    members: usize,
+    bad: Vec<String>,
+}
+
+impl Whole {
+    fn beside(&mut self, over: &Log, member: &Log, what: &str) {
+        self.members += 1;
+        if member.0 != over.0 || member.2 != 0 || member.1 != over.1 {
+            self.bad
+                .push(format!("WHOLE {what}: box {over:?}, member {member:?}"));
+        }
+    }
+
+    fn add(&mut self, other: Self) {
+        self.clean += other.clean;
+        self.members += other.members;
+        self.bad.extend(other.bad);
+    }
+
+    fn holds(&self, least: usize) {
+        println!(
+            "{} whole questions clean, {} members",
+            self.clean, self.members
+        );
+        assert!(self.clean >= least, "{} clean", self.clean);
+        assert!(
+            self.bad.is_empty(),
+            "{} of {}: {:#?}",
+            self.bad.len(),
+            self.members,
+            &self.bad[..self.bad.len().min(4)]
+        );
+    }
+}
+
 /// **A box whose ray answers holds no member that answers otherwise**,
 /// over the aim's distance from an edge, and over the body's height, at
 /// ranges on both sides of ε and of K·ε. Where the box answers with no
-/// escalation on its record, its members' records are its own.
+/// escalation on its record, no member's ray refuses.
+///
+/// **A ray's own verdicts are not compared**, and the whole question's are. A
+/// box may leave an edge's end waiting that a member decides, or read one that
+/// its members leave waiting, so one ray's verdicts part. No leaf holds them:
+/// both askers of a ray run it as an attempt of the reader door
+/// (`geom_core::k_stats::read_in_turn`), a point's walk in `topo`'s
+/// `ray_walk::walk` and a selection's aims in `side_reader::side_at_infinity`,
+/// and the door keeps the side alone, with what the ray that answered left
+/// open. So a clean box's member leaves nothing open here either, and each
+/// pose is also asked whole, where a member leaves its box's record.
+///
+/// The whole questions hold the door, and not where a ray reads its places:
+/// they are red where a ray's verdicts get through it, and green where a box
+/// is read past a corner that stops a member's ray.
 #[test]
 fn review_a_box_that_answers_holds_its_members() {
     let tol = Tol::witness();
@@ -119,7 +203,7 @@ fn review_a_box_that_answers_holds_its_members() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(400);
-    let results: Vec<(String, [usize; 5], Vec<String>)> = std::thread::scope(|s| {
+    let results: Vec<(String, [usize; 4], Vec<String>, Whole)> = std::thread::scope(|s| {
         let jobs: Vec<_> = polys
             .iter()
             .enumerate()
@@ -133,17 +217,22 @@ fn review_a_box_that_answers_holds_its_members() {
                         (x >> 11) as f64 / (1u64 << 53) as f64
                     };
                     let iv = <Interval as Real>::from_f64;
-                    let (mut tally, mut bad) = ([0usize; 5], Vec::new());
+                    let (mut tally, mut bad) = ([0usize; 4], Vec::new());
+                    let mut asked = Whole::default();
                     let Some(at) = build::<f64>(poly, *h, tol) else {
-                        return (format!("{name} (refused at f64)"), tally, bad);
+                        return (format!("{name} (refused at f64)"), tally, bad, asked);
                     };
                     let Some(boxed) = build::<Interval>(poly, iv(*h), tol) else {
-                        return (format!("{name} (refused at Interval)"), tally, bad);
+                        return (format!("{name} (refused at Interval)"), tally, bad, asked);
                     };
                     for d in 0..draws {
                         let f = &topo::test_support::edge_frames(
                             &at,
-                            &[if rnd() < 0.6 { 0.03 * rnd() * rnd() } else { rnd() }],
+                            &[if rnd() < 0.6 {
+                                0.03 * rnd() * rnd()
+                            } else {
+                                rnd()
+                            }],
                             band,
                         );
                         let f = &f[(rnd() * f.len() as f64) as usize];
@@ -167,14 +256,40 @@ fn review_a_box_that_answers_holds_its_members() {
                         let w = Interval::from_bounds(lo, hi);
                         let moved;
                         let (body, aim) = if tall {
-                            let Some(b) = build::<Interval>(poly, iv(*h) + w, tol) else { continue };
+                            let Some(b) = build::<Interval>(poly, iv(*h) + w, tol) else {
+                                continue;
+                            };
                             moved = b;
                             let q = p(0.0);
                             (&moved, Point3::new(iv(q.x), iv(q.y), iv(q.z)))
                         } else {
                             let q = f.point;
-                            (&boxed, Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(f.into) * w)
+                            (
+                                &boxed,
+                                Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(f.into) * w,
+                            )
                         };
+                        let over = whole(body, before(aim), band);
+                        if over.0.is_some() && over.2 == 0 {
+                            asked.clean += 1;
+                            for g in [0.0, 1.0, 0.5, 0.31] {
+                                let o = lo + g * (hi - lo);
+                                let member = if tall {
+                                    let Some(b) = build::<f64>(poly, h + o, tol) else {
+                                        continue;
+                                    };
+                                    whole(&b, before(p(0.0)), band)
+                                } else {
+                                    whole(&at, before(p(o)), band)
+                                };
+                                let what = format!(
+                                    "{name} tall {tall} at {:.3}ε n {n:?} p {:?}",
+                                    o / eps,
+                                    f.point
+                                );
+                                asked.beside(&over, &member, &what);
+                            }
+                        }
                         let of_box = read(body, f.face, aim, k(n), band);
                         tally[0] += 1;
                         let Some(said) = of_box.0 else { continue };
@@ -184,49 +299,51 @@ fn review_a_box_that_answers_holds_its_members() {
                         for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
                             let o = lo + g * (hi - lo);
                             let member = if tall {
-                                let Some(b) = build::<f64>(poly, h + o, tol) else { continue };
+                                let Some(b) = build::<f64>(poly, h + o, tol) else {
+                                    continue;
+                                };
                                 read(&b, f.face, p(0.0), n, band)
                             } else {
                                 read(&at, f.face, p(o), n, band)
                             };
                             let what = format!(
                                 "{name} tall {tall} [{:.3},{:.3}]ε at {:.3}ε n {n:?} p {:?}",
-                                lo / eps, hi / eps, o / eps, f.point
+                                lo / eps,
+                                hi / eps,
+                                o / eps,
+                                f.point
                             );
                             // A member that reads nothing on this ray is
                             // no other answer; a certificate asks more.
-                            if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
+                            if member.0 == Some(!said)
+                                || (clean && (member.0 != Some(said) || member.2 != 0))
+                            {
                                 tally[3] += 1;
-                                bad.push(format!("SIDE clean={clean} {what}: box {said} member {}", member.3));
-                            } else if clean && (member.1 != of_box.1 || member.2 != 0) {
-                                tally[4] += 1;
-                                if bad.len() < 40 {
-                                    let first = member.1.iter().zip(&of_box.1).position(|(a, b)| a != b);
-                                    bad.push(format!(
-                                        "RECORD {what}: member {} verdicts {} esc, box {}; first at {first:?} {:?}",
-                                        member.1.len(), member.2, of_box.1.len(),
-                                        first.map(|i| (member.1[i], of_box.1[i]))
-                                    ));
-                                }
+                                bad.push(format!(
+                                    "SIDE clean={clean} {what}: box {said} member {}, {} open",
+                                    member.3, member.2
+                                ));
                             }
                         }
                     }
-                    (name.clone(), tally, bad)
+                    (name.clone(), tally, bad, asked)
                 })
             })
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    let mut wrong = 0;
-    for (name, [boxes, answered, clean, side, record], bad) in &results {
+    let (mut wrong, mut asked) = (0, Whole::default());
+    for (name, [boxes, answered, clean, side], bad, of) in results {
         println!(
-            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record"
+            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side or none"
         );
+        asked.add(of);
         for b in bad.iter().take(6) {
             println!("   {b}");
         }
-        wrong += side + record;
+        wrong += side;
     }
+    asked.holds(1000);
     assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
 }
 
@@ -269,10 +386,6 @@ fn curved_at<T: Decide + topo::AtRestPolicy>(which: usize, tol: Tol) -> Option<B
 
 /// [`review_a_box_that_answers_holds_its_members`] for curved bodies, and
 /// for straight ones at the symbolic scalar: the aim alone moves.
-///
-/// One difference of record is allowed, a decided `SpanRead::On` that says
-/// the ray is off an edge's carrier
-/// (`work/attempts/a-ray-clear-of-a-curved-edge-leaves-which-reading-cleared-it-on-the-record.md`).
 #[test]
 fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
     use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
@@ -285,17 +398,8 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(200);
     let polys = polys(eps);
-    // A point the carrier's clearance leaves open is read off the span, and
-    // that verdict stays on the box's record alone.
-    let route = |log: &[(geom_core::Predicate, Sign)]| -> Vec<_> {
-        let off = (
-            geom_core::decision::Names::predicate(geom_brep::SpanRead::On),
-            Sign::Positive,
-        );
-        log.iter().copied().filter(|v| *v != off).collect()
-    };
-    let mut wrong = 0;
-    let lines: Vec<(String, [usize; 5], Vec<String>)> = std::thread::scope(|s| {
+    let (mut wrong, mut asked) = (0, Whole::default());
+    let lines: Vec<(String, [usize; 4], Vec<String>, Whole)> = std::thread::scope(|s| {
         let jobs: Vec<_> = (0..5 + polys.len())
             .map(|which| {
                 let polys = &polys;
@@ -307,7 +411,8 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                         x ^= x << 17;
                         (x >> 11) as f64 / (1u64 << 53) as f64
                     };
-                    let (mut tally, mut bad) = ([0usize; 5], Vec::new());
+                    let (mut tally, mut bad) = ([0usize; 4], Vec::new());
+                    let mut asked = Whole::default();
                     let name = if which < 5 {
                         format!("curved {which}")
                     } else {
@@ -319,7 +424,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                         build(&polys[which - 5].1, polys[which - 5].2, tol)
                     };
                     let Some(at) = at else {
-                        return (format!("{name} refused at f64"), tally, bad);
+                        return (format!("{name} refused at f64"), tally, bad, asked);
                     };
                     let boxed = if which < 5 {
                         curved_at::<Interval>(which, tol)
@@ -327,7 +432,7 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                         None
                     };
                     if which < 5 && boxed.is_none() {
-                        return (format!("{name} refused at Interval"), tally, bad);
+                        return (format!("{name} refused at Interval"), tally, bad, asked);
                     }
                     for d in 0..draws {
                         let fr = topo::test_support::edge_frames(
@@ -353,17 +458,16 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                             _ => (f.normal + f.into * (rnd() - 0.5)).normalize(),
                         };
                         let (q, i) = (f.point, f.into);
-                        let of_box = if let Some(boxed) = &boxed {
+                        let (of_box, over) = if let Some(boxed) = &boxed {
                             let [x, y, z] = lifted::<Interval>([q.x, q.y, q.z]);
                             let [a, b, c] = lifted::<Interval>([i.x, i.y, i.z]);
                             let [l, m, k] = lifted::<Interval>([n.x, n.y, n.z]);
-                            read(
-                                boxed,
-                                f.face,
-                                Point3::new(x, y, z)
-                                    + Vec3::new(a, b, c) * Interval::from_bounds(lo, hi),
-                                Vec3::new(l, m, k),
-                                band,
+                            let aim = Point3::new(x, y, z)
+                                + Vec3::new(a, b, c) * Interval::from_bounds(lo, hi);
+                            let n = Vec3::new(l, m, k);
+                            (
+                                read(boxed, f.face, aim, n, band),
+                                whole(boxed, before(aim), band),
                             )
                         } else {
                             let (_, poly, h) = &polys[which - 5];
@@ -385,21 +489,32 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                     let [x, y, z] = lifted::<Boxed>([q.x, q.y, q.z]);
                                     let [a, b, c] = lifted::<Boxed>([i.x, i.y, i.z]);
                                     let [l, m, k] = lifted::<Boxed>([n.x, n.y, n.z]);
-                                    Some(read(
-                                        &body,
-                                        f.face,
-                                        Point3::new(x, y, z) + Vec3::new(a, b, c) * w,
-                                        Vec3::new(l, m, k),
-                                        band,
+                                    let aim = Point3::new(x, y, z) + Vec3::new(a, b, c) * w;
+                                    let n = Vec3::new(l, m, k);
+                                    Some((
+                                        read(&body, f.face, aim, n, band),
+                                        whole(&body, before(aim), band),
                                     ))
                                 },
                             )
                             .0;
                             let Some(got) = got else {
-                                return (format!("{name} refused at Sym"), tally, bad);
+                                return (format!("{name} refused at Sym"), tally, bad, asked);
                             };
                             got
                         };
+                        if over.0.is_some() && over.2 == 0 {
+                            asked.clean += 1;
+                            for g in [0.0, 1.0, 0.5, 0.31] {
+                                let o = lo + g * (hi - lo);
+                                let member = whole(&at, before(q + i * o), band);
+                                asked.beside(
+                                    &over,
+                                    &member,
+                                    &format!("{name} {} at {:.3}e", f.label, o / eps),
+                                );
+                            }
+                        }
                         tally[0] += 1;
                         let Some(said) = of_box.0 else { continue };
                         tally[1] += 1;
@@ -415,42 +530,33 @@ fn review_a_box_that_answers_holds_its_members_curved_and_symbolic() {
                                 hi / eps,
                                 o / eps
                             );
-                            if member.0 == Some(!said) || (clean && member.0 != Some(said)) {
+                            if member.0 == Some(!said)
+                                || (clean && (member.0 != Some(said) || member.2 != 0))
+                            {
                                 tally[3] += 1;
                                 bad.push(format!(
-                                    "SIDE clean={clean} {what}: box {said} member {}",
-                                    member.3
-                                ));
-                            } else if clean
-                                && (route(&member.1) != route(&of_box.1) || member.2 != 0)
-                            {
-                                tally[4] += 1;
-                                let first =
-                                    member.1.iter().zip(&of_box.1).position(|(a, b)| a != b);
-                                bad.push(format!(
-                                    "RECORD {what}: member {}+{} box {} first {first:?} {:?}",
-                                    member.1.len(),
-                                    member.2,
-                                    of_box.1.len(),
-                                    first.map(|i| (member.1[i], of_box.1[i]))
+                                    "SIDE clean={clean} {what}: box {said} member {}, {} open",
+                                    member.3, member.2
                                 ));
                             }
                         }
                     }
-                    (name, tally, bad)
+                    (name, tally, bad, asked)
                 })
             })
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    for (name, [boxes, answered, clean, side, record], bad) in &lines {
+    for (name, [boxes, answered, clean, side], bad, of) in lines {
         println!(
-            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record"
+            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side or none"
         );
+        asked.add(of);
         for b in bad.iter().take(5) {
             println!("   {b}");
         }
-        wrong += side + record;
+        wrong += side;
     }
+    asked.holds(1000);
     assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
 }

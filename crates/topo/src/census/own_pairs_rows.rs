@@ -160,51 +160,29 @@ fn an_edge_crossing_in_a_curved_face_keeps_its_arrival_from_being_clean() {
     assert!(found.iter().any(crosses), "{found:?}");
 }
 
-/// **A part with an own pair that escalates and finds nothing is not
-/// clean**: its pairs are read in place, so the escalation reaches the
-/// gate's log at every copy, as with every pair read in place. The part
-/// is two towers on one base, a slot of 15 ε between them, one side of it
-/// leaning away by 5 ε over its length: whether the two sides are parallel is
-/// in the band, and they are decided apart. Red where only what finds
-/// something keeps a part from being clean.
+/// **A pair that escalates and finds nothing is not clear**, so its part is
+/// read in place at every copy, and the escalation reaches the gate's log
+/// there ([`an_own_pair_that_stands_and_finds_nothing_is_named_at_every_copy`]
+/// holds that road). Asked at the door every sweep hands a pair through, since
+/// each pair that a finished part has shown undecided is a finding too. Red
+/// where only what finds something keeps a part from being clean.
 #[test]
-fn an_own_pair_that_escalates_and_finds_nothing_is_read_in_place() {
-    let eps = tol().get().eps;
-    let (slot, lean) = (15.0 * eps, 5.0 * eps);
-    let towers = [
-        (0.0, 0.0),
-        (2.0 + slot, 0.0),
-        (2.0 + slot, 1.0),
-        (1.0 + slot + lean, 1.0),
-        (1.0 + slot, 0.5),
-        (1.0, 0.5),
-        (1.0, 1.0),
-        (0.0, 1.0),
-    ];
-    let body = crate::test_support_fixtures::prism_z::<f64>(&towers, 0.0, 1.0, tol()).body;
-    let part = crate::finish(crate::Built::of(body), tol()).unwrap();
-    let escalated = |copies| {
-        let graft = row_of::<f64>(&part, copies, [4.0, 0.0, 0.0]);
-        let scope = geom_core::k_stats::Bracket::open();
-        let in_place = census_and_certify(
-            graft.body(),
-            &ContactRecords::default(),
-            band(),
-            tol(),
-            f64::region_lane(),
-        );
-        let read = scope.finish().escalations;
-        assert!(in_place.is_empty(), "the pair finds nothing: {in_place:?}");
-        let scope = geom_core::k_stats::Bracket::open();
-        let gate = crate::finish_assembled(graft, tol()).unwrap();
-        let logged = scope.finish().escalations;
-        assert!(gate.findings.is_empty(), "{:?}", gate.findings);
-        assert_eq!(logged, read, "{copies} copies");
-        logged.len()
+fn a_pair_that_escalates_and_finds_nothing_is_not_clear() {
+    use geom_core::k_stats::CandidateRead;
+    let body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let cell = EntityId::Vertex(body.vertices().next().unwrap().0);
+    let noted = |gap: f64| {
+        let mut reads = PairReads::noting();
+        let found = reads.pair((cell, cell), (VERTEX_VERTEX, [0, 1]), |_, _| {
+            let _ = decide(CensusRead::VertexVertex, Margin::of(gap), band());
+            CandidateRead::Clear
+        });
+        assert!(!found, "it finds nothing");
+        reads.unclean()
     };
-    let one = escalated(1);
-    assert!(one > 0, "the premise: an own pair escalates");
-    assert_eq!(escalated(3), 3 * one);
+    let eps = band().zero();
+    assert_eq!(noted(5.0 * eps), [cell], "a gap in the band");
+    assert_eq!(noted(50.0 * eps), [], "a definite one");
 }
 
 /// **A contact between two copies is found and recorded** as with every

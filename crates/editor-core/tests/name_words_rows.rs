@@ -634,7 +634,7 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let pin = r.against(
         block,
         pin,
-        &editor_core::Frame::translation([0.0, 0.0, -0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
     );
     let cut = r.insert(Node::Subtract {
         from: block.into(),
@@ -802,16 +802,14 @@ fn a_resolve_row_names_a_payload_slot_above_zero() {
 
     let mut r = Recorder::new();
     let (block, _) = block_and_split(&mut r);
-    let shell = r.insert(Node::Shell {
-        thickness: len(0.1),
-        open: editor_core::Operand::select(
-            block,
-            vec![
-                fixture::fname(block, RoleSeg::Cap(CapEnd::End)),
-                unheld(&r, block, EntityKind::Face),
-            ],
-        ),
-    });
+    let shell = r.insert(Node::shell(
+        block,
+        len(0.1),
+        crate::fixture::flat(vec![
+            fixture::fname(block, RoleSeg::Cap(CapEnd::End)),
+            unheld(&r, block, EntityKind::Face),
+        ]),
+    ));
     let said = failure_of(&r, shell);
     assert!(
         said.contains("this shell's open face 1 "),
@@ -840,7 +838,7 @@ fn a_strand_row_names_a_deleted_union() {
     let boss = r.against(
         block,
         boss,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![block.into(), boss.into()]),
