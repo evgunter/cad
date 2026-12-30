@@ -867,7 +867,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// on through it the sectors lie apart whichever stands between.
     fn asked(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, hits: [Hit<T>; 2]) -> Squeezed {
         let places = [a.span.at(hits[0]), b.span.at(hits[1])];
-        let normal = || self.normal_at(a, places[0]).map_err(Some);
+        let normal = || self.normal_at(a, a.span.params().0).map_err(Some);
         let between = if a.one_place(b, hits) {
             // Two parts of one edge, at the joint between them.
             let Some((_, key)) = a.vertex(hits[0]) else {
