@@ -2390,10 +2390,7 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 /// ([`settle_deferred`]) and the pieces of every line edge lying in a
 /// face recorded ([`settle_in_face`]). Every boolean driver sweeps through
 /// here, with each operand's slit tips read at rest
-/// ([`crate::sector_shape::SlitTips`]), and the section table leaves it with
-/// the corners it decided on a side of a spline wall
-/// ([`super::section_table::SectionTable::hold_landings`]): `operands` are the
-/// bodies the glue door read, which `a` and `b` are clones of.
+/// ([`crate::sector_shape::SlitTips`]).
 ///
 /// `T: Decide + Bounds` is the driver seam [`sweep_direction`] carries
 /// (the face tree reads brackets): this forwards to it and adds no
@@ -2403,7 +2400,6 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 #[allow(clippy::too_many_arguments)] // the two directions' knobs and traces, side by side
 pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
-    operands: [&Body<T>; 2],
     [a_tips, b_tips]: &[SlitTips; 2],
     declared: &mut super::GluedPairs<T>,
     contacts: &mut ContactAcc,
@@ -2455,10 +2451,7 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [ab_trace, ba_trace],
         tol,
     )?;
-    settle_in_face([a, b], contacts, band)?;
-    let landed = contacts.splits.landed();
-    (declared.sections).hold_landings(operands[0], operands[1], &landed);
-    Ok(())
+    settle_in_face([a, b], contacts, band)
 }
 
 /// The vertices bounding `face` of `body`, outer loop and rings, for a

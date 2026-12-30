@@ -104,7 +104,6 @@ pub(in crate::boolean) fn sweep(
     let mut acc = ContactAcc::default();
     sweep_and_settle(
         (&mut x, &mut y),
-        operands,
         &tips,
         &mut GluedPairs::default(),
         &mut acc,

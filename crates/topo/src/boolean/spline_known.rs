@@ -61,15 +61,14 @@
 //!   pair's reading is over the two whole charts, and meets the section
 //!   there. It is a point of both walls, and may be one of neither face.
 //!   One the pair's reading cannot read is as one not handed in.
-//! - **A corner on a side** ([`PairStand`]) is a vertex of one face at a
-//!   corner of its wall's rectangle that the operation decided inside an
-//!   edge of the other's ([`super::Mints::landed`]), that edge's image a
-//!   side of its wall's, as a boss's corner stands on part of a wall's
-//!   rim. Where on the side is that image, read at the vertex. It is
-//!   handed in only where the vertex, its wall's corner and the side's
-//!   point are proved one point to within the band's zero
-//!   (`SplineKnownRead::StandsOn`); what is left between the walls there
-//!   is the reading's to charge.
+//! - **A corner on a side** ([`PairStand`]) is a corner of one rectangle
+//!   proved a point of a side of the other's, and inside that side
+//!   ([`chart_stands`]), as a boss's corner stands on part of a wall's rim.
+//!   It too is asked of the walls alone, whether or not a face has a vertex
+//!   or an edge there. The point is proved to within the band's zero
+//!   (`SplineKnownRead::StandsOn`), and past the band from the side's ends
+//!   (`SplineKnownRead::StandsInside`), where it would be a corner of both.
+//!   What is left between the walls there is the reading's to charge.
 //!
 //! A row or corner not handed in is the boundary pass's to read, where
 //! the section running along a side or through a corner refuses.
@@ -137,9 +136,6 @@ pub(super) struct Known<T: Real> {
     /// The sides of each wall's chart handed in whole ([`whole_sides`]),
     /// once they are asked.
     whole: Option<[Vec<ChartSide>; 2]>,
-    /// The landing each of `pair`'s corners on a side was read off, with the
-    /// corner and the side, in their order.
-    stood: Vec<(super::Landed, ChartCorner, ChartSide)>,
 }
 
 /// Where a shared row was found.
@@ -204,7 +200,6 @@ impl<T: Real> Default for Known<T> {
             pair: KnownPair::default(),
             found: Vec::new(),
             whole: None,
-            stood: Vec::new(),
         }
     }
 }
@@ -219,8 +214,7 @@ impl<T: Real> Known<T> {
 /// **Adds to `known` the rows and corners `F` of `a` and `G` of `b`
 /// share** (module docs), a run or a corner it holds already left as it is:
 /// none unless both faces lie on spline walls. `coincident` is the face pairs
-/// the operation settled one carrier, `(A face, B face)`. The corners that
-/// stand on a side are [`add_stands`]'s.
+/// the operation settled one carrier, `(A face, B face)`.
 ///
 /// # Errors
 ///
@@ -232,7 +226,6 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
         pair: known,
         found,
         whole,
-        stood: _,
     }: &mut Known<T>,
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
@@ -376,91 +369,6 @@ fn hold_row<T: Decide>(
         None => {
             found.push(is);
             known.rows.push(row);
-        }
-    }
-}
-
-/// **Adds to `known` each corner of one wall that stands on a side of the
-/// other** (module docs), `landed` the vertices the operation decided
-/// inside an edge: those of `F` on an edge of `G`, and of `G` on one of `F`.
-/// One it holds already is left as it is.
-///
-/// Apart from [`add_shared`], since the operation decides where a vertex
-/// lands after the glue door has gathered what the walls' edges share
-/// (`SectionTable::hold_landings`).
-pub(super) fn add_stands<T: Decide + AtRestPolicy>(
-    known: &mut Known<T>,
-    (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
-    (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
-    landed: &[super::Landed],
-    band: Band,
-) {
-    let (Some(na), Some(nb)) = (sf.spline_chart(), sg.spline_chart()) else {
-        return;
-    };
-    for landed in landed {
-        // The corner's wall, and the edge's.
-        let (of, (body_of, face_of, net), (body, face, wall, theirs)) = match landed.edge_of {
-            Operand::B => (BoundaryChart::First, (a, f, na), (b, g, sg, nb)),
-            Operand::A => (BoundaryChart::Second, (b, g, nb), (a, f, sf, na)),
-        };
-        let edge_of =
-            |he| crate::live::proven(&body.half_edges, he, crate::entity::EntityId::HalfEdge).edge;
-        let on_face = body
-            .proven_face(face)
-            .boundary()
-            .any(|member| match member {
-                BoundaryMember::Edge { he, .. } => edge_of(he) == landed.edge,
-                BoundaryMember::Isolated { .. } => false,
-            });
-        if !on_face {
-            continue;
-        }
-        let Ok(vertex) = crate::readback::vertex_point(body_of, landed.vertex) else {
-            continue;
-        };
-        let one = |p, q| within(SplineKnownRead::StandsOn, p, q, band);
-        let mut corners = corners(body_of, face_of, net);
-        corners.retain(|c| one(vertex, c.1));
-        if corners.is_empty() {
-            continue;
-        }
-        let images = images(body, face, band);
-        for (corner, point) in corners {
-            for (he, image) in &images {
-                if edge_of(*he) != landed.edge {
-                    continue;
-                }
-                let (Some(side), Ok((carrier, t0, t1))) = (
-                    geom_brep::side_row(wall, image.pcurve()),
-                    crate::pcurves::half_edge_carrier(body, *he),
-                ) else {
-                    continue;
-                };
-                let Some(t) = carrier.param_near(point, geom::mid_param(t0, t1)) else {
-                    continue;
-                };
-                let q = image.pcurve().eval(t);
-                // The side's own point is the corner too, or the corner is not
-                // handed in and the walk meets it.
-                if !one(theirs.eval(q.x, q.y), point) {
-                    continue;
-                }
-                let stand = PairStand {
-                    of,
-                    corner,
-                    side,
-                    at: match side.fixed {
-                        ChartAxis::U => q.y,
-                        ChartAxis::V => q.x,
-                    },
-                };
-                let key = (*landed, corner, side);
-                if !known.stood.contains(&key) {
-                    known.stood.push(key);
-                    known.pair.stands.push(stand);
-                }
-            }
         }
     }
 }
@@ -875,6 +783,7 @@ mod known_row_rows {
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
+    use geom_brep::ssi::{BoundaryChart, ChartAxis, PairStand};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol};
 
@@ -898,18 +807,6 @@ mod known_row_rows {
         let mut known = super::Known::default();
         super::add_shared(&mut known, f, g, &[], band())?;
         Ok(known.pair)
-    }
-
-    /// [`shared`], with the corners that `landed` stands on a side.
-    fn shared_landed(
-        f: On<'_, f64>,
-        g: On<'_, f64>,
-        landed: &[crate::boolean::Landed],
-    ) -> geom_brep::KnownPair<f64> {
-        let mut known = super::Known::default();
-        super::add_shared(&mut known, f, g, &[], band()).expect("reads");
-        super::add_stands(&mut known, f, g, landed, band());
-        known.pair
     }
 
     /// The fixture's ring: the unit cylinder over `TURN` in two rational
@@ -1362,57 +1259,25 @@ mod known_row_rows {
     /// whatever order anything is asked in**: two faces on each of two rings
     /// that meet along part of a rim, so each wall has a corner inside the
     /// other's side. Each is an edge and a vertex of one face pair of the
-    /// four alone. Both are held whichever pair the door asks first and
-    /// whichever landing is given first or twice, and are found by every face
-    /// pair on the walls.
-    ///
-    /// Red where one face pair alone is asked for its landings, and where a
-    /// landing given twice is held twice.
+    /// four alone. Both are held whichever pair the door asks first, and are
+    /// found by every face pair on the walls.
     #[test]
     fn corners_on_a_side_are_held_once_whatever_order_they_are_asked_in() {
         use crate::boolean::section_table::SectionTable;
-        use crate::boolean::{Landed, Operand};
         let (a, low, ka, sa) = stacked(0.0, [(0.0, 0.5), (0.5, 1.0)], (0.0, 1.0));
         let (b, high, kb, sb) = stacked(0.25, [(1.0, 1.5), (1.5, 2.0)], (1.0, 2.0));
-        // The vertex of `x` at `azimuth` on the rim, and the rim of `y`.
-        let landing = |edge_of, x: &Body<f64>, y: &Body<f64>, azimuth: f64| {
-            let at = Point3::new(azimuth.cos(), azimuth.sin(), 1.0);
-            let (vertex, _) = (x.vertex_points())
-                .find(|(_, p)| p.distance(at) < 1e-6)
-                .expect("the corner");
-            let (_, rim) = (y.half_edges())
-                .find(|&(he, _)| {
-                    let (c, t0, t1) = crate::pcurves::half_edge_carrier(y, he).expect("described");
-                    [t0, 0.5 * (t0 + t1), t1]
-                        .iter()
-                        .all(|&t| (c.eval(t).z - 1.0).abs() < 1e-6)
-                })
-                .expect("the rim");
-            Landed {
-                edge_of,
-                vertex,
-                edge: rim.edge,
-            }
-        };
-        let on_a = landing(Operand::A, &b, &a, 0.25);
-        let on_b = landing(Operand::B, &a, &b, TURN);
         let pairs = [(0, 0), (0, 1), (1, 0), (1, 1)];
-        let held = |order: &[(usize, usize)], landed: &[Landed]| {
+        let held = |order: &[(usize, usize)]| {
             let mut reader = SectionTable::reader(None, None, band());
             for &(i, k) in order {
                 let _ = reader.hold_splines((&a, low[i], ka, &sa), (&b, high[k], kb, &sb), &[]);
             }
-            let mut table = reader.finish();
-            table.hold_landings(&a, &b, landed);
-            let all = pairs.map(|(i, k)| {
-                let mut stands = table.stands((&a, low[i]), (&b, high[k])).to_vec();
-                stands.sort_by_key(|p| p.of);
-                stands
-            });
+            let table = reader.finish();
+            let all = pairs.map(|(i, k)| table.stands((&a, low[i]), (&b, high[k])).to_vec());
             assert!(all.iter().all(|s| *s == all[0]), "{order:?}: {all:?}");
             all[0].clone()
         };
-        let want = held(&pairs, &[on_a, on_b]);
+        let want = held(&pairs);
         assert_eq!(want.len(), 2, "one each way: {want:?}");
         assert_ne!(want[0].of, want[1].of, "{want:?}");
         for turn in 0..4 {
@@ -1421,13 +1286,9 @@ mod known_row_rows {
                 if back {
                     order.reverse();
                 }
-                for landed in [vec![on_a, on_b], vec![on_b, on_a], vec![on_a, on_b, on_a]] {
-                    let got = held(&order, &landed);
-                    assert_eq!(got, want, "{order:?}, {landed:?}");
-                }
+                assert_eq!(held(&order), want, "{order:?}");
             }
         }
-        assert_eq!(held(&pairs, &[]), []);
     }
 
     /// `body`, a sheet, as the glue door reads it: a finished body has a
@@ -1629,115 +1490,141 @@ mod known_row_rows {
         }
     }
 
-    /// How many corners are handed in on `F`'s sides, for `G`'s vertex at
-    /// the azimuth 0.25 and the height `foot`, said to have landed on each
-    /// of `F`'s edges in turn, in either order of the pair.
-    fn stands(
-        (a, f, sf): &(Body<f64>, FaceKey, Surface<f64>),
-        (b, g, sg): &(Body<f64>, FaceKey, Surface<f64>),
-        foot: f64,
-    ) -> Vec<usize> {
-        let at = Point3::new(0.25_f64.cos(), 0.25_f64.sin(), foot);
-        let (vertex, _) = b
-            .vertex_points()
-            .find(|(_, p)| p.distance(at) < 1e-4)
-            .expect("the sheet's corner");
-        assert!(
-            super::corners(b, *g, sg.spline_chart().expect("a spline wall"))
-                .iter()
-                .any(|(_, p)| p.distance(at) < 1e-4),
-            "the vertex is at a corner of its wall"
-        );
-        let mut edges: Vec<_> = a.half_edges().map(|(_, he)| he.edge).collect();
-        edges.sort_unstable();
-        edges.dedup();
-        let mut handed = Vec::new();
-        for edge in edges {
-            let landed = |edge_of| {
-                [crate::boolean::Landed {
-                    edge_of,
-                    vertex,
-                    edge,
-                }]
-            };
-            let read =
-                |x, y, landed: &[crate::boolean::Landed]| shared_landed(x, y, landed).stands.len();
-            let ab = read((a, *f, sf), (b, *g, sg), &landed(super::Operand::A));
-            let ba = read((b, *g, sg), (a, *f, sf), &landed(super::Operand::B));
-            assert_eq!(ab, ba, "either order");
-            handed.push(ab);
-        }
-        handed
+    /// The corners that stand on a side of these two walls, no face asked.
+    fn stood(f: &NurbsSurface<f64>, g: &NurbsSurface<f64>) -> Vec<PairStand<f64>> {
+        let [f, g] = [f, g].map(|net| Surface::Nurbs(Arc::new(net.clone())));
+        super::chart_stands([&f, &g], band())
     }
 
-    /// **A corner is handed in on the one side it is proved to stand on**:
-    /// on the rim it stands on to within the band's zero, and on no other
-    /// edge it is said to have landed on. Off the rim in the band or past
-    /// it, or on an edge that is no side of its wall, it is handed in
-    /// nowhere.
-    #[test]
-    fn a_corner_is_handed_in_on_the_side_it_is_proved_on_alone() {
-        let low = sheet_over((0.0, 1.0), (0.0, 1.0));
-        let (zero, past) = (band().zero(), band().escalate());
-        for (off, handed) in [
-            (0.0, 1),
-            (0.5 * zero, 1),
-            (-0.5 * zero, 1),
-            (2.0 * zero, 0),
-            (-2.0 * zero, 0),
-            (3.0 * past, 0),
-        ] {
-            let high = sheet_from(0.25, (1.0 + off, 2.0), (1.0 + off, 2.0));
-            let got = stands(&low, &high, 1.0 + off);
-            assert_eq!(got.iter().sum::<usize>(), handed, "{off:e} off: {got:?}");
+    /// Where `stand` is on `on`, the wall whose side it stands on.
+    fn place(on: &NurbsSurface<f64>, stand: &PairStand<f64>) -> Point3<f64> {
+        use geom_brep::ssi::ChartEnd;
+        let held = |(lo, hi): (f64, f64)| match stand.side.end {
+            ChartEnd::Low => lo,
+            ChartEnd::High => hi,
+        };
+        match stand.side.fixed {
+            ChartAxis::U => on.eval(held(on.knot_values_u().domain()), stand.at),
+            ChartAxis::V => on.eval(stand.at, held(on.knot_values_v().domain())),
         }
-        let short = sheet_over((0.0, 0.5), (0.0, 1.0));
-        let high = sheet_from(0.25, (0.5, 1.5), (0.5, 1.5));
-        let got = stands(&short, &high, 0.5);
-        assert_eq!(got.iter().sum::<usize>(), 0, "no side: {got:?}");
+    }
+
+    /// **A corner is handed in on the side it is proved to stand on, and
+    /// inside that side alone**: to within the band's zero of the rim, and
+    /// past the band from the rim's ends. Off the rim in the band or past it,
+    /// or as near an end, it is handed in nowhere, and nor is a corner inside
+    /// the other wall.
+    #[test]
+    fn a_corner_is_handed_in_inside_the_side_it_is_proved_on_alone() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let (zero, past) = (band().zero(), band().escalate());
+        for (from, off, handed) in [
+            (0.25, 0.0, 1),
+            (0.25, 0.5 * zero, 1),
+            (0.25, -0.5 * zero, 1),
+            (0.25, 2.0 * zero, 0),
+            (0.25, -2.0 * zero, 0),
+            (0.25, 3.0 * past, 0),
+            (0.25, -0.5, 0),
+            (3.0 * past, 0.0, 1),
+            (0.5 * zero, 0.0, 0),
+            (0.5 * (zero + past), 0.0, 0),
+            (0.0, 0.0, 0),
+        ] {
+            let high = ring_over(from, 0.0, (1.0 + off, 2.0));
+            let low_corner = Point3::new(from.cos(), from.sin(), 1.0 + off);
+            for (x, y, of) in [
+                (&low, &high, BoundaryChart::Second),
+                (&high, &low, BoundaryChart::First),
+            ] {
+                let mut got = stood(x, y);
+                // The low ring's own corner stands on the high one's rim.
+                got.retain(|s| s.of == of);
+                assert_eq!(got.len(), handed, "{from:e}, {off:e} off: {got:?}");
+                for stand in &got {
+                    let p = place(&low, stand);
+                    assert!(p.distance(low_corner) <= zero, "{p:?}");
+                }
+            }
+        }
     }
 
     /// **Where on the side the corner stands is read along the side**: on the
     /// ring's rim, a row of its chart, and on its straight end, a column.
     #[test]
     fn a_corner_stands_where_it_is_on_a_row_and_on_a_column() {
-        use geom_brep::ssi::{ChartAxis, ChartEnd};
-        let (a, f, sf) = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
         for (fixed, from, foot, azimuth) in [
             (ChartAxis::V, 0.25, 1.0, 0.25_f64),
             (ChartAxis::U, -TURN, 0.4, 0.0),
         ] {
-            let heights = (foot, foot + 1.0);
-            let (b, g, sg) = sheet_from(from, heights, heights);
+            let high = ring_over(from, 0.0, (foot, foot + 1.0));
             let at = Point3::new(azimuth.cos(), azimuth.sin(), foot);
-            let (vertex, _) = b
-                .vertex_points()
-                .find(|(_, p)| p.distance(at) < 1e-6)
-                .expect("the sheet's corner");
-            let landed: Vec<_> = a
-                .half_edges()
-                .map(|(_, he)| crate::boolean::Landed {
-                    edge_of: super::Operand::A,
-                    vertex,
-                    edge: he.edge,
-                })
+            let got = stood(&low, &high);
+            let on: Vec<_> = got
+                .iter()
+                .filter(|s| s.of == BoundaryChart::Second)
                 .collect();
-            let known = shared_landed((&a, f, &sf), (&b, g, &sg), &landed);
-            assert!(!known.stands.is_empty(), "{fixed:?}: handed in");
-            let net = sf.spline_chart().unwrap();
-            for stand in &known.stands {
-                assert_eq!(stand.side.fixed, fixed);
-                let held = |(lo, hi): (f64, f64)| match stand.side.end {
-                    ChartEnd::Low => lo,
-                    ChartEnd::High => hi,
-                };
-                let p = match fixed {
-                    ChartAxis::U => sf.eval(held(net.knot_values_u().domain()), stand.at),
-                    ChartAxis::V => sf.eval(stand.at, held(net.knot_values_v().domain())),
-                };
-                assert!(p.distance(at) < 1e-9, "{fixed:?}: {p:?}");
-            }
+            let [stand] = on[..] else {
+                panic!("{fixed:?}: {got:?}")
+            };
+            assert_eq!(stand.side.fixed, fixed);
+            assert!(place(&low, stand).distance(at) < 1e-9, "{fixed:?}");
         }
+    }
+
+    /// The wall from the curve of these points, quadratic over two spans, up
+    /// by one.
+    fn wall_over(foot: [Point3<f64>; 4]) -> NurbsSurface<f64> {
+        let control = foot
+            .iter()
+            .flat_map(|p| [*p, Point3::new(p.x, p.y, p.z + 1.0)])
+            .collect();
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            vec![1.0; 8],
+        )
+        .unwrap()
+    }
+
+    /// **A corner is handed in at each place of a side where it stands**: on
+    /// a side that turns back past the corner, whichever leg it is on, and
+    /// on both walls' sides of a closed wall's seam. A side collapsed to a
+    /// point has no inside, and none is handed in on it.
+    #[test]
+    fn a_corner_is_handed_in_at_each_place_it_stands() {
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let bent = wall_over([at(0.0, 0.0), at(4.0, 0.0), at(4.0, 0.2), at(0.0, 0.2)]);
+        // A wall whose foot runs down from the point `p`.
+        let hung = |p: Point3<f64>| {
+            let away = |k: f64| Point3::new(p.x, p.y - k, p.z);
+            let wall = wall_over([away(0.0), away(1.0), away(2.0), away(3.0)]);
+            moved(&wall, false, |q| Point3::new(q.x, q.y, q.z - 1.0))
+        };
+        for t in [0.05, 0.2, 0.45, 0.5, 0.55, 0.8, 0.95] {
+            let p = bent.eval(t, 0.0);
+            let mut got = stood(&bent, &hung(p));
+            got.retain(|s| s.of == BoundaryChart::Second);
+            assert_eq!(got.len(), 1, "at {t}: {got:?}");
+            assert!((got[0].at - t).abs() < 1e-6, "at {t}: {got:?}");
+        }
+        // The foot closes on itself, and the wall stands on its seam.
+        let round = wall_over([at(0.0, 0.0), at(2.0, 0.0), at(0.0, 2.0), at(0.0, 0.0)]);
+        let hung = hung(at(0.0, 0.0));
+        let seam = moved(&hung, false, |q| Point3::new(q.x, q.y, q.z + 0.4));
+        let mut got = stood(&round, &seam);
+        got.retain(|s| s.of == BoundaryChart::Second);
+        let sides: std::collections::BTreeSet<_> = got.iter().map(|s| s.side).collect();
+        assert_eq!((got.len(), sides.len()), (2, 2), "the seam: {got:?}");
+        assert!(sides.iter().all(|s| s.fixed == ChartAxis::U), "{sides:?}");
+        // A wall drawn to a point at its foot.
+        let tip = wall_over([at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)]);
+        let tip = moved(&tip, false, |q| Point3::new(q.x * q.z, q.y * q.z, q.z));
+        let mut got = stood(&tip, &hung);
+        got.retain(|s| s.of == BoundaryChart::Second);
+        assert!(got.is_empty(), "the tip: {got:?}");
     }
 
     /// `net` with its two axes exchanged.
@@ -1753,28 +1640,6 @@ mod known_row_rows {
             order.iter().map(|&i| net.weights()[i]).collect(),
         )
         .unwrap()
-    }
-
-    /// **It is the vertex that landed, on both walls**: a wall's corner on
-    /// the side is not handed in for a vertex off it, whether the vertex
-    /// stands past the band's zero from its own wall's corner or is another
-    /// of the face's.
-    #[test]
-    fn a_corner_is_handed_in_for_the_vertex_that_stands_at_it_alone() {
-        let low = sheet_over((0.0, 1.0), (0.0, 1.0));
-        let zero = band().zero();
-        for (off, handed) in [(0.5 * zero, 1), (2.0 * zero, 0), (-2.0 * zero, 0)] {
-            let foot = 1.0 + off;
-            let (body, face, _) = sheet_from(0.25, (foot, 2.0), (foot, 2.0));
-            let on = Surface::Nurbs(Arc::new(ring_over(0.25, 0.0, (1.0, 2.0))));
-            let key = body.get_face(face).unwrap().surface;
-            let body = body.with_surface_moved_for_tests(key, on.clone()).unwrap();
-            let got = stands(&low, &(body, face, on), foot);
-            assert_eq!(got.iter().sum::<usize>(), handed, "{off:e} off: {got:?}");
-        }
-        let high = sheet_from(0.25, (1.0, 2.0), (1.0, 2.0));
-        let got = stands(&low, &high, 2.0);
-        assert_eq!(got.iter().sum::<usize>(), 0, "the vertex above: {got:?}");
     }
 
     /// **A line's image on part of a side is certified or it is no row**,

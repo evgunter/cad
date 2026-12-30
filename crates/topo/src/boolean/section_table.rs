@@ -46,9 +46,7 @@
 //! first read, against an implicit partner ([`SectionReader::hold`]) or
 //! another spline wall ([`SectionReader::hold_splines`]). Two spline walls
 //! are read with the rows and corners their faces share handed in: facts
-//! of the two walls, gathered over every face pair on them (the corners that
-//! stand on a side once the sweep has decided where the vertices land,
-//! [`SectionTable::hold_landings`]), so the pair's
+//! of the two walls, gathered over every face pair on them, so the pair's
 //! key is still its surfaces and the guard and the join read one section. A
 //! pair is read whole and carried on its first read that needs a carrier
 //! or a list no closed form counts, through the scalar's march door
@@ -76,7 +74,7 @@ use geom_brep::{
     CarriedComponent, CarriedSection, CarryError, ExtentBall, PairSection, SectionError, SiteFoot,
     SiteRefusal,
 };
-use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
+use geom_core::k_stats::CandidateRead;
 use geom_core::{Band, Real};
 
 use super::spline_known::{self, Known};
@@ -86,12 +84,6 @@ use crate::entity::{EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::SurfaceKey;
 use crate::kept_reading::Kept;
 use crate::live::proven;
-
-/// [`SectionTable::hold_landings`]' face pairs.
-const LANDED_PAIRS: SearchSite = SearchSite::new(
-    "bool_landed_pairs",
-    "the face pairs of two spline walls, read for a corner of one on a side of the other",
-);
 
 /// One component's seating ([`PairSection::seat`]).
 type Seated<T> = Result<CarriedComponent<T>, CarryError>;
@@ -486,13 +478,6 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// run through the inside of a face it was not read off: it lies along
     /// a side of both charts, and no face reaches past its chart.
     ///
-    /// **The corners of one wall that stand on a side of the other come
-    /// later** ([`SectionTable::hold_landings`]), since the sweep decides
-    /// them and it runs after the door. The walls stay unread until then: the
-    /// readers of their section (the reduction's germs, the guard and the
-    /// join) all come after the sweep, which holds the table mutably while it
-    /// runs ([`super::reduce::sweep_and_settle`]), so none can read it early.
-    ///
     /// Answers how the pair was read: unread where a row it shares did not
     /// certify, and standing otherwise, never clear, since the section is
     /// read later on what was decided here.
@@ -541,32 +526,6 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
                 ..Self::default()
             },
             band,
-        }
-    }
-
-    /// **Hands every pair of spline walls the corners of one that stand on a
-    /// side of the other** ([`spline_known::add_stands`]), as the sweep of `a`
-    /// and `b` ends, `landed` where it decided each vertex inside an edge
-    /// ([`super::Mints::landed`]). Each face pair the door held the walls for
-    /// is asked. [`SectionReader::hold_splines`] says why it is apart.
-    pub(super) fn hold_landings(&mut self, a: &Body<T>, b: &Body<T>, landed: &[super::Landed]) {
-        if landed.is_empty() {
-            return;
-        }
-        for (at, held) in self.pairs.values_mut().enumerate() {
-            let Some(Shared { known, faces }) = &mut held.shared else {
-                continue;
-            };
-            let ((sa, sb), band) = (&held.surfaces, held.band);
-            for (k, &(fa, fb)) in faces.keys().enumerate() {
-                read_candidate(LANDED_PAIRS, [at, k], || {
-                    spline_known::add_stands(known, (a, fa, sa), (b, fb, sb), landed, band);
-                    // Standing, never clear, as the door's reading of the
-                    // pair is: the section is read later on what is decided
-                    // here.
-                    (CandidateRead::Stands, ())
-                });
-            }
         }
     }
 

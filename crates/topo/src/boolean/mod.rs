@@ -1849,18 +1849,6 @@ pub(in crate::boolean) struct EdgeSplit {
     pub(in crate::boolean) by: Cell,
 }
 
-/// **A vertex of one operand decided inside an edge of the other**
-/// ([`Mints::landed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::boolean) struct Landed {
-    /// The operand whose edge it is.
-    pub(in crate::boolean) edge_of: Operand,
-    /// The other operand's vertex.
-    pub(in crate::boolean) vertex: VertexKey,
-    /// The edge, `edge_of`'s own.
-    pub(in crate::boolean) edge: crate::entity::EdgeKey,
-}
-
 /// **Where a Boolean reduction minted each vertex off its operands'
 /// cells**, each operand's: on an edge it split ([`EdgeSplit`]), or
 /// inside a face where a held pierce stands
@@ -1922,27 +1910,6 @@ impl Mints {
     ) -> impl Iterator<Item = (crate::entity::EdgeKey, VertexKey, crate::entity::EdgeKey)> + '_
     {
         self.splits[operand.index()].splits()
-    }
-
-    /// **Every vertex of an operand that an edge of the other was split
-    /// at**, both operands', each with the other's input edge: the landings
-    /// the sweep decided.
-    pub(in crate::boolean) fn landed(&self) -> Vec<Landed> {
-        [Operand::A, Operand::B]
-            .into_iter()
-            .flat_map(|edge_of| {
-                self.of(edge_of).filter_map(move |(parent, on, _)| {
-                    match self.minted_by(edge_of, on) {
-                        Some(Cell::Vertex(vertex)) => Some(Landed {
-                            edge_of,
-                            vertex,
-                            edge: self.root(edge_of, parent),
-                        }),
-                        Some(Cell::Edge(_) | Cell::Face(_)) | None => None,
-                    }
-                })
-            })
-            .collect()
     }
 
     /// The edge of `operand`'s input the piece `edge` of its clone lies
@@ -9269,7 +9236,6 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     reduce::sweep_and_settle(
         (&mut a, &mut b),
-        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
         &mut declared,
         &mut acc,
@@ -9320,7 +9286,6 @@ pub fn sweep_split(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
-        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
         &mut declared,
         &mut acc,
@@ -9365,7 +9330,6 @@ pub fn sweep_records(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
-        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
         &mut declared,
         &mut acc,
@@ -9614,7 +9578,6 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let over_a = reduce::SweepKnobs::over(a_indexed, strategy);
     reduce::sweep_and_settle(
         (&mut *a, &mut *b),
-        [a_operand, b_operand],
         &tips,
         &mut declared,
         &mut acc,
