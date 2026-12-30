@@ -170,8 +170,8 @@ impl CutTrouble {
             ),
             Self::Uncovered => write!(
                 f,
-                "{CUT} crosses a stretch of the moved wall that a hole or a branch covered, and \
-                 whether it parts the wall there is not read. {turned}"
+                "{CUT} crosses a part of the moved wall that was covered, and whether it parts \
+                 the wall there is not read. {turned}"
             ),
         }
     }
@@ -1187,9 +1187,15 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             .filter(|&(old, &into)| into == whole && !told.contains(old))
             .map(|(&old, _)| old)
             .collect();
-        let chart = body.proven_face(part).record().surface;
-        let line = self.lines.iter().find(|l| l.chart == chart);
-        let frame = (before.get_surface(chart).ok())
+        // The move gives the wall a surface of a new key, so the wall is known by
+        // the faces it had.
+        let of_wall = |l: &&CutLine<T>| {
+            let sides = l.pieces.iter().flat_map(|p| p.sides);
+            sides.into_iter().any(|f| self.stands[&f] == whole)
+        };
+        let line = self.lines.iter().find(of_wall);
+        let frame = line
+            .and_then(|l| before.get_surface(l.chart).ok())
             .and_then(crate::chart::Chart::of)
             .map(|c| c.frame().clone());
         let (Some(line), Some(frame)) = (line, frame) else {
