@@ -252,10 +252,15 @@ two solids share. At a vertex, or where two edges cross, it confirms the
 point, and where the solids lie is asked of the whole pieces (*Two solids
 are each outside the other*, below). Where an edge of one touches a face of
 the other inside both, the gate reads the sides as the census does
-(`census::inside_edges::read_edge_face_sides`), by the edge's walls and
-then by the two links (`src/link/README.md`, *An edge touching a face*). It refuses
-an overlap, and a side left in band. A side that no reading reaches is held on
-its citation. *Not yet*: the solid's other faces at the point are left out, so
+(`census::inside_edges::read_edge_face_sides`), by the edge's walls
+(`src/link/README.md`, *An edge touching a face*). It passes a touch whose walls
+stay in front of the face from the touch out to where they have certainly parted
+from it, or to the end of their run beside it. It refuses one where a wall is
+certainly behind the face, or where neither is read. A side that no reading
+reaches is held on its citation. *Not yet*: a spline wall that lies along a face
+is left in band
+(`work/censusread/an-edge-of-a-spline-wall-that-lies-along-a-face-is-left-in-band.md`);
+the solid's other faces at the point are left out, so
 an edge that touches its own solid's wall from inside, where another solid
 stands on that wall, is read as crossing that solid
 (`work/censusread/an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it.md`);

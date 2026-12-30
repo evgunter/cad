@@ -238,10 +238,13 @@ fn read<T: Doors>(body: &Body<T>, touch: Vec3<f64>) -> Vec<Vec<ValidationError>>
 enum Pose {
     Rests,
     Overlaps,
+    /// Overlap, or stand too near to one to say.
+    Refused,
 }
-use Pose::{Overlaps, Rests};
+use Pose::{Overlaps, Refused, Rests};
 
-/// **The gate passes the pair at rest and names the overlap**, by the one
+/// **The gate passes the pair at rest and refuses the other**, naming the
+/// overlap or leaving it in band as `pose` has it, by the one
 /// record of the edge and the face, whichever solid comes first and however
 /// the two are moved. No other record of the two is confirmed: the rest of
 /// their edges are clear of each other's faces.
@@ -263,6 +266,13 @@ fn stand<T: Doors>(what: &str, edge: &AtRestBody<T>, face: &AtRestBody<T>, phi: 
             match pose {
                 Rests => assert!(found.is_empty(), "{what}: {found:?}"),
                 Overlaps => assert!(found.iter().any(overlap), "{what}: {found:?}"),
+                Refused => {
+                    let sides = |e: &ValidationError| {
+                        overlap(e)
+                            || matches!(e, ValidationError::FaceThroughEdgeWedgeUndecided { .. })
+                    };
+                    assert!(found.iter().any(sides), "{what}: {found:?}");
+                }
             }
         }
     }
@@ -321,12 +331,179 @@ fn a_straight_edge_on_round_faces() {
             stand(&what, &wedge(from, to), &face, 0.7, pose);
         }
     }
-    // The bore's wall bends towards the edge, which runs through its material.
+}
+
+/// A bore's wall bends towards a straight edge, which runs through its material:
+/// between walls so thin that the bore is flat across them, as deep.
+#[test]
+fn a_straight_edge_in_a_bore() {
     stand("bore", &wedge(-30.0, 40.0), &bore(), 0.7, Overlaps);
-    // Between walls so thin that the bore's bend across them is nothing, it
-    // runs as deep.
     let thin = wedge_out_to(200.0 * tol().eps(), -60.0, 30.0);
     stand("bore, thin", &thin, &bore(), 0.7, Overlaps);
+}
+
+/// A rod of radius `r`, `l` long, along `z`.
+fn rod(r: f64, l: f64) -> AtRestBody<f64> {
+    let body = cylinder_of_arcs_at(3, r, Point2::new(0.0, 0.0), -l / 2.0, l, tol());
+    let n = v(0.5_f64.cos(), 0.5_f64.sin(), 0.0);
+    seated(&body, n * r, frame(n, v(0.0, 0.0, 1.0)), canon())
+}
+
+/// A cone from `0.002` to `0.4` thick, 2 long, up `z` from where it is `0.01`.
+fn needle() -> AtRestBody<f64> {
+    let outline = [(0.0, 0.01), (0.002, 0.01), (0.4, 2.0), (0.0, 2.0)];
+    let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let body = revolved_about_y_at(outline, Revolution::Full, tol());
+    let up = frame(round(1.0, -0.2), v(0.0, 1.0, 0.0));
+    seated(&body, round(0.01, 0.05), up, canon())
+}
+
+fn wide_slab() -> AtRestBody<f64> {
+    let along = (-30.0, 30.0);
+    finished(brick((-3.0, 0.0), along, along, tol()))
+}
+
+/// Of a pipe bent about a radius 1, lying on `x = 0` along the circle that its
+/// rim leaves, `turn` past it.
+fn elbow(turn: f64) -> AtRestBody<f64> {
+    let outline = [(0.8, 0.0), (1.2, 0.0)].map(|(x, y)| (Point2::new(x, y), 1.0));
+    let body = revolved_about_y_at(outline.to_vec(), Revolution::Partial(1.5), tol());
+    let (s, c) = turn.sin_cos();
+    seated(
+        &body,
+        v(1.0, -0.2, 0.0),
+        [canon()[1], canon()[2], canon()[0]],
+        [v(c, s, 0.0), v(-s, c, 0.0), canon()[2]],
+    )
+}
+
+/// **A lean is read over all that the wall and the face run beside each
+/// other**, and not over a radius of curvature: one of half an epsilon over the
+/// radius goes hundreds deep at the far end of a long thin wall. With no lean
+/// each rests.
+#[test]
+fn a_lean_is_read_over_the_whole_run() {
+    for (k, pose) in [(0.0, Rests), (0.5, Refused)] {
+        let lean = k * tol().eps() / 0.01;
+        let deg = lean.to_degrees();
+        stand(
+            &format!("a thin rod's end on a plate, {lean}"),
+            &disc_as_thick(10.0, 0.01, deg),
+            &wide_slab(),
+            0.7,
+            pose,
+        );
+        stand(
+            &format!("a slab across a thin rod, {lean}"),
+            &wedge_out_to(5.0, -90.0 - deg, 0.0),
+            &rod(0.01, 12.0),
+            FRAC_PI_2,
+            pose,
+        );
+        stand(
+            &format!("a slab across a cone where it is thin, {lean}"),
+            &wedge_out_to(1.5, 0.0, 90.0 + deg),
+            &needle(),
+            -FRAC_PI_2,
+            pose,
+        );
+        let deep = k * tol().eps();
+        stand(
+            &format!("a wide rod's end on a plate, {deep}"),
+            &disc_as_thick(50.0, 1.0, deep.to_degrees()),
+            &wide_slab(),
+            0.7,
+            pose,
+        );
+    }
+}
+
+/// A bent pipe on a plate, whose wall is a torus's.
+#[test]
+fn a_bent_pipe_lies_on_a_plate() {
+    stand("flat", &elbow(0.0), &wide_slab(), 0.7, Rests);
+    let turn = 500.0 * tol().eps();
+    stand("turned", &elbow(turn), &wide_slab(), 0.7, Refused);
+}
+
+/// A ring whose bore is a spheroid's, of radii 1 and 0.8, from the angle `at` to
+/// the angle `to`: its rim at `at` through the origin, out of the bore along
+/// `+x`.
+fn spheroid_ring(at: f64, to: f64) -> AtRestBody<f64> {
+    let on = |u: f64| Point2::new(u.cos(), 0.8 * u.sin());
+    let bore = |sweep: f64| {
+        profile::Segment::Ellipse(geom_core::Ellipse2 {
+            centre: Point2::new(0.0, 0.0),
+            principal: geom_core::UnitVec2::exact_x(),
+            semi_u: 1.0,
+            semi_v: 0.8,
+            sweep,
+        })
+    };
+    let (top, low) = (at.max(to), at.min(to));
+    let line = profile::Segment::Line;
+    let chain = vec![
+        (Point2::new(2.0, on(low).y), line),
+        (Point2::new(2.0, on(top).y), line),
+        (on(top), bore(low - top)),
+        (on(low), line),
+    ];
+    let outline = profile::Profile::new(SketchPlane::xy(), vec![ProfileLoop::new(chain)]);
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let outline = outline.validate(tol()).unwrap();
+    let ring = sweep::revolve(&outline, axis, Revolution::Full, tol()).unwrap();
+    let out = round(at.cos(), at.sin() / 0.8);
+    let along = v(-0.6_f64.sin(), 0.0, 0.6_f64.cos());
+    let rim = round(on(at).x, on(at).y);
+    seated(&ring.body, rim, frame(out, along), canon())
+}
+
+/// The bend of the ring's bore along its meridian at the angle `u`.
+fn meridian_bend(u: f64) -> f64 {
+    0.8 / (u.sin().powi(2) + (0.8 * u.cos()).powi(2)).powf(1.5)
+}
+
+/// A ball of radius `r` behind the origin.
+fn ball(r: f64) -> AtRestBody<f64> {
+    let zero = v(0.0, 0.0, 0.0);
+    let n = v(1.0, 2.0, 3.0).normalize();
+    let ball = ball_poled_z_at(r, zero, tol());
+    seated(&ball, n * r, frame(n, v(3.0, 0.5, 1.0)), canon())
+}
+
+/// **A bend shows a rest only where the carriers' own gap says so too.** A ball
+/// at a bowl's rim that bends a little more than the bowl's wall does there
+/// parts from it by less than the band before the wall, which bends harder
+/// farther down, runs through the ball. One that is far smaller rests, at the
+/// upper rim and at the lower.
+#[test]
+fn a_ball_at_a_bowls_rim() {
+    let hair = 1.0 / (meridian_bend(0.5) * (1.0 + 1e3 * tol().eps()));
+    for (what, (at, to), r, pose) in [
+        ("a little ball, the upper rim", (0.5, -0.7), 0.3, Rests),
+        ("a little ball, the lower rim", (-0.7, 0.5), 0.3, Rests),
+        (
+            "a hair smaller than the wall's bend",
+            (0.5, -0.7),
+            hair,
+            Refused,
+        ),
+    ] {
+        stand(what, &spheroid_ring(at, to), &ball(r), 0.7, pose);
+    }
+}
+
+/// **A wall that has parted from the face rests, though it meets the face again
+/// farther out**: that meeting is no part of the touch. A disc tilted a
+/// twentieth in a hollow parts from it by a thousandth, and its far rim is in
+/// the hollow's wall.
+#[test]
+fn a_wall_that_parts_and_comes_back_rests() {
+    let tilt = 0.05_f64.to_degrees();
+    stand("tilted", &disc(0.4, -tilt), &hollow(), 0.7, Rests);
 }
 
 /// Curved edges: a disc's rim on a plane and on a ball, one whose wall lies

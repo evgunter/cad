@@ -488,61 +488,71 @@ though one arc behind `F` is enough
 ## An edge touching a face (`census::touch_walls`)
 
 Where an edge of one solid is tangent to a face of another inside both, the
-edge's two walls are read first, and what they leave open by the two links
-(`rest::meet`), which have a reading for a straight edge between planar walls
-against a sphere or a cylinder. The walls go first because a link is read no
-farther out than the least of its faces reaches, and an edge between thin walls
-can run deep into the other solid along its length.
+edge's two walls are read against the face, and no link is built: a link is read
+no farther out than the least of its faces reaches, and an edge between thin
+walls can run deep into the other solid along its length.
 
-`n` is the face's outward normal at `p`, `t` the edge's direction, and `W` the
-directions of material about the edge. Behind the face, near `p`, lies its
-material. The other solid is there too exactly where `−n` is in `W` or where
-the boundary of its material dips behind the face, and near `p` that boundary
-is the two walls.
+`n` is the face's outward normal at the touch `p`, `t` the edge's direction, and
+`W` the directions of material about the edge. Behind the face, near `p`, lies its
+material. So the two overlap there where `−n` is strictly inside `W`, and where it
+is not, only where a wall of the edge goes behind the face.
 
-- **The edge** stands `leaves·τ²/2` over the face at `τ` along it, by its own
-  bend and the face's. Clearly negative, it is behind the face at points of
-  both, and the solids cross. Within the band nothing more is read.
-- **The middle** is `−n` strictly inside `W`: a crossing.
-- **A wall** leaves the edge along `s`, square to `t`, with outward normal `m`.
-  At `b` off the edge and `τ` along it, it stands over the face by
+**What a touch answers for** is the tie, and not the whole of the two solids. From
+the touch out, to a place where the wall is certainly past the band off the face
+or to the end of their run beside each other, the wall is never more than the band
+behind it. A wall that has parted from the face and meets it again farther out
+makes a meeting off the ties. That is the embedding question's
+([topology.tiers]). *Not yet*: the gate does not ask it
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
+
+**A wall is clear** by one of three readings.
+
+- **The face's tangent plane** has the face behind it and the wall in front. A
+  convex face is behind it, all of it, and of another its support along `n` is
+  read. Where both walls are convex, the edge's solid is inside the wedge of
+  their tangent planes, and a point of it `r` off the edge is behind the plane by
+  no more than `sinks·r`, `sinks` being how fast the lower wall leaves the edge
+  behind it. A flat wall beside one that is not convex goes behind by its own lean.
+  Of any other wall its support along `−n` is read.
+- **The hollow that the face is the wall of**, a sphere's or a cylinder's inside:
+  the farthest that the wall stands from its centre or axis is no more than its
+  radius.
+- **The wall parts from the face close by.** To second order the edge stands
+  `leaves·τ²/2` over the face at `τ` along it, by its own bend and the face's. A
+  wall that leaves the edge along `s`, square to `t`, with outward normal `m`, stands
+  over it at `b` off the edge by
 
   > `lean·b + sinks·bτ + turns·b²/2 + leaves·τ²/2`
 
-  where `lean = s·n`, and with `F` and `M` for how fast the face and the wall
-  fall away behind their normals, `turns = F(s′,s′) − (m·n)·M(s,s)`,
-  `sinks = F(t,s′) − (m·n)·M(t,s)`, and `s′` is the part of `s` in the face's
-  tangent plane. `leaves` is positive here, so the least over `τ` is
-  `lean·b + bend·b²/2`, with `bend = turns − sinks²/leaves`.
+  where `lean = s·n`, and with `F` and `M` for how fast the face and the wall fall
+  away behind their normals, `turns = F(s,s) − (m·n)·M(s,s)` and
+  `sinks = F(t,s) − (m·n)·M(t,s)`. The least of it over `τ` is `lean·b + bend·b²/2`,
+  with `bend = turns − sinks²/leaves`. A wall that leans in dips by `lean²/2bend`
+  before that rises, which has to be zero. Then the place is found where this has
+  the gap at eight escalation widths, and **there the carriers' own gap is read**,
+  on the edge either way and on the wall. It has to be half of that or more, and
+  the place within a quarter of the least radius of curvature.
 
-`run` is a length that neither the wall along `s` nor the face along `s′` runs
-past, and no longer than the least radius of curvature of either at `p`. Where
-the wall stands off the face at more than 60 degrees it passes over little of
-the face, and only its own run holds it. The wall is *clear* where, over it:
+**No bend shows a rest alone.** Two walls whose bends differ by little are brought
+together by the third order before the second has parted them. At the place, all
+the orders are in the gap that is read. A third-order term that takes no more than
+half of the second there takes less of it nearer the touch, so the wall is over
+the face all the way out. An order past the third is not bounded: within a quarter
+of the least radius of curvature it is small beside the third on a carrier whose
+bend is of one size.
 
-- `bend` is clearly positive, and the dip `lean²/2bend` that a wall leaning in
-  makes before it bends up is zero;
-- `bend` is zero or in band, and `lean·run` is clearly positive; or
-- `bend` is clearly negative, and the wall parts from the face by more than the
-  band before it bends back;
-- or the dip by `lean` and `bend` over `run` is zero together with
-  `run²/radius`, which bounds how far the two faces stray from their tangent
-  planes there, `radius` being the tighter of their radii of curvature;
-- or `lean·run` is zero, and the two whole carriers are known to keep to
-  one side of each other: both materials are convex, so their common tangent
-  plane parts them, or the two are tangent along a line or a circle and so
-  meet nowhere else.
+**A lean is read over the whole run, from above.** A lean that is nothing over a
+radius of curvature is an overlap over a long wall. So the first two readings take
+no radius for a length, and the run is the whole solid's and not the face's, since
+a wall and a face run on where a smooth edge divides them.
 
-**A rest is read from above and a crossing from below.** A run that is too long
-makes every bend and every dip larger, so a shorter face keeps at least as
-clear. A crossing is read again straight off the edge, no farther than either
-face is known to reach or a quarter of the radius of curvature, where the wall
-must stand clearly behind the face. What is neither is in band.
+**A crossing needs a point that both faces are known to have**: one of the edge, or
+of a wall straight off it, that is past the band behind the face's carrier, is
+inside the wall, and stands over the inside of the face.
 
-This is a second-order reading, as a tangency's own bend is (C1): it bounds no
-third-order term. A wall whose bend clears the band by little, on carriers that
-bend at very different rates near `p`, is where it is weakest. It says nothing
-of an edge whose wedge is a cusp or a slit, which stays in band.
+What is neither is in band. An edge whose wedge is a cusp or a slit stays there.
+*Not yet*: so does a spline wall that lies along a face, whose support is not read
+(`work/censusread/an-edge-of-a-spline-wall-that-lies-along-a-face-is-left-in-band.md`).
 
 ## Causes of a refusal
 

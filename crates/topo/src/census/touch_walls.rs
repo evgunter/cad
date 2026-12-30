@@ -1,10 +1,11 @@
 //! **An edge touching a face at a point inside both, read by its walls**
-//! ([`walls_over`]): the first reading of [`TouchSite::EdgeAtFace`], before the
-//! two links there. The argument for each verdict is in
-//! `crates/topo/src/link/README.md`, *An edge touching a face*.
+//! ([`walls_over`]): the reading of [`TouchSite::EdgeAtFace`]. The argument
+//! for each verdict is in `crates/topo/src/link/README.md`, *An edge touching a
+//! face*.
 //!
 //! [`TouchSite::EdgeAtFace`]: super::TouchSite::EdgeAtFace
 
+use geom::cover::Site;
 use geom::{Surface, SurfaceJet};
 use geom_core::k_stats::{self, AttemptEnd, Ended, decide};
 use geom_core::{Band, Lever, Margin, Point3, Real, Sign, Vec3};
@@ -18,15 +19,18 @@ use crate::entity::{EdgeKey, FaceKey};
 
 /// **A face's sheet at a point of it, to second order.**
 struct Sheet<'a, T: Real> {
+    key: FaceKey,
     surface: &'a Surface<T>,
     /// A spline face's jet at its chart's image of the point.
     jet: Option<SurfaceJet<T>>,
+    /// That image.
+    chart: Option<(T, T)>,
     sense: geom_brep::FaceSense,
     outward: Vec3<T>,
     at: Point3<T>,
 }
 
-impl<T: super::Decide> Sheet<'_, T> {
+impl<T: geom_brep::ScalarLanes> Sheet<'_, T> {
     /// How fast the sheet falls away behind its outward normal along `d`, a
     /// vector of its tangent plane: its height over that plane at `x` off
     /// the point is `−falls(x)/2`. Quadratic in `d`, and zero on a plane.
@@ -38,11 +42,6 @@ impl<T: super::Decide> Sheet<'_, T> {
                 geom_brep::implicit_hessian_form(self.surface, self.at, d) / gradient.norm()
             }
         })
-    }
-
-    /// [`Self::falls`]'s bilinear form.
-    fn falls_between(&self, a: Vec3<T>, b: Vec3<T>) -> T {
-        (self.falls(a + b) - self.falls(a - b)) * T::from_f64(0.25)
     }
 
     /// The sheet's least radius of curvature at the point, as an arm.
@@ -71,17 +70,72 @@ impl<T: super::Decide> Sheet<'_, T> {
             | Surface::Approx(_) => false,
         }
     }
+
+    /// The axis or the centre that the empty side of the sheet, a round
+    /// hollow, is all within a radius of, and that radius.
+    fn hollow(&self) -> Option<(Site<T>, T)> {
+        if self.sense.same_sense() {
+            return None;
+        }
+        match self.surface {
+            Surface::Sphere { frame, radius, .. } => {
+                Some((Site::Point(frame.origin()), radius.get()))
+            }
+            Surface::Cylinder { frame, radius, .. } => Some((
+                Site::Line(geom::Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                }),
+                radius.get(),
+            )),
+            _ => None,
+        }
+    }
+
+    /// [`Self::falls`]'s bilinear form.
+    fn falls_between(&self, a: Vec3<T>, b: Vec3<T>) -> T {
+        (self.falls(a + b) - self.falls(a - b)) * T::from_f64(0.25)
+    }
+
+    /// The carrier's point nearest `x`, and how far `x` stands off it, positive
+    /// on the empty side. `None` on a spline.
+    fn nearest(&self, x: Point3<T>) -> Option<(Point3<T>, T)> {
+        use geom_brep::curve_face::carrier_distance;
+        let (off, foot) = match *self.surface {
+            Surface::Spheroid { frame, radii } => {
+                let (off, foot, _) = geom::cover::beside_spheroid(frame, radii, x);
+                (off, foot)
+            }
+            _ => carrier_distance::foot(self.surface, x).map(|n| (n.least, n.foot))?,
+        };
+        Some((foot, self.sense.signed(off)))
+    }
+
+    /// A point of the carrier about `d` off the touch, `d` in its tangent
+    /// plane: `d` out, and back to the sheet.
+    fn point_out(&self, d: Vec3<T>) -> Option<Point3<T>> {
+        let (Some(jet), Some(net)) = (&self.jet, self.surface.spline_chart()) else {
+            return self.nearest(self.at + d).map(|(foot, _)| foot);
+        };
+        let (u, v, chart) = (jet.du, jet.dv, self.chart?);
+        let (uu, uv, vv) = (u.dot(u), u.dot(v), v.dot(v));
+        let det = uu * vv - uv.powi(2);
+        let (du, dv) = (d.dot(u), d.dot(v));
+        Some(net.eval(
+            chart.0 + (vv * du - uv * dv) / det,
+            chart.1 + (uu * dv - uv * du) / det,
+        ))
+    }
 }
 
 /// **The sides of an edge touching a face**, read at `p`, the point where
-/// `edge` is tangent to `face` inside both, by the edge's bend and its two
-/// walls to second order.
+/// `edge` is tangent to `face` inside both.
 ///
-/// A crossing where the edge bends into the face's material, where the
-/// direction straight behind the face lies strictly inside the edge's wedge,
-/// or where a wall dips behind the face. A rest where none does. The rest
-/// hold wherever the two carriers' second order does, and where that says
-/// nothing the carriers are asked whole ([`one_closed_side`]).
+/// A rest where the direction straight behind the face is outside the edge's
+/// wedge and neither wall of the edge goes behind the face
+/// ([`Touch::is_clear`]). A crossing where that
+/// direction is strictly inside the wedge, or a point that both are known to
+/// have is behind the face ([`Touch::crosses`]). In band where neither says.
 pub(super) fn walls_over<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -116,54 +170,18 @@ fn read<T: geom_brep::ScalarLanes>(
             return Err(unreadable);
         }
         Sheet {
+            key: face,
             surface,
             jet: None,
+            chart: None,
             sense,
             outward: geom_brep::implicit_outward_normal(surface, sense, p).vec(),
             at: p,
         }
     };
-    let n = floor.outward;
-
-    // The edge's own height over the face: `leaves·τ²/2` at `τ` along it.
     let tangent = curved::edge_tangent_at(body, edge, p, band)
         .map_err(super::EdgeUnread::touch)?
         .ok_or(TouchUnread::OffInterior)?;
-    let (t, bend) = (tangent.dir(), tangent.bend());
-    let leaves = bend.dot(n) + floor.falls(t);
-    // That it rises is read over a radius of curvature, which a shorter edge
-    // rises over no less surely, and that it sinks over a run the edge has.
-    let curve = body.edge(edge).and_then(|e| e.certified());
-    let curve = curve.ok_or(unreadable)?;
-    let within = |extent| match tangent {
-        curved::EdgeTangent::Curved { t, .. } => {
-            geom_brep::within_carrier_bend(extent, curve.carrier(), t)
-        }
-        curved::EdgeTangent::Straight(_) => extent,
-    };
-    let (t0, t1) = curve.params();
-    let run = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
-    let reads = [
-        (
-            CensusRead::TouchEdgeRises,
-            Lever::session_box(),
-            Sign::Positive,
-        ),
-        (CensusRead::TouchEdgeSinks, run, Sign::Negative),
-    ];
-    let stands = in_turn(
-        CensusRead::TouchEdgeStands,
-        reads,
-        |(name, extent, says)| {
-            let arm = within(extent).min(floor.arm());
-            let sign = decide(name, Margin::sagitta(leaves, arm), band)?;
-            Ok((sign == says).then_some(sign))
-        },
-    );
-    if stands? != Sign::Positive {
-        return Ok(false);
-    }
-
     let e = match (geo.line_edge(edge), tangent) {
         (Some(line), _) => line_edge_at(body, line, p),
         (None, curved::EdgeTangent::Curved { t, .. }) => {
@@ -172,12 +190,7 @@ fn read<T: geom_brep::ScalarLanes>(
         (None, curved::EdgeTangent::Straight(_)) => return Err(unreadable),
     };
     let w = wedge(body, &e, p, band).map_err(refused)?;
-    let sheets = [
-        (e.f_plus, w.own, w.axis.cross(w.own), e.charts[0]),
-        (e.f_minus, w.next, w.next.cross(w.axis), e.charts[1]),
-    ];
-    let mut walls = Vec::with_capacity(sheets.len());
-    for (key, into, outward, chart) in sheets {
+    let wall = |key, into, outward, chart: Option<(T, T)>| {
         let (surface, sense) = surface(key)?;
         let jet = match (surface.spline_chart(), chart) {
             (None, _) => None,
@@ -185,56 +198,52 @@ fn read<T: geom_brep::ScalarLanes>(
             (Some(_), None) => return Err(unreadable),
         };
         let sheet = Sheet {
+            key,
             surface,
             jet,
+            chart,
             sense,
             outward,
             at: p,
         };
-        walls.push(Wall::of(
-            body,
-            (key, sheet, into),
-            (face, &floor),
-            (t, leaves),
-            band,
-        ));
+        Ok(Wall::of(sheet, into, tangent.dir(), &floor))
+    };
+    let walls = [
+        wall(e.f_plus, w.own, w.axis.cross(w.own), e.charts[0])?,
+        wall(e.f_minus, w.next, w.next.cross(w.axis), e.charts[1])?,
+    ];
+    let touch = Touch {
+        body,
+        edge,
+        tangent,
+        floor: &floor,
+        walls,
+        band,
+    };
+    let behind = strictly_inside(&w, -floor.outward, band);
+    if matches!(behind, Ok(false)) && touch.walls.iter().all(|w| touch.is_clear(w)) {
+        return Ok(true);
     }
-
-    // Any one of these is an overlap, whatever the others say.
-    let behind = core::iter::once(None).chain(walls.iter().map(Some));
-    let crosses = in_turn(CensusRead::TouchWallsCross, behind, |wall| {
-        let crosses = match wall {
-            None => strictly_inside(&w, -n, band).map_err(|_| AttemptEnd::Unread)?,
-            Some(wall) => wall.is_behind(body, band)?,
-        };
-        Ok(crosses.then_some(Sign::Positive))
-    });
-    if crosses.is_ok() {
+    if matches!(behind, Ok(true)) || touch.crosses() {
         return Ok(false);
     }
-    // And a rest is all of them.
-    if strictly_inside(&w, -n, band).map_err(refused)? {
-        return Ok(false);
-    }
-    for wall in &walls {
-        wall.is_clear(body, band)?;
-    }
-    Ok(true)
+    Err(behind.err().map_or(TouchUnread::InBand, refused))
 }
 
-/// The first of `attempts` that answers `name` ([`k_stats::read_in_turn`]);
-/// one with no sign for it leaves it to the next. In band where none does.
-fn in_turn<I>(
+/// Whether one of `attempts` says `sign` of `name`
+/// ([`k_stats::read_in_turn`]); one that does not leaves it to the next.
+fn any_says<I>(
     name: CensusRead,
+    sign: Sign,
     attempts: impl IntoIterator<Item = I>,
-    mut attempt: impl FnMut(I) -> Result<Option<Sign>, AttemptEnd>,
-) -> Result<Sign, TouchUnread> {
+    mut attempt: impl FnMut(I) -> Result<bool, AttemptEnd>,
+) -> bool {
     let read = k_stats::read_in_turn(name, attempts, |item| {
-        let sign = attempt(item).and_then(|sign| sign.ok_or(AttemptEnd::Unread));
-        Ok::<_, core::convert::Infallible>(sign.map_err(|ending| Ended { ending, report: () }))
+        let says = attempt(item).and_then(|says| says.then_some(sign).ok_or(AttemptEnd::Unread));
+        Ok::<_, core::convert::Infallible>(says.map_err(|ending| Ended { ending, report: () }))
     });
     match read {
-        Ok(answer) => answer.map_err(|_| TouchUnread::InBand),
+        Ok(answer) => answer.is_ok(),
         Err(never) => match never {},
     }
 }
@@ -247,203 +256,271 @@ fn refused(why: WedgeRefusal) -> TouchUnread {
     }
 }
 
-/// **A wall of the edge over the face**, to second order at the touch.
+/// **A wall of the edge over the face.** `into` is its unit direction off the
+/// edge, square to the edge's own.
 ///
-/// `into` is the wall's unit direction off the edge, `t` the edge's own, and
-/// `leaves` how fast the edge itself rises off the face, decided positive. The
-/// wall stands over the face by `lean·b + sinks·τb + turns·b²/2 + leaves·τ²/2`
-/// at `b` off the edge and `τ` along it. Its least over `τ` is
-/// `lean·b + bend·b²/2`, `bend = turns − sinks²/leaves`.
+/// To second order it stands over the face by
+/// `lean·b + sinks·τb + turns·b²/2 + leaves·τ²/2` at `b` off the edge and `τ`
+/// along it, `leaves` being how fast the edge itself rises
+/// ([`Touch::leaves`]).
 struct Wall<'a, T: Real> {
-    key: FaceKey,
     sheet: Sheet<'a, T>,
-    face_key: FaceKey,
-    face: &'a Sheet<'a, T>,
     into: Vec3<T>,
-    /// The part of `into` in the face's tangent plane.
-    below: Vec3<T>,
     lean: T,
     turns: T,
-    bend: T,
-    /// No longer than the wall runs along `into`, or the tighter radius of
-    /// curvature of the two.
-    arm: Lever<T>,
-    /// The tighter radius of curvature of the two.
-    radius: Lever<T>,
-    /// A length off the edge that neither face runs past, and no longer than
-    /// `arm`.
-    run: T,
+    sinks: T,
 }
 
 impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
-    fn of(
-        body: &Body<T>,
-        (key, sheet, into): (FaceKey, Sheet<'a, T>, Vec3<T>),
-        (face_key, face): (FaceKey, &'a Sheet<'a, T>),
-        (t, leaves): (Vec3<T>, T),
-        band: Band,
-    ) -> Self {
-        let n = face.outward;
-        let lean = into.dot(n);
-        let faces = sheet.outward.dot(n);
-        let below = into - n * lean;
-        let turns = face.falls(below) - faces * sheet.falls(into);
-        let sinks = face.falls_between(t, below) - faces * sheet.falls_between(t, into);
-        let bend = turns - sinks.powi(2) / leaves;
-        let radius = Lever::session_box().min(sheet.arm()).min(face.arm());
-        let cover = |f: FaceKey| crate::cover::face_cover(body, f, band).ok();
-        // cover-reader: examines — a run from above reads a wall clear only where it dips nowhere over it, so a looser cover never makes one
-        let arm = cover(key).map_or(radius, |c| {
-            geom_brep::extent::cover_run_from(&c, sheet.at, into).min(radius)
-        });
-        let mut wall = Self {
-            key,
+    fn of(sheet: Sheet<'a, T>, into: Vec3<T>, t: Vec3<T>, face: &Sheet<'_, T>) -> Self {
+        let faces = sheet.outward.dot(face.outward);
+        Self {
+            lean: into.dot(face.outward),
+            turns: face.falls(into) - faces * sheet.falls(into),
+            sinks: face.falls_between(t, into) - faces * sheet.falls_between(t, into),
             sheet,
-            face_key,
-            face,
             into,
-            below,
-            lean,
-            turns,
-            bend,
-            arm,
-            radius,
-            run: arm.length(),
-        };
-        if let Some(c) = cover(face_key) {
-            let run = geom_brep::extent::cover_run_from(&c, wall.sheet.at, below);
-            wall.run = wall.over_face(run.length()).min(wall.run);
         }
-        wall
-    }
-
-    /// How far off the edge the wall is over the face, which runs `run` along
-    /// [`Self::below`], itself no unit vector. A wall that stands steeply off
-    /// the face, at more than 60 degrees, passes over little of it, and is not
-    /// held to its run; between 45 and 60 the hold is let go of evenly, so no
-    /// branch rests on the angle.
-    fn over_face(&self, run: T) -> T {
-        let along = self.below.norm_squared();
-        let steep = (T::from_f64(2.0) - along * T::from_f64(4.0))
-            .max(T::zero())
-            .min(T::one());
-        run / along.max(T::from_f64(0.25)) + steep * self.arm.length()
-    }
-
-    /// `x·x/most(x, y)`, for `x` and `y` of no sign below zero: `x` where it is
-    /// the greater, and zero where both are.
-    fn capped(x: T, y: T) -> T {
-        x * (x / x.max(y).max(T::from_f64(f64::MIN_POSITIVE)))
-    }
-
-    /// **That the wall goes no deeper into the face's material than the zero
-    /// band**, by the first of four readings to say so. Each is read over a
-    /// run from above and at the least over `τ`, so a shorter face keeps at
-    /// least as clear. In band where none does: this is no crossing.
-    fn is_clear(&self, body: &Body<T>, band: Band) -> Result<(), TouchUnread> {
-        let zero = T::zero();
-        let half = T::from_f64(0.5);
-        let Self {
-            lean, bend, run, ..
-        } = *self;
-        let fall = |bend: T| Margin::of(bend * run.powi(2) * half);
-        let clear = |yes: bool| yes.then_some(Sign::Positive);
-        in_turn(CensusRead::TouchWallClears, ClearBy::ALL, |by| match by {
-            // It dips by `lean²/(2·bend)`, and by no more than it leans over
-            // the run.
-            ClearBy::BendingUp => {
-                if decide(CensusRead::TouchWallBends, fall(bend), band)? != Sign::Positive {
-                    return Ok(None);
-                }
-                let down = -lean.min(zero);
-                let rise = bend.max(zero) * run * T::from_f64(2.0);
-                let dip = Margin::of(Self::capped(down, rise) * run);
-                let dips = decide(CensusRead::TouchWallDips, dip, band)?;
-                Ok(clear(dips == Sign::Zero))
-            }
-            // By `lean²/(2·|bend|)` where it bends back within the run, and by
-            // half its lean over the run where it does not.
-            ClearBy::Parting => {
-                let back = (-bend).max(zero) * run;
-                let parts = Margin::of(Self::capped(lean.max(zero), back) * run * half);
-                let parts = decide(CensusRead::TouchWallParts, parts, band)?;
-                Ok(clear(parts == Sign::Positive))
-            }
-            // Each face strays from the tangent plane by `run²/(2·radius)` at
-            // most, and by its lean and bend the wall dips no deeper.
-            ClearBy::Short => {
-                let down = (-lean).max(zero) * run + (-bend).max(zero) * run.powi(2) * half;
-                let strays = Margin::of(down + run.powi(2) / self.radius.length());
-                let dips = decide(CensusRead::TouchWallDips, strays, band)?;
-                Ok(clear(dips == Sign::Zero))
-            }
-            ClearBy::OneSide => {
-                let leans = decide(CensusRead::TouchWallLeans, Margin::of(lean * run), band)?;
-                Ok(clear(
-                    leans == Sign::Zero && self.one_closed_side(body, band),
-                ))
-            }
-        })
-        .map(|_| ())
-    }
-
-    /// **Whether the wall is behind the face at a point of it**, straight off
-    /// the edge and no farther than either face is known to reach or a quarter
-    /// of [`Self::arm`], so a wall that goes on only sinks deeper.
-    fn is_behind(&self, body: &Body<T>, band: Band) -> Result<bool, AttemptEnd> {
-        let zero = T::zero();
-        let reach = |f: FaceKey, d| crate::cover::boundary_support_below(body, f, self.sheet.at, d);
-        let own = reach(self.key, self.into).ok_or(AttemptEnd::Unread)?;
-        let other = reach(self.face_key, self.below).ok_or(AttemptEnd::Unread)?;
-        let reach = own
-            .min(self.over_face(other))
-            .min(self.arm.length() * T::from_f64(0.25));
-        // At the reach's end, and where a wall that leans in and bends up is
-        // deepest, `|lean|/turns` off the edge: the lower of the two points.
-        let stands = |b: T| self.lean * b + self.turns * b.powi(2) * T::from_f64(0.5);
-        let down = -self.lean.min(zero);
-        let up = self.turns.max(zero) * reach;
-        let deepest = reach * (down / down.max(up).max(T::from_f64(f64::MIN_POSITIVE)));
-        let height = Margin::of(stands(reach).min(stands(deepest)));
-        Ok(decide(CensusRead::TouchWallSinks, height, band)? == Sign::Negative)
-    }
-
-    /// **Whether the wall keeps to one closed side of the face's carrier**, of
-    /// two that are tangent at the touch, whatever their second order says. It is asked of a wall that faces the face there: one that
-    /// faces the same way has material straight behind the face beside it, which
-    /// the edge's wedge or its other wall says. What does say it is that
-    ///
-    /// - their common tangent plane has the material of each behind its own side,
-    ///   both being convex; or
-    /// - the two carriers are tangent along a line or a circle, and so meet
-    ///   nowhere else, each in one closed side of the other. The edge is on the
-    ///   wall and rises off the face, so that side is the empty one.
-    fn one_closed_side(&self, body: &Body<T>, band: Band) -> bool {
-        use geom_brep::{CoaxialRead, tangent_curve};
-        self.sheet.is_convex() && self.face.is_convex()
-            || crate::tangent_line::at_rest(body, [self.key, self.face_key], band).is_some()
-            || matches!(
-                tangent_curve(self.sheet.surface, self.face.surface, self.arm, band),
-                Ok(CoaxialRead::Along(_))
-            )
     }
 }
 
-/// What reads a wall clear of the face ([`Wall::is_clear`]).
+/// An edge touching a face, with its two walls.
+struct Touch<'a, T: Real> {
+    body: &'a Body<T>,
+    edge: EdgeKey,
+    tangent: curved::EdgeTangent<T>,
+    floor: &'a Sheet<'a, T>,
+    walls: [Wall<'a, T>; 2],
+    band: Band,
+}
+
+/// What reads a wall clear of the face ([`Touch::is_clear`]).
 #[derive(Clone, Copy, Debug)]
 enum ClearBy {
-    /// It bends up off the face, and dips too little to matter before it does.
-    BendingUp,
-    /// It leans off the face, and parts from it before it bends back.
+    /// It is on its own side of the face's tangent plane, and the face on the
+    /// other.
+    Plane,
+    /// It is inside the round hollow that the face is the wall of.
+    Hollow,
+    /// It parts from the face close by.
     Parting,
-    /// It runs no farther than the two faces stay within the zero band of
-    /// their tangent planes.
-    Short,
-    /// It lies along the face's tangent plane, and the whole carriers keep to
-    /// one side of each other.
-    OneSide,
 }
 
-impl ClearBy {
-    const ALL: [Self; 4] = [Self::BendingUp, Self::Parting, Self::Short, Self::OneSide];
+impl<T: geom_brep::ScalarLanes> Touch<'_, T> {
+    /// **That `wall` goes behind the face by no more than the zero band**, from
+    /// the touch out to where it stands certainly off the face, or to the end of
+    /// their run beside each other. Asked where the direction straight behind the
+    /// face is outside the edge's wedge.
+    fn is_clear(&self, wall: &Wall<'_, T>) -> bool {
+        let by = [ClearBy::Plane, ClearBy::Hollow, ClearBy::Parting];
+        any_says(CensusRead::TouchWallClears, Sign::Positive, by, |by| {
+            let past = match by {
+                ClearBy::Parting => return self.parts(wall),
+                ClearBy::Plane => self.past_the_plane(wall),
+                ClearBy::Hollow => self.past_the_hollow(wall),
+            };
+            let past = Margin::of(past.ok_or(AttemptEnd::Unread)?);
+            Ok(decide(CensusRead::TouchHeldApart, past, self.band)? != Sign::Positive)
+        })
+    }
+
+    /// **How far `wall` and the face go past the face's tangent plane, each the
+    /// wrong way, anywhere**, from above: the greater of the two.
+    ///
+    /// A convex face does not. Of another its support is read, over its boundary
+    /// and its carrier's crests.
+    ///
+    /// Where both walls are convex, the edge's solid is within the wedge of their
+    /// tangent planes, and no direction of it goes behind the plane faster than
+    /// the lower wall leaves the edge. Beside a wall that is not, a flat one can
+    /// run either way off a curved edge, and so goes behind by its lean whichever
+    /// way it leans. Any other wall is read by its support, and by its lean where
+    /// the solid runs on.
+    fn past_the_plane(&self, wall: &Wall<'_, T>) -> Option<T> {
+        let (n, zero) = (self.floor.outward, T::zero());
+        let support = |sheet: &Sheet<'_, T>, dir| {
+            crate::cover::face_support_along(self.body, sheet.key, sheet.at, dir, self.band)
+        };
+        let face = if self.floor.is_convex() {
+            zero
+        } else {
+            support(self.floor, n)?
+        };
+        let [a, b] = &self.walls;
+        let own = if a.sheet.is_convex() && b.sheet.is_convex() {
+            self.sunk(wall, zero - a.lean.min(b.lean))?
+        } else if matches!(wall.sheet.surface, Surface::Plane { .. }) {
+            self.sunk(wall, wall.lean.abs())?
+        } else {
+            support(&wall.sheet, -n)?.max(self.sunk(wall, zero - wall.lean)?)
+        };
+        Some(face.max(own))
+    }
+
+    /// **How deep behind the face's tangent plane `wall` is where it has run as
+    /// far as it can**, from above, going behind it by `sinks` a unit off the
+    /// edge.
+    ///
+    /// The run is the whole solid's, and no more than the other solid's beside
+    /// the edge: a wall and a face run on where a smooth edge divides them. The
+    /// edge's own lean counts over as far as the solid runs along it.
+    fn sunk(&self, wall: &Wall<'_, T>, sinks: T) -> Option<T> {
+        let zero = T::zero();
+        let sinks = sinks.max(zero);
+        let (t, n) = (self.tangent.dir(), self.floor.outward);
+        let [across, up, along] = self.runs(wall.sheet.key, [n.cross(t), n, t])?;
+        let [beside] = self.runs(self.floor.key, [n.cross(t)])?;
+        // A point `r` off the edge is `level·r` beside it, or more; and `r` is no
+        // more than what it is beside it and what it is up from it together.
+        let level = (T::one() - sinks.powi(2)).max(zero).sqrt();
+        let run = across.min(beside) + (T::one() - level) * up;
+        Some(sinks * run / level.max(T::from_f64(0.5)) + t.dot(n).abs() * along)
+    }
+
+    /// How far the whole solid of `face` runs from the touch either way along
+    /// each of `axes`, from above. `None` where a face of it has no cover.
+    fn runs<const N: usize>(&self, face: FaceKey, axes: [Vec3<T>; N]) -> Option<[T; N]> {
+        let solid = self.body.solid_of_face(face)?;
+        let mut runs = [T::zero(); N];
+        for f in self.body.faces_of_solid(solid)? {
+            // cover-reader: examines — a solid read as running farther than it does makes a lean deeper, which leaves the touch in band and never at rest
+            let cover = crate::cover::face_cover(self.body, f, self.band).ok()?;
+            for (run, axis) in runs.iter_mut().zip(axes) {
+                let (lo, hi) = cover.range_along(self.floor.at, axis);
+                *run = run.max(T::zero() - lo).max(hi);
+            }
+        }
+        Some(runs)
+    }
+
+    /// **How far `wall` goes out of the hollow that the face is the wall of**,
+    /// from above: by its farthest from the hollow's centre or axis, and past
+    /// its own end, where the solid runs on, by its lean ([`Self::sunk`]).
+    fn past_the_hollow(&self, wall: &Wall<'_, T>) -> Option<T> {
+        let (site, radius) = self.floor.hollow()?;
+        // cover-reader: examines — a wall read as reaching farther than it does leaves the hollow sooner, which leaves the touch in band and never at rest
+        let cover = crate::cover::face_cover(self.body, wall.sheet.key, self.band).ok()?;
+        let sunk = self.sunk(wall, T::zero() - wall.lean)?;
+        Some(sunk.max(cover.farthest_from(&site) - radius))
+    }
+
+    /// How fast the edge rises off the face: `leaves·τ²/2` at `τ` along it.
+    fn leaves(&self) -> T {
+        self.tangent.bend().dot(self.floor.outward) + self.floor.falls(self.tangent.dir())
+    }
+
+    /// **Whether the edge and `wall` part from the face for certain close by**,
+    /// having dipped behind it by no more than the zero band.
+    ///
+    /// The place is where the second order has the gap at eight escalation
+    /// widths, and there the carriers' own gap is read, whole. It has to be at
+    /// least half of that, within a quarter of the least radius of curvature.
+    /// A third-order term that takes no more than half of the gap there takes
+    /// less of it nearer the touch, where it shrinks faster than the gap does;
+    /// so the wall is over the face all the way out, but for the dip.
+    ///
+    /// The edge is asked at its place either way, and the wall at its own where
+    /// the second order has it lowest along the edge, and an edge's place
+    /// either side of that.
+    fn parts(&self, wall: &Wall<'_, T>) -> Result<bool, AttemptEnd> {
+        let (zero, two) = (T::zero(), T::from_f64(2.0));
+        let gap = self.band.escalate_width().at::<T>() * T::from_f64(8.0);
+        let leaves = self.leaves();
+        let beside = (two * gap / leaves).sqrt();
+        let curve = self.curve().ok_or(AttemptEnd::Unread)?;
+        let at = self.param(curve);
+        let speed = curve.carrier().deriv(at).norm();
+        let mut places = vec![];
+        for side in [beside, -beside] {
+            places.push((curve.carrier().eval(at + side / speed), beside));
+        }
+        let bend = wall.turns - wall.sinks.powi(2) / leaves;
+        let down = (zero - wall.lean).max(zero);
+        let dip = down.powi(2) / (two * bend.max(T::from_f64(f64::MIN_POSITIVE)));
+        if decide(CensusRead::TouchWallDips, Margin::of(dip), self.band)? != Sign::Zero {
+            return Ok(false);
+        }
+        // The first `b` at which `lean·b + bend·b²/2` is the gap.
+        let root = (wall.lean.powi(2) + two * bend * gap).max(zero).sqrt();
+        let out = two * gap / (wall.lean + root);
+        let lowest = zero - wall.sinks * out / leaves;
+        for along in [lowest, lowest + beside, lowest - beside] {
+            // Off the edge there, which has bent from its tangent.
+            let edge = self.tangent.dir() * along + self.tangent.bend() * (along.powi(2) / two);
+            let d = edge + wall.into * out;
+            let x = wall.sheet.point_out(d).ok_or(AttemptEnd::Unread)?;
+            places.push((x, d.norm()));
+        }
+        let near = self.radius().length() * T::from_f64(0.25);
+        let mut parts = near;
+        for (x, out) in places {
+            let (_, off) = self.floor.nearest(x).ok_or(AttemptEnd::Unread)?;
+            parts = parts.min(near - out).min(off - gap / two);
+        }
+        Ok(decide(CensusRead::TouchWallParts, Margin::of(parts), self.band)? == Sign::Positive)
+    }
+
+    fn curve(&self) -> Option<&geom_brep::EdgeCurve<T>> {
+        self.body.edge(self.edge)?.certified()
+    }
+
+    /// The touch's parameter on the edge.
+    fn param(&self, curve: &geom_brep::EdgeCurve<T>) -> T {
+        match self.tangent {
+            curved::EdgeTangent::Curved { t, .. } => t,
+            curved::EdgeTangent::Straight(_) => {
+                let (from, _) = curve.params();
+                let (start, d) = (curve.carrier().eval(from), curve.carrier().deriv(from));
+                from + (self.floor.at - start).dot(d) / d.norm_squared()
+            }
+        }
+    }
+
+    /// The least radius of curvature of the edge, its walls and the face.
+    fn radius(&self) -> Lever<T> {
+        let [a, b] = &self.walls;
+        let arm = a.sheet.arm().min(b.sheet.arm()).min(self.floor.arm());
+        let arm = Lever::session_box().min(arm);
+        match (self.tangent, self.curve()) {
+            (curved::EdgeTangent::Curved { t, .. }, Some(curve)) => {
+                geom_brep::within_carrier_bend(arm, curve.carrier(), t)
+            }
+            _ => arm,
+        }
+    }
+
+    /// **Whether a point of the edge or of a wall is behind the face, at a point
+    /// that both are known to have**: past the band behind the face's carrier,
+    /// inside the wall, and over the inside of the face.
+    ///
+    /// The points are on the edge part of the way to either end of it, and
+    /// straight off it on each wall, a quarter of the least radius of curvature
+    /// out at the most.
+    fn crosses(&self) -> bool {
+        let near = self.radius().length() * T::from_f64(0.25);
+        let mut points = vec![];
+        if let Some(curve) = self.curve() {
+            let (at, (from, to)) = (self.param(curve), curve.params());
+            for end in [from, to] {
+                let whole = (curve.carrier().eval(end) - self.floor.at).norm();
+                let part = near / whole.max(near * T::from_f64(2.0));
+                points.push((None, curve.carrier().eval(at + (end - at) * part)));
+            }
+        }
+        for wall in &self.walls {
+            for part in [1.0, 0.25, 0.0625, 0.015_625] {
+                let x = wall.sheet.point_out(wall.into * (near * T::from_f64(part)));
+                points.extend(x.map(|x| (Some(wall.sheet.key), x)));
+            }
+        }
+        let behind = |(wall, x): (Option<FaceKey>, Point3<T>)| {
+            let (foot, off) = self.floor.nearest(x).ok_or(AttemptEnd::Unread)?;
+            if decide(CensusRead::TouchWallSinks, Margin::of(off), self.band)? != Sign::Negative {
+                return Ok(false);
+            }
+            let inside = |f, x| crate::cover::inside_face(self.body, f, x, self.band);
+            Ok(wall.is_none_or(|w| inside(w, x)) && inside(self.floor.key, foot))
+        };
+        any_says(CensusRead::TouchWallsCross, Sign::Positive, points, behind)
+    }
 }
