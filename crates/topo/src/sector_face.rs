@@ -566,7 +566,6 @@ fn spline_normal<T: Decide>(
         reach,
         band,
     )
-    .map(|(normal, _)| normal)
     .map_err(|reading| SectorFaceError::Crease {
         face,
         kind,

@@ -7198,6 +7198,8 @@ impl ValidationError {
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
                 | Merge::CutsWait { .. }
+                | Merge::ChartVertex { .. }
+                | Merge::WholeOutline { .. }
                 | Merge::CapWithNoVertex { .. }
                 | Merge::HoleOfNoWidth { .. }
                 | Merge::WithheldRunNotWhole { .. }
