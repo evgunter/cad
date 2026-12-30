@@ -599,7 +599,7 @@ mod rows {
             let corner = Point3::new(0.0, 0.0, foot);
             let mut corners = body
                 .vertex_points()
-                .filter(|&(_, p)| (p - corner).norm() == 0.0);
+                .filter(|&(_, p)| p.equals_exactly(corner));
             let corner = corners.next().unwrap().0;
             let on = super::RecordConfirm::of(&body, band, None);
             let at = |cell| {
