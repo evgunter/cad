@@ -1217,7 +1217,7 @@ fn over_parting<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
 /// record the carry refuses, a stale one among them.
-fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn read_on_pieces<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     records: &ContactRecords,
     (cell, pieces, minted): (Cell, Vec<Cell>, Vec<Cell>),

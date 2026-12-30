@@ -161,6 +161,8 @@ mod a_pipes_end_loops_revolve_into_an_elbow;
 mod a_plug_flush_with_a_plate_is_named_for_both;
 #[path = "a_post_across_a_balls_rims_names_in_every_order.rs"]
 mod a_post_across_a_balls_rims_names_in_every_order;
+#[path = "a_post_as_wide_as_the_bore_it_crosses.rs"]
+mod a_post_as_wide_as_the_bore_it_crosses;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_reference_lost_by_a_boxs_width_splits_the_leaf_interval.rs"]
