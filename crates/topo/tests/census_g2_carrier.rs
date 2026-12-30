@@ -509,6 +509,7 @@ fn verdict_class(r: Result<ChartOverlap, ChartRegionError>) -> String {
                 ChartRegionError::ShortLoop { .. } => "ShortLoop",
                 ChartRegionError::NoOutline(_) => "NoOutline",
                 ChartRegionError::RayExhausted => "RayExhausted",
+                ChartRegionError::ArcUnread(_) => "ArcUnread",
                 ChartRegionError::WitnessSegmentCapExceeded { .. } => "WitnessSegmentCapExceeded",
                 ChartRegionError::WitnessCellCapExceeded { .. } => "WitnessCellCapExceeded",
                 ChartRegionError::EdgeScale => "EdgeScale",

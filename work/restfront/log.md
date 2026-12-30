@@ -1159,3 +1159,16 @@ with `the-tie-check-calls-two-edges-apart-on-a-splines-fitted-slope`, which is t
 trust in a fit. Not holding 11603 for it: `ray_pair` is main's, a plane's loop reads it
 too, no body is known that finishes on main and meets it, and 11603 closes a P0 that
 passes wrong bodies. Branch `restfront/fitted-rays`, stacked on 11603, the same lane.
+
+## 2026-12-30 08:00Z — PR 12336 merged: a spline wall can be cut clear of its collapsed side
+
+The review had no MAJOR, and I read the fix pass's code myself: the clearance is asked
+before the count, whatever is not read refuses and says why, and the rational edge's
+exemption is gone. 17,582 tests passed and three failed, all main's (the collapsed class's
+digests are the ones that GREEN's row quotes). What still refuses nearby stops before tier
+3 and is filed with SPLICE, BYPIECE and SSI.
+
+**Next on this lane: `the-region-arm-is-silent-on-spline-faces-and-off-admits-edges`**
+(branch `restfront/region-arm`), since it needs the same readers. Review tier: single,
+full (tier 3 gains refusals, so it can lose sound bodies). A body that passes wrongly
+today comes first: if none can be built, the row's band is wrong.

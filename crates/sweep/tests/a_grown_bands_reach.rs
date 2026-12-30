@@ -489,7 +489,7 @@ fn within(body: &Body<f64>, asked: &[Asked]) -> Result<(), BlendError> {
         .iter()
         .map(|a| a.band(body))
         .collect::<Result<Vec<_>, _>>()?;
-    grown_reach(body, &bands, band())
+    grown_reach(body, &bands, (band(), tol()))
 }
 
 /// **The pipe tee**, radii 10 and 6 and a ball of 1, all in millimetres:

@@ -2,7 +2,7 @@
 id: the-region-arm-is-silent-on-spline-faces-and-off-admits-edges
 kind: issue
 title: Tier 3's region arm is silent on a spline face whose loops wind its chart, on edges its doors do not admit, and on a torus cycle with no stored joint
-status: open
+status: dispatched
 opened: 2026-10-31
 priority: P1
 cost: M
