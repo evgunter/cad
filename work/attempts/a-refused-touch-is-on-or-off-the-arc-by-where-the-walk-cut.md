@@ -31,7 +31,8 @@ member. It is the member that refuses for nothing. But `curve_pair`'s module doc
 **The count** (2026-12-29, pairs drawn beside a turn of their answer, one quantity
 boxed, ε 1e-9): of 4,053 boxes of a circle and an ellipse that answer with nothing
 open, 2 hold a member that refuses, and of 3,654 of two ellipses, 6. None among 5,504
-of two circles, 8,221 of a conic against itself moved, and 16,115 of a line and a conic.
+of two circles and 8,221 of a conic against itself moved. A line and a conic does it too
+(below), though none of 16,115 did in this draw.
 At ε 1e-6 one box of two ellipses does, and at 1.37e-12 one of a circle and an ellipse.
 Main answers the same poses the same way.
 
@@ -73,10 +74,9 @@ box's two ends answer no meeting, and the middle refuses.
 **No body shows one yet, so it is P2.** A leaf about such a pose whose middle answers could
 certify over a value that does not build. A body that does it makes this row P1.
 
-## A line and a circle do it too, by another reading (2026-12-30, a review of PR 12220)
+## A line and a conic do it too, by other readings (2026-12-30, the reviews of PR 12220)
 
-The count above has none of a line and a conic. A larger draw found one, and **its middle
-answers**. A member refuses with `Unsettled::Meter` of `EdgePairPose::Basin`: over the box
+**A line and a circle**, whose **middle answers**. A member refuses with `Unsettled::Meter` of `EdgePairPose::Basin`: over the box
 `Basin` decides Positive, and at that member Negative. That is no touch cut short, and its
 cause was not traced. At ε 1e-9, in space, main alike:
 
@@ -89,10 +89,22 @@ cause was not traced. At ε 1e-9, in space, main alike:
 | circle, span | -0.0002871347003718186 to 0.7817346933192527 |
 | boxed | the radius, by 1.5854006960111775e-6 ± 4.685207096752332e-10 |
 
+**A line and an ellipse**, whose **middle answers**: 2 of 519 boxes that answer with nothing
+open. The box says no meeting. The low end refuses on `MeetRead::Window`, and the middle and
+the high end answer. At ε 1e-6, in space:
+
+| | |
+|---|---|
+| line | along x, -0.8831 to -2.67e-6 |
+| ellipse, semi-axes | 48.07598122513082, and 0.4286699535555143 of that |
+| ellipse, its point at 0.8909550046834505 | (9.47e-7, -2.412e-4, z) |
+| ellipse, its tangent there | rises 0.003375 out of the line's plane |
+| boxed | z, -9.078e-7 to 4.847e-7 |
+
 ## A cure to try
 
 Offer the walk the arc's two ends as cuts, where the residual is definite there.
 A piece is then on the arc or off it at the box and at its member alike. The walk
 is shared with the curves that meet a surface, whose pins would be read again.
 
-**Closes when** the three poses are rows that hold the box to its members.
+**Closes when** the four poses are rows that hold the box to its members.

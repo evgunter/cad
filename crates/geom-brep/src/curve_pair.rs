@@ -84,7 +84,7 @@
 //!
 //! *Not yet*: a box can answer where a member of it refuses, of these pairs.
 //!
-//! - Two conics, or a line and a circle, that all but touch
+//! - Two conics, or a line and a conic, that nearly touch
 //!   (`work/attempts/a-refused-touch-is-on-or-off-the-arc-by-where-the-walk-cut.md`).
 //! - Two lines, one of them short
 //!   (`work/attempts/a-short-edge-beside-a-leaning-line-is-refused-where-its-box-answers.md`).
