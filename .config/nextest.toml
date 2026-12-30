@@ -161,8 +161,8 @@ failure-output = "immediate-final"
 # gate, alone):
 #   1.22 s  sweep::all a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
 # A torus cut in two by a plane and united again, both orders (dev, opt 0, four
-# at a time, 1e-9; about five times that at the least ε), and a pipe cut through
-# its bend (another box, opt 0):
+# at a time, 1e-9; at the least ε three to ten times that, 578 s just inside the
+# spine), and a pipe cut through its bend (another box, opt 0):
 #    1.2 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_through_its_hole
 #     61 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_hole
 #     44 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_between_its_hole_and_its_spine
