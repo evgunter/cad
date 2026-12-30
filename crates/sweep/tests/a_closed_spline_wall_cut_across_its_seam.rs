@@ -376,29 +376,172 @@ fn a_pocket_cornered_on_the_seam_mints_no_joint() {
     }
 }
 
-/// **A corner that is not decided on the seam or off it refuses**, by the
-/// reading of where it stands to the joint: 1.5 ε and 5 ε from the seam, to
-/// either side.
+/// **A pocket cornered in the band of the seam that leaves away from it is
+/// built from its own corner**, 1.5, 5 and 9 ε off. Whether
+/// the corner is the seam's point or one beside it, the section leaves it
+/// along one arc, and the pocket is one body.
 ///
-/// *Breaks if* the reading is dropped (a corner is then read on an arc it
-/// may not stand on).
+/// *Breaks if* a corner that is not decided at the joint or off it refuses
+/// for that alone, or the arc is the one on the seam's other side; or if the
+/// joint, which the brick's face places neither in nor out, refuses with no
+/// chord running to it.
 #[test]
-fn a_pocket_cornered_in_the_band_of_the_seam_refuses() {
+fn a_pocket_cornered_in_the_band_of_the_seam_builds_from_its_corner() {
+    for off in [1.5, 5.0, 9.0] {
+        let d = off * tol().eps();
+        off_the_seam(d, (d, 0.17));
+    }
+}
+
+/// **So does one on the seam's low side**, which is the chart's other end.
+#[test]
+fn a_pocket_cornered_in_the_band_of_the_seams_low_side_builds_from_its_corner() {
+    let d = 5.0 * tol().eps();
+    off_the_seam(d, (-0.17, -d));
+}
+
+/// Holds the pocket over `y`, whose nearer corner stands `d` off the seam.
+fn off_the_seam(d: f64, y: (f64, f64)) {
+    holds(
+        &format!("a pocket over {y:?}"),
+        straight(APART),
+        over((0.5, 1.5), y, (0.3, 0.6)),
+        // The wall stands `1` from the axis there, to a square of ε.
+        in_the_pocket(0.0) - 0.3 * 0.5 * d,
+        [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
+    );
+}
+
+/// **A pocket that runs over the seam to a corner in the band of it
+/// refuses**, by the reading of where the corner stands to the joint. The
+/// joint would be a vertex a few ε from the corner's own, on an edge that
+/// long, and is no vertex where the two are one point: two bodies, and the
+/// band does not say which.
+///
+/// An edge that passes the seam within the band of it, and does not cross the
+/// wall there, never comes to this reading: whether a brick's edge a few ε
+/// outside the wall lies on it is asked first, and refuses
+/// (`SplineRegionRead::Carrier`, or `SplineCrossingUnsettled` where the edge
+/// bounds a face parallel to the wall).
+///
+/// *Breaks if* the corner is taken for the joint, or its edge for one that
+/// ends on the arc past the seam.
+#[test]
+fn a_pocket_run_over_the_seam_into_the_band_of_it_refuses() {
     let wall = finished("the wall", straight(APART), tol());
-    for off in [1.5, 5.0, -1.5, -5.0] {
-        let (brick, _) = over((0.5, 1.5), (off * tol().eps(), 0.17), (0.3, 0.6));
-        let brick = finished("the brick", brick, tol());
-        for (op, result) in [
-            ("meets", topo::intersect(&wall, &brick, tol())),
-            ("less", topo::subtract(&wall, &brick, tol())),
-            ("and", topo::union(&wall, &brick, tol())),
-        ] {
-            let refused = format!("{:?}", result.err());
-            assert!(
-                refused.contains("SiteAtJoint"),
-                "the wall {op} the brick {off} ε off the seam: {refused}"
-            );
+    for off in [1.5, 5.0, 9.0] {
+        let d = off * tol().eps();
+        for y in [(-d, 0.17), (-0.17, d)] {
+            let (brick, _) = over((0.5, 1.5), y, (0.3, 0.6));
+            let brick = finished("the brick", brick, tol());
+            for (op, result) in [
+                ("meets", topo::intersect(&wall, &brick, tol())),
+                ("less", topo::subtract(&wall, &brick, tol())),
+                ("and", topo::union(&wall, &brick, tol())),
+            ] {
+                let refused = format!("{:?}", result.err());
+                assert!(
+                    refused.contains("SiteAtJoint"),
+                    "the wall {op} the brick over {y:?}: {refused}"
+                );
+            }
         }
+    }
+}
+
+/// The volume the straight wall holds past `x = 0.5`, over `y` from `d` to
+/// 0.17 and `z` from a floor that rises by `0.5 y` from 0.3 to a roof at 0.6,
+/// summed over thin strips of the wall's section: to `1e-9`.
+fn over_a_leaning_floor(d: f64) -> f64 {
+    let half_way = |y: f64| 0.5 * strip(y) - 0.5 * y;
+    let count = 2000;
+    let at = |i: i32| 0.17 * f64::from(i) / f64::from(count);
+    let whole: f64 = (0..count)
+        .map(|i| {
+            let (low, high) = (at(i), at(i + 1));
+            (0.3 - 0.25 * (low + high)) * (half_way(high) - half_way(low))
+        })
+        .sum();
+    whole - 0.3 * 0.5 * d
+}
+
+/// The brick of [`over_a_leaning_floor`], from `x = 0.5` out past the wall,
+/// and its volume.
+fn on_a_leaning_floor(d: f64) -> (Body<f64>, f64) {
+    let floor = |y: f64| 0.3 + 0.5 * y;
+    // Drawn over `y` and `z`, and extruded along `x`.
+    let frame = RigidMotion::rotation_then_translation(
+        geom_core::UnitVec3::stated(Vec3::new(1.0, 1.0, 1.0).normalize()).unwrap(),
+        2.0 * std::f64::consts::FRAC_PI_3,
+        Vec3::new(0.5, 0.0, 0.0),
+    )
+    .unwrap();
+    let corners = [(d, floor(d)), (0.17, floor(0.17)), (0.17, 0.6), (d, 0.6)];
+    let drawn = corners.map(|(y, z)| (Point2::new(y, z), 0.0)).to_vec();
+    let brick = topo::transform_rigid(&sweep::test_support::prism(drawn, 1.0, tol()), &frame);
+    let of_brick = 0.3 * (0.17 - d) - 0.25 * (0.17 * 0.17 - d * d);
+    (brick.unwrap(), of_brick)
+}
+
+/// **A leaning floor cornered in the band of the seam** cuts the wall in two
+/// arcs that run on smoothly from one to the other there, and its pocket is
+/// built on the one that leaves away.
+///
+/// *Breaks if* the other arc's germs, which are none here, are asked for the
+/// first's.
+#[test]
+fn a_leaning_pocket_cornered_in_the_band_of_the_seam_builds() {
+    let d = 5.0 * tol().eps();
+    holds(
+        "a leaning pocket",
+        straight(APART),
+        on_a_leaning_floor(d),
+        over_a_leaning_floor(d),
+        [[6, 12, 8], [9, 18, 12], [9, 18, 12]],
+    );
+}
+
+/// **The band is one round the joint, and not round the seam.** A leaning
+/// floor meets the seam at a height of its own, so its joint stands further
+/// off the corner than the seam does, by 1.118 at this slope. Cornered 8.5 ε
+/// off the seam the pocket is 9.5 ε from the joint, and builds. Cornered 9 ε
+/// off it is 10.06 ε from the joint, decided off it, where the boxes of both
+/// arcs still hold it: it refuses, though the section leaves away
+/// (`work/sectarms/a-slanted-section-refuses-between-its-joints-band-and-its-arcs-boxes.md`).
+///
+/// *Breaks if* either pose reads otherwise: the second is what the kernel
+/// does today, and one that builds is a gain, to be held in the first's form.
+#[test]
+fn a_leaning_pocket_is_told_from_the_seam_by_its_distance_from_the_joint() {
+    let wall = finished("the wall", straight(APART), tol());
+    let cornered = |off: f64| {
+        let d = off * tol().eps();
+        (d, finished("the brick", on_a_leaning_floor(d).0, tol()))
+    };
+    let (d, brick) = cornered(8.5);
+    let result = topo::intersect(&wall, &brick, tol());
+    let Ok(BooleanResult::Body(built)) = result else {
+        panic!("the two meet in a body: {result:?}");
+    };
+    let read = volume_at("8.5 ε off", &built.body, tol(), 1e-5);
+    let want = over_a_leaning_floor(d);
+    assert!(
+        (read.volume - want).abs() <= read.volume_pad + 1e-13 && read.volume_pad < 1e-4,
+        "{} to {:e}, not {want}",
+        read.volume,
+        read.volume_pad
+    );
+    let (_, brick) = cornered(9.0);
+    for (op, result) in [
+        ("meets", topo::intersect(&wall, &brick, tol())),
+        ("less", topo::subtract(&wall, &brick, tol())),
+        ("and", topo::union(&wall, &brick, tol())),
+    ] {
+        let refused = format!("{:?}", result.err());
+        assert!(
+            refused.contains("SiteAtJoint"),
+            "the wall {op} the brick: {refused}"
+        );
     }
 }
 
