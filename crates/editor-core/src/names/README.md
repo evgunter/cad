@@ -111,13 +111,15 @@ tells apart only what that variable holds.
     says so. The current means, for an edge: a piece states its ends (N2),
     and the table keeps what is left of an edge that was shortened (N4).
 
-    *Not yet:* a divided face or edge can leave its name on one piece, in
+    *Not yet:* a divided face can leave its name on one piece, in
     silence (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`),
-    as a piece of a face that an earlier cut divides
-    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`)
-    and a seam that a cut divides do
-    (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
-    N2's rule on what a name cites bare is the cure, and is not built. It
+    as a piece of a face that an earlier cut divides does
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
+    N2's rule on what a name cites bare is the cure, and is built for edges, but
+    not for a seam along a wall that an earlier operation divided: the parts of
+    the wall then hold no member face in common, and one piece of the seam can
+    keep its name, in silence
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`). It
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
@@ -349,6 +351,8 @@ author wrote one thing, the loop, and the body says what is in it.
   a name is, at any depth of the name and whatever follows the piece: a
   pattern of a wall matches its pieces, and one of a wall's fragments the
   fragments of its pieces.
+  - A pattern of a seam, or of a set of flush edges, finds each stretch of it,
+    since a name says its stretch wherever the line is shared (N2).
   - `SubArc` and `Between` say a piece today (`RoleSeg::is_piece`). A joint,
     a strut's end and a turn are other things, so a pattern of the whole
     matches none of them.
@@ -411,8 +415,8 @@ names of its two end vertices.
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
 
-*Not yet:* today a wall, an edge or a set is cited alike whether it is shared
-or not, and a seam states its ends only beside another of the same name
+*Not yet:* today a wall in `Borders` and an edge in `Keeps` are cited alike
+whether they are shared or not
 (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`).
 
 **Faces.**
@@ -437,8 +441,6 @@ the whole keeps its name, and a selection of the piece resolves to that
 part in silence. The walls differ where the cut has several, and where
 another cut made part of the one
 (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
-A seam has the like where two cuts made part of its wall
-(`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 
 A piece that crosses to the other half when a split's plane moves leaves
 one variable's table for the other's. It is not renamed, and N5 reads
@@ -601,12 +603,39 @@ fragment's identity changes only at a recorded flip.
   tolerance that forms no band at all refuses `Band`, with the band's
   own diagnostic.
 - **Where nothing covariant discriminates, the table records a tie.**
-  Naming one succeeds, and referencing it is `Ambiguous`. Ties propagate
-  downstream, and a filter takes a tied name whole or not at all.
-- **A tie is repaired in the recipe**, by a feature that tells the
-  candidates apart or a `Rebind` to a name that already does. There is
-  no choice of candidate, because a candidate's number is storage order
-  and nothing the author wrote.
+  Naming one succeeds, and referencing it by the name alone is
+  `Ambiguous`. Ties propagate downstream. A filter is asked of each place,
+  and each that matches is a pick of its own (`docs/SELECT-DESIGN.md` §2).
+- **A name that fits several places is a tie, however many of them the body
+  still has.** It is asked of the things that the name cites, as they were
+  made, so neither a later cut nor the order of the steps has a part in it.
+  - What is left of a trimmed face or a shortened edge is part of what was
+    picked, and keeps its name (N1). One corner is no part of another.
+  - It ends where the reference itself says which place it means: by its
+    witness (below), or by a read of one half of a split, since the half
+    holds the place.
+  - *Not yet:* a tie is asked of the finished body, so a corner whose twin
+    was cut away resolves, and its selection can move to the twin in silence
+    (`work/borders/a-selected-corner-jumps-to-its-twin-when-a-cut-changes-sides.md`).
+- **Which place of a tie a reference means is what the person was shown**
+  when they picked it. The reference keeps that beside the name, as a
+  *witness*: a point of the place, and the values that the things the name
+  cites were built from. It means the place that this one becomes as those
+  values go to today's, and refuses where that is not proved. It never
+  moves to another place.
+  - The way is a sketch's (DESIGN `[sketches.drawing]`): today a straight
+    line, for every value at once. A value is kept by the slot that read
+    it, since typing a number in a slot makes a new variable.
+  - Between the two ends a place is followed as the point where its
+    surfaces cross or, at a touch, where one is nearest the other. Whether
+    they touch there, and how far they reach, is judged at the ends.
+  - Only an act of a person or a script writes it: a pick, or a `Rebind`.
+    A candidate's number is never kept, since it is storage order and
+    nothing the author wrote.
+  - A bare tied name is `Ambiguous`. A feature that tells the places apart
+    settles the tie too.
+  - *Not yet:* a reference keeps a name alone
+    (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 
 ## N3 — A merge retires its constituents, and says so
 
@@ -626,8 +655,9 @@ one.
   it. Which operand a side came from is in the side's own name. Where the
   merged face is divided, the seam's pieces can lie along different
   constituents. They share a line all the same, and state their ends (N2).
-  *Not yet:* one piece can keep the whole seam's name, in silence
-  (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
+  *Not yet:* where an earlier operation divided a wall, one piece can keep the
+  whole seam's name, in silence
+  (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish
@@ -644,9 +674,9 @@ GUI never sees an arena key.
 
 **A tie's candidates keep their identity.** The node that mints a tie
 numbers its candidates, and a row that narrows to one, as in the split
-half holding it, keeps that number. So an edit that moves the
-discriminator to another candidate moves the names with their roles. The
-number is not part of the name, and reaches no digest.
+half holding it, keeps that number. An operation that leaves one candidate
+leaves it tied, and a reference to it says that the others were removed (N2).
+The number is not part of the name, and reaches no digest.
 
 **The table also keeps what is left of an edge that was shortened.** An
 operation that continues a body knows what it made of each edge
@@ -701,7 +731,7 @@ either can fail. In order:
 |---|---|---|
 | `ReadGone` | the document has no such read | re-site or remove the reference; `Rebind` never moves a read |
 | `NodeGone` | the minting node is gone | `Rebind` |
-| `Ambiguous` | the name is a tie | `Rebind`, or a discriminator |
+| `Ambiguous` | the name is a tie | pick the place, `Rebind`, or a discriminator |
 | `Vanished` | the name denotes nothing in the table: it is no row, and no one edge is what is left of it (N4) | `Rebind` |
 
 A read that is no body output, such as a scalar, is no question, and the

@@ -148,6 +148,7 @@ pub(crate) mod chain;
 mod closing;
 mod consume;
 mod contact;
+mod cut_parts;
 mod cycle;
 mod fitted;
 mod grown;
