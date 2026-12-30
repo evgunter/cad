@@ -63,7 +63,10 @@ that are left have three causes:
 1. **A crossing's own edge is measured against a spline wall that the glue has
    no record of it on**, and reads 1.3 ε and 2.2 ε: `side_read` and
    `charged_read` in `boolean/sectors.rs`. The first six operations on the
-   cylinders and on the cone, twelve cells.
+   cylinders and on the cone, twelve cells. The edge is recorded on one of the
+   tool's two walls, and the other is the next one round, which that wall runs
+   into smoothly at the seam. The germs lane has the rule: an edge on a wall is
+   on the face that the wall runs on into over a smooth rim.
 2. **A spline face has no outward normal at a corner** by the door that
    `boolean/fate.rs`, `normal_at`, asks, from `places`, where a flush face's
    edge is placed. Nine cells on all four poses: (A ∖ B) ∖ B, (A ∪ B) ∩ A and
