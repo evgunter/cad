@@ -180,10 +180,16 @@ failure-output = "immediate-final"
 # A ball with dimples cut by planes, each piece against its closed form (hosted
 # gate, alone):
 #   1.22 s  sweep::all a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
-# A torus cut in two by a plane and united again, both orders (same box, five
-# of its seven cuts, the other two a fifth more; 141 s at the least ε, 14 s at
-# 1e-6), and a pipe cut through its bend (another box, opt 0):
-#   31 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again
+# A torus cut in two by a plane and united again, both orders (dev, opt 0, four
+# at a time, 1e-9; at the least ε three to ten times that, 578 s just inside the
+# spine), and a pipe cut through its bend (another box, opt 0):
+#    1.2 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_through_its_hole
+#     61 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_hole
+#     44 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_between_its_hole_and_its_spine
+#     56 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_inside_its_spine
+#     43 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_on_its_spine
+#     43 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_spine
+#     45 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_far_outside_its_spine
 #   1.3 s  sweep::all a_torus_cut_in_two_unites_again::a_pipe_cut_through_its_bend_unites_again
 # and what its two copies of an edge read as (the same box, busy): spirics
 # boxed about the zero, whose walk refuses, and copies parting mid-edge:
@@ -5758,6 +5764,32 @@ failure-output = "immediate-final"
 #   20.3 s  sweep::all a_cut_body_answers_its_own_tool_again::a_cone_cut_by_a_rod
 #   33.1 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod
 #   15.6 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_plane_answers_the_brick_again
+# A body and a rod across it, and the four solids that the two leave, two at
+# a time, six operations a row; and two operations' edges on one section (this
+# box, four at once, debug):
+#     87 s  sweep::all a_body_cut_by_a_rod_combines_again::a_ball_and_a_rod_tilted_in_it_each_cut
+#     93 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_cone_and_the_shared
+#     99 s  sweep::all a_body_cut_by_a_rod_combines_again::a_cylinder_and_a_rod_each_cut
+#    148 s  sweep::all a_body_cut_by_a_rod_combines_again::a_cone_and_a_rod_each_cut
+#     71 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_cylinder_and_the_shared
+#     45 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_ball_cut
+#    115 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_and_the_shared
+#     64 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_tilted_in_a_ball_and_the_shared
+#     41 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_rod_cut
+#     43 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_shared
+#     44 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_and_the_union
+#     89 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_rod_cut
+#    107 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_shared
+#    268 s  sweep::all a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_cut_and_the_shared
+#    115 s  sweep::all a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_union
+#     40 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_ball_cut
+#     55 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_rod_cut
+#     58 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_shared
+#     60 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_and_the_union
+#     95 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_shared
+#    118 s  sweep::all a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_union
+#    118 s  sweep::all a_body_cut_by_a_rod_combines_again::the_shared_and_the_union
+#     36 s  topo boolean::one_section::one_section_rows::two_operations_edges_on_one_section
 # A spline edge laid on the wall that its face is glued on, and a touch
 # read over an enclosure against each of its members (hosted, the per-PR
 # job):
@@ -8219,7 +8251,7 @@ not (
   (binary_id(geom-brep) & (test(=pair_section::cells::rows::two_arcs_side_by_side_past_their_joint_refuse) | test(=pair_section::cells::rows::two_arcs_meet_at_their_own_joint_alone) | test(=pair_section::spline_implicit::seam_rows::an_open_wall_has_no_joints) | test(=pair_section::spline_implicit::seam_rows::a_line_along_one_seam_is_joined_at_the_other) | test(=pair_section::spline_implicit::seam_rows::two_arcs_that_meet_at_the_seam_are_joined) | test(=pair_section::spline_implicit::seam_rows::a_seams_circle_reads_inside_each_span) | test(=pair_section::spline_implicit::seam_rows::a_seam_that_closes_within_the_band_is_one_line) | test(=pair_section::spline_implicit::seam_rows::a_section_across_the_seam_is_joined_at_it) | test(=pair_section::spline_implicit::seam_rows::a_section_that_bends_at_the_seam_is_not_joined))) |
   (binary_id(sweep::all) & (test(=an_island_of_a_closed_sheet_merges_back::a_pocket_filled_again_beside_an_open_one_leaves_it_open) | test(=a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side) | test(=a_pocket_in_a_closed_spline_wall::a_bricks_pocket_in_a_straight_wall) | test(=a_pocket_in_a_closed_spline_wall::a_turned_bricks_pocket_in_a_straight_wall) | test(=a_pocket_in_a_closed_spline_wall::a_turned_bricks_pocket_in_a_wall_parted_on_a_knot) | test(=a_pocket_in_a_closed_spline_wall::a_turned_rods_pocket_in_a_straight_wall) | test(=a_pocket_in_a_closed_spline_wall::a_bricks_pocket_in_a_bulging_wall) | test(=a_pocket_in_a_closed_spline_wall::a_turned_bricks_pocket_in_a_bulging_wall) | test(=a_pocket_in_a_closed_spline_wall::a_turned_rods_pocket_in_a_bulging_wall) | test(=a_pocket_in_a_closed_spline_wall::a_turned_bricks_pocket_in_a_wall_parted_on_its_seam) | test(=a_pocket_in_a_closed_spline_wall::a_turned_rods_pocket_in_a_bulging_wall_parted_on_its_seam))) |
   (binary_id(topo) & test(=merge_faces::spline_rows::an_island_on_its_own_record_merges_back_whichever_record_is_kept)) |
-  (binary_id(sweep::all) & (test(=a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again) | test(=a_torus_cut_in_two_unites_again::a_pipe_cut_through_its_bend_unites_again))) |
+  (binary_id(sweep::all) & (test(=a_torus_cut_in_two_unites_again::a_torus_cut_through_its_hole) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_hole) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_between_its_hole_and_its_spine) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_just_inside_its_spine) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_on_its_spine) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_just_outside_its_spine) | test(=a_torus_cut_in_two_unites_again::a_torus_cut_far_outside_its_spine) | test(=a_torus_cut_in_two_unites_again::a_pipe_cut_through_its_bend_unites_again))) |
   (binary_id(geom-brep) & test(=curve_pair::one_spiric_rows::a_drawn_pair_not_shown_to_be_one_is_the_walks)) |
   (binary_id(topo) & test(=boolean::sectors::one_edge_rows::a_box_whose_copies_part_between_their_ends_is_told_nothing)) |
   (binary_id(topo) & (test(=boolean::shared_row_smooth_rows::a_smooth_edge_on_a_side_of_both_walls_is_their_row) | test(=boolean::shared_row_smooth_rows::a_row_off_a_smooth_edge_refuses_at_its_certificate) | test(=boolean::shared_row_smooth_rows::two_walls_on_one_side_of_the_edge_are_no_smooth_seam) | test(=boolean::shared_row_smooth_rows::a_smooth_edge_inside_one_walls_chart_refuses) | test(=boolean::shared_row_smooth_rows::walls_that_turn_through_each_other_along_the_edge_refuse))) |
@@ -8430,6 +8462,8 @@ filter = '''(binary_id(sweep::all) & (
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds_where_they_are_clear) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
   test(=an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time) |
+  (binary_id(sweep::all) & (test(=a_body_cut_by_a_rod_combines_again::a_ball_and_a_rod_tilted_in_it_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_cone_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_cylinder_and_a_rod_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_cone_and_a_rod_each_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_cylinder_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_ball_cut) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_rod_tilted_in_a_ball_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::a_rod_across_a_torus_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_ball_cut_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_ball_cut) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_rod_cut) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_rod_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_shared) | test(=a_body_cut_by_a_rod_combines_again::the_rod_cut_and_the_union) | test(=a_body_cut_by_a_rod_combines_again::the_shared_and_the_union))) |
+  (binary_id(topo) & test(=boolean::one_section::one_section_rows::two_operations_edges_on_one_section)) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)

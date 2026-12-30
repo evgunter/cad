@@ -6442,13 +6442,29 @@ fn interior<T: crate::props::AtRestPolicy>(
             node: None,
         }))
     };
+    // The boundary edges that the record puts beside the edge on its section:
+    // the two share their ends at most, so none has a meeting inside it.
+    let mut beside = Vec::new();
+    if on_carrier && !(curve.carrier().conic().is_some() || curve.carrier().as_line().is_some()) {
+        let swept = super::one_section::Cut {
+            body: x,
+            operand: x_is,
+            edge: edge_key,
+        };
+        match super::one_section::beside_on_section(swept, (y, face), declared, band)? {
+            Some(edges) => beside = edges,
+            // The edge is a part of the boundary, which meets itself at its
+            // vertices alone.
+            None => return Ok(Interior::Clear),
+        }
+    }
     let read = boundary_crossing(
         y,
         (x_is.other(), edge_key, on_carrier),
         face,
         curve.carrier(),
         curve.params(),
-        &|other| a_row_and_its_rim((x, edge_key), (y, other), band),
+        &|other| beside.contains(&other) || a_row_and_its_rim((x, edge_key), (y, other), band),
         band,
     )?;
     match (read, on_carrier) {

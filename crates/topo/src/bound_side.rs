@@ -1572,6 +1572,8 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
 /// its parameters, and the end at the vertex. `W` names a face.
 #[derive(Clone, Debug)]
 pub(crate) struct BoundCurve<T: geom_core::Real, W> {
+    /// The edge it is; `None` on a divider, which is no edge.
+    pub edge: Option<crate::entity::EdgeKey>,
     /// The carrier.
     pub carrier: geom::Curve3<T>,
     /// Its parameters.

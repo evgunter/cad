@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, ReadBy, bounds_overlap,
-    runs_into, within_curve, within_curve_signs,
+    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, ReadBy, Shared,
+    bounds_overlap, runs_into, within_curve, within_curve_signs,
 };
 use crate::boolean::Operand;
 use crate::boolean::overlap::ladder_question_rows::sector;
@@ -50,6 +50,7 @@ fn over(
     params: Boxed,
 ) -> BoundCurve<Interval, super::PartnerFace> {
     BoundCurve {
+        edge: None,
         carrier,
         params: (Interval::from_f64(params.0), Interval::from_f64(params.1)),
         from: SpanEnd::Start,
@@ -126,7 +127,10 @@ fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
     let mut leaning = corner(0.0, true);
     leaning.start = v(1.0, 3.0 * band.zero(), 0.0);
     for (a, b) in [(&face, &leaning), (&leaning, &face)] {
-        assert_eq!(bounds_overlap(a, b, band).unwrap(), BoundsOverlap::Overlap);
+        assert_eq!(
+            bounds_overlap(a, b, &Shared::default(), band).unwrap(),
+            BoundsOverlap::Overlap
+        );
     }
     let own = bound(0.0);
     let edge = (leaning.start, leaning.start_reach, Some(&own));

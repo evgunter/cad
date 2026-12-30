@@ -2,8 +2,9 @@
 id: a-ball-cut-by-a-rod-combines-with-neither-again
 kind: issue
 title: A ball cut by an off-axis rod refuses every boolean with that ball or that rod: the result's fitted edge lies on the surface it is read against
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -78,3 +79,15 @@ What is left:
   `EdgeCarrierUnsupported` at the site `GermFrame`, 15
   `CurvedPierceUnsupported`, among them `(B ∖ A) ∪ (A ∩ B)`, which should be
   the rod, and 1 `SpheresMeet`.
+- 2026-12-29 — closed. 69 of the 70 answer at 1e-6, 1e-9 and 1.37e-12, with
+  right volumes, in `crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs`.
+  A germ along a fitted edge rides the pair's carried section, and two edges cut
+  by one pair of surfaces are placed on that section by the glue's record
+  (`crates/topo/src/boolean/one_section.rs`). The other is
+  `two-shells-that-touch-along-an-edge-of-one-carrier-refuse-as-spheres-that-meet`.
+  With the ball's poles off the rod's axis, or a cylinder, a cone or a torus for
+  the ball, 277 of 336 answer at 1e-9, 151 before. What refuses is on
+  `a-rod-and-what-it-was-cut-from-refuse-to-unite-in-the-join`,
+  `two-parts-of-one-section-that-share-no-pair-of-ends-refuse`,
+  `a-split-spline-seam-on-one-wall-never-joins-or-finishes` (pcert) and
+  `two-copies-of-one-cut-edge-are-measured-as-sector-bounds` (splice).

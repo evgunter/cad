@@ -69,6 +69,15 @@ file, `one_segment`. `bounds_overlap` goes to `within_curve_signs`,
   `Zero` read by `Charged` is a tie today, and goes on to the reading one order
   down (`BoundsOverlap::Tied`).
 
+## Two more bodies (SECTARMS, 2026-12-29)
+
+A cylinder and a cone's frustum, each cut by a rod across it, stop at this
+reading at the least ε when `A ∖ B` meets `B ∖ A`, with margins −2.0e-12 and
+2.2e-12. The cylinder also stops at 1e-9, margin 1.17e-9, when the rod meets
+`A ∪ B`. `each_cut` in
+`crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs` pins the first two,
+and goes red when they are cured.
+
 ## Measured 2026-12-29: the five poses build, and another refuses
 
 At `0d822e6b72e`, at 1.37e-12, all five poses of this row build the torus in

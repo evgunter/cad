@@ -355,6 +355,17 @@ corner that meets such a pair refuses on its own reading. No node of a
 document can declare a contact, a mate included, so no glue lacks its
 record.
 
+Where both faces beside an edge are glued so to the two beside an edge of
+the other solid, both edges lie on one section, that of the two surfaces.
+**Two edges on one section are read on it**, and not by how near their two
+fits run: today from the ends of each and the way it leaves them
+(`crates/topo/src/boolean/one_section.rs`). At a corner that both leave,
+they leave along each other where they head one way along the section, and
+one runs on from the other where they do not. *Not yet* where that does not
+tell the two, as for a whole loop and a part of it, which are read by
+their curves
+(`work/sectarms/two-parts-of-one-section-that-share-no-pair-of-ends-refuse.md`).
+
 **Each class has facts that must hold for certain, and readings that
 rule it out.** If any of these is in the band, the pair escalates. A
 record at rest is held to the same facts. A reading against it is
