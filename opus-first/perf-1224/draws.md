@@ -44,3 +44,5 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - Letter M, tier DUAL, logged in `work/perf/log.md` with PR 12200, before this draw. Sequential: one Opus review; the drawn second reviewer runs only if it raises a MAJOR.
 - Protocol: `1a309b8744c`. Frozen head: `2afca52fbf83101a4c6b2089689a65a33e10f7ae`, merge base `dec37953d6f`.
 - Byte: **73**, arm **OF**, 2026-12-30T01:40Z.
+
+- 2026-12-30T03:33Z (PR 12310): the fix pass is whole at `7bd6e672edc14c96296d5d24ed83d5e5b4283d91` (4 h 11 min, tokens not known). The drawn second reviewer is dispatched on it, over the whole unit, with the first brief's claims and the findings whose fixes it confirms.
