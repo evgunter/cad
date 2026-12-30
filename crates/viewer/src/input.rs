@@ -1031,20 +1031,15 @@ impl Begun {
     fn events(self, last: Pair, now: Pair, twist: f64, view: TouchView) -> Vec<ViewportEvent> {
         // Two fingers read at one point have no ratio to the next.
         let (before, after) = (last.spread(), now.spread());
-        // A zoom is about the view's middle. So what was between the
-        // fingers is brought there for it, and then to where they are.
-        let pinch = (before > 0.0 && after > 0.0).then(|| {
-            let ([x, y], [u, v]) = (last.middle(), now.middle());
-            let [p, q] = view.middle;
-            [
-                view.drag([p - x, q - y]),
-                ViewportEvent::Pinch {
-                    factor: after / before,
-                },
-                view.drag([u - p, v - q]),
-            ]
+        let pinch = (before > 0.0 && after > 0.0).then(|| ViewportEvent::Pinch {
+            factor: after / before,
         });
         let turn = ViewportEvent::TouchTurn { radians: twist };
+        // A zoom and a turn are about the view's middle. So what was
+        // between the fingers is brought there for them, and then to
+        // where the fingers are.
+        let ([x, y], [u, v], [p, q]) = (last.middle(), now.middle(), view.middle);
+        let (there, back) = (view.drag([p - x, q - y]), view.drag([u - p, v - q]));
         match self {
             Self::Nothing => Vec::new(),
             Self::Tilt => {
@@ -1053,9 +1048,13 @@ impl Begun {
                     down: (a[1] + b[1]) / 2.0,
                 }]
             }
-            Self::Pinch => pinch.into_iter().flatten().collect(),
-            Self::Twist => vec![turn],
-            Self::PinchAndTwist => pinch.into_iter().flatten().chain([turn]).collect(),
+            Self::Pinch => [there].into_iter().chain(pinch).chain([back]).collect(),
+            Self::Twist => vec![there, turn, back],
+            Self::PinchAndTwist => [there]
+                .into_iter()
+                .chain(pinch)
+                .chain([turn, back])
+                .collect(),
         }
     }
 }
@@ -1459,48 +1458,69 @@ mod tests {
         assert_eq!(events, vec![]);
     }
 
-    /// A pinch keeps what is between the fingers between them: a point
-    /// of the target's plane stays under their middle, off the view's
-    /// own and as it moves sideways, and past the closest zoom.
+    /// Two fingers keep what is between them there: a point of the
+    /// target's plane stays under their middle, off the view's own and
+    /// as it moves, through a pinch, a twist and both, past the closest
+    /// zoom, and seen from any height.
     #[test]
-    fn a_pinch_is_about_the_fingers_middle_and_follows_it() {
+    fn a_pinch_and_a_twist_are_about_the_fingers_middle_and_follow_it() {
         let viewport = ViewportSize {
             width_px: 800.0,
             height_px: 600.0,
         };
-        for reach in [1.0, 40.0] {
+        let middle = |[a, b]: [At; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        // The world point of the target's plane at a pixel.
+        let at = |camera: &Camera, [x, y]: At| {
+            let high = 2.0 * camera.distance() * libm::tan(camera.fov_y() / 2.0);
+            let (right, up) = ((x - 400.0) * high / 600.0, (300.0 - y) * high / 600.0);
+            let (r, u, t) = (camera.right(), camera.up(), camera.target());
+            [
+                t.x + r.x * right + u.x * up,
+                t.y + r.y * right + u.y * up,
+                t.z + r.z * right + u.z * up,
+            ]
+        };
+        // How many times wider the fingers spread, and how far they
+        // twist.
+        for (wider, angle) in [
+            (3.0, 0.0),
+            (400.0, 0.0),
+            (1.0, 0.8),
+            (1.0, -2.0),
+            (3.0, 0.8),
+        ] {
             // The fingers' middle goes from (200, 200) to (260, 230).
             let to = |t: f64| {
-                let half = 5.0 + 100.0 * reach * t;
-                let (x, y) = (200.0 + 60.0 * t, 200.0 + 30.0 * t);
-                [[x - half, y], [x + half, y]]
+                let radius = 60.0 * (1.0 + (wider - 1.0) * t);
+                let centre = [200.0 + 60.0 * t, 200.0 + 30.0 * t];
+                [std::f64::consts::PI, 0.0].map(|side| about(centre, radius, side + angle * t))
             };
-            let (_, events) = two(&towards(to, 40, 0.0));
-            let start = Camera::default();
-            let end = fold_events(&InputMap::DEFAULT, &start, viewport, &events).camera;
-            assert!(end.distance() < start.distance(), "{reach}: no zoom");
-            // The world point of the target's plane at a pixel.
-            let at = |camera: &Camera, [x, y]: At| {
-                let high = 2.0 * camera.distance() * libm::tan(camera.fov_y() / 2.0);
-                let (right, up) = ((x - 400.0) * high / 600.0, (300.0 - y) * high / 600.0);
-                let (r, u, t) = (camera.right(), camera.up(), camera.target());
-                [
-                    t.x + r.x * right + u.x * up,
-                    t.y + r.y * right + u.y * up,
-                    t.z + r.z * right + u.z * up,
-                ]
-            };
-            // What is under the middle is read once the pinch has begun,
-            // at the frame before the first event.
-            let began = (0..=40)
-                .map(|i| to(f64::from(i) / 40.0))
-                .take_while(|[a, b]| b[0] - a[0] - 10.0 < TouchThresholds::DEFAULT.pinch)
-                .last()
-                .expect("the fingers come down");
-            let middle = |[a, b]: [At; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-            let (was, is) = (at(&start, middle(began)), at(&end, middle(to(1.0))));
-            for (was, is) in was.into_iter().zip(is) {
-                assert!((was - is).abs() < 1.0e-9 * start.distance(), "{reach}");
+            let path = towards(to, 40, 0.0);
+            // Where the fingers were at the frame before the first event.
+            let began = (1..path.len())
+                .find(|&frames| !two(&path[..=frames]).1.is_empty())
+                .map(|frames| path[frames - 1])
+                .expect("the fingers begin a motion");
+            let (_, events) = two(&path);
+            let (pinch, _, turn) = sums(&events);
+            assert_eq!(
+                (pinch != 1.0, turn != 0.0),
+                (wider != 1.0, angle != 0.0),
+                "{wider} wider and {angle} rad"
+            );
+            for tilt in [0.0, 1.0e4, -1.0e4] {
+                let tilt = [ViewportEvent::TouchTilt { down: tilt }];
+                let map = InputMap::DEFAULT;
+                let start = fold_events(&map, &Camera::default(), viewport, &tilt).camera;
+                let end = fold_events(&map, &start, viewport, &events).camera;
+                let (was, is) = (at(&start, middle(began)), at(&end, middle(to(1.0))));
+                for (was, is) in was.into_iter().zip(is) {
+                    assert!(
+                        (was - is).abs() < 1.0e-9 * start.distance(),
+                        "{wider} wider and {angle} rad from pitch {}: {was} went to {is}",
+                        start.pitch()
+                    );
+                }
             }
         }
     }
