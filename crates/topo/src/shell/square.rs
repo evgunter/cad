@@ -518,6 +518,9 @@ pub(super) struct Stretch<T: Real> {
     pub(super) edge: EdgeKey,
     /// Its two ends, as the operand's edge runs.
     pub(super) ends: [StretchStop<T>; 2],
+    /// Whether another opened face is on the edge's other side, and no strip
+    /// ([`super::beside`]).
+    pub(super) between_open: bool,
 }
 
 /// Where a [`Stretch`] ends.
@@ -1503,6 +1506,7 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
             mouth: shared.edge,
             edge: side.edge,
             ends: if side.ahead { ends } else { [ends[1], ends[0]] },
+            between_open: false,
         });
         laid.push(shared);
     }

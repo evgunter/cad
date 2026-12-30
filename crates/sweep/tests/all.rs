@@ -2131,6 +2131,8 @@ mod shell_drafted_cup;
 mod shell_measured_common;
 #[path = "shell_openings_beside_risen_walls.rs"]
 mod shell_openings_beside_risen_walls;
+#[path = "shell_openings_that_meet.rs"]
+mod shell_openings_that_meet;
 #[path = "shell_part_rounded_prism.rs"]
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]

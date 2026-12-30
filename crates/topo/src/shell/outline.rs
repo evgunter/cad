@@ -25,6 +25,7 @@ use geom_core::k_stats::decide;
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, Tol};
 
+use super::beside::Fused;
 use super::square::{Stretch, StretchEnd};
 use super::{
     HeKey, RimCrossing, RimOutline, RimPart, RimPlace, RimShell, ShellError, ShellRead,
@@ -74,6 +75,12 @@ pub(super) struct Regions {
     /// there, and nothing of the opened face is left beside it
     /// ([`super::square`]).
     pub(super) shared: Vec<(EdgeKey, EdgeKey)>,
+    /// Those of [`Self::shared`] that run between two opened faces, the
+    /// hollow's.
+    pub(super) between_open: Vec<EdgeKey>,
+    /// Those that are one edge already, the two faces on its two sides: the
+    /// rim of an opened face beside this one left it ([`Fused`]).
+    pub(super) fused: Vec<EdgeKey>,
     /// The vertices on one point at the ends of those, the opened face's
     /// first.
     pub(super) ties: Vec<Tied>,
@@ -87,6 +94,13 @@ pub(super) struct Tied {
     pub(super) hollow: VertexKey,
     /// Whether the hollow's is the one that stays.
     pub(super) keeps_hollow: bool,
+}
+
+impl Tied {
+    /// Whether the two are one vertex already.
+    fn one(&self) -> bool {
+        self.opened == self.hollow
+    }
 }
 
 /// One outline of either region.
@@ -476,6 +490,8 @@ impl Regions {
 /// it is a piece of, in their order along it.
 #[derive(Default)]
 pub(super) struct Divided {
+    /// The pieces that the rims before this one made of the operand's edges.
+    pub(super) before: Vec<(EdgeKey, EdgeKey)>,
     /// Of the operand's own edges.
     pub(super) edges: Vec<(EdgeKey, EdgeKey)>,
     /// Of the hollow's.
@@ -498,7 +514,8 @@ impl Divided {
         if let Some(origin) = twin.map(|row| &row.1).or_else(|| twins.edges.get(edge)) {
             return Source::Twin(origin.clone());
         }
-        let own = self.edges.iter().find(|&&(piece, _)| piece == edge);
+        let own = self.edges.iter().chain(&self.before);
+        let own = own.into_iter().find(|&&(piece, _)| piece == edge);
         Source::Own(own.map_or(edge, |row| row.1))
     }
 }
@@ -525,6 +542,8 @@ enum Meets {
         /// half-edge is on no shared stretch.
         beside: [Option<RimOutline>; 2],
         keeps_hollow: bool,
+        /// Whether the two vertices are one already.
+        one: bool,
     },
 }
 
@@ -623,6 +642,7 @@ pub(super) fn ties<T: Decide + crate::props::AtRestPolicy>(
             meets: Meets::Tie {
                 beside,
                 keeps_hollow: tie.keeps_hollow,
+                one: tie.one(),
             },
             outline,
         });
@@ -638,6 +658,7 @@ pub(super) fn ties<T: Decide + crate::props::AtRestPolicy>(
 pub(super) fn tie<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     stretches: &[Stretch<T>],
+    fused: &Fused,
     designated: FaceKey,
     tol: Tol,
 ) -> Result<(Vec<(EdgeKey, EdgeKey)>, Vec<Tied>, Divided), ShellError<T>> {
@@ -649,22 +670,24 @@ pub(super) fn tie<T: Decide + crate::props::AtRestPolicy>(
         // From the far end, so that the piece that keeps its key holds the
         // other.
         for (stop, far) in [(&stretch.ends[1], true), (&stretch.ends[0], false)] {
+            let hollow = fused.vertex(stop.vertex);
             let opened = match stop.at {
+                StretchEnd::Corner(vertex) if fused.vertex(vertex) == hollow => hollow,
                 StretchEnd::Corner(vertex) => {
                     // One point by how the mouth was cut.
                     let at = body.resolve_vertex_point(vertex, crate::live::Proven);
-                    if body.move_vertices(&[vertex, stop.vertex], at).is_none() {
+                    if body.move_vertices(&[vertex, hollow], at).is_none() {
                         unreachable!("both vertices were read on the outlines")
                     }
                     vertex
                 }
                 StretchEnd::Along(t) => {
-                    let made =
-                        body.split_edge_onto(piece, t, stop.vertex, tol)
-                            .map_err(|error| ShellError::Rim {
-                                face: designated,
-                                error: error.from_driver(),
-                            })?;
+                    let made = body
+                        .split_edge_onto(piece, t, hollow, tol)
+                        .map_err(|error| ShellError::Rim {
+                            face: designated,
+                            error: error.from_driver(),
+                        })?;
                     if divided.edges.last().is_none_or(|row| row.0 != stretch.edge) {
                         divided.edges.push((made.new_edge, stretch.edge));
                         divided.edges.push((stretch.edge, stretch.edge));
@@ -677,10 +700,10 @@ pub(super) fn tie<T: Decide + crate::props::AtRestPolicy>(
                     made.vertex
                 }
             };
-            if ties.iter().all(|tie| tie.hollow != stop.vertex) {
+            if ties.iter().all(|tie| tie.hollow != hollow) {
                 ties.push(Tied {
                     opened,
-                    hollow: stop.vertex,
+                    hollow,
                     keeps_hollow: matches!(stop.at, StretchEnd::Along(_)),
                 });
             }
@@ -773,7 +796,9 @@ pub(super) fn divide<T: Decide + crate::props::AtRestPolicy>(
             } else {
                 // A piece that a shared stretch left is the same edge's.
                 let held = divided.edges.iter().position(|&(piece, _)| piece == edge);
-                let source = held.map_or(edge, |at| divided.edges.remove(at).1);
+                let before = divided.before.iter().find(|row| row.0 == edge);
+                let before = before.map_or(edge, |row| row.1);
+                let source = held.map_or(before, |at| divided.edges.remove(at).1);
                 let rows = pieces.into_iter().map(|piece| (piece, source));
                 divided.edges.extend(rows);
             }
@@ -829,6 +854,17 @@ pub(super) fn join<T: Decide + crate::props::AtRestPolicy>(
         let made = body.mfkrh_minting(ring, FaceSurface::Inherit, tol);
         promoted.push((made.map_err(rim)?.face, ring));
     }
+    if !regions.fused.is_empty() {
+        fuse(body, (host, guest), regions, dead, tol)?;
+        for (face, ring) in promoted {
+            let carried = loop_rekeyed(body, ring, from, onto);
+            let killed = body
+                .kfmrh_describing(host, face, &carried, tol)
+                .map_err(rim)?;
+            dead.surfaces.extend(killed.killed_surface);
+        }
+        return Ok(host);
+    }
     let glued = glue_ring(body, host, guest, regions.designated, tol, dead)?;
     for (face, ring) in promoted {
         let carried = loop_rekeyed(body, ring, from, onto);
@@ -846,6 +882,69 @@ pub(super) fn join<T: Decide + crate::props::AtRestPolicy>(
     Ok(host)
 }
 
+/// [`join`] where the two faces have an edge already: the face that dies is
+/// merged across it, and any other such edge then has the one face on both of
+/// its sides, and goes.
+fn fuse<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    (host, guest): (FaceKey, FaceKey),
+    regions: &Regions,
+    dead: &mut ShellRetired,
+    tol: Tol,
+) -> Result<(), ShellError<T>> {
+    let rim = |error| regions.rim(error);
+    let sides = |body: &Body<T>, edge| {
+        let data = proven(&body.edges, edge, EntityId::Edge);
+        [data.he_plus, data.he_minus]
+    };
+    let mut fused = regions.fused.iter().copied();
+    let Some(first) = fused.next() else {
+        unreachable!("asked where there is such an edge")
+    };
+    let going = sides(body, first)
+        .into_iter()
+        .find(|&he| body.face_of_linked(he) == guest)
+        .ok_or_else(|| regions.refuse(LIE_TORN))?;
+    let surface = |body: &Body<T>, face| proven(&body.faces, face, EntityId::Face).surface;
+    let (from, onto) = (surface(body, guest), surface(body, host));
+    let outer = proven(&body.faces, guest, EntityId::Face).outer;
+    let mut carried: Vec<_> = Vec::new();
+    for (edge, description) in loop_rekeyed(body, outer, from, onto) {
+        if edge == first || carried.iter().any(|&(held, _)| held == edge) {
+            continue;
+        }
+        let description = if regions.fused.contains(&edge) {
+            // It has the one face on both of its sides until it goes.
+            geom_brep::EdgeDescriptionSpec::Chart {
+                surface: onto,
+                image: None,
+                wrap: false,
+                declared: None,
+            }
+        } else {
+            description
+        };
+        carried.push((edge, description));
+    }
+    let killed = body.kef_describing(going, &carried, tol).map_err(rim)?;
+    dead.faces.push(killed.killed_face);
+    dead.loops.push(killed.killed_loop);
+    dead.surfaces.extend(killed.killed_surface);
+    for edge in fused {
+        let hes = sides(body, edge);
+        let next = |he| proven(&body.half_edges, he, EntityId::HalfEdge).next;
+        // Where the edge ends in the opening, the walk turns back there.
+        let turns = [(hes[0], hes[1]), (hes[1], hes[0])];
+        if let Some((into, _)) = turns.into_iter().find(|&(into, out)| next(into) == out) {
+            let killed = body.kev_describing(into, &[], tol).map_err(rim)?;
+            dead.vertices.push(killed.killed_vertex);
+        } else {
+            body.kemr(hes[0], hes[1]).map_err(rim)?;
+        }
+    }
+    Ok(())
+}
+
 /// **At each way, the walk that comes in along one outline goes out along
 /// the other**: the two vertices become one, the opened face's. Every
 /// outline is a loop of `host`, and so is every loop that comes of it.
@@ -859,6 +958,10 @@ pub(super) fn splice<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(), ShellError<T>> {
     let rim = |error| regions.rim(error);
     for way in ways {
+        // The edge that went with the join had both ways on it.
+        if matches!(way.meets, Meets::Tie { one: true, .. }) {
+            continue;
+        }
         let (a, b) = (way.opened, way.hollow);
         let (la, lb) = (loop_of(body, a), loop_of(body, b));
         let joint = if la == lb {
@@ -1110,6 +1213,21 @@ fn close<T: Decide + crate::props::AtRestPolicy>(
         let surface = proven(&body.faces, face, EntityId::Face).surface;
         (surface, body.proven_face(face).expect_described())
     });
+    if regions.between_open.contains(&edge_of(going)) {
+        // One edge is left between the other opened face and the hollow's
+        // behind it. The two lie on one surface, which says nothing of where
+        // on it the edge is, and it goes with that face's rim.
+        let spec = geom_brep::EdgeDescriptionSpec::OnPair {
+            pair: geom_brep::SurfacePair::new(of[0].0, of[1].0),
+            declared: None,
+        };
+        let killed = body
+            .kef_describing(going, &[(kept, spec)], tol)
+            .map_err(rim)?;
+        dead.edges.push(killed.killed_edge);
+        dead.surfaces.extend(killed.killed_surface);
+        return Ok(());
+    }
     let curve = body.stored_curve(kept).map_err(rim)?;
     let spec = of_pair(
         body,

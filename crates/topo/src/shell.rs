@@ -377,6 +377,7 @@ use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
+mod beside;
 mod opening;
 mod outline;
 mod square;
@@ -2553,7 +2554,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let mut cavity = cavity_body.begin_surgery();
 
     // ---- The mouths, cut up to where the walls end. ----
-    let mouths = square::cut(&mut cavity, &ends, &cells, &solid_charts, &site)?;
+    let mut mouths = square::cut(&mut cavity, &ends, &cells, &solid_charts, &site)?;
+    (mouths.shared).extend(beside::stretches(
+        (body, open_faces),
+        (&cavity, &cells),
+        band,
+    )?);
     // The cut's faces are in the solids of the mouths they are cut from.
     let partition = crate::offset_together::Scope::whole(&cavity);
     let mut scope = partition.clone();
@@ -2764,6 +2770,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             None => by_solid.push((solid, vec![designated])),
         }
     }
+    let mut fused = beside::Fused::default();
     let mut rims: Vec<Vec<FaceKey>> = Vec::new();
     for (_, faces) in by_solid {
         let charts = ChartGroups::within(&out, faces).unwrap_or_else(|face| undesignated(face));
@@ -2921,8 +2928,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             let mut sides = [data.he_plus, data.he_minus].into_iter();
             sides.any(|he| group.contains(&body.face_of_linked(he)))
         };
+        let one_already = |stretch: &square::Stretch<T>| {
+            let mut left = fused.edges.iter();
+            left.find(|row| stretch.between_open && row.0 == stretch.edge)
+                .map(|row| row.1)
+        };
+        let left: Vec<EdgeKey> = (mouths.shared.iter())
+            .filter(on_group)
+            .filter_map(&one_already)
+            .collect();
         let stretches: Vec<square::Stretch<T>> = (mouths.shared.iter())
             .filter(on_group)
+            .filter(|stretch| one_already(stretch).is_none())
             .map(|stretch| square::Stretch {
                 mouth: edge_twin(stretch.mouth),
                 edge: stretch.edge,
@@ -2930,9 +2947,38 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                     vertex: vertex_twin(stop.vertex),
                     ..stop
                 }),
+                between_open: stretch.between_open,
             })
             .collect();
-        let (shared, ties, pieces) = outline::tie(&mut out, &stretches, designated, tol)?;
+        let (mut shared, mut ties, mut pieces) =
+            outline::tie(&mut out, &stretches, &fused, designated, tol)?;
+        pieces.before.clone_from(&fused.pieces);
+        let met = |k: usize| stretches[k].between_open.then_some(shared[k]);
+        let new: Vec<(EdgeKey, (EdgeKey, EdgeKey))> = (0..shared.len())
+            .filter_map(|k| Some((stretches[k].edge, met(k)?)))
+            .collect();
+        for &edge in &left {
+            shared.push((edge, edge));
+            let data = proven(&out.edges, edge, EntityId::Edge);
+            for he in [data.he_plus, data.he_minus] {
+                let at = proven(&out.half_edges, he, EntityId::HalfEdge).start;
+                if ties.iter().all(|tie| tie.hollow != at) {
+                    ties.push(outline::Tied {
+                        opened: at,
+                        hollow: at,
+                        keeps_hollow: false,
+                    });
+                }
+            }
+        }
+        fused.vertices.extend(ties.iter().filter_map(|tie| {
+            let row = if tie.keeps_hollow {
+                (tie.opened, tie.hollow)
+            } else {
+                (tie.hollow, tie.opened)
+            };
+            (row.0 != row.1).then_some(row)
+        }));
         let regions = outline::Regions {
             opened,
             hollow,
@@ -2940,6 +2986,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             designated,
             beside_open,
             shared,
+            between_open: new.iter().map(|&(_, (_, mouth))| mouth).collect(),
+            fused: left,
             ties,
         };
         // A side is read on a spline chart by its face's rows. Where they do
@@ -2982,6 +3030,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             .map(|(face, of)| rows.part(&out, &[face], of, RimPlace::Between))
             .collect();
         lie.stand(&mut parts, single_hole, &twins);
+        (fused.edges).extend(new.iter().map(|&(edge, (piece, _))| (edge, piece)));
+        fused.pieces.extend(&divided.edges);
         naming.rims.push(RimNaming {
             sources: group,
             side,
@@ -2991,6 +3041,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             cut_edges: divided.edges,
             cut_twins: divided.twins,
         });
+    }
+
+    // What is left of an edge between two opened faces went with the second.
+    for &(_, piece) in &fused.edges {
+        for rim in &mut naming.rims {
+            rim.cut_edges.retain(|&(edge, _)| edge != piece);
+        }
+        if body.get_edge(piece).is_some() {
+            naming.dead.edges.push(piece);
+        }
     }
 
     joined(body, &out, &parted, &naming.rims)?;
