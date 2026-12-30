@@ -377,7 +377,7 @@ pub(crate) fn sliver_text(
         WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{station}"),
     };
     let eased = escalation.rung() == WedgeRung::Span && lever.is_some();
-    let ending = if escalation.is_limit() && !eased {
+    let ending = if escalation.rung().is_chart_limit() && !eased {
         at.and_then(|at| escalation.limit_ending(at))
     } else {
         let lever = lever.unwrap_or(geom_core::COINCIDENCE_RECOURSE);

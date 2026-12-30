@@ -112,18 +112,18 @@ fn a_spheres_cap_and_the_rest_of_it_run_the_rims_radius() {
     }
 }
 
-/// **A face with a hole is not raised, however near its rim the hole is**:
-/// a thin annulus runs its width, and a disc with a small hole beside its
-/// rim no further than the hole's far side, or its width from the hole.
-/// Red where a face is raised for having a circle among its edges.
+/// **A face with a hole runs to its middle where the hole leaves it one**: a
+/// thin annulus has none and runs its width, and a disc with a small hole
+/// beside its rim runs its radius from the rim. Red where a hole is not
+/// counted, or where any hole keeps a face from its middle.
 #[test]
-fn a_face_with_a_hole_runs_no_further_than_its_stations() {
+fn a_face_with_a_hole_runs_to_the_middle_that_it_still_has() {
     for (_, (_, hi)) in runs(&drum::<f64>(&[(2, 2.0, 0.0), (2, 1.99, 0.0)])) {
         assert!(hi < 0.01 + 1e-12, "the annulus is 0.01 wide: {hi:e}");
     }
-    for (r, (_, hi)) in runs(&drum::<f64>(&[(2, 2.0, 0.0), (2, 0.1, 1.85)])) {
+    for (r, (lo, hi)) in runs(&drum::<f64>(&[(2, 2.0, 0.0), (2, 0.1, 1.85)])) {
         if r > 1.0 {
-            assert!(hi < 0.25 + 1e-12, "the hole's far side: {hi:e}");
+            assert!(2.0 - 1e-12 < lo && hi < 2.0 + 1e-12, "{lo:e} {hi:e}");
         }
     }
 }

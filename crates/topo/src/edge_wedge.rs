@@ -645,7 +645,7 @@ mod tests {
     /// record, one sense. The identity seam would read it a smooth
     /// `Seam`; the fold reads its two sides on the chart, where they meet
     /// at the corner the chart closes at. The wall's one loop runs out along
-    /// the edge and back, so it has no run for the corner to part over, and
+    /// the edge and back, so no run is read for the corner to part over, and
     /// the fold stops there.
     #[test]
     fn a_spline_wrap_edge_reaches_the_fold() {
@@ -717,7 +717,7 @@ mod tests {
             matches!(
                 verdict,
                 geom_brep::WedgeVerdict::InBand(stop)
-                    if stop.diag().predicate == geom_brep::WedgeRead::Parting.erased()
+                    if stop.wants() == Some(geom_brep::WedgeWant::Run)
             ),
             "the fold reads the wrap edge's corner: {verdict:?}"
         );

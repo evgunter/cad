@@ -779,9 +779,13 @@ promises. Here is how each is checked.
     wide only where the other is not are read as thick
     (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
   - *How far a face runs* is read from below, and one whose run is not read
-    refuses as that, and not as a face with none. Today's means: how far the
+    refuses, and says that it is the width it could not read. Today's means: how far the
     corners of its boundary get from the edge, and where its loops go round a
     line through its widest place, how far that line stands off.
+    *Not yet* along the faces' tangent plane, which is shorter for a wall
+    that goes far round: two that bend alike are read to part by up to twice
+    what they do
+    (`work/restfront/a-wall-that-goes-round-is-read-to-part-by-its-chord.md`).
 - **Whether the edge is a crease or a tangency is asked only by a reader
   that needs it**, such as a fillet. An `Intersection` does not: it states
   that its two surfaces determine the curve they cross in, which is asked

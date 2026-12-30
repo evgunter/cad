@@ -2559,19 +2559,14 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
     );
 }
 
-/// `found[k]`, held to be `edge`'s refusal for having no thickness.
+/// `found[k]`, held to be `edge`'s refusal for a face that has no run.
 #[track_caller]
-fn no_thickness(
-    found: &[ValidationError],
-    k: usize,
-    edge: crate::entity::EdgeKey,
-) -> ValidationError {
-    let thin = geom_brep::WedgeRead::Thickness.erased();
+fn no_run(found: &[ValidationError], k: usize, edge: crate::entity::EdgeKey) -> ValidationError {
     assert!(
         matches!(
             &found[k],
-            ValidationError::SliverDihedral { edge: at, cause, .. }
-                if *at == edge && cause.predicate == thin
+            ValidationError::SliverDihedral { edge: at, check: crate::validate::WedgeCheck::Run, .. }
+                if *at == edge
         ),
         "{found:?}"
     );
@@ -2601,10 +2596,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
     let (determinate, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
     assert_eq!(
         determinate,
-        vec![
-            no_thickness(&determinate, 0, seg),
-            no_thickness(&determinate, 1, split),
-        ]
+        vec![no_run(&determinate, 0, seg), no_run(&determinate, 1, split),]
     );
     let (osculating, _) = kissing_cylinder_pillow(tol, 1.0);
     assert!(
@@ -2791,7 +2783,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
     };
 
     let (tier3, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
-    let (thin_seg, thin_split) = (no_thickness(&tier3, 0, seg), no_thickness(&tier3, 1, split));
+    let (thin_seg, thin_split) = (no_run(&tier3, 0, seg), no_run(&tier3, 1, split));
     assert_eq!(
         (rule(2.0), tier3),
         (

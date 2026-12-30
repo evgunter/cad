@@ -118,8 +118,8 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
 /// 2): one with no lever of its own (the edge certificate, the pinch
 /// corner, the datums) in the box scalars' recourse; a pcurve row's in
 /// its check's own lever, which item 2 leaves unchanged (the general
-/// lane's "not yet", the incidence lever); an edge's angle, which how far
-/// a cap runs over the box leaves undecided, in its own; and a flat face's
+/// lane's "not yet", the incidence lever); how far a
+/// cap goes from its edge, which the box leaves undecided, in its own; and a flat face's
 /// in band read, written with no door, in none. The row asserts that every
 /// finding is one of these, so a new ending fails here.
 #[test]
@@ -174,8 +174,8 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                          on the face it bounds at this tolerance",
                 ),
                 topo::ValidationError::SliverDihedral { .. } => text.ends_with(
-                    "Recourse: move the geometry so the faces meet either clearly creased or \
-                     clearly smooth",
+                    "Recourse: move the geometry so both faces go clearly farther from their \
+                     edge than the tolerance",
                 ),
                 _ => text.ends_with(geom_brep::recourse::BOX_SCALAR_RECOURSE),
             };

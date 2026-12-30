@@ -1063,8 +1063,8 @@ pub enum WedgeWant {
     /// To stay apart: one passes through the other before they part
     /// ([`WedgeRead::SheetsPass`]).
     Order,
-    /// A width: how far one of them goes from the edge is not read
-    /// ([`WedgeRead::Run`]), which no size of the wedge moves.
+    /// A width: one of them is not read to go farther from the edge than ε
+    /// ([`WedgeRead::Run`]).
     Run,
 }
 
@@ -1143,20 +1143,14 @@ impl WedgeEscalation {
         .find_map(|(read, want)| (self.diag.predicate == read.erased()).then_some(want))
     }
 
-    /// Whether it is a limit of the kernel's reading, of a chart
-    /// ([`WedgeRung::is_chart_limit`]) or of a width ([`WedgeWant::Run`]).
-    #[must_use]
-    pub fn is_limit(&self) -> bool {
-        self.rung.is_chart_limit() || self.wants() == Some(WedgeWant::Run)
-    }
-
     /// **The ending at `at` of an escalation no lever of the wedge
-    /// reaches** ([`Self::is_limit`]): the last resort where a cap ran out
-    /// ([`Self::ran_out`]), no way through yet otherwise. A rung a lever
-    /// reaches gives `None`.
+    /// reaches** ([`WedgeRung::is_chart_limit`]): the last resort where a
+    /// cap ran out ([`Self::ran_out`]), no way through yet otherwise. A
+    /// rung a lever reaches gives `None`.
     #[must_use]
     pub fn limit_ending(&self, at: impl Into<crate::recourse::ReadAt>) -> Option<String> {
-        self.is_limit()
+        self.rung
+            .is_chart_limit()
             .then(|| crate::recourse::span_ending(&self.diag, self.ran_out(), at))
     }
 

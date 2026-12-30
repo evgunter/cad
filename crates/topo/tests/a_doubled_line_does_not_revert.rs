@@ -999,28 +999,48 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
 /// the band: its far end within ε of it (15 ε at 3°, 30 ε at 1°, 100 ε at
 /// 0.3°, 1000 ε at 0.03°), or in band (15 ε at 30°, 30 ε at 15°, 100 ε at 4°).
 /// The wall over the short side is as narrow as the side is long, so the two
-/// walls part by no more than that at the edge they share.
+/// walls part by no more than that at the edge they share. In band the two
+/// sides are not read as one line either, and each cap refuses
+/// `LoopSelfMeetingUndecided` beside it.
 ///
 /// Red if the corner is read over the long side's wall, where it is a crease.
 #[test]
 fn a_sliver_corner_refuses_where_its_short_side_parts_in_the_band() {
-    for (arm, deg) in [
-        (15.0, 3.0),
-        (30.0, 1.0),
-        (100.0, 0.3),
-        (1000.0, 0.03),
-        (15.0, 30.0),
-        (30.0, 15.0),
-        (100.0, 4.0),
+    for (arm, deg, in_band) in [
+        (15.0, 3.0, false),
+        (30.0, 1.0, false),
+        (100.0, 0.3, false),
+        (1000.0, 0.03, false),
+        (15.0, 30.0, true),
+        (30.0, 15.0, true),
+        (100.0, 4.0, true),
     ] {
-        let got = sliver_corner(arm, deg);
-        assert!(
-            matches!(&got, Err(f) if f.as_slice().iter().all(|f| matches!(
+        let refused = sliver_corner(arm, deg).expect_err("a sliver corner");
+        let refused = refused.as_slice();
+        let count = |of: fn(&ValidationError) -> bool| refused.iter().filter(|f| of(f)).count();
+        let thin = count(|f| {
+            matches!(
                 f,
-                ValidationError::SliverDihedral { cause, .. }
-                    if cause.predicate == geom_brep::WedgeRead::Parting.erased()
-            )) && f.as_slice().len() == 1),
-            "arm {arm} ε at {deg}°: {got:?}"
+                ValidationError::SliverDihedral {
+                    check: topo::WedgeCheck::Room,
+                    ..
+                }
+            )
+        });
+        let caps = count(|f| {
+            matches!(
+                f,
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: topo::SelfMeetingUnread::Escalated(_),
+                    ..
+                }
+            )
+        });
+        let caps_in_band = if in_band { 2 } else { 0 };
+        assert_eq!(
+            (thin, caps, refused.len()),
+            (1, caps_in_band, 1 + caps_in_band),
+            "arm {arm} ε at {deg}°: {refused:?}"
         );
     }
 }

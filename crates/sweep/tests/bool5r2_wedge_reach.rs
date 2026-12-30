@@ -96,7 +96,7 @@ fn the_dimpled_ring_measures_its_closed_form_at_a_quarter_turn() {
 /// (`θ·r_max ≫ 10·zero`) and coincident at the sphere's
 /// (`R·sin θ ≤ zero`). The dimple's wall is a sliver of the sphere between
 /// two meridians half a tolerance apart, and so are its rims with the two end
-/// walls: a right angle that parts by no more than the wall is wide. The
+/// walls: a right angle beside a wall no wider than ε. The
 /// revolve refuses there, so no body reaches the props door with a pair of
 /// meridians that near.
 ///
@@ -127,12 +127,13 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_at_its_dimples_rim() {
         Tol::witness(),
     )
     .map(|_| ());
-    // Between its two meridians the dimple's wall is `θ·R = ε/2` wide.
+    // Between its two meridians the dimple's wall is `θ·R = ε/2` wide, which is
+    // no width that is read.
     assert!(
         matches!(
             &got,
             Err(sweep::RevolveError::SliverRim { escalation, .. })
-                if escalation.diag().predicate == geom_brep::WedgeRead::Parting.erased()
+                if escalation.wants() == Some(geom_brep::WedgeWant::Run)
         ),
         "the revolve refuses the sliver of a wall, got {got:?}"
     );

@@ -3514,8 +3514,10 @@ pub enum WedgeCheck {
     /// Whether two faces, one over the other, stay on their own sides of each
     /// other all the way ([`geom_brep::WedgeWant::Order`]).
     Order,
-    /// How far one of the faces goes from the edge, where no reading here says
-    /// ([`geom_brep::WedgeWant::Run`]): a kernel gap, not a defect.
+    /// Whether both faces go farther from the edge than ε
+    /// ([`geom_brep::WedgeWant::Run`]): one is as narrow as that, or it is
+    /// bounded by the edge's own closed curve and no reading here finds its
+    /// width.
     Run,
     /// What every station agrees on, carried across the spans between them
     /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
@@ -3622,10 +3624,9 @@ impl WedgeCheck {
                 "whether two faces, one over the other beside an edge, keep to their own sides \
                  of each other"
             ),
-            Self::Run => {
-                "how far a face goes from an edge of it could not be read: no reading here finds \
-                 its width there"
-            }
+            Self::Run => geom_core::undecided!(
+                "whether two faces at an edge both go farther from it than the tolerance"
+            ),
             Self::Dihedral => {
                 concat!(
                     geom_core::undecided!("the angle between two faces at an edge"),
@@ -3673,8 +3674,9 @@ impl WedgeCheck {
             Self::Order => End::lever(geom_core::move_recourse!(
                 "so neither of the two faces passes through the other beside their edge"
             )),
-            // No width to read: a limit of the kernel, which no size moves.
-            Self::Run => End::NotYet(arm),
+            Self::Run => End::lever(geom_core::move_recourse!(
+                "so both faces go clearly farther from their edge than the tolerance"
+            )),
             Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
