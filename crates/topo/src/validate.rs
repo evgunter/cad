@@ -14913,7 +14913,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 unread,
                 overlaps,
                 undecided,
-                descent: cells.descent().clone(),
+                descent: cells.descent(),
             },
         })
     }
