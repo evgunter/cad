@@ -973,10 +973,21 @@ promises. Here is how each is checked.
   cycles of one face that meet at a point, the boolean makes them one
   cycle that passes a vertex there twice (`boolean/one_cycle.rs`). Where a
   circle had only the vertex the op gave it, the touch's vertex replaces that
-  one. A touch of a cycle with itself is left as its record. So where touches
-  close a round (three rods, each on the other two), the last of them has
-  no vertex, and which one is last hangs on the order the records are
-  listed in. A spline edge that turns back within the band's escalation
+  one. A cycle that touches itself can leave the face in two regions that
+  meet at a point: the face lies between the two passes on both sides there,
+  and not the void. A boolean divides a planar face so left, as its last step
+  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, at a
+  point that a record of the result states, and at no other. Where it is not
+  read whether the face is cut apart, the result gate answers first, and a body
+  that it passes is refused (`FaceCutApart`). So where touches
+  close a round (three rods, each on the other two), each of them is a
+  vertex, and the region that they close round is a face. *Not yet*: the gate
+  admits such a face, where its touch is recorded
+  (`work/borders/the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point.md`),
+  and a curved face is not divided
+  (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
+  Any other touch of a cycle with itself is left as its record.
+  A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -1190,7 +1201,9 @@ how a touch is kept.
   edge that it makes, or, where that edge's end owns the touch
   (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
   carry decides which, for every operation that joins or merges
-  (`contact_records.rs`, `landings`). *Not yet*: a touch on another edge
+  (`contact_records.rs`, `landings`). A boolean fuses two vertices of
+  its result after its merges, where they cut a face apart
+  (`boolean/cut_apart.rs`), and drops the record that said they touch. *Not yet*: a touch on another edge
   that the joined one meets twice
   (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
