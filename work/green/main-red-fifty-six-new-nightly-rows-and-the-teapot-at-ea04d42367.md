@@ -94,8 +94,9 @@ at an ε it failed at; the teapot with the extension built either side.
 - **Pinned on their owners:** five geom-brep ssi fit rows and two step-import
   read-backs at SECT's PR 11224 (its own merge), on
   `work/sect/five-ssi-fit-rows-read-other-counts-at-their-own-merge-pr-11224.md`;
-  the grazing cut end at 1e-6 at LATHE's PR 10976, on
-  `work/lathe/a-grazing-crossings-bite-reads-other-outcomes-at-1e-6-since-pr-10976.md`;
+  the grazing cut end at 1e-6 at LATHE's PR 10976, judged sound afterwards and
+  re-blessed (its newly carried pose carries the same arcs as at 1e-9; see
+  `work/lathe/a-grazing-crossings-bite-reads-other-outcomes-at-1e-6-since-pr-10976.md`);
   the elbow cut by a drill at 1e-6 at SECTCONE's PR 12050, on
   `work/sectcone/an-elbow-cut-by-a-drill-refuses-its-slab-exit-at-1e-6-since-pr-12050.md`.
 - **Fuzz seeds, held on CURVE:** geom's degree-eleven elevation on
