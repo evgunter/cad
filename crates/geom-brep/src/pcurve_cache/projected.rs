@@ -283,7 +283,7 @@
 
 use crate::pcurve_cache::PcurveInterval;
 use geom_core::UnitVec3;
-use geom_core::canonical_form::{CanonicalSurface, cone_axial};
+use geom_core::canonical_form::{CanonicalSurface, ConeShape, cone_axial};
 use geom_core::decision::Escalation;
 use std::sync::Arc;
 
@@ -2370,8 +2370,8 @@ pub enum SectorChannel {
     /// Two consecutive branch centres half a period apart or more.
     Branch,
     /// The metre lever a carrier span's incidence divides by
-    /// ([`Meters::over_at`]) is not positive: a cone's `ρ·cos α + σz·sin α`
-    /// (the span reaches the apex or the other nappe), or a torus's
+    /// ([`Meters::over_at`]) is not positive: a cone's `ρ·cos α + σw`, `w`
+    /// the axial part ([`cone_axial`]) (the span reaches the apex or the other nappe), or a torus's
     /// `ρ + R − r` (the span reaches a spindle torus's inner sheet).
     Lever,
 }
@@ -3162,7 +3162,7 @@ impl Meters<geom_core::Interval> {
     ///
     /// `√|f|` alone is the double cone's distance, zero on the other nappe.
     fn nappe_reading(
-        cone @ (_, sin, cos): (Interval, Interval, Interval),
+        cone @ ConeShape { sin, cos, .. }: ConeShape<Interval>,
         nappe: Nappe,
         (f, over): (Interval, Option<Interval>),
         rho: (Interval, Interval),
@@ -3235,7 +3235,7 @@ impl Meters<geom_core::Interval> {
                 cos,
                 locus: Locus::Nappe(nappe),
             } => Some(Self::nappe_reading(
-                (radius, sin, cos),
+                ConeShape { radius, sin, cos },
                 nappe,
                 (f, over.ok()),
                 rho,
@@ -3433,7 +3433,7 @@ impl Meters<geom_core::Interval> {
                 cos,
                 locus: Locus::Nappe(nappe),
             } => {
-                let cone = (radius, sin, cos);
+                let cone = ConeShape { radius, sin, cos };
                 let on = |x: Interval| upright((x, x), nappe).0;
                 if !positive(foot_along((sin, cos), rho, on(z + axis_run(cone)))) {
                     return None;
@@ -3669,7 +3669,7 @@ fn upright<S: Copy + core::ops::Neg<Output = S>>((x0, x1): (S, S), nappe: Nappe)
 /// How far a cone's held point stands above its apex, `r·cos α/sin α`. For
 /// a reading of the apex itself: a reading of the wall takes the axial
 /// part ([`cone_axial`]), which is formed with no quotient.
-fn axis_run<S: geom_core::Arithmetic>((radius, sin, cos): (S, S, S)) -> S {
+fn axis_run<S: geom_core::Arithmetic>(ConeShape { radius, sin, cos }: ConeShape<S>) -> S {
     radius * cos / sin
 }
 
@@ -3850,7 +3850,7 @@ impl<S: geom_core::Arithmetic> Meters<S> {
             Self::Cone {
                 radius, sin, cos, ..
             } => {
-                let at = |z| cone_axial((radius, sin, cos), z);
+                let at = |z| cone_axial(ConeShape { radius, sin, cos }, z);
                 (at(z0), at(z1))
             }
             _ => (S::integer(0), S::integer(0)),
@@ -3858,12 +3858,13 @@ impl<S: geom_core::Arithmetic> Meters<S> {
     }
 
     /// The height above a cone's apex of the height `z` in its frame;
-    /// `None` off a cone. For a reading of the apex itself ([`axis_run`]).
+    /// `None` off a cone. For a reading of the apex itself ([`axis_run`]);
+    /// [`geom::Cone::above_apex`] is a stored cone's.
     pub(crate) fn above_apex(self, z: S) -> Option<S> {
         match self {
             Self::Cone {
                 radius, sin, cos, ..
-            } => Some(z + axis_run((radius, sin, cos))),
+            } => Some(z + axis_run(ConeShape { radius, sin, cos })),
             _ => None,
         }
     }
@@ -4089,7 +4090,7 @@ impl<S: Real> Meters<S> {
             }
             Self::Cone {
                 radius, sin, cos, ..
-            } => rho * cos + cone_axial((radius, sin, cos), p.z).abs(),
+            } => rho * cos + cone_axial(ConeShape { radius, sin, cos }, p.z).abs(),
             Self::Torus { major, minor } | Self::Spindle { major, minor, .. } => {
                 let (near, far) = (
                     (rho - major).powi(2) + p.z.powi(2),
@@ -4381,7 +4382,7 @@ fn axis_cuts<T: Decide>(twin_net: &NurbsCurve3<T>, each: usize) -> Vec<f64> {
 /// A part's reach from the apex of the cone `(r, sin α, cos α)`,
 /// `√(ρ_max² + h_max²)`, `h` its points' distance from the apex's plane:
 /// the farthest its points are from the apex.
-fn part_reach_of<T: Real>(span: &SpanHull, cone: (Held<T>, Held<T>, Held<T>)) -> Held<T> {
+fn part_reach_of<T: Real>(span: &SpanHull, cone: ConeShape<Held<T>>) -> Held<T> {
     // Not at file level, where its names are ambiguous with `Real`'s at `Interval`.
     use geom_core::Arithmetic as _;
     let run = axis_run(cone);
@@ -4586,11 +4587,11 @@ fn apex_reading<T: Decide>(
         .collect();
     // ---- The apex parts, bounded whole. ----
     let zero = Held::read(T::zero());
-    let cone = (
-        Held::read(twin_radius),
-        Held::read(twin_sin),
-        Held::read(twin_cos),
-    );
+    let cone = ConeShape {
+        radius: Held::read(twin_radius),
+        sin: Held::read(twin_sin),
+        cos: Held::read(twin_cos),
+    };
     let mut apex_part = zero;
     for &j in &apex {
         let span = &hull.spans[j];
@@ -5058,7 +5059,7 @@ pub(crate) fn line_off_cylinder_sup<T: Real>(q0: Vec3<T>, q1: Vec3<T>, r: T) -> 
 pub(crate) fn line_off_cone_form<T: Real>(
     q0: Vec3<T>,
     q1: Vec3<T>,
-    cone @ (radius, sin, cos): (T, T, T),
+    cone @ ConeShape { radius, sin, cos }: ConeShape<T>,
 ) -> T {
     let form = |q: Vec3<T>| {
         let rho = (q.x.powi(2) + q.y.powi(2)).sqrt();
@@ -5162,12 +5163,17 @@ fn closed_form_meters<T: Decide>(
     reason = "reader door, dropped: whether a part is halved again, its lever bounded either way (ledger row F89)"
 )]
 fn line_off_cone_sup<T: Decide>(
-    meters: Meters<T>,
-    (cone @ (_, _, cos), nappe): ((T, T, T), Nappe),
+    (cone @ ConeShape { radius, sin, cos }, nappe): (ConeShape<T>, Nappe),
     (q0, q1): (Vec3<T>, Vec3<T>),
     piece_of: impl Fn(T, T) -> usize,
     band: Band,
 ) -> Result<T, PcurveCertifyError> {
+    let meters = Meters::Cone {
+        radius,
+        sin,
+        cos,
+        locus: Locus::Nappe(nappe),
+    };
     let floors = |qa: Vec3<T>, qb: Vec3<T>| {
         let b = FrameBox {
             x: (qa.x.min(qb.x), qa.x.max(qb.x)),
@@ -5476,17 +5482,13 @@ pub(super) fn projected_envelope<T: Decide>(
                 // own floors: the twin's segment there, whose ends bound
                 // its box.
                 LineChart::Cone { radius, sin, cos } => {
-                    let (Some(meters @ Meters::Cone { .. }), &ProjectedChart::Cone { nappe, .. }) = (
-                        Meters::of(surface, image.chart.locus(), |x| x),
-                        &image.chart,
-                    ) else {
+                    let ProjectedChart::Cone { nappe, .. } = image.chart else {
                         return Err(refuse(
                             "the image's inverse is written for another chart kind",
                         ));
                     };
                     line_off_cone_sup(
-                        meters,
-                        ((radius, sin, cos), nappe),
+                        (ConeShape { radius, sin, cos }, nappe),
                         (p + l * t0, p + l * t1),
                         |sa, sb| {
                             let t = |s: T| t0 + (t1 - t0) * s;
@@ -5541,6 +5543,36 @@ pub(super) fn projected_envelope<T: Decide>(
         }
     }
     terms.add_held(EnvelopeTerm::Incidence, incidence);
+    // The image's `v` is `v_sign·v + v_off` of the `v` that its chart
+    // scalars write, and the box holds the first: how far the second
+    // reaches.
+    let v_reach = (boxed.v_reach() + image.v_off.abs()) / image.v_sign.abs();
+    let slant_off = match (image.chart, surface) {
+        (
+            ProjectedChart::Cone {
+                radius, sin, cos, ..
+            },
+            Surface::Cone(cone),
+        ) => {
+            // At `P = (z, σρ − r)`, `r` the chart's, the image writes
+            // `P·(cᵢ, sᵢ) − (rᵢ − r)·sᵢ` where the chart reads `P·(c, s)`:
+            // the radius moves it at the image's own sine, and the slant
+            // direction's drift moves it by at most `drift·|P|`. `P` stands
+            // `|P·(c, s)|` along the chart's generator line and at most
+            // `incidence + d` off it, and `P·(c, s)` is itself off what the
+            // image writes by those two, so
+            // `|P| ≤ (|v| + |rᵢ − r|·|sᵢ| + incidence + d)/(1 − drift)`.
+            let (s, c) = cone.slope().sin_cos();
+            let radius_off = Held::read((radius - cone.radius()).abs() * sin.abs());
+            let drift = harmonic_sup_scalar(sin - s, cos - c);
+            #[cfg(test)]
+            let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
+            let drift = Held::read(drift);
+            let stands = (Held::read(v_reach) + radius_off + incidence + d) / reach(one - drift)?;
+            Some(radius_off + drift * stands)
+        }
+        _ => None,
+    };
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
     let lipschitz = match *surface {
         Surface::Cylinder { radius, .. } => {
@@ -5556,13 +5588,16 @@ pub(super) fn projected_envelope<T: Decide>(
         // ([`apex_reading`]).
         Surface::Cone(_) if apex_ratio.is_some() => zero,
         // `sin α·|s|`, `s` the slant from the apex, is the parallel's own
-        // radius.
+        // radius. The box is the image's, so its slant is off the chart's by
+        // the deck map's miss and the chart scalars'.
         Surface::Cone(cone) => {
             let widest = cone
                 .radius_along(boxed.v_min)
                 .abs()
                 .max(cone.radius_along(boxed.v_max).abs());
-            one + (Held::read(widest) + d * Held::read(cone.slope().sin().abs()))
+            let deck_off = image.v_off.abs() + (image.v_sign - T::one()).abs() * v_reach;
+            let off = Held::read(deck_off) + slant_off.unwrap_or(zero);
+            one + (Held::read(widest) + (d + off) * Held::read(cone.slope().sin().abs()))
                 / reach(rho_floor)?
         }
         Surface::Torus { ring, .. } => {
@@ -5640,7 +5675,6 @@ pub(super) fn projected_envelope<T: Decide>(
         EnvelopeTerm::FidelityU,
         u_arm.to_meters(off_period(image.u_off, shift, period_u)),
     );
-    let v_reach = boxed.v_reach();
     let v_off = match period_v {
         Some(period) => off_period(image.v_off, shift, period),
         None => image.v_off.abs(),
@@ -5649,40 +5683,19 @@ pub(super) fn projected_envelope<T: Decide>(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
-    match (image.chart, surface) {
-        (
-            ProjectedChart::Cone {
-                radius, sin, cos, ..
-            },
-            Surface::Cone(cone),
-        ) => {
-            // `v = z·cos α + (σρ − r)·sin α` on the stored scalars less it
-            // on the chart's: `(z, σρ − r)` against the drift, `|v|` long on
-            // the cone, and the radius's own at the chart's sine.
-            let (s, c) = cone.slope().sin_cos();
-            terms.add_bound(
-                EnvelopeTerm::FidelityV,
-                (radius - cone.radius()).abs() * s.abs(),
-            );
-            // The slant direction's radial and axial components moved.
-            let drift = harmonic_sup_scalar(sin - s, cos - c);
-            #[cfg(test)]
-            let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
-            terms.add_held(
-                EnvelopeTerm::FidelityV,
-                Held::read(drift) * (Held::read(v_reach) + incidence + d),
-            );
-        }
-        (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            let core = reach(Held::read(minor_radius) - incidence - d)?;
-            terms.add_held(
-                EnvelopeTerm::FidelityV,
-                Held::read(minor_radius * (major - major_radius).abs()) / core,
-            );
-        }
-        _ => {}
+    if let Some(off) = slant_off {
+        terms.add_held(EnvelopeTerm::FidelityV, off);
+    }
+    if let (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) = (image.chart, surface) {
+        // The tube angle turns by at most the move over the least distance
+        // from the core along it, which is the start's less the move.
+        let minor_radius = ring.minor_radius();
+        let moved = (major - ring.major_radius()).abs();
+        let core = reach(Held::read(minor_radius) - incidence - d - Held::read(moved))?;
+        terms.add_held(
+            EnvelopeTerm::FidelityV,
+            Held::read(minor_radius * moved) / core,
+        );
     }
     Ok((terms, name))
 }

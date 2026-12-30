@@ -32,7 +32,8 @@
 //!   it, read here as the curve arms read it) turns those three into an
 //!   upper bound on the distance of every point of the cell from the
 //!   locus: `|f|/(ρ + R)` on a cylinder and its sphere twin, on a cone
-//!   the lesser of `|f|` over the generator lever `ρ cos α + z sin α`
+//!   the lesser of `|f|` over the generator lever `ρ cos α + w`, `w` the
+//!   axial part ([`cone_axial`](geom_core::canonical_form::cone_axial))
 //!   (where it decides positive) and `√|f|`, and `|f|` over the core-circle and
 //!   `(ρ + R)² − r²` levers on a torus. Each is an inequality at every
 //!   point of the cell, never a linearization.
@@ -46,7 +47,7 @@
 //! The cone's locus is the DOUBLE cone ([`geom::Surface::Cone`]'s
 //! complete locus), so both of its readings bound the distance and the
 //! lesser is taken (`projected::Locus::Carrier`): the lever
-//! `ρ cos α + |z| sin α` away from the apex, the apex root near it, where
+//! `ρ cos α + |w|` away from the apex, the apex root near it, where
 //! `|f|` is small and the lever is not.
 //!
 //! # Refusal

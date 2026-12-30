@@ -860,6 +860,108 @@ fn a_projected_image_is_charged_where_its_cone_is_held() {
     }
 }
 
+/// How far an image of `net` whose chart scalars are a cone of half-angle
+/// slope `slope` and radius `radius` stands from it on `on`, at the most of 17
+/// samples, and the envelope of its certificate at `Interval`, which samples
+/// nothing itself.
+fn off_and_charged(
+    net: &Curve3<f64>,
+    on: &Surface<f64>,
+    (slope, radius): (geom::ConeSlope<f64>, f64),
+) -> (f64, Result<f64, super::PcurveCertifyError>) {
+    use super::projected::ProjectedChart;
+    use geom_core::{Interval, Real as _};
+    let (sin, cos) = slope.sin_cos();
+    let Ok(Pcurve::Projected(mut image)) = super::chart_pcurve_over(net, 0.0, 1.0, on, band())
+    else {
+        panic!("a net images as a projected one")
+    };
+    let ProjectedChart::Cone { nappe, .. } = image.chart else {
+        panic!("a cone's image")
+    };
+    image.chart = ProjectedChart::Cone {
+        sin,
+        cos,
+        radius,
+        nappe,
+    };
+    let off = (0..=16)
+        .map(|i| {
+            let at = f64::from(i) / 16.0;
+            let read = image.eval(at);
+            on.eval(read.x, read.y).distance(net.eval(at))
+        })
+        .fold(0.0, f64::max);
+    let f = Interval::from_f64;
+    let net = net.fixture_at(geom_core::lift::Stated(f));
+    let on = on.fixture_at(geom_core::lift::Stated(&f));
+    let Ok(Pcurve::Projected(mut image)) =
+        super::chart_pcurve_over(&net, f(0.0), f(1.0), &on, band())
+    else {
+        panic!("a net images as a projected one")
+    };
+    image.chart = ProjectedChart::Cone {
+        sin: f(sin),
+        cos: f(cos),
+        radius: f(radius),
+        nappe,
+    };
+    let lane = Some(crate::FittedLane::<Interval>::certified());
+    let charged =
+        super::PcurveCache::certify_projected(*image, f(0.0), f(1.0), &net, &on, band(), lane)
+            .map(|held| held.certificate().envelope);
+    (off, charged)
+}
+
+/// **A held radius moves `v` at the image's own sine**: an image whose radius
+/// and slope are both another cone's is off by the one move times the other,
+/// on walls so slender that the chart's sine hides it.
+#[test]
+fn a_moved_radius_is_charged_at_the_images_sine() {
+    for (k, steeper, by) in [(1e-9, 1e-6, 1e-2), (1e-9, 1e-5, 1e-3), (1.2e-7, 2e-6, 1e-2)] {
+        let scalars = (geom::ConeSlope::fixture(steeper), 1.0 + by);
+        let on = Surface::Cone(twice(k).circle);
+        let (off, charged) = off_and_charged(&quarter_net(k, 0.0), &on, scalars);
+        assert!(
+            charged.as_ref().map_or(true, |charged| *charged >= off),
+            "k = {k:e}, written for {steeper:e} and {by:e} wider: off by {off:e}, {charged:?}"
+        );
+    }
+}
+
+/// **A slant direction's drift is levered at the chart's own slant**, not at
+/// the `v` that the image writes: a parallel `0.4` of ε up the wall, whose
+/// image is written half a radian steeper about a circle so much wider that
+/// it reads `v = 0` there.
+#[test]
+fn a_slants_drift_is_levered_where_the_chart_reads_it() {
+    let (k, turned) = (0.25_f64, 0.5_f64);
+    let cone = twice(k).circle;
+    let up = 0.4 * band().zero();
+    let (sin, cos) = cone.slope().sin_cos();
+    let frame = cone.held_frame();
+    let root = core::f64::consts::FRAC_1_SQRT_2;
+    let corner = |x: f64, y: f64| {
+        let radial = frame.u_ref() * x + frame.v_ref() * y;
+        frame.origin() + radial * (1.0 + up * sin) + frame.axis() * (up * cos)
+    };
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+    let points = vec![corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0)];
+    let net = geom::NurbsCurve3::new(knots.unwrap(), points, vec![1.0, root, 1.0]).unwrap();
+    let steeper = geom::ConeSlope::fixture_half_angle(k.atan() + turned);
+    let wider = up * turned.cos() / steeper.sin();
+    let (off, charged) = off_and_charged(
+        &Curve3::Nurbs(std::sync::Arc::new(net)),
+        &Surface::Cone(cone),
+        (steeper, 1.0 + wider),
+    );
+    let charged = charged.unwrap();
+    assert!(
+        off >= 0.99 * up && charged >= off,
+        "{up:e} up, off by {off:e}, charged {charged:e}"
+    );
+}
+
 /// **How far an image moves with its carrier is read off the parallel's own
 /// radius**: a stored carrier `10⁻¹⁰` off the edge's is charged as much
 /// fidelity from the held circle as from the apex.
