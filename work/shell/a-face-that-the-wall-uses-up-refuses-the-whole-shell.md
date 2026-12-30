@@ -24,7 +24,7 @@ out from the offset, not run). If so, that is most small edge breaks.
 
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses` is the same fault for
 the pieces of one round wall. Found while weighing the end of a wall behind a
-small chamfer (the design-fork log, row of 2026-12-30).
+small chamfer (the design-fork log, PR 12367).
 
 ## Done when
 
