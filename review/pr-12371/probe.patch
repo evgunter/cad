@@ -1,0 +1,450 @@
+diff --git a/crates/viewer/src/pane/viewport.rs b/crates/viewer/src/pane/viewport.rs
+index 37527d1570..54ada187c5 100644
+--- a/crates/viewer/src/pane/viewport.rs
++++ b/crates/viewer/src/pane/viewport.rs
+@@ -8182,3 +8182,445 @@ mod review_10171 {
+         assert!(placed > 600 && none > 100, "{placed} placed, {none} not");
+     }
+ }
++
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic)]
++mod review_12330 {
++    use super::*;
++    use std::collections::BTreeMap;
++    use egui::{pos2, vec2, Event, Pos2, TouchPhase};
++
++    const VIEW: input::TouchView = input::TouchView { middle: [200.0, 300.0], pixels_per_point: 1.0 };
++    struct Rng(u64);
++    impl Rng {
++        fn f(&mut self) -> f64 {
++            self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
++            (self.0 >> 12) as f64 / (1u64 << 52) as f64
++        }
++        fn n(&mut self, m: usize) -> usize { (self.f() * m as f64) as usize % m }
++        fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.f() }
++        fn g(&mut self) -> f64 { (0..12).map(|_| self.f()).sum::<f64>() - 6.0 }
++    }
++    fn rng(seed: u64) -> Rng {
++        let mut g = Rng((seed + 77).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
++        for _ in 0..6 { g.f(); }
++        g
++    }
++
++    /// What main made of the pointer.
++    fn as_on_main(response: &egui::Response) -> Vec<ViewportEvent> {
++        let cursor = response.hover_pos().map(|p| [f64::from(p.x - response.rect.min.x), f64::from(p.y - response.rect.min.y)]);
++        let (shift, alt) = response.ctx.input(|i| viewer_modifiers(i.modifiers));
++        let mut events = button_events(response, shift, alt, 1.0, cursor);
++        if response.hovered() {
++            response.ctx.input(|i| {
++                events.extend(scroll_event(i.smooth_scroll_delta));
++                events.extend(pinch_event(i.zoom_delta()));
++            });
++        }
++        events
++    }
++
++    struct Two { ctx: egui::Context, page: bool }
++    struct Read { now: Vec<ViewportEvent>, main: Vec<ViewportEvent>, cursor: Option<[f64; 2]>, down_on: bool }
++    impl Two {
++        fn new() -> Self { Self::on(true) }
++        fn on(page: bool) -> Self {
++            let ctx = egui::Context::default();
++            configure_input(&ctx);
++            let two = Self { ctx, page };
++            two.frame(vec![]); two.frame(vec![]);
++            two
++        }
++        /// The viewport at x under 400, another pane beside it.
++        fn frame(&self, events: Vec<Event>) -> Read {
++            let input = egui::RawInput {
++                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
++                events, ..Default::default()
++            };
++            let mut read = Read { now: vec![], main: vec![], cursor: None, down_on: false };
++            let out = &mut read;
++            let mut o = self.ctx.clone().run_ui(input, |ui| {
++                let sense = egui::Sense::click_and_drag();
++                let left = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(400.0, 600.0));
++                let right = egui::Rect::from_min_max(pos2(400.0, 0.0), pos2(800.0, 600.0));
++                let response = ui.interact(left, egui::Id::new("view"), sense);
++                ui.interact(right, egui::Id::new("other"), sense);
++                out.main = as_on_main(&response);
++                let (cursor, events) = pointer_events(&response, self.page, 1.0);
++                out.now = events; out.cursor = cursor; out.down_on = response.is_pointer_button_down_on();
++            });
++            o.textures_delta.clear();
++            read
++        }
++    }
++
++    #[test]
++    fn rv_a_mouse_is_as_on_main() {
++        let mut unlike: BTreeMap<String, usize> = BTreeMap::new();
++        let (mut events, mut frames) = (0usize, 0usize);
++        for seed in 0..6000 {
++            let mut g = rng(seed);
++            let two = Two::on(seed % 2 == 0);
++            let mut at = pos2(200.0, 300.0);
++            let mut held = [false; 3];
++            let buttons = [egui::PointerButton::Primary, egui::PointerButton::Secondary, egui::PointerButton::Middle];
++            for _ in 0..25 {
++                let mut e = vec![];
++                let mut gone = false;
++                for _ in 0..1 + g.n(3) {
++                    match g.n(12) {
++                        0..=3 => { let d = if g.n(2) == 0 { 3.0 } else { 60.0 }; at += vec2(g.r(-d, d) as f32, g.r(-d, d) as f32); e.push(Event::PointerMoved(at)); }
++                        4 => { at = pos2(g.pick(&[398.0, 401.0, 2.0, -3.0]), 300.0); e.push(Event::PointerMoved(at)); }
++                        5..=8 => { let b = if g.n(3) > 0 { 0 } else { 1 + g.n(2) }; held[b] = !held[b]; e.push(Event::PointerButton { pos: at, button: buttons[b], pressed: held[b], modifiers: Default::default() }); }
++                        9 => e.push(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(0.0, g.r(-6.0, 6.0) as f32), phase: TouchPhase::Move, modifiers: Default::default() }),
++                        10 => e.push(Event::Zoom(g.r(0.8, 1.2) as f32)),
++                        _ => { e.push(Event::PointerGone); gone = true; }
++                    }
++                }
++                let r = two.frame(e.clone());
++                frames += 1; events += r.main.len();
++                if r.now != r.main {
++                    *unlike.entry(format!("pointer gone in the frame {gone}")).or_default() += 1;
++                    if !gone { println!("UNLIKE {seed} {e:?}\n  main {:?}\n  here {:?}", r.main, r.now); }
++                }
++            }
++        }
++        println!("MOUSE frames {frames} events {events} unlike {unlike:?}");
++    }
++    impl Rng { fn pick(&mut self, of: &[f32]) -> f32 { of[self.n(of.len())] } }
++
++    /// The fingers on a screen, as the web backend tells of them.
++    #[derive(Default)]
++    struct Screen { down: Vec<(u64, Pos2)>, primary: Option<u64>, next: u64, native: bool }
++    impl Screen {
++        fn touch(id: u64, phase: TouchPhase, pos: Pos2) -> Event {
++            Event::Touch { device_id: egui::TouchDeviceId(0), id: egui::TouchId(id), phase, pos, force: None }
++        }
++        fn press(pos: Pos2, pressed: bool) -> Event {
++            Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
++        }
++        fn lead(&mut self) -> Pos2 {
++            if !self.primary.is_some_and(|p| self.down.iter().any(|d| d.0 == p)) { self.primary = self.down.first().map(|d| d.0); }
++            self.down.iter().find(|d| Some(d.0) == self.primary).unwrap().1
++        }
++        fn start(&mut self, at: Pos2) -> (u64, Vec<Event>) {
++            let id = self.next; self.next += 1;
++            self.down.push((id, at));
++            if self.native {
++                let mut e = vec![Self::touch(id, TouchPhase::Start, at)];
++                if self.primary.is_none() { self.primary = Some(id); e.extend([Event::PointerMoved(at), Self::press(at, true)]); }
++                return (id, e);
++            }
++            let lead = self.lead();
++            (id, vec![Self::press(lead, true), Self::touch(id, TouchPhase::Start, at)])
++        }
++        fn moved(&mut self, by: &[(u64, Pos2)]) -> Vec<Event> {
++            for (id, at) in by { self.down.iter_mut().find(|d| d.0 == *id).unwrap().1 = *at; }
++            let mut e = vec![];
++            if self.native {
++                for (id, at) in by { e.push(Self::touch(*id, TouchPhase::Move, *at)); if self.primary == Some(*id) { e.push(Event::PointerMoved(*at)); } }
++                return e;
++            }
++            e.push(Event::PointerMoved(self.lead()));
++            e.extend(by.iter().map(|(id, at)| Self::touch(*id, TouchPhase::Move, *at)));
++            e
++        }
++        fn end(&mut self, id: u64) -> Vec<Event> {
++            let at = self.down.iter().find(|d| d.0 == id).unwrap().1;
++            if self.native {
++                self.down.retain(|d| d.0 != id);
++                let mut e = vec![Self::touch(id, TouchPhase::End, at)];
++                if self.primary == Some(id) { self.primary = None; e.extend([Self::press(at, false), Event::PointerGone]); }
++                return e;
++            }
++            let lead = self.lead();
++            self.down.retain(|d| d.0 != id);
++            vec![Self::press(lead, false), Event::PointerGone, Self::touch(id, TouchPhase::End, at)]
++        }
++        /// The web's cancel says nothing of the pointer; the native one takes it away unreleased.
++        fn cancel(&mut self) -> Vec<Event> {
++            let mut e: Vec<Event> = self.down.drain(..).map(|(id, at)| Self::touch(id, TouchPhase::Cancel, at)).collect();
++            if self.native { self.primary = None; e.push(Event::PointerGone); }
++            e
++        }
++    }
++
++    #[test]
++    fn rv_after_a_cancel() {
++        for native in [false, true] {
++            for fingers in [1, 2] {
++                let two = Two::new();
++                let mut s = Screen { native, ..Default::default() };
++                let (a, e) = s.start(pos2(200.0, 300.0)); two.frame(e);
++                if fingers == 2 { let (_, e) = s.start(pos2(300.0, 300.0)); two.frame(e); }
++                two.frame(s.moved(&[(a, pos2(230.0, 300.0))]));
++                let r = two.frame(s.cancel());
++                println!("CANCEL native {native} fingers {fingers}: {:?} cursor {:?}", r.now, r.cursor);
++                let r = two.frame(vec![]);
++                println!("  a frame on: {:?} cursor {:?} still held {}", r.now, r.cursor, r.down_on);
++                // Now a finger on the other pane.
++                let (b, e) = s.start(pos2(600.0, 300.0));
++                let r = two.frame(e); println!("  other pane down: {:?} held {}", r.now, r.down_on);
++                let r = two.frame(s.moved(&[(b, pos2(660.0, 300.0))])); println!("  other pane dragged: here {:?} | main {:?}", r.now, r.main);
++                let r = two.frame(s.end(b)); println!("  other pane lifted: here {:?} | main {:?}", r.now, r.main);
++                let (b, e) = s.start(pos2(600.0, 300.0)); two.frame(e);
++                let r = two.frame(s.end(b)); println!("  other pane tapped: here {:?} | main {:?}", r.now, r.main);
++                let two = Two::new();
++                let mut s = Screen { native, ..Default::default() };
++                let (a, e) = s.start(pos2(200.0, 300.0)); two.frame(e);
++                two.frame(s.moved(&[(a, pos2(201.0, 300.0))])); two.frame(s.cancel()); two.frame(vec![]);
++                let (b, e) = s.start(pos2(600.0, 300.0)); two.frame(e);
++                let r = two.frame(s.end(b)); println!("  cancel then a tap on the other pane: here {:?} | main {:?}", r.now, r.main);
++                let (b, e) = s.start(pos2(100.0, 100.0)); two.frame(e);
++                let r = two.frame(s.end(b)); println!("  then a tap here: {:?}", r.now);
++            }
++        }
++    }
++
++    /// Random fingers on two panes: what each gesture may say.
++    #[test]
++    fn rv_random_fingers() {
++        let mut said: BTreeMap<String, usize> = BTreeMap::new();
++        for seed in 0..4000u64 {
++            let mut g = rng(seed);
++            let two = Two::new();
++            let mut s = Screen { native: seed % 2 == 1, ..Default::default() };
++            let slow = seed % 5 == 0; // several events in one frame
++            // The gesture: whose, how many at most, the first finger's way.
++            let (mut here, mut most, mut far, mut from, mut pan) = (false, 0usize, 0.0f64, Pos2::ZERO, [0.0f64; 2]);
++            let mut why = String::new();
++            let mut bad = |k: &str, more: String| { *said.entry(k.into()).or_default() += 1; if said[k] < 3 { println!("ODD {seed} {k} {more}"); } };
++            for _ in 0..60 {
++                let mut e = vec![];
++                let mut lifted_all = false; let mut taps = 0; let mut crossed = false; let mut ended = false;
++                let mut began = false;
++                let acts = if slow { 1 + g.n(3) } else { 1 };
++                for _ in 0..acts {
++                    let k = g.n(10);
++                    if s.down.is_empty() || (k == 0 && s.down.len() < 4) {
++                        let at = pos2(g.r(10.0, 790.0) as f32, g.r(10.0, 590.0) as f32);
++                        if s.down.is_empty() { if lifted_all || began { break; } here = at.x < 400.0; most = 0; far = 0.0; from = at; pan = [0.0; 2]; began = true; }
++                        e.extend(s.start(at).1);
++                        most = most.max(s.down.len());
++                    } else if k <= 2 {
++                        let id = s.down[g.n(s.down.len())].0;
++                        ended |= began;
++                        e.extend(s.end(id));
++                        if s.down.is_empty() { lifted_all = true; if most == 1 && far <= 5.9 { taps = 1; } break; }
++                    } else {
++                        let d = if g.n(2) == 0 { 2.0 } else { 40.0 };
++                        let by: Vec<_> = s.down.iter().map(|&(id, p)| (id, p + vec2(g.r(-d, d) as f32, g.r(-d, d) as f32))).collect();
++                        let first = by[0].1;
++                        crossed |= began && (first.x < 400.0) != here;
++                        e.extend(s.moved(&by));
++                        if most == 1 { far = far.max(f64::from((first - from).length())); }
++                    }
++                }
++                if began { why = format!("{}{}", if crossed { ", down and over the edge in one frame" } else { "" }, if ended { ", down and another up in one frame" } else { "" }); }
++                let single = most == 1;
++                let last = s.down.first().map(|d| d.1);
++                let r = two.frame(e);
++                let moves: Vec<_> = r.now.iter().filter(|e| !matches!(e, ViewportEvent::Click { .. })).collect();
++                let clicks = r.now.len() - moves.len();
++                if moves.iter().any(|e| matches!(e, ViewportEvent::Drag { .. } | ViewportEvent::Scroll { .. })) { bad("a drag of a button from fingers", format!("{:?}", r.now)); }
++                if !here && !r.now.is_empty() { bad(&format!("begun elsewhere, said here{why}"), format!("{:?}", r.now)); }
++                if clicks > 0 && (!lifted_all || !single || far > 6.1) { bad("a click that is no tap", format!("most {most} far {far} {:?}", r.now)); }
++                if clicks > 1 { bad("two clicks", String::new()); }
++                if here && taps == 1 && clicks == 0 { bad(if began { "a tap in one frame not said" } else { "a tap not said" }, format!("far {far}")); }
++                if here && single && !(began && lifted_all) {
++                    for m in &moves { if let ViewportEvent::TouchDrag { delta_px: [x, y] } = m { pan[0] += x; pan[1] += y; } }
++                    if let Some(at) = last { if far > 6.1 {
++                        let want = [f64::from(at.x - from.x), f64::from(at.y - from.y)];
++                        if (want[0] - pan[0]).hypot(want[1] - pan[1]) > 1e-2 { bad(&format!("the point is not under the finger{why}"), format!("{want:?} {pan:?}")); }
++                    } }
++                }
++                if lifted_all && g.n(3) > 0 { let r = two.frame(vec![]); if !r.now.is_empty() || r.cursor.is_some() { bad("something after the lift", format!("{:?} {:?}", r.now, r.cursor)); } }
++            }
++        }
++        println!("FINGERS {said:?}");
++    }
++
++    /// Hands: which motion begins, and what else comes of it.
++    #[test]
++    fn rv_hands() {
++        use input::{Touch as T, TouchPhase as P, TouchThresholds, Touches};
++        for split in [false, true] {
++        for kind in ["tilt", "pinch out", "pinch in", "twist", "pinch a thumb still", "twist a thumb still"] {
++            for (lie, lean) in [("beside", 0.0f64), ("aslant", 45.0), ("one above the other", 90.0)] {
++                let mut first: BTreeMap<&str, usize> = BTreeMap::new();
++                let (mut other, mut none, n) = (0usize, 0usize, 600u64);
++                let (mut worst_turn, mut worst_zoom) = (0.0f64, 0.0f64);
++                for seed in 0..n {
++                    let mut g = rng(seed * 31 + 5);
++                    let gap = if kind == "pinch out" || kind == "pinch a thumb still" { g.r(50.0, 120.0) } else { g.r(90.0, 260.0) };
++                    let th = (lean + g.r(-15.0, 15.0)).to_radians();
++                    let (c, si) = (th.cos(), th.sin());
++                    let base = [[200.0 - gap / 2.0 * c, 400.0 + gap / 2.0 * si], [200.0 + gap / 2.0 * c, 400.0 - gap / 2.0 * si]];
++                    let time = g.r(0.25, 0.8);
++                    let lag = [g.r(0.0, 0.04), g.r(0.0, 0.04)];
++                    let size = g.r(60.0, 160.0) * if g.n(2) == 0 { 1.0 } else { -1.0 };
++                    let uneven = [g.r(0.75, 1.0), g.r(0.75, 1.0)];
++                    let drift = [g.r(-14.0, 14.0), g.r(-14.0, 14.0)];
++                    let mut wob = [[0.0f64; 2]; 2];
++                    let path = |k: usize, t: f64| -> [f64; 2] {
++                        let u = ((t - lag[k]) / time).clamp(0.0, 1.0);
++                        let q = u * u * u * (10.0 - 15.0 * u + 6.0 * u * u);
++                        let sg = if k == 0 { -1.0 } else { 1.0 };
++                        let b = base[k];
++                        let still = kind.ends_with("still") && k == 0;
++                        let [x, y] = match kind {
++                            "tilt" => [b[0], b[1] + size * uneven[k] * q],
++                            "pinch in" => { let m = gap * 0.35 * uneven[k] * q; [b[0] - sg * m * c, b[1] + sg * m * si] }
++                            _ if still => b,
++                            "pinch out" | "pinch a thumb still" => { let m = size.abs() * uneven[k] * q; [b[0] + sg * m * c, b[1] - sg * m * si] }
++                            _ => { // twist, about the middle or the thumb
++                                let a = (size / 130.0) * q;
++                                let o = if kind.ends_with("still") { base[0] } else { [200.0, 400.0] };
++                                let (x, y) = (b[0] - o[0], b[1] - o[1]);
++                                [o[0] + x * a.cos() - y * a.sin(), o[1] + x * a.sin() + y * a.cos()]
++                            }
++                        };
++                        [x + drift[0] * q, y + drift[1] * q]
++                    };
++                    let down = |k: usize| T { finger: k as u64, phase: P::Down, at: base[k] };
++                    let (mut t, _) = Touches::default().step([down(0), down(1)], |_| true, VIEW, &TouchThresholds::DEFAULT);
++                    let mut began: Option<&str> = None;
++                    let (mut zoom, mut turn, mut tilt) = (0.0f64, 0.0f64, 0.0f64);
++                    let mut i = 0;
++                    while (i as f64) / 60.0 < time + 0.1 {
++                        i += 1;
++                        let now = i as f64 / 60.0;
++                        let mut ms = vec![];
++                        for k in 0..2 {
++                            for d in 0..2 { wob[k][d] = 0.8 * wob[k][d] + 0.5 * g.g(); }
++                            // A backend that tells of one finger an event before the other.
++                            let when = if split && k == 1 { now - 1.0 / 60.0 } else { now };
++                            let p = path(k, when);
++                            ms.push(T { finger: k as u64, phase: P::Moved, at: [p[0] + wob[k][0], p[1] + wob[k][1]] });
++                        }
++                        let (next, events) = t.step(ms, |_| true, VIEW, &TouchThresholds::DEFAULT);
++                        t = next;
++                        for e in events {
++                            let k = match e {
++                                ViewportEvent::Pinch { factor } => { zoom += factor.ln(); "pinch" }
++                                ViewportEvent::TouchTilt { down } => { tilt += down; "tilt" }
++                                ViewportEvent::TouchTurn { radians } => { turn += radians; "twist" }
++                                ViewportEvent::TouchDrag { .. } => continue,
++                                _ => "?",
++                            };
++                            began.get_or_insert(k);
++                        }
++                    }
++                    let meant = if kind.starts_with("pinch") { "pinch" } else if kind.starts_with("twist") { "twist" } else { "tilt" };
++                    match began { None => none += 1, Some(b) => {
++                        *first.entry(b).or_default() += 1;
++                        if b == meant {
++                            let mixed = match meant { "pinch" => turn != 0.0 || tilt != 0.0, "twist" => zoom != 0.0 || tilt != 0.0, _ => false };
++                            other += usize::from(mixed);
++                            if meant == "pinch" { worst_turn = worst_turn.max(turn.abs()); }
++                            if meant == "twist" { worst_zoom = worst_zoom.max(zoom.abs()); }
++                        }
++                    } }
++                }
++                println!("HAND split {split} {kind} {lie}: begins {first:?} none {none} of {n}; another joins {other}; most turned in a pinch {:.0} deg, most zoomed in a twist x{:.2}", worst_turn.to_degrees(), worst_zoom.exp());
++            }
++        }
++        }
++    }
++
++    /// Off a page, any stream of touches is what main makes of it.
++    #[test]
++    fn rv_touches_off_a_page_are_as_on_main() {
++        let (mut frames, mut events, mut unlike) = (0, 0, 0);
++        for seed in 0..4000u64 {
++            let mut g = rng(seed);
++            let two = Two::on(false);
++            let mut s = Screen { native: seed % 4 != 0, ..Default::default() };
++            for _ in 0..40 {
++                let mut e = vec![];
++                for _ in 0..1 + g.n(2) {
++                    let k = g.n(10);
++                    if s.down.is_empty() || (k == 0 && s.down.len() < 3) { e.extend(s.start(pos2(g.r(10.0, 790.0) as f32, g.r(10.0, 590.0) as f32)).1); }
++                    else if k == 1 { let id = s.down[g.n(s.down.len())].0; e.extend(s.end(id)); }
++                    else if k == 2 && g.n(3) == 0 { e.extend(s.cancel()); }
++                    else { let d = if g.n(2) == 0 { 2.0 } else { 40.0 }; let by: Vec<_> = s.down.iter().map(|&(id, p)| (id, p + vec2(g.r(-d, d) as f32, g.r(-d, d) as f32))).collect(); e.extend(s.moved(&by)); }
++                }
++                let r = two.frame(e);
++                frames += 1; events += r.main.len();
++                if r.now != r.main { unlike += 1; }
++            }
++        }
++        println!("OFFPAGE frames {frames} events {events} unlike {unlike}");
++    }
++
++    /// The point of the target's plane under a pixel, and how far, in pixels, what
++    /// was under the fingers' middle ends from it.
++    #[test]
++    fn rv_the_middle_of_a_pinch() {
++        use input::{fold_events, InputMap, Touch as T, TouchPhase as P, TouchThresholds, Touches, ViewportSize};
++        let view = ViewportSize { width_px: 400.0, height_px: 600.0 };
++        let at = |c: &crate::camera::Camera, p: [f64; 2]| {
++            let high = 2.0 * c.distance() * libm::tan(c.fov_y() / 2.0);
++            let (x, y) = ((p[0] - 200.0) * high / 600.0, (300.0 - p[1]) * high / 600.0);
++            let (r, u, t) = (c.right(), c.up(), c.target());
++            [t.x + r.x * x + u.x * y, t.y + r.y * x + u.y * y, t.z + r.z * x + u.z * y]
++        };
++        // Where a world point stands on the screen.
++        let seen = |c: &crate::camera::Camera, p: [f64; 3]| {
++            let (r, u, t) = (c.right(), c.up(), c.target());
++            let f = r.cross(u); // toward the eye
++            let d = [p[0] - t.x, p[1] - t.y, p[2] - t.z];
++            let dot = |v: pncad::geom_core::Vec3<f64>| d[0] * v.x + d[1] * v.y + d[2] * v.z;
++            let k = 300.0 / libm::tan(c.fov_y() / 2.0) / (c.distance() - dot(f));
++            [200.0 + dot(r) * k, 300.0 - dot(u) * k]
++        };
++        for (what, twist, wobble, out) in [("a pinch", 0.0, 0.0, 2.0f64), ("a wobbling pinch", 0.0, 1.0, 2.0), ("to the closest zoom", 0.0, 1.0, 4000.0), ("back from the farthest", 0.0, 1.0, 0.0005), ("a twist joined in", 0.8, 1.0, 3.0), ("a twist joined in, looking down", 0.8, 1.0, 3.0), ("twist alone", 0.8, 0.0, 1.0), ("twist alone, wobbling", -2.2, 1.0, 1.0), ("twist alone, wobbling, looking down", 1.5, 1.0, 1.0), ("a twist and a pinch in, looking down", -1.2, 1.0, 0.4)] {
++            let mut worst = 0.0f64; let mut mean = 0.0f64; let mut steps = 0.0f64; let mut close = f64::MAX; let n = 300; let mut other: BTreeMap<&str, usize> = BTreeMap::new();
++            for seed in 0..n {
++                let mut g = rng(seed);
++                let mut camera = crate::camera::Camera::default();
++                if what.ends_with("down") { camera = fold_events(&InputMap::DEFAULT, &camera, view, &[ViewportEvent::TouchTilt { down: 1.0e4 }]).camera; }
++                let mid = [g.r(60.0, 340.0), g.r(100.0, 500.0)];
++                let to = if seed % 2 == 0 { mid } else { [mid[0] + g.r(-50.0, 50.0), mid[1] + g.r(-50.0, 50.0)] };
++                let th = g.r(0.0, 3.0);
++                // Several pinches where one hand has not the reach.
++                let each: f64 = 3.0; let rounds = (out.ln().abs() / each.ln()).ceil().max(1.0) as usize;
++                let by = (out.ln() / rounds as f64).exp();
++                let mut under = None;
++                for _ in 0..rounds {
++                    let half0 = if by < 1.0 && twist != 0.0 { 160.0 } else if twist != 0.0 { 70.0 } else if by > 1.0 { 30.0 } else { 30.0 / by };
++                    let place = |t: f64| {
++                        let half = half0 * by.powf(t); let a = th + twist * t;
++                        let (x, y) = (mid[0] + (to[0] - mid[0]) * t, mid[1] + (to[1] - mid[1]) * t);
++                        [[x - half * a.cos(), y - half * a.sin()], [x + half * a.cos(), y + half * a.sin()]]
++                    };
++                    let p = place(0.0);
++                    let (mut t, _) = Touches::default().step([T { finger: 0, phase: P::Down, at: p[0] }, T { finger: 1, phase: P::Down, at: p[1] }], |_| true, VIEW, &TouchThresholds::DEFAULT);
++                    let mut last = p; under = None; let mut kind: Option<&str> = None;
++                    for i in 1..=40 {
++                        let mut q = place(f64::from(i) / 40.0);
++                        for f in &mut q { for c in f { *c += wobble * g.g() * 0.5; } }
++                        let (next, e) = t.step([T { finger: 0, phase: P::Moved, at: q[0] }, T { finger: 1, phase: P::Moved, at: q[1] }], |_| true, VIEW, &TouchThresholds::DEFAULT);
++                        t = next;
++                        let m = |p: [[f64; 2]; 2]| [(p[0][0] + p[1][0]) / 2.0, (p[0][1] + p[1][1]) / 2.0];
++                        for e in &e { match e { ViewportEvent::TouchTilt { .. } => { kind.get_or_insert("tilt"); } ViewportEvent::TouchTurn { .. } => { kind.get_or_insert("twist"); } ViewportEvent::Pinch { .. } => { kind.get_or_insert("pinch"); } _ => {} } }
++                        if i == 40 { *other.entry(kind.unwrap_or("nothing")).or_default() += 1; }
++                        if !e.is_empty() && under.is_none() { under = Some(at(&camera, m(last))); }
++                        let before = camera;
++                        camera = fold_events(&InputMap::DEFAULT, &camera, view, &e).camera;
++                        if let (Some(w), false, Some("pinch" | "twist")) = (under, e.is_empty(), kind) {
++                            let _ = before;
++                            let s = seen(&camera, w); let m = m(q);
++                            let off = (s[0] - m[0]).hypot(s[1] - m[1]);
++                            worst = worst.max(off); mean += off; steps += 1.0;
++                        }
++                        close = close.min(camera.distance());
++                        last = q;
++                    }
++                }
++            }
++            println!("MIDDLE {what}: off by {:.3} px at worst, {:.3} on average, closest {close:.3e}, begins {other:?}", worst, mean / steps.max(1.0));
++        }
++    }
++}
