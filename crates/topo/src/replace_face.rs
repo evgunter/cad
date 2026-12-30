@@ -3214,7 +3214,15 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     over_wider_regions(
         &mut plans,
         landed,
-        |landed| pair_sections(body, &boundary, (charts, &slots), landed, band),
+        |landed| {
+            pair_sections(
+                body,
+                &landed.keys().copied().collect::<Vec<_>>(),
+                (charts, &slots),
+                landed,
+                band,
+            )
+        },
         planned,
         |i, plan| ended(plan, loops[i].as_ref()),
         band,
@@ -7265,12 +7273,16 @@ fn over_wider_regions<T: Decide>(
     if left.is_empty() {
         return Ok(());
     }
-    let pairs = read(&landed);
     for pair in left {
         let mut again = Vec::new();
         let mut whole = true;
-        for (i, plan) in plans.iter().enumerate().filter(|(_, p)| p.pair() == pair) {
-            let mut wider = planned(plan.edge, &pairs)?;
+        for (i, plan) in plans
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.pair() == pair && landed.contains_key(&p.edge))
+        {
+            let one = BTreeMap::from([(plan.edge, landed[&plan.edge].clone())]);
+            let mut wider = planned(plan.edge, &read(&one))?;
             if let Some(refused) = wider.refused.take() {
                 return Err(refused);
             }
