@@ -54,6 +54,13 @@
 //!   corner is a point of the section, so the pairing only chooses which
 //!   corners are read.
 //!
+//! - **A cut corner** is a corner of each rectangle at one point, proved
+//!   so to within the band's zero (`SplineKnownRead::CutCorner`), where
+//!   no two faces have such vertices ([`chart_corners_met`]). As a side is
+//!   asked for whole, a corner is asked for whatever the cuts left of it: the
+//!   pair's reading is over the two whole charts, and meets the section
+//!   there. It is a point of both walls, and may be one of neither face.
+//!   One the pair's reading cannot read is as one not handed in.
 //! - **A corner on a side** ([`PairStand`]) is a vertex of one face at a
 //!   corner of its wall's rectangle that the operation decided inside an
 //!   edge of the other's ([`super::Mints::landed`]), that edge's image a
@@ -69,7 +76,9 @@
 
 use geom::Surface;
 use geom_brep::KnownPair;
-use geom_brep::ssi::{BoundaryChart, ChartAxis, ChartCorner, ChartSide, PairStand};
+use geom_brep::ssi::{
+    BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand,
+};
 use geom_core::k_stats::{Magnitude, decide_magnitude, proved};
 use geom_core::{Band, Decide, Margin, Point3, Real};
 
@@ -85,6 +94,8 @@ geom_core::decisions! {
     pub enum SplineKnownRead {
         /// Two corners are one point.
         SharedCorner,
+        /// Two corners of the charts are one point, with no vertex there.
+        CutCorner,
         /// Two edges along one side are one row.
         SharedRow,
         /// An end of one face's edge is a point of the other's.
@@ -239,6 +250,7 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
             found.push(Found::of(Operand::A, [sf, sg], &row.images));
             known.rows.push(row);
         }
+        known.cut_corners = chart_corners_met([na, nb], band);
         sides
     });
     let mut refused = None;
@@ -322,13 +334,20 @@ pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
                 Ok(Magnitude::Positive)
             );
             if !apart {
-                let pair = geom_brep::ssi::PairCorner([cf, cg]);
+                let pair = PairCorner([cf, cg]);
                 if !known.corners.contains(&pair) {
                     known.corners.push(pair);
                 }
             }
         }
     }
+    // Handed in by the faces' own vertices, and not as a cut's.
+    let KnownPair {
+        corners,
+        cut_corners,
+        ..
+    } = known;
+    cut_corners.retain(|c| !corners.contains(c));
     refused.map_or(Ok(()), Err)
 }
 
@@ -439,6 +458,35 @@ pub(super) fn add_stands<T: Decide + AtRestPolicy>(
     }
 }
 
+/// **Each corner of the one chart at one point with a corner of the
+/// other's**, proved so to within the band's zero.
+fn chart_corners_met<T: Decide>(nets: [&geom::NurbsSurface<T>; 2], band: Band) -> Vec<PairCorner> {
+    let [of_f, of_g] = nets.map(chart_corners);
+    let mut met = Vec::new();
+    for &(cf, pf) in &of_f {
+        for &(cg, pg) in &of_g {
+            if within(SplineKnownRead::CutCorner, pf, pg, band) {
+                met.push(PairCorner([cf, cg]));
+            }
+        }
+    }
+    met
+}
+
+/// The four corners of `net`'s chart, each with the wall's point there.
+fn chart_corners<T: Decide>(net: &geom::NurbsSurface<T>) -> [(ChartCorner, Point3<T>); 4] {
+    let (du, dv) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+    let ends = [ChartEnd::Low, ChartEnd::High];
+    core::array::from_fn(|k| {
+        let (u, v) = (ends[k / 2], ends[k % 2]);
+        let at = |end, (lo, hi)| match end {
+            ChartEnd::Low => lo,
+            ChartEnd::High => hi,
+        };
+        (ChartCorner { u, v }, net.eval(at(u, du), at(v, dv)))
+    })
+}
+
 /// The sides of two charts handed in whole ([`whole_sides`]).
 struct WholeSides<T: AtRestPolicy> {
     rows: Vec<geom_brep::KnownRow<T>>,
@@ -455,7 +503,6 @@ struct WholeSides<T: AtRestPolicy> {
 /// faces' edges are not read: a shared side that is an edge of neither is
 /// in the pair's reading as any other is.
 fn whole_sides<T: Decide + AtRestPolicy>(walls: [&Surface<T>; 2], band: Band) -> WholeSides<T> {
-    use geom_brep::ssi::{ChartAxis, ChartEnd};
     let mut whole = WholeSides {
         rows: Vec::new(),
         sides: [Vec::new(), Vec::new()],
@@ -674,8 +721,7 @@ fn corners<T: Decide + AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     net: &geom::NurbsSurface<T>,
-) -> Vec<(geom_brep::ssi::ChartCorner, Point3<T>)> {
-    use geom_brep::ssi::ChartCorner;
+) -> Vec<(ChartCorner, Point3<T>)> {
     use geom_core::period::domain_end as end;
     let (du, dv) = (net.knot_values_u().domain(), net.knot_values_v().domain());
     let mut out: Vec<(ChartCorner, Point3<T>)> = Vec::new();
@@ -1799,6 +1845,76 @@ mod known_row_rows {
         };
         let span = row.images[0].params();
         assert_eq!(span, (0.8, 1.2), "`G`'s rim alone");
+    }
+
+    /// **A corner that two walls share is handed in once, whatever the cuts
+    /// left of it**: by the faces' vertices where both have one there, and
+    /// else by the walls, where the two are proved one point. Past the band's
+    /// zero, in the band or past it, a corner with no vertex is not handed
+    /// in. The pair clears by it from either side.
+    #[test]
+    fn a_corner_two_walls_share_is_handed_in_whatever_its_faces_cover() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let up = |p: Point3<f64>| Point3::new(p.x, p.y, p.z + 1.0);
+        let high = moved(&ring_from(TURN, 0.0), false, up);
+        let whole = ((0.0, TURN), (0.0, 1.0));
+        let next = ((TURN, 2.0 * TURN), (1.0, 2.0));
+        let cut_low = ((0.2, 0.8), (0.2, 0.7));
+        let cut_high = ((TURN + 0.2, TURN + 0.8), (1.3, 2.0));
+        for (what, f, g, k, held, cut) in [
+            ("both", whole, next, 0.0, 1, 0),
+            ("the first cut", cut_low, next, 0.0, 0, 1),
+            ("the second cut", whole, cut_high, 0.0, 0, 1),
+            ("each cut", cut_low, cut_high, 0.0, 0, 1),
+            ("half an ε off", cut_low, cut_high, 0.5, 0, 1),
+            ("two ε off", cut_low, cut_high, 2.0, 0, 0),
+            ("twenty ε off", cut_low, cut_high, 20.0, 0, 0),
+        ] {
+            let wall = scaled(&high, false, 1.0 + k * band().zero());
+            let (mut a, fa, sf) = sheet_on(low.clone(), f.0, f.1);
+            let (mut b, gb, sg) = sheet_on(wall, g.0, g.1);
+            // The images a finished body stores, which a face's own corners
+            // are read off.
+            if k == 0.0 {
+                crate::mint_pcurves_of(&mut a, &[fa], Tol::witness()).expect("rows");
+                crate::mint_pcurves_of(&mut b, &[gb], Tol::witness()).expect("rows");
+            }
+            let (x, y) = ((&a, fa, &sf), (&b, gb, &sg));
+            for (first, second) in [(x, y), (y, x)] {
+                let known = shared(first, second).expect("shared");
+                let handed = (known.corners.len(), known.cut_corners.len());
+                assert_eq!(handed, (held, cut), "{what}");
+                assert!(known.rows.is_empty(), "{what}");
+                if held + cut == 1 {
+                    let lane = Some(geom_brep::SsiLane::marched());
+                    let got =
+                        geom_brep::spline_pair_section(first.2, second.2, known, lane, band());
+                    assert!(got.is_ok(), "{what}: {:?}", got.err());
+                }
+            }
+        }
+        // A wall in two faces, one of which has the corner.
+        let sheet = |net: &NurbsSurface<f64>, (us, vs): ((f64, f64), (f64, f64))| {
+            let (mut body, key, wall) = sheet_on(net.clone(), us, vs);
+            crate::mint_pcurves_of(&mut body, &[key], Tol::witness()).expect("rows");
+            (body, key, wall)
+        };
+        let faces = [sheet(&low, cut_low), sheet(&low, whole)];
+        let (b, g, sg) = sheet(&high, next);
+        for order in [[0, 1], [1, 0]] {
+            let mut known = super::Known::default();
+            for k in order {
+                let (a, f, sf) = &faces[k];
+                super::add_shared(&mut known, (a, *f, sf), (&b, g, &sg), &[], band())
+                    .expect("reads");
+            }
+            let geom_brep::KnownPair {
+                corners,
+                cut_corners,
+                ..
+            } = known.pair;
+            assert_eq!((corners.len(), cut_corners.len()), (1, 0), "{order:?}");
+        }
     }
 
     /// The wall on [`ring_over`]'s rim at `z = 1`, quadratic in height,
