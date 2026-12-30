@@ -1966,6 +1966,8 @@ mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 mod a_cylinder_through_a_hole_tangent_to_its_wall;
 #[path = "a_half_ball_on_a_turned_rod.rs"]
 mod a_half_ball_on_a_turned_rod;
+#[path = "a_half_torus_is_cut_again_across_its_oval.rs"]
+mod a_half_torus_is_cut_again_across_its_oval;
 #[path = "a_loft_cut_twice_unites_again.rs"]
 mod a_loft_cut_twice_unites_again;
 #[path = "a_mirrored_body_is_its_image.rs"]
