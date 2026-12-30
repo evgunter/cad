@@ -86,8 +86,8 @@ pub enum DoorReach<'r, T: Real> {
 impl<'r, T: Real> DoorReach<'r, T> {
     /// The coaxial doors' lever: the edge's, or the region's far side from
     /// the farther of the two anchors. A coaxial door's operands are a
-    /// cone and a sphere or a torus, each placed at its anchor (the apex,
-    /// the centre), so each one's frame origin is its anchor.
+    /// cone and a sphere or a torus: a cone's anchor is its apex, wherever
+    /// it is held, and the other's its frame's origin, its centre.
     fn about(self, a: &Surface<T>, b: &Surface<T>) -> LeverBounds<T> {
         match self {
             Self::Edge { lever, .. } => lever,
@@ -101,8 +101,12 @@ impl<'r, T: Real> DoorReach<'r, T> {
                 );
                 [a, b]
                     .into_iter()
-                    .filter_map(Surface::frame)
-                    .map(|frame| reach.lever_from(frame.origin()))
+                    .filter_map(|s| {
+                        s.cone()
+                            .map(geom::Cone::apex)
+                            .or_else(|| s.frame().map(|frame| frame.origin()))
+                    })
+                    .map(|anchor| reach.lever_from(anchor))
                     .reduce(Lever::max)
                     .unwrap_or_else(|| unreachable!("a coaxial door reads two placed surfaces"))
                     .into()
@@ -154,6 +158,46 @@ impl ClosedDoor {
             }),
             &Self::Unclassified { which, why } => {
                 Err(SectionError::RoutesToGeneralRung { pair: which, why })
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use geom_core::{Tol, Vec3};
+
+    use super::*;
+
+    /// **A coaxial door levers its pose at the region's far side from the
+    /// cone's apex, wherever the cone is held.** The wall is a unit round
+    /// four meters up from its apex, and the region ends at that rim: a
+    /// lever read from the held point is the rim's radius.
+    #[test]
+    fn a_coaxial_doors_lever_is_from_the_apex_wherever_the_cone_is_held() {
+        let slope = geom::ConeSlope::fixture(0.25);
+        let up =
+            |z: f64| geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::unit_z(), Vec3::unit_x());
+        let round = |r: f64| geom::Radius::fixture(r, Tol::witness());
+        let ball = Surface::Sphere {
+            frame: up(4.0),
+            radius: round(1.0),
+        };
+        let rim = Point3::new(1.0, 0.0, 4.0);
+        let region =
+            Reach::Region(geom::cover::Cover::segment(Point3::new(0.5, 0.0, 4.0), rim).unwrap());
+        let far = region.lever_from(Point3::origin()).length();
+        assert!(far >= 17.0_f64.sqrt(), "{far} m to a rim past it");
+        for cone in [
+            geom::Cone::at_apex(up(0.0), slope),
+            geom::Cone::at_circle(up(4.0), round(1.0), slope),
+            geom::Cone::at_circle(up(2.0), round(0.5), slope),
+        ] {
+            let cone = Surface::Cone(cone);
+            for (a, b) in [(&cone, &ball), (&ball, &cone)] {
+                let lever = DoorReach::Region(&region).about(a, b).above().length();
+                assert!((lever - far).abs() < 1e-12, "{cone:?}: {lever} for {far}");
             }
         }
     }
