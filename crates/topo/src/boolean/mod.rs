@@ -943,12 +943,16 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order => {
                 return None;
             }
-            // What an answer says of two conics' meetings. It refuses nothing
+            // What an answer says of two spans' meetings. It refuses nothing
             // itself, but it can turn between a leaf and its witness.
             R::OnFirst | R::OnSecond => CrossingDecision::OnEdge.subject(),
-            R::Alike | R::Whole | R::Crosses | R::FirstFlank | R::SecondFlank => {
-                "how two edges' carriers meet"
-            }
+            R::Alike
+            | R::Whole
+            | R::Crosses
+            | R::FirstFlank
+            | R::SecondFlank
+            | R::BesideRun
+            | R::TookIn => "how two edges' carriers meet",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1268,7 +1272,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallOver => {
                 "which way over a face of the body a wall of a straight edge lying in that face leans"
             }
-            R::WallSide => {
+            R::WallSide | R::WallSideStraddle => {
                 "which side of a face of the body a wall of a straight edge lying in that face stands on"
             }
             R::WallParts => {
@@ -1331,8 +1335,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::LineWedgeRead as R;
-        // The line's wedges the result gate reads (`census::line_wedges`),
-        // tier 3's pinch-corner reading under names of its own.
+        // The line's wedges the result gate reads (`census::line_wedges`).
         return Some(match read {
             R::AfterLeaving
             | R::BeforeArriving
@@ -7868,7 +7871,8 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { operand, why, .. } => write!(
                 f,
                 "an edge of the {} operand meets a face of the other, one of the two a \
-                 spline (NURBS), where the Boolean cannot count its crossings: {}. \
+                 spline (NURBS) or the edge a torus's plane section, where the Boolean \
+                 cannot count its crossings: {}. \
                  Recourse: move the \
                  parts so that edge crosses the face cleanly or stays clear of it",
                 operand_word(*operand),
@@ -9177,8 +9181,10 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let decls = &*glue::decided_glue(&over_a, &over_b, &none, band)?;
     validate_declarations(a_operand, b_operand, decls)?;
     let verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
-    let (sections, _) = glue::section_door(&over_a, &over_b, decls, T::ssi_lane(), band);
-    let declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
+    let one_carrier: Vec<_> = verified.one_carrier.keys().copied().collect();
+    let (sections, _) =
+        glue::section_door(&over_a, &over_b, (decls, &one_carrier), T::ssi_lane(), band);
+    let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9204,8 +9210,9 @@ pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,
@@ -9243,7 +9250,7 @@ pub fn sweep_split(
     BooleanError,
 > {
     let band = Band::linear(tol)?;
-    let declared = GluedPairs::default();
+    let mut declared = GluedPairs::default();
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9254,8 +9261,9 @@ pub fn sweep_split(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         SweepStrategy::Realized,
@@ -9288,7 +9296,7 @@ pub fn sweep_records(
     tol: Tol,
 ) -> Result<(ReductionContacts, [usize; 4]), BooleanError> {
     let band = Band::linear(tol)?;
-    let declared = GluedPairs::default();
+    let mut declared = GluedPairs::default();
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
     reduce::gate_maximal_faces(a_operand, Operand::A, band, tol)?;
     reduce::gate_maximal_faces(b_operand, Operand::B, band, tol)?;
@@ -9298,8 +9306,9 @@ pub fn sweep_records(
     let knobs = reduce::SweepKnobs::default();
     reduce::sweep_and_settle(
         (&mut a, &mut b),
+        [a_operand, b_operand],
         &crate::sector_shape::SlitTips::of_operands(a_operand, b_operand),
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,
@@ -9509,7 +9518,14 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             }
         }
     }
-    let (sections, rows) = glue::section_door(a_indexed, b_indexed, decls, T::ssi_lane(), band);
+    let one_carrier: Vec<_> = verified.one_carrier.keys().copied().collect();
+    let (sections, rows) = glue::section_door(
+        a_indexed,
+        b_indexed,
+        (decls, &one_carrier),
+        T::ssi_lane(),
+        band,
+    );
     verified.coincidences.extend(rows);
     let mut declared = GluedPairs::build(decls, verified, a_operand, b_operand, sections, band)?;
     reduce::gate_operand_pairs(a_operand, b_operand, &declared, band, reduce::wants_an_arm)?;
@@ -9539,8 +9555,9 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let over_a = reduce::SweepKnobs::over(a_indexed, strategy);
     reduce::sweep_and_settle(
         (&mut *a, &mut *b),
+        [a_operand, b_operand],
         &tips,
-        &declared,
+        &mut declared,
         &mut acc,
         band,
         strategy,

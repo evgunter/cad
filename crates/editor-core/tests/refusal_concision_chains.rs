@@ -8068,7 +8068,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     face,
                     v_min: 0.5,
                     v_max: 2.0,
-                    shift: -0.75,
+                    slide: -0.75,
                 },
             ),
             (

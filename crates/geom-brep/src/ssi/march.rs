@@ -816,6 +816,27 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
     fn passes(&self, _a: &[f64; N], _b: &[f64; N]) -> bool {
         false
     }
+    /// The end of a march whose step from `inside` is predicted to enter a
+    /// node's box on its way to `predicted`, or `None` where it meets none.
+    /// It is asked before the step is settled: the locus's gradient vanishes
+    /// at a node, so a settle beside one is moved any way by its rounding,
+    /// and may land on another branch through the node with a chord that
+    /// misses the box. May push the branch's last states, as
+    /// [`Self::after_step`] does.
+    ///
+    /// # Errors
+    ///
+    /// The lane's refusal to settle that end.
+    fn enters(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
+        _inside: [f64; N],
+        _predicted: [f64; N],
+        _ctx: &MarchContext<N>,
+    ) -> Result<Option<Self::End>, SsiError> {
+        Ok(None)
+    }
     /// The end of a march whose predicted step to `predicted` would not
     /// settle back onto the locus, or `None` when that is the march
     /// losing its branch. May push the branch's last states, as
@@ -1034,6 +1055,21 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
         self.node_on(a, b).is_some() && self.node_at(b).is_none()
     }
 
+    fn enters(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; N]>,
+        inside: [f64; N],
+        predicted: [f64; N],
+        _ctx: &MarchContext<N>,
+    ) -> Result<Option<RectEnd<N>>, SsiError> {
+        Ok(self.node_on(&inside, &predicted).map(|node| RectEnd::Node {
+            node,
+            inside,
+            outside: predicted,
+        }))
+    }
+
     fn unsettled(
         &self,
         _sys: &S,
@@ -1042,13 +1078,6 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
         predicted: [f64; N],
         ctx: &MarchContext<N>,
     ) -> Result<Option<RectEnd<N>>, SsiError> {
-        if let Some(node) = self.node_on(&inside, &predicted) {
-            return Ok(Some(RectEnd::Node {
-                node,
-                inside,
-                outside: predicted,
-            }));
-        }
         Ok((!self.inside(&predicted, ctx)).then_some(RectEnd::Left {
             inside,
             outside: predicted,
@@ -1502,11 +1531,11 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
     }
 
-    /// A predicted step that will not settle, whose chord meets a
-    /// node's cube, enters the cube as [`Self::after_step`]'s does: near
-    /// the apex, where the cone's gradient vanishes, Newton may fail
-    /// where the march ends anyway.
-    fn unsettled(
+    /// A predicted step whose chord meets a node's cube enters the cube as
+    /// [`Self::after_step`]'s does: near the apex, where the cone's gradient
+    /// vanishes, Newton may fail or leave the cube where the march ends
+    /// anyway.
+    fn enters(
         &self,
         sys: &S,
         states: &mut Vec<[f64; 3]>,
@@ -1518,6 +1547,17 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
             self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
             return Ok(Some(SlabEnd::Node(k)));
         }
+        self.inner.enters(sys, states, inside, predicted, ctx)
+    }
+
+    fn unsettled(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        predicted: [f64; 3],
+        ctx: &MarchContext<3>,
+    ) -> Result<Option<SlabEnd>, SsiError> {
         self.inner.unsettled(sys, states, inside, predicted, ctx)
     }
 }
@@ -1941,6 +1981,18 @@ where
         }
         if next == x {
             return Err(unusable(StepFault::DoesNotMove));
+        }
+
+        // ---- the node a step enters, before it is settled ----
+        if let Some(end) = exit.enters(sys, &mut states, x, next, &ctx)? {
+            held.count(bound);
+            return Ok(Trace {
+                states,
+                end,
+                steps: steps + 1 + halved,
+                longest_step,
+                held,
+            });
         }
 
         // ---- 7. Newton refinement to the surface pair ----
@@ -2780,6 +2832,8 @@ where
 
 #[cfg(test)]
 mod closure_rows;
+#[cfg(test)]
+mod node_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -4258,13 +4312,12 @@ pub(crate) mod tests {
         assert!(from(samples.last().unwrap()) <= floor);
     }
 
-    /// **A predicted step that will not settle, whose chord meets a
-    /// node's cube, ends at the node** as a settled one does, rather
-    /// than losing the branch: near a cone's apex the cone's gradient
-    /// vanishes, and Newton may fail where the march ends anyway. A
-    /// step whose chord meets no cube is the inner exit's to end.
+    /// **A predicted step whose chord meets a node's cube ends at the
+    /// node**, before it is settled: near a cone's apex the cone's gradient
+    /// vanishes, and Newton may fail, or leave the cube, where the march
+    /// ends anyway. A step whose chord meets no cube is marched on.
     #[test]
-    fn an_unsettled_step_into_a_nodes_cube_ends_at_the_node() {
+    fn a_step_predicted_into_a_nodes_cube_ends_at_the_node() {
         use super::{Exit, NodeExit, SlabEnd, SlabExit};
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let ctx = unit_ctx(band);
@@ -4276,11 +4329,11 @@ pub(crate) mod tests {
         };
         let inside = [0.4, 0.0, 0.0];
         let mut states = vec![inside];
-        let end = exit.unsettled(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
+        let end = exit.enters(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
         assert_eq!(end.unwrap(), Some(SlabEnd::Node(0)));
         assert_eq!(states.last(), Some(&node().point.to_array()));
         let mut states = vec![inside];
-        let end = exit.unsettled(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
+        let end = exit.enters(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
         assert_eq!(end.unwrap(), None);
         assert_eq!(states, vec![inside]);
     }
