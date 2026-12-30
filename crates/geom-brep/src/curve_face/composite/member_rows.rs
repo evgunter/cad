@@ -563,6 +563,45 @@ fn a_turn_clear_of_the_plane_leaves_nothing_open_over_a_box() {
     }
 }
 
+/// **A span that ends at its low point, over a box of nothing, where no halving
+/// shows which half holds the turn**: at `f64` it touches the plane there. The
+/// box refuses, and leaves open the sign that it could not read.
+///
+/// Red where the search's signs stay off the record though the end's piece is
+/// not cut: the box refuses with nothing open.
+#[test]
+fn an_end_whose_turn_is_not_found_leaves_it_open() {
+    // The pose's own band: at a wider one the halving finds the turn.
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let low = [
+        0.552_022_644_385_472_8,
+        -0.328_977_355_614_527_2,
+        0.461_022_644_385_472_8,
+        0.331_022_644_385_472_8,
+        0.198_022_644_385_472_8,
+        0.507_022_644_385_472_8,
+        0.396_022_644_385_472_86,
+    ];
+    let family = Family {
+        net: along_x(3, &low.map(|z| z + 0.8 * band.zero()), vec![1.0; 7]),
+        moves: vec![1.0; 7],
+        span: (0.0, 0.120_117_927_740_017_95),
+        form: 0,
+    };
+    let touch = family.member(0.0, band);
+    assert!(
+        touch.as_ref().is_some_and(|met| met.len() == 1),
+        "at f64: {touch:?}"
+    );
+    let bracket = Bracket::open();
+    let met = family.over(Interval::from_bounds(0.0, 0.0), band);
+    let open = bracket.finish().escalations;
+    assert!(
+        met.is_none() && !open.is_empty(),
+        "over a box: {met:?}, open {open:?}"
+    );
+}
+
 /// **Four hundred edges that turn, each well clear of the plane, over a box of
 /// nothing**: every one reads clear and leaves nothing open. Their heights are
 /// a tenth or more from the plane, on a side of it, and they turn once or more.

@@ -3157,7 +3157,8 @@ pub(crate) fn common_line_shift<T: Decide>(
 /// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
 /// - a reading in the band escalates (the outer `Err`);
 /// - a touch the table proved is no root: where it lies in the corner's
-///   way, and no window there is unread, it is [`CornerVerdict::Graze`];
+///   way, and no window there between the carrier's ends is unread, it is
+///   [`CornerVerdict::Graze`];
 /// - a carrier the pose reads lying in the plane has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
 /// - a window over the whole carrier that the composite reads as
@@ -3221,8 +3222,8 @@ pub(crate) fn plane_spline_root(
     };
     // A touch is no crossing: the moved plane grazes the edge there, and moves
     // off it or cuts it twice with any motion. It stops a corner that it lies
-    // in the way of, as a stretch not read does, and is read after those: it
-    // is decided and they are not.
+    // in the way of, as a stretch not read does, and is read after those
+    // between the ends: it is decided and they are not.
     let mut windows = windows;
     let grazed: Vec<_> = (found.iter())
         .filter_map(|m| Some((m.touch()?, m.place.value())))

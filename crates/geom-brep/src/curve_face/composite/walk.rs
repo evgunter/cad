@@ -554,7 +554,7 @@ fn read<T: crate::ScalarLanes>(
                 // A piece whose slope changes sign once turns once, and what
                 // it holds is read there and at its ends.
                 if posed(far)
-                    && let Some(turned) = turn(&piece, &slope)
+                    && let Some(turned) = turn(&piece, &slope, shown_sign)
                 {
                     let narrow = turned.is_narrow(band);
                     let ends = [true, false].map(|at| read(end_value(&piece, at)));
@@ -684,14 +684,21 @@ fn read<T: crate::ScalarLanes>(
                     Meeting::Stretch(_, CompositeRefusal::Unsettled(Unsettled::Tangency))
                 );
                 // The bend is asked only where its answer is the end's.
-                match (tangent && within_box)
-                    .then(|| turn(&piece, &slope))
-                    .flatten()
-                {
-                    Some(turned) if turned.toward == far && turned.is_narrow(band) => {
+                if !(tangent && within_box) {
+                    return met;
+                }
+                match turn(&piece, &slope, shown_sign) {
+                    Some(turned) if turned.toward != far => met,
+                    Some(turned) if turned.is_narrow(band) => {
                         turned_end(&piece, &turned, at_start, far, (&off, &read), band)
                     }
-                    _ => met,
+                    // The piece is not cut: the end refuses, and the search is
+                    // asked again on the record, which holds open the sign
+                    // that stopped it.
+                    _ => {
+                        let _ = turn(&piece, &slope, proved_sign);
+                        met
+                    }
                 }
             };
             let (ra, rb) = (
@@ -857,8 +864,10 @@ fn read<T: crate::ScalarLanes>(
                         // The piece before turned back short of the knot, or
                         // at it, and this one crosses: a touch and a crossing
                         // the band does not part, over their runs.
-                        if let Some(turned) =
-                            slope_row(&before.num, &before.den).and_then(|row| turn(&before, &row))
+                        // The turn was found when the piece was read, and says
+                        // here only how wide the window is.
+                        if let Some(turned) = slope_row(&before.num, &before.den)
+                            .and_then(|row| turn(&before, &row, shown_sign))
                         {
                             window.set((turned.run(&before, &read).0, run.1));
                         }
@@ -1039,12 +1048,17 @@ fn bends<T: Decide>(bend: &[T], sign: impl Fn(CompositeRead, T) -> Option<Sign>)
 /// **The turn of a piece whose slope row is `slope`**: `None` where the
 /// slope's own derivative is not one-signed, or its sign is not posed
 /// (its row's rounding is the slope's, [`slope_levers`], times twice the
-/// slope's degree). Finding it decides nothing, and leaves nothing on the
-/// record: a piece whose turn is not found, or not closely enough
-/// ([`Turn::is_narrow`]), is cut.
-fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>> {
+/// slope's degree). Finding it decides nothing, so `sign` is read off the
+/// record ([`shown_sign`]): a piece whose turn is not found, or not closely
+/// enough ([`Turn::is_narrow`]), is cut. Where it is not cut, and that
+/// refuses, the caller asks again on the record ([`proved_sign`]).
+fn turn<T: crate::ScalarLanes>(
+    piece: &Piece<T>,
+    slope: &[T],
+    sign: impl Fn(CompositeRead, T) -> Option<Sign>,
+) -> Option<Turn<T>> {
     let bend = derivative(slope);
-    let toward = bends(&bend, shown_sign)?;
+    let toward = bends(&bend, &sign)?;
     let greatest = slope.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let least = bend.iter().map(|v| v.abs()).fold(bend[0].abs(), T::min);
     let [_, over_greatest] = slope_levers(piece, slope);
@@ -1057,7 +1071,7 @@ fn turn<T: crate::ScalarLanes>(piece: &Piece<T>, slope: &[T]) -> Option<Turn<T>>
             return Keep::Neither;
         };
         let at = split_row(&row, T::lit(HALF)).1[0];
-        match shown_sign(CompositeRead::Slope, at) {
+        match sign(CompositeRead::Slope, at) {
             // Before a least value `f` falls: the slope is on the other
             // side from the bend. Zero is the extremum itself, which either
             // half ends at.
@@ -1280,7 +1294,9 @@ fn touch<T: crate::ScalarLanes>(
         if monotone(piece) {
             return None;
         }
-        turn(piece, &slope).filter(|turned| turned.toward == ends)
+        // One that turns is here for its turn, found and narrow: the walk
+        // hands no other on to its knot.
+        turn(piece, &slope, shown_sign).filter(|turned| turned.toward == ends)
     };
     let turns = [turned(before), turned(after)];
     let reach = |piece: &Piece<T>, turned: &Option<Turn<T>>, at_start: bool| match turned {
@@ -1570,7 +1586,8 @@ fn proved_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
 /// asks at each step ([`turn`]).
 fn shown_sign<T: Decide>(read: CompositeRead, v: T) -> Option<Sign> {
     let why = "a proof: a turn not found leaves the piece to be cut, and each part is read as any \
-               piece is; one found is read against the band on its own";
+               piece is, or the end that asked refuses and asks it again on the record; one found \
+               is read against the band on its own";
     prove_one_sided(read, Margin::sign_of(v), why).prunes(SizedPass::AnySign)
 }
 
