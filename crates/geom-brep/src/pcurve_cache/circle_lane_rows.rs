@@ -939,7 +939,7 @@ fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
 #[test]
 fn tmp_form_seeds() {
     let mut off = Vec::new();
-    for seed in [0x72c5_e474_4a56_2a79_u64] {
+    for seed in [0x9191eec257f15578_u64] {
         tmp_form_seed(seed, &mut off);
     }
     let every = TMP.with(|t| t.borrow().0);
