@@ -116,17 +116,6 @@ fn dimple_exact(r: f64, w: f64, angle: f64) -> f64 {
     angle * (r * w * w + 2.0 / 3.0 * w * w - 2.0 / 3.0 * r * r * r)
 }
 
-fn is_slit_refusal(got: &Result<f64, topo::MassPropsError>) -> bool {
-    matches!(
-        got,
-        Err(topo::MassPropsError::Face {
-            source: geom_brep::PropsError::SphereLoop {
-                what
-            },
-            ..
-        }) if *what == geom_brep::SphereFaceRead::LoopCusp.key())
-}
-
 #[test]
 fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
     let (r, w) = (0.1, 5.0);
@@ -140,27 +129,15 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
         (control - exact).abs() / exact < 1e-12,
         "control {control:.15e} vs {exact:.15e}"
     );
-    // Inside the window: admitted by the door (δ·r_max ≥ 10ε), a cusp at
-    // the sphere's lever (δ·R < ε) — and refused there, typed. At each
-    // pole the lune's two rims leave along one circle to within the
-    // tolerance: a coincidence, which tier 3 hands on rather than
-    // refusing as a tie (`[topology.tiers]` item 3). The gate refuses
-    // the lune at check 7, the measure it cannot read, and the measure
-    // refuses the pair typed as well.
+    // Inside the window: admitted by the door (δ·r_max ≥ 10ε), a slit
+    // narrower than ε at the sphere. The lune's two rims come that near each
+    // other, and the sphere wall's run from either is read to the other, so the
+    // revolve refuses at the rim.
     let lo = 10.0 * eps / w;
     let hi = eps / r;
-    let (window, refused) = report("slit in the blind window", r, w, TAU - 0.5 * (lo + hi))
-        .expect("the window's angle is definite at the revolve door");
     assert!(
-        !refused.is_empty()
-            && refused
-                .iter()
-                .all(|e| matches!(e, topo::ValidationError::VolumeUncomputable { .. })),
-        "the hairline slit refuses at check 7 alone, its poles handed on as a coincidence, got {refused:?}"
-    );
-    assert!(
-        is_slit_refusal(&window),
-        "the hairline slit's measure refuses typed as a cusp, got {window:?}"
+        report("slit in the blind window", r, w, TAU - 0.5 * (lo + hi)).is_none(),
+        "a slit narrower than the tolerance refuses at the revolve door"
     );
     // The ambiguity band, ε ≤ δ·R < 10ε: an escalation, at whichever
     // door meets the hairline first — `revolve`'s own pcurve

@@ -1096,8 +1096,15 @@ fn edge_contact<T: Decide>(
     band: Band,
 ) -> Result<Option<ContactCertificate<T>>, CertifyError> {
     use crate::edge_wedge::ContactRefusal;
-    let (class, certificate) =
-        crate::dihedral::pair_contact_held(kept, surfaces, carrier, span, tangency, reach, band);
+    let (class, certificate) = crate::dihedral::pair_contact_held(
+        kept,
+        surfaces,
+        carrier,
+        span,
+        tangency,
+        reach.alone(),
+        band,
+    );
     match class {
         Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(certificate),
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {

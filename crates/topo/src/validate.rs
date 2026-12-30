@@ -1490,13 +1490,17 @@ pub enum ValidationError {
     /// Tier 3: one of check 4's decisions at an edge could not be taken
     /// ([`WedgeCheck`] names which): the wedge between its two faces'
     /// tangent planes is in the sliver band or unclassifiable (poison at
-    /// a surface singularity, an unimplemented kind); on a smooth edge,
+    /// a surface singularity, an unimplemented kind); the faces are not
+    /// clearly apart within the width of the narrower one, or that width is
+    /// not read; on a smooth edge,
     /// whether the faces separate at second order is in band; the
     /// faces' material pairing is in band, or decided zero over an arm
     /// too short to read a side; or the material sides the faces are
     /// on, or which end of the wedge they make, do not read consistently
-    /// along the edge. An edge whose faces run on to opposite sides of it
-    /// needs no class, and any other must classify definitely, never sliver.
+    /// along the edge. An edge whose faces are read to part all along it, to run
+    /// on to opposite sides of it or to stand one over the other with room
+    /// between, needs no class, and any other must classify definitely, never
+    /// sliver.
     SliverDihedral {
         /// The edge whose wedge cannot be classified definitely.
         edge: EdgeKey,
@@ -1517,8 +1521,8 @@ pub enum ValidationError {
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
-    /// and an escalated dihedral (which reports nothing where the faces run
-    /// on, and [`ValidationError::SliverDihedral`] where they do not) fall
+    /// and an escalated dihedral (which reports nothing where the faces are read
+    /// to part, and [`ValidationError::SliverDihedral`] where they are not) fall
     /// outside the rule. A
     /// sample set that is neither is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
@@ -3503,6 +3507,18 @@ pub enum WedgeCheck {
     /// kernel holds no chart point to read its normal at
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
+    /// Whether the two faces stand clearly apart somewhere within the width
+    /// that the narrower one has ([`geom_brep::WedgeWant::Room`]): at a corner,
+    /// or where one is over the other.
+    Room,
+    /// Whether two faces, one over the other, stay on their own sides of each
+    /// other all the way ([`geom_brep::WedgeWant::Order`]).
+    Order,
+    /// Whether both faces go farther from the edge than ε
+    /// ([`geom_brep::WedgeWant::Run`]): one is as narrow as that, or it is
+    /// bounded by the edge's own closed curve and no reading here finds its
+    /// width.
+    Run,
     /// What every station agrees on, carried across the spans between them
     /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
     /// faces' normal bound does not carry a crease over some span, or a
@@ -3514,7 +3530,9 @@ pub enum WedgeCheck {
     /// needs the class refuses with it.
     Span,
     /// The first-order wedge between the faces' tangent planes, metered
-    /// at a definitely positive arm: a crease or a smooth join.
+    /// at a definitely positive arm, the faces' extent: a corner or a smooth
+    /// join. A corner that is one over the extent and not over the narrower
+    /// face's width is [`Self::Room`]'s.
     Dihedral,
     /// On an edge creased at a station, whether the crease there is
     /// convex or concave.
@@ -3529,7 +3547,8 @@ pub enum WedgeCheck {
     /// On a definitely-smooth edge, which end of the wedge opposed faces
     /// make, where the side read after the decisions before it came out
     /// definite reads undecided (stations whose ends differ are a
-    /// [`ValidationError::MixedDihedral`]).
+    /// [`ValidationError::MixedDihedral`]). An end that is told and too thin is
+    /// [`Self::Room`]'s.
     MaterialSide,
 }
 
@@ -3545,18 +3564,26 @@ pub(crate) fn dihedral_finding(
         Some(verdict) => ValidationError::NoDihedralArm { edge, verdict },
         None => ValidationError::SliverDihedral {
             edge,
-            check: WedgeCheck::of_rung(escalation.rung()),
+            check: WedgeCheck::of(&escalation),
             cause: escalation.diag(),
         },
     }
 }
 
 impl WedgeCheck {
-    /// The check a wedge escalation names, one for one with the rung of
-    /// the whole-edge fold ([`geom_brep::edge_wedge_over`]) that
-    /// escalated.
-    const fn of_rung(rung: geom_brep::WedgeRung) -> Self {
-        match rung {
+    /// The check a wedge escalation names: what the faces want of width where
+    /// that is what is in question, and otherwise one for one with the rung of
+    /// the whole-edge fold ([`geom_brep::edge_wedge_over`]) that could not
+    /// decide.
+    fn of(escalation: &geom_brep::WedgeEscalation) -> Self {
+        use geom_brep::WedgeWant;
+        match escalation.wants() {
+            Some(WedgeWant::Room) => return Self::Room,
+            Some(WedgeWant::Order) => return Self::Order,
+            Some(WedgeWant::Run) => return Self::Run,
+            None => {}
+        }
+        match escalation.rung() {
             geom_brep::WedgeRung::Normal => Self::Normal,
             geom_brep::WedgeRung::Image => Self::Image,
             geom_brep::WedgeRung::Span => Self::Span,
@@ -3589,6 +3616,17 @@ impl WedgeCheck {
                  the points it is read at could not be read: the kernel holds no bound across \
                  those spans"
             }
+            Self::Room => geom_core::undecided!(
+                "whether two faces at an edge stand clearly apart within the width of the \
+                 narrower one"
+            ),
+            Self::Order => geom_core::undecided!(
+                "whether two faces, one over the other beside an edge, keep to their own sides \
+                 of each other"
+            ),
+            Self::Run => geom_core::undecided!(
+                "whether two faces at an edge both go farther from it than the tolerance"
+            ),
             Self::Dihedral => {
                 concat!(
                     geom_core::undecided!("the angle between two faces at an edge"),
@@ -3632,6 +3670,13 @@ impl WedgeCheck {
             Self::Image => End::NotYet(arm),
             // No bound across the spans yet: a limit of the kernel.
             Self::Span => End::NotYet(arm),
+            Self::Room => End::Sized(ROOM, arm),
+            Self::Order => End::lever(geom_core::move_recourse!(
+                "so neither of the two faces passes through the other beside their edge"
+            )),
+            Self::Run => End::lever(geom_core::move_recourse!(
+                "so both faces go clearly farther from their edge than the tolerance"
+            )),
             Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
@@ -3654,6 +3699,19 @@ const WEDGE: SizedDecision = SizedDecision {
     lever: geom_core::move_lever!("so the faces meet either clearly creased or clearly smooth"),
     size: "angle",
     passes: SizedPass::NonNegative,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// How far an edge's two faces part within the width that the narrower has:
+/// passes where they are clearly apart, and refuses in band and under it.
+const ROOM: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(
+        "so the two faces stand clearly apart within the width of the narrower one: a wider \
+            face, a thicker body or a greater angle at the edge"
+    ),
+    size: "distance between the faces",
+    passes: SizedPass::Positive,
     side: RefusedSide::Lever,
     no_size: None,
 };
@@ -7871,21 +7929,26 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    two faces' surfaces classifies **definitely** — transverse corner
 ///    or smooth seam, never sliver
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
-///    reported, one error per edge) — unless the outward normals agree all
-///    along it: the faces then run on to opposite sides of the edge, and an
-///    undecided class reports nothing. Implicit-form gradients only —
-///    chart normals are never sampled. The extent lever arm is the
-///    faces' extent (`crate::wedge_reach`: how far the farther face
-///    runs from the edge's middle, never the edge's own length). The
-///    same per-edge
+///    reported, one error per edge) — unless the faces are read to part all
+///    along it with the class undecided: their outward normals agree, so that
+///    they run on to opposite sides of the edge
+///    ([`crate::EdgeClass::Open`]), or one stands over the other and what is
+///    between them is thicker than the band ([`crate::EdgeClass::Folded`]).
+///    Such an edge is kept as that and reports nothing. Implicit-form
+///    gradients only — chart normals are never sampled. A corner is one, and
+///    what is between two sheets is thick, where the faces part past the band
+///    over the shorter face's run from the edge (`geom_brep`'s `parting`); a
+///    tangency is read over the faces' extent (`crate::wedge_reach`: how far
+///    the farther face runs from the edge's middle, never the edge's own
+///    length). The same per-edge
 ///    classifications feed the **prefer-intrinsic enforcement** (D2;
 ///    ratified 2026-07-19, M2 PR 4 fix pass): an edge classifying
 ///    definitely Transverse at every interior sample must carry an
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
-///    kind, and an escalated edge whose faces do not run on reports only
-///    its `SliverDihedral`. An edge transverse at one station and smooth at
+///    kind, and an escalated edge whose faces are not read to part reports
+///    only its `SliverDihedral`. An edge transverse at one station and smooth at
 ///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
 ///    A vertex where two edges of opposite turn meet alone, between the
 ///    same two faces, is asked how the faces stand there, and one where
@@ -8470,15 +8533,18 @@ pub trait ConstructionFacts: geom_core::Real {
         tol: Tol,
     ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
 
-    /// **Tier 3's facts on a body its self-meeting arm alone refuses, in
-    /// band** (check 9, [`crate::loop_crossing`]), with its findings, none
-    /// where tier 3 passes the body. The arm keeps no fact, so the facts
+    /// **Tier 3's facts on a body that only its self-meeting arm refuses, in
+    /// band** (check 9, [`crate::loop_crossing`]), **or its wedges** (check 4,
+    /// [`WedgeCheck::Dihedral`] and [`WedgeCheck::Room`]), with the findings, none
+    /// where tier 3 passes the body. The arm keeps no fact, and check 4 keeps
+    /// none of an edge whose faces are not read to part, so the facts
     /// are whole. For a row that asks the embedding question of a face
-    /// standing within the band of itself, which tier 3 refuses first.
+    /// standing within the band of itself or of its neighbour, which tier 3
+    /// refuses first.
     ///
     /// # Errors
     ///
-    /// The battery's findings that are not that arm's in band, where any is.
+    /// The battery's findings that are neither, where any is.
     ///
     /// # Panics
     ///
@@ -8620,6 +8686,9 @@ macro_rules! construction_facts {
                         e,
                         ValidationError::LoopSelfMeetingUndecided {
                             why: crate::SelfMeetingUnread::Escalated(_),
+                            ..
+                        } | ValidationError::SliverDihedral {
+                            check: WedgeCheck::Dihedral | WedgeCheck::Room,
                             ..
                         }
                     )
@@ -10294,11 +10363,13 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        let reach = wedges.reach(
-            [sides.plus.face, sides.minus.face],
-            curve.carrier(),
-            (t0, t1),
-        );
+        let reach = wedges
+            .reach(
+                [sides.plus.face, sides.minus.face],
+                curve.carrier(),
+                (t0, t1),
+            )
+            .of_edge(edge_key);
         reaches.insert(edge_key, reach);
         match crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
@@ -10383,8 +10454,8 @@ pub(crate) fn tier3_local_checks_marked<
     // Tier 3, checks 4–5 (one edge sweep, samples shared):
     //
     // 4. The edge's wedge at interior samples (edge-arena order; the
-    //    first escalating sample, one error per edge), levered at the
-    //    faces' extent (`crate::wedge_reach`). Beside a spline face the
+    //    first escalating sample, one error per edge), read over the run
+    //    that both faces have (`crate::wedge_reach`). Beside a spline face the
     //    wedge is read off the chart's jet at the edge's image: what the
     //    stations prove is found, what they only agree on keeps no class
     //    (see the in-loop note). A wrap edge and an edge beside a spline
@@ -10430,8 +10501,8 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        // The wedge is levered at the farther face's extent, never the
-        // edge's own (`crate::wedge_reach`), read once by check 2 under
+        // The wedge is read over the shorter face's run, never the
+        // edge's own length (`crate::wedge_reach`), read once by check 2 under
         // the same three guards as this loop's.
         let reach = reaches
             .get(edge_key)
@@ -10494,8 +10565,8 @@ pub(crate) fn tier3_local_checks_marked<
                 wedge_reading(verdict, edge_key, wrap, conventional)
             }
             // The faces part, and nothing more is asked of the edge.
-            EdgeAtRest::Open => {
-                facts.keep_open(edge_key);
+            EdgeAtRest::Open(parts) => {
+                facts.keep_parted(edge_key, parts);
                 (ContactMark::Unmarked, None)
             }
         };
@@ -11664,7 +11735,7 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
             Err(escalation) => ValidationError::TurnUndecidedAtRest {
                 vertex,
                 edges,
-                check: WedgeCheck::of_rung(escalation.rung()),
+                check: WedgeCheck::of(&escalation),
                 cause: escalation.diag(),
             },
         }));

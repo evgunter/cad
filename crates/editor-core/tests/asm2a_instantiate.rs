@@ -901,7 +901,10 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // (`profile::Gate::SegmentsMeet`) in place of the readings that settled
     // it: 1060 → 1032. A line of two planes is certified by incidence
     // alone, so none of them reads the faces' angle at its stations or
-    // their contact over the edge: 1032 → 852. The copy
+    // their contact over the edge: 1032 → 852. The reading of each edge
+    // by its whole wedge then asks at each of its 7 stations whether the two
+    // faces get clear of each other within the shorter one's run
+    // (`geom_brep::WedgeRead::Parting`): 12 × 7 more, 852 → 936. The copy
     // is validated by no one, so main's matching increments on the
     // placing op do not arise; the placing door asks the stored extent of
     // the six plane carriers and of the twelve edges' line carriers after
@@ -911,7 +914,7 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
         19,
         "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 852, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 936, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----

@@ -5,12 +5,14 @@
 //! a legal EDGE is decided where it becomes one. The extrude reads its
 //! second-order arm there: walls whose curvatures differ by `d` ≈ 17ε
 //! part by `d·r²/2` ≈ 8.5ε at the unit arm, in band. A cusp there
-//! refuses, since that parting is all that holds its two walls apart. A
-//! smooth joint builds: its walls run on to opposite sides of the strut,
-//! and only what the joint is stays undecided. At 40ε and 100ε they part
-//! definitely and the body builds and passes tier 3. A joint at a crossing of such
-//! carriers turns by `√(2gd)`, a definite corner at the unit arm, which
-//! the profile's joint pass reads as one and the extrude builds sharp.
+//! stands by how thick it gets over its walls' run, 17ε, and one that
+//! gets no thicker than 10ε is refused at the profile door. A smooth
+//! joint builds: its walls run on to opposite sides of the strut, and
+//! only what the joint is stays undecided. At 40ε and 100ε they part
+//! definitely and the body builds and passes tier 3. A joint at a
+//! crossing of such carriers turns by `√(2gd)`, a definite corner at the
+//! unit arm, which the profile's joint pass reads as one and the extrude
+//! builds sharp.
 //! Every row runs at `f64` and at `Interval`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -125,56 +127,40 @@ fn up<T: Real>() -> Extrusion<T> {
     Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along)
 }
 
-/// The margin of the join that `got` refuses at the joint, `None` where
-/// the scalar has no point value.
-fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
-    let Err(ExtrudeError::SliverJoin {
-        loop_index: 0,
-        vertex_index: 1,
-        escalation,
-        ..
-    }) = got
-    else {
-        panic!("{what}: the cusp must refuse its sliver, got {got:?}");
-    };
-    let diag = escalation.diag();
-    assert_eq!(
-        diag.predicate,
-        geom_brep::WedgeRead::SecondOrder.erased(),
-        "{what}: the walls' second-order arm"
-    );
-    diag.margin.diagnostic_f64_for_error_text().value()
-}
-
-/// **Walls 17ε apart in curvature refuse at a cusp**, and at `f64` the
-/// margin is theirs. `g = 0` is pinned at 1e-6 only, where the profile
-/// validates it (at the finer rows the stored radius rounds `g` into a
-/// chord the pair pass refuses).
+/// **No cusp that a sketch passes here is thin.** Two arcs whose curvatures
+/// differ by `d` and that turn back through 1.6 end `d·(1 − cos 1.6)` apart,
+/// and half an ε more where the second radius is that much short: `6.7ε` and
+/// `9.8ε` at `d = 6ε` and `9ε`, which the profile door does not tell from a
+/// touch, and `10.07ε` at `9.3ε`, which it does. The cusp's walls are then as
+/// thick, so check 4 finds nothing at its edge. What the body refuses for is
+/// centres `9.3ε` apart: neither each cap's two arcs nor the two walls are told
+/// from one.
 #[test]
-fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
-    let eps = Tol::witness().eps();
-    let mut rows = vec![-0.5];
-    if format!("{eps:e}") == "1e-6" {
-        rows.push(0.0);
+fn a_cusp_too_thin_is_the_profile_doors_to_refuse() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let cusp = |d: f64| joint_loop(d * eps, -0.5 * eps, 0.0, 2.0, -1.6);
+    for d in [6.0, 9.0] {
+        let got = cusp(d).validate(tol);
+        assert!(got.is_err(), "d = {d}ε: a cap this narrow is refused");
     }
-    for g in rows {
-        let (v, lifted) = validated(&joint_loop(17.0 * eps, g * eps, 0.0, 2.0, -1.6));
-        let lane = |lane: &str| format!("g = {g}ε at {lane}");
-        let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
-            .expect("an f64 margin is a point");
-        sliver_margin(
-            &lane("Interval"),
-            extrude(&lifted, up(), Tol::witness()).map(|_| ()),
-        );
-        assert!(
-            (margin / eps - 8.5).abs() < 1e-3,
-            "g = {g}ε: the walls part by d·r²/2 = 8.5ε at the unit arm, got {:e}ε",
-            margin / eps
-        );
-    }
+    let (v, lifted) = validated(&cusp(9.3));
+    let Err(ExtrudeError::NotFinished { findings }) = extrude(&v, up(), tol) else {
+        panic!("the two arcs' centres are not told apart");
+    };
+    assert!(
+        findings.as_slice().iter().all(|f| matches!(
+            f,
+            topo::ValidationError::LoopSelfMeetingUndecided { .. }
+                | topo::ValidationError::MergeUndecidedAtRest { .. }
+        )),
+        "nothing is said of the cusp's wedge: {findings:?}"
+    );
+    // A box scalar's body is not finished by the door, which reads its edges.
+    extrude(&lifted, up(), tol).unwrap_or_else(|e| panic!("at Interval: the cusp is thick: {e:?}"));
 }
 
-/// **The same walls at a smooth joint build** (DESIGN `[edges]`): the
+/// **Walls 17ε apart build at a smooth joint** (DESIGN `[edges]`): the
 /// strut states the ruling they share, and tier 3 leaves it unmarked.
 #[test]
 fn a_smooth_joint_whose_walls_part_in_band_builds() {
@@ -193,12 +179,14 @@ fn a_smooth_joint_whose_walls_part_in_band_builds() {
         .unwrap_or_else(|e| panic!("at Interval: the smooth joint builds: {e:?}"));
 }
 
-/// **Walls 40ε and 100ε apart in curvature build a legal cusp**, their
-/// arcs within ε of each other for 0.27 and 0.17 rad past the joint.
+/// **Walls 17ε, 40ε and 100ε apart in curvature build a legal cusp**, their
+/// arcs within ε of each other for 0.35, 0.22 and 0.14 rad past the joint.
+/// The first part by `8.5ε` at the unit arm, in the band, and by `17ε` over
+/// their run, so the cusp stands by its thickness.
 #[test]
 fn a_cusp_whose_walls_part_definitely_builds_legal() {
     let eps = Tol::witness().eps();
-    for d in [40.0, 100.0] {
+    for d in [17.0, 40.0, 100.0] {
         let (v, lifted) = validated(&joint_loop(d * eps, -0.5 * eps, 0.0, 2.0, -1.6));
         assert_eq!(v.loops()[0].cusp_joints(), &[1], "d = {d}ε: a cusp");
         let body = extrude(&v, up(), Tol::witness())

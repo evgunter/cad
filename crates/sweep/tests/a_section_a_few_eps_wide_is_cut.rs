@@ -172,9 +172,10 @@ fn a_strips_section_is_measured_at_interval() {
 }
 
 /// The strips whose two pieces are finished bodies: a thinner one leaves a
-/// piece two of whose faces or edges ε does not tell apart.
-const BUILT: [(Strip, f64); 4] = [
-    (Strip::Corner, 9.0),
+/// piece two of whose faces or edges ε does not tell apart. A corner's piece
+/// is a blade no thicker than the strip is wide, so under 10ε check 4 finds
+/// that its faces nowhere part.
+const BUILT: [(Strip, f64); 3] = [
     (Strip::Corner, 12.0),
     (Strip::Wall, 12.0),
     (Strip::Wall, 14.0),
@@ -279,11 +280,6 @@ fn pieces_hold(strip: Strip, by: f64) {
             "{what}: a bar across refuses"
         );
     }
-}
-
-#[test]
-fn the_pieces_of_a_corner_9_eps_wide_hold() {
-    pieces_hold(Strip::Corner, 9.0);
 }
 
 #[test]

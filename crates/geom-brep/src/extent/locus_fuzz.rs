@@ -44,13 +44,14 @@ fn band() -> geom_core::Band {
 pub(super) fn run_by_covers<T: SpanLocate>(
     stations: &BoundaryStations<T>,
     carrier: &Curve3<T>,
+    span: (T, T),
 ) -> T {
-    let Locus::Pieces { on, .. } = Locus::of(carrier) else {
+    let Locus::Pieces { .. } = Locus::of(carrier, span) else {
         panic!("a {:?} is read in no pieces", carrier.kind())
     };
-    let covers: Vec<_> = span_pieces(carrier, on.span)
+    let covers: Vec<_> = piece_spans(carrier, span)
         .into_iter()
-        .map(|(_, cover)| cover)
+        .map(|(a, b)| carrier.cover_over(ParamWindow::new(a, b)).ok())
         .collect();
     let below = |p: Point3<T>| {
         covers
@@ -202,7 +203,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             let one = BoundaryStations(FarPoints::of(vec![*at]));
             let (run, reference) = (
                 one.run_from_edge(&c, span).length(),
-                run_by_covers(&one, &c),
+                run_by_covers(&one, &c, span),
             );
             assert_eq!(
                 run.to_bits(),
@@ -225,7 +226,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
                     BoundaryStations(FarPoints::of(vec![Point3::new(b(at.x), b(at.y), b(at.z))]));
                 let (run, reference) = (
                     one.run_from_edge(&lifted, ispan).length(),
-                    run_by_covers(&one, &lifted),
+                    run_by_covers(&one, &lifted, ispan),
                 );
                 assert_eq!(
                     ends(run),

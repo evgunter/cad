@@ -31,12 +31,14 @@ import sys
 
 CURVATURE_HOME = 'crates/geom-brep/src/curvature_arm.rs'
 EXTENT_HOME = 'crates/geom-brep/src/extent.rs'
+PARTING_HOME = 'crates/geom-brep/src/parting.rs'
 LEVER_HOME = 'crates/geom-core/src/predicate.rs'
 
 # door -> the one file that may reference it uncounted.
 DOORS = {
     'curvature_radius': CURVATURE_HOME,
     'within_curvature': CURVATURE_HOME,
+    'within_bend': PARTING_HOME,
     'ExtentBall::point': EXTENT_HOME,
     'ExtentBall::of_box': EXTENT_HOME,
     'ExtentBall::box_diagonal': EXTENT_HOME,

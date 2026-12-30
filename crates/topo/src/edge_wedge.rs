@@ -296,20 +296,25 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
 pub(crate) enum EdgeAtRest {
     /// The wedge, as [`edge_wedge`] reads it.
     Read(geom_brep::WedgeVerdict),
-    /// The faces run on to opposite sides of the edge
-    /// ([`geom_brep::WedgeWalk::runs_on`]), and whether they meet at a
+    /// The faces part along the whole edge
+    /// ([`geom_brep::WedgeWalk::parts`]), and whether they meet at a
     /// crease or a tangency is undecided.
-    Open,
+    Open(geom_brep::Parts),
 }
 
 /// **An edge at rest**, levered at a `reach` the caller has read for the
 /// edge already (check 4 reads every edge's once): its [`edge_wedge`],
 /// or, where the class is undecided
-/// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces run on along
-/// the whole edge, [`EdgeAtRest::Open`]. A class or sign that changes along
-/// the edge is decided on both sides of the change, and refuses, whether the
-/// stations read past the change or one lands on it
-/// ([`geom_brep::WedgeWalk::stations_differ`]).
+/// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces part along
+/// the whole edge, [`EdgeAtRest::Open`]. Of two analytic faces that is asked
+/// too where the stations read the class and the whole edge does not; an edge
+/// that is not read to part there stays unread, as beside a spline face
+/// ([`geom_brep::WedgeRung::Span`]). A cusp or a slit is
+/// asked besides whether what is between its faces is thick
+/// ([`geom_brep::WedgeWalk::end_is_thick`]): that they are tangent says nothing
+/// of it. A class or sign that changes along the edge is decided on both sides
+/// of the change, and refuses, whether the stations read past the change or one
+/// lands on it ([`geom_brep::WedgeWalk::stations_differ`]).
 ///
 /// Where the edge is open nothing rests on the class, so what the fold
 /// escalated is superseded.
@@ -325,39 +330,63 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
 ) -> Option<EdgeAtRest> {
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
+    // Between two analytic faces, a class that the stations read and the whole
+    // edge does not.
+    let analytic = [read.sides.plus, read.sides.minus].iter().all(|side| {
+        body.get_surface(side.surface)
+            .is_ok_and(|surface| surface.spline_chart().is_none())
+    });
+    let between_stations = |verdict: &geom_brep::WedgeVerdict| {
+        analytic
+            && matches!(verdict, geom_brep::WedgeVerdict::InBand(stop)
+                if stop.rung() == geom_brep::WedgeRung::Span)
+    };
     let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
-    let open = verdict.look().is_undecided()
-        && sealed(|| read.walk.runs_on(reach, band) && !read.walk.stations_differ(reach, band))
-            .superseded();
-    let verdict = verdict.splice_where(|_| !open);
-    Some(if open {
-        EdgeAtRest::Open
+    let open = if verdict.look().is_undecided() || between_stations(verdict.look()) {
+        sealed(|| {
+            read.walk
+                .parts(reach, band)
+                .filter(|_| !read.walk.stations_differ(reach, band))
+        })
+        .superseded()
     } else {
-        EdgeAtRest::Read(verdict)
+        None
+    };
+    let verdict = verdict.splice_where(|_| open.is_none());
+    Some(match (open, verdict) {
+        (Some(parts), _) => EdgeAtRest::Open(parts),
+        (None, geom_brep::WedgeVerdict::End { end, .. }) => {
+            EdgeAtRest::Read(match read.walk.end_is_thick(end, reach, band) {
+                Ok(()) => verdict,
+                Err(thin) => geom_brep::WedgeVerdict::InBand(thin),
+            })
+        }
+        (None, verdict) => EdgeAtRest::Read(verdict),
     })
 }
 
-/// **Whether an edge's two faces run on to opposite sides of it**, along
-/// all of it ([`geom_brep::WedgeWalk::runs_on`]), levered at their extent.
+/// **Whether an edge's two faces part along all of it**
+/// ([`geom_brep::WedgeWalk::parts`]), whether or not they are read to meet at
+/// a crease or a tangency: tier 3 then asks nothing more of the edge.
 /// `false` where they do not, are not read to, or the edge has no wedge. It
 /// is asked to choose a description, so what it reads is superseded.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: faces not read to run on are asked their wedge"
+    reason = "reader door, home: faces not read to part are asked their wedge"
 )]
-pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
+pub fn edge_faces_part<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> bool {
     geom_core::k_stats::sealed(|| {
         levered(&FacePoints::of(body), edge, band, |read, reach| {
-            read.walk.runs_on(reach, band)
+            read.walk.parts(reach, band).is_some()
         })
     })
     .superseded()
-    .is_some_and(|(_, runs_on)| runs_on)
+    .is_some_and(|(_, part)| part)
 }
 
 /// **Whether an edge's two surfaces touch along it**: it states a tangency
@@ -471,13 +500,51 @@ pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
 /// two faces' surface records, read off the walk the verdict was read
 /// over. A constructor that wrote the edge restates it with this. `None`
 /// as [`edge_wedge`].
+///
+/// An intersection states that its two surfaces determine the curve they cross
+/// in, and not that they make a crease. So where the faces part and their
+/// class is undecided it is asked that alone, at the reach
+/// ([`geom_brep::ReachBounds::alone`]), as its certificate asks it.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a class left undecided is read again without the run"
+)]
 pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>> {
-    edge_wedge_read(&FacePoints::of(body), edge, band).map(|(_, description)| description)
+    use geom_core::k_stats::{Role, sealed};
+    let points = FacePoints::of(body);
+    let demanded = sealed(|| edge_wedge_read(&points, edge, band));
+    let undecided = matches!(
+        demanded.look(),
+        Some((_, Err(geom_brep::WedgeRefusal::InBand(_))))
+    );
+    let determined = (undecided && edge_faces_part(body, edge, band))
+        .then(|| {
+            let crosses = |read: &Option<(EdgeRead<'_, T>, geom_brep::WedgeVerdict)>| {
+                matches!(read, Some((_, geom_brep::WedgeVerdict::Crease { .. })))
+            };
+            let read = sealed(|| {
+                levered(&points, edge, band, |read, reach| {
+                    verdict_of(body, read, reach.alone(), band, Role::Check)
+                })
+            })
+            .splice_where(crosses);
+            crosses(&read).then_some(read).flatten()
+        })
+        .flatten();
+    let demanded = demanded.splice_where(|_| determined.is_none());
+    let Some((read, verdict)) = determined else {
+        return demanded.map(|(_, description)| description);
+    };
+    let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
+    Some(
+        read.walk
+            .description(geom_brep::WedgeClass::from(verdict), pair),
+    )
 }
 
 /// [`edge_wedge`] with what it demands the edge store
@@ -561,7 +628,7 @@ mod tests {
             let key = body.get_face(face).unwrap().surface;
             assert!(body.describe_slot_for_tests(key, surface));
         }
-        assert!(super::edge_faces_run_on(&body, edge, band));
+        assert!(super::edge_faces_part(&body, edge, band));
         let points = super::FacePoints::of(&body);
         let reach = points.edge(edge, band).unwrap();
         let read = super::edge_at_rest(&body, edge, reach.bounds(), band).unwrap();
@@ -577,8 +644,9 @@ mod tests {
     /// up its closing column, both halves on the one face: one surface
     /// record, one sense. The identity seam would read it a smooth
     /// `Seam`; the fold reads its two sides on the chart, where they meet
-    /// at the corner the chart closes at, and the chart's normal bound
-    /// carries that crease over every span.
+    /// at the corner the chart closes at. The wall's one loop runs out along
+    /// the edge and back, so no run is read for the corner to part over, and
+    /// the fold stops there.
     #[test]
     fn a_spline_wrap_edge_reaches_the_fold() {
         let tol = Tol::witness();
@@ -646,7 +714,11 @@ mod tests {
         );
         let verdict = super::edge_wedge(&body, edge, band).expect("the edge is read");
         assert!(
-            matches!(verdict, geom_brep::WedgeVerdict::Crease { .. }),
+            matches!(
+                verdict,
+                geom_brep::WedgeVerdict::InBand(stop)
+                    if stop.wants() == Some(geom_brep::WedgeWant::Run)
+            ),
             "the fold reads the wrap edge's corner: {verdict:?}"
         );
     }

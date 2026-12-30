@@ -4,9 +4,10 @@
 //!
 //! The reading asks only what [`ContactSupport`] states: the two surfaces
 //! in the order asked, the carrier, its span, the band and the reach of the
-//! faces. The body enters as the reach alone, which is two numbers, so an
-//! edge whose two faces are cut elsewhere keeps its reading where the
-//! numbers stay. The edge's own certificate holds it beside the locus
+//! faces. The body enters as the reach alone, which is a few numbers: how far
+//! the faces go, the arm it is folded with, and, where the asker reads the
+//! edge's class, how far the shorter face runs. So an edge whose two faces are
+//! cut elsewhere keeps its reading where the numbers stay. The edge's own certificate holds it beside the locus
 //! ([`crate::LocusCertificate`]), and every door that hands that certificate
 //! on hands this too.
 //!
@@ -423,6 +424,65 @@ mod support_rows {
             ..own
         };
         assert!(read(&[&held], covered).0, "the cover's reach");
+    }
+
+    /// A shorter face that runs so far from its edge.
+    struct Runs(f64);
+
+    impl crate::ReadRun<f64> for Runs {
+        fn run(&self) -> Option<Lever<f64>> {
+            Some(lever(self.0))
+        }
+
+        fn stand(&self) -> Option<crate::Stand<f64>> {
+            Some(crate::Stand {
+                between: self.0,
+                apart: self.0,
+            })
+        }
+    }
+
+    /// **The shorter face's run is a number of the support**: two planes that
+    /// part by 30 ε over a run of 1 cross along their edge, and by 3 ε over a
+    /// tenth of it they are not read to, at one reach of the faces. A contact
+    /// held with a run is read for that run alone, and neither it nor one held
+    /// without covers the other. *Breaks if* `HeldReach` leaves the run out: the
+    /// shorter face then reads the longer one's crossing.
+    #[test]
+    fn a_held_contact_is_read_for_its_own_run_alone() {
+        let sine = 30.0 * Tol::witness().eps();
+        let normal = Vec3::new(0.0, sine, (1.0 - sine * sine).sqrt());
+        let leaning = Surface::Plane {
+            frame: Frame::new(at_height(0.0), normal, Vec3::unit_x()),
+        };
+        let flat = floor(0.0, Vec3::unit_x());
+        let line = Curve3::line(at_height(0.0), geom::stated_direction(Vec3::unit_x()));
+        let runs = [1.0, 1.0 - f64::EPSILON, 0.1].map(Runs);
+        let reach = ReachBounds::below_only(lever(3.0));
+        let over = |reach| ContactSupport {
+            reach,
+            ..rim_of(&flat, &leaning, &line)
+        };
+        let [long, rounded, short] = runs.each_ref().map(|run| over(reach.with_run(run)));
+        let alone = over(reach);
+        let met = |kept: &[&_], asked| Met::of(&ContactCertificate::read_or_derive(kept, asked).0);
+        let held = read(&[], long).1.unwrap();
+        assert!(matches!(met(&[], long), Some(Met::Crossing(_))));
+        assert!(read(&[&held], long).0, "its own run");
+        assert!(!read(&[&held], rounded).0, "a run a rounding shorter");
+        assert!(!read(&[&held], alone).0, "no run");
+        assert!(!read(&[&read(&[], alone).1.unwrap()], long).0, "held alone");
+        assert_eq!(met(&[&held], short), None, "3 ε is no crossing");
+    }
+
+    /// **How far the faces get from each other is no part of the support**, so
+    /// a reading that asks it is not held.
+    #[test]
+    fn a_reading_that_asks_how_far_the_faces_get_is_watched() {
+        let runs = Runs(1.0);
+        let watch = CoverWatch::of(ReachBounds::exact(lever(3.0)).with_run(&runs));
+        assert!(watch.bounds().run().is_some() && !watch.read());
+        assert!(watch.bounds().stand().is_some() && watch.read());
     }
 
     /// **A frame's second axis is a number of the support**, in a surface and

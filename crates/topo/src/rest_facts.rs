@@ -51,7 +51,8 @@ use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 
 /// **An edge's wedge as check 4 passed it**: the three verdicts a body
-/// at rest can hold, and the edge whose faces run on with no verdict. A
+/// at rest can hold, and the two ways that the faces of an edge with no
+/// verdict are read to part. A
 /// lamina, a mixed edge and any other in-band reading refuse at tier 3, so
 /// no kept class names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,9 +71,31 @@ pub enum EdgeClass {
     /// (DESIGN `[edges]`). It is no [`Self::Seam`]: the faces' rate across
     /// the edge is not zero to the band, and a reader concedes none.
     Open,
+    /// **One face stands over the other, somewhere along the edge, and
+    /// wherever it does they are apart**: a thin blade of material or a thin
+    /// slit, thicker than the band within the shorter face's run, whose
+    /// faces meet at a crease or a tangency, which is undecided. So it is no
+    /// [`Self::End`], and concedes no zero rate either. A blade turns convex
+    /// and a slit concave; `None` where the faces lie so nearly flat over a
+    /// stretch that the turn is not told.
+    ///
+    /// Two edges are kept so whose faces do not lie over each other: a coin's
+    /// square rim, where the coin is too low for its wall to show a crease and
+    /// its lid gets past the band from the wall all the same, and a lune cut
+    /// square to its wall, beside its tip.
+    Folded(Option<geom_brep::Convexity>),
 }
 
 impl EdgeClass {
+    /// The class of an edge whose faces part, crease or tangency undecided: the
+    /// one place that `geom_brep`'s reading becomes what a body keeps.
+    pub(crate) const fn of_parts(parts: geom_brep::Parts) -> Self {
+        match parts {
+            geom_brep::Parts::RunOn => Self::Open,
+            geom_brep::Parts::Over(turn) => Self::Folded(turn),
+        }
+    }
+
     /// The class of a verdict check 4 passes; `None` for one it refuses.
     pub(crate) fn of(verdict: geom_brep::WedgeVerdict) -> Option<Self> {
         use geom_brep::WedgeVerdict as V;
@@ -85,14 +108,15 @@ impl EdgeClass {
     }
 
     /// **Which way an edge of this class turns**; `None` where the class
-    /// does not tell ([`Self::Open`]).
+    /// does not tell ([`Self::Open`], a [`Self::Folded`] with no turn).
     #[must_use]
     pub const fn turn(self) -> Option<EdgeTurn> {
         let side = match self {
             Self::Crease(side) => side,
             Self::Seam => return Some(EdgeTurn::Smooth),
             Self::End(end) => end.side(),
-            Self::Open => return None,
+            Self::Folded(Some(side)) => side,
+            Self::Open | Self::Folded(None) => return None,
         };
         Some(match side {
             geom_brep::Convexity::Convex => EdgeTurn::Convex,
@@ -445,9 +469,10 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
     }
 
-    /// Keeps `edge` as [`EdgeClass::Open`].
-    pub(crate) fn keep_open(&mut self, edge: EdgeKey) {
-        self.classes.insert(edge, EdgeClass::Open);
+    /// Keeps `edge`, whose faces are read to part, running on or one over the
+    /// other, with its class undecided ([`EdgeClass::of_parts`]).
+    pub(crate) fn keep_parted(&mut self, edge: EdgeKey, parts: geom_brep::Parts) {
+        self.classes.insert(edge, EdgeClass::of_parts(parts));
     }
 
     pub(crate) fn keep_singular(&mut self, face: FaceKey, vertex: VertexKey) {
@@ -997,6 +1022,15 @@ mod rows {
             (EdgeClass::End(WedgeEnd::Cusp), Some(EdgeTurn::Convex)),
             (EdgeClass::End(WedgeEnd::Slit), Some(EdgeTurn::Concave)),
             (EdgeClass::Open, None),
+            (
+                EdgeClass::Folded(Some(Convexity::Convex)),
+                Some(EdgeTurn::Convex),
+            ),
+            (
+                EdgeClass::Folded(Some(Convexity::Concave)),
+                Some(EdgeTurn::Concave),
+            ),
+            (EdgeClass::Folded(None), None),
         ] {
             assert_eq!(class.turn(), turn, "{class:?}");
         }

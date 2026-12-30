@@ -846,9 +846,28 @@ promises. Here is how each is checked.
     Today's means: over the shorter face's run `R`, the greatest of
     `sin θ·s + ½κ·s²` for `0 ≤ s ≤ R` is past the band, with `κ`
     positive where the sheets bend apart, and nowhere there does one
-    sheet pass the other by more than ε.
+    sheet pass the other by more than ε. It is read at the run's end,
+    `s = R`; where the sheets open and bend back before that, the
+    crease's own reading below answers. Or, where the sheets open from
+    the edge, each face gets past the band from the other's surface
+    somewhere. That is a sliver's tip, which is thin across its edge and
+    thick farther in. It is asked too where the normals are square to each
+    other within what is read, so that they neither agree nor oppose.
+    *Not yet* that both faces are there at one place, so two that are
+    wide only where the other is not are read as thick
+    (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
+  - *How far a face runs* is read from below, and one whose run is not read
+    refuses, and says that it is the width it could not read. Today's means: how far the
+    corners of its boundary get from the edge, and where its loops go round a
+    line through its widest place, how far that line stands off.
+    *Not yet* along the faces' tangent plane, which is shorter for a wall
+    that goes far round: two that bend alike are read to part by up to twice
+    what they do
+    (`work/restfront/a-wall-that-goes-round-is-read-to-part-by-its-chord.md`).
 - **Whether the edge is a crease or a tangency is asked only by a reader
-  that needs it**, such as a fillet. It is a crease where no move within
+  that needs it**, such as a fillet. An `Intersection` does not: it states
+  that its two surfaces determine the curve they cross in, which is asked
+  over all that the faces reach. An edge is a crease where no move within
   the band could take the edge off either face, or turn their surfaces
   tangent beside it. Today's means is how far apart the surfaces get over
   the same run, bending toward each other at worst:
@@ -856,16 +875,18 @@ promises. Here is how each is checked.
   band by that length. An edge that is not, and has no certificate as a
   tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
   reader refuses.
-- Where the normals agree and the class is undecided, check 4 keeps for
-  the edge that its faces run on and that its turn is not told
-  (`EdgeClass::Open`). It is no tangency, and the embedding question
-  concedes no zero rate beside it. *Not yet* where one station reads a
+- **An edge whose faces part and whose class is undecided is kept as what
+  it is**, and it is no tangency: the embedding question concedes no zero
+  rate beside it. Where the normals agree check 4 keeps that the faces run
+  on and that the turn is not told (`EdgeClass::Open`). Where one face
+  stands over the other it keeps that, and the turn, which is the side
+  that the material is on (`EdgeClass::Folded`). *Not yet* where one station reads a
   corner and another a tangency, which refuses
   (`work/restfront/an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on.md`).
-- *Not yet*: the class, and the thickness of a blade or a slit, are read
-  at the farther face's run and by the angle alone
-  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
-  `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
+- **An edge that is read neither as a class nor to part refuses.** *Not yet*
+  where its stations read a class and no reading carries it over all of the
+  edge: check 4 then keeps nothing for the edge and says nothing
+  (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 - **A corner turns only where the faces lie flat**, at a vertex or inside
   an edge ([topology.conventions]). Each piece of an edge that is cut at a
   fold is by itself a sound crease up to its end, so the vertex is asked,
@@ -892,8 +913,9 @@ promises. Here is how each is checked.
     (`work/loftmatch/an-edge-with-no-class-whose-turn-is-not-decided-passes-tier-3.md`).
     Beside a vertex an edge with no class has the turn that it is decided to
     have just past ε from there.
-  - *An edge whose faces are read to run on* (`EdgeClass::Open`) holds no
-    fold, and is not asked.
+  - *An edge whose faces are read to part*, to run on or to stand one over
+    the other all along it (`EdgeClass::Open`, `EdgeClass::Folded`), holds no
+    turn from the one to the other, and is not asked.
   - Today's means: the reading that the loft takes before it cuts
     (`geom_brep::WedgeWalk::changes`, `turn_beside`, `stands_at`), between
     two rows or a row and a plane, and at a vertex between two analytic

@@ -19,6 +19,8 @@
 #  - the bare curvature arms, `Lever::curvature_radius` and
 #    `Lever::within_curvature`: home, geom-brep's `curvature_arm.rs`,
 #    whose readers take the carrier;
+#  - the arm of a sine over two faces that bend, `Lever::within_bend`:
+#    home, geom-brep's `parting.rs`;
 #  - an extent of the caller's own points: `ExtentBall::point`,
 #    `ExtentBall::of_box`, `ExtentBall::box_diagonal`,
 #    `points_lever_from`, `points_diameter`;
@@ -291,7 +293,7 @@ plant_repo_without_base() { git -C "$1" init -q; }
 # Each word a statement is read for, alone in one: a door spelled with no
 # type is counted, and a type renamed is an alias. Straight through the
 # counter, which passes over a statement at a time.
-UNTYPED_DOORS=(curvature_radius within_curvature points_lever_from points_diameter of_cover_within
+UNTYPED_DOORS=(curvature_radius within_curvature within_bend points_lever_from points_diameter of_cover_within
   lever_from_point_and_plane of_crossing_cylinders generator_lever hinge_lever turn_lever)
 words_alone() {
   local word n=0 records='' out

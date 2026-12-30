@@ -68,7 +68,10 @@
 //! bounded by how far the faces run and how they curve, never by how
 //! long the edge is: an edge's own extent would read a short arc
 //! between large faces at dihedral δ as δ², a wedge the faces open
-//! at δ. `sin θ` is used rather
+//! at δ. That tells a tangency from two planes that differ. At a station of
+//! an edge a corner is asked for more, that the faces part past the band
+//! over the run of the *shorter* of them, however they bend
+//! ([`crate::parting`]). `sin θ` is used rather
 //! than θ itself: identical to first order where the band lives, exact
 //! at the π-coincidence case (antiparallel normals also classify
 //! Smooth — tangent *planes*, not oriented normals, are compared), and
@@ -218,6 +221,9 @@ geom_core::decisions! {
         Wedge,
         /// The wedge's readings at the reach's two bounds disagree.
         WedgeStraddle,
+        /// The two faces part past the band over the shorter one's run,
+        /// however they bend.
+        Parting,
         /// Two smoothly meeting faces part at second order.
         SecondOrder,
         /// The second order's readings at the reach's two bounds
@@ -251,6 +257,25 @@ geom_core::decisions! {
         /// The faces' outward normals agree along the edge, so that the
         /// faces run on to opposite sides of it.
         RunsOn,
+        /// The outward normals oppose along the edge, so that one face
+        /// stands over the other beside it.
+        Folded,
+        /// What is between two faces, one over the other, is thicker than
+        /// the band somewhere within the shorter one's run.
+        Thickness,
+        /// The two faces part along the edge, whether or not they are read to
+        /// meet at a crease or a tangency.
+        FacesPart,
+        /// Somewhere along an edge whose faces part, one stands over the
+        /// other.
+        StandsOver,
+        /// Which way an edge whose faces part turns, where it is told.
+        TurnsAt,
+        /// How deep the two faces pass each other before they part.
+        SheetsPass,
+        /// How far the shorter face runs from the edge, which its boundary
+        /// does not say: it is not read, and no width is.
+        Run,
     }
 }
 
@@ -457,7 +482,9 @@ pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginT
 /// the class it belongs to.
 ///
 /// `reach` is the faces' extent (module docs): how far the farther of
-/// the edge's two faces runs from it, never the edge's own extent.
+/// the edge's two faces runs from it, never the edge's own extent. A point
+/// has no edge and so no shorter face's run: a corner here is two tangent
+/// planes that differ over the reach.
 ///
 /// # Errors
 ///
@@ -524,6 +551,12 @@ fn read_dihedral<T: Decide>(
 /// which is the whole-edge fold's class reading too: each face's chart
 /// normal, levered over the reach folded with both faces' curvature arms
 /// ([`folded_lever_arm`]'s fold).
+///
+/// **At a station of an edge** (`tangent`, over a reach that holds the
+/// shorter face's run) a corner is one only where the faces part past the
+/// band over that run ([`crate::parting`]); one whose tangent planes differ
+/// over the reach and that does not is undecided. A tangency is its
+/// certificate's to say, and is read over the reach.
 pub(crate) fn read_faces<T: Decide>(
     f1: FaceJet<'_, T>,
     f2: FaceJet<'_, T>,
@@ -535,6 +568,14 @@ pub(crate) fn read_faces<T: Decide>(
     let [g1, g2] = FaceJet::normals_about([f1, f2], p, tangent);
     let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
     let (class, margin) = wedge_of(g1, g2, arm, band)?;
+    if class == DihedralClass::Transverse
+        && let (Some(tangent), Some(run)) = (tangent, reach.run())
+    {
+        let sin = g1.cross(g2).norm() / (g1.norm() * g2.norm());
+        run.read(band)
+            .and_then(|run| crate::parting::parts([f1, f2], p, tangent, sin, (run, band)))
+            .map_err(|diag| FirstOrderEscalation::Lever(LeverEscalation::reading(diag)))?;
+    }
     let reading = Reading {
         gradients: [g1, g2],
         arm: arm.below(),
@@ -1012,6 +1053,21 @@ impl SpanCap {
     }
 }
 
+/// **What an edge's two faces want where it is not their angle that is in
+/// question** ([`WedgeEscalation::wants`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WedgeWant {
+    /// Room: over the width of the narrower face the two are not clearly
+    /// apart ([`WedgeRead::Parting`], [`WedgeRead::Thickness`]).
+    Room,
+    /// To stay apart: one passes through the other before they part
+    /// ([`WedgeRead::SheetsPass`]).
+    Order,
+    /// A width: one of them is not read to go farther from the edge than ε
+    /// ([`WedgeRead::Run`]).
+    Run,
+}
+
 /// An escalation of an edge's wedge, with the rung that raised it and,
 /// where a station raised it, that station's sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1071,6 +1127,20 @@ impl WedgeEscalation {
             Some(cap) => Some(cap.ran_out()),
             None => None,
         }
+    }
+
+    /// What the two faces want of width, where that is what could not be
+    /// decided; `None` for a question of their angle or of a chart.
+    #[must_use]
+    pub fn wants(&self) -> Option<WedgeWant> {
+        [
+            (WedgeRead::Parting, WedgeWant::Room),
+            (WedgeRead::Thickness, WedgeWant::Room),
+            (WedgeRead::SheetsPass, WedgeWant::Order),
+            (WedgeRead::Run, WedgeWant::Run),
+        ]
+        .into_iter()
+        .find_map(|(read, want)| (self.diag.predicate == read.erased()).then_some(want))
     }
 
     /// **The ending at `at` of an escalation no lever of the wedge

@@ -199,6 +199,9 @@ fn a0_alone() -> SymRules {
 /// After its box, each certification asks the one length the edge's line
 /// carrier stores against the rounding reach (`geom_brep::SessionBoxRead::StoredReach`):
 /// 464/601 → 464/625.
+/// Then each station of an edge's wedge, seven on each of the slab's 12
+/// edges, asks whether the two faces get clear of each other within the shorter
+/// one's run (`geom_brep::WedgeRead::Parting`): 464/412 → 464/496.
 #[test]
 fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     use crate::m10_3_driver_interval::slab;
@@ -229,12 +232,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=464 numeric=412 frozen=0",
+        "decisions symbolic=464 numeric=496 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=464 numeric=412 frozen=0",
+        "decisions symbolic=464 numeric=496 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );

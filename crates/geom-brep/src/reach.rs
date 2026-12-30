@@ -58,14 +58,79 @@ pub trait ReadAbove<T: Real> {
     fn above(&self) -> Option<Lever<T>>;
 }
 
+/// **How far each of an edge's two faces gets from the other's surface, the
+/// lesser of the two**, from below ([`ReadRun::stand`]). It is never negative:
+/// zero where one of them gets nowhere on that side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stand<T> {
+    /// On the side where the material is between them, a blade's.
+    pub between: T,
+    /// On the side where the void is, a slit's.
+    pub apart: T,
+}
+
+/// **Reads how far the shorter of an edge's two faces runs from it**
+/// ([`ReachBounds::with_run`]), from below, on first ask.
+pub trait ReadRun<T: Real> {
+    /// The run, off the faces' boundaries; `None` where how far one of them
+    /// goes is not read, which says nothing of its width.
+    fn run(&self) -> Option<Lever<T>>;
+
+    /// **How far each face gets from the other's surface** ([`Stand`]). `None`
+    /// where a face's surface has no distance read off it.
+    fn stand(&self) -> Option<Stand<T>> {
+        None
+    }
+}
+
+/// **How far the shorter of an edge's two faces runs from it**, as a reach
+/// holds it ([`ReachBounds::run`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Run<T: Real>(Option<Lever<T>>);
+
+impl<T: Real> Run<T> {
+    /// The run as a lever that shows a crease or nothing: an unread one is of
+    /// no length, over which no two faces are shown to part.
+    pub(crate) fn lever(self) -> Lever<T> {
+        self.0
+            .unwrap_or_else(|| crate::extent::extent_lever(T::zero()))
+    }
+
+    /// The run, for a verdict that says a face is too narrow.
+    ///
+    /// # Errors
+    ///
+    /// The run unread, which is said as that and not as a width.
+    pub(crate) fn read(self, band: Band) -> Result<Lever<T>, geom_core::Indeterminate> {
+        self.0
+            .ok_or_else(|| crate::dihedral_side::unread(crate::dihedral::WedgeRead::Run, band))
+    }
+
+    fn is(self, other: Self) -> bool {
+        alike(self.0, other.0)
+    }
+}
+
+/// Whether two levers are one value, or neither is there.
+fn alike<T: Real>(a: Option<Lever<T>>, b: Option<Lever<T>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.length().same_value(b.length()),
+        _ => false,
+    }
+}
+
 /// **A reach** (module docs): the bound from below its points read, the
 /// curvature arm a fold caps it with, and how its bound from above is
-/// read.
+/// read. Where it is a stored edge's it holds the shorter face's run too,
+/// which the edge's class and thickness are read over
+/// (`crate::parting`); the reach is the farther face's.
 #[derive(Clone, Copy)]
 pub struct ReachBounds<'r, T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     above: Above<'r, T>,
+    run: Option<&'r dyn ReadRun<T>>,
 }
 
 #[derive(Clone, Copy)]
@@ -77,7 +142,12 @@ enum Above<'r, T: Real> {
 
 impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { points, cap, above } = self;
+        let Self {
+            points,
+            cap,
+            above,
+            run,
+        } = self;
         let above = match above {
             Above::Exact => "exact",
             Above::Lazy(_) => "lazy",
@@ -87,6 +157,7 @@ impl<T: Real> core::fmt::Debug for ReachBounds<'_, T> {
             .field("points", points)
             .field("cap", cap)
             .field("above", &above)
+            .field("run", &run.is_some())
             .finish()
     }
 }
@@ -100,6 +171,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: length,
             cap: None,
             above: Above::Exact,
+            run: None,
         }
     }
 
@@ -110,6 +182,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Lazy(read),
+            run: None,
         }
     }
 
@@ -121,7 +194,42 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             points: below,
             cap: None,
             above: Above::Missing,
+            run: None,
         }
+    }
+
+    /// The reach of an edge whose faces' boundaries hold it, with what reads
+    /// the shorter face's run from it.
+    #[must_use]
+    pub fn with_run(self, run: &'r dyn ReadRun<T>) -> Self {
+        Self {
+            run: Some(run),
+            ..self
+        }
+    }
+
+    /// The reach alone, for a reader that asks neither the edge's class nor
+    /// its thickness: whether the two surfaces determine the curve they cross
+    /// in.
+    #[must_use]
+    pub fn alone(self) -> Self {
+        Self { run: None, ..self }
+    }
+
+    /// **How far the shorter of the edge's two faces runs from it**, from
+    /// below, and no farther than the reach is read from below: a face runs
+    /// from an edge no farther than it reaches from a point of it, and what is
+    /// conceded at the reach is not then decided at the run. `None` where the
+    /// faces' boundaries do not hold the edge.
+    #[must_use]
+    pub(crate) fn run(self) -> Option<Run<T>> {
+        let run = self.run?.run();
+        Some(Run(run.map(|run| run.min(self.points))))
+    }
+
+    /// How far the two faces get from each other ([`ReadRun::stand`]).
+    pub(crate) fn stand(self) -> Option<Stand<T>> {
+        self.run?.stand()
     }
 
     /// The reach folded with an arm the reading also levers at (a
@@ -169,43 +277,62 @@ impl<'r, T: Real> ReachBounds<'r, T> {
 
 /// **A reach as a certificate holds it**: every number of it that a reading
 /// is levered at while no cover is read, and whether it is known exactly,
-/// which a Zero is decided by ([`decide_past_a_zero`]).
+/// which a Zero is decided by ([`decide_past_a_zero`]). The shorter face's
+/// run is one of them, where the reach has one: a cut can shorten that face
+/// and leave the rest of the reach as it was.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct HeldReach<T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     exact: bool,
+    run: Option<Run<T>>,
 }
 
 impl<T: Real> HeldReach<T> {
     pub(crate) fn of(reach: ReachBounds<'_, T>) -> Self {
-        let ReachBounds { points, cap, above } = reach;
+        let ReachBounds {
+            points,
+            cap,
+            above,
+            run: _,
+        } = reach;
         Self {
             points,
             cap,
             exact: matches!(above, Above::Exact),
+            run: reach.run(),
         }
     }
 
-    /// Whether `reach` is this one, its cover aside.
+    /// Whether `reach` is this one, its cover aside. A reach with a run is
+    /// never one without, and the run is read last, since it is read off the
+    /// faces' boundaries.
     pub(crate) fn is(&self, reach: &ReachBounds<'_, T>) -> bool {
-        let Self { points, cap, exact } = *self;
-        let asked = Self::of(*reach);
-        let same = |a: Lever<T>, b: Lever<T>| a.length().same_value(b.length());
+        let Self {
+            points,
+            cap,
+            exact,
+            run,
+        } = *self;
+        let asked = Self::of(reach.alone());
+        let runs = || match (run, reach.run()) {
+            (None, None) => true,
+            (Some(held), Some(run)) => held.is(run),
+            _ => false,
+        };
         exact == asked.exact
-            && same(points, asked.points)
-            && match (cap, asked.cap) {
-                (None, None) => true,
-                (Some(a), Some(b)) => same(a, b),
-                _ => false,
-            }
+            && points.length().same_value(asked.points.length())
+            && alike(cap, asked.cap)
+            && runs()
     }
 }
 
 /// **A reach that says whether its cover was asked for**: the same bounds,
 /// for a caller that keeps a reading only where it rests on none. A reach
 /// that no cover bounds counts as asked where a reading comes to that,
-/// since the reading of another whose cover does bound it would differ.
+/// since the reading of another whose cover does bound it would differ. How far
+/// the two faces get from each other ([`ReadRun::stand`]) is no part of what is
+/// held ([`HeldReach`]), so a reading that asks it counts as one that asked too.
 pub(crate) struct CoverWatch<'r, T: Real> {
     reach: ReachBounds<'r, T>,
     asked: core::cell::Cell<bool>,
@@ -226,11 +353,13 @@ impl<'r, T: Real> CoverWatch<'r, T> {
                 Above::Exact => Above::Exact,
                 Above::Lazy(_) | Above::Missing => Above::Lazy(self),
             },
+            run: self.reach.run.is_some().then_some(self),
             ..self.reach
         }
     }
 
-    /// Whether the cover has been asked for.
+    /// Whether the cover has been asked for, or how far the faces get from
+    /// each other.
     pub(crate) fn read(&self) -> bool {
         self.asked.get()
     }
@@ -243,6 +372,17 @@ impl<T: Real> ReadAbove<T> for CoverWatch<'_, T> {
             Above::Lazy(read) => read.above(),
             Above::Exact | Above::Missing => None,
         }
+    }
+}
+
+impl<T: Real> ReadRun<T> for CoverWatch<'_, T> {
+    fn run(&self) -> Option<Lever<T>> {
+        self.reach.run?.run()
+    }
+
+    fn stand(&self) -> Option<Stand<T>> {
+        self.asked.set(true);
+        self.reach.stand()
     }
 }
 
@@ -276,7 +416,22 @@ impl<'r, T: Real> TangentFree<'r, T> {
                 Above::Lazy(_) => Above::Lazy(self),
                 Above::Missing => Above::Missing,
             },
+            run: self.reach.run.is_some().then_some(self),
         }
+    }
+}
+
+impl<T: Real> ReadRun<T::Value> for TangentFree<'_, T> {
+    fn run(&self) -> Option<Lever<T::Value>> {
+        Some(self.reach.run?.run()?.projected())
+    }
+
+    fn stand(&self) -> Option<Stand<T::Value>> {
+        let Stand { between, apart } = self.reach.run?.stand()?;
+        Some(Stand {
+            between: between.projected(),
+            apart: apart.projected(),
+        })
     }
 }
 

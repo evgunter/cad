@@ -282,9 +282,10 @@ fn budgets() -> Budgets {
 /// What the door reads of `S` against `P`, and of the whole body, on
 /// tier 3's own facts: a body tier 3 refuses is no row here, but for one
 /// whose face stands within the band of itself (the L's end wall under
-/// its hanging vertex), which its self-meeting arm refuses first
-/// ([`ConstructionFacts::geometric_but_self_near`]) and no reading here
-/// calls embedded.
+/// its hanging vertex) or has no more room than that beside an edge (a
+/// tongue's end wall), which its self-meeting arm and its wedges refuse
+/// first ([`ConstructionFacts::geometric_but_self_near`]) and no reading
+/// here calls embedded.
 fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
     read_pair(what, built, ["S", "P"])
 }

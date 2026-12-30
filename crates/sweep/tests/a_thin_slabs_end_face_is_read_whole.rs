@@ -29,9 +29,10 @@
 //! finish, on those two walls or one of them and undecided
 //! ([`Slab::may_refuse`]). At `f64` it finishes as built, so do its
 //! turned and mirrored copies, and one refused elsewhere is not asked, no
-//! door handing on its body. At `Interval` it is asked all the same,
-//! through `ConstructionFacts::geometric_but_self_near`, but where it is
-//! placed at the least `ε`.
+//! door handing on its body. At `Interval` one that is moved once built is
+//! asked all the same, through `ConstructionFacts::geometric_but_self_near`,
+//! but at the least `ε`, and one extruded elsewhere refuses at the extrude
+//! door.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
@@ -201,15 +202,16 @@ const AT_F64: Row = Row {
 };
 
 /// At `Interval` the enclosures straddle the band's edge in every
-/// placement but as built.
+/// placement but as built, and a slab extruded away from the origin refuses
+/// at the extrude door, which does not read its rims for creases.
 const AT_INTERVAL: Row = Row {
     slabs: SLABS,
     rests: false,
     at_the_band: [
         (Pose::AsBuilt, Reads::Embedded),
         (Pose::Turned, Reads::BandGap),
-        (Pose::Far, Reads::BandGap),
-        (Pose::OffGrid, Reads::BandGap),
+        (Pose::Far, Reads::Unfinished),
+        (Pose::OffGrid, Reads::Unfinished),
         (Pose::Mirrored, Reads::BandGap),
     ],
     past_it: [
@@ -305,15 +307,26 @@ impl<T: topo::AtRestPolicy> Placed<T> {
 }
 
 /// **A finish's findings, one or more, say each time that one of `faces`
-/// stands undecided against itself.**
+/// stands undecided against itself**, or that an edge's faces are not read to
+/// part ([`no_crease`]).
 fn refused_on(faces: &[FaceKey], found: &[ValidationError]) -> bool {
     let of = |finding: &ValidationError| {
         matches!(
             finding,
             ValidationError::LoopSelfMeetingUndecided { face, .. } if faces.contains(face)
-        )
+        ) || no_crease(finding)
     };
     !found.is_empty() && found.iter().all(of)
+}
+
+/// Whether a finding is that an edge's two faces are not read to part. At a
+/// square edge they part by the shorter one's width, which is the band's edge
+/// at the band's edge, on the side of it that the placement's rounding left.
+fn no_crease(finding: &ValidationError) -> bool {
+    matches!(
+        finding,
+        ValidationError::SliverDihedral { check, .. } if *check == topo::WedgeCheck::Room
+    )
 }
 
 /// **A slab in a placement**, at `$t`, an `f64` read into `$t` by `$c`.
@@ -369,6 +382,13 @@ macro_rules! placed {
         };
         match extrude(&profile, Extrusion::Vector(along), tol) {
             Err(ExtrudeError::NotFinished { findings }) => Ok(refused(None, findings)),
+            // The door reads its rims' creases before it finishes the body.
+            Err(ExtrudeError::SliverRim { escalation, .. })
+                if height == Height::AtTheBand
+                    && escalation.rung() == geom_brep::WedgeRung::Wedge =>
+            {
+                Ok(Placed::Refused(None, Vec::new()))
+            }
             Err(refusal) => Err(refusal),
             Ok(built) => Ok(match topo::take::<$t>(&Arc::new(built.body.clone()), tol) {
                 Ok(body) => Placed::Finished(match motion {

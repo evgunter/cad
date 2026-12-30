@@ -153,6 +153,7 @@ pub mod order;
 pub mod outline;
 pub mod outline_apart;
 pub mod pair_section;
+pub(crate) mod parting;
 pub mod patch_bound;
 pub mod patch_carrier;
 pub mod pcurve;
@@ -247,10 +248,10 @@ pub use dihedral::{
     MATERIAL_PAIRING, MATERIAL_PAIRING_CLAUSE, MaterialPairing, MixedStations,
     MustCarryDescription, MustCarryEscalation, MustCarryRefusal, MustCarryRung, MustCarryVerdict,
     PairRefusal, RestLocus, SeamEscalation, SeamFace, SecondOrder, SmoothJoin, SpanCap, Station,
-    Tangency, WedgeEnd, WedgeEscalation, WedgeRung, classify_dihedral, classify_dihedral_reported,
-    classify_seam, folded_lever, folded_lever_arm, gradient_alignment, must_carry_description,
-    must_carry_over_edge, must_carry_reads, reask_chart, reask_pair, rest_locus,
-    tangent_second_order,
+    Tangency, WedgeEnd, WedgeEscalation, WedgeRung, WedgeWant, classify_dihedral,
+    classify_dihedral_reported, classify_seam, folded_lever, folded_lever_arm, gradient_alignment,
+    must_carry_description, must_carry_over_edge, must_carry_reads, reask_chart, reask_pair,
+    rest_locus, tangent_second_order,
 };
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
@@ -269,7 +270,7 @@ pub use edge_nurbs::{
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
-    Bend, Change, ChangeKind, EachChange, EdgeEnd, SideImage, WedgeClass, WedgeRefusal,
+    Bend, Change, ChangeKind, EachChange, EdgeEnd, Parts, SideImage, WedgeClass, WedgeRefusal,
     WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge,
     touches_throughout,
 };
@@ -294,7 +295,7 @@ pub use extent::{
     decide_at_lever_off, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
     edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
     settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
-    span_reach_bounds, surface_anchored_at,
+    span_reach_bounds, surface_anchored_at, wound_run,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
@@ -309,7 +310,7 @@ pub use implicit::{
     graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
     implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
     implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius,
+    min_radius_of_curvature_toward, one_sheet_radius, stand_off,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -429,8 +430,8 @@ pub use props::{
 };
 pub use reach::ReachRead;
 pub use reach::{
-    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, TangentFree,
-    ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
+    Acts, EverySign, Levered, Order, ReachBounds, ReachRows, ReadAbove, ReadRun, Stand,
+    TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
