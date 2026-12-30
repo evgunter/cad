@@ -633,7 +633,8 @@ impl<T: Decide> InPlane<T> {
     /// *Not yet*: a box says nothing of a member that is past it, which is
     /// refused. Its two points come apart by its own width, at a scalar that does
     /// not hold the one as the other, so an undecided reading does not tell such
-    /// a member from none.
+    /// a member from none
+    /// (`work/attempts/a-segment-end-off-its-line-is-refused-at-a-member-of-a-box-that-stands.md`).
     fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
         let [start, stop] = self.ends;

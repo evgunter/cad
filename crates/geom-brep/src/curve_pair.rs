@@ -74,16 +74,22 @@
 //! after them asks:
 //!
 //! - **whether two spans that part, or lie end to end, are of one curve**
-//!   (`pose`'s `one_curve_left_open` and `Laid::one_line_left_open`);
+//!   (`pose`'s `one_curve_left_open` and `Laid::one_line_left_open`, and of two
+//!   spirics `one_spiric::OneCurve::members`). Two splines are one only along a
+//!   run that they share, which the walk finds or refuses;
 //! - **a ring open to a found crossing** by a second one, which would make it
 //!   none (`Found::passes`);
 //! - **which way round two conics run at their touch** (`pose`'s `same_way`):
 //!   not shown, the kind is left undecided.
 //!
-//! *Not yet*: two conics that all but touch beside an arc's end. Where the walk
-//! cut says whether that touch is on the arc, so a box can answer no meeting,
-//! which is so, where a member refuses
-//! (`work/attempts/a-refused-touch-is-on-or-off-the-arc-by-where-the-walk-cut.md`).
+//! *Not yet*: a box can answer where a member of it refuses, of these pairs.
+//!
+//! - Two conics, or a line and a circle, that all but touch
+//!   (`work/attempts/a-refused-touch-is-on-or-off-the-arc-by-where-the-walk-cut.md`).
+//! - Two lines, one of them short
+//!   (`work/attempts/a-short-edge-beside-a-leaning-line-is-refused-where-its-box-answers.md`).
+//! - A sketch's span whose end is stored off its carrier (`MeetRead::EndOff`,
+//!   `work/attempts/a-segment-end-off-its-line-is-refused-at-a-member-of-a-box-that-stands.md`).
 //!
 //! **A search's output is a place, and no enclosure of its members' outputs**: a
 //! box's foot, seed or polished pair need not hold the place that a member's

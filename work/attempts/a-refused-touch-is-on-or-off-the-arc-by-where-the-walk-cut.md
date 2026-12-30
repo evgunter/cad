@@ -73,10 +73,26 @@ box's two ends answer no meeting, and the middle refuses.
 **No body shows one yet, so it is P2.** A leaf about such a pose whose middle answers could
 certify over a value that does not build. A body that does it makes this row P1.
 
+## A line and a circle do it too, by another reading (2026-12-30, a review of PR 12220)
+
+The count above has none of a line and a conic. A larger draw found one, and **its middle
+answers**. A member refuses with `Unsettled::Meter` of `EdgePairPose::Basin`: over the box
+`Basin` decides Positive, and at that member Negative. That is no touch cut short, and its
+cause was not traced. At ε 1e-9, in space, main alike:
+
+| | |
+|---|---|
+| line | along x through the origin, 2.2314807382345e-8 to 2.7013520295467517 |
+| circle, a point of it | (0, 0, -1.3692657582970895e-8) |
+| circle, its tangent there | turned by 0.0011435314937706753, its plane rolled by 1.489861238436141 |
+| circle, its centre | 1.1462665988480332 from that point, on the inner side |
+| circle, span | -0.0002871347003718186 to 0.7817346933192527 |
+| boxed | the radius, by 1.5854006960111775e-6 ± 4.685207096752332e-10 |
+
 ## A cure to try
 
 Offer the walk the arc's two ends as cuts, where the residual is definite there.
 A piece is then on the arc or off it at the box and at its member alike. The walk
 is shared with the curves that meet a surface, whose pins would be read again.
 
-**Closes when** both poses are rows that hold the box to its members.
+**Closes when** the three poses are rows that hold the box to its members.

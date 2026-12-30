@@ -2214,7 +2214,10 @@ fn place_choosing<T: Decide>(
 /// search found, and the two copies' difference there is no identity.
 ///
 /// `None`, and the walk reads the pair, where the spans share no parameters
-/// or are not one curve over them.
+/// or are not one curve over them. **Not shown leaves nothing beside the walk's
+/// answer**, unlike two conics or two spirics: only two that share a run are said
+/// to be one spline, so a member that says so meets the other along it, and the
+/// walk over the box finds that or refuses. A net that does not decide refuses.
 ///
 /// # Errors
 ///
@@ -2641,10 +2644,14 @@ pub(super) fn meet<T: geom::StoresFoot>(
         return Ok(met);
     }
     let met = walked(a, b, band);
-    if met.is_err() {
-        // The walk refuses for want of what the reading above left open.
-        let _ = one.wanting.rests();
-    }
+    // What the reading above left open: the walk refuses for want of it, and
+    // where it answers, the two are said to be two curves and a member may read
+    // them one.
+    let _left = match &met {
+        Err(_) => one.wanting.rests(),
+        Ok(met) if met.shared.is_none() => one.members.rests(),
+        Ok(_) => None,
+    };
     met
 }
 

@@ -189,8 +189,9 @@ fn two_spans_of_one_oval_meet_as_two_arcs_do() {
 }
 
 /// Two ovals at `offset`, `lift` apart in a box about the zero, over the spans
-/// `s` and `t`, which share a run or not: whether the walk answered them. What it
-/// left open is read off its route ([`meet_with_route`]).
+/// `s` and `t`, which share a run or not: whether the walk answered them. The
+/// member at `lift.0` is one curve. What the walk left open is read off its route
+/// ([`meet_with_route`]).
 fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: bool) -> bool {
     let b = band();
     let point = |x: f64| Interval::from_bounds(x, x);
@@ -208,24 +209,26 @@ fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: b
         assert!(open, "a refusal says what it went without: {what}");
         return false;
     };
-    assert!(!shares && !open, "{what}: {met:?}");
-    for lift in [lift.0, lift.1] {
+    assert!(!shares && met.shared.is_none(), "{what}: {met:?}");
+    assert!(open, "a member says that they are one curve: {what}");
+    for (lift, shared) in [(lift.0, Some(Sense::Same)), (lift.1, None)] {
         let own = oval::<f64>(RING, offset, 0.0, false);
         let other = oval(RING, offset, lift, false);
         if let Ok(member) = meet(&Span::new(&own, s), &Span::new(&other, t), b) {
             let count = member.points.len();
             assert_eq!(count, met.points.len(), "{what} at {lift}");
+            assert_eq!(member.shared, shared, "{what} at {lift}");
         }
     }
     true
 }
 
-/// **A pair whose box is not shown to be one curve is the walk's, and it says
-/// what each member's reading says**: two ovals a lift apart that is boxed about
-/// the zero, so that some members are one curve and the box is not. Two spans
-/// that stand apart are answered, with as many meetings as the member that is
-/// one curve and the one that is not. Two that abut are refused, and what was
-/// left open is on its route.
+/// **A pair whose box is not shown to be one curve is the walk's, and whether it
+/// is one stays open**: two ovals a lift apart that is boxed about the zero, so
+/// that some members are one curve and the box is not. Two spans that stand apart
+/// are answered, with as many meetings as the member that is one curve and the one
+/// that is not, and the reading left open beside it. Two that abut are refused, and
+/// what was left open is on its route.
 #[test]
 fn a_pair_not_shown_to_be_one_is_the_walks() {
     let z = band().zero();

@@ -3009,9 +3009,9 @@ fn one_run<T: geom::StoresFoot>(
         .map_err(|undecided| AskedReading::of_one_cuts_end(undecided).raise())
 }
 
-/// **Which way two spans that `met` so run along each other**: `Some` where they are one curve
-/// that shares a run of positive length, and meet nowhere beside it. It is the
-/// core of [`one_run`] and of a corner's [`one_edge`], and says nothing of their
+/// **Which way two spans run along each other, by what they `met` at**: `Some`
+/// where they are one curve that shares a run of positive length, and meet
+/// nowhere beside it. It is the core of [`one_run`] and of a corner's [`one_edge`], and says nothing of their
 /// ends: a span and a part of it read so. The one asks both ends of each, and
 /// refuses on what is undecided; the other knows one end of each for one vertex,
 /// asks which way they leave it and where they end, and is no answer where that

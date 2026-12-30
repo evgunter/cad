@@ -17,21 +17,21 @@ test_utils::gated_to![
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
 
-use geom::{Circle, Curve3, Ellipse, Frame, NurbsCurve3, StoresFoot};
+use geom::{Circle, Curve3, Ellipse, Frame, NurbsCurve3, RingTorus, StoresFoot};
 use geom_core::k_stats::Bracket;
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::with_session_rules;
 use geom_core::{
     Arc2, Band, Interval, MarginDiag, ParamSymbol, Point2, Point3, Real, Sign, Size, Sym,
-    SymBudget, SymRules, UnitVec3, Vec2, Vec3,
+    SymBudget, SymRules, Tol, UnitVec3, Vec2, Vec3,
 };
 use test_utils::fuzz;
 
 use crate::SketchLine;
 
 use super::{
-    Candidate, Found, Hit, InOnePlane, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Root,
-    Sense, SketchSpan, Span, SpanEnd, meet, said as asked,
+    Candidate, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
+    Meetings, Root, Sense, SketchSpan, Span, SpanEnd, meet, said as asked,
 };
 
 type Boxed = Sym<Interval>;
@@ -58,7 +58,7 @@ fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
 
 /// What a pair said: its answer spelled here and not by the record, `None`
 /// where it refused, what the record holds, and how much it left open.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Said {
     answer: Option<String>,
     record: Vec<(geom_core::Predicate, Sign)>,
@@ -85,10 +85,17 @@ fn spelled<T: Real>(met: &Meetings<T>) -> String {
         all.sort();
         all
     };
-    let (points, beside) = (list(&met.points), list(&met.beside));
-    let taken: Vec<_> = met.took_in.iter().map(|&(_, m)| m).collect();
-    let (taken, open) = (list(&taken), met.undecided.is_some());
-    let shared = met.shared;
+    // Every field is named, so that a new one is spelled or left out by choice.
+    let Meetings {
+        shared,
+        points,
+        beside,
+        undecided,
+        took_in,
+    } = met;
+    let (points, beside) = (list(points), list(beside));
+    let taken: Vec<_> = took_in.iter().map(|&(_, m)| m).collect();
+    let (taken, open) = (list(&taken), undecided.is_some());
     format!("{shared:?} {points:?} beside {beside:?} took in {taken:?} open {open}")
 }
 
@@ -266,6 +273,30 @@ fn the_list_is_in_the_order_the_record_says_it() {
     assert_eq!(forward, read(listed().into_iter().rev().collect()));
 }
 
+/// **What was found before a refusal is handed on in that order too**, on the
+/// points and beside a run: a reader may name the contact by its first.
+#[test]
+fn what_a_refusal_found_is_in_the_order_the_record_says_it() {
+    let read = |found: Vec<Meeting<f64>>| {
+        let bracket = Bracket::open();
+        let refused = MeetRefusal {
+            fault: MeetFault::Unsettled(crate::roots::Unsettled::Exhausted),
+            unplaced: false,
+            shared: None,
+            beside: found.clone().into(),
+            found,
+        };
+        let refusal = asked(|| Err::<Meetings<f64>, _>(refused)).unwrap_err();
+        let record = bracket.finish().verdicts;
+        let record: Vec<_> = record.iter().map(|v| (v.predicate, v.sign)).collect();
+        assert_eq!(format!("{:?}", refusal.found), format!("{:?}", listed()));
+        assert_eq!(format!("{:?}", refusal.beside), format!("{:?}", listed()));
+        record
+    };
+    let forward = read(listed().to_vec());
+    assert_eq!(forward, read(listed().into_iter().rev().collect()));
+}
+
 /// **Which list a meeting is in is said**: a point of the answer, a place that
 /// one took in and of which, a meeting beside a run. Red where two of them leave
 /// one record.
@@ -339,8 +370,8 @@ fn whether_two_circles_apart_are_one_is_left_open_over_a_box() {
 
 /// **The same of two arcs of one sketch, which the carriers refuse and the spans
 /// answer**: two that follow one another round a circle with a hair past the
-/// escalation between, one slid square to the gap. Red where the answer that the spans give leaves the
-/// carriers' refusal behind it unsaid.
+/// escalation between, one slid square to the gap. Red where the answer that the
+/// spans give leaves the carriers' refusal behind it unsaid.
 #[test]
 fn whether_two_arcs_that_the_spans_part_are_one_is_left_open_over_a_box() {
     fn slid<T: StoresFoot>(p: T) -> Said {
@@ -450,6 +481,32 @@ fn whether_two_segments_that_the_spans_part_are_one_is_left_open_over_a_box() {
     is_left_open(&boxed, &[gap(short), gap(past)]);
 }
 
+/// **And where the box says that the two are not one line**: the gap short of the
+/// escalation at every member, and the one's start lifted off the other's line, so
+/// that the lower edge reads one line and the box does not. Red where
+/// [`super::pose::whether_one_left_open`] asks nothing of two lines not said to be one.
+#[test]
+fn whether_two_segments_not_said_to_be_one_are_is_left_open_over_a_box() {
+    fn lifted<T: StoresFoot>(p: T) -> Said {
+        let k = T::from_f64;
+        let segment = |(from, to): (f64, f64), y: T| {
+            let (from, to) = (Point2::new(k(from), y), Point2::new(k(to), y));
+            SketchSpan::line(&SketchLine::through(from, to).unwrap(), to)
+        };
+        let one = segment((0.0, 1e-4), k(0.0));
+        let other = segment((1e-4 + 9.97 * Z, 1e-3), p);
+        heard(|| InOnePlane::in_sketch(one, other).meet(band()))
+    }
+    let (on, off) = (0.9 * Z, 3.0 * Z);
+    let boxed = over_a_box(0.5 * (on + off), 0.5 * (off - on), lifted);
+    let members = [lifted(on), lifted(off)];
+    assert!(
+        boxed.answer.as_ref().unwrap().starts_with("None"),
+        "{boxed:?}"
+    );
+    is_left_open(&boxed, &members);
+}
+
 /// **The same of two ellipses, one grown.**
 #[test]
 fn whether_two_ellipses_apart_are_one_is_left_open_over_a_box() {
@@ -467,6 +524,81 @@ fn whether_two_ellipses_apart_are_one_is_left_open_over_a_box() {
     }
     let boxed = over_a_box(1.0, 30.0 * Z, grown);
     is_left_open(&boxed, &[grown(1.0), grown(1.0 + 30.0 * Z)]);
+}
+
+/// **The same of two spans of one spiric, one slid**: with a stretch of the oval
+/// between them, a hair, and none, where the second runs the oval back. Red where
+/// the reading that the two ovals are one goes with the walk's route: it is looked for
+/// by name, since the walk can leave readings of its own beside it.
+#[test]
+fn whether_two_spirics_are_one_is_left_open_over_a_box() {
+    /// A pose: the ring's two radii and the plane's offset, whether the second is
+    /// stated the other way round, and the two spans.
+    type Pose = ([f64; 3], bool, (f64, f64), (f64, f64));
+    /// The first slid by `p` zeros along its own way at the parameter zero, its
+    /// plane `out` zeros farther off than the second's: what the pair answers, and
+    /// whether that they are one oval is left open.
+    fn read<T: StoresFoot>(
+        p: T,
+        out: f64,
+        ([major, minor, offset], back, s, t): Pose,
+    ) -> (String, bool) {
+        let k = T::from_f64;
+        let placed = |at: Point3<T>, out: f64, back: bool| {
+            let way = k(if back { -1.0 } else { 1.0 });
+            Curve3::Spiric {
+                frame: Frame::new(at, Vec3::unit_z() * way, Vec3::unit_x() * way),
+                ring: RingTorus::fixture(k(major), k(minor), Tol::witness()),
+                offset: k(offset + out * Z) * way,
+            }
+        };
+        let own = placed(Point3::origin(), out, false);
+        let along = own.deriv(k(0.0)).normalize();
+        let slid = placed(Point3::origin() + along * (p * k(Z)), out, false);
+        let bracket = Bracket::open();
+        let met = meet(
+            &Span::new(&slid, (k(s.0), k(s.1))),
+            &Span::new(&placed(Point3::origin(), 0.0, back), (k(t.0), k(t.1))),
+            band(),
+        );
+        let open = bracket.finish().escalations;
+        let one = super::walk::PairWalkRead::OneSpiric.erased();
+        let left = open.iter().any(|e| e.predicate() == one);
+        (spelled(&met.unwrap()), left)
+    }
+    let r = 0.1668854678831881;
+    let ring = [2.0, 1.0, 0.25];
+    let apart = (ring, false, (1.5, 2.0), (0.0, 0.5));
+    let hair = (
+        [3.0 * r, r, -0.5 * r],
+        false,
+        (-0.5147398468400634, -0.5049894303358289),
+        (-0.5049302780367869, -0.5014375730401751),
+    );
+    let end_to_end = (
+        [
+            0.36683788387829347,
+            0.13451595603850938,
+            0.05796298614167425,
+        ],
+        true,
+        (1.28650235853594, 1.5153129454674736),
+        (-1.6007336451288692, -1.5153129454674736),
+    );
+    for (what, pose, out, lo, hi, one) in [
+        ("apart", apart, 0.0, 0.0, 30.0, 0.0),
+        ("a hair apart", hair, 0.0, -1.02, 1.02, -0.816),
+        ("end to end", end_to_end, 0.679, 0.0, 0.55, 0.0),
+    ] {
+        let (answer, open) = read(Interval::from_bounds(lo, hi), out, pose);
+        let (one, _) = read(one, out, pose);
+        assert!(answer.starts_with("None"), "{what}: {answer}");
+        assert!(one.starts_with("Some"), "{what}: {one}");
+        assert!(open, "{what}: {answer}");
+    }
+    // Slid past the zero throughout, no member is one, and that is not left open.
+    let (answer, open) = read(Interval::from_bounds(4.0, 26.0), 0.0, apart);
+    assert!(answer.starts_with("None") && !open, "{answer}");
 }
 
 /// **The same of two lines end to end, one turned.** Red where the reading that
@@ -580,9 +712,10 @@ fn a_root_that_slides_across_a_found_meetings_ring_is_left_open() {
     is_left_open(&boxed, &[lifted(-half, slant), lifted(half, slant)]);
 }
 
-/// **A box that answers with nothing left open answers as each of its
-/// members, and each of them answers**, over lines, circles and ellipses that pass near one point, and
-/// over two copies of one, with any one quantity boxed. The box is set about
+/// **A box that answers with nothing left open answers as each of its members,
+/// each of them answers, and they leave one record**, over lines, circles and
+/// ellipses that pass near one point, and over two copies of one, with any one
+/// quantity boxed, at the run's own tolerance. The box is set about
 /// a pose so that its edge falls beside a place where the answer turns, short
 /// of it or past it: past it, a box that says one thing says it falsely.
 #[test]
@@ -602,11 +735,11 @@ fn a_box_answers_as_its_members_beside_a_turn() {
             2 => ellipse([cx, off + r, zero], r + r, r),
             _ => circle([zero, T::from_f64(at[7]) + off, zero], r),
         };
-        said(
-            &Span::new(&own, (q(3), q(4))),
-            &Span::new(&one, (q(5), q(6))),
-        )
+        let (a, b) = (Span::new(&own, (q(3), q(4))), Span::new(&one, (q(5), q(6))));
+        heard(|| meet(&a, &b, Band::linear(Tol::witness()).unwrap()))
     }
+    let z = Band::linear(Tol::witness()).unwrap().zero();
+    let mut compared = 0;
     let mut rng = fuzz::start("a_box_answers_as_its_members_beside_a_turn");
     for draw in 0..fuzz::scaled(40) {
         let kind = rng.below(4);
@@ -614,8 +747,8 @@ fn a_box_answers_as_its_members_beside_a_turn() {
         let sign = |r: &mut fuzz::Rng| if r.below(2) == 0 { 1.0 } else { -1.0 };
         let near = |r: &mut fuzz::Rng| match r.below(3) {
             0 => 0.0,
-            1 => r.range(-15.0, 15.0) * Z,
-            _ => r.range(-1.5, 1.5) * Z,
+            1 => r.range(-15.0, 15.0) * z,
+            _ => r.range(-1.5, 1.5) * z,
         };
         let r = match kind {
             3 => size + near(&mut rng),
@@ -634,7 +767,7 @@ fn a_box_answers_as_its_members_beside_a_turn() {
                 _ => r.range(0.1, 2.0),
             };
             let (lo, hi) = (foot - reach(r), foot + reach(r));
-            if lo + 1e-6 < hi {
+            if lo + 1e3 * z < hi {
                 (lo, hi)
             } else {
                 (lo, lo + 0.5)
@@ -656,17 +789,17 @@ fn a_box_answers_as_its_members_beside_a_turn() {
             _ => rng.below(7),
         };
         let c = at[which];
-        let member = |x: f64| read(x, which, &at, kind).answer;
+        let member = |x: f64| read(x, which, &at, kind);
         // Out from the pose to where the answer first turns.
-        let (first, side) = (member(c), sign(&mut rng));
-        let mut step = 1e-11;
-        while step < 1e-2 && member(c + side * step) == first {
+        let (first, side) = (member(c).answer, sign(&mut rng));
+        let mut step = 1e-2 * z;
+        while step < 1e-2 && member(c + side * step).answer == first {
             step *= 2.0;
         }
         let (mut same, mut turned) = (0.5 * step, step);
         for _ in 0..24 {
             let mid = 0.5 * (same + turned);
-            if member(c + side * mid) == first {
+            if member(c + side * mid).answer == first {
                 same = mid;
             } else {
                 turned = mid;
@@ -678,11 +811,12 @@ fn a_box_answers_as_its_members_beside_a_turn() {
         if boxed.open > 0 || boxed.answer.is_none() {
             continue;
         }
+        compared += 1;
         for j in 0..=8 {
             let x = c - h + 2.0 * h * f64::from(j) / 8.0;
-            let answer = member(x);
+            let Said { answer, record, .. } = member(x);
             assert!(
-                answer == boxed.answer,
+                answer == boxed.answer && record == boxed.record,
                 "draw {draw}: kind {kind}, {which} at {x:e} in {c:e} ± {h:e} of {at:?}: \
                  {answer:?} against the box's {:?}; {}",
                 boxed.answer,
@@ -690,6 +824,8 @@ fn a_box_answers_as_its_members_beside_a_turn() {
             );
         }
     }
+    let draws = fuzz::scaled(40);
+    assert!(8 * compared > draws, "{compared} of {draws} boxes compared");
 }
 
 /// **No answer of a line and a conic rests on where a polish lands**: read
