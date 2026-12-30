@@ -566,9 +566,10 @@ fn goes_one_way<T: Decide>(pieces: &[Asked<T>], band: Band) -> bool {
     ways.all(|other| other == Some(way))
 }
 
-/// `piece` as read, with its [`signs_past`]. One that is a crossing by its lean
-/// and parts from the other face by no more than the band is within the band:
-/// rounding leans a wall that is a rounding wide.
+/// `piece` as read, with its [`signs_past`]. One that is a crossing by its
+/// lean, whole or one order down at an end of the edge, and parts from the
+/// other face by no more than the band is within the band: rounding leans a
+/// wall that is a rounding wide.
 fn asked<T: Decide>(
     (piece, got): (Piece<T>, PieceRead),
     edge: Edge<'_, T>,
@@ -582,7 +583,7 @@ fn asked<T: Decide>(
     };
     let within = signs.leans.iter().all(Option::is_none);
     let got = match got {
-        PieceRead::Crossing(_) if within => PieceRead::Touching,
+        got if within && got.crossing().is_some() => PieceRead::Touching,
         got => got,
     };
     Asked { piece, got, signs }
@@ -1101,18 +1102,26 @@ mod tests {
             ))
         };
         let [plus, minus] = steps.map(wall);
-        let carrier = Curve3::Nurbs(Arc::new(
-            geom::NurbsCurve3::new(
-                on(knots, degree),
-                row.iter().copied().map(point).collect(),
-                vec![T::one(); row.len()],
-            )
-            .unwrap(),
-        ));
-        let span = (T::zero(), c(knots.last().unwrap().0));
+        let whole = (T::zero(), c(knots.last().unwrap().0));
+        // A straight row is held by a line, which runs by its length.
+        let (carrier, span) = match (degree, row) {
+            (1, &[from, to]) => {
+                let (from, to) = (point(from), point(to));
+                let way = geom_core::UnitVec3::along(to - from);
+                (Curve3::line(from, way), (T::zero(), (to - from).norm()))
+            }
+            _ => {
+                let row = geom::NurbsCurve3::new(
+                    on(knots, degree),
+                    row.iter().copied().map(point).collect(),
+                    vec![T::one(); row.len()],
+                );
+                (Curve3::Nurbs(Arc::new(row.unwrap())), whole)
+            }
+        };
         let certified = Band::linear(Tol::witness()).unwrap();
         let held = [&plus, &minus].map(|wall| {
-            let image = crate::Pcurve::iso_row(T::zero(), span, span);
+            let image = crate::Pcurve::iso_row(T::zero(), whole, span);
             crate::PcurveCache::certify(image, span.0, span.1, &carrier, wall, certified).unwrap()
         });
         let arm = geom_core::test_support::fixture_lever(T::one());
@@ -1690,5 +1699,76 @@ mod tests {
         case::<f64>(0.0);
         case::<f64>(1e-16);
         case::<Interval>(Interval::from_bounds(-1e-16, 1e-16));
+    }
+
+    /// **The seam of a pyramid has no change but its vertex's**, whichever end
+    /// of the edge its point is at: two planar walls from the edge's foot to a
+    /// point, over the sides that meet at the foot. The walls' last steps are
+    /// zero, and the sine's last coefficients are roundings of any sign. A
+    /// change among them lies within the band of the point.
+    #[test]
+    fn a_pyramids_seam_has_no_change_off_its_point() {
+        fn case<T: Decide>(draws: usize) {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let mut rng = test_utils::fuzz::start("a_pyramids_seam");
+            let mut spot = |up: f64| {
+                let high = rng.range(0.5, 2.5) * up;
+                [rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), high]
+            };
+            let known = [
+                [
+                    [-0.5281413043523028, 0.3442013372109979, 0.0],
+                    [0.7644413022586247, 0.12333769232231973, 0.7638465800598051],
+                    [0.06244239502503122, 0.6885734411875057, 0.0],
+                    [-0.6911793172028018, -0.5526791029983722, 0.0],
+                ],
+                [
+                    [-0.41884708196901077, -0.5915296912392496, 0.0],
+                    [0.8551401127428797, 0.24428827825599697, 2.00231317999918],
+                    [-1.0624667750774697, 0.14096786304719527, 0.0],
+                    [0.2770480315000328, -0.8469708256897592, 0.0],
+                ],
+            ];
+            let drawn = (0..test_utils::fuzz::scaled(draws))
+                .map(|_| [spot(0.0), spot(1.0), spot(0.0), spot(0.0)]);
+            for [foot, tip, a, b] in known.into_iter().chain(drawn) {
+                let sides = [a, b];
+                let step = |to: [f64; 3]| [0, 1, 2].map(|k| T::from_f64(to[k] - foot[k]));
+                let turn = {
+                    let [a, b] = sides.map(|to| [to[0] - foot[0], to[1] - foot[1]]);
+                    a[0] * b[1] - a[1] * b[0]
+                };
+                if turn.abs() < 0.05 {
+                    continue;
+                }
+                for turned in [false, true] {
+                    let mut row = [foot, tip];
+                    let mut walls = sides.map(|to| [step(to), [T::zero(); 3]]);
+                    if turned {
+                        row.reverse();
+                        walls.iter_mut().for_each(|steps| steps.reverse());
+                    }
+                    let knots = (1, &[(0.0, 2), (1.0, 2)][..]);
+                    let walls = [&walls[0][..], &walls[1]];
+                    let read = between(knots, &row, walls, |faces, on, span, arms| {
+                        let read = changes_over(faces, on, span, arms, band);
+                        let read = read.expect("one row of both walls").expect("it is read");
+                        let place = |c: &ChangeThere<T>| {
+                            place_at(faces, on, span, c.place, band)
+                                .is_some_and(|t| t.is_ok_and(|t| at_vertex(on, span, t, band)))
+                        };
+                        let off = |c: &Result<ChangeThere<T>, _>| !c.as_ref().is_ok_and(place);
+                        read.into_iter().filter(off).collect::<Vec<_>>()
+                    });
+                    assert!(
+                        read.is_empty(),
+                        "{foot:?} {tip:?} {sides:?} {turned}: {read:?} ({})",
+                        test_utils::fuzz::replay()
+                    );
+                }
+            }
+        }
+        case::<f64>(300);
+        case::<Interval>(20);
     }
 }
