@@ -46,7 +46,7 @@ use geom_core::{
 };
 
 use super::pose::{Candidate, EdgePairPose, Overlap, Root, Sense, conic_of, speeds_within};
-use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
+use super::{BandEdge, Hit, MeetFault, Meeting, Members, Span, SpanEnd};
 
 /// Whether `found`, the meetings of two spans' ends, holds the joint at the
 /// first span's `end` (module docs).
@@ -121,6 +121,11 @@ impl<T: StoresFoot> Off<T> {
             charge: self.charge + other.charge,
             reach: Reach::both(self.reach, other.reach),
         }
+    }
+
+    /// Where a member's own place lies.
+    fn members(self) -> Members {
+        Members::Within(Reach::of(self.charge)).and(Members::of_search(self.reach))
     }
 }
 
@@ -411,14 +416,20 @@ fn read_arcs<T: StoresFoot>(
     let point = on.carrier().eval(t);
     // The run is inside the other too, so within half a turn of its middle.
     let (s0, s1) = other.params();
-    let (s, _) = way.place((other, on), (t, geom::mid_param(s0, s1)), band)?;
+    let (s, off) = way.place((other, on), (t, geom::mid_param(s0, s1)), band)?;
+    // A foot moves by no more than twice what its point does, where the curve
+    // bends no tighter than twice its gap from the other.
+    let mine = copies[which].off.members();
+    let others = off.members().and(mine).and(mine);
     let (ta, tb) = if on_b { (s, t) } else { (t, s) };
+    let members = if on_b { [others, mine] } else { [mine, others] };
     let at = Candidate {
         point,
         ta,
         tb,
         bound: None,
         root: Root::Own,
+        members,
     };
     Ok(Some((at, length)))
 }
