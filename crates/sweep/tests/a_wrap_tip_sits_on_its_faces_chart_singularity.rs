@@ -330,7 +330,9 @@ fn a_lone_wrap_edge_has_two_tips() {
 }
 
 /// **A wrap tip on a surface with no singular point** has nowhere to lie:
-/// a wrap spur up a cylinder's wall refuses as such, naming no pole.
+/// a wrap spur up a cylinder's wall refuses as such, naming no pole. The spur
+/// leaves the wall's one base vertex along the ruling that its seam stands on,
+/// so the wall's boundary crosses itself there too.
 #[test]
 fn a_wrap_tip_on_a_cylinder_has_no_singularity_to_lie_on() {
     let mut body = revolved_about_y(
@@ -357,6 +359,11 @@ fn a_wrap_tip_on_a_cylinder_has_no_singularity_to_lie_on() {
         .expect("the wall leaves a base vertex");
     let from = point(&body, body.get_half_edge(he).unwrap().start);
     let to = from + Vec3::new(0.0, 0.5, 0.0);
+    let seam = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| body.both_sides_face(e) == Some(Some(face)))
+        .expect("a full turn's wall has a seam");
     let surface = body.get_face(face).unwrap().surface;
     let mut spec = EdgeCurveSpec::line_between(from, to);
     spec.description = EdgeDescriptionSpec::wrap(surface);
@@ -370,11 +377,18 @@ fn a_wrap_tip_on_a_cylinder_has_no_singularity_to_lie_on() {
     );
     assert_eq!(
         topo::validate_geometric(&body, tol()),
-        Err(vec![ValidationError::WrapTipWithoutChartSingularity {
-            face,
-            edge: made.edge,
-            tip: made.vertex,
-        }]),
+        Err(vec![
+            ValidationError::WrapTipWithoutChartSingularity {
+                face,
+                edge: made.edge,
+                tip: made.vertex,
+            },
+            ValidationError::LoopCrossesItself {
+                face,
+                r#loop: body.get_half_edge(he).unwrap().r#loop,
+                parts: [topo::Cell::Edge(seam), topo::Cell::Edge(made.edge)],
+            },
+        ]),
         "a cylinder has no pole for the tip"
     );
 }
