@@ -43,5 +43,7 @@ joined the body refuses to finish, as with a straight seam
 (`a_split_seam_joins_back`, `crates/sweep/tests`). Two splines stated apart that meet at
 such a vertex refuse the join by name, as they did.
 
-An elbow notched on one side of its bend met this at its union: the fitted edge that the
-notch's plane leaves on the torus is split at a vertex of the result, and joins there.
+An elbow notched on one side of its bend met the same refusal at its union, at a corner
+and not at a split: the notch's outline stays on the bend as a fitted edge and a circle,
+and a vertex that those two alone meet at was asked for the family of each. It is no
+joinable vertex, and the union builds.
