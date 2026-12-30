@@ -79,9 +79,6 @@ Two scratch builds that make the last section one point (`f64`, the default ε,
   it in under 0.2 s. So PR 11433 (flat walls as planes) and
   `work/embedgate/two-walls-of-a-loft-beside-a-walls-point-refuse-departure.md`
   (cones off their axis) come before that gate, or it takes these bodies away.
-- **A Boolean that cuts the point off refuses**, as any wall that comes to a
-  corner does
-  (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
 - Not tried: Interval and Dual, another ε, STEP, a point at both ends, a tilted
   outline beside the point.
 

@@ -805,7 +805,7 @@ fn on_the_trim<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
 /// A meeting at an end of the span is not in the list: the end has it.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// (`curve_pair::Meetings::as_one`). The two are then within the zero of
 /// each other wherever they lie beside each other, so the crossing's
 /// point is on the edge, where [`trim_side`] has already answered, or past
 /// an end of the edge, whose vertex the span meets on the way.
