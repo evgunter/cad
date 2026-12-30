@@ -2191,7 +2191,7 @@ struct Along<T: geom_core::Real> {
 /// ([`Self::of`]). A window's floor is never read below that one, so every
 /// floor it hands a metered decision is positive.
 #[derive(Clone, Copy)]
-struct FootSpeed<T: geom_core::Real> {
+pub(super) struct FootSpeed<T: geom_core::Real> {
     carrier: FootCarrier<T>,
     floor: geom_core::InfSpeed<T>,
 }
@@ -2222,7 +2222,11 @@ impl<T: Decide> FootSpeed<T> {
     ///
     /// The floor's escalation, or a decided non-positive floor, as a join
     /// coincidence the band cannot decide.
-    fn of(carrier: &geom::Curve3<T>, (lo, hi): (T, T), band: Band) -> Result<Self, BooleanError> {
+    pub(super) fn of(
+        carrier: &geom::Curve3<T>,
+        (lo, hi): (T, T),
+        band: Band,
+    ) -> Result<Self, BooleanError> {
         let kept = match *carrier {
             geom::Curve3::Line(l) => FootCarrier::Line(l),
             geom::Curve3::Circle(c) => FootCarrier::Circle(c),
@@ -2245,7 +2249,7 @@ impl<T: Decide> FootSpeed<T> {
     /// **A floor on the carrier's speed over every parameter between `a`
     /// and `b`** ([`geom::carrier_speed::speed_inf_between`]), never below
     /// the one held.
-    fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
+    pub(super) fn between(self, a: T, b: T) -> geom_core::InfSpeed<T> {
         let window = |carrier: geom::Curve3<T>| {
             let w = geom::carrier_speed::speed_inf_between(&carrier, a, b);
             geom_core::InfSpeed::new(w.get().max(self.floor.get()))
@@ -3915,7 +3919,7 @@ enum Faced<T: geom_core::Real> {
 ///
 /// A site's escalation or desync; a germ with no heading along its
 /// component, a desync.
-fn carried_foot<T: crate::props::AtRestPolicy>(
+pub(super) fn carried_foot<T: crate::props::AtRestPolicy>(
     (table, a, b): (&super::section_table::SectionTable<T>, &Body<T>, &Body<T>),
     section: &geom_brep::CarriedSection<T>,
     (germ, p): (&HalfGerm<T>, Point3<T>),
