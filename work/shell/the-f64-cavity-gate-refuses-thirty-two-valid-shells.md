@@ -46,7 +46,7 @@ void of radius 0.9, by a wall of 0.15:
   walls that lean by more than one wall across the pair are not read by
   `wall_clearance`, and the pair reached no gate on main either.
 
-**Valid bodies of many faces that the second refuses.** A rod of 10 mm in equal
+**Valid bodies that a remade wall's gate refuses.** A rod of 10 mm in equal
 arcs, 60 mm long, with one through hole of 6 mm, by a wall of 1 mm. In 48 arcs
 the gate passes it. In 56, 64 and 96 it spends its budget of 65,536 cell pairs,
 which is one for the whole solid, after 248, 261 and 502 s at opt level 1. With
