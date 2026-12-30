@@ -5759,7 +5759,10 @@ impl CavityGate {
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
-            let flat = |f| matches!(cavity.face_surface(f), Ok(geom::Surface::Plane { .. }));
+            let flat = |f| {
+                let face = cavity.face(f);
+                face.is_some_and(|face| matches!(face.surface(), Ok(geom::Surface::Plane { .. })))
+            };
             !scope.faces_in_scope().into_iter().all(flat)
         };
         match self {

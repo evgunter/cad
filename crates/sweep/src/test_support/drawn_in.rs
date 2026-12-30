@@ -21,7 +21,7 @@ pub fn drawn_in(outline: &[(f64, f64)], t: f64) -> Vec<(f64, f64)> {
         let (px, py) = outline[i];
         let (qx, qy) = outline[(i + 1) % n];
         let (dx, dy) = (qx - px, qy - py);
-        let l = (dx * dx + dy * dy).sqrt();
+        let l = (dx.powi(2) + dy.powi(2)).sqrt();
         let (nx, ny) = (-dy / l, dx / l);
         (px + t * nx, py + t * ny, dx, dy)
     };
