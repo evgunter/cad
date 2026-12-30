@@ -89,6 +89,13 @@ They were found by following every caller of `chart_frame`, the door that hands 
 
 **What a circle costs: the rounding of its distance.** At the apex a carrier's place against the wall is a difference of stored numbers. From a circle it is that less the held point, so it carries a rounding of the distance between the two. A reading beside the apex that needs more digits than that refuses, and answers nothing wrong. Three rows show it with the circle 0.75 m from the apex, and each reads again with the circle nearer: `near_a_narrow_apex_the_windings_refuse_before_the_winding` (at `Interval`, a rim 1.1e-8 m from the axis; reads at 0.1 m), `a_chamfer_section_admits_while_its_inputs_are_narrow_against_the_band` (at 0.3 m) and `a_sliver_beside_the_apex_reads_it_by_its_orientation` (at 1e-5 m). So a mint's choice of circle matters where the face runs down to its apex or near it.
 
+**Four rows for the step that mints circles** pin a last digit on a cone held at its apex, and a circle inside the wall rounds past the pin. Each takes a bound of its own when its cone is minted at a circle:
+
+- sweep `a_frustums_zero_pad_carries_its_closed_forms_rounding`: the volume is 4.16 roundings off, where the row allows 4.
+- geom-brep `cone_residual_covers_both_nappes_and_apex`: the residual at the apex is an exact zero from there, and 9.6e-17 from a circle.
+- geom-brep `a_cone_image_at_a_steep_sample_certifies`: pins the bits of the widest read, 2.5e-15 from the apex and 4.4e-15 from a circle.
+- geom-brep `a_ruling_on_a_narrow_cone_encloses_its_envelope_tightly`: 26.9 roundings wide, where the row allows 26.
+
 **A cone's frame has its origin at the held point**, and `Surface::frame`, `Surface::axis_line`, `Cone::held_frame`, `Cone::held_point`, `Cone::axis_line` and `ChartInverse::frame` compile unchanged for a reader that takes it for the apex. Every production call of them that a cone reaches (listed by the compiler, with the accessors marked deprecated) takes the origin for one of these:
 
 - *A point of the axis, any one doing* (a distance or a foot off the axis, an azimuth, a side): `curvature_arm`, `chart_singularity`'s loop axis, `shared_ruling`, `pair_section::winds::channels`, `cones`' loop axis, `on_surface`'s mirrored circle, `ruled_region`'s frame, `face_normal::cone_point`, `link`, `slit::bend_across`, `clearance::support_separation`, `offset_axial`'s seed, `pcurves::decision::half_turn_off`, `snap`, `pair_section::coaxial`'s meridian, step-import's ring sweeps and azimuths.
