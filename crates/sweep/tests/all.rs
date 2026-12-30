@@ -225,6 +225,8 @@ mod a_grown_fillet_beside_another_piece;
 mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
+#[path = "a_hole_square_to_a_balls_poles_builds.rs"]
+mod a_hole_square_to_a_balls_poles_builds;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
 #[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
@@ -551,6 +553,8 @@ mod a_vertex_piercing_a_lens_wall;
 mod a_wall_against_itself_at_its_collapsed_side;
 #[path = "a_wall_beside_a_pinched_cap.rs"]
 mod a_wall_beside_a_pinched_cap;
+#[path = "a_wall_cut_clear_of_its_collapsed_side.rs"]
+mod a_wall_cut_clear_of_its_collapsed_side;
 #[path = "a_wall_drilled_through_its_seam.rs"]
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
@@ -1488,6 +1492,8 @@ mod sign_walk_plus_v;
 
 #[path = "shell_census_is_thread_count_invariant.rs"]
 mod shell_census_is_thread_count_invariant;
+#[path = "shell_keyed_shaft.rs"]
+mod shell_keyed_shaft;
 #[path = "shell_pipe_tee.rs"]
 mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]

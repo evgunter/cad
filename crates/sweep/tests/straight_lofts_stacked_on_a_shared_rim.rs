@@ -220,6 +220,92 @@ fn a_smooth_union_is_cut_across_its_seam() {
     }
 }
 
+/// How a stack is cut in two about its rim, at `z = 1`.
+#[derive(Clone, Copy, Debug)]
+enum Cut {
+    /// The part below `y = 0.1`.
+    Upright,
+    /// The part below this height.
+    Level(f64),
+    /// The part below a plane through the middle of the rim's square, which
+    /// falls along `y`.
+    Leaning,
+}
+
+impl Cut {
+    fn tool(self) -> AtRestBody<f64> {
+        let wide = (-3.0, 3.0);
+        let body = match self {
+            Self::Upright => brick::<f64>(wide, (-3.0, 0.1), (-1.0, 3.0), tol()),
+            Self::Level(z) => brick::<f64>(wide, wide, (-1.0, z), tol()),
+            Self::Leaning => {
+                let lean = RigidMotion::from_axis_and_reference(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(0.0, 0.3, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    geom_core::test_support::StandIn::Reading,
+                    geom_core::Band::linear(tol()).unwrap(),
+                )
+                .unwrap();
+                let flat = brick::<f64>(wide, wide, (-4.0, 0.0), tol());
+                topo::transform_rigid(&flat, &lean).unwrap()
+            }
+        };
+        finished("the tool", body, tol())
+    }
+}
+
+/// The stack whose upper loft is `1, m, 1` wide, cut in two and united
+/// again, in both orders: the stack's volume, its ten faces and a closed
+/// mesh.
+fn halves_unite(m: f64, cuts: &[Cut]) {
+    let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
+    let high = loft([1.0, m, 1.0], [1.0, 1.5, 2.0]);
+    let v = barrel_volume(0.2) + barrel_volume(m - 1.0);
+    let whole = built("the stack", topo::union(&low, &high, tol()), 10);
+    for cut in cuts {
+        let tool = cut.tool();
+        let part = |op: Op| match op(&whole, &tool, tol()) {
+            Ok(BooleanResult::Body(b)) => b.body,
+            other => panic!("{cut:?}: {other:?}"),
+        };
+        let (rest, taken) = (part(topo::subtract), part(topo::intersect));
+        for (order, a, b) in [
+            ("rest first", &rest, &taken),
+            ("taken first", &taken, &rest),
+        ] {
+            let what = format!("{m}, {cut:?}, {order}");
+            holds(&what, topo::union(a, b, tol()), 10, v);
+        }
+    }
+}
+
+/// **The parts of a stack cut across its rim are the stack again.** A wall
+/// of the one part and the wall round the corner from it of the other have
+/// one chart corner in common, on the rim, and where the cut took it no face
+/// has a vertex there. The leaning cut is red where only a face's own corners
+/// are handed to the pair's reading; the upright one's faces are shown to
+/// stand apart, and their section is not read.
+///
+/// The smooth stack cut so refuses elsewhere
+/// (`work/sectarms/two-parts-of-a-smooth-stack-of-lofts-cut-across-its-rim-refuse-to-unite.md`).
+#[test]
+fn a_creased_stack_cut_across_its_rim_unites_again() {
+    halves_unite(1.2, &[Cut::Upright, Cut::Leaning]);
+}
+
+/// [`a_creased_stack_cut_across_its_rim_unites_again`], over a sharper crease.
+#[test]
+fn a_sharply_creased_stack_cut_across_its_rim_unites_again() {
+    halves_unite(1.4, &[Cut::Upright, Cut::Leaning]);
+}
+
+/// The parts of a smooth stack cut level, just above its rim and just below.
+#[test]
+fn a_smooth_stack_cut_level_beside_its_rim_unites_again() {
+    halves_unite(0.8, &[Cut::Level(1.001), Cut::Level(0.999)]);
+}
+
 /// **The smooth seam holds at rest in another pose, and on faces turned
 /// inside out**: the pair stands along a direction that no axis is, and
 /// their union, taken out of a block around it, leaves the block and a void

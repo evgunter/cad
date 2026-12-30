@@ -164,12 +164,19 @@ impl Shape {
     /// brick between them. Nothing where the planes are one.
     fn joined_within(self, tol: Tol) -> f64 {
         let Self { kept, brick, .. } = self;
-        let (at, apart) = (brick[0].0, (brick[0].0 - kept.x).abs());
-        if !self.round || apart > tol.eps() {
-            return 0.0;
+        let [x, y, z] = brick;
+        let near = |face: f64, cut: f64| Some((face - cut).abs()).filter(|by| *by <= tol.eps());
+        if self.round {
+            near(x.0, kept.x).map_or(0.0, |by| {
+                let loft = Kept { x: x.0, ..kept }.round() - kept.round();
+                loft.abs() + volume([(0.0, by), y, z])
+            })
+        } else {
+            near(z.0, kept.z).map_or(0.0, |by| {
+                let loft = Kept { z: z.0, ..kept }.square_within(ALL) - kept.square_within(ALL);
+                loft.abs() + volume([x, y, (0.0, by)])
+            })
         }
-        let slab = [(0.0, apart), brick[1], brick[2]];
-        (Kept { x: at, ..kept }.round() - kept.round()).abs() + volume(slab)
     }
 
     /// How many solids it is: two where the brick stands clear of a cut, past
@@ -309,12 +316,12 @@ fn orders(
 }
 
 /// What a pose refuses with, or that it builds, by operand order.
-type Outcome = Option<[&'static str; 2]>;
+type Outcome = [Option<&'static str>; 2];
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
 const BAND: &str = "Escalated";
-/// An edge that runs along the wall's rim, which no reader takes yet.
-const ALONG: &str = "CurvedBooleanUnsupported";
+/// A section edge on a line that ends more than the zero from the section.
+const SHORT: &str = "EdgeUndescribed";
 
 /// Where the union in either order is not `want`, a body being `shape`, or
 /// is refused as a kernel fault, added to `wrong`, so a row goes through all its poses before it fails.
@@ -339,7 +346,7 @@ fn holds(
         };
         // The refusal's name, up to its first field.
         let short = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
-        let want = want.map(|w| w[i]);
+        let want = want[i];
         if short != want {
             wrong.push(format!("{name}, order {i}: {want:?} wanted, got {got:?}"));
         }
@@ -469,7 +476,7 @@ fn an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face() {
 }
 
 /// **Close to the trim, each pose's outcome is named**: the cut 0, 0.5, 3,
-/// 30 and 300 zeros short of the corner. An upright edge builds where the
+/// 30 and 300 zeros short of the corner. Both kinds of edge build where the
 /// cut is at the corner, and nothing else does: within the band a reading
 /// is undecided, and past it a box at the walk's floor holds the trim
 /// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`).
@@ -479,11 +486,11 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([ALONG; 2]), None),
-        (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
-        (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
-        (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
-        (300.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
+        (0.0, [None; 2], [None; 2]),
+        (0.5, [Some(BAND), Some(PIERCE)], [Some(FLOOR), Some(BAND)]),
+        (3.0, [Some(BAND), Some(PIERCE)], [Some(BAND), Some(PIERCE)]),
+        (30.0, [Some(FLOOR); 2], [Some(FLOOR); 2]),
+        (300.0, [Some(FLOOR); 2], [Some(FLOOR); 2]),
     ] {
         let kept = Kept {
             x: 1.3 - zeros * tol.eps(),
@@ -505,15 +512,22 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 }
 
 /// **An edge that ends on the trim's boundary, or runs along it, has its
-/// outcome named**, at 0, 0.5, 3 and 30 zeros either side of it. Within the
-/// band every pose refuses. At 30 zeros an edge beside the trim's line builds
-/// where it stands off the wall, or past the cut; one that lies in the wall
-/// that is kept refuses still, and so does one that ends on the trim.
+/// outcome named**, at 0, 0.5, 3 and 30 zeros either side of it: each pose
+/// refuses as it is named, or builds to its shape. At 30 zeros an edge beside
+/// the trim's line builds where it stands off the wall, or past the cut; one
+/// that lies in the wall that is kept refuses still, and so does one that ends
+/// on the trim.
 ///
 /// - `ends`: the cut is at `x = 0.3`, and the brick's edge at
 ///   `(y, z) = (1.3, 0.5)` lies in the wall `y = w(z)` from the cut out.
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
-///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it.
+///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it. On the rim
+///   the two edges are one run and the bodies join. With the brick's face
+///   half a zero inside the wall's rim (`out`, −0.5), that face meets the wall
+///   1.25 zeros below the rim, the wall leaning by 0.4 there. The edge is kept
+///   on a line at the rim's height, since the wall's image of it is stated over
+///   that line (`topo`'s `pcurves::intersection_draft`), and its certificate
+///   refuses it ([`SHORT`]).
 #[test]
 fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
@@ -525,13 +539,23 @@ fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     // clear of the wall, and the side its corner is on is in the band.
     let inside = if tol.eps() < 1e-10 { BAND } else { FLOOR };
     for (zeros, ends, up, out) in [
-        (0.0, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
-        (0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([BAND; 2])),
-        (-0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
-        (3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
-        (-3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
-        (30.0, Some([FLOOR; 2]), None, None),
-        (-30.0, Some([FLOOR; 2]), Some([inside; 2]), None),
+        (0.0, [Some(FLOOR); 2], [None; 2], [None; 2]),
+        (0.5, [Some(FLOOR); 2], [None; 2], [Some(BAND); 2]),
+        (-0.5, [Some(FLOOR); 2], [None; 2], [Some(SHORT); 2]),
+        (
+            3.0,
+            [Some(BAND); 2],
+            [Some(BAND), Some(PIERCE)],
+            [Some(BAND); 2],
+        ),
+        (
+            -3.0,
+            [Some(BAND); 2],
+            [Some(BAND), Some(PIERCE)],
+            [Some(BAND); 2],
+        ),
+        (30.0, [Some(FLOOR); 2], [None; 2], [None; 2]),
+        (-30.0, [Some(FLOOR); 2], [Some(inside); 2], [None; 2]),
     ] {
         let d = zeros * tol.eps();
         for (name, body, kept, brick, want) in [
@@ -588,11 +612,11 @@ fn a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it() {
     let mut wrong = Vec::new();
     let body = CUT.of(&loft(true, tol), tol).unwrap();
     for (zeros, want) in [
-        (0.9, None),
-        (-0.9, None),
-        (0.95, None),
-        (0.99, Some(["Join", "ResultInvalid"])),
-        (-0.99, Some(["Join", "OneRecordUncertified"])),
+        (0.9, [None; 2]),
+        (-0.9, [None; 2]),
+        (0.95, [None; 2]),
+        (0.99, [Some("Join"), Some("ResultInvalid")]),
+        (-0.99, [Some("Join"), Some("OneRecordUncertified")]),
     ] {
         let shape = Shape {
             round: true,
@@ -657,7 +681,7 @@ fn an_edge_along_a_trim_close_by_spends_the_budget() {
             brick: at,
         };
         let mut wrong = Vec::new();
-        holds(&mut wrong, name, &body, shape, None, tol);
+        holds(&mut wrong, name, &body, shape, [None; 2], tol);
         assert!(wrong.is_empty(), "{wrong:#?}");
         return;
     }

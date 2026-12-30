@@ -1313,7 +1313,8 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. Recourse: {THINNER_WALL}{}",
+                face.or_turn()
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Seam,
@@ -2326,8 +2327,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
@@ -2335,7 +2335,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            .map(|joins| {
+                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                    joins,
+                    crate::MovedCells::default(),
+                )
+            }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,

@@ -47,7 +47,7 @@
 //! is a record. The boolean's last step reads that one: it cuts a planar
 //! face apart there, and [`super::cut_apart`] makes it a vertex too.
 
-use geom_brep::curve_pair::{Hit, Span, meet};
+use geom_brep::curve_pair::{AsOne, Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
 use super::BooleanError;
@@ -343,7 +343,7 @@ fn vertices_at<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )
             .map_err(|refusal| meet_refused(refusal.fault, unread))?;
-            let ([one], None) = (&met.points[..], met.shared) else {
+            let ([one], AsOne::Two) = (&met.points[..], met.as_one()) else {
                 return Ok(None);
             };
             let (Hit::On { t, .. }, Hit::On { t: u, .. }) = (one.on_a, one.on_b) else {
