@@ -42,6 +42,17 @@ pub fn straight_barrel() -> NurbsSurface<f64> {
     closed_wall(STRAIGHT, 1.0, 0.0)
 }
 
+/// The straight wall over these 18 columns, each an `(x, y)`, from `z = 0` to
+/// `z = 1` on a [`straight_barrel`]'s knots.
+///
+/// # Panics
+///
+/// For columns that make no net.
+#[must_use]
+pub fn straight_wall(columns: &[(f64, f64); 18]) -> NurbsSurface<f64> {
+    wall_over(columns, STRAIGHT, 1.0)
+}
+
 fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64> {
     let corner = |k: i32| {
         let half = std::f64::consts::PI / 16.0;
@@ -51,6 +62,12 @@ fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64
     let mut ring = vec![(1.0, 0.0)];
     ring.extend((0..16).map(corner));
     ring.push((1.0 - gap, 0.0));
+    wall_over(&ring, rows, period)
+}
+
+/// The net over the columns `ring`, one per row of `rows`, smooth in `u` over
+/// `[0, period]` with a knot every sixteenth.
+fn wall_over(ring: &[(f64, f64)], rows: [(f64, f64); 3], period: f64) -> NurbsSurface<f64> {
     let mut knots = vec![0.0; 2];
     knots.extend((0..=16).map(|k| line(period, k)));
     knots.extend([period; 2]);
@@ -225,14 +242,16 @@ pub(crate) fn generator(
     u: f64,
 ) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
-    // Its weights are every column's. The net's first column stands at
-    // `(s, 0, z)`, `s` its row's scale, and the generator runs over the
-    // wall's own knots along `v`.
+    // Its weights are every column's. The net's first column stands at its
+    // row's scale times its foot, and the generator runs over the wall's own
+    // knots along `v`.
     let rows = wall.knot_values_v();
     let count = wall.control_counts().1;
-    let control = wall.control()[..count]
-        .iter()
-        .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
+    let first = wall.control()[0].x;
+    let control = wall.control()[..count].iter().map(|p| {
+        let scale = p.x / first;
+        Point3::new(scale * foot.x, scale * foot.y, p.z)
+    });
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
         carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
@@ -357,7 +376,8 @@ pub fn where_the_spear_meets() -> (f64, f64) {
 /// wall is no part of it.
 ///
 /// `wall` may be a net of its own between the two rims, as long as its rims
-/// and its generators at `a` and `b` are the straight barrel's.
+/// and its generators at `a` and `b` are the straight barrel's, or a
+/// [`straight_wall`], whose `b` may be its last line.
 ///
 /// # Panics
 ///

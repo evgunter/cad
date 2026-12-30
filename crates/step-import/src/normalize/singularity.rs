@@ -287,7 +287,7 @@ impl Read {
                 ..
             } => unmetered_edge(id),
             Unread::Carrier {
-                why: CarrierUnread::RationalUnderASide | CarrierUnread::Floor,
+                why: CarrierUnread::Floor,
                 ..
             } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
@@ -709,16 +709,7 @@ fn first_hit(
         let other = Span::new(&spec.carrier, (spec.t0, spec.t1));
         let (met, mut undecided) = match curve_pair::meet(&span, &other, read.band()) {
             Ok(met) => (met, false),
-            Err(why) => (
-                curve_pair::Meetings {
-                    shared: why.shared,
-                    points: why.found,
-                    beside: why.beside,
-                    undecided: Some(why.fault),
-                    took_in: Box::default(),
-                },
-                true,
-            ),
+            Err(why) => (why.so_far(), true),
         };
         let (decided, end) = landings(solid, ray, &span, edge, &met, read, face.id);
         undecided |= end.is_some();
@@ -754,7 +745,8 @@ fn first_hit(
 /// What `met`, the meetings of the ray's `span` with `edge`, offer as
 /// landings: each meeting at the vertex or inside the edge, where it sits
 /// on the edge; where the edge runs along the ray, each of its ends the
-/// ray reads on itself, the run's first point being one of them. A
+/// ray reads on itself, the run's first point being one of them, and each
+/// meeting beside the run, where a spline comes back over it. A
 /// meeting at the ray's start is where it leaves, no landing. Beside
 /// them, the refusal of an end the ray's span could not read, which, as
 /// a meeting's refusal does, counts only where it is met first.
@@ -770,7 +762,11 @@ fn landings(
     let spec = &solid.edges[&edge];
     let mut out = Vec::new();
     let mut undecided = None;
-    if met.shared.is_some() {
+    // Along a run the points are its ends, which the ray reads itself, and
+    // a point in it; the landings are those beside it.
+    let mut points = &met.points[..];
+    if let curve_pair::AsOne::One { beside, .. } = met.as_one() {
+        points = beside;
         for v in [spec.start, spec.end] {
             let p = solid.vertices[&v];
             let at = match span.read(p, ray.from, read.band()) {
@@ -788,11 +784,8 @@ fn landings(
                 out.push((ray.walked(span, at), Hit::Vertex(v), p));
             }
         }
-        // The ray is a meridian, a line or a circle, which meets no curve
-        // beside a run of itself ([`curve_pair::Meetings::beside`]).
-        return (out, undecided);
     }
-    for m in &met.points {
+    for m in points {
         if matches!(m.on_a, curve_pair::Hit::End(end) if end == ray.start()) {
             continue;
         }
@@ -1442,7 +1435,7 @@ mod meetings_are_the_kernels {
     use geom::{Curve3, Surface};
     use geom_core::{Point3, Vec3};
 
-    use super::{Chart, Hit, Read, first_hit, meridian_ray};
+    use super::{Chart, Hit, Read, Span, curve_pair, first_hit, landings, meridian_ray};
     use crate::entities::{EdgeSpec, EdgeUse, FaceSpec, LoopSpec, SolidSpec};
     use crate::error::{SingularityBand, StepImportError};
 
@@ -1805,6 +1798,69 @@ mod meetings_are_the_kernels {
                 shown(&got)
             );
         }
+    }
+
+    /// **A boundary spline along the ray is met where it crosses the ray
+    /// before the run.** The edge leaves the cone's generator's point at slant
+    /// 2, runs along it, turns away and comes back over it at slant 1, the
+    /// first point the ray reaches.
+    ///
+    /// The ray is read out past the whole boundary, where the run ends at a knot
+    /// and is not read as one. So the reading of a run is asked too of a ray that
+    /// stops inside it, at slant 2.5, and that is red where the run's ends are
+    /// all that it offers.
+    #[test]
+    fn a_boundary_spline_along_the_ray_is_met_where_it_comes_back() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let y = Vec3::new(0.0, 1.0, 0.0);
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let Some(chart) = Chart::of(&cone) else {
+            unreachable!("a cone has a chart")
+        };
+        let ray = meridian_ray(chart, 0, x, 1.0);
+        let path = [(2.0, 0.0), (3.0, 0.0), (3.0, 0.5), (1.0, 0.5), (1.0, -0.5)];
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1)
+                .unwrap(),
+            path.map(|(slant, off)| ray.carrier.eval(slant) + y * off)
+                .to_vec(),
+            vec![1.0; 5],
+        )
+        .unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+        let ends = vec![(1, carrier.eval(0.0)), (2, carrier.eval(4.0))];
+        let spec = EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier,
+            t0: 0.0,
+            t1: 4.0,
+            reversed: false,
+            curve: None,
+        };
+        let solid = face(cone, vec![(11, spec)], ends);
+        let got = first_hit(&solid, 0, &ray, &read_at(1e-9));
+        let Ok((Hit::Edge { edge: 11, t }, _)) = got else {
+            panic!("the crossing at slant 1: {}", shown(&got))
+        };
+        assert!((t - 3.5).abs() < 1e-9, "met where it comes back: t {t}");
+
+        let (short, read) = (ray.span(2.5), read_at(1e-9));
+        let edge = &solid.edges[&11];
+        let along = Span::new(&edge.carrier, (edge.t0, edge.t1));
+        let met = curve_pair::meet(&short, &along, read.band()).unwrap();
+        assert!(met.shares_a_run(), "a run from slant 2: {met:?}");
+        let (landings, unread) = landings(&solid, &ray, &short, 11, &met, &read, 101);
+        assert!(unread.is_none());
+        let mut slants: Vec<f64> = landings.iter().map(|l| l.0).collect();
+        slants.sort_by(f64::total_cmp);
+        assert!(
+            matches!(slants[..], [a, b] if (a - 1.0).abs() < 1e-9 && (b - 2.0).abs() < 1e-9),
+            "where it comes back and the run's end: {slants:?}"
+        );
     }
 }
 
