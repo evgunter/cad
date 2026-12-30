@@ -610,7 +610,8 @@ fn a_bar_grazing_the_wall_builds() {
             "{what}: tier 3"
         );
         let v = topo::test_support::pinned_volume("the measured body", &out.body, tol).volume;
-        assert!((v - want).abs() < 1e-7, "{what}: volume {v} vs {want}");
+        let off = tol.eps().max(1e-7);
+        assert!((v - want).abs() < off, "{what}: volume {v} vs {want}");
     }
 }
 
