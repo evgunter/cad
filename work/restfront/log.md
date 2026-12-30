@@ -1127,3 +1127,11 @@ the right volume; 48 cuts of lofts to a point too, on a scratch merge with LOFTM
 PR 12269. Two reds in the hosted fast sets are main's. The ten-minute slab is 31 to 36 s
 in release and is SPLICE's sort, filed there. Single full review, one reviewer, frozen at
 75e53fe8208.
+
+## 2026-12-30 04:30Z — PR 12336: approved with small fixes
+
+No wrong answer in either direction; of 133 cuts compared with main, 27 gained and none
+lost. No row on a body holds the count, which is the fix that matters. The reviewer also
+met refusals that are not this PR's and have no row: a split of an everyday loft anywhere
+from 1e-6 to 0.1 above its foot refuses `WedgeEscalated`, with an `Invalid` margin. The
+lane files them. I read the fix pass, with no further review.
