@@ -2,11 +2,13 @@
 id: a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest
 kind: issue
 title: a Boolean that cuts a spline wall clear of its collapsed side is refused at rest, since no side is read through a spline chart
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point]
+closed: 2026-12-30
+branch: restfront/collapsed-side
 ---
 
 Found by LOFTMATCH on branch `loftmatch/point-rim`, whose loft walls come
@@ -58,3 +60,24 @@ such lofts (PR 12194), and cutting the point off one, as to truncate a pyramid,
 refuses with this error. Measured on a scratch build at f64, ε 1e-9: a square, a
 triangle, a concave L and a circle to a point, cut at `z = 0.5`, keeping the
 base. Keeping the point builds, with the right volume.
+
+## Closed
+
+The point is placed by the face's own loops, by the reader that check 6 already
+reads a spline face's side with (`topo::spline_trim`, `holds_collapsed_side`).
+Every edge must stand more than 3ε from the point. No edge's image on the chart
+then reaches the collapsed side, so the loops go round the whole side one number
+of times: none is outside the face, and any is inside. What that does not decide
+refuses as before.
+
+The lead above ("What the reading could rest on") is right, and is what the
+count comes to on a chart that does not close along the side. It is counted and
+not assumed, so one reading serves both kinds of chart.
+
+The two corner cuts, the slab, the egg's cuts and the lofts to a point cut at
+`z = 0.5` all build, each with the volume that an independent form gives
+(`sweep` `a_wall_cut_clear_of_its_collapsed_side`; the lofts to a point on a
+scratch merge with `loftmatch/loft-tip`).
+
+The slab's ten minutes are not this reading's: its own row is
+`a-slab-through-walls-that-come-to-a-corner-costs-six-times-one-through-walls-that-do-not`.

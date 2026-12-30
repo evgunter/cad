@@ -1540,6 +1540,10 @@ const ALONG_A_SIDE: [f64; 3] = [0.382, 0.618, 0.146];
 /// chart that does not close along the side it can only come to none: the side
 /// is an end of the chart, which no loop runs past.
 ///
+/// The count says what the loops bound, which is the face where they run about
+/// its outward normal. Check 6 asks that of them by itself ([`chart_side`]), and
+/// refuses a face that is what its loops leave of the chart.
+///
 /// Loops that wind the channel along the side, and not back, part the chart
 /// into its two ends, and the face is the part on their left about its
 /// outward normal: a rim round an egg's pole with nothing at the pole. The end

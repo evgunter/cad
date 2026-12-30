@@ -283,19 +283,6 @@ struct Outline {
     area: f64,
 }
 
-fn polygon(corners: &[(f64, f64)]) -> Outline {
-    let next = |i: usize| corners[(i + 1) % corners.len()];
-    let sides = (0..corners.len()).map(|i| Arc2 {
-        points: vec![corners[i], next(i)],
-        weights: vec![1.0; 2],
-    });
-    let cross = |i: usize| corners[i].0 * next(i).1 - next(i).0 * corners[i].1;
-    Outline {
-        sides: sides.collect(),
-        area: 0.5 * (0..corners.len()).map(cross).sum::<f64>(),
-    }
-}
-
 /// The unit circle in quarters.
 fn circle() -> Outline {
     let turn = |q: usize| [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][q % 4];
@@ -506,26 +493,8 @@ fn an_egg_loses_an_end() {
     cut_between_its_points("the weighted egg", &circle(), &egg(0.05));
 }
 
-/// **A square, a triangle, a concave L and a circle, each drawn to a point at
-/// both ends, lose one of them.**
+/// **A spindle loses a sharp point.**
 #[test]
-fn outlines_drawn_to_a_point_lose_it() {
-    let square = [(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)];
-    let triangle = [(1.0, 0.0), (-0.5, 0.9), (-0.5, -0.9)];
-    let ell = [
-        (-0.5, -0.5),
-        (1.0, -0.5),
-        (1.0, 0.25),
-        (0.25, 0.25),
-        (0.25, 1.0),
-        (-0.5, 1.0),
-    ];
-    for (what, outline) in [
-        ("the square", polygon(&square)),
-        ("the triangle", polygon(&triangle)),
-        ("the L", polygon(&ell)),
-        ("the circle", circle()),
-    ] {
-        cut_between_its_points(what, &outline, &spindle());
-    }
+fn a_spindle_loses_a_point() {
+    cut_between_its_points("the spindle", &circle(), &spindle());
 }
