@@ -116,30 +116,16 @@ fn line_contact_seat() -> (Body<f64>, FaceKey, FaceKey) {
 }
 
 /// The residue a declared face pair leaves when its two trims share no
-/// AREA: the confirm door refuses the pair typed. A boundary touch is
-/// not an overlap the area machinery decides in either direction, and
-/// the door says so rather than certifying or refuting.
-///
-/// Since #1063 this is no longer what a CHART-divergent pair earns —
-/// the world carrier answers those (`census_g2_carrier.rs`) — so a row
-/// reaching it now says something about the GEOMETRY.
-fn pair_declined(errors: &[ValidationError], face_a: FaceKey, face_b: FaceKey) {
+/// AREA: the record is stale. The region door declines a boundary touch, and
+/// the two faces' own edges show that they share none (C3: no overlap, no
+/// patch).
+fn pair_stale(errors: &[ValidationError], face_a: FaceKey, face_b: FaceKey) {
     assert_eq!(
         errors,
-        [ValidationError::CensusUnsupported {
-            subject: topo::CensusSubject::FacePair(face_a, face_b),
-            // The CAUSE is pinned, not `..`-ed past. "Declined" is
-            // the same word for a dozen unrelated refusals, and the
-            // one this seat earns is the geometric one the docstring
-            // above claims: the trims touch, so the area is not
-            // decidable at this ε. A schedule exhaustion here would
-            // mean the row had stopped testing what it says it tests.
-            cause: topo::CensusUnsupportedCause::ChartRegion(
-                topo::ChartRegionError::TouchingBoundary
-            ),
+        [ValidationError::StaleContactDeclaration {
+            declaration: topo::StaleDeclaration::Patch { face_a, face_b },
         }],
-        "beside the seat's events, the declared pair's own confirmation \
-         is the residue: the pair is declined, not refuted"
+        "beside the seat's events, the declared pair is the residue"
     );
 }
 
@@ -230,7 +216,7 @@ fn the_same_flush_seat_undeclared_is_the_hard_error() {
 /// along one line, so their regions overlap in NO area, both doors do
 /// not confirm the pair, and it answers for nothing: the events on the
 /// shared line stand as they do undeclared, and the pair itself is
-/// declined by the confirm pass.
+/// stale to the confirm pass.
 #[test]
 fn the_rung_backs_no_event_outside_the_declared_pairs_overlap_region() {
     let (body, post_top, shelf_bottom) = line_contact_seat();
@@ -259,7 +245,7 @@ fn the_rung_backs_no_event_outside_the_declared_pairs_overlap_region() {
         .filter(|e| !matches!(e, ValidationError::UnrecordedContact { .. }))
         .cloned()
         .collect();
-    pair_declined(&rest, post_top, shelf_bottom);
+    pair_stale(&rest, post_top, shelf_bottom);
 }
 
 /// The same configuration undeclared: one cap corner on the shelf

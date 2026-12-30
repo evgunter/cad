@@ -4,7 +4,7 @@ kind: issue
 title: a ball's cap whose pole lies about a micron inside its rim chords the rim so finely there that its plane's triangles refuse UnresolvedWinding
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -44,3 +44,26 @@ validates with the right volume and refuses the same way.
 ## Done when
 
 The caps above mesh closed at both chords and at ε 1e-9 and 1e-12.
+
+## A post and a ball refuse alike (2026-12-29, `e31cb30b31b`)
+
+A post of radius 1 and height 2 about `y`, and a ball of radius 0.2 centred on
+its wall at `(1, 0, 0)`, its pole tilted from the ruling toward the wall's
+normal, so that the section arc runs by the pole at `0.2` of the tilt. The body
+builds and `mesh::tessellate` refuses `UnresolvedWinding` at the chord of
+`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`:
+
+| ε | tilt | what does not mesh |
+|---|---|---|
+| 1e-9 | 1e-7, 1.3e-7 | ball `∩` post |
+| 1e-9 | 1.6e-7, 1e-6 | nothing |
+| 1.37e-12 | 7e-11 to 1.4e-8 | every operation in both orders |
+| 1.37e-12 | 1e-7 | post `∩` ball, post `∖` ball, ball `∩` post |
+| 1.37e-12 | 1e-6, 1e-4, 1e-3, 1e-2 | nothing |
+
+At 1e-9 and 1e-7 the corners are `(1, -0.2, z)` to 2e-12, with `z` 3.0e-8,
+3.7e-8 and -3.0e-8, `height` 1.08e-15 and `allowance` 1.81e-15: three points
+of one line, as on the cap above. That it is the arc's chording that puts them
+there is read off the corners and not traced.
+
+P1: the solids and ε are ordinary, the body is sound, and it has no mesh.
