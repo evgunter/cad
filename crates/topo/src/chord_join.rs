@@ -5334,7 +5334,7 @@ impl<T: Decide> IslandReading<T> {
             let (from, to) = Self::straight_chord(body, run)?;
             let q = match share {
                 None => from.mid(to),
-                Some(share) => from + (to - from) * T::station(T::zero(), T::one(), share, 100_u32),
+                Some(share) => from + (to - from) * (T::integer(share) / T::integer(100)),
             };
             return Ok((q, to - from));
         };
