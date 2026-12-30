@@ -21662,8 +21662,11 @@ mod tests {
     fn an_edge_pair_the_reader_gives_out_on_refuses_by_name() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
-        let g = 20.0 * zero;
-        let s = (1e8 * zero).max(1.0);
+        let mut table = Vec::new();
+        for gs in [20.0, 15.0, 12.0] { for ss in [1e8, 4e8, 1e9, 1e10, 1e11] {
+        let g = gs * zero;
+        let s = ss * zero;
+        let clock = std::time::Instant::now();
         let corner = |x: f64, y: f64| (Point3::new(s * x, s * y, 0.0), None);
         let wide = Conic::flat((0.0, 0.0), [4.0 * s, 2.0 * s]);
         let inside = Conic::flat((0.0, 0.0), [4.0 * s - g, 2.0 * s - g]);
@@ -21681,15 +21684,8 @@ mod tests {
         ];
         let (body, face, loops) = conic_lamina(&[outer, ring], tol);
         let words = check_9_words(&body, tol);
-        assert!(
-            matches!(
-                words[..],
-                [ValidationError::RingContactUnread { face: f, ring: r, .. }]
-                    if f == face && r == loops[1]
-            ),
-            "a ring beside its outer loop: {words:?}"
-        );
-
+        table.push(format!("outer g {gs} s {ss:e}: {} {:?}", words.iter().map(|w| format!("{w:?}").chars().take(24).collect::<String>()).collect::<Vec<_>>().join(","), clock.elapsed()));
+        let clock = std::time::Instant::now();
         // Each a whole ellipse in three arcs, the nearest points inside one
         // arc of each.
         let whole = |c: Conic, from: f64| {
@@ -21707,14 +21703,10 @@ mod tests {
         let right = whole(Conic::flat((1.7 * s - g, 0.0), [0.7 * s, 0.5 * s]), 0.0);
         let (body, face, loops) = conic_lamina(&[square, left, right], tol);
         let words = check_9_words(&body, tol);
-        assert!(
-            matches!(
-                words[..],
-                [ValidationError::RingPairContactUnread { face: f, ring, other, .. }]
-                    if f == face && ring != other && loops[1..].contains(&ring) && loops[1..].contains(&other)
-            ),
-            "two rings: {words:?}"
-        );
+        table.push(format!("rings g {gs} s {ss:e}: {} {:?}", words.iter().map(|w| format!("{w:?}").chars().take(24).collect::<String>()).collect::<Vec<_>>().join(","), clock.elapsed()));
+ let _ = (face, &loops);
+ }}
+ panic!("{table:#?}");
     }
 
     /// **Two arcs that are shown apart are disjoint, though the reader of
