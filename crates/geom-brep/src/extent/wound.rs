@@ -35,6 +35,7 @@
 
 use super::near_run::{key_hi, key_lo};
 use super::*;
+use geom_core::Share;
 
 /// How many times [`turn_about`] halves an arc that does not keep clear of the
 /// line.
@@ -48,6 +49,7 @@ const CHORDS: usize = 16;
 /// How many times an arc is halved into the chords that [`widest`] reads the
 /// loops by, each asked where the line that the last gives is not shown to be
 /// met: a face narrower than the first cut's chords bow needs the second's.
+// work-bound: construction — another line is tried, and where the last is not shown to be met no run is said of the face
 const CUTS: [u32; 2] = [6, 10];
 
 /// The pieces that a distance is read in ([`stands_off`]).
@@ -184,7 +186,7 @@ fn stands_off<T: SpanLocate>(
         .map(|(_, off)| off)
         .reduce(T::min)
         .filter(|off| off.structure_positive())
-        .map(Lever::of_consumed_extent)
+        .map(extent_lever)
 }
 
 /// **The line through the widest place of the face that the loops `arcs`
@@ -256,7 +258,7 @@ fn widest<T: SpanLocate>(
     let mut best: Option<(f64, Point3<T>)> = None;
     for from in own().step_by(stride) {
         let [(ax, ay), (bx, by)] = from.flat;
-        let (x, y) = (f64::midpoint(ax, bx), f64::midpoint(ay, by));
+        let (x, y) = (geom::mid_param(ax, bx), geom::mid_param(ay, by));
         let (nx, ny) = (ay - by, bx - ax);
         // Where the line across `from` through its middle meets each other
         // chord: how far along it, and how far along the chord.
@@ -265,10 +267,12 @@ fn widest<T: SpanLocate>(
             let side = |sx: f64, sy: f64| (sx - x) * ny - (sy - y) * nx;
             let (p, q) = (side(px, py), side(qx, qy));
             ((p > 0.0) != (q > 0.0)).then(|| {
-                let s = p / (p - q);
-                let (hx, hy) = (px + s * (qx - px), py + s * (qy - py));
+                // Any place on the chord serves, so one that is told exactly.
+                let s = Share::of((p / (p - q) * 256.0) as u32, 256_u32);
+                let at = s.get();
+                let (hx, hy) = (px + at * (qx - px), py + at * (qy - py));
                 let along = (hx - x) * nx + (hy - y) * ny;
-                (along / (nx * nx + ny * ny), s, to.ends)
+                (along / (nx.powi(2) + ny.powi(2)), s, to.ends)
             })
         };
         let hits: Vec<_> = chords
@@ -294,7 +298,7 @@ fn widest<T: SpanLocate>(
                 .map(|chord| from_segment((cx, cy), chord.flat))
                 .fold(f64::INFINITY, f64::min);
             if off > held && best.is_none_or(|(most, _)| off > most) {
-                let across = p + (q - p) * T::from_f64(s);
+                let across = p + (q - p) * T::share(s);
                 best = Some((off, from.ends[0].mid(from.ends[1]).mid(across)));
             }
         }
@@ -305,14 +309,14 @@ fn widest<T: SpanLocate>(
 /// How far a place of the plane is from a segment of it.
 fn from_segment((x, y): (f64, f64), [(ax, ay), (bx, by)]: [(f64, f64); 2]) -> f64 {
     let (dx, dy) = (bx - ax, by - ay);
-    let along = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+    let along = ((x - ax) * dx + (y - ay) * dy) / (dx.powi(2) + dy.powi(2));
     // A segment of no length is its end.
     let along = if along.is_finite() {
         along.clamp(0.0, 1.0)
     } else {
         0.0
     };
-    (x - ax - along * dx).hypot(y - ay - along * dy)
+    ((x - ax - along * dx).powi(2) + (y - ay - along * dy).powi(2)).sqrt()
 }
 
 #[cfg(test)]

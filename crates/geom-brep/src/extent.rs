@@ -85,6 +85,11 @@ pub fn points_lever_from<T: Real>(
     Lever::of_consumed_extent(far.sqrt())
 }
 
+/// A length that a face is shown to go, or no length, as a lever.
+pub(crate) fn extent_lever<T: Real>(length: T) -> Lever<T> {
+    Lever::of_consumed_extent(length)
+}
+
 /// **The farthest two of the consumed `points` stand apart**: their
 /// diameter ([`farthest_pair`]), zero for fewer than two.
 pub fn points_diameter<T: Real>(points: &[Point3<T>]) -> Lever<T> {

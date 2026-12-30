@@ -93,7 +93,7 @@ impl<T: Real> Run<T> {
     /// no length, over which no two faces are shown to part.
     pub(crate) fn lever(self) -> Lever<T> {
         self.0
-            .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
+            .unwrap_or_else(|| crate::extent::extent_lever(T::zero()))
     }
 
     /// The run, for a verdict that says a face is too narrow.

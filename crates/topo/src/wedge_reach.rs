@@ -721,10 +721,10 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             let stations = self
                 .reader
                 .runs_from_edge(self.faces, self.carrier, self.interval);
-            let nothing = self.reader.band.zero();
+            let nothing = self.reader.band.zero_width();
             [0, 1].map(|k| {
                 let held = stations[k];
-                let read = || (held.length() - T::from_f64(nothing)).structure_positive();
+                let read = || (held.length() - nothing.at::<T>()).structure_positive();
                 match self.wound_run(self.faces[k], held) {
                     Some(run) => Some(run.max(held)),
                     None => read().then_some(held),
