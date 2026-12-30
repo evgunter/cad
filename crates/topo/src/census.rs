@@ -19881,14 +19881,13 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         })
     }
 
-    /// [`touch_ends::ends_owed`], of a touch on this body that is a piece of
-    /// one on the body `from` reads.
+    /// [`touch_ends::ends_owed`], of the touch of `faces` on this body.
     pub(crate) fn ends_owed(
         &self,
-        touch: ((FaceKey, FaceKey), &ContactRecords),
-        from: (&RecordConfirm<'_, T>, (FaceKey, FaceKey), &ContactRecords),
+        faces: (FaceKey, FaceKey),
+        records: &ContactRecords,
     ) -> Vec<crate::Contact> {
-        touch_ends::ends_owed((self, touch.0, touch.1), from)
+        touch_ends::ends_owed(self, faces, records)
     }
 
     /// [`Self::meets`] of `edge` and `face`, for a row that asks it.

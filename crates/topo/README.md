@@ -279,13 +279,13 @@ of touch it is follows from the two cells.
   runs on to a recorded meeting with the other face, and on the way every
   point of it is certified in that face's zero band and is in the face or
   on its boundary. No point between the two is off the face, so they are
-  one meeting. The edge between two crossings of the boundary is on one side
-  of it, so where the way there is in band of the boundary, the edge past it
-  may tell the side. Where none of it does, a stretch no longer than the band
-  itself is no gap, and over a longer one the end refuses undecided. A record names cells and not places: an
-  edge that crosses the curve twice has one record with the other face,
-  which bounds both ends. An end whose cells read in the band refuses
-  undecided.
+  one meeting. The edge between two crossings of the boundary is on one
+  side of it, so where the way there is in band of the boundary, the edge
+  past it may tell the side. Where none of it does, a stretch no longer
+  than the band itself is no gap, and over a longer one the end refuses
+  undecided. A record names cells and not places: an edge that crosses the
+  curve twice has one record with the other face, which bounds both ends.
+  An end whose cells read in the band refuses undecided.
 
   Where a piece of the curve is not read, because it is too short or because
   a boundary is undecided over it, the touch may end at either side of it, or
@@ -1083,13 +1083,12 @@ into pieces, or *removed*. One carry reads that, for every operation:
   many surfaces, so it decides each such meeting, and the landing cites
   that decision too. Any other operation refuses.
 - **The ends of a touch that a split cuts**: each side that keeps a piece
-  of a touch along a line or a circle holds a record at each end of the
-  piece. Where the touch ended there before, the operand's records state
-  that end, by the reading that the gate asks (C3), perhaps through an edge
-  that runs on to a corner which the cut has taken to the other side. Where
-  the touch ran on, the cut made the end. The record names the cells at the
-  end and cites the operand's record of the touch. An end that the operand
-  left unstated gets none.
+  of a touch along a line holds a record at each end of the piece. Where the
+  touch ended there before, the operand's records state that end, by the
+  reading that the gate asks (C3), perhaps through an edge that runs on to a
+  corner which the cut has taken to the other side. Where the touch ran on,
+  the cut made the end. The record names the cells at the end and cites the
+  operand's record of the touch.
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies.
   Otherwise it is stale. A cell that was not accounted for refuses.

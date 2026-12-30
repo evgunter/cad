@@ -1601,7 +1601,6 @@ where
     // A touch that the cut leaves in pieces has an end at the cut on each, and
     // keeps on one what the records say of its other ends.
     sides.ends_carried(
-        (operand, records),
         &mut carried,
         &minted,
         band,

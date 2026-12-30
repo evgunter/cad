@@ -125,28 +125,23 @@ impl<'b, T: crate::props::AtRestPolicy> EndsRead<'b, T> {
     }
 }
 
-/// **The records that a piece of a touch is owed at its ends**, where an
-/// operation cut a body `from` whose records stated them: a pair of the cells
-/// at each end that the records on the piece's own body do not state
-/// ([`Beside::state`], what the gate asks), where the whole touch
+/// **The records that a piece of a touch is owed at its ends**, where a split
+/// cut a body at rest: a pair of the cells at each end that `records`, the
+/// piece's own body's, do not state ([`Beside::state`], what the gate asks).
 ///
-/// - ends there too, and `from`'s records state it. They may state it by an
-///   edge that runs on to a corner, and the cut leaves the two on different
-///   sides. The end and the corner were one meeting, and the piece that keeps
-///   the end keeps that meeting there;
-/// - or ran on through that place, inside both its faces, so the cut made the
-///   end. A side of one of them may run along the touch there, so close that the
-///   place is on it or in band of it. `from`'s records then have to state the
-///   touch wherever that side may end it ([`Beside::wherever`]).
+/// The operand's records state every end of the whole touch, since its own gate
+/// confirmed them, and the touch throughout. So an end of a piece is one that
+/// they stated, perhaps by an edge that runs on to a corner which the cut left
+/// on the other side, or one that the cut made in the touch they state. The
+/// piece that keeps the end keeps that meeting there either way.
 ///
-/// An end that `from` left unstated is owed none, and neither is one that does
-/// not read, on either body: the gate that reads the piece's own body finds
-/// both.
+/// An end that does not read is owed none: the gate that reads the piece's own
+/// body finds it.
 pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
-    (on, faces, records): (&RecordConfirm<'_, T>, (FaceKey, FaceKey), &ContactRecords),
-    (from, whole, stated): (&RecordConfirm<'_, T>, (FaceKey, FaceKey), &ContactRecords),
+    on: &RecordConfirm<'_, T>,
+    faces: (FaceKey, FaceKey),
+    records: &ContactRecords,
 ) -> Vec<Contact> {
-    let band = on.band;
     let Some(piece) = ends_of(on, faces) else {
         return Vec::new();
     };
@@ -154,47 +149,11 @@ pub(super) fn ends_owed<T: crate::props::AtRestPolicy>(
         return Vec::new();
     };
     let declared = Declared::index(&on.geo, records);
-    let touching = declared.faces.clone();
     let beside = piece.beside(&on.geo, &declared);
     let unstated = |end: &&RunEnd<T>| matches!(beside.state(&end.cells), Ok(false));
-    let unstated: Vec<_> = read.ends.iter().filter(unstated).collect();
-    if unstated.is_empty() {
-        return Vec::new();
-    }
-    let Some(whole) = ends_of(from, whole) else {
-        return Vec::new();
-    };
-    let Ok(before) = &whole.read else {
-        return Vec::new();
-    };
-    let declared = Declared::index(&from.geo, stated);
-    let beside = whole.beside(&from.geo, &declared);
-    let settled =
-        (before.unread.iter()).all(|run| run.doubts.iter().all(|doubt| beside.wherever(doubt)));
-    let owed = |end: &&RunEnd<T>| {
-        let there = (before.ends.iter())
-            .find(|was| crate::line_runs::one_place(was.point, end.point, band));
-        there.map_or_else(
-            || {
-                let at = crate::held::Held::in_band(end.point);
-                [whole.faces.0, whole.faces.1].into_iter().all(|face| {
-                    use crate::contain::FaceContainment::{In, OnEdge, OnVertex, Out};
-                    let read = crate::contain::placement_on_carrier(from.body, face, at, band);
-                    match crate::line_runs::station_place(read.map(|(at, ..)| at)) {
-                        Ok(In) => true,
-                        Ok(Out) => false,
-                        Ok(OnEdge(_) | OnVertex(_)) | Err(_) => settled,
-                    }
-                })
-            },
-            |was| matches!(beside.state(&was.cells), Ok(true)),
-        )
-    };
-    let mut out: Vec<Contact> = Vec::new();
-    for end in unstated.into_iter().filter(owed) {
-        out.extend(pairs_at(on, &end.cells, &touching));
-    }
-    out
+    (read.ends.iter().filter(unstated))
+        .flat_map(|end| pairs_at(on, &end.cells, &declared.faces))
+        .collect()
 }
 
 /// The ends of the touch of `faces` along the line or the circle that their
@@ -226,7 +185,9 @@ fn ends_of<'b, T: crate::props::AtRestPolicy>(
 /// pair of them, one of each face, that a record of is confirmed, a vertex
 /// before an edge and an edge before the face. Where two of them touch at an
 /// end of one, the cell that holds the touch is named in its place (C5's end
-/// rule, [`RecordConfirm::restated`]). None where no pair is confirmed.
+/// rule, [`RecordConfirm::restated`]). Where none is confirmed, the least pair
+/// that does not decide stands, so the gate that reads its record says what did
+/// not, and not that the end has none.
 fn pairs_at<T: crate::props::AtRestPolicy>(
     on: &RecordConfirm<'_, T>,
     there: &[Vec<EndCell<T>>; 2],
@@ -248,21 +209,25 @@ fn pairs_at<T: crate::props::AtRestPolicy>(
         });
         cells
     });
-    let pairs = x.iter().flat_map(|&x| y.iter().map(move |&y| [x, y]));
-    pairs
-        .filter_map(|cells| {
-            let [x, y] = cells.map(|cell| crate::contact_records::conventional_edge(on.body, cell));
-            let pair = Contact::new(on.body, x, y).ok()?;
-            if on.meets(pair, touching) == Ok(true) {
-                return Some(vec![pair]);
+    let mut undecided = None;
+    for cells in x.iter().flat_map(|&x| y.iter().map(move |&y| [x, y])) {
+        let [x, y] = cells.map(|cell| crate::contact_records::conventional_edge(on.body, cell));
+        let Ok(pair) = Contact::new(on.body, x, y) else {
+            continue;
+        };
+        match on.meets(pair, touching) {
+            Ok(true) => return vec![pair],
+            Ok(false) => {}
+            Err(_) => {
+                undecided.get_or_insert(pair);
+                continue;
             }
-            match on.restated(pair, touching) {
-                Ok(Restated::Held(held)) => Some(held),
-                _ => None,
-            }
-        })
-        .next()
-        .unwrap_or_default()
+        }
+        if let Ok(Restated::Held(held)) = on.restated(pair, touching) {
+            return held;
+        }
+    }
+    undecided.into_iter().collect()
 }
 
 /// What an end of the touch of `faces` is read against.
@@ -612,5 +577,108 @@ mod rows {
         assert_eq!(found(&[left, corner, stop]), []);
         assert!(undecided(&found(&[left, stop])));
         assert!(undecided(&found(&[left, corner])));
+    }
+
+    /// **A pair that reads in band is the record of an end where no pair is
+    /// confirmed**, so the gate says that it is undecided: a corner stands in
+    /// band over the top of a plate. One clear of it is none, and one on the
+    /// top is confirmed.
+    ///
+    /// Mutant: a pair that does not decide passed by, red.
+    #[test]
+    fn a_pair_in_band_stands_where_no_pair_is_confirmed() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (under, over) = (block(2.0), [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+        for (gap, held) in [(0.0, 1), (5.0, 1), (1000.0, 0)] {
+            let foot = gap * tol.eps();
+            let a = crate::test_support_fixtures::prism_z::<f64>(&under, -1.0, 0.0, tol);
+            let b = crate::test_support_fixtures::prism_z::<f64>(&over, foot, 1.0, tol);
+            let mut body = a.body;
+            crate::graft_disjoint_all_keyed(&mut body, &b.body).unwrap();
+            let corner = Point3::new(0.0, 0.0, foot);
+            let mut corners = body
+                .vertex_points()
+                .filter(|&(_, p)| (p - corner).norm() == 0.0);
+            let corner = corners.next().unwrap().0;
+            let on = super::RecordConfirm::of(&body, band, None);
+            let at = |cell| {
+                vec![super::EndCell {
+                    cell,
+                    on_edge: None,
+                }]
+            };
+            let there = [at(EntityId::Face(a.top_face)), at(EntityId::Vertex(corner))];
+            let got = super::pairs_at(&on, &there, &super::super::TouchingFaces::new());
+            assert_eq!(got.len(), held, "{gap} eps over: {got:?}");
+        }
+    }
+
+    /// **A side in band of the line states no end over a gap in the other
+    /// face**, though both its corners are recorded there: a notch in the other
+    /// plate comes down between the side and the line, so the side is off that
+    /// plate for a while. Without the notch the same records state it.
+    ///
+    /// Mutant: a side taken as kept to the other face over the part of it that
+    /// may end the touch, red.
+    #[test]
+    fn a_side_in_band_along_a_touch_states_no_end_over_a_gap() {
+        let eps = Tol::witness().eps();
+        let side = 5.0 * eps;
+        let sided = [
+            (-1.0, -0.5),
+            (0.5, -0.5),
+            (0.5, 0.5),
+            (0.125, 0.5),
+            (0.125, side),
+            (-0.625, side),
+            (-0.625, 0.5),
+            (-1.0, 0.5),
+        ];
+        let notched = |tip| {
+            [
+                (-2.0, -2.0),
+                (2.0, -2.0),
+                (2.0, 2.0),
+                (-0.125, 1.0),
+                (-0.25, tip),
+                (-0.45, 0.03),
+                (-2.0, 2.0),
+            ]
+        };
+        let tip = 2.0 * eps;
+        let every = [
+            (-1.0, 0.0),
+            (0.5, 0.0),
+            (0.125, side),
+            (-0.625, side),
+            (-0.25, tip),
+        ];
+        assert_eq!(found([&sided, &notched(0.01)], 0.5, &every[..4]), []);
+        let gap = found([&sided, &notched(tip)], 0.5, &every);
+        assert!(undecided(&gap), "{gap:?}");
+    }
+
+    /// **What is undecided past an end leaves the end read**: a plate's side
+    /// comes down to the line past where the other plate stops, near enough
+    /// there to be in band of it. The touch before it has both its ends.
+    ///
+    /// Mutant: a face read over all of its own run though a side of it is
+    /// undecided there, red.
+    #[test]
+    fn a_side_in_band_past_the_other_plates_end_leaves_the_touch_read() {
+        let eps = Tol::witness().eps();
+        let low = 3.5 * eps;
+        let sided = [
+            (0.0, -0.5),
+            (0.5, -0.5),
+            (0.5, low),
+            (55.0 * eps, low),
+            (0.0, 20.0 * eps),
+        ];
+        let stop = 28.0 * eps;
+        let found = found([&sided, &block(stop)], stop, &[]);
+        let end = |e: &ValidationError| matches!(e, ValidationError::UnrecordedContact { .. });
+        assert!(found.len() == 2 && found.iter().all(end), "{found:?}");
     }
 }

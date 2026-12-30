@@ -16,7 +16,7 @@
 
 use geom_brep::curve_face::{Located, OnBoundary, UnreadMember};
 use geom_brep::curve_pair::{Hit, SpanEnd};
-use geom_core::{Band, Decide, Margin, Point3, Sign};
+use geom_core::{Band, Margin, Point3, Sign};
 
 use crate::body::Body;
 use crate::contain::FaceContainment;
@@ -480,23 +480,7 @@ fn cuts_apart<T: geom::StoresFoot>(
     (from, to): (T, T),
     band: Band,
 ) -> Result<Sign, geom_core::Indeterminate> {
-    lengths_apart(Margin::metered_sup(to - from, swept.speed_sup()), band)
-}
-
-/// Whether two places on one locus are one: decided no further apart than the
-/// zero band.
-pub(crate) fn one_place<T: Decide>(a: Point3<T>, b: Point3<T>, band: Band) -> bool {
-    matches!(
-        lengths_apart(Margin::of((a - b).norm()), band),
-        Ok(Sign::Zero)
-    )
-}
-
-/// How far apart two places on a touch's locus lie.
-fn lengths_apart<T: Decide>(
-    apart: Margin<T>,
-    band: Band,
-) -> Result<Sign, geom_core::Indeterminate> {
+    let apart = Margin::metered_sup(to - from, swept.speed_sup());
     decide(crate::BooleanSiteRead::TangentLineRun, apart, band)
         .map_err(geom_core::decision::Escalation::erased)
 }

@@ -815,6 +815,55 @@ fn a_record_at_an_edges_far_end_bounds_no_touch_that_it_leaves() {
     });
 }
 
+/// **A closed rim reaches a record either way round it.** The rod is one full
+/// turn, so its rim is one edge with one vertex, the seam's. A hole's tip
+/// stands a hair off the line, in the rim's zero band, and its record is of
+/// the rim. The rim starts between the two, so the short way from the line to
+/// the tip runs through its start.
+///
+/// Mutant: a closed edge read one way round only, red.
+#[test]
+fn a_closed_rim_states_an_end_past_its_own_start() {
+    let rim = [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)];
+    let turned = |body: &Body<f64>, axis, angle| {
+        let turn = Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+        topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap()
+    };
+    for tip in [-0.6, -0.2, 0.2, 0.6].map(|k| k * flat()) {
+        let far = tip + 0.2_f64.copysign(tip);
+        let plate = slab(&rim, &[&[(0.0, tip), (0.1, far), (-0.1, far)]]);
+        // Its seam's plane passes half way between the line and the tip.
+        let round = corners(&[(0.0, 0.0), (0.25, 0.0), (0.25, 0.6), (0.0, 0.6)]);
+        let rod = revolved_about_y_at(round, Revolution::Full, tol());
+        let rod = turned(&rod, Vec3::unit_z(), PI / 2.0);
+        let rod = turned(&rod, Vec3::unit_x(), -PI / 2.0 + 0.5 * tip / 0.25);
+        let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, 0.25)).unwrap();
+        let rod = topo::transform_rigid(&rod, &up).unwrap();
+        let body = beside(&plate, &rod);
+        let top = Cell::Face(top_of(&body));
+        let wall = face_of(&body, |s| matches!(s, geom::Surface::Cylinder { .. }));
+        // Each rim is one closed edge, with the seam's vertex.
+        let closed = |x: f64| {
+            let at = |v| body.vertex_points().find(|&(w, _)| w == v).unwrap().1.x;
+            let mut edges = body.edges().map(|(e, _)| e);
+            let rim = edges.find(|&e| {
+                let (from, to) = body.edge_vertices(e).unwrap();
+                from == to && (at(from) - x).abs() < 1e-3
+            });
+            rim.unwrap()
+        };
+        let (near, far) = (closed(0.0), closed(-0.6));
+        let there = |p: Point3<f64>| p.x == 0.0 && p.y == tip && p.z.abs() < 1e-9;
+        let at_tip = body.vertex_points().find(|&(_, p)| there(p)).unwrap().0;
+        let ends = [(top, Cell::Face(wall)), (Cell::Edge(far), top)];
+        let one = records(&body, ends);
+        assert_eq!(unrecorded_ends(&body, one), Ok(1), "tip {tip:e}: less it");
+        let stated = (Cell::Vertex(at_tip), Cell::Edge(near));
+        let both = records(&body, ends.into_iter().chain([stated]));
+        assert_eq!(unrecorded_ends(&body, both), Ok(0), "tip {tip:e}");
+    }
+}
+
 /// **An end where a circle starts is one end.** A ring lies on a plate,
 /// touching it round a circle that a hole's corner stands on, at the place
 /// the circle is measured from and away from it. The faces' record alone is

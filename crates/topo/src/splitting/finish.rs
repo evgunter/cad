@@ -328,8 +328,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
 }
 
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
-    /// **What the operand's records state of the ends of a touch along a
-    /// curve, recorded on each side that keeps the end**
+    /// **The ends of each touch along a curve that the cut leaves in pieces,
+    /// recorded on each side that keeps one**
     /// ([`crate::census::RecordConfirm::ends_owed`]): of each touch of two
     /// faces that `carried` holds, a record at each end that the side's own
     /// records, `carried` and `minted`, leave unstated. Each cites the
@@ -337,18 +337,12 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// `carried`.
     pub(in crate::splitting) fn ends_carried(
         &self,
-        (operand, records): (&Body<T>, &crate::contact_records::ContactRecords),
         carried: &mut SplitContacts,
         minted: &SplitContacts,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
     ) {
-        use crate::coincidence::{Backing, Cited, Cites};
-        let faces = |record: &crate::Contact| match record.kind() {
-            crate::ContactKind::FaceFace(a, b) => Some((a, b)),
-            _ => None,
-        };
-        let mut from = None;
+        use crate::coincidence::{Cited, Cites};
         for (side, body) in self.listed() {
             let (list, minted) = match side {
                 PlaneSide::Above => (&mut carried.above, &minted.above),
@@ -356,28 +350,21 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
             };
             let mut touches = Vec::new();
             for row in list.rows() {
-                for cite in row.cites.iter() {
-                    if let (Some(piece), Backing::Carried { record, .. }) =
-                        (faces(&row.record), cite)
-                        && let Some(whole) = faces(&records.rows()[record as usize].record)
-                    {
-                        touches.push((piece, whole, cite));
-                    }
+                if let crate::ContactKind::FaceFace(a, b) = row.kind() {
+                    touches.extend(row.cites.iter().map(|cite| ((a, b), cite)));
                 }
             }
             if touches.is_empty() {
                 continue;
             }
-            let from = &*from
-                .get_or_insert_with(|| crate::census::RecordConfirm::of(operand, band, region));
             let on = crate::census::RecordConfirm::of(body, band, region);
-            for (piece, whole, cite) in touches {
+            for (faces, cite) in touches {
                 let mut beside = list.clone();
                 minted
                     .rows()
                     .iter()
                     .for_each(|row| beside.push(row.clone()));
-                for end in on.ends_owed((piece, &beside), (from, whole, records)) {
+                for end in on.ends_owed(faces, &beside) {
                     list.push(Cited::new(end, Cites::one(cite)));
                 }
             }
