@@ -339,6 +339,8 @@ mod a_plane_through_a_lofts_edges_halves_it;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_pocket_in_a_closed_spline_wall.rs"]
 mod a_pocket_in_a_closed_spline_wall;
+#[path = "a_pocket_in_a_cone_is_filled_again.rs"]
+mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -901,6 +903,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_crossing_lofts_build.rs"]
+mod two_crossing_lofts_build;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]
@@ -2089,6 +2093,8 @@ mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 mod a_rest_on_a_cut_in_piece_lands_on_it;
 #[path = "a_rest_with_an_arc_is_one_record.rs"]
 mod a_rest_with_an_arc_is_one_record;
+#[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
+mod a_ring_is_homed_beside_a_lofts_own_rim;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
