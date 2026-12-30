@@ -15,8 +15,9 @@ A post 2 wide, 1 high and 8 long, as wide as the bore, through the origin at 45 
 round z and leaned up by 40. The post less the bored ball refuses: "a sphere or spheroid
 face's boundary does not bound a region … a kernel defect".
 
-Found by the second review of PR 12314, and not run again since. Main refuses the scene
-too, a step earlier, as a contact between two faces that the cut both divided.
+Found by the second review of PR 12314, and not run again since. Before that PR
+main refused the scene too, a step earlier, as a contact between two faces that the
+cut both divided.
 
 P1: a plain verb that refuses as a kernel defect, on one drawn scene.
 

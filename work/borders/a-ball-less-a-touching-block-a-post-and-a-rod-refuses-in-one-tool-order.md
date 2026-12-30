@@ -20,8 +20,9 @@ A ball of radius 1.5 about the origin, its poles on x, less three tools in one `
 Listed as `t`, `u`, `h` it refuses: "a chart cut's piece with one face on both sides joins
 no section circles". The review names no other order that does.
 
-Found by the second review of PR 12314, and not run again since. Main refuses the scene
-too, a step earlier, as a contact between two faces that the cut both divided.
+Found by the second review of PR 12314, and not run again since. Before that PR
+main refused the scene too, a step earlier, as a contact between two faces that the
+cut both divided.
 
 P1: a plain verb that refuses as a kernel defect, on one drawn scene.
 
