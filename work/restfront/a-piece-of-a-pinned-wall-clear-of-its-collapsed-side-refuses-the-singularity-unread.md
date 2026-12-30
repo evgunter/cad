@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [a-closed-collapsed-side-has-no-turn-or-side-reading, the-region-arm-is-silent-on-spline-faces-and-off-admits-edges]
 closed: 2026-12-30
+pr: 12336
 branch: restfront/collapsed-side
 ---
 

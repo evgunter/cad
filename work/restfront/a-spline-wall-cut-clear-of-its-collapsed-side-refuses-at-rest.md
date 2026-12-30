@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [a-wrapped-loft-needs-walls-whose-rim-is-one-point]
 closed: 2026-12-30
+pr: 12336
 branch: restfront/collapsed-side
 ---
 
