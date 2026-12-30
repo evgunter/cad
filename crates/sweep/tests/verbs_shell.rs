@@ -29,6 +29,7 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
+use sweep::test_support::drawn_in::{area, drawn_in, prism_walls};
 use sweep::test_support::{block, corners, prism, tube_frame};
 use sweep::test_support::{extruded, finished, revolved_about_y, sketch_at};
 use sweep::{
@@ -678,7 +679,7 @@ fn crossing_foot(t: f64, len: f64, lean: f64) -> f64 {
 /// times the cavity's height, valid while the inset does not cross.
 fn arm_volume(s: f64, len: f64, w_top: f64, w_foot: f64, h: f64, t: f64) -> f64 {
     let pts = arm_outline(s, len, w_top, w_foot);
-    shoelace(&pts) * h - shoelace(&inset(&pts, t)) * (h - 2.0 * t)
+    prism_walls(&pts, h, t)
 }
 
 /// **Two walls meeting at an angle cross where the arm is thin.** The
@@ -984,7 +985,7 @@ fn lipped_volume(foot: f64, brim: f64, rise: f64, t: f64) -> f64 {
         (0.0, 2.0),
     ];
     let operand = 12.0 + 0.5 * (foot + brim) * rise;
-    operand - 2.0 * shoelace(&inset(&square, t)) - (1.0 - 2.0 * t) * shoelace(&inset(&lipped, t))
+    operand - 2.0 * area(&drawn_in(&square, t)) - (1.0 - 2.0 * t) * area(&drawn_in(&lipped, t))
 }
 
 /// **Two adjacent walls cannot cross away from their edge without an
@@ -2659,8 +2660,7 @@ fn oblique_planar_prisms_hollow_with_their_closed_forms() {
     // "hollows, two shells, tier 3" alone was an undisclosed narrowing
     // of this unit's acceptance: a corner solved to the wrong point
     // satisfies every one of those three.
-    let want_of =
-        |pts: &[(f64, f64)]| shoelace(pts) * 0.25 - shoelace(&inset(pts, t)) * (0.25 - 2.0 * t);
+    let want_of = |pts: &[(f64, f64)]| prism_walls(pts, 0.25, t);
     let bevel = vec![(0.0, 0.0), (0.4, 0.0), (0.3, 0.3), (0.0, 0.3)];
     let kite = vec![(0.0, 0.0), (0.2, -0.1), (0.4, 0.0), (0.2, 0.3)];
     let triangle = vec![(0.0, 0.0), (0.3, 0.0), (0.15, 0.26)];
@@ -2747,7 +2747,7 @@ fn oblique_planar_prisms_open_at_their_cap() {
                         .expect("props");
                 // The sealed wall plus the lid: the footprint's inset
                 // polygon times `t`.
-                let want = shoelace(&pts) * 0.25 - shoelace(&inset(&pts, t)) * (0.25 - t);
+                let want = area(&pts) * 0.25 - area(&drawn_in(&pts, t)) * (0.25 - t);
                 println!(
                     "[oblique-open] {what}: BUILDS tier3={:?} volume={} want={want}",
                     topo::validate_geometric(&s.body, tol),
@@ -2930,47 +2930,6 @@ fn the_simultaneous_door_names_its_scope() {
         Ok(()),
         "a refused call leaves the operand exactly as it was"
     );
-}
-
-/// Twice the signed area of a simple polygon, halved — the footprint
-/// area the wall's closed form is built from.
-fn shoelace(pts: &[(f64, f64)]) -> f64 {
-    let n = pts.len();
-    (0..n)
-        .map(|i| {
-            let (x0, y0) = pts[i];
-            let (x1, y1) = pts[(i + 1) % n];
-            x0 * y1 - x1 * y0
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
-/// The footprint inset by `t`: every edge line moved inward by `t`
-/// along its own left normal (inward for a CCW loop), then re-crossed
-/// with its neighbours. This is the 2-D shadow of exactly what the
-/// simultaneous door does in 3-D, which is why it is the right closed
-/// form to check the door against — and it is derived here rather than
-/// read off the door, so the two are independent.
-fn inset(pts: &[(f64, f64)], t: f64) -> Vec<(f64, f64)> {
-    let n = pts.len();
-    let line = |i: usize| -> (f64, f64, f64, f64) {
-        let (px, py) = pts[i];
-        let (qx, qy) = pts[(i + 1) % n];
-        let (dx, dy) = (qx - px, qy - py);
-        let l = dx.hypot(dy);
-        let (nx, ny) = (-dy / l, dx / l);
-        (px + t * nx, py + t * ny, dx, dy)
-    };
-    (0..n)
-        .map(|i| {
-            let (x0, y0, dx0, dy0) = line((i + n - 1) % n);
-            let (x1, y1, dx1, dy1) = line(i);
-            let det = dx0 * (-dy1) - (-dx1) * dy0;
-            let a = ((x1 - x0) * (-dy1) - (-dx1) * (y1 - y0)) / det;
-            (x0 + a * dx0, y0 + a * dy0)
-        })
-        .collect()
 }
 
 // ---------------------------------------------------------------------
