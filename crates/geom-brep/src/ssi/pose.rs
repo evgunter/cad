@@ -395,7 +395,7 @@ fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f6
 /// no frame.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the surface's own frame, read whole in an enclosed orthonormal one: each axis is an enclosure of the axis it was, and nothing is squared"
+    reason = "the surface's own frame, read whole in an enclosed orthonormal one: its axes enclose the square frame, so what `Frame::new` squares still holds it"
 )]
 pub(super) fn seated(
     surface: &Surface<Interval>,

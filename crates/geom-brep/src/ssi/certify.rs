@@ -309,6 +309,11 @@ pub enum SsiTube {
     /// The ℝ³ arm: limb 3's cover of the carrier at a rung
     /// ([`noded_chain`]), each box padded by the rung, or less beside a
     /// node, and a node end's box its cube, is the proved region.
+    ///
+    /// On a search's branch those boxes lie along the world's axes. On an edge
+    /// certified at rest they may lie along the pair's own ([`SeatedPair`]),
+    /// where the world's did not prove it, and nothing here says which: such a
+    /// tube is a record of how the edge was proved, not a region to rebuild.
     Spatial {
         /// The tube's rung, in metres: the widest of the ladder whose
         /// cover of the carrier, each box padded by it (or less beside a
@@ -11104,5 +11109,113 @@ mod node_cube_rows {
         assert!((near - 3.0 * share).abs() < 1e-15, "{near}");
         assert!((far - 2.0 * near).abs() < 1e-15, "{far}");
         assert_eq!(cubes.pad(bx((6.0, 8.0), (0.0, 0.0)), 0.01), 0.01);
+    }
+}
+
+/// The frame an edge's second reading is taken in ([`SeatedPair`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod seated_pair_rows {
+    use super::super::enclose::{implicit_enclosure, implicit_gradient_enclosure};
+    use super::{Box3, SeatedPair};
+    use geom::{Cone, ConeSlope, Frame, NurbsCurve3, Radius, RingTorus, Surface};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Tol, Vec3};
+    use test_utils::fuzz::Rng;
+
+    fn point(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    fn vector(rng: &mut Rng, reach: f64) -> Vec3<f64> {
+        let mut one = || rng.range(-reach, reach);
+        Vec3::new(one(), one(), one())
+    }
+
+    /// A surface of the kind `kind` near `near`, standing any way.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a test fixture states its frame raw (clippy.toml, the frame mints)"
+    )]
+    fn surface(rng: &mut Rng, kind: u32, near: Point3<f64>) -> Surface<f64> {
+        let tol = Tol::witness();
+        let axis = vector(rng, 1.0).normalize();
+        let frame = Frame::new(near + vector(rng, 1.0), axis, axis.orthonormal_basis().0);
+        match kind {
+            0 => Surface::Plane { frame },
+            1 => Surface::Cylinder {
+                frame,
+                radius: Radius::fixture(rng.range(0.1, 2.0), tol),
+            },
+            2 => Surface::Sphere {
+                frame,
+                radius: Radius::fixture(rng.range(0.1, 2.0), tol),
+            },
+            3 => Surface::Torus {
+                frame,
+                ring: RingTorus::fixture(rng.range(1.0, 2.0), rng.range(0.05, 0.9), tol),
+            },
+            _ => Surface::Cone(Cone::at_apex(
+                frame,
+                ConeSlope::fixture_half_angle(rng.range(0.1, 1.3)),
+            )),
+        }
+    }
+
+    /// **The pair and the carrier in the frame are the pair and the carrier**:
+    /// at places along the carrier each surface's equation, its gradient's
+    /// length and the angle of the two gradients read alike in the world and
+    /// in the frame, near the world's origin and 2 km off.
+    #[test]
+    fn the_frame_holds_the_pair() {
+        let mut rng = Rng::from_seed(0x5ea7);
+        let mut seated = 0;
+        for case in 0..200_u32 {
+            let far = [1.0, 1.0, 50.0, 2000.0][case as usize % 4];
+            let near = Point3::origin() + vector(&mut rng, far);
+            let pair = [case / 4 % 5, case / 20 % 5].map(|kind| surface(&mut rng, kind, near));
+            let points: Vec<_> = (0..6).map(|_| near + vector(&mut rng, 1.5)).collect();
+            let net =
+                NurbsCurve3::interpolate_with_params(&points, 3, &[0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+                    .unwrap();
+            let Some(there) = SeatedPair::of(&net, (&pair[0], &pair[1])) else {
+                continue;
+            };
+            seated += 1;
+            for k in 0..=12 {
+                let t = point(f64::from(k) / 12.0);
+                let p = net.eval(f64::from(k) / 12.0);
+                // The world's place is one rounding of the curve's.
+                let p = Box3::point_of(p.map(point));
+                let q = Box3::point_of(there.net.eval(t));
+                let alike = |what: &str, a: Interval, b: Interval| {
+                    let loose = 1e-10 * (1.0 + far) * (1.0 + a.hi().abs());
+                    assert!(
+                        a.lo() <= b.hi() + loose && b.lo() <= a.hi() + loose,
+                        "case {case}, {what} at {k}: {a:?} against {b:?}"
+                    );
+                };
+                for (s, z) in pair.iter().zip(&there.pair) {
+                    alike(
+                        "equation",
+                        implicit_enclosure(s, p),
+                        implicit_enclosure(z, q),
+                    );
+                }
+                let [[a, b], [c, d]] = [
+                    pair.each_ref().map(|s| implicit_gradient_enclosure(s, p)),
+                    there
+                        .pair
+                        .each_ref()
+                        .map(|s| implicit_gradient_enclosure(s, q)),
+                ];
+                let dot =
+                    |a: [Interval; 3], b: [Interval; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                alike("first gradient", dot(a, a), dot(c, c));
+                alike("second gradient", dot(b, b), dot(d, d));
+                alike("angle", dot(a, b), dot(c, d));
+            }
+        }
+        assert!(seated > 150, "FIXTURE: {seated} of 200 pairs have a frame");
     }
 }
