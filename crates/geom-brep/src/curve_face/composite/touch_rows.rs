@@ -348,3 +348,35 @@ fn a_turn_on_the_plane_beside_a_knot_in_the_gap_is_one_touch() {
         }
     }
 }
+
+/// **A span cut past its turn where the form reads the end near and the
+/// end's own point is off keeps its touch open**: the carrier touches a
+/// cylinder of radius one and runs out to ten, so the form's distance, over
+/// its greatest rate on the whole net, is under a fifth of the end's. The end
+/// is no meeting, and the touch beside it stays in a window.
+///
+/// Red where the end is proposed without its own point read: it is dropped as
+/// off, and the touch with it.
+#[test]
+fn a_touch_beside_an_end_that_only_the_form_reads_near_is_not_lost() {
+    for zero in ZEROS {
+        let round = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        // `z = 1 + 9(2t − 1)²`, twenty zeros off at the cut.
+        let c = carrier(&[], &[10.0, -8.0, 10.0]);
+        let off = (20.0 * zero / 9.0).sqrt() / 2.0;
+        for span in [(0.0, 0.5 + off), (0.5 - off, 1.0)] {
+            let answer = cross(&Span::new(&c, span), &round, band(zero));
+            let Err(refusal) = &answer else {
+                panic!("ε {zero:e}, {span:?}: {answer:?}");
+            };
+            assert!(
+                refusal.found.is_empty()
+                    && (refusal.windows.iter()).any(|w| w.window.0 <= 0.5 && 0.5 <= w.window.1),
+                "ε {zero:e}, {span:?}: {answer:?}"
+            );
+        }
+    }
+}

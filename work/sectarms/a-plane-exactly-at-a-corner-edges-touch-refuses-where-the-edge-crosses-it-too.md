@@ -22,6 +22,19 @@ three refuse at each ε, `GermSectionUnbuilt`:
   chart lane", a cell at the refinement floor;
 - `Pinched { BoundaryRead::Crossing }`, at 1e-6.
 
+**Nothing that main built is lost.** The near face at each offset from the bulge, in ε, the same answer for
+the union, the difference and the intersection. "Builds" is with the right volume and clear at rest. Main is
+003c8f1202c, before PR 12221.
+
+| Offset | Main | PR 12221 |
+| --- | --- | --- |
+| −12, −8, −5, −3, −2, −1.5 | `Crossing(OnEdge)` in the gap | the same |
+| −1 | `Crossing(OnEdge)` | the same at 1e-9 and 1.37e-12; builds at 1e-6 |
+| ±0.9, ±0.6, ±0.3, ±0.1 | `Crossing(OnEdge)` | builds |
+| 0 | `Crossing(OnEdge)` | `GermSectionUnbuilt` |
+| 1, 1.5, 2, 3, 5, 8 | `Crossing(OnEdge)` | the same |
+| 12 | builds | builds |
+
 By reading: the wall's section with the plane is asked for because of the
 crossing, and at that pose it also holds the touch, a single point on the
 wall's border, which the search neither excludes nor accounts for. The

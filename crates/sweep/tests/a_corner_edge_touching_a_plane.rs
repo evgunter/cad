@@ -657,6 +657,7 @@ fn a_plane_exactly_at_the_touch_refuses_beside_a_crossing() {
         }
     }
 }
+
 /// **A touch reads clear at rest however the two are turned**: the brick's
 /// faces that run up to the touched plane stand off the wall's near part along
 /// their own normals, whichever way those point.
@@ -679,4 +680,54 @@ fn a_touch_reads_clear_at_rest_however_it_is_turned() {
         let kind = BooleanResultKind::Assembly;
         is(what, topo::union(&x, &y, tol()), kind, BULGED + 2.0, 1);
     }
+}
+
+/// How far the corner edge toward x reaches at its bulge between two heights.
+fn reach_between(x: &AtRestBody<f64>, (low, high): (f64, f64)) -> f64 {
+    let (edge, _) = bulges(x);
+    let c = x.edge(edge).unwrap().certified().unwrap();
+    let (a, b) = c.params();
+    let at = |t: f64| c.carrier().eval(t);
+    let step = (b - a) / 1000.0;
+    let best = (0..=1000)
+        .map(|k| a + step * f64::from(k))
+        .filter(|&t| low < at(t).z && at(t).z < high)
+        .max_by(|&s, &t| at(s).x.total_cmp(&at(t).x))
+        .unwrap();
+    let (mut lo, mut hi) = (best - step, best + step);
+    for _ in 0..200 {
+        let (l, h) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+        if at(l).x < at(h).x { lo = l } else { hi = h }
+    }
+    at(0.5 * (lo + hi)).x
+}
+
+/// **Where along the edge the touch stands does not matter, nor how far the
+/// crossing goes in**: crossed below the touch, and crossed 10 cm deep.
+#[test]
+fn an_edge_that_crosses_a_face_before_or_deep_beside_its_touch_is_cut() {
+    for (what, upper, lower, touch) in [
+        ("crossed first", 1.4, 1.41, (2.0, 4.0)),
+        ("crossed deep", 1.5, 1.4, (0.0, 2.0)),
+    ] {
+        let x = loft(&[1.1, lower, 1.1, upper, 1.1]);
+        let at = reach_between(&x, touch) + 0.3 * zero();
+        let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 3.5));
+        all_six(what, &x, &slab, past(&x, at, (0.5, 3.5)));
+    }
+}
+
+/// **An edge that touches a face, crosses it and touches it again**: no touch
+/// ends the reading, whichever end it is read from, nor does the crossing.
+#[test]
+fn an_edge_that_touches_a_face_twice_about_a_crossing_is_cut() {
+    let x = loft(&[1.1, 1.4, 1.1, 1.45, 1.1, 1.4, 1.1]);
+    let [low, high] = [(0.0, 2.0), (4.0, 6.0)].map(|z| reach_between(&x, z));
+    assert!(
+        (low - high).abs() < 0.1 * zero(),
+        "one plane: {low}, {high}"
+    );
+    let at = low + 0.3 * zero();
+    let slab = block((at, at + 1.0), (-2.0, 2.0), (0.5, 5.5));
+    all_six("two touches", &x, &slab, past(&x, at, (0.5, 5.5)));
 }
