@@ -40,6 +40,11 @@ poses of the same kind, 11 ε at 1e-6 is shown apart, which the reader of
 meetings alone refuses. At 1e-9, 11 ε and 20 ε still refuse and 30 ε answers.
 At 1.37e-12 the concentric pair answers from 100 ε and the moved one from 300 ε.
 
+**Since the apart proof's larger budget (PR 11603, `nets::PAIR_VISITS` 2^16).** The
+concentric pair of the table, at 1e-9, answers at 20 ε and still refuses at 12 and
+15 ε. What decides is the arcs' length against ε: with semi-axes 4 s and 2 s, 20 ε
+answers up to s = 1e9 ε and refuses from 1e10 ε, at 1e-9 and at the least ε alike.
+
 **What would close it:** a pair clear of the band by its own distance
 reads apart. A lower bound on the two arcs' distance, asked before the
 search for their meetings, would do it, as for the splines of
