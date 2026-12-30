@@ -2378,6 +2378,7 @@ fn one_edge<T: geom::StoresFoot>(
     use geom_brep::curve_pair::{
         EdgePairPose, MeetRead, PairWalkRead, Sense, Span, meet_with_route,
     };
+    use geom_core::decision::Decision as _;
     let not = Ok(OneEdge::Not(Wanting::default()));
     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
         return not;
@@ -2417,19 +2418,15 @@ fn one_edge<T: geom::StoresFoot>(
     // such reading left is past the zero over the whole box, no member shows it.
     // Two spirics leave one wherever a member may. The answer's own record says
     // none of it, so this reads the meeting's route.
-    let parts = [
-        EdgePairPose::OneCurve.erased(),
-        PairWalkRead::OneSpline.erased(),
-        PairWalkRead::InStep.erased(),
-        PairWalkRead::OneSpiric.erased(),
-    ];
+    let shows = |of| {
+        of == EdgePairPose::OneCurve.erased()
+            || PairWalkRead::of(of).is_some_and(PairWalkRead::shows_one_curve)
+    };
     let decided = route.verdicts.iter();
     let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
     let undecided = route.escalations.iter();
     let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
-    let mut read = decided
-        .chain(undecided)
-        .filter(|(of, _)| parts.contains(of));
+    let mut read = decided.chain(undecided).filter(|&(of, _)| shows(of));
     let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
     let first = read.next();
     let no_members = match first {

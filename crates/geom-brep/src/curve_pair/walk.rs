@@ -297,6 +297,50 @@ geom_core::decisions! {
     }
 }
 
+impl PairWalkRead {
+    /// **Whether this reading shows two whole edges to be one curve where it
+    /// comes out zero.** A reader that asks which members of a box may show so
+    /// finds them by it, off the record of the meeting's route.
+    ///
+    /// Every reading is named, so that a new one is put on one side by choice.
+    /// `Run` is on the other: zero along a stretch, it says that the walk will
+    /// not part the two, and answers nothing.
+    #[must_use]
+    pub const fn shows_one_curve(self) -> bool {
+        match self {
+            Self::OneSpline | Self::InStep | Self::OneSpiric => true,
+            Self::PolishStep
+            | Self::FootClear
+            | Self::FootPiece
+            | Self::SameFoot
+            | Self::Basin
+            | Self::BasinHeld
+            | Self::SpeedNear
+            | Self::Crosses
+            | Self::AtRoot
+            | Self::OnePlace
+            | Self::NearerEnd
+            | Self::HeldEnd
+            | Self::SpanOrder
+            | Self::Clear
+            | Self::Run
+            | Self::RunLength
+            | Self::SplineSupport
+            | Self::Common
+            | Self::Part
+            | Self::ReturnRun
+            | Self::Return
+            | Self::ReturnEnd
+            | Self::ReturnApart
+            | Self::Piece
+            | Self::SeamGap
+            | Self::Stop
+            | Self::OneStretch
+            | Self::CreaseInside => false,
+        }
+    }
+}
+
 /// A span as the walk reads it: with its bound on the curvature over the
 /// whole carrier, and what bounds a piece of it read by the piece
 /// (`Read::hi_over`, `Read::accel_over`, `Read::curvature_over`).
