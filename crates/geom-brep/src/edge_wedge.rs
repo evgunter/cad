@@ -3799,30 +3799,52 @@ mod tests {
         });
     }
 
-    /// **So has a fold beside a stretch that may hide turns.** A wall has no
-    /// width over a stretch of the edge, so nothing says which way it leans
-    /// there; past the stretch it folds. Where the stretch starts the edge,
-    /// no side is told beside that end.
+    /// **So has a fold beside a stretch that may hide turns.** Over a stretch
+    /// of the edge a wall a metre wide leans by three bands, so nothing says
+    /// whether it leans at all; past the stretch it folds. Where the stretch
+    /// starts the edge, no side is told beside that end.
     #[test]
     fn a_fold_is_told_beside_a_stretch_that_is_not() {
+        let lean = 3.0 * band().zero();
+        let (up, down) = ([1.0, lean], [1.0, -lean]);
+        for (before, beside) in [
+            (&[[0.0, -1.0], up, up][..], true),
+            (&[[0.0, 1.0], down, up], true),
+            (&[up, up], false),
+        ] {
+            past_a_stretch(
+                before,
+                &[Err(WedgeRung::Span), Ok(ChangeKind::Fold)],
+                beside,
+            );
+        }
+    }
+
+    /// **A wall that has no width over a stretch hides no turn there**: it
+    /// parts from the other face by nothing, whichever way it leans. The fold
+    /// past the stretch is the one change, and the side beside the edge's
+    /// start is the first that the wall has.
+    #[test]
+    fn a_wall_with_no_width_over_a_stretch_hides_no_turn() {
+        for before in [&[[0.0, -1.0], [0.0; 2], [0.0; 2]][..], &[[0.0; 2]; 2]] {
+            past_a_stretch(before, &[Ok(ChangeKind::Fold)], true);
+        }
+    }
+
+    /// Asks a wall on the floor for its changes, that leaves it by `before` and
+    /// then folds, and whether it has a side beside the edge's start.
+    fn past_a_stretch(before: &[[f64; 2]], want: &[Result<ChangeKind, WedgeRung>], beside: bool) {
         let fold = [[0.0, -1.0], [-2.0, 1.0]];
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        for (before, beside) in [
-            (&[[0.0, -1.0], [0.0; 2], [0.0; 2]][..], true),
-            (&[[0.0, 1.0], [0.0; 2], [0.0; 2]], true),
-            (&[[0.0; 2]; 2], false),
-        ] {
-            on_the_floor(&[before, &fold].concat(), &|walk| {
-                let each = walk.each_change(reach, band()).expect("a row of the wall");
-                let kinds: Vec<_> = (each.expect("it is read").into_iter())
-                    .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
-                    .collect();
-                let want = [Err(WedgeRung::Span), Ok(ChangeKind::Fold)];
-                assert_eq!(kinds, want, "{before:?}");
-                let start = walk.turn_beside(EdgeEnd::Start, reach, band());
-                assert_eq!(start.is_some(), beside, "{before:?}: {start:?}");
-            });
-        }
+        on_the_floor(&[before, &fold].concat(), &|walk| {
+            let each = walk.each_change(reach, band()).expect("a row of the wall");
+            let kinds: Vec<_> = (each.expect("it is read").into_iter())
+                .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+                .collect();
+            assert_eq!(kinds, want, "{before:?}");
+            let start = walk.turn_beside(EdgeEnd::Start, reach, band());
+            assert_eq!(start.is_some(), beside, "{before:?}: {start:?}");
+        });
     }
 
     /// Asks a walk along the floor's x axis from 0 to 1, between it and a
