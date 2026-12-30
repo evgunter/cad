@@ -203,6 +203,10 @@ enum Family {
     /// Two that share material beside a needle face some 20 to 45 ε across, the
     /// arc to the first reference passing behind it.
     Needle,
+    /// Two of which the first has a reference along an edge of the second, some
+    /// ε off its face there. The box turns that edge in its face, so some members
+    /// have the reference on the face and some off it.
+    Edge,
 }
 
 fn normal(p: P) -> P {
@@ -223,6 +227,34 @@ fn behind_a_needle(wide: f64, side: f64, aside: f64) -> (Vec<[P; 3]>, P) {
     (vec![first, second, needle], q)
 }
 
+fn cross(a: P, b: P) -> P {
+    [0, 1, 2].map(|i| {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        a[j] * b[k] - a[k] * b[j]
+    })
+}
+
+/// The pose of [`Family::Edge`]: the edge is 0.05 to 1 long, so the reference's
+/// side of the face reads at that length where it is on the face, and out at its
+/// own where it is off.
+fn along_an_edge(rng: &mut Rng) -> (Vec<[P; 3]>, P, (usize, usize, P), f64) {
+    let eps = Tol::witness().eps();
+    let short = [0.05, 0.1, 0.3, 1.0][rng.below(4)];
+    let w = normal([1.0, 0.0, rng.range(-12.0, 12.0) * eps / short]);
+    let u = normal(cross(w, unit(rng)));
+    let ends = [0.5, -0.5].map(|s| [0, 1, 2].map(|i| w[i] + s * u[i]));
+    let [a, b] = ends.map(|p| normal(p).map(|x| 3.0 * x));
+    let first = convex([a, b, unit(rng).map(|x| 2.0 * x)]);
+    let edge = [short, 0.0, 0.0];
+    let side = [1.0, -1.0][rng.below(2)] * rng.range(0.4, 1.2);
+    let beside = [short * rng.range(-0.5, 0.8), short * side, 0.0];
+    let second = convex([edge, beside, unit(rng)]);
+    let turned = second.iter().position(|&p| p == edge).expect("the edge");
+    let half = [1e-3 * eps, eps, 1e3 * eps, 1e-3, 1e-2][rng.below(5)] * rng.range(0.5, 1.5);
+    let q = unit(rng);
+    (vec![first, second], q, (1, turned, [0.0, 1.0, 0.0]), half)
+}
+
 /// A cone of `family`, its probe, the ray that the box moves and which way, and
 /// how far.
 fn posed(rng: &mut Rng, family: Family) -> (Vec<[P; 3]>, P, (usize, usize, P), f64) {
@@ -232,6 +264,9 @@ fn posed(rng: &mut Rng, family: Family) -> (Vec<[P; 3]>, P, (usize, usize, P), f
         let (corners, q) = behind_a_needle(rng.range(20.0, 45.0), side, rng.range(-20.0, 0.0));
         let half = [1.0, 4.0, 8.0][rng.below(3)] * eps;
         return (corners, q, (0, 0, [0.0, 1.0, 0.0]), half);
+    }
+    if family == Family::Edge {
+        return along_an_edge(rng);
     }
     let corners = drawn(rng, family);
     let (i, j) = (rng.below(corners.len()), rng.below(3));
@@ -247,7 +282,7 @@ fn posed(rng: &mut Rng, family: Family) -> (Vec<[P; 3]>, P, (usize, usize, P), f
     (corners, q, (i, j, by), half)
 }
 
-/// The corners of a [`Family`] but the needle's.
+/// The corners of a [`Family`] but the last two.
 fn drawn(rng: &mut Rng, family: Family) -> Vec<[P; 3]> {
     let zero = band().zero();
     let hair = [0.3, 0.9, 1.5, 3.0, 6.0, 12.0, 40.0][rng.below(7)] * rng.range(0.7, 1.4) * zero;
@@ -308,15 +343,21 @@ fn drawn(rng: &mut Rng, family: Family) -> Vec<[P; 3]> {
 fn a_box_with_nothing_open_reads_as_every_member() {
     let tol = Tol::witness();
     let mut rng = fuzz::start("references passed over");
-    for family in [Family::Thin, Family::Apart, Family::Sharing, Family::Needle] {
+    for family in [
+        Family::Thin,
+        Family::Apart,
+        Family::Sharing,
+        Family::Needle,
+        Family::Edge,
+    ] {
         let mut tally = Tally::default();
         for _ in 0..fuzz::scaled(80) {
             let (corners, q, by, half) = posed(&mut rng, family);
             trial(
                 &mut tally,
                 (half, tol),
-                |_| over(half, |x| reads(&cone(&corners, by, x), q)),
-                |t| reads(&cone(&corners, by, t), q),
+                |_| over(half, |x| unchecked(&cone(&corners, by, x), q)),
+                |t| unchecked(&cone(&corners, by, t), q),
                 || format!("{family:?}: {corners:?}, {by:?} ± {half:e}, {q:?}"),
             );
         }
