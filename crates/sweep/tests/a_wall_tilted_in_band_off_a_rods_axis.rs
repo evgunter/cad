@@ -213,7 +213,7 @@ fn r12113_drive(filters: &[&str]) {
             runs.push((eps, mask));
         }
     }
-    let run = |(eps, mask): (&str, u8)| {
+    let run = |(eps, mask): (&'static str, u8)| {
         let path =
             std::env::temp_dir().join(format!("r12113_{}_{eps}_{mask}.txt", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
