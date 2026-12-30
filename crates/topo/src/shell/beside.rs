@@ -157,7 +157,7 @@ pub(super) fn stretches<T: Decide>(
                 (Sign::Positive, Sign::Positive) => (t, Stop::Along),
             })
         };
-        for (mouth, data) in hollow.edges() {
+        for (mouth, _) in hollow.edges() {
             match cells.edge(mouth) {
                 EdgeOrigin::Edge(of) if of == edge => {}
                 origin if origin.edges().contains(&edge) => return Err(refused(PARTED)),
