@@ -13,7 +13,6 @@
 
 use crate::common::asm;
 
-use editor_core::mate::Gap;
 use pncad::document::{
     AuthoredNode, Dimension, EditError, FreeVar, MateFault, Node, RecipeNodeId, VarKind, VarName,
 };
@@ -486,7 +485,8 @@ fn corners_at_two_distances_from_the_axis_land_and_say_how_far_apart() {
     };
     let Apart {
         row: 0,
-        by: Gap::Distance(off),
+        angle: None,
+        distance: Some(off),
         of: ApartOf::Points,
     } = apart
     else {

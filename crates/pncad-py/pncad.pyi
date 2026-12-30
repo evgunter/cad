@@ -805,8 +805,10 @@ class NoFinerMate(PncadError):
     own refusal. For the two together: `one_mate_enough` (`which` holds
     what the other asks: write it alone), `no_finer_pose` (they do not cross
     on `side`, `error`), `mates_opposite` (write the other sense in one of
-    them), `axis_not_square` (a pivot leaves a turn that the plane mate
-    does not: write a frame through the axis and a point), `mates_misfit`
+    them), `axis_not_square` (the plane is square to the axis on neither
+    part, so a pivot leaves a turn that the plane mate does not: take the
+    axis with the plane's normal, or write a frame through the axis and a
+    point), `mates_misfit`
     (no copy holds both), `one_mate_unwritten` (a `side` that no document
     stores) and `mates_undecided` (within the tolerance).
 

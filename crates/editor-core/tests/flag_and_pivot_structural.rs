@@ -1122,3 +1122,45 @@ fn a_piece_of_a_mated_copy_is_seated_and_its_walls_are_a_finding() {
     let members = vec![read(stood), piece];
     assert_eq!(glued_of(&doc, members), [SEAT, FLUSH_BY_VALUE], "the piece");
 }
+
+/// **A bolt mated by the line of a flag is judged as one mated by the axis
+/// that the flag was taken of**: the direction ends no more than the turn, so
+/// its shaft fits the hole by the mate. Two radii leave the fit a finding.
+#[test]
+fn a_bolt_mated_by_its_holes_axis_taken_with_a_face_is_fitted() {
+    let length = editor_core::Dimension::Length;
+    let (doc, r) = named(empty("structural_flag_line"), "r", length, 0.5);
+    let zero = || Formula::zero(length);
+    let fitted = |bore: &Formula, taken: bool| {
+        let (doc, plate) = plate(doc.clone(), bore);
+        let (doc, bolt) = bolt(doc, &r, [zero(), zero()]);
+        let (doc, stood) = copy_of(doc, plate);
+        let (doc, copy) = copy_of(doc, bolt);
+        let along =
+            |body, edge| fixture::axis(Operand::select(Operand::output(body, 0), vec![edge]));
+        let on = along(bolt, rim(&doc, bolt, [0.0; 3], [0.0, 1.0, 0.0]));
+        let mouth = along(stood, rim(&doc, plate, [2.0, 1.5, 1.0], UP));
+        let front = plane(stood, &Cells::of(&doc, plate).face([0.0; 3], FRONT));
+        let to = if taken {
+            let ahead = RoleRead::through(front, PoseRole::Normal);
+            role(
+                &crate::flag_and_pivot_mates::cut_by(mouth, ahead),
+                PoseRole::Line,
+            )
+        } else {
+            mouth.into()
+        };
+        let mate = fixture::sensed(on, to, MateSense::Opposed);
+        let values = [(Coord::SLIDE, len(0.1)), (Coord::SPIN, ang(0.2))];
+        let (doc, _) = fixture::mated(doc, copy, mate, &values);
+        let mut rows = glued(&doc, stood, copy);
+        rows.sort();
+        rows.dedup();
+        rows
+    };
+    let fit = "SameOpposite CarrierVerdict".to_owned();
+    for taken in [false, true] {
+        assert!(fitted(&r, taken).contains(&fit), "taken {taken}");
+        assert!(!fitted(&len(0.5), taken).contains(&fit), "two radii");
+    }
+}

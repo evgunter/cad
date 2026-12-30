@@ -1818,11 +1818,18 @@ decisions are:
     A bolt set on its hole, or a shaft on its hub's axis, still turns. A
     flat picked on each part then ends the turn, and is read for the way it
     looks, not for how far it stands from the axis: its row is a
-    `direction` pair and says that distance ("8 mm apart"). Beside an axis
-    alone it is read so where it looks nearer to square to the axis than
-    along it, and one that looks along it says where the copy stands along
-    the axis, as a bolt's head on a plate does. What runs along a pivot's
-    axis ends no turn, and is refused.
+    `direction` pair and says that distance ("8 mm apart"), and the angle
+    too where the two parts' differ, the distance then being from the middle
+    of the copy's face. An offset that it had goes, and is said to. Beside
+    an axis alone it is read so where the two parts' faces together look at
+    least as near to square to the axis as along it. Two that look along it
+    say where the copy stands along the axis, as a bolt's head on a plate
+    does. What runs along a pivot's axis ends no turn, and is refused.
+  - **Two faces that look along an axis and lean to it on both parts are
+    refused**, since the axis with one of them for a stop would let the
+    copy turn the leans against each other. The refusal says to make them a
+    `direction` mate, which turns the copy and leaves the slide; picked again
+    as planes they then meet.
   - **Two that cannot be held in full still land**: a face that leans 3° on
     one part alone, or holes 2 mm further from the edge. The first pair is
     held, the second comes as near as that allows, and its row says how far

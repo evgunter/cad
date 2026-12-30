@@ -10,7 +10,6 @@
 
 use crate::flag_and_pivot::{Scene, flipped, near, posed};
 
-use editor_core::mate::Gap;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Constraint, Coord, Dimension, DocEdit, Formula, FreeVar, Mate, MateSense, MateSide, Operand,
@@ -738,7 +737,7 @@ fn a_pair_whose_angles_differ_lands_and_says_so() {
             panic!("{degrees}: {:?}", scene.apart(&tool))
         };
         assert_eq!(apart.row, 1);
-        let Gap::Angle(off) = apart.by else {
+        let Some(off) = apart.angle else {
             panic!("{apart:?}")
         };
         assert!((off - by.abs()).abs() < 1e-9, "{off}");
@@ -775,7 +774,7 @@ fn a_pair_that_parts_later_says_its_angle_and_stays_editable() {
     let [
         Apart {
             row: 1,
-            by: Gap::Angle(angle),
+            angle: Some(angle),
             ..
         },
     ] = apart(&scene)[..]
@@ -2022,7 +2021,7 @@ fn a_pivot_parted_on_either_part_says_its_angle() {
         let [
             Apart {
                 row: 1,
-                by: Gap::Angle(by),
+                angle: Some(by),
                 ..
             },
         ] = apart[..]

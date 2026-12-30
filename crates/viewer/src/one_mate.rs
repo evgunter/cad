@@ -43,13 +43,13 @@ use editor_core::mate::{
     Gap, NoFinerMate, finer_mate, finer_written, leans, mate_holds, mate_implies, one_direction,
     repeat_an_equation, stand_alike, stands_apart,
 };
-use editor_core::pose::{PoseReadFault, PoseRole, PoseValue, RoleRead};
+use editor_core::pose::{CutOf, PoseReadFault, PoseRole, PoseValue, RoleRead, cut_of};
 use pncad::document::{
     Dimension, Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSide, Mating,
     NodeErrorKind, Operand, Orientation, ProfileProgram, RecipeNodeId, VarKind,
 };
 use pncad::geom_core::RigidMotion;
-use pncad::geom_core::linalg::{UnitVec3, Vec3};
+use pncad::geom_core::linalg::{Point3, UnitVec3, Vec3};
 use pncad::geom_core::{Band, Tol};
 use pncad::select::EntityKind;
 
@@ -107,7 +107,7 @@ pub(crate) fn joined(
         return Ok(Some(whole(one)));
     }
     if let Some(turned) = facing(read, held, by) {
-        return faced(read, held, by, &turned).map(Some);
+        return faced(read, held, by, &turned);
     }
     match first {
         Ok(_) => Ok(finer(read, by, held)?.map(whole)),
@@ -138,36 +138,33 @@ fn faced(
     held: &ProposedMate,
     by: &ProposedMate,
     turned: &Mating,
-) -> Result<Joined, NoFinerMate> {
+) -> Result<Option<Joined>, NoFinerMate> {
     let one = match finer_mate(doc, ev, (&as_mating(doc, &held.mate), turned), tol) {
-        Ok(Some(one)) => one,
-        Ok(None) => unreachable!("an axis and a pivot are each taken with a direction"),
-        Err(refused) => refused.one().cloned().ok_or(refused)?,
+        Ok(one) => one,
+        Err(refused) => Some(refused.one().cloned().ok_or(refused)?),
     };
-    Ok(Joined {
+    Ok(one.map(|one| Joined {
         one: said(one, held, by),
         says: SaysSecond::Facing,
-    })
+    }))
 }
 
-/// **`by` read for the way it looks or runs**, where it ends the turn that
-/// `held` leaves about an axis: a pair of faces or of edges nearer to running
-/// along the axis than across it, and beside a pivot, which has a point
-/// already, one at any angle. `None` beside anything else, and where a side
-/// has no direction that one role reads.
+/// **`by` read for the way it looks or runs**, where the kernel ends a turn of
+/// `held` by a direction ([`CutOf::is_by_a_direction`]). Where it also cuts
+/// `held` by `by` as it is, as an axis by a plane, it is so read where it
+/// looks across the axis ([`looks_across`]), and otherwise at any angle.
+/// `None` beside anything else, and where a side has no direction that one
+/// role reads.
 pub(crate) fn facing(read: Read<'_>, held: &ProposedMate, by: &ProposedMate) -> Option<Mating> {
     let doc = read.0;
     let of = |mate: &ProposedMate| side_kind(doc, &mate.mate.on);
     let turned = as_direction(doc, by)?;
-    match of(held)? {
-        VarKind::Pivot => Some(turned),
-        VarKind::Axis => {
-            // Two axes make no pose, so a second is a direction at any angle.
-            let across = of(by)? == VarKind::Axis || looks_across(read, held, by)?;
-            across.then_some(turned)
-        }
-        _ => None,
+    let held_kind = of(held)?;
+    if !cut_of(held_kind, VarKind::Direction).is_some_and(CutOf::is_by_a_direction) {
+        return None;
     }
+    let as_it_is = cut_of(held_kind, of(by)?).is_some();
+    (!as_it_is || looks_across(read, held, by)?).then_some(turned)
 }
 
 /// `mate` of two faces or two edges as a direction mate, less any offset:
@@ -192,15 +189,18 @@ fn as_direction(doc: &Doc<ProfileProgram>, mate: &ProposedMate) -> Option<Mating
     })
 }
 
-/// Whether what `by` brings together looks nearer to square to `held`'s axis
-/// than along it, on the target.
+/// Whether what `by` brings together looks at least as near to square to
+/// `held`'s axis as along it, by the mean of the two parts' angles, so that
+/// which of them is the copy changes nothing. A chamfer's 45° on both is
+/// across, however it rounds.
 pub(crate) fn looks_across(
     (doc, ev, tol): Read<'_>,
     held: &ProposedMate,
     by: &ProposedMate,
 ) -> Option<bool> {
     let [held, by] = [held, by].map(|mate| as_mating(doc, &mate.mate));
-    Some(leans(doc, ev, (&held, &by), tol)? > core::f64::consts::FRAC_PI_4)
+    let [on, to] = leans(doc, ev, (&held, &by), tol)?;
+    Some(on + to > core::f64::consts::FRAC_PI_2 - LEVEL)
 }
 
 /// **The one mate that holds `by` whole and of `held` only what that
@@ -234,9 +234,9 @@ fn said(one: Mating, held: &ProposedMate, by: &ProposedMate) -> ProposedMate {
     }
 }
 
-/// How nearly square two directions are taken as square, for the way a row
-/// opens and for the words a refusal takes: no mate is written or refused
-/// by it.
+/// How nearly square two directions are taken as square, for how a pair is
+/// read and the way it opens, and for the words a refusal takes: no mate is
+/// refused by it.
 const LEVEL: f64 = 1e-6;
 
 /// **What one press mends of a pair refused.**
@@ -421,9 +421,9 @@ impl core::fmt::Display for Unjoined {
             }
             Why::OffSquare(by) => write!(
                 f,
-                "{both} can't be made one: the edge or axis leans {} off square to the face. Pick \
-                 others, or remove one and make the other a frame mate, which reads an edge and a \
-                 corner",
+                "{both} can't be made one: the edge or axis leans {} off square to the face on \
+                 the copy, and leans on what it meets too. Pick others, or make the faces a \
+                 direction mate, which turns the copy to look their way and leaves it to slide",
                 Degrees(*by)
             ),
             Why::Elsewhere => write!(
@@ -509,8 +509,11 @@ impl core::fmt::Display for Degrees {
 pub struct Apart {
     /// The pair's row.
     pub row: usize,
-    /// How far apart the two stand.
-    pub by: Gap,
+    /// By how much their directions differ, in radians, where they do.
+    pub angle: Option<f64>,
+    /// How far apart they stand, in metres, where that is known of them: of
+    /// two whose directions differ, from the middle of the copy's.
+    pub distance: Option<f64>,
     /// What the two are to their mate.
     pub of: ApartOf,
 }
@@ -523,6 +526,8 @@ pub enum ApartOf {
     /// Two faces read for the way they look alone, whose distance their mate
     /// does not say.
     Faces,
+    /// Two edges, or two round faces, read for the way they run alone.
+    Lines,
     /// The points of two frames through an axis and a point, each read for
     /// the way to it from its axis.
     Points,
@@ -532,17 +537,24 @@ impl Apart {
     /// What the panel says of it, a length in `notation`.
     #[must_use]
     pub fn said(&self, notation: Notation) -> String {
-        let (by, differ) = match self.by {
-            Gap::Angle(by) => (Degrees(by).to_string(), "angles"),
-            Gap::Distance(by) => (
-                crate::props::computed_text(Dimension::Length, by, notation),
-                "distances",
-            ),
+        let angle = self.angle.map(|by| Degrees(by).to_string());
+        let distance =
+            (self.distance).map(|by| crate::props::computed_text(Dimension::Length, by, notation));
+        let differ = if angle.is_some() {
+            "angles"
+        } else {
+            "distances"
         };
+        let both: Vec<String> = angle.into_iter().chain(distance).collect();
+        let by = both.join(" and ");
         match self.of {
             ApartOf::Faces => format!(
                 "these two faces stand {by} apart: they set which way the copy faces, and not how \
                  far apart they are"
+            ),
+            ApartOf::Lines => format!(
+                "these two stand {by} apart: they set which way the copy faces, and not how far \
+                 apart they are"
             ),
             ApartOf::Points => format!(
                 "the two points stand {by} apart: the axes are held first, and the points set \
@@ -617,8 +629,8 @@ impl OneMate {
             Says::First(held) => {
                 let [held, by] = [held, 1 - held].map(|at| self.pair[at].mate);
                 format!(
-                    "One mate then holds mate {held} whole, and mate {by} only as far as that \
-                     leaves it: its row says how far apart its two stand"
+                    "Mate {held} is then kept in full. Mate {by} only turns the copy, and may \
+                     leave a gap, which its row says"
                 )
             }
         }
@@ -1091,8 +1103,15 @@ impl Asked {
     /// **How far a pair of this mate stands apart where the mate stands the
     /// copy**; `None` where the copy holds the pair, or the tolerance cannot
     /// tell. Of a pair whose sense the mate does not read, `either` way
-    /// round.
-    pub(crate) fn leaves_apart(&self, pair: &Self, either: bool, tol: Tol) -> Option<Gap> {
+    /// round. `drawn` is where the copy stands now, for two that the turn left
+    /// by the mate moves against each other.
+    pub(crate) fn leaves_apart(
+        &self,
+        pair: &Self,
+        either: bool,
+        drawn: Option<RigidMotion<f64>>,
+        tol: Tol,
+    ) -> Option<Gap> {
         let band = Band::linear(tol).ok()?;
         let (on, to) = pair.poses()?;
         let turned = either.then(|| to.clone().sense_reversed().ok()).flatten();
@@ -1114,30 +1133,34 @@ impl Asked {
             return Some(Gap::Distance(by));
         }
         // A pivot is cut by a plane or an axis that is meant to be square to
-        // what it holds: how far off that it is on either part says it.
+        // what it holds. Square on one part, it stands as far off at every
+        // turn as it leans on the other; leaning on both, as far as the turn
+        // now is.
         let apart = match self.heads() {
             None => self.parted_by(pair)?,
             Some((own_on, own_to)) => {
                 let (on, to) = pair.heads()?;
-                lean(own_on, on).max(lean(own_to, to))
+                let leans = [lean(own_on, on), lean(own_to, to)];
+                if leans[0].min(leans[1]) < LEVEL {
+                    leans[0].max(leans[1])
+                } else {
+                    let now = drawn?.transform_vec(on.get());
+                    let by = undirected(angle(now, to.get()));
+                    return (by > LEVEL).then_some(Gap::Angle(by));
+                }
             }
         };
         Some(Gap::Angle(if either { undirected(apart) } else { apart }))
     }
 
-    /// **How far apart the two faces of `planes` stand where this mate stands
-    /// the copy**, along the target's normal; `None` where they meet to the
-    /// tolerance.
-    pub(crate) fn leaves_faces_apart(&self, planes: &Self, tol: Tol) -> Option<Gap> {
-        let (PoseValue::Plane { normal, offset }, to @ PoseValue::Plane { .. }) = planes.poses()?
-        else {
-            return None;
-        };
-        let own = self
-            .stands()
-            .transform_point(PoseValue::plane_foot(*normal, *offset));
+    /// **How far `own`, a point of the copy, stands from the face or the line
+    /// that `pair` reads on the target**, where this mate stands the copy;
+    /// `None` where it meets it to the tolerance.
+    pub(crate) fn leaves_off(&self, pair: &Self, own: Point3<f64>, tol: Tol) -> Option<f64> {
+        let (_, to) = pair.poses()?;
+        let own = self.stands().transform_point(own);
         let by = editor_core::pose::pose_distance(to, own)?.abs();
-        (by > tol.eps()).then_some(Gap::Distance(by))
+        (by > tol.eps()).then_some(by)
     }
 }
 

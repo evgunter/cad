@@ -4856,14 +4856,28 @@ failure-output = "immediate-final"
 #   2.2 s  editor-core::all a_direction_ends_a_turn::a_direction_along_the_axis_is_refused
 #   2.2 s  editor-core::all a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across
 #   1.4 s  editor-core::all a_direction_ends_a_turn::senses_that_contradict_carry_no_mate
+#   1.1 s  editor-core::all a_cut_makes_a_finer_pose::a_pivot_that_lets_a_lean_turn_away_is_not_offered
+#   1.5 s  editor-core::all flag_and_pivot_structural::a_bolt_mated_by_its_holes_axis_taken_with_a_face_is_fitted
 #   1.3 s  editor-core::all a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given
-#   36 s  viewer::all a_turn_by_picks::a_part_on_its_hole_turns_to_a_ledge_by_picks
+#   0.6 s  editor-core::all a_direction_ends_a_turn::two_turns_in_a_row_are_held_to_the_product_of_their_sines
+#   1.0 s  editor-core::all a_direction_ends_a_turn::a_direction_turned_over_leaves_the_axis_it_was_taken_with
+#   13 s  viewer::all a_turn_by_picks::a_part_on_its_hole_turns_against_a_ledge_by_picks
+#   16 s  viewer::all a_turn_by_picks::a_part_on_its_hole_turns_level_with_a_ledge_by_picks
 #   10 s  viewer::all a_turn_by_picks::the_turns_pair_goes_alone_and_a_later_draft_unplaces_nothing
 #   2.5 s  viewer::all a_turn_by_picks::a_d_shaped_shaft_turns_to_fit_however_it_was_drawn
-#   30 s  viewer::all a_turn_by_picks::a_face_through_the_axis_and_an_edge_take_the_nearer_turn
+#   11 s  viewer::all a_turn_by_picks::a_face_through_the_axis_takes_the_nearer_turn
+#   5.4 s  viewer::all a_turn_by_picks::two_edges_take_the_nearer_turn_and_say_their_distance
 #   11 s  viewer::all a_turn_by_picks::what_runs_along_the_axis_is_refused_in_words
 #   8.4 s  viewer::all a_turn_by_picks::a_hole_ends_the_slide_of_a_part_laid_flush
-#   3.9 s  viewer::all a_turn_by_picks::flats_held_first_give_way_to_an_axis_by_one_press
+#   3.1 s  viewer::all a_turn_by_picks::flats_held_first_give_way_to_an_axis_by_one_press
+#   6.9 s  viewer::all a_turn_by_picks::an_offset_that_a_turn_drops_is_said
+#   9.5 s  viewer::all a_turn_by_picks::a_leaning_face_opens_by_where_its_middle_stands
+#   8.7 s  viewer::all a_turn_by_picks::two_chamfers_are_read_for_the_way_they_look
+#   13 s  viewer::all a_turn_by_picks::a_pair_that_comes_to_lean_says_the_angle_as_it_stands
+#   17 s  viewer::all a_turn_by_picks::two_faces_across_the_axis_are_read_so_from_either_part
+#   21 s  viewer::all a_turn_by_picks::a_face_square_to_the_axis_is_set_on_one_that_leans
+#   13 s  viewer::all a_turn_by_picks::two_faces_that_lean_along_the_axis_are_refused
+#   13 s  viewer::all a_turn_by_picks::two_leaning_faces_are_turned_and_then_brought_together
 #   4.1 s  viewer::all one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot
 #   1.4 s  viewer::all one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy
 #   2.5 s  viewer::all one_mate::corners_at_two_distances_from_the_axis_land_and_say_how_far_apart
@@ -7105,14 +7119,28 @@ not (
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_direction_along_the_axis_is_refused)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_flat_that_leans_is_read_for_its_part_across)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::senses_that_contradict_carry_no_mate)) |
+  (binary_id(editor-core::all) & test(=a_cut_makes_a_finer_pose::a_pivot_that_lets_a_lean_turn_away_is_not_offered)) |
+  (binary_id(editor-core::all) & test(=flag_and_pivot_structural::a_bolt_mated_by_its_holes_axis_taken_with_a_face_is_fitted)) |
   (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_turn_ended_reads_as_the_axis_and_the_direction_it_was_given)) |
-  (binary_id(viewer::all) & test(=a_turn_by_picks::a_part_on_its_hole_turns_to_a_ledge_by_picks)) |
+  (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::two_turns_in_a_row_are_held_to_the_product_of_their_sines)) |
+  (binary_id(editor-core::all) & test(=a_direction_ends_a_turn::a_direction_turned_over_leaves_the_axis_it_was_taken_with)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_part_on_its_hole_turns_against_a_ledge_by_picks)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_part_on_its_hole_turns_level_with_a_ledge_by_picks)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::the_turns_pair_goes_alone_and_a_later_draft_unplaces_nothing)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_d_shaped_shaft_turns_to_fit_however_it_was_drawn)) |
-  (binary_id(viewer::all) & test(=a_turn_by_picks::a_face_through_the_axis_and_an_edge_take_the_nearer_turn)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_face_through_the_axis_takes_the_nearer_turn)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_edges_take_the_nearer_turn_and_say_their_distance)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::what_runs_along_the_axis_is_refused_in_words)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::a_hole_ends_the_slide_of_a_part_laid_flush)) |
   (binary_id(viewer::all) & test(=a_turn_by_picks::flats_held_first_give_way_to_an_axis_by_one_press)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::an_offset_that_a_turn_drops_is_said)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_leaning_face_opens_by_where_its_middle_stands)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_chamfers_are_read_for_the_way_they_look)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_pair_that_comes_to_lean_says_the_angle_as_it_stands)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_faces_across_the_axis_are_read_so_from_either_part)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::a_face_square_to_the_axis_is_set_on_one_that_leans)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_faces_that_lean_along_the_axis_are_refused)) |
+  (binary_id(viewer::all) & test(=a_turn_by_picks::two_leaning_faces_are_turned_and_then_brought_together)) |
   (binary_id(viewer::all) & test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_pivot)) |
   (binary_id(viewer::all) & test(=one_mate::a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy)) |
   (binary_id(viewer::all) & test(=one_mate::corners_at_two_distances_from_the_axis_land_and_say_how_far_apart)) |

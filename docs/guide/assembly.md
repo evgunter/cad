@@ -222,8 +222,9 @@ and are not on one line. The refusal's `variant` says why:
 
 - `mates_opposite`: the two face opposite ways. Write the other sense in
   one of them.
-- `axis_not_square`: the axis is not square to the plane, so a pivot would
-  leave a turn that the plane mate does not. Write a frame through the
+- `axis_not_square`: the axis is square to the plane on neither part, so a
+  pivot would leave a turn that the plane mate does not. Take the axis with
+  the plane's normal, which leaves the slide, or write a frame through the
   axis and a point off it.
 - `mates_misfit`: what the two read stands at another angle or distance on
   the block than on the plate, so no copy holds both. The refusal says how
