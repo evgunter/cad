@@ -2,7 +2,12 @@
 //! copy, against a calculation that shares nothing with the kernel's; which
 //! sides a sense refuses, over random definitions; and quotients in a row.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::type_complexity)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::type_complexity
+)]
 
 use crate::fixture::{self, ang, len};
 use crate::flag_and_pivot_mates::{
@@ -72,8 +77,7 @@ impl Prism {
     }
     fn insert(&self, doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         let outline: Vec<_> = self.foot.iter().map(|&[x, y]| (x, y)).collect();
-        let (doc, profile) =
-            fixture::insert(doc, Node::Profile(fixture::desc(vec![outline])));
+        let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline])));
         fixture::insert(
             doc,
             Node::Extrude {
@@ -122,8 +126,16 @@ impl Named {
 }
 
 fn sensed(on: RoleRead<Operand>, to: RoleRead<Operand>, opposed: bool) -> Mating {
-    let sense = if opposed { MateSense::Opposed } else { MateSense::Same };
-    Mating::from(Mate { on, to, sensed: Some(Sensed::new(sense)) })
+    let sense = if opposed {
+        MateSense::Opposed
+    } else {
+        MateSense::Same
+    };
+    Mating::from(Mate {
+        on,
+        to,
+        sensed: Some(Sensed::new(sense)),
+    })
 }
 
 /// The part of `d` across the unit `a`, a unit.
@@ -138,8 +150,14 @@ fn angle(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
 
 fn two_prisms() -> (Prism, Prism) {
     (
-        Prism { foot: vec![[0.3, -0.2], [2.1, 0.4], [1.6, 1.9], [-0.5, 1.2]], up: [0.35, -0.2, 0.9] },
-        Prism { foot: vec![[-0.4, 0.1], [1.2, -0.6], [2.4, 0.9], [0.2, 1.7]], up: [-0.25, 0.4, 1.3] },
+        Prism {
+            foot: vec![[0.3, -0.2], [2.1, 0.4], [1.6, 1.9], [-0.5, 1.2]],
+            up: [0.35, -0.2, 0.9],
+        },
+        Prism {
+            foot: vec![[-0.4, 0.1], [1.2, -0.6], [2.4, 0.9], [0.2, 1.7]],
+            up: [-0.25, 0.4, 1.3],
+        },
     )
 }
 
@@ -180,26 +198,42 @@ fn rv_every_turn_stands_where_the_corners_say() {
                 let is_pivot = rng.flip();
                 let (h_opposed, d_opposed) = (rng.flip(), rng.flip());
                 let (hold, turn) = (rng.below(24), rng.below(36));
-                let (hold_to, turn_to) =
-                    if alike { (hold, turn) } else { (rng.below(24), rng.below(36)) };
+                let (hold_to, turn_to) = if alike {
+                    (hold, turn)
+                } else {
+                    (rng.below(24), rng.below(36))
+                };
                 // A direction: a face's normal or an edge's run. Both sides alike.
                 let by_face = rng.flip();
                 let side = |names: &Named, prism: &Prism, node, hold: usize, turn: usize| {
                     let (held, dir, point) = if is_pivot {
                         let f = hold % 6;
                         let k = if f < 4 { f } else { (f - 4) * 4 + hold / 6 };
-                        (pivot_at(node, &names.faces[f], &names.corners[k]), prism.face(f).0,
-                         prism.corner(k, k >= 4))
+                        (
+                            pivot_at(node, &names.faces[f], &names.corners[k]),
+                            prism.face(f).0,
+                            prism.corner(k, k >= 4),
+                        )
                     } else {
                         let (name, run) = &names.edges[hold % 12];
-                        (fixture::axis(cell(node, name)), *run, prism.edge(hold % 12).0)
+                        (
+                            fixture::axis(cell(node, name)),
+                            *run,
+                            prism.edge(hold % 12).0,
+                        )
                     };
                     let (by, looks) = if by_face {
                         let f = turn % 6;
-                        (RoleRead::through(plane(node, &names.faces[f]), R::Normal), prism.face(f).0)
+                        (
+                            RoleRead::through(plane(node, &names.faces[f]), R::Normal),
+                            prism.face(f).0,
+                        )
                     } else {
                         let (name, run) = &names.edges[turn % 12];
-                        (RoleRead::through(fixture::axis(cell(node, name)), R::Direction), *run)
+                        (
+                            RoleRead::through(fixture::axis(cell(node, name)), R::Direction),
+                            *run,
+                        )
                     };
                     (held, by, dir, looks, point)
                 };
@@ -213,7 +247,11 @@ fn rv_every_turn_stands_where_the_corners_say() {
                 let held = sensed(h_on.into(), h_to.into(), h_opposed);
                 let by = sensed(d_on, d_to, d_opposed);
                 let one = finer_written(&doc, &held, &by).expect("kinds");
-                let values = if is_pivot { vec![] } else { vec![(Coord::SLIDE, len(0.4))] };
+                let values = if is_pivot {
+                    vec![]
+                } else {
+                    vec![(Coord::SLIDE, len(0.4))]
+                };
                 let mate = one.clone().oriented(editor_core::Orientation::IDENTITY);
                 let placed = written(&doc, copy, vec![mate], values).expect("the door");
                 let at = stands(&placed, copy);
@@ -221,15 +259,20 @@ fn rv_every_turn_stands_where_the_corners_say() {
                 let sign = |o: bool| if o { -1.0 } else { 1.0 };
                 let axis = to_world.linear * b * sign(h_opposed);
                 let way = to_world.linear * e * sign(d_opposed);
-                let label = format!("{what} {alike} pivot {is_pivot} face {by_face} {hold} {turn} \
-                    {hold_to} {turn_to} {h_opposed} {d_opposed}");
+                let label = format!(
+                    "{what} {alike} pivot {is_pivot} face {by_face} {hold} {turn} \
+                    {hold_to} {turn_to} {h_opposed} {d_opposed}"
+                );
                 let near = 1e-9;
                 assert!((at.linear * a - axis).norm() < near, "{label}: axis");
                 let looks = across(at.linear * d, axis);
                 let off = (looks - across(way, axis)).norm();
                 worst = worst.max(off);
                 assert!(off < near, "{label}: turned {off}");
-                assert!(at.linear.c0.cross(at.linear.c1).dot(at.linear.c2) > 0.999, "a rotation");
+                assert!(
+                    at.linear.c0.cross(at.linear.c1).dot(at.linear.c2) > 0.999,
+                    "a rotation"
+                );
                 let gap = at.transform_point(Point3::origin() + q)
                     - to_world.transform_point(Point3::origin() + r);
                 if is_pivot {
@@ -248,7 +291,9 @@ fn rv_every_turn_stands_where_the_corners_say() {
                         held_whole += 1;
                     }
                     Err(refused @ NoFinerMate::Misfit { .. }) => {
-                        let Some(Gap::Angle(by)) = refused.apart() else { panic!("{refused:?}") };
+                        let Some(Gap::Angle(by)) = refused.apart() else {
+                            panic!("{refused:?}")
+                        };
                         assert!((by - apart).abs() < 1e-9, "{label}: {by} beside {apart}");
                         assert_eq!(refused.one(), Some(&one));
                         misfit += 1;
@@ -274,7 +319,9 @@ fn rv_every_turn_stands_where_the_corners_say() {
             }
         }
     }
-    eprintln!("tried {tried}, whole {held_whole}, misfit {misfit}, opposite {opposite}, skipped {skipped}, worst {worst:e}, undecided {undecided}");
+    eprintln!(
+        "tried {tried}, whole {held_whole}, misfit {misfit}, opposite {opposite}, skipped {skipped}, worst {worst:e}, undecided {undecided}"
+    );
     assert!(held_whole > 50 && misfit > 50 && opposite > 50);
 }
 
@@ -336,24 +383,51 @@ fn rv_every_flag_and_axis_stands_where_the_corners_say() {
         };
         tried += 1;
         let pl = |names: &Named, node, k: usize| plane(node, &names.faces[k]);
-        let first = sensed(pl(&n_on, body, picks[0].0).into(), pl(&n_to, stood, picks[1].0).into(), senses[0]);
-        let second = sensed(pl(&n_on, body, picks[0].1).into(), pl(&n_to, stood, picks[1].1).into(), senses[1]);
+        let first = sensed(
+            pl(&n_on, body, picks[0].0).into(),
+            pl(&n_to, stood, picks[1].0).into(),
+            senses[0],
+        );
+        let second = sensed(
+            pl(&n_on, body, picks[0].1).into(),
+            pl(&n_to, stood, picks[1].1).into(),
+            senses[1],
+        );
         let edge = |names: &Named, node, k: usize| fixture::axis(cell(node, &names.edges[k].0));
-        let third = sensed(edge(&n_on, body, picks[0].2).into(), edge(&n_to, stood, picks[1].2).into(), senses[2]);
+        let third = sensed(
+            edge(&n_on, body, picks[0].2).into(),
+            edge(&n_to, stood, picks[1].2).into(),
+            senses[2],
+        );
         let flag = finer_written(&doc, &first, &second).unwrap();
         let one = finer_written(&doc, &flag, &third).unwrap();
         let mate = one.clone().oriented(editor_core::Orientation::IDENTITY);
         let placed = written(&doc, copy, vec![mate], vec![]).expect("the door");
         let at = stands(&placed, copy);
         let label = format!("{picks:?} {senses:?}");
-        assert!((at.linear * on.0 - world.linear * to.0).norm() < 1e-9, "{label}: normal");
-        assert!((at.linear * on.1 - world.linear * to.1).norm() < 1e-9, "{label}: line");
-        let (a, b) = (at.transform_point(Point3::origin() + on.2), world.transform_point(Point3::origin() + to.2));
+        assert!(
+            (at.linear * on.0 - world.linear * to.0).norm() < 1e-9,
+            "{label}: normal"
+        );
+        assert!(
+            (at.linear * on.1 - world.linear * to.1).norm() < 1e-9,
+            "{label}: line"
+        );
+        let (a, b) = (
+            at.transform_point(Point3::origin() + on.2),
+            world.transform_point(Point3::origin() + to.2),
+        );
         assert!((a - b).norm() < 1e-9, "{label}: {:?}", a - b);
         match finer_mate(&doc, &ev, (&flag, &third), Tol::witness()) {
             Ok(_) => told[0] += 1,
-            Err(NoFinerMate::Misfit { apart: Some(Gap::Angle(_)), .. }) => told[1] += 1,
-            Err(NoFinerMate::Misfit { apart: Some(Gap::Distance(_)), .. }) => told[2] += 1,
+            Err(NoFinerMate::Misfit {
+                apart: Some(Gap::Angle(_)),
+                ..
+            }) => told[1] += 1,
+            Err(NoFinerMate::Misfit {
+                apart: Some(Gap::Distance(_)),
+                ..
+            }) => told[2] += 1,
             Err(NoFinerMate::Opposite) => told[3] += 1,
             Err(other) => panic!("{label}: {other:?}"),
         }
@@ -389,7 +463,11 @@ impl Gen<'_> {
         self.flips += 1;
         Box::new(move |n, m| {
             let inner = of(n, m);
-            if m >> bit & 1 == 1 { plain(PoseDef::Flip { pose: inner }) } else { inner }
+            if m >> bit & 1 == 1 {
+                plain(PoseDef::Flip { pose: inner })
+            } else {
+                inner
+            }
         })
     }
 
@@ -417,7 +495,12 @@ impl Gen<'_> {
 
     fn cut(&mut self, a: VarKind, b: VarKind, depth: usize) -> Def {
         let (x, y) = (self.read(a, depth), self.read(b, depth));
-        Box::new(move |n, m| plain(PoseDef::Cut { pose: x(n, m), by: y(n, m) }))
+        Box::new(move |n, m| {
+            plain(PoseDef::Cut {
+                pose: x(n, m),
+                by: y(n, m),
+            })
+        })
     }
 
     fn read(&mut self, kind: VarKind, depth: usize) -> Def {
@@ -506,7 +589,11 @@ fn read_values(
 ) -> Vec<Option<Result<PoseValue<f64>, NodeErrorKind>>> {
     let target = Operand::output(body, 0);
     let own = editor_core::test_support::frame_on(
-        doc, &target, &geom_core::RigidMotion::identity(), Tol::witness());
+        doc,
+        &target,
+        &geom_core::RigidMotion::identity(),
+        Tol::witness(),
+    );
     let mut doc = doc.clone();
     let mut held = Vec::new();
     for read in reads {
@@ -516,7 +603,10 @@ fn read_values(
             by: len(0.25),
         });
         let edit = editor_core::DocEdit::InsertNode {
-            node: Box::new(Node::Split { target: target.clone().into(), tool: tool.into() }),
+            node: Box::new(Node::Split {
+                target: target.clone().into(),
+                tool: tool.into(),
+            }),
             fresh: Vec::new(),
         };
         let Ok(applied) = editor_core::apply(&doc, &edit, Tol::witness()) else {
@@ -525,7 +615,9 @@ fn read_values(
         };
         doc = applied.doc;
         let split = applied.record.minted.expect("a node");
-        let Some(Node::Split { tool, .. }) = doc.node(split) else { panic!("a split") };
+        let Some(Node::Split { tool, .. }) = doc.node(split) else {
+            panic!("a split")
+        };
         let Some(PoseDef::Slide { along, .. }) = doc.var(tool.read).unwrap().def().pose() else {
             panic!("a slide")
         };
@@ -535,7 +627,13 @@ fn read_values(
     held.into_iter()
         .map(|read: Option<RoleRead<VarId>>| {
             let read = read?;
-            Some(bound_pose(&doc, &ev, OperandSlot::Tool, read, Tol::witness()))
+            Some(bound_pose(
+                &doc,
+                &ev,
+                OperandSlot::Tool,
+                read,
+                Tol::witness(),
+            ))
         })
         .collect()
 }
@@ -569,11 +667,21 @@ fn rv_a_sense_refuses_exactly_what_the_flips_reverse_at_any_depth() {
     let mut by_a_direction = 0;
     let mut unread = 0;
     for seed in 0..260_u64 {
-        let mut make = Gen { rng: Rng(seed * 7919 + 5), names: &names, base, stood, flips: 0 };
+        let mut make = Gen {
+            rng: Rng(seed * 7919 + 5),
+            names: &names,
+            base,
+            stood,
+            flips: 0,
+        };
         let depth = 1 + (seed % 3) as usize;
         let kind = [VarKind::Direction, VarKind::Axis][(seed / 3 % 2) as usize];
         let is_carried = seed % 5 == 4;
-        let def = if is_carried { make.carried(kind, depth) } else { make.read(kind, depth) };
+        let def = if is_carried {
+            make.carried(kind, depth)
+        } else {
+            make.read(kind, depth)
+        };
         let flips = make.flips;
         if flips == 0 {
             continue;
@@ -586,22 +694,31 @@ fn rv_a_sense_refuses_exactly_what_the_flips_reverse_at_any_depth() {
         let host = base;
         let values = if is_carried {
             // Inside a carried pose: the pose read off the base itself.
-            let inner: Vec<_> = reads.iter().map(|r| match &r.read {
-                Operand::Pose(d) => match &**d {
-                    PoseDef::Carried { pose, .. } => pose.clone(),
-                    PoseDef::Flip { pose } => pose.clone(),
+            let inner: Vec<_> = reads
+                .iter()
+                .map(|r| match &r.read {
+                    Operand::Pose(d) => match &**d {
+                        PoseDef::Carried { pose, .. } => pose.clone(),
+                        PoseDef::Flip { pose } => pose.clone(),
+                        _ => r.clone(),
+                    },
                     _ => r.clone(),
-                },
-                _ => r.clone(),
-            }).collect();
+                })
+                .collect();
             read_values(&doc, host, &inner)
         } else {
             read_values(&doc, host, &reads)
         };
-        let Some(Ok(first)) = &values[0] else { unread += 1; continue };
+        let Some(Ok(first)) = &values[0] else {
+            unread += 1;
+            continue;
+        };
         let first = runs(first);
         for (&mask, value) in masks.iter().zip(&values) {
-            let Some(Ok(value)) = value else { unread += 1; continue };
+            let Some(Ok(value)) = value else {
+                unread += 1;
+                continue;
+            };
             let turned = runs(value).dot(first);
             if (turned.abs() - 1.0).abs() > 1e-7 {
                 continue;
@@ -615,25 +732,43 @@ fn rv_a_sense_refuses_exactly_what_the_flips_reverse_at_any_depth() {
                 }
                 _ => fixture::axis(cell(body, &its_own.edges[0].0)).into(),
             };
-            let mate = Mate { on: own, to, sensed: Some(Sensed::new(MateSense::Same)) };
+            let mate = Mate {
+                on: own,
+                to,
+                sensed: Some(Sensed::new(MateSense::Same)),
+            };
             let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
             let answer = written(&doc, copy, placed.mates, placed.values);
             let reversed = match &answer {
                 Ok(_) => false,
                 Err(EditError::MateRefused { fault, .. })
-                    if matches!(**fault, MateFault::Reversed { .. }) => true,
-                Err(other) => { eprintln!("{seed} {mask:b}: {other}"); continue }
+                    if matches!(**fault, MateFault::Reversed { .. }) =>
+                {
+                    true
+                }
+                Err(other) => {
+                    eprintln!("{seed} {mask:b}: {other}");
+                    continue;
+                }
             };
-            if text.contains("Normal") && text.contains("Cut") { by_a_direction += 1; }
+            if text.contains("Normal") && text.contains("Cut") {
+                by_a_direction += 1;
+            }
             seen[usize::from(reversed)] += 1;
             if !is_carried && reversed != (turned < 0.0) {
                 wrong.push((seed, mask, reversed, text));
             }
         }
     }
-    eprintln!("not refused {}, refused {}, with a direction {by_a_direction}, unread {unread}", seen[0], seen[1]);
+    eprintln!(
+        "not refused {}, refused {}, with a direction {by_a_direction}, unread {unread}",
+        seen[0], seen[1]
+    );
     for (seed, mask, reversed, text) in wrong.iter().take(6) {
-        eprintln!("WRONG {seed} {mask:b} reversed {reversed}: {}", &text[..text.len().min(1500)]);
+        eprintln!(
+            "WRONG {seed} {mask:b} reversed {reversed}: {}",
+            &text[..text.len().min(1500)]
+        );
     }
     assert!(wrong.is_empty(), "{} wrong", wrong.len());
     assert!(seen[0] > 100 && seen[1] > 100);
@@ -653,8 +788,18 @@ fn rv_two_near_axes_in_a_row() {
             let (s, c) = lean.sin_cos();
             [x * c - y * s, x * s + y * c]
         };
-        Prism { foot: vec![turn(0.0, 0.0), turn(3.0, 0.0), turn(3.0, 2.0), turn(0.0, 2.0)],
-            up: { let [x, y] = turn(0.35, -0.2); [x, y, 0.9] } }
+        Prism {
+            foot: vec![
+                turn(0.0, 0.0),
+                turn(3.0, 0.0),
+                turn(3.0, 2.0),
+                turn(0.0, 2.0),
+            ],
+            up: {
+                let [x, y] = turn(0.35, -0.2);
+                [x, y, 0.9]
+            },
+        }
     };
     let (mine, its) = (shape(0.7311), shape(0.2093));
     let (doc, plate) = its.insert(empty("rv_row"));
@@ -669,16 +814,26 @@ fn rv_two_near_axes_in_a_row() {
     let (a, b) = (Named::of(&doc, body, &mine), Named::of(&doc, plate, &its));
     let least = 5.0 / tol.rounding_reach().get();
     let floor = tol.k() * tol.eps();
-    eprintln!("eps {:e} k {} band {floor:e} least sine {least:e}", tol.eps(), tol.k());
+    eprintln!(
+        "eps {:e} k {} band {floor:e} least sine {least:e}",
+        tol.eps(),
+        tol.k()
+    );
     for times in [1.5, 5.0, 50.0, 1e3, 1e5] {
         let s = times * least.max(floor);
-        if s > 0.5 { continue }
+        if s > 0.5 {
+            continue;
+        }
         let side = |names: &Named, node| {
             // Edge 0 runs along the foot of face 0, whose normal is `n`.
             let t = || fixture::axis(cell(node, &names.edges[0].0));
             let edge = fixture::axis(cell(node, &names.edges[8].0));
             let up = RoleRead::through(edge, R::Direction);
-            let d1 = plain(PoseDef::Spin { pose: up, about: t().into(), by: ang(s) });
+            let d1 = plain(PoseDef::Spin {
+                pose: up,
+                about: t().into(),
+                by: ang(s),
+            });
             let upright = fixture::axis(cell(node, &names.edges[8].0));
             let flag = cut_by(upright, d1);
             let n1 = pose(PoseDef::Slide {
@@ -710,15 +865,22 @@ fn rv_two_near_axes_in_a_row() {
                 .map(|k| {
                     let (x, y) = (mine.corner(k % 4, k > 3), its.corner(k % 4, k > 3));
                     (at.transform_point(Point3::origin() + x)
-                        - world.transform_point(Point3::origin() + y)).norm()
+                        - world.transform_point(Point3::origin() + y))
+                    .norm()
                 })
                 .fold(0.0, f64::max);
-            eprintln!("{what} at sine {s:e}: lands, its corners off by {far:e} m ({:.1} eps)", far / tol.eps());
+            eprintln!(
+                "{what} at sine {s:e}: lands, its corners off by {far:e} m ({:.1} eps)",
+                far / tol.eps()
+            );
         }
     }
 }
 
 #[allow(dead_code)]
 fn unused(_: &Affine3<f64>) -> bool {
-    close(v([0.0; 3]), p([0.0; 3]) - Point3::origin()) && { let _ = cut; true }
+    close(v([0.0; 3]), p([0.0; 3]) - Point3::origin()) && {
+        let _ = cut;
+        true
+    }
 }

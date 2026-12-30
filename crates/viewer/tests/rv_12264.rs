@@ -51,9 +51,24 @@ fn entities(scene: &Scene, body: usize, what: What) -> Vec<(MatePick, PoseValue<
                 What::Corner => read(VarKind::Point)?,
             };
             let pick: MatePick = match name.kind {
-                EntityKind::Face => FaceSelection { name, node: copy, body: 0 }.into(),
-                EntityKind::Edge => EdgeSelection { name, node: copy, body: 0 }.into(),
-                _ => VertexSelection { name, node: copy, body: 0 }.into(),
+                EntityKind::Face => FaceSelection {
+                    name,
+                    node: copy,
+                    body: 0,
+                }
+                .into(),
+                EntityKind::Edge => EdgeSelection {
+                    name,
+                    node: copy,
+                    body: 0,
+                }
+                .into(),
+                _ => VertexSelection {
+                    name,
+                    node: copy,
+                    body: 0,
+                }
+                .into(),
             };
             Some((pick, pose))
         })
@@ -61,12 +76,18 @@ fn entities(scene: &Scene, body: usize, what: What) -> Vec<(MatePick, PoseValue<
 }
 
 /// `(angle between lines, distance)` of the two where they stand.
-fn apart(on: &PoseValue<f64>, at: &Affine3<f64>, to: &PoseValue<f64>, base: &Affine3<f64>) -> (f64, f64) {
+fn apart(
+    on: &PoseValue<f64>,
+    at: &Affine3<f64>,
+    to: &PoseValue<f64>,
+    base: &Affine3<f64>,
+) -> (f64, f64) {
     let parts = |pose: &PoseValue<f64>, m: &Affine3<f64>| {
         let (p, d) = match pose {
-            PoseValue::Plane { normal, offset } => {
-                (Point3::origin() + normal.get() * *offset, Some(normal.get()))
-            }
+            PoseValue::Plane { normal, offset } => (
+                Point3::origin() + normal.get() * *offset,
+                Some(normal.get()),
+            ),
             PoseValue::Axis(line) => (line.foot(), Some(line.dir().get())),
             PoseValue::Pivot { point, dir } => (*point, Some(dir.get())),
             PoseValue::Point { position } => (*position, None),
@@ -90,11 +111,21 @@ fn apart(on: &PoseValue<f64>, at: &Affine3<f64>, to: &PoseValue<f64>, base: &Aff
 
 /// Two parts that differ a little everywhere.
 fn uneven(same: bool) -> Scene {
-    let plate = vec![[-0.03, -0.025], [0.025, -0.025], [0.028, 0.02], [-0.03, 0.026]];
+    let plate = vec![
+        [-0.03, -0.025],
+        [0.025, -0.025],
+        [0.028, 0.02],
+        [-0.03, 0.026],
+    ];
     let part = if same {
         plate.clone()
     } else {
-        vec![[-0.012, -0.009], [0.02, -0.009], [0.022, 0.012], [-0.012, 0.013]]
+        vec![
+            [-0.012, -0.009],
+            [0.02, -0.009],
+            [0.022, 0.012],
+            [-0.012, 0.013],
+        ]
     };
     Scene::of([
         &holed(plate, vec![[0.0, 0.0], [0.014, 0.0]]),
@@ -110,7 +141,10 @@ fn rv_nothing_a_landed_pair_leaves_apart_goes_unsaid() {
     let mut fault = std::collections::BTreeMap::<String, (usize, String)>::new();
     let mut words = std::collections::BTreeMap::<String, (usize, String)>::new();
     let (mut landed, mut held) = (0, 0);
-    let cases: u64 = std::env::var("RV_CASES").ok().and_then(|n| n.parse().ok()).unwrap_or(60);
+    let cases: u64 = std::env::var("RV_CASES")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(60);
     for seed in 0..cases {
         let mut rng = Rng(seed * 31 + 1);
         let mut scene = uneven(seed % 4 == 3);
@@ -122,9 +156,27 @@ fn rv_nothing_a_landed_pair_leaves_apart_goes_unsaid() {
             let mut tool = scene.editor();
             let mut pairs: Vec<(What, PoseValue<f64>, PoseValue<f64>)> = Vec::new();
             for nth in 0..3 {
-                let kinds = [What::Flat, What::Flat, What::Edge, What::Rim, What::Wall, What::Corner];
-                let first = [What::Rim, What::Wall, What::Flat, What::Edge, What::Rim, What::Wall];
-                let what = if nth == 0 { first[rng.below(6)] } else { kinds[rng.below(6)] };
+                let kinds = [
+                    What::Flat,
+                    What::Flat,
+                    What::Edge,
+                    What::Rim,
+                    What::Wall,
+                    What::Corner,
+                ];
+                let first = [
+                    What::Rim,
+                    What::Wall,
+                    What::Flat,
+                    What::Edge,
+                    What::Rim,
+                    What::Wall,
+                ];
+                let what = if nth == 0 {
+                    first[rng.below(6)]
+                } else {
+                    kinds[rng.below(6)]
+                };
                 let [on, to] = [PART, PLATE].map(|body| {
                     let mut all = entities(&scene, body, what);
                     let k = rng.below(all.len());
@@ -137,9 +189,18 @@ fn rv_nothing_a_landed_pair_leaves_apart_goes_unsaid() {
                     assert_eq!(scene.bundle(), before);
                     let way = scene.session.way_out(&tool);
                     let was: Vec<_> = pairs.iter().map(|p| p.0).collect();
-                    let said = way.why.map(|w| w.to_string()).or(way.opposite.map(|w| w.to_string()));
-                    let key = format!("{was:?}+{what:?}: {}", way.one.as_ref().map_or("-".into(), |o| o.label()));
-                    fault.entry(key).or_insert((0, said.unwrap_or_else(|| format!("{:?}", tool.pending())))).0 += 1;
+                    let said = way
+                        .why
+                        .map(|w| w.to_string())
+                        .or(way.opposite.map(|w| w.to_string()));
+                    let key = format!(
+                        "{was:?}+{what:?}: {}",
+                        way.one.as_ref().map_or("-".into(), |o| o.label())
+                    );
+                    fault
+                        .entry(key)
+                        .or_insert((0, said.unwrap_or_else(|| format!("{:?}", tool.pending()))))
+                        .0 += 1;
                     break;
                 }
                 landed += 1;
@@ -153,25 +214,57 @@ fn rv_nothing_a_landed_pair_leaves_apart_goes_unsaid() {
                     let kind = tool.rows().get(row).map(|r| r.kind());
                     let off = (angle > 1e-7, distance > 1e-8);
                     if (off.0 || off.1) && said.is_empty() {
-                        let key = format!("{was:?} row {row} {what:?} as {kind:?} angle {} dist {}", off.0, off.1);
-                        silent.entry(key).or_insert((0, format!("seed {seed}: {:.3} deg {:.4} mm; told {told:?}", angle.to_degrees(), distance * 1e3))).0 += 1;
+                        let key = format!(
+                            "{was:?} row {row} {what:?} as {kind:?} angle {} dist {}",
+                            off.0, off.1
+                        );
+                        silent
+                            .entry(key)
+                            .or_insert((
+                                0,
+                                format!(
+                                    "seed {seed}: {:.3} deg {:.4} mm; told {told:?}",
+                                    angle.to_degrees(),
+                                    distance * 1e3
+                                ),
+                            ))
+                            .0 += 1;
                     }
                     if !(off.0 || off.1) && !said.is_empty() {
                         let key = format!("FALSE {was:?} row {row} {what:?}");
                         silent.entry(key).or_insert((0, format!("{said:?}"))).0 += 1;
                     }
                     for (_, text) in said {
-                        let key = format!("{was:?} row {row} {what:?} as {kind:?} angle {} dist {}", off.0, off.1);
-                        words.entry(key).or_insert((0, format!("{:.3} deg {:.4} mm: {text}", angle.to_degrees(), distance * 1e3))).0 += 1;
+                        let key = format!(
+                            "{was:?} row {row} {what:?} as {kind:?} angle {} dist {}",
+                            off.0, off.1
+                        );
+                        words
+                            .entry(key)
+                            .or_insert((
+                                0,
+                                format!(
+                                    "{:.3} deg {:.4} mm: {text}",
+                                    angle.to_degrees(),
+                                    distance * 1e3
+                                ),
+                            ))
+                            .0 += 1;
                     }
                 }
             }
         }
     }
     eprintln!("landed {landed}, held {held}");
-    for (k, (n, eg)) in &silent { eprintln!("SILENT x{n} {k}\n      {eg}"); }
-    for (k, (n, eg)) in &words { eprintln!("SAID x{n} {k}\n      {eg}"); }
-    for (k, (n, eg)) in &fault { eprintln!("HELD x{n} {k}\n      {eg}"); }
+    for (k, (n, eg)) in &silent {
+        eprintln!("SILENT x{n} {k}\n      {eg}");
+    }
+    for (k, (n, eg)) in &words {
+        eprintln!("SAID x{n} {k}\n      {eg}");
+    }
+    for (k, (n, eg)) in &fault {
+        eprintln!("HELD x{n} {k}\n      {eg}");
+    }
 }
 
 /// Two long edges beside a hole: what is said of the gap between them.
@@ -185,7 +278,10 @@ fn rv_edges_beside_a_hole_say_their_distance() {
     let picks = vec![front(PART, -0.006), front(PLATE, -0.025)];
     scene.turns(&mut tool, picks);
     eprintln!("told {:?}", scene.told(&tool));
-    eprintln!("rows {:?}", tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>());
+    eprintln!(
+        "rows {:?}",
+        tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>()
+    );
 }
 
 /// An outline whose face 1 looks `by` degrees from `x`.
@@ -193,35 +289,89 @@ fn leaning(by: f64) -> Vec<[f64; 2]> {
     let r = by.to_radians();
     // Along face 1: its normal turned a quarter.
     let (s, c) = r.sin_cos();
-    vec![[-0.02, -0.01], [0.03, -0.01], [0.03 - 0.04 * s, -0.01 + 0.04 * c], [-0.02, 0.02]]
+    vec![
+        [-0.02, -0.01],
+        [0.03, -0.01],
+        [0.03 - 0.04 * s, -0.01 + 0.04 * c],
+        [-0.02, 0.02],
+    ]
 }
 
 /// Beside an axis with no point, faces near 45 degrees to it: which is read,
 /// and whether the parts' places change it.
 #[test]
 fn rv_faces_at_forty_five_degrees() {
-    for (part, plate) in [(13.0, 10.0), (10.0, 10.0), (10.00001, 10.0), (45.0, 45.0), (44.0, 46.0), (46.0, 44.0), (45.0, 45.0), (44.9999999, 44.9999999), (45.0000001, 45.0000001), (44.0, 44.0), (46.0, 46.0)] {
-        let mut scene = Scene::of([&holed(leaning(plate), vec![[0.0; 2]]), &holed(leaning(part), vec![[0.0; 2]])]);
+    for (part, plate) in [
+        (13.0, 10.0),
+        (10.0, 10.0),
+        (10.00001, 10.0),
+        (45.0, 45.0),
+        (44.0, 46.0),
+        (46.0, 44.0),
+        (45.0, 45.0),
+        (44.9999999, 44.9999999),
+        (45.0000001, 45.0000001),
+        (44.0, 44.0),
+        (46.0, 46.0),
+    ] {
+        let mut scene = Scene::of([
+            &holed(leaning(plate), vec![[0.0; 2]]),
+            &holed(leaning(part), vec![[0.0; 2]]),
+        ]);
         let mut tool = scene.editor();
         let edge = |body| scene.edge(body, scene.edge_named(body, [0.0, -0.01, 0.0], X));
         let axes = vec![edge(PART), edge(PLATE)];
         scene.turns(&mut tool, axes);
-        let look = |by: f64| { let (s, c) = by.to_radians().sin_cos(); [c, s, 0.0] };
-        let pick = |body: usize, by: f64| scene.flats(body, look(by)).into_iter().next().map(|(name, _)| {
-            MatePick::from(FaceSelection { name, node: scene.copies[body], body: 0 })
-        }).expect("a face");
+        let look = |by: f64| {
+            let (s, c) = by.to_radians().sin_cos();
+            [c, s, 0.0]
+        };
+        let pick = |body: usize, by: f64| {
+            scene
+                .flats(body, look(by))
+                .into_iter()
+                .next()
+                .map(|(name, _)| {
+                    MatePick::from(FaceSelection {
+                        name,
+                        node: scene.copies[body],
+                        body: 0,
+                    })
+                })
+                .expect("a face")
+        };
         let picks = vec![pick(PART, part), pick(PLATE, plate)];
         scene.give(&mut tool, picks);
         let ok = scene.offered(&mut tool);
         let kinds: Vec<_> = tool.rows().iter().map(|r| r.kind()).collect();
-        eprintln!("part {part} plate {plate}: landed {ok} {kinds:?} left {} {:?}", scene.left(),
-            if ok { scene.told(&tool).into_iter().map(|t| t.1).collect() } else { vec![scene.session.way_out(&tool).why.map(|w| w.to_string()).unwrap_or_default()] });
+        eprintln!(
+            "part {part} plate {plate}: landed {ok} {kinds:?} left {} {:?}",
+            scene.left(),
+            if ok {
+                scene.told(&tool).into_iter().map(|t| t.1).collect()
+            } else {
+                vec![
+                    scene
+                        .session
+                        .way_out(&tool)
+                        .why
+                        .map(|w| w.to_string())
+                        .unwrap_or_default(),
+                ]
+            }
+        );
         if ok && part < 45.1 && part == plate {
             let (doc, ev) = scene.session.landed_pair().expect("landed");
             let _ = ev;
             for c in scene.bundle() {
                 if let Some(m) = c.mate() {
-                    eprintln!("   kinds {:?} {:?} sensed {:?} on {}", editor_core::mate::pin::side_kind(doc, &m.on), editor_core::mate::pin::side_kind(doc, &m.to), m.sensed.is_some(), format!("{:?}", m.on).chars().take(300).collect::<String>());
+                    eprintln!(
+                        "   kinds {:?} {:?} sensed {:?} on {}",
+                        editor_core::mate::pin::side_kind(doc, &m.on),
+                        editor_core::mate::pin::side_kind(doc, &m.to),
+                        m.sensed.is_some(),
+                        format!("{:?}", m.on).chars().take(300).collect::<String>()
+                    );
                 }
             }
         }
@@ -229,7 +379,11 @@ fn rv_faces_at_forty_five_degrees() {
         if ok {
             let was = scene.at([0.0, 0.0, 0.03]);
             scene.redraw(PLATE, &leaning(plate + 3.0));
-            eprintln!("   redrawn: {was:?} to {:?}, told {:?}", scene.at([0.0, 0.0, 0.03]), scene.told(&scene.editor()));
+            eprintln!(
+                "   redrawn: {was:?} to {:?}, told {:?}",
+                scene.at([0.0, 0.0, 0.03]),
+                scene.told(&scene.editor())
+            );
         }
     }
 }
@@ -241,7 +395,10 @@ fn rv_hold_first_and_what_depends_on_mate_one() {
     // A typed offset.
     let mut scene = levered();
     let mut tool = scene.editor();
-    let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, REAR, INNER)];
+    let flats = vec![
+        scene.flat(PART, FRONT, 0.006),
+        scene.flat(PLATE, REAR, INNER),
+    ];
     scene.turns(&mut tool, flats);
     tool.set_offset(0, Some(len(0.005)));
     scene.lands(&mut tool);
@@ -252,12 +409,23 @@ fn rv_hold_first_and_what_depends_on_mate_one() {
     assert!(!scene.offered(&mut tool));
     let way = scene.session.way_out(&tool);
     let one = way.one.expect("a press");
-    eprintln!("press: {} | {} | {}", way.why.expect("why"), one.label(), one.hover());
+    eprintln!(
+        "press: {} | {} | {}",
+        way.why.expect("why"),
+        one.label(),
+        one.hover()
+    );
     one.put(&mut tool);
     scene.lands(&mut tool);
-    eprintln!("after: rows {:?} offsets {:?} told {:?}",
+    eprintln!(
+        "after: rows {:?} offsets {:?} told {:?}",
         tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>(),
-        tool.rows().iter().map(|r| r.offset().cloned()).collect::<Vec<_>>(), scene.told(&tool));
+        tool.rows()
+            .iter()
+            .map(|r| r.offset().cloned())
+            .collect::<Vec<_>>(),
+        scene.told(&tool)
+    );
     let after = scene.bundle();
     scene.undone();
     assert_eq!(scene.bundle(), offset, "undo gives the offset back");
@@ -270,7 +438,10 @@ fn rv_hold_first_and_what_depends_on_mate_one() {
     let mut scene = levered();
     let mut tool = scene.editor();
     for picks in [
-        vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, REAR, INNER)],
+        vec![
+            scene.flat(PART, FRONT, 0.006),
+            scene.flat(PLATE, REAR, INNER),
+        ],
         scene.rest(),
     ] {
         scene.turns(&mut tool, picks);
@@ -279,8 +450,12 @@ fn rv_hold_first_and_what_depends_on_mate_one() {
     scene.give(&mut tool, walls);
     let ok = scene.offered(&mut tool);
     let way = scene.session.way_out(&tool);
-    eprintln!("a flag and then walls: landed {ok}; told {:?}; why {:?}; one {:?}", scene.told(&tool),
-        way.why.map(|w| w.to_string()), way.one.map(|o| o.label()));
+    eprintln!(
+        "a flag and then walls: landed {ok}; told {:?}; why {:?}; one {:?}",
+        scene.told(&tool),
+        way.why.map(|w| w.to_string()),
+        way.one.map(|o| o.label())
+    );
 }
 
 /// Offsets that a pair read for the way it looks no longer holds: typed on
@@ -298,7 +473,9 @@ fn rv_an_offset_a_turning_pair_drops_is_said() {
     let gap = Formula::named(VarName::new("gap").expect("a name"), Dimension::Length);
     let lets_go = |scene: &Scene, tool: &PlacementEditor| {
         let (doc, ev) = scene.session.landed_pair().expect("landed");
-        tool.proposal(doc, ev, scene.session.tol()).map(|p| p.lets_go(doc).len()).ok()
+        tool.proposal(doc, ev, scene.session.tol())
+            .map(|p| p.lets_go(doc).len())
+            .ok()
     };
     // A new plane row with an offset, beside the pivot.
     let mut tool = scene.editor();
@@ -308,19 +485,35 @@ fn rv_an_offset_a_turning_pair_drops_is_said() {
     tool.add_mate(VarKind::Plane);
     let row = tool.rows().len() - 1;
     tool.set_offset(row, Some(gap.clone()));
-    let picks = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, REAR, INNER)];
+    let picks = vec![
+        scene.flat(PART, FRONT, 0.006),
+        scene.flat(PLATE, REAR, INNER),
+    ];
     scene.give(&mut tool, picks);
-    eprintln!("new row with an offset: offset before {:?}, lets go {:?}", tool.rows()[row].offset().is_some(), lets_go(&scene, &tool));
+    eprintln!(
+        "new row with an offset: offset before {:?}, lets go {:?}",
+        tool.rows()[row].offset().is_some(),
+        lets_go(&scene, &tool)
+    );
     let ok = scene.offered(&mut tool);
-    eprintln!("   landed {ok}; rows {:?}, offsets {:?}, told {:?}",
+    eprintln!(
+        "   landed {ok}; rows {:?}, offsets {:?}, told {:?}",
         tool.rows().iter().map(|r| r.kind()).collect::<Vec<_>>(),
-        tool.rows().iter().map(|r| r.offset().is_some()).collect::<Vec<_>>(), if ok { scene.told(&tool) } else { vec![] });
+        tool.rows()
+            .iter()
+            .map(|r| r.offset().is_some())
+            .collect::<Vec<_>>(),
+        if ok { scene.told(&tool) } else { vec![] }
+    );
     // The first pair's.
     while scene.bundle().iter().any(|c| c.mate().is_some()) {
         scene.undone();
     }
     let mut tool = scene.editor();
-    let flats = vec![scene.flat(PART, FRONT, 0.006), scene.flat(PLATE, REAR, INNER)];
+    let flats = vec![
+        scene.flat(PART, FRONT, 0.006),
+        scene.flat(PLATE, REAR, INNER),
+    ];
     scene.turns(&mut tool, flats);
     tool.set_offset(0, Some(gap));
     scene.lands(&mut tool);
@@ -329,7 +522,17 @@ fn rv_an_offset_a_turning_pair_drops_is_said() {
     assert!(!scene.offered(&mut tool));
     let one = scene.session.way_out(&tool).one.expect("a press");
     one.put(&mut tool);
-    eprintln!("held second, the first stood off by `gap`: lets go {:?}", lets_go(&scene, &tool));
+    eprintln!(
+        "held second, the first stood off by `gap`: lets go {:?}",
+        lets_go(&scene, &tool)
+    );
     let ok = scene.offered(&mut tool);
-    eprintln!("   landed {ok}; offsets {:?}, told {:?}", tool.rows().iter().map(|r| r.offset().is_some()).collect::<Vec<_>>(), scene.told(&tool));
+    eprintln!(
+        "   landed {ok}; offsets {:?}, told {:?}",
+        tool.rows()
+            .iter()
+            .map(|r| r.offset().is_some())
+            .collect::<Vec<_>>(),
+        scene.told(&tool)
+    );
 }
