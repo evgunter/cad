@@ -411,38 +411,37 @@ fn a_wedge_cap_moved_into_its_cone_builds_on_the_hyperbola() {
     }
 }
 
-/// **A cap through the cone's own apex, moved off it, refuses at that
-/// corner and leaves the body as it was.** The caps' shared line stands
-/// at the moved cap, meets the cone once on each nappe, and the two
-/// crossings stand equally far from the corner's old place at the apex,
-/// so the edges that meet there do not agree on where it goes
-/// (`work/shell/a-corner-at-a-cones-apex-ties-between-the-nappes.md`).
+/// **A cap through the cone's own apex, moved off it, builds on one
+/// hyperbola.** The caps' shared line stands `d` off the axis at the moved
+/// cap and meets the double cone twice, as far to one side of the corner's
+/// old place at the apex as to the other. The corner goes to the crossing on
+/// the cone. The body at the radius `r = 1 − y` is half the segment of the
+/// disc past the chord at `d`, which integrates over `r` from `d` to 1 to
+/// `(acos d − 2d√(1 − d²) + d³ ln((1 + √(1 − d²))/d))/6`.
 #[test]
-fn a_cap_through_the_apex_moved_off_it_refuses_at_the_corner() {
+fn a_cap_through_the_apex_moved_off_it_builds_on_the_hyperbola() {
     let body = quarter_cone();
+    let d: f64 = 0.05;
+    let half = (1.0 - d * d).sqrt();
+    let want = (d.acos() - 2.0 * d * half + d.powi(3) * ((1.0 + half) / d).ln()) / 6.0;
     for &cap in &wedge_caps(&body) {
         let mut work = body.clone();
-        let d = body.get_face(cap).unwrap().sense.signed(-0.05);
-        let err = topo::replace_face_offset(
+        let signed = body.get_face(cap).unwrap().sense.signed(-d);
+        topo::replace_face_offset(
             &mut work,
             cap,
-            d,
+            signed,
             Tol::witness(),
             geom_core::WorkAllowance::ONE,
         )
-        .expect_err("the corner at the apex has two places to go");
-        let topo::ReplaceFaceError::VertexDisagreement { vertex, .. } = err else {
-            panic!("cap {cap:?}: the edges plan, and the corner refuses: {err:?}");
-        };
-        let at = work.get_vertex(vertex).unwrap().point;
-        let at = *work.get_point(at).unwrap();
-        assert!(
-            at.distance(Point3::new(0.0, 1.0, 0.0)) <= eps(),
-            "cap {cap:?}: the corner that refuses is the apex, got {at:?}"
-        );
-        use crate::a_moved_cones_tip_stays_out_of_its_face::stands;
-        assert_eq!(stands(&work), stands(&body), "cap {cap:?}: untouched");
-        assert_eq!(spline_edges(&work), 0, "cap {cap:?}: untouched");
+        .unwrap_or_else(|e| {
+            panic!(
+                "cap {cap:?} moves in: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        assert_eq!(spline_edges(&work), 1, "cap {cap:?}: one hyperbola");
+        weighs(&format!("the wedge thinned at {cap:?}"), &work, want);
     }
 }
 
