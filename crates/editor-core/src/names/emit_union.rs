@@ -1892,14 +1892,18 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
             .collect()
     }
 
-    /// **Of the member vertices `at` finished vertex `v`'s point, those that
-    /// are another finished vertex's corner and not `v`'s.** Two members'
-    /// tips that meet at a point of one joined floor are two finished
-    /// vertices, and the floor holds a face of both members at each. A face
-    /// held at every finished vertex on the point tells none of them from
-    /// another, so a tip is the corner of those that hold another of its
-    /// faces. One with no other face at any of them, and all of them where
-    /// `v` would be left none, stay `v`'s.
+    /// **The other finished vertices' corners**: of the member vertices `at`
+    /// finished vertex `v`'s point, those that are the corner of another
+    /// finished vertex on the point and not of `v`, each by its member's
+    /// index.
+    ///
+    /// Two members' tips that meet at a point of one joined floor are two
+    /// finished vertices, and the floor holds a face of both members at each.
+    /// So a face held at every finished vertex on the point tells none of
+    /// them from another, and a member vertex is another's corner where
+    /// another holds one of its remaining faces and `v` holds none of them.
+    /// One with no remaining face at any of them is not returned, nor is any
+    /// where `v` would be left with none.
     fn others_corners(
         &self,
         v: topo::VertexKey,

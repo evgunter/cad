@@ -34,6 +34,9 @@ With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
 
+The same reading refuses a plain union, a cone's pocket filled again:
+`work/sectarms/a-pocket-filled-again-on-a-cone-refuses.md` (P0).
+
 ## Mended (2026-12-30, PR 12243): the pieces join on their one statement
 
 `chart_iso_family` answers `None` for a spline whose image is the projected one, and the
