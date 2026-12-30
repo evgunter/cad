@@ -1691,14 +1691,17 @@ agree at a corner. So the way is part of what the author means
 door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
 **A wall lies between a kept face and the same face moved in by `t`.**
-Between two kept faces it is found as in the closed shell. Beside an opened
-face it ends on a strip, from the edge that the two share to that edge's
-place on the moved face. A *mode* says where that place is. Today there are
-three:
+Between two kept faces it is found as in the closed shell. **A wall that
+comes to an opened face has its own end there, and an end stops no wall but
+its own.** The end is a strip, from the line where the two faces meet to that
+line's place on the moved face. The line is the edge that they share. Where a
+face narrower than the wall lies between them, such as a small chamfer or
+round, it is the one that they would share if the kept face were carried on. A
+*mode* says where that place is. Today there are three:
 
 - **Flat**: where the moved face meets the opened one, which has not moved.
   Every rim lies in the opened face.
-- **Square**: straight in from the edge, along the kept face's own normals,
+- **Square**: straight in from the line, along the kept face's own normals,
   or where the moved face meets the opened one if that comes first. The rim
   is flat where the walls stand upright or the mouth widens, and square to
   its wall where the mouth narrows or runs smoothly into it. At 90° the two
@@ -1716,7 +1719,8 @@ has none where there is no closed hollow.
 
 The result never leaves `B`. An edge between two opened faces bounds no
 wall, and is gone from it. Two walls join as their faces do. At a convex
-edge each runs on into the other, and both are kept. At a re-entrant one
+edge each runs on into the other, through it to an opened face if it reaches
+one, and both are kept. At a re-entrant one
 each is carried on, its end included, until it meets the other. Where two
 square ends stand at different heights, the step between them is part of a
 wall's inner side, and so no new kind of face.
@@ -1744,8 +1748,10 @@ boundary
 and a wall that goes all the way round between two flanges, or beside one
 (`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
 At first the square end will refuse along an edge that is neither straight
-nor a circle, beside a round whose radius is no more than `t`, and where two
-curved walls that lean differently meet at the rim.
+nor a circle, beside a round whose radius is no more than `t`, where two
+curved walls that lean differently meet at the rim, and where the wall of a
+face that shares no edge with the opened one would show at the rim
+(`work/shell/a-wall-behind-a-small-chamfer-has-no-end-of-its-own.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
