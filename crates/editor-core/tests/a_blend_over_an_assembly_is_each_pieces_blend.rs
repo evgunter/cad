@@ -1208,3 +1208,37 @@ fn a_piece_on_the_wall_a_cut_ends_at_rests_as_it_did() {
         ),
     ]);
 }
+
+/// **What an assembly could not record it says, in the document that blends it
+/// too.** Two plates that rest on each other, each with a post, whose tops the
+/// census does not read, one post's foot chamfered; and a triangle whose corners
+/// all lie on the L's walls, one of them cut. The blend says nothing of the
+/// touches that were there, on cells that it did not make
+/// (`work/bypiece/a-blend-says-nothing-of-a-touch-that-its-assembly-could-not-record.md`).
+/// Red where nothing in the document says them.
+#[test]
+fn what_an_assembly_could_not_record_it_says_beside_a_blend_of_it() {
+    let plate = |x: f64| {
+        Piece::Both(
+            Box::new(slab((x - 1.0, x + 1.0), (-1.0, 1.0), TALL)),
+            Box::new(Piece::Rod((x, 0.0), 0.3, (0.5, 2.0))),
+        )
+    };
+    let corner = tri((1.3, 1.0), (1.0, 1.05), (1.0, 1.3), (0.2, 0.6));
+    let foot = Pick::Rim((0.0, 0.0), 1.0, 0.3);
+    for (pieces, pick, size, unread) in [
+        ([plate(0.0), plate(2.0)], foot, 0.3, 7),
+        ([ell(), corner], upright(1.3, 1.0, (0.2, 0.6)), 0.1, 5),
+    ] {
+        let doc = ProfileDoc::empty_derived("each-pieces-blend", Tol::witness());
+        let (doc, datum) = block(doc, (-90.0, -89.0), (-90.0, -89.0), 1.0);
+        let (doc, datum) = stand(doc, datum);
+        let (doc, a) = made(doc, datum, &pieces[0]);
+        let (doc, b) = made(doc, datum, &pieces[1]);
+        let (doc, asm) = Scene::assembled(doc, &[a, b]);
+        let names = picked(&doc, asm, &[pick]);
+        let (doc, blend) = blended(doc, asm, names, size, false);
+        at_f64(&doc, blend).expect("the blend builds");
+        assert_eq!(at_f64(&doc, asm).unwrap().unread, unread);
+    }
+}

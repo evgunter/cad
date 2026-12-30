@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, Point2, Point3, Tol};
+use geom_core::{Band, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use sweep::blend::fillet_edges;
 use sweep::test_support::{at_rest, brick};
 use topo::{AtRestBody, Body, EdgeKey, FinishedBody};
@@ -226,5 +226,77 @@ fn a_piece_resting_clear_of_a_grown_band_rests_as_it_did() {
         let block = brick((-BALL, BALL), y, (0.0, BALL), tol());
         let (says, _, records) = beside(&host, &edges, &block);
         assert_eq!((says, records), (Said::Clear, 1), "drilled {drilled}");
+    }
+}
+
+/// **Two fills that overlap where neither solid has a wall in the other's fill
+/// are said**: two balls apart, each with a thin post, and the feet of the posts
+/// filleted, each fill a saddle where the two meet. With the posts on the
+/// balls' axes, whose fills have a closed form, and a little beside them, where
+/// each is grown. A wall of each is within a twentieth of the radius of the
+/// other's fill, too near to be shown clear, so the pair is said whether or not
+/// the two fills are read against each other. Red where neither is.
+#[test]
+fn two_fills_that_meet_clear_of_every_wall_are_said() {
+    let r = 0.01;
+    // Each post's radius and ball's, and the angle down each fill at which the
+    // two meet, a little within both.
+    let [one, two] = [[0.0304945, 1.2583210], [0.0304216, 1.3680749]].map(|of| of.map(|x| x * r));
+    let down = [0.2730042_f64, 0.2772833];
+    let sink = 0.02 * r;
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let (y, z) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    // How high the ball rolls round the foot, over the big ball's centre.
+    let rolls = |[c, b]: [f64; 2]| ((b + r).powi(2) - (c + r).powi(2)).sqrt();
+    let stood = |[c, b]: [f64; 2], off: f64| {
+        let round = sweep::test_support::ball_poled_z(b, Vec3::new(0.0, 0.0, 0.0), tol());
+        let at = plane([off, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        united(
+            &at_rest(&round, tol()),
+            &rod(at, c, rolls([c, b]) + 0.02 * r),
+        )
+    };
+    let foot = |b: &AtRestBody<f64>| -> Vec<EdgeKey> {
+        let round = |f| matches!(b.face_surface(f).unwrap(), geom::Surface::Sphere { .. });
+        let edges = b.edges().map(|(e, _)| e);
+        let sides = |e| topo::readback::edge_sides(b, e).unwrap().faces();
+        edges
+            .filter(|&e| round(sides(e).0) != round(sides(e).1))
+            .collect()
+    };
+    // The place on a fill at `down` from the post, in its own frame.
+    let on = |[c, b]: [f64; 2], a: f64| [c + r * (1.0 - a.cos()), rolls([c, b]) - r * a.sin()];
+    let [p_at, q_at] = [on(one, down[0]), on(two, down[1])];
+    let n = x * down[0].cos() + z * down[0].sin();
+    let up = n * -down[1].sin() + y * down[1].cos();
+    let out = n * -down[1].cos() - y * down[1].sin();
+    let side = up.cross(out);
+    let meet = x * p_at[0] + z * p_at[1] - n * sink;
+    let to = meet - out * q_at[0] - up * q_at[1];
+    let turn = ((out.x + side.y + up.z - 1.0) / 2.0).acos();
+    let about = Vec3::new(side.z - up.y, up.x - out.z, out.y - side.x);
+    let motion = RigidMotion::rotation_about_axis(Point3::origin(), UnitVec3::along(about), turn)
+        .unwrap()
+        .translated(to)
+        .unwrap();
+    for off in [0.0, 0.002 * r] {
+        let p = stood(one, off);
+        let q = stood(two, off);
+        let q = at_rest(&topo::transform_rigid(&*q, &motion).unwrap(), tol());
+        let mut both = topo::Assembled::<f64>::new();
+        let mut edges = Vec::new();
+        for piece in [&p, &q] {
+            let keys = both.graft_finished(piece, None, tol()).unwrap();
+            edges.extend(foot(piece).iter().map(|&e| keys.edge(e).unwrap()));
+        }
+        let both = topo::finish_assembled(both, tol()).unwrap();
+        assert!(both.findings.is_empty(), "apart as they stand");
+        let filled = [&p, &q].map(|b| fillet_edges(b, &foot(b), r, tol()).unwrap().body);
+        let mid = meet + n * (0.5 * sink);
+        let mid = Point3::new(mid.x, mid.y, mid.z);
+        assert!([&p, &q].iter().all(|b| !holds(b, mid)), "{off}: in neither");
+        assert!(filled.iter().all(|b| holds(b, mid)), "{off}: in both fills");
+        let whole = fillet_edges(&both.body, &edges, r, tol()).unwrap();
+        assert_ne!(said(&whole.made), Said::Clear, "{off}");
     }
 }

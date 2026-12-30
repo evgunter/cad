@@ -728,7 +728,8 @@ as grown, whatever another band takes of it, and is read as made. What is named 
 whether the body has a touch at all.
 
 - *A touch wholly on them* goes, whether the band takes them off or covers
-  them. One that lies partly on them keeps its record on what is left.
+  them. One that lies partly on them keeps its record on what is left. What is
+  left beside a round fill can go unread, and is said so.
 - *A touch on a strip that `F` covers* is in the added material, so the two
   overlap there for certain, whatever the reading above says of the other
   solid's walls. It is one overlap with whatever that reading finds: two solids
@@ -752,8 +753,9 @@ whether the body has a touch at all.
   over plane supports too. Both are said undecided, and never clear
   (`work/bypiece/a-fillet-round-a-curved-support-leaves-the-overlap-it-makes-undecided.md`).
 - A band of the request that cuts the other solid, or that cuts the filled one
-  at an end of the filled edge, is not read by which side of it `F` lies on. So
-  a solid that is clear of `F` there, or flush with it, is said undecided too
+  at an end of the filled edge, is not read by which side of it `F` lies on. Nor
+  is a band that fills an edge of the other solid. So a solid that is clear of
+  `F` there, or flush with it, is said undecided too
   (`work/bypiece/a-fill-flush-with-the-cut-of-another-piece-is-said-undecided.md`).
 
 **What is taken today** is a feature inside one straight band: a

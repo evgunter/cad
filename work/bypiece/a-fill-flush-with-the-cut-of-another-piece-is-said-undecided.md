@@ -39,8 +39,12 @@ reads the fill without the cuts at its ends, and what is certain is then looked
 for on the other piece alone (`added_material`, `crates/sweep/src/blend/surgery.rs`).
 The row that holds it: `a_piece_on_a_wall_by_a_mixed_corner_is_in_the_fill_that_is_left`.
 
+**A fill of the other piece is not read by its side either.** Two L's stacked,
+both creases chamfered in one request: the two fills are flush, the blend says
+one pair undecided, and the assembly says nothing.
+
 ## Done when
 
-- A chamfer's surface on another piece is read against the fill as a flat face
+- A chamfer's surface on another piece, a cut or a fill, is read against the fill as a flat face
   of that piece is, and the rows expect nothing undecided.
 - The fill at a corner is read with what the request's other bands take of it.

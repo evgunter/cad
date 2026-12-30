@@ -48,11 +48,10 @@
 //!   `[operations.operators]`). Beside a band that takes material off it is
 //!   not read; one that a band adding material is not shown clear of is that
 //!   band's neighbour ([`Neighbour`]), whose overlap the blend settles or
-//!   says it did not decide. Two bands of two solids are not read
-//!   against each other. Where two fills meet, one meets a wall of the other:
-//!   else what they share is bounded by the balls' sides alone, and lies
-//!   outside a ball at each of its bounding points, so none of them is
-//!   extreme, and no bounded region has none.
+//!   says it did not decide.
+//! - **Two bands of two solids are read against each other where both add
+//!   material**, since two fills can overlap with no wall of either solid in
+//!   the other's fill. Two that are not shown clear are neighbours, as above.
 //!
 //! **Each reading is clear, or refuses as a bound; none is too close to
 //! call.** What crosses the band at a point is cut down to boxes as small as
@@ -751,10 +750,20 @@ where
         mark_search(STRIP_BANDS);
         for (at_other, (other, &theirs)) in bands.iter().zip(&swept).enumerate().skip(k + 1) {
             try_candidate(STRIP_BANDS, [k, at_other], || {
-                if other.solid(body) != own {
+                let two = other.solid(body) != own;
+                let fills = [b, other].map(|b| b.convexity == Convexity::Concave);
+                if two && fills != [true; 2] {
                     return Ok((CandidateRead::Clear, ()));
                 }
                 let clear = regions_gap::<T::Value>(mine, theirs, band);
+                if two {
+                    // question-mark: not-a-search — every pair of fills is read, and one whose
+                    // margin the funnel refuses says nothing of the two.
+                    if !is_clear(&clear, band)? {
+                        met[k].push(other.supports[0][0]);
+                    }
+                    return Ok((CandidateRead::Clear, ()));
+                }
                 settle(&mut unclear, clear, (other.at(), b.convexity), band).map(|read| (read, ()))
             })?;
         }

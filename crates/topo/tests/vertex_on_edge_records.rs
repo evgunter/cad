@@ -1183,14 +1183,17 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 /// P's bottom kept as a piece of itself beside a removed member: over Q's top
 /// the member holds the touch, nothing lands, and P's bottom is answered as
 /// unread. Q's top is not: the op did not change it. Away from it the kept pair
-/// refuses. Red where the kept pair refuses before the member is asked, where
-/// what it left unread is not said, and where a cell that the op did not cut is
-/// handed back too.
+/// refuses as unread. All of it holds of a face that the op made in P's place
+/// too. Red where the kept pair refuses before the member is asked, where what
+/// it left unread is not said, where a cell that the op did not cut is handed
+/// back too, and where a new cell's pair that did not read is forgotten.
 #[test]
 fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
     let tol = Tol::witness();
     let brick = |x, z| common::brick(x, (0.0, 1.0), z, tol);
-    for (r_x, settled) in [((1.2, 1.8), true), ((6.0, 7.0), false)] {
+    let member = [((1.2, 1.8), true), ((6.0, 7.0), false)];
+    let each = member.into_iter().flat_map(|at| [(at, false), (at, true)]);
+    for ((r_x, settled), new) in each {
         let mut body: Body<f64> = brick((0.0, 1.0), (0.0, 1.0));
         topo::graft_disjoint_all_keyed(&mut body, &brick((1.0, 2.0), (-1.0, 0.0))).unwrap();
         let (x, y) = (z0_face(&body, 0.0, false), z0_face(&body, 2.0, true));
@@ -1201,8 +1204,8 @@ fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
         let keys = topo::graft_disjoint_all_keyed(&mut body, &r).unwrap();
         let removed = Cell::Face(keys.face(r_face).expect("R's face grafted"));
         let fate = topo::Fate::Divided(topo::Division {
-            pieces: vec![x],
-            minted: vec![],
+            pieces: if new { vec![] } else { vec![x] },
+            minted: if new { vec![x] } else { vec![] },
             removed: vec![removed],
         });
         let got = common::records(&body, [(x, y)]).carried_through_removing(
