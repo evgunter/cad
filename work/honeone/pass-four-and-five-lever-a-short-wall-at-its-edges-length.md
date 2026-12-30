@@ -2,9 +2,10 @@
 id: pass-four-and-five-lever-a-short-wall-at-its-edges-length
 kind: issue
 title: Pass 4 and pass 5 lever a planar wall at its edge's length, and decide a short wall's in-band touch inside one solid
-status: dispatched
+status: closed
 branch: honeone/wedge-lever
 opened: 2026-12-22
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [arm-twos-line-touches-are-read-by-the-touch-analysis-where-pass-five-reads-the-wedges, unsourced-levers-await-a-source]
@@ -77,3 +78,10 @@ Ev answered PR 9727 on 2026-12-22 (yes to both), so the measure over the
 narrower face's run is settled, and the conservative course under "Owed" is not
 needed. One unit takes this row with
 `line-wedges-lever-their-signs-by-the-edges-length`.
+
+## Closed
+
+Both passes read a planar sheet at its own run. The bodies above are pinned in
+`census::edge_in_face_agreement::passes_four_and_five_find_no_overlap_past_a_short_sheets_end`:
+none is read as an overlap, and a block whose sheet is as long as its edge and
+dips 12 ε still is.

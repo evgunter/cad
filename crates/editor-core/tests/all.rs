@@ -65,6 +65,8 @@ mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
 mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
+#[path = "a_blend_over_an_assembly_is_each_pieces_blend.rs"]
+mod a_blend_over_an_assembly_is_each_pieces_blend;
 #[path = "a_blend_refusal_names_its_edge.rs"]
 mod a_blend_refusal_names_its_edge;
 #[path = "a_blends_remedy_is_one_that_works.rs"]
@@ -99,6 +101,8 @@ mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
+#[path = "a_divided_thing_leaves_its_name.rs"]
+mod a_divided_thing_leaves_its_name;
 #[path = "a_document_sweeps_along_a_screw.rs"]
 mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
@@ -157,6 +161,8 @@ mod a_pipes_end_loops_revolve_into_an_elbow;
 mod a_plug_flush_with_a_plate_is_named_for_both;
 #[path = "a_post_across_a_balls_rims_names_in_every_order.rs"]
 mod a_post_across_a_balls_rims_names_in_every_order;
+#[path = "a_post_as_wide_as_the_bore_it_crosses.rs"]
+mod a_post_as_wide_as_the_bore_it_crosses;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_reference_lost_by_a_boxs_width_splits_the_leaf_interval.rs"]
@@ -822,6 +828,8 @@ mod parallel_node_map_interval;
 mod parallel_node_map_probe;
 #[path = "part_depth_bound.rs"]
 mod part_depth_bound;
+#[path = "parts_beside_a_plate_with_an_arc.rs"]
+mod parts_beside_a_plate_with_an_arc;
 #[path = "parts_entered_before_the_map.rs"]
 mod parts_entered_before_the_map;
 #[path = "perf12_census_bvh_diff.rs"]
