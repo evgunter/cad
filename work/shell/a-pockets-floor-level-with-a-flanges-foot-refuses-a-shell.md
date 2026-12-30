@@ -7,7 +7,7 @@ opened: 2026-12-29
 closed: 2026-12-30
 priority: P1
 cost: M
-pr: PRNUM
+pr: 12362
 branch: shell/facing-walls-are-read-by-their-faces
 ---
 
