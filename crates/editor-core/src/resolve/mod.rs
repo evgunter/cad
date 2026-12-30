@@ -1987,19 +1987,25 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
     let mut offers = Vec::new();
     // An edge that is in several pieces, or a piece that is gone: the
     // surviving pieces of its line are offered (N5, "A cited line"), the
-    // undivided edge among them where it is one row, and what else is left
-    // of it, under whatever name an operation gave that.
+    // undivided edge among them where it is one row, what else is left
+    // of it, under whatever name an operation gave that, and what shares its
+    // line under another name.
     if name.kind == EntityKind::Edge
         && let Some(table) = new.eval.table(site)
     {
-        let line = piece_line(name);
-        let line = line.as_ref().unwrap_or(name);
+        let line = crate::names::edge_line(&crate::names::NameRef::new(name.clone()));
+        let line = line.name();
         let rows = table.on_line(line).iter().map(|row| row.name());
         let left = [name, line]
             .into_iter()
             .flat_map(|edge| table.stretches_of(edge))
             .filter_map(|edge| table.name_of(edge));
-        for row in rows.chain(left) {
+        let faces = |ix, e| {
+            let body = new.eval.read_body(site, ix).ok()?.ok()?.body();
+            crate::names::shared_lines::beside(body, e)
+        };
+        let sharing = crate::names::shared_lines::rows_sharing(table, faces, name);
+        for row in rows.chain(left).chain(sharing) {
             if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
                 offers.push(row.clone());
             }
@@ -2030,11 +2036,9 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 
     // 5. Vanished. N3 structural offers first (merge/unmerge), then
     //    the diagnosis ladder.
-    offers.extend(merge_offers(new.eval, name));
-    if name.kind == EntityKind::Edge
-        && let Some(base) = fragment_base(name)
-    {
-        for offer in merge_offers(new.eval, &base) {
+    let base = (name.kind == EntityKind::Edge).then(|| fragment_base(name));
+    for merged in std::iter::once(name).chain(base.flatten().as_ref()) {
+        for offer in merge_offers(new.eval, merged) {
             if !offers.contains(&offer) {
                 offers.push(offer);
             }
@@ -2215,18 +2219,6 @@ fn fragment_base(name: &StableName) -> Option<StableName> {
     let mut base = name.clone();
     base.path.pop();
     (!base.path.is_empty()).then_some(base)
-}
-
-/// **The line an edge piece lies on**: its base, where its qualifier is
-/// `Ends` (N2).
-fn piece_line(name: &StableName) -> Option<StableName> {
-    (name.kind == EntityKind::Edge
-        && matches!(
-            name.path.last(),
-            Some(RoleSeg::Fragment(Qualifier::Ends(_)))
-        ))
-    .then(|| fragment_base(name))
-    .flatten()
 }
 
 /// **The rows that lie on `line` in the read `site`** (N5, "A cited

@@ -634,7 +634,7 @@ pub(crate) fn wrapped_edge(seg: &RoleSeg) -> Option<&NameRef> {
 }
 
 /// [`wrapped_edge`], mutably.
-fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
+pub(super) fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
     wrapped_edge_of!(seg)
 }
 
@@ -2301,6 +2301,18 @@ macro_rules! strut_seg {
 }
 
 impl RoleSeg {
+    /// **Whether a name pattern may leave this segment out**, `before` being
+    /// the one that it follows (`names/README.md`, N1): it says which piece a
+    /// name is ([`RoleSeg::is_piece`]), or which stretch of a seam or of a set
+    /// of flush edges. Such an edge states its ends wherever another shares its
+    /// line, divided or not (N2), so what a pattern of the seam finds does not
+    /// turn on what lies beside it.
+    pub(crate) fn left_out_after(&self, before: &Self) -> bool {
+        self.is_piece()
+            || matches!(self, Self::Fragment(Qualifier::Ends(_)))
+                && matches!(before, Self::Seam { .. } | Self::Merged(_))
+    }
+
     /// **Whether this segment says which PIECE a name is**: a part of the
     /// same thing that the segments before it name, of its kind and in its
     /// role (`names/README.md`, N1). A name pattern may leave it out
@@ -2313,7 +2325,8 @@ impl RoleSeg {
     ///   there is no whole beside it, and a pattern that leaves the leg out
     ///   finds none of them rather than some.
     /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
-    ///   whole one
+    ///   whole one, but after a seam or an edge's set
+    ///   ([`RoleSeg::left_out_after`])
     ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
     ///
     /// Exhaustive, so that a new variant answers here.

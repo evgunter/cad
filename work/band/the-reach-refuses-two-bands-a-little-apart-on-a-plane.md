@@ -56,3 +56,12 @@ this refusal as at the screen's.
 
 `band_rims_sharing_a_face::two_bands_that_meet_on_their_shared_face_refuse_at_a_meter`
 keeps its disc's building gap at a tenth of the size for this.
+
+**A round hole beside a foot has it too, in place** (the review of PR 12249,
+scene 100095 of its `strip-ends` draws, branch
+`borders/lost-regions-by-extent-review`; run again 2026-12-29). A boss's whole
+foot chamfered at 0.5572, not turned, with one round hole 3.1e-5 clear of the
+blend: the 4096 cells run out with the reading unfinished. The fillet of the
+same size builds. The ring's own reading holds the hole clear, exactly. It is
+this budget, and not the box round a turned face
+(`a-turned-features-box-holds-the-reach-off-a-curved-patch`).
