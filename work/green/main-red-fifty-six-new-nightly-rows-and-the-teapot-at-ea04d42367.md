@@ -107,4 +107,19 @@ at an ε it failed at; the teapot with the extension built either side.
   `work/curve/solve-normal-misses-householder-qr-by-8e-6-on-an-ill-conditioned-draw.md`.
   Both replay red at their seeds on main.
 
-None traces to nearpoint. The 35 sweep rows are lane C's.
+None traces to nearpoint. The 35 sweep rows went to the three lanes: lane C's PR 12339, lane B's PR 12365,
+and lane A's seven below.
+
+## Lane A: seven of the sweep rows (2026-12-30)
+
+Each was run alone on main `ead2af0cdc1` at the ε it failed at.
+
+- **Settled after the nightly:** `a_reach_holds_every_point_its_blend_changes::a_corner_of_three_planes`
+  passes at the default ε since BAND's PR 12249, which edited it. `a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres`
+  passes at all three since RESTFRONT's PR 12206, which closed
+  `work/green/main-red-a-spheroid-lanterns-edge-does-not-certify.md`.
+- **Already held:** the two `a_thin_plate_off_a_lofted_wall_settles_its_questions` rows were
+  the nightly's half-hour timeouts at the least ε, on QUAD's
+  `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
+- **Still red, being bisected:** the ball across a lofted wall at the least ε, the large-body
+  question at every ε, and the square-cornered loft at 1e-6.
