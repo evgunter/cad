@@ -2,16 +2,19 @@
 id: two-overlapping-jaws-are-proved-apart-but-for-the-bound-on-pairs
 kind: issue
 title: Two sheets that cross along a run are proved apart where an edge's slope is off, and only the bound on pairs hides it
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P1
 cost: M
 refs: [11499, 11070]
+pr: 11499
+branch: censusread/spline-face-direction
 ---
 
-**Closed by PR 11499**, which parts two sheets by their faces' normals alone.
-Its lane found this first (`a_slope_off_where_two_sheets_meet_does_not_part_them`
-there). It is on main until that lands. PR 11070 alone does not change it.
+PR 11499's lane found this first
+(`a_slope_off_where_two_sheets_meet_does_not_part_them`). PR 11070 alone does not
+change it.
 
 **With `census::run_sheets::MOST_PAIRS` at 16,384 instead of 4,096, tier 3′
 passes a body that overlaps itself**, at ε = 1e-6 on main 405b44efc9d. At 4,096
@@ -84,3 +87,28 @@ another family may come under the bound, and that one would be a P0.
 
 - `keep_apart` asks nothing of a carrier's slope (PR 11499).
 - `overlap_row.rs` is a row of `topo`, and is green with the bound at 16,384.
+
+## How it closed
+
+`census::run_sheets` crosses no normal with a slope. It asks how the one face's
+normal turns to the other's about an axis that is held near the run
+(`crates/topo/src/link/README.md`, "The sheets of a run"). A fitted spline's slope
+serves as one only over a stretch of at least 16 ε along which it stays within
+7.2° of one direction, since its place then says where it goes. A turn counts only
+where it has one sign about every axis that near.
+
+**The first answer here was wrong.** It read the turn about the line that the
+edge's two faces share, `m₁ × m₂`. Where an edge's two faces pass through one plane,
+that line swings round. If the other solid's sheet crosses at the same place, the turn
+and the line change sign together, and the crossing is missed. PR 11499's review built such
+bodies: overlapping by 1,500 to 4,500 ε, they were proved apart in 9,077 to
+11,935 pairs, and only the bound on pairs refused them.
+
+Rows, each asked of the proof past its bound:
+
+- `census::overlap_row`, the body above, with 16,384 pairs. It passes where two
+  sheets, each a normal crossed with its edge's slope, are parted by any component of
+  their product. Main has read the component along the run since this was filed, and
+  that refuses it too.
+- `census::swung_axis_rows`, the review's bodies, with 65,536 pairs. They pass
+  where the turn is read about `m₁ × m₂`.

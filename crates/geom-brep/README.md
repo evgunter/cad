@@ -345,6 +345,11 @@ accounting of the whole domain shows that none was missed.
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives
@@ -570,10 +575,8 @@ arcs meet.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
-    and a corner near one of the other's corners and not at it refuses
-    before the guard is asked
-    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
-    or in it
+    and a corner within the band's zero of one of the other's, and not at
+    it, can refuse
     ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
