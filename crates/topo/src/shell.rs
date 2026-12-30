@@ -5567,7 +5567,8 @@ fn cavity_read<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
         max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
     };
     for &solid in solids {
-        scope.re_scope(cavity, &[solid]);
+        // The doors may have merged or parted faces since `scope` was walked.
+        *scope = crate::offset_together::Scope::of_solids(cavity, &[solid]);
         let asked = scope.faces_in_scope();
         let from = std::time::Instant::now();
         let report = embedded(&geometric, asked.clone(), band, budgets);

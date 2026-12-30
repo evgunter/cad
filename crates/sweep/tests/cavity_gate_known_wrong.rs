@@ -339,3 +339,133 @@ fn blind_hole_down_a_ball() {
         );
     }
 }
+
+
+/// A plate `n` by `n` holes, so of `6 + n²` faces and more.
+fn plate(n: usize) -> AtRestBody<f64> {
+    let side = 4.0 * n as f64;
+    let mut body = done(brick((0.0, side), (0.0, side), (0.0, 3.0), tol()));
+    for i in 0..n * n {
+        let at = Point2::new(2.0 + 4.0 * (i % n) as f64, 2.0 + 4.0 * (i / n) as f64);
+        body = cut(&body, cylinder_of_arcs_at(1, 0.8, at, -1.0, 5.0, tol()));
+    }
+    body
+}
+
+#[test]
+fn plate_of_holes() {
+    let sizes = std::env::var("PLATE").unwrap_or("1 2 4".into());
+    for n in sizes.split(' ').map(|n| n.parse().unwrap()) {
+        ask(&format!("plate of {n} by {n} holes"), "sound", &plate(n), 0.2, &[]);
+    }
+}
+
+/// A round run whose seams the inset moves into its drilled hole, at the box
+/// lane, where main asks already.
+#[test]
+fn a_recut_seam_at_the_box_lane() {
+    use geom_core::{Interval, Real};
+    for seam in [53.0_f64, 40.1] {
+        let v = |a: f64| {
+            let a = a.to_radians();
+            (
+                Point2::new(0.01 * a.cos(), 0.01 * a.sin()).map(Interval::from_f64),
+                Interval::from_f64(1.0),
+            )
+        };
+        let run: Body<Interval> = sweep::test_support::prism_at(
+            vec![v(90.0 + seam), v(270.0 + seam)],
+            Interval::from_f64(-0.022),
+            Interval::from_f64(0.044),
+            tol(),
+        );
+        let hole: Body<Interval> = revolved_about_y_at(
+            [(0.0, -0.02), (0.006, -0.02), (0.006, 0.02), (0.0, 0.02)]
+                .map(|(x, y)| (Point2::new(x, y).map(Interval::from_f64), Interval::from_f64(0.0)))
+                .to_vec(),
+            Revolution::Full,
+            tol(),
+        );
+        let cut = topo::subtract(
+            &finished("the run", run, tol()),
+            &finished("the hole", hole, tol()),
+            tol(),
+        );
+        let said = match cut {
+            Err(e) => format!("the cut refuses: {e:?}"),
+            Ok(out) => {
+                let body = out.body().expect("a body").body.clone();
+                match topo::shell(
+                    &finished("the part", Body::clone(&body), tol()),
+                    Interval::from_f64(0.001),
+                    tol(),
+                    geom_core::WorkAllowance::ONE,
+                ) {
+                    Ok(_) => "SHELLS".to_owned(),
+                    Err(e) => format!("{e:?}").chars().take(300).collect(),
+                }
+            }
+        };
+        println!("BOX LANE seam {seam}: {said}");
+    }
+}
+
+/// A rod about `z` of radius `r`, cut at `ends` degrees.
+fn rod_cut_at(r: f64, (z0, z1): (f64, f64), ends: &[f64]) -> Body<f64> {
+    let n = ends.len();
+    let at = (0..n).map(|i| {
+        let next = ends[(i + 1) % n] + if i + 1 == n { 360.0 } else { 0.0 };
+        let (a, turn) = (ends[i].to_radians(), (next - ends[i]).to_radians());
+        (Point2::new(r * a.cos(), r * a.sin()), (turn / 4.0).tan())
+    });
+    sweep::test_support::prism_at(at.collect(), z0, z1 - z0, tol())
+}
+
+/// Rods with cross holes that the wall grows into each other: the drawings of
+/// `review-r2/c10.txt`, `c11.txt`, `c7b.txt` and `c17.txt` on
+/// `shell/review-12183-r2`. A hole is its radius, height, turn, offset, start
+/// and cuts.
+#[test]
+fn cross_holes_that_grow_together() {
+    type Hole = (f64, f64, f64, f64, f64, [f64; 2]);
+    let seven = [93.028, 203.873, 220.437, 251.419, 278.623, 344.418, 346.029];
+    let a: Hole = (0.00395, -0.013, 195.10, 0.0, -0.06, [144.4, 324.4]);
+    let b: Hole = (0.00388, -0.00362, 174.72, 0.0, -0.06, [152.8, 332.8]);
+    let c: Hole = (0.00497, 0.00823, 180.37, 0.0, 0.0, [22.1, 202.1]);
+    let z8: [Hole; 3] = [
+        (0.00647, -0.013, -11.49, -0.00053, -0.06, [20.9, 200.9]),
+        (0.00616, 0.0005, 40.94, 0.0, 0.0, [38.4, 218.4]),
+        (0.00313, 0.012, 40.94, 0.0, 0.0, [30.4, 210.4]),
+    ];
+    let four = [7.197, 97.197, 187.197, 277.197];
+    let of = |ends: &[f64], holes: &[Hole]| {
+        let mut body = done(rod_cut_at(0.01, (-0.03, 0.03), ends));
+        for &(r, z, turn, off, from, cuts) in holes {
+            let hole = rod_cut_at(r, (from, 0.06), &cuts);
+            let hole = turned(&hole, Vec3::new(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2);
+            let hole = moved(&hole, Vec3::new(0.0, off, z));
+            body = cut(&body, turned(&hole, Vec3::new(0.0, 0.0, 1.0), turn.to_radians()));
+        }
+        body
+    };
+    let crosses = "CROSSES";
+    ask("h12", crosses, &of(&seven, &[a, b]), 0.001, &[]);
+    ask("z22_2", crosses, &of(&seven, &[a, b, c]), 0.001, &[]);
+    ask("clear", crosses, &of(&[95.0, 275.0], &[a, b]), 0.001, &[]);
+    ask("clear, a thinner wall", "sound", &of(&[95.0, 275.0], &[a, b]), 0.0005, &[]);
+    ask("z8_1", crosses, &of(&four, &z8), 0.001, &[]);
+}
+
+/// How little of a round the wall may leave before the question gives out: a
+/// flat of radius 1.4 that runs into a side by a round, `rest` of it left.
+#[test]
+fn what_is_left_of_a_round() {
+    use sweep::test_support::turned_outline::{Outline, WALL, shells};
+    for rest in [5e-3, 3e-3, 2e-3, 1e-3, 5e-4] {
+        for lean in [70.0_f64, 90.0] {
+            println!("REST {rest} of 1.4, lean {lean}");
+            let rim = Outline::floor(1.4).arc(WALL + rest, lean.to_radians());
+            shells(&rim.line(0.4).top(), None, (1e-10, 1e-11), tol());
+        }
+    }
+}
