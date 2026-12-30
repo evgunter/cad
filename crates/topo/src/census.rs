@@ -4943,11 +4943,13 @@ fn strictly_inside<T: Decide>(
         geom_brep::decide_at_lever((name, straddle), run, |arm| Margin::levered(x, arm), band)
             .map(|read| read.sign)
     };
-    // Whether `v` stands off the bound by less than the angle of this cosine.
-    let beside = |bound: WedgeRay<T>, cosine: f64| {
-        let short_of = bound.dir.dot(v.dir) - T::from_f64(cosine);
-        sign(LINE_WEDGE.straight(), short_of, bound.run.min(v.run))
+    // Positive where `v` stands off the bound by less than the angle of the
+    // cosine `-below`.
+    let beside = |bound: WedgeRay<T>, below: T| {
+        let cosine = bound.dir.dot(v.dir);
+        sign(LINE_WEDGE.straight(), cosine + below, bound.run.min(v.run))
     };
+    let (square, half) = (T::zero(), T::from_f64(0.5));
     let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
     let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
     let (turn, run) = next.turn_to(own, w.axis);
@@ -4960,7 +4962,7 @@ fn strictly_inside<T: Decide>(
             },
             Sign::Negative => match (after, before) {
                 (Ok(true), _) | (_, Ok(true)) => Ok(true),
-                (after, before) => match (beside(next, -0.5), beside(own, -0.5)) {
+                (after, before) => match (beside(next, half), beside(own, half)) {
                     (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
                     (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
                         // Past neither: undecided where one of them is.
@@ -4969,7 +4971,7 @@ fn strictly_inside<T: Decide>(
                     (Err(e), _) | (_, Err(e)) => Err(e),
                 },
             },
-            Sign::Zero => match (beside(next, 0.0), after, before) {
+            Sign::Zero => match (beside(next, square), after, before) {
                 (Ok(Sign::Positive | Sign::Zero), after, _) => after,
                 (Ok(Sign::Negative), _, before) => before,
                 (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
