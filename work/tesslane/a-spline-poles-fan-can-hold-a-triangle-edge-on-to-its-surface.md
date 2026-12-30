@@ -17,8 +17,8 @@ surface: it has area, so `validate::check_winding` calls it resolved, and
 its normal is along the surface and not out of it. `[mesh.winding]`
 (`crates/mesh/README.md`) asks for outward.
 
-Where copies on both sides of the column do it, the two triangles are left
-out (`crates/mesh/src/trimmed_pockets.rs`). Where one side does it, the one
+Where copies on both sides of the column do it, the two sides are divided
+(`crates/mesh/src/trimmed_doubled.rs`) and the triangles go. Where one side does it, the one
 triangle stays. The mesh is closed, within its bound and the boundary of a
 region.
 

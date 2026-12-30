@@ -42,5 +42,5 @@ unit row pins it against a torus band walking its `v` seam.
 
 2026-12-30 (PR 12352): the conclusion is checked in every build now. A side
 with an end at two chart places and more than two triangles is divided, and
-refuses `Triangulation` if one is left (`trimmed::pockets`). The rows' guard is
+refuses `Triangulation` if one is left (`trimmed::doubled`). The rows' guard is
 still the argument above.

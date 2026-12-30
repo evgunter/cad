@@ -521,9 +521,8 @@ const EGG: [Hom; 5] = [
 ];
 
 /// **Three quarters of an egg, its side one wall with a pole at each end,
-/// meshes in every net it is written in.** Red in every net where a pole's
-/// pockets are laid as they stand: `tessellate`'s census of a repeated
-/// vertex's sides fires.
+/// meshes in every net it is written in.** Red where a doubled side is laid
+/// as it stands: `tessellate`'s census of a repeated vertex's sides fires.
 #[test]
 fn three_quarters_of_an_egg_mesh_in_every_net() {
     meshes("a quartic span", false, &EGG, &[0.035]);
@@ -544,7 +543,7 @@ fn three_quarters_of_an_egg_mesh_in_every_net() {
 
 /// **So does one with the arc along `v`**, its poles the two ends of `u`.
 /// No such egg is known to have laid a doubled side; the hand-built patch
-/// (`mesh`'s `trimmed_pockets_rows.rs`) is where that is red.
+/// (`mesh`'s `trimmed_doubled_rows.rs`) is where that is red.
 #[test]
 fn an_egg_with_its_poles_at_the_ends_of_u_meshes() {
     meshes("a quartic span", true, &EGG, &[0.1, 0.035]);

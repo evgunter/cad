@@ -39,8 +39,8 @@ written in, and is a row.
 
 Points of the pole on both sides of a lattice column were joined to the
 column's second node, which is one side of the mesh with four triangles.
-One pole is enough, and so is a wall over a quarter turn. What two such
-points enclose is left out where the certificate holds it, and divided where
-it does not (`crates/mesh/src/trimmed_pockets.rs`). The rows are
+One pole is enough, and so is a wall over a quarter turn. Each of the
+two chart sides takes a point at its middle now, and the face is triangulated
+again (`crates/mesh/src/trimmed_doubled.rs`). The rows are
 `crates/step-import/tests/a_turned_spline_wall_meshes_at_its_poles.rs`, in
-six nets of the 270-degree egg, and `crates/mesh/src/trimmed_pockets_rows.rs`.
+six nets of the 270-degree egg, and `crates/mesh/src/trimmed_doubled_rows.rs`.

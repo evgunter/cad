@@ -38,5 +38,5 @@ A body through a public door whose join hands `split` a side whose point is its 
 panicked on it first: an egg turned 270 degrees with its side one spline wall.
 The wall and the wedge's flat side both laid the triangle on the pole and the
 first two points of their shared edge. The spline lane now divides that
-triangle (`Ear`, `crates/mesh/src/trimmed_pockets.rs`), so the join is not
+triangle (`Ear`, `crates/mesh/src/trimmed_doubled.rs`), so the join is not
 handed it. No body is known to reach it again.

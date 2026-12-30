@@ -1074,7 +1074,7 @@ struct Emitted {
     /// Each kept triangle's chart corners, for the face's offers
     /// (`crate::join`).
     book: crate::join::Book,
-    /// Whether some side has more than two triangles ([`pockets`]).
+    /// Whether some side has more than two triangles ([`doubled`]).
     doubled: bool,
 }
 
@@ -1313,8 +1313,8 @@ impl TrimmedFace<'_> {
         // ([`SidePoints`]), and the cone's apex, which its development holds as one CDT vertex, so
         // its fan's edges are used twice at most — so on every other face
         // the set is empty and the census returns on one branch.
-        // `pockets` is what keeps the claim true beside a spline chart's
-        // collapsed side, and the refusal above everywhere.
+        // `doubled` is what keeps the claim true: it divides such an edge,
+        // and the refusal above is for one the rounds leave.
         // The spline arm reads no fold (`Self::folded`).
         let splits = book.splits(&triangles);
         let patch = Patch {
@@ -1551,7 +1551,6 @@ impl TrimmedFace<'_> {
         let plane = self.plane();
         // Even-odd interior flags, then emission with certificates.
         let inside = classify_faces(cdt, sides);
-        let laid = self.without_pockets(at, &inside);
         // The CDT's triangles are counter-clockwise in the chart; the
         // patch's take the polygon's orientation.
         let flip = orientation == PolygonOrientation::Clockwise;
@@ -1564,7 +1563,7 @@ impl TrimmedFace<'_> {
         // attempt's becomes the patch.
         let mut kept = vec![false; candidates.len()];
         for f in cdt.inner_faces() {
-            if !laid[f.fix().index()] {
+            if !inside[f.fix().index()] {
                 continue;
             }
             for vtx in f.vertices() {
@@ -1615,7 +1614,7 @@ impl TrimmedFace<'_> {
         let mut folds = Vec::new();
         let mut book = crate::join::Book::default();
         // The uses of every side with an end at two chart places.
-        let mut uses: Vec<pockets::SideUse> = Vec::new();
+        let mut uses: Vec<doubled::SideUse> = Vec::new();
         let ears = self.ears(at);
         // Each run's CDT vertex ([`Run`]).
         let run_at: HashMap<usize, &Run> = self
@@ -1624,7 +1623,7 @@ impl TrimmedFace<'_> {
             .map(|run| (at.handles[run.entry()].index(), run))
             .collect();
         for f in cdt.inner_faces() {
-            if !laid[f.fix().index()] {
+            if !inside[f.fix().index()] {
                 continue;
             }
             let vs = f.vertices();
@@ -1713,7 +1712,7 @@ impl TrimmedFace<'_> {
                 // half is the row's: an analytic chart with singular points
                 // holds its polygon to `singular_row_shape`'s shapes. A
                 // spline chart's singular points are its collapsed sides, and
-                // no shape check runs on that arm: there `pockets` leaves out
+                // no shape check runs on that arm: there `doubled` divides
                 // what would make the drop leave more than a fan. The INGREDIENT
                 // half — a repeated id with a single interior column between
                 // the entries — is kept off every analytic arm's lattice by
@@ -1722,7 +1721,7 @@ impl TrimmedFace<'_> {
                 // the cell grid rather than a uniform division, so the
                 // "single interior column" has no analogue to test. A side
                 // with more than two triangles is counted instead, on every
-                // arm (`pockets::doubled`, below), and refined away or refused.
+                // arm (`doubled::doubled`, below), and refined away or refused.
                 //
                 // ITS EMISSION IS NOT (issue 897). The census after this
                 // loop re-derives the CONCLUSION over the emitted patch,
@@ -1747,9 +1746,9 @@ impl TrimmedFace<'_> {
                         let apex = corners.map(|c| c.is_singular(self.singular));
                         Self::side_middle(plane, &corners.map(|c| c.uv), developed, apex, k)
                     });
-                    uses.push((pockets::side(a, b), middle));
+                    uses.push((doubled::side(a, b), middle));
                     if let Some(at) = middle
-                        && pockets::Ear::of(ids, vs.map(|v| v.fix()), k)
+                        && doubled::Ear::of(ids, vs.map(|v| v.fix()), k)
                             .iter()
                             .any(|ear| ears.contains(ear))
                     {
@@ -1884,7 +1883,7 @@ impl TrimmedFace<'_> {
                 folds.push(inside_point());
             }
         }
-        let doubled = pockets::doubled(uses);
+        let doubled = doubled::doubled(uses);
         for &point in doubled.iter().flatten() {
             refine.push(point);
         }
@@ -3914,7 +3913,7 @@ struct Along {
 /// against that segment, is measured and not proved: within 0.061 δ over
 /// the 2,184 such triangles of the loft's class at four δ (the review of
 /// PR 7517). The triangles left about the vertex are a fan: a lattice point
-/// joined to copies on both sides of others ([`pockets`]) would leave more,
+/// joined to copies on both sides of others ([`doubled`]) would leave more until its sides are divided,
 /// and the emit pass's census of identified vertices re-derives that none is.
 ///
 /// Empty on every analytic chart: the sphere's and spindle's certificates
@@ -4464,8 +4463,8 @@ fn net_walks<T: geom_core::Real>(net: &Pcurve<T>, nurbs_chart: bool) -> Result<(
     }
 }
 
-#[path = "trimmed_pockets.rs"]
-mod pockets;
+#[path = "trimmed_doubled.rs"]
+mod doubled;
 
 #[cfg(test)]
 #[path = "trimmed_collapsed_rows.rs"]

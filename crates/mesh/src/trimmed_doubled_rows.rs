@@ -9,14 +9,13 @@ use std::sync::Arc;
 
 use geom::Surface;
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Point3, Tol, Vec3};
+use geom_core::{Band, Point3, Tol};
 use topo::FaceKey;
 
 use super::super::{
     AttemptMeasure, BOUNDARY_CLEARANCE, Falsification, Next, Rounds, TrimPolygon, trim_orientation,
 };
 use super::*;
-use crate::chart_table::AnalyticRow;
 use crate::sizing::{Eps, SizingTols};
 use crate::tessellate::Patch;
 
@@ -82,7 +81,6 @@ fn tols(delta: f64) -> SizingTols {
 /// left something out.
 struct Laid {
     patch: Patch,
-    left_out: bool,
     /// The rounds' points, past the lattice's.
     added: usize,
     polygon: TrimPolygon,
@@ -122,12 +120,6 @@ fn laid(
         clearance: BOUNDARY_CLEARANCE,
         repeated: &repeated,
     };
-    let left_out = {
-        let mut at = face.insert_points(lattice).unwrap();
-        let sides = face.constrain_boundary(&mut at).unwrap();
-        let inside = crate::region::classify_faces(&at.cdt, &sides);
-        face.without_pockets(&at, &inside) != inside
-    };
     let (mut rounds, mut points) = (Rounds::default(), lattice.to_vec());
     let patch = loop {
         let mut falsification = Falsification {
@@ -150,7 +142,6 @@ fn laid(
     let added = points.len() - lattice.len();
     Laid {
         patch,
-        left_out,
         added,
         polygon,
     }
@@ -223,13 +214,13 @@ fn lattice(pole: Pole) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// **What two copies of a pole enclose is left out, and the patch is a
-/// disc**, the pole a side of the chart at either end of `u` or of `v`.
-/// Red where `without_pockets` leaves nothing out: the points on both
-/// sides of a column are joined to its second node, a side of four
-/// triangles.
+/// **A side doubled at a pole is divided, and the patch is a disc**, the
+/// pole a side of the chart at either end of `u` or of `v`, and no triangle
+/// is left on the pole and the first two points of an edge. Red where
+/// `doubled` answers none, since copies on both sides of a column are joined
+/// to its second node, a side of four triangles; and red where `ears` does.
 #[test]
-fn a_poles_pockets_are_left_out_on_every_side_of_the_chart() {
+fn a_side_doubled_at_a_pole_is_divided_on_every_side_of_the_chart() {
     let tol = tols(0.5);
     for pole in POLES {
         let surface = pole.dome();
@@ -249,7 +240,7 @@ fn a_poles_pockets_are_left_out_on_every_side_of_the_chart() {
             &lattice(pole),
             &tol,
         );
-        assert!(laid.left_out, "{pole:?}: a pocket stands beside a column");
+        assert!(laid.added > 0, "{pole:?}: a point divides a side");
         is_a_disc(&format!("{pole:?}"), &laid);
         // An ear: the pole, and the two points of a side beside it.
         for t in &laid.patch.triangles {
@@ -275,36 +266,6 @@ fn a_poles_pockets_are_left_out_on_every_side_of_the_chart() {
             }
         }
     }
-}
-
-/// **Where no pocket is read, a doubled side is divided**: a sphere's pole
-/// at the two ends of its side and one column between, the shape
-/// `repeat_columns` keeps off every lattice (#678), handed to the attempt.
-/// Red where `doubled` answers none: the attempt's census fires.
-#[test]
-fn a_doubled_side_on_a_sphere_is_divided() {
-    let sphere = Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(1.0, Tol::witness()),
-    };
-    let row = ChartRow::Analytic(AnalyticRow::new(&sphere, 1.0).unwrap());
-    let top = core::f64::consts::FRAC_PI_2;
-    let loop_of = [(0.0, 0.2, 1), (0.8, 0.2, 2), (0.8, top, 0), (0.0, top, 0)];
-    let laid = laid(
-        &sphere,
-        &row,
-        &loop_of,
-        &[0],
-        &[(0.4, 1.2), (0.4, 0.7)],
-        &tols(0.5),
-    );
-    assert!(!laid.left_out, "an analytic chart reads no pocket");
-    assert!(laid.added > 0, "a point divides the side");
-    is_a_disc("the sphere", &laid);
 }
 
 /// **A side of two triangles is none, one of three or four is**, each
