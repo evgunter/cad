@@ -242,6 +242,8 @@ mod node_badges;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_body_at_a_time.rs"]
+mod one_body_at_a_time;
 #[path = "one_editor.rs"]
 mod one_editor;
 #[path = "one_editor_review.rs"]
