@@ -2280,29 +2280,27 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **Whether a pair of kinds `a` and `b` is read over the region its own
 /// faces can share** (C3, [`pair_section_over`]): every pair traced in
-/// ℝ³ ([`traced_in_r3`]) but two kinds, each arm reading off that region
+/// ℝ³ ([`traced_in_r3`]) but one kind, each arm reading off that region
 /// the bound it needs ([`pair_section_over`]). A pair with a chart side
 /// is bounded by its knot rectangle instead, and no region cuts it.
 ///
-/// Two kinds are read over the operation's region for now, each filed
-/// with its measurement:
+/// The cone pairs, a cone against a cylinder of either kind or another
+/// cone ([`ConeRuledPose`]), are read over the operation's region for now:
+/// they read a region only as a ball, and over their own a cylinder
+/// resting on a cone's apex escalates and a cone × cone build is lost
+/// (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`).
 ///
-/// - the cone pairs, a cone against a cylinder of either kind or another
-///   cone ([`ConeRuledPose`]), which read a region only as a ball: over
-///   their own a cylinder resting on a cone's apex escalates and a cone ×
-///   cone build is lost
-///   (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
-/// - a plane and a cylinder of either kind, whose closed conic is
-///   anchored at the region's foot on the wall's axis, so a narrower
-///   region moves where it starts and a build is lost
-///   (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`).
+/// A plane and a cylinder of either kind read their own region's cover by
+/// its window along the wall's axis. The tilted conic is anchored at that
+/// window's middle ([`crate::plane_cylinder_section`]), so another region
+/// starts the same closed curve elsewhere, and the tilt row's lever is
+/// read from there: the pair's own, which may be longer or shorter than
+/// the operation's was. `topo`'s Boolean reads both sides of a whole
+/// turn's seam, so what it reads of a closed edge does not turn on where
+/// the curve starts.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b)
-        && !matches!(
-            arm(a, b),
-            Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneElliptic
-        )
+    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
