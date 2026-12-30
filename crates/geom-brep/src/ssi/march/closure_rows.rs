@@ -937,8 +937,9 @@ fn a_step_meets_its_seed_within_eps_of_it() {
 
 /// A wall that comes back to itself across `u`, its chart running on: the
 /// state is the chart's `u`, a turn a unit, and a height that is zero on
-/// the locus.
-struct ComesRound;
+/// the locus. A turn on it stands `0` farther out: nil where the wall closes,
+/// and a few ε where it gapes by that.
+struct ComesRound(f64);
 
 impl LocalSystem<1, 2> for ComesRound {
     fn residual(&self, x: &[f64; 2]) -> [f64; 1] {
@@ -959,7 +960,8 @@ impl LocalSystem<1, 2> for ComesRound {
 
     fn point(&self, x: &[f64; 2]) -> Point3<f64> {
         let (s, c) = (TAU * x[0]).sin_cos();
-        Point3::new(c, s, x[1])
+        let out = 1.0 + self.0 * x[0];
+        Point3::new(out * c, out * s, x[1])
     }
 
     fn coordinate_scale(&self, _x: &[f64; 2]) -> [f64; 2] {
@@ -1034,10 +1036,16 @@ fn a_chart_does_not_say_how_far_apart_two_states_of_a_place_may_stand() {
 
 /// The seed's point met again a turn on in the chart is not the seed: a
 /// state there is another place of the wall's chart, and closing onto the
-/// seed would jump back across it.
+/// seed would jump back across it. So it is where the wall gapes by 3 ε,
+/// which is not decided closed: the two places are a turn apart in the chart
+/// however near they stand.
+///
+/// Red against: the distance in space asked first (the gaping wall refuses
+/// `ClosureReturn`).
 #[test]
 fn a_point_met_across_a_walls_seam_is_not_the_seed() {
-    for (turns, back) in [(0.0, true), (1.0, false)] {
+    let gap = 3.0 * band().zero();
+    for (turns, gap, back) in [(0.0, 0.0, true), (1.0, 0.0, false), (1.0, gap, false)] {
         let ahead = Ahead {
             from: [turns - 0.005, 0.0],
             to: [turns + 0.005, 0.0],
@@ -1046,7 +1054,7 @@ fn a_point_met_across_a_walls_seam_is_not_the_seed() {
             reach: Some(1.0e-9),
         };
         let met = meeting(
-            &ComesRound,
+            &ComesRound(gap),
             &ahead,
             (&[0.0; 2], 0.0),
             MarchTol::of(band()),
@@ -1056,7 +1064,7 @@ fn a_point_met_across_a_walls_seam_is_not_the_seed() {
         assert_eq!(
             matches!(met, Meeting::Seed),
             back,
-            "{turns} turns on in the chart"
+            "{turns} turns on in the chart, {gap:e} apart there"
         );
     }
 }

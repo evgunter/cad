@@ -12,9 +12,9 @@ Where an inset slides a round wall's seam past what it met, the offset door
 moves the body with that line of cuts off and lays it again. It finds the lines
 one at a time: it moves the body as it stands, reads which cut the refusal
 names, and starts over with that line off too
-(`replace_face::offset_charts_staged`). Each time round marches every moved
-section of the body again, those of walls that no cut is on included. A body
-whose cuts all stay is moved once and pays nothing.
+(`cuts::move_past_cuts`, which the chart-by-chart door and the axial one share).
+Each time round marches every moved section of the body again, those of walls that
+no cut is on included. A body whose cuts all stay is moved once and pays nothing.
 
 | Body | its seams in the way | clear |
 |---|---|---|
@@ -44,7 +44,19 @@ The gate asks whether such a cavity crosses itself, and at 64 and 96 arcs it
 spends its budget of cell pairs without an answer
 (`the-f64-cavity-gate-refuses-thirty-two-valid-shells`).
 
-Two ways to less of the first column, neither tried:
+**The axial door** marches nothing, and pays by the line all the same. A review of
+PR 12242 stepped a shaft `m` times, cut a keyway in each step with the seam in the
+way of all, and had the last refuse:
+
+| Steps | every line tried | stopped at the first refusal |
+|---|---|---|
+| 4 | 0.07 s | 0.02 s |
+| 8 | 0.50 s | 0.06 s |
+| 16 | 5.3 to 6.4 s | 0.33 to 0.55 s |
+
+At one size of body the time grows with the number of lines and not faster; in
+these two tables the body grows with them. Two ways to less of the
+shell's own time, neither tried:
 
 - a move keeps the sections it marched for the next time round. A section is of
   two moved surfaces and the ball it is read over, and taking a cut off changes

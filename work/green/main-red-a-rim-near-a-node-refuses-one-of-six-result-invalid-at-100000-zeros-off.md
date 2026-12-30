@@ -30,8 +30,16 @@ Read in a tree whose one change logs main's embedding question at each finish
 and refuses nothing. Main's nightly at `b5f71c32d3` has the same test red at
 the default ε; its message was not read.
 
-**Not read:** the findings inside `ResultInvalid`, whether the test is red at
-1e-6 and at the least ε, and which change brought it.
+It is red at the other two ε too (read 2026-12-29, on the two-nets branch,
+the same with that branch's reading turned off). At 1.37e-12 it is the same
+pose, 2701716 zeros off, and the same cell. At 1e-6 an earlier pose stops it:
+
+```
+OneCapPast, 94.86832980505139 zeros off: every operation and order answers alike:
+[ArcTangent, ArcInBand, ArcTangent, ArcInBand, ArcTangent, ArcInBand]
+```
+
+**Not read:** the findings inside `ResultInvalid`, and which change brought it.
 
 ## The rows beside it
 

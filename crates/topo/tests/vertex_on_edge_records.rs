@@ -1183,8 +1183,8 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 }
 
 /// **What an op removed settles a touch that a kept piece leaves unread, and
-/// the piece is handed back to be read.** P's bottom and Q's top meet along a
-/// line, so whether they share an area does not decide. The record of them,
+/// the piece is handed back to be read.** P's bottom goes over Q's top by 4 ε,
+/// which is in band, so whether they share an area does not decide. The record of them,
 /// P's bottom kept as a piece of itself beside a removed member: over Q's top
 /// the member holds the touch, nothing lands, and P's bottom is answered as
 /// unread. Q's top is not: the op did not change it. Away from it the kept pair
@@ -1196,11 +1196,12 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
     let tol = Tol::witness();
     let brick = |x, z| common::brick(x, (0.0, 1.0), z, tol);
+    let over = 4.0 * tol.eps();
     let member = [((1.2, 1.8), true), ((6.0, 7.0), false)];
     let each = member.into_iter().flat_map(|at| [(at, false), (at, true)]);
     for ((r_x, settled), new) in each {
         let mut body: Body<f64> = brick((0.0, 1.0), (0.0, 1.0));
-        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0, 2.0), (-1.0, 0.0))).unwrap();
+        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0 - over, 2.0), (-1.0, 0.0))).unwrap();
         let (x, y) = (z0_face(&body, 0.0, false), z0_face(&body, 2.0, true));
         let r = brick(r_x, (0.0, 1.0));
         let Cell::Face(r_face) = z0_face(&r, r_x.0, false) else {

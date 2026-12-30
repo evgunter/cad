@@ -95,11 +95,15 @@ fn stations(body: &Body<f64>, edge: EdgeKey) -> Option<Vec<(Point3<f64>, geom_co
 
 /// **Every origin that `said` states of `after`'s cells, against `before`.**
 /// Each face is of the old ones that it lies over, and of no other
-/// ([`faces_lie`]). No cell stands farther than `reach` from the one it is said to be; each
-/// face lies on the side of its edges that the old one lay on, or, on the same
-/// wall, the face that a cut brought there; a corner said
-/// to start or end a cut does; no two cells are said to be one; and a cut
-/// whose old edge had a sketch record has one, which runs its curve.
+/// ([`faces_lie`]). No cell stands farther than `reach` from the one it is said
+/// to be; each face lies on the side of its edges that the old one lay on, or,
+/// on the same wall, the face that a cut brought there; a corner said to start or
+/// end a cut does; no two cells are said to be one; and a cut whose old edge had
+/// a sketch record has one, which runs its curve.
+///
+/// *It does not see* two edges of one rim, on either side of a cut and both
+/// within `reach`, each said to be the other: they lie between the same two
+/// walls, and their faces are parts of one.
 ///
 /// # Errors
 ///
