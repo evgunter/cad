@@ -4574,8 +4574,10 @@ fn fan<T: Real>(
 }
 
 /// **How far `p` stands from the edge of half-edge `he`, at least**, in
-/// metres: a line's distance from its segment, another curve's from its
-/// whole carrier ([`geom::Curve3::clearance`]). [`crate::CurvedUnread::Unreadable`]
+/// metres: a line's distance from its segment, a circle's from its arc
+/// ([`geom::Curve3::distance_within`]), another curve's from its whole
+/// carrier ([`geom::Curve3::clearance`]), which a point beside the edge may
+/// lie on. [`crate::CurvedUnread::Unreadable`]
 /// for a spline, which has no closed-form bound, or an edge with no
 /// certified curve; [`TouchUnread::Corrupt`] where it does not read.
 pub(crate) fn clearance<T: Decide>(
@@ -4595,9 +4597,10 @@ pub(crate) fn clearance<T: Decide>(
             (position(body, half.start)?, position(body, end)?),
         ));
     }
-    curve
-        .carrier()
-        .clearance(p)
+    let carrier = curve.carrier();
+    carrier
+        .distance_within(p, curve.params())
+        .or_else(|| carrier.clearance(p))
         .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))
 }
 

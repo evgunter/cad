@@ -337,6 +337,29 @@ fn a_corner_too_narrow_to_turn_refuses() {
     );
 }
 
+/// **An arc clears a point by the arc, and not by its circle.** The half-disc's
+/// arc runs on the far side of the chord. The circle's lowest point is `√2`
+/// from the arc's two ends, and stands on no edge. Red where the clearance is
+/// the whole carrier's.
+#[test]
+fn an_arc_clears_a_point_on_the_rest_of_its_circle() {
+    let cap = cap(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0));
+    let arc = (cap.body.half_edges())
+        .find(|(_, he)| !crate::census::edge_is_line(&cap.body, he.edge))
+        .map(|(key, _)| key)
+        .expect("the cap's arc");
+    let clear = |q| clearance(&cap.body, arc, q).expect("a circle reads");
+    for (q, off) in [
+        (p(0.0, -1.0, 0.0), 2.0_f64.sqrt()),
+        (p(0.0, 1.25, 0.0), 0.25),
+        (p(0.0, 0.0, 0.0), 1.0),
+        (p(2.0, 0.0, 0.0), 1.0),
+    ] {
+        let read = clear(q);
+        assert!((read - off).abs() < 1e-12, "{q:?}: {read} against {off}");
+    }
+}
+
 /// **A curve's clearance is a lower bound on the distance from its whole
 /// carrier**, as [`clearance`] reads it ([`geom::Curve3::clearance`]).
 /// Over two ellipses, one long along `u_ref` and one along

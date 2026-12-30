@@ -909,25 +909,14 @@ fn a_seat_merged_with_a_flush_bridge_still_refuses() {
         (1.0, 9.0, 0.0),
         (0.0, 9.0, 0.0),
     ];
-    let [ends, near, corner] = SEATS;
-    let square = ("square bars", square, across);
-    for (what, a, b) in [ends, near, corner, OFF_THE_RECORD, square] {
+    let more = [OFF_THE_RECORD, ("square bars", square, across)];
+    for (what, a, b) in SEATS.into_iter().chain(more) {
         let two = bars::<f64>(a, b).body;
         for z0 in [0.5, 1.0] {
             let what = format!("{what}, bridge from {z0}");
             let bridge = finished(prism::<f64>(U, z0, 0.5));
             let last = op(BooleanOp::Union, &bridge, &two);
             let first = op(BooleanOp::Union, &two, &bridge);
-            // The record of a seat with a flush side is not carried onto the
-            // merged top, which refuses before the seat is asked for.
-            if z0 == 0.5 && (a, b) == (corner.1, corner.2) {
-                for cut in [last, first] {
-                    let refused = cut.map(|_| ()).unwrap_err();
-                    let carry = matches!(refused, BooleanError::CarryRefused { .. });
-                    assert!(carry, "{what}: {refused}");
-                }
-                continue;
-            }
             refuses_the_seat(&what, topo::Operand::B, &two, last);
             refuses_the_seat(&what, topo::Operand::A, &two, first);
         }

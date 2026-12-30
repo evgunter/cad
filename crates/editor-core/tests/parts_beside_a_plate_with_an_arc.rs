@@ -251,6 +251,24 @@ fn a_block_level_with_the_plate_rests_on_its_side() {
     }
 }
 
+/// **Where a rounded corner's circle would run on, there is no edge.** A block
+/// stands on the plate's top, flush with one side and hanging over the end,
+/// and one corner of its foot is inside the top at a point of the circle that
+/// the rounding is an arc of, a quarter turn past the arc. It rests as on the
+/// plate that is not rounded. Red where the top's edges are cleared by their
+/// whole curves.
+#[test]
+fn a_corner_on_the_circle_that_a_rounding_is_an_arc_of_rests() {
+    let b = block([3.75, 4.75], [0.5, 3.0], 1.0, 0.5, Arc::None);
+    for turn in TURNS {
+        let (plain, findings) = read([&plate(Arc::None), &b], turn);
+        assert_eq!(findings, Vec::<String>::new());
+        assert!(!plain.is_empty(), "the block rests on the plate");
+        let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+        quiet([&plate(ARCS[0]), &b], turn, &plain);
+    }
+}
+
 /// **Near neighbours of the touch are read as they stand.** A block thirty ε
 /// into the plate, below its top and inside its side, overlaps it; one that
 /// stands three ε in, either way or both, is undecided or overlaps; and one
@@ -333,24 +351,34 @@ fn a_touch_that_runs_to_where_the_arc_starts_stays_loud() {
 /// **Two discs side by side touch at a point of their rims**, their tops and
 /// their bottoms in one plane, and that is not passed by: the plates share no
 /// area, and the rims' touch is a finding of its own. One disc above the other's
-/// top touches it in the same point. Red where the walls' refusal alone is left
-/// to say so.
+/// top touches it in the same point. Where the two seams are at the touch it is
+/// two vertices, and anywhere else a crossing of two rims, neither at a vertex.
+/// Red where the walls' refusal alone is left to say so.
 #[test]
 fn two_discs_that_touch_at_their_rims_stay_loud() {
-    for foot in [0.0, 1.0] {
-        for turn in TURNS {
-            let doc = ProfileDoc::empty_derived("discs-beside", Tol::witness());
-            let one = |doc, at: [f64; 2], foot: f64| {
-                let (doc, body) = extruded(doc, vec![circle(at, 0.5)], 1.0);
-                fixture::in_world(doc, body, &turned(turn, foot)).0
-            };
-            let doc = one(one(doc, [0.0, 0.0], 0.0), [1.0, 0.0], foot);
-            let (rows, findings) = said(&doc);
-            assert_eq!(rows, Vec::<String>::new());
-            assert!(
-                (findings.iter()).any(|f| f.contains("two vertices at one position")),
-                "a foot at {foot}, turned {turn}: {findings:?}"
-            );
-        }
+    let vertices = "two vertices at one position";
+    let rims = "two edges crossing";
+    let beside = [
+        ([1.0, 0.0], vertices),
+        ([0.0, 1.0], rims),
+        ([0.6, 0.8], rims),
+    ];
+    let poses = [0.0, 1.0].into_iter().flat_map(|foot| {
+        let turned = TURNS.into_iter().map(move |turn| (foot, turn));
+        turned.flat_map(move |pose| beside.map(|beside| (pose, beside)))
+    });
+    for ((foot, turn), (at, said_as)) in poses {
+        let doc = ProfileDoc::empty_derived("discs-beside", Tol::witness());
+        let one = |doc, at: [f64; 2], foot: f64| {
+            let (doc, body) = extruded(doc, vec![circle(at, 0.5)], 1.0);
+            fixture::in_world(doc, body, &turned(turn, foot)).0
+        };
+        let doc = one(one(doc, [0.0, 0.0], 0.0), at, foot);
+        let (rows, findings) = said(&doc);
+        assert_eq!(rows, Vec::<String>::new());
+        assert!(
+            (findings.iter()).any(|f| f.contains(said_as)),
+            "one at {at:?}, a foot at {foot}, turned {turn}: {findings:?}"
+        );
     }
 }

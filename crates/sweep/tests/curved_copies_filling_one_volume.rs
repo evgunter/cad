@@ -20,6 +20,8 @@ use sweep::Revolution;
 use sweep::test_support::{brick, revolved_about_y};
 use topo::{Body, ContactRecords, EntityId, ValidationError};
 
+use crate::common::arc_seats::prism;
+
 /// The rectangle `[r0, r1] × [y0, y1]` of the sketch, revolved about `y`
 /// by `turn`: a cylinder (`r0 = 0`) or a tube, or a wedge of either.
 fn rect(r0: f64, r1: f64, y0: f64, y1: f64, turn: Revolution<f64>) -> Body<f64> {
@@ -462,6 +464,42 @@ fn copies_apart_within_the_band_are_no_interference_by_their_walls() {
             recorded.findings
         );
         assert_eq!(same_side.len(), ends, "{label}: {:?}", recorded.findings);
+    }
+}
+
+/// **A flush pair whose area is undecided is named, with an arc in it as
+/// without.** An L beside a plate and level with it lies along one side of
+/// it and round the corner, where a gap in the band stands between the two:
+/// their tops share a run of boundary, and whether they share an area is not
+/// decided. The flush door says so of the tops and of the bottoms. With the
+/// gap closed both pairs are flush. Red if the door drops a pair whose area it
+/// did not read.
+#[test]
+fn a_flush_pair_whose_area_is_undecided_is_named() {
+    let (eps, k) = (Tol::witness().eps(), Tol::witness().k());
+    let square = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (4.0, 3.0, 0.0)];
+    let left = [(0.0, 3.0, 0.0)];
+    let rounded = [(0.5, 3.0, 2.0_f64.sqrt() - 1.0), (0.0, 2.5, 0.0)];
+    for (label, end) in [("square", &left[..]), ("a rounded corner", &rounded[..])] {
+        let plate = prism::<f64>(&[&square[..], end].concat(), 0.0, 1.0);
+        for (gap, named) in [(0.0, false), (0.5 * (1.0 + k) * eps, true)] {
+            let beside = prism::<f64>(
+                &[
+                    (4.0, 1.0, 0.0),
+                    (5.0, 1.0, 0.0),
+                    (5.0, 4.0, 0.0),
+                    (2.0, 4.0, 0.0),
+                    (2.0, 3.0 + gap, 0.0),
+                    (4.0, 3.0 + gap, 0.0),
+                ],
+                0.0,
+                1.0,
+            );
+            let (_, flush) = at_rest(&two(&plate, &beside));
+            let want = if named { (0, 2) } else { (2, 0) };
+            let got = (flush.rows.len(), flush.findings.len());
+            assert_eq!(got, want, "{label}, a gap of {gap:e}: {flush:?}");
+        }
     }
 }
 

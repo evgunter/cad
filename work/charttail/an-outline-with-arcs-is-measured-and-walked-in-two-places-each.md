@@ -30,6 +30,12 @@ their own form, so each of these is written twice. No answer is known to differ.
   into their own terms. One asks whether the outlines are apart and the other
   counts how each runs over the other, so the answers differ by purpose, and the
   cases do not.
+- **A corner of a flat face, seen from a touch.** `cleared_corner` and
+  `cleared_fan` (`crates/topo/src/link.rs`) both take the whole sector between
+  the two edges that hold the point. The first is of a face with an arc, whose
+  other edges `FaceSector::cleared` measures, and the second of a polygon, where
+  it is the second rung after the part that the point sees (`Faces::in_turn`). A
+  face with an arc has one rung.
 - **The rows of `chart_region`'s own tests ask bare polygons** through
   `of_polygons`, a test module with the names of the readings that take an
   outline. The rows could draw an `Outline` themselves.
