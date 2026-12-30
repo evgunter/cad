@@ -128,7 +128,12 @@ const MODES: [OpeningMode; 2] = [OpeningMode::Flat, OpeningMode::Square];
 
 /// The solid bulb of flare `flare` shelled by the wall, its flat faces at
 /// the heights `at` opened.
-fn shelled(flare: f64, at: &[f64], mode: OpeningMode, tol: Tol) -> Result<Shelled<f64>, ShellError<f64>> {
+fn shelled(
+    flare: f64,
+    at: &[f64],
+    mode: OpeningMode,
+    tol: Tol,
+) -> Result<Shelled<f64>, ShellError<f64>> {
     let solid = solid_bulb(flare, tol);
     let open: Vec<_> = solid
         .faces()
@@ -161,7 +166,8 @@ fn the_solid_bulb_shells_to_the_drawn_wall() {
         ] {
             for mode in MODES {
                 let what = format!("flare {flare}, open {mode} at {open:?}");
-                let shell = shelled(flare, open, mode, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let shell =
+                    shelled(flare, open, mode, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 let (v, pad) = volume("the shelled bulb", &shell.body, tol);
                 assert!(
                     (v - wall - plates).abs() <= pad + wall_pad + 1e-9,
@@ -191,7 +197,8 @@ fn the_solid_bulb_opens_at_both_its_ends() {
     let plate = PI * (RO - WALL).powi(2) * WALL;
     for flare in [FLARE, 24.0_f64.to_radians()] {
         let opened = [(&[ZTUBE][..], plate), (&[ZTOP, ZTUBE], 0.0)];
-        for ((open, over_the_neck), mode) in opened.into_iter().flat_map(|o| MODES.map(|m| (o, m))) {
+        for ((open, over_the_neck), mode) in opened.into_iter().flat_map(|o| MODES.map(|m| (o, m)))
+        {
             let what = format!("flare {flare}, open {mode} at {open:?}");
             let made = shelled(flare, open, mode, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             pncad::topo::validate_geometric(&made.body, tol).expect(&what);
