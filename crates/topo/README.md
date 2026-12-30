@@ -421,10 +421,12 @@ the *one-sided cover*:
   the band. So an edge with no cover has an event at its touch: it is cut
   there, as at a crossing. The cut claims no side of the surface, and the
   sectors at it read what is material. A touch that is not shown to stand
-  in the face refuses. *Not yet*: a touch whose roots are searched for (of
-  a torus, of a spline wall, and of a circle or an ellipse with a wall that
-  it meets four times) is not certified, and refuses
-  (`work/sectarms/an-edges-touch-of-a-torus-or-a-spline-wall-is-not-certified.md`).
+  in the face refuses. *Not yet*: a touch whose roots are searched for is
+  not certified, and refuses: of a torus, and of a circle or an ellipse with
+  a wall that it may meet four times
+  (`work/sectarms/an-edges-touch-of-a-torus-or-of-a-wall-met-four-times-is-not-certified.md`),
+  and of a spline wall
+  (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
 - **The tangency has to hold a side everywhere**, and not only near the
   touch. That is read per pair of kinds (`tangency_certifies_side`). A
   torus against a cylinder or another torus does not count, since a

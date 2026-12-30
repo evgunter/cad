@@ -22,7 +22,7 @@ and the reduction sweep reads the pair at ε 1e-9, 1e-6 and 1e-12:
 | circle | plane | records one touch, with its margin |
 | spline | plane | refuses `Escalated`, `CompositeRead::PastTheBand` at 1e-9 |
 | line | spline face | refuses `SplineCrossingUnsettled`, `Floor` |
-| line | cylinder | refuses `CurvedPierceUnsupported` |
+| line | cylinder | one touch (since 2026-12-30) |
 
 The rows are `a_dip_within_the_band_is_never_two_crossings` and
 `a_dip_within_the_band_of_a_spline_face_is_never_two_crossings`

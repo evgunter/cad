@@ -493,11 +493,12 @@ fn a_touch_whose_near_band_reaches_an_edge_is_not_glued() {
     );
 }
 
-/// An edge within the band of the ball at the touch is the crossing
-/// layer's, which refuses it
+/// An edge within the band of the ball at the touch is cut at its own touch
+/// of the ball, where the ball's side of the edge's sectors is in the band
+/// too, and refuses
 /// (`work/tang/a-point-touch-within-its-near-band-of-a-face-boundary-refuses.md`).
 #[test]
-fn a_touch_with_an_edge_in_the_band_of_the_ball_refuses_at_the_crossing_layer() {
+fn a_touch_with_an_edge_in_the_band_of_the_ball_refuses_at_the_edges_own_touch() {
     // The edge stands `d²/2` over the ball: half the zero band.
     let d = tol().eps().sqrt();
     for e in refusals(&ball(Some(generic())), &slab_ending(d)) {
@@ -505,7 +506,7 @@ fn a_touch_with_an_edge_in_the_band_of_the_ball_refuses_at_the_crossing_layer() 
             matches!(
                 e,
                 BooleanError::CurvedPierceEscalated { .. }
-                    | BooleanError::CurvedPierceUnsupported { .. }
+                    | BooleanError::CurvedSectorSideUnsupported { .. }
             ),
             "an edge in the band: {e:?}"
         );

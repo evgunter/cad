@@ -1,7 +1,7 @@
 ---
 id: a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses
 kind: issue
-title: A ball whose pole vertices lie on the circle it touches an equal bore or rod along refuses CoincidentShell, and on a rod's end rim CurvedPierceUnsupported
+title: A ball whose pole vertices lie on the circle it touches an equal bore or rod along refuses CoincidentShell, and on a rod's end rim CurvedBooleanUnsupported
 status: open
 opened: 2026-12-01
 priority: P3
@@ -56,3 +56,9 @@ refuses `CurvedBooleanUnsupported`; the ball's poles refuse
 `CurvedPierceUnsupported`, in the bore, the rod and on the rod's end,
 at every ε. Building it waits on the parting along the circle (or the
 pole's germ on it) and on widening the guard for it, with a row.
+
+## 2026-12-30: on the rod's end the meridian is cut at the pole
+
+An edge is cut at its touch of a curved face, so on the rod's end rim the meridian no longer stops the
+crossing layer. Every op refuses at the pair of the ball and the rod's wall instead,
+`CurvedBooleanUnsupported`.

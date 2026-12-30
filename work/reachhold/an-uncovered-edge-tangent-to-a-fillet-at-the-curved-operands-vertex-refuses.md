@@ -57,6 +57,9 @@ From the near-tangent-line lane, on its branch at `1541ba5339`. The merge base a
 - **Bodies:** a cylinder of radius 1 m about `z`, and a block whose edge passes through `(1, 0, 0)` in the tangent plane there, leaned 1° (sine 0.0175) off the axis. The touch lies on the wall face.
 - **Trims, ε 1e-9:** the edge from 0.5 m before the touch to 2 mm, 8.1 mm, 81 mm or 0.4 m past it, the mirror of the first, and an edge 4.6 mm or 1.6 mm long about the touch, all of it within ε of the wall.
 - **Block sections at the edge:** convex towards the axis, convex away from it, across the wall, and re-entrant.
-- **Answer:** union, intersection and cut refuse `CurvedPierceUnsupported` at that edge and wall on every one of these, so the trim does not matter. Trimmed 3 mm or 4.5 mm past the touch, the end stands in the band's gap of the wall, and the ops refuse there as `Escalated` on the vertex first.
-- **Rule:** `reduce::span_verdict` takes no touch a curved face holds with no declared cover.
-- **Fixture:** `a_drafted_edge_touching_on_the_wall_refuses_at_the_touch` (`crates/sweep/tests/a_drafted_edge_trimmed_past_its_touch.rs`) is this item's own row: it pins the refusal in every op and both orders, the edge trimmed beside the touch at one end and at both. The unit that builds this turns it.
+- **Answer:** union, intersection and cut refuse `CurvedPierceUnsupported` at that edge and wall on every one of these on main of that day, so the trim did not matter. Trimmed 3 mm or 4.5 mm past the touch, the end stands in the band's gap of the wall, and the ops refuse there as `Escalated` on the vertex first.
+- **Since 2026-12-30** every op builds, in both orders: an edge is cut at its touch of a curved face, with no cover
+  asked (`reduce::span_verdict`). `a_drafted_edge_touching_on_the_wall_builds`
+  (`crates/sweep/tests/a_drafted_edge_trimmed_past_its_touch.rs`) holds the volumes at the convex-away section, the edge
+  trimmed beside the touch at one end and at both. The first shape above, a touch at the curved operand's own vertex,
+  has no fixture and was not run.

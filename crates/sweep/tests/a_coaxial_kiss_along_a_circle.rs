@@ -583,9 +583,8 @@ fn answers_apart(label: &str, got: Result<BooleanResult<f64>, topo::BooleanError
 /// carriers touch along, at a gap `s²/2`, and no face holds the circle.
 /// Inside the zero band (`s²/2` at `0.1` and `0.6` of it) the rim stands
 /// within the glue door's strip, so the circle is not glued and every op
-/// refuses at the crossing layer as on main: the ball first escalates
-/// the rim's crossing count, the block first leaves its touch unsettled
-/// (`CurvedPierceUnsupported`); in the
+/// refuses at the crossing layer: every op escalates the rim's crossing
+/// count (`CurvedPierceEscalated`); in the
 /// band's gap (3 of it) every op escalates; at 30 and 1000 the two are
 /// apart, though the rim stands within the glue door's reach (one parting
 /// radius, the ball's radius here) and the circle is not glued: the
@@ -601,14 +600,7 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                 let label = format!("s²/2 = {k}·zero, turned {turned}, {op}");
                 match k {
                     0.1 | 0.6 => assert!(
-                        matches!(
-                            (op.starts_with('A'), &got),
-                            (true, Err(topo::BooleanError::CurvedPierceEscalated { .. }))
-                                | (
-                                    false,
-                                    Err(topo::BooleanError::CurvedPierceUnsupported { .. })
-                                )
-                        ),
+                        matches!(got, Err(topo::BooleanError::CurvedPierceEscalated { .. })),
                         "{label}: the rim's touch refuses at the crossing layer, got {got:?}"
                     ),
                     3.0 => assert!(
@@ -932,8 +924,9 @@ fn refuses_by_its_order(
 /// (`TangencyUnsupported`, `crates/topo/README.md` tier 3′, the faces'
 /// shared run) against the equal bore and the equal rod, where on main
 /// every op refused at the crossing layer (`CurvedPierceUnsupported`).
-/// On the rod's end rim, where the ball touches no wall, every op still
-/// refuses at the crossing layer. Every op, both orders, at rest and
+/// On the rod's end rim, where the ball touches no wall, the meridian is
+/// cut at its pole's touch of the wall, and every op refuses at the pair of
+/// the two walls, which touch there (`CurvedBooleanUnsupported`). Every op, both orders, at rest and
 /// turned
 /// (`work/tang/a-ball-with-its-poles-on-a-coaxial-touch-circle-refuses.md`).
 #[test]
@@ -954,7 +947,10 @@ fn a_ball_with_its_poles_on_the_circle_refuses_typed() {
                 let label = format!("{name}, turned {turned}, {op}");
                 assert!(
                     if name == "a rod's end" {
-                        matches!(got, Err(topo::BooleanError::CurvedPierceUnsupported { .. }))
+                        matches!(
+                            got,
+                            Err(topo::BooleanError::CurvedBooleanUnsupported { .. })
+                        )
                     } else {
                         matches!(got, Err(topo::BooleanError::TangencyUnsupported))
                     },

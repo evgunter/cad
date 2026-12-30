@@ -2,8 +2,9 @@
 id: a-pipes-seam-that-grazes-an-off-axis-pins-side-refuses
 kind: issue
 title: A revolved pipe refuses a round pin set off its axis by its own radius when the seam grazes the pin's side
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-30
 priority: P1
 cost: M
 ---
@@ -95,3 +96,14 @@ aside, and the cone 0.05 or 0.15.
 the refusal is at one exact placement, a hair to either side builds, and it names
 a recourse that works. A body whose place follows from a constraint (a ring set
 flush inside a wall) stands there by design, and one asked for would make it P0.
+
+## Closed
+
+An edge that touches a curved wall inside a face is cut at the touch, as one that touches a plane is
+(`reduce::span_verdict`, `SpanVerdict::Touch`; `face_reading::touch_stands` shows the touch in the face). The
+pipe builds at every seam and roll of the table in every operation, the donut with each partner in every
+order, at the volumes above. The rows are in
+`crates/sweep/tests/an_edge_touching_a_curved_wall_is_cut_there.rs`. What is left has rows of its own:
+`work/sectarms/an-edges-touch-of-a-torus-or-of-a-wall-met-four-times-is-not-certified.md`,
+`work/sectarms/sections-that-end-tangent-at-an-edges-touch-refuse-at-the-join.md` and
+`work/tesslane/a-torus-or-cone-face-that-ends-in-a-cusp-between-two-tangent-edges-refuses-folded.md`.

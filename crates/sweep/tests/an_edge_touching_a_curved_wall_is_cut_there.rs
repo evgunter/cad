@@ -231,20 +231,17 @@ fn outline_over(outline: &[Span], z: Span) -> Solid {
     finished("a prism", made, tol())
 }
 
-/// The wedge's two sides cross the solid, one to either side of the touch.
+/// The wedge's two sides cross the solid, one to either side of the touch,
+/// which is inside the wall's face or on the wall's own seam.
 #[test]
 fn a_corner_edge_that_touches_a_wall() {
+    let block = wedge(45.0, (-1.0, 1.0));
     for wall in &WALLS {
-        let solid = wall.at_the_edge(0.7, 0.0);
         let both = wall.in_the_upright_wedge();
-        builds_every_op(
-            wall.what,
-            &wedge(45.0, (-1.0, 1.0)),
-            &solid,
-            both,
-            1e-6,
-            &Meshes::All,
-        );
+        for seam in [0.0, 0.7] {
+            let solid = wall.at_the_edge(seam, 0.0);
+            builds_every_op(wall.what, &block, &solid, both, 1e-6, &Meshes::All);
+        }
     }
 }
 

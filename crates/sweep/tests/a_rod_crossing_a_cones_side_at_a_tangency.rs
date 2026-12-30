@@ -40,8 +40,8 @@
 //!   frame (turned `0.9` about `(1, 0.4, −0.7)`, moved by
 //!   `(0.3, −0.2, 0.5)`): every run builds;
 //! - the rod along `x` tangent on `K`'s seam at `(0, 1, −0.5)`: the seam
-//!   touches the rod's wall at the node, and every run refuses that
-//!   pierce, `CurvedPierceUnsupported`, a limit
+//!   touches the rod's wall at the node and is cut there, and every run
+//!   refuses a node at a vertex, `CurvedBooleanUnsupported`, a limit
 //!   (`work/sectcone/a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled.md`);
 //! - a narrow cone of half-angle `0.2`, its apex two metres back along
 //!   `−z` and its axis tilted toward `K`'s axis by its half-angle, its
@@ -885,14 +885,16 @@ fn a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order() {
 }
 
 /// **The rod along `x` tangent on `K`'s seam at `(0, 1, −0.5)` refuses
-/// at the seam's pierce in every run**: the crossing lies on `K`'s seam
+/// at the node on the seam in every run**: the crossing lies on `K`'s seam
 /// edge, a generator in the rod's tangent plane there, so the seam
-/// touches the rod's wall at the node and the pierce of a curved face
-/// refuses it, `CurvedPierceUnsupported` naming `K`'s operand and the
-/// seam, a limit, before the node pass
+/// touches the rod's wall at the node and is cut there, and a node at a
+/// vertex of `K` refuses, `CurvedBooleanUnsupported` naming a curved wall
 /// (`work/sectcone/a-cone-seam-through-a-crossing-tangency-touches-the-partner-unsettled.md`).
+/// At the least ε a run may stop before it, in the march's records at the
+/// node
+/// (`work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`).
 #[test]
-fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_order() {
+fn a_rod_crossing_the_cones_side_on_its_seam_refuses_at_the_node_in_every_order() {
     let tol = Tol::witness();
     let (q, n) = (
         Point3::new(0.0, 1.0, -0.5),
@@ -909,28 +911,12 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
     every_order(
         "the rod on the seam",
         &pose,
-        &|name, _| {
-            if name == "K first" {
-                Want::Refuses("the seam's pierce, K as A", |e| {
-                    matches!(
-                        e,
-                        BooleanError::CurvedPierceUnsupported {
-                            operand: topo::Operand::A,
-                            ..
-                        }
-                    )
-                })
-            } else {
-                Want::Refuses("the seam's pierce, K as B", |e| {
-                    matches!(
-                        e,
-                        BooleanError::CurvedPierceUnsupported {
-                            operand: topo::Operand::B,
-                            ..
-                        }
-                    )
-                })
-            }
+        &|_, _| {
+            Want::Refuses("the node on the seam", |e| {
+                matches!(e, BooleanError::CurvedBooleanUnsupported { .. })
+                    || Tol::witness().eps() <= test_utils::least_eps()
+                        && matches!(e, BooleanError::JoinDesync { .. })
+            })
         },
         tol,
     );

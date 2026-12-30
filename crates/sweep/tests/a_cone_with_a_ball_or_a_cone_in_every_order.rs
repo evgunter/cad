@@ -322,15 +322,13 @@ fn two_cones_in_general_pose_build_in_every_order() {
 /// `(0.4, 2, 0)`, its normal at the apex square to `K`'s axis and to
 /// its seams on `±z`): the section is noded at the apex, its two
 /// rulings in the sphere's tangent plane `x = 0` the cone's two seam
-/// meridians. Each run refuses `CurvedPierceUnsupported` with the cone as
-/// the piercing operand, never a desync or a misbuilt body; the face
-/// and edge it names are arena keys, not asserted. Read in a run, the
-/// edge is a seam of the cone, which leaves the apex along a node ray
-/// tangent to the ball's face: the sweep reads that as a touch at its
-/// span's end on a curved face and does not settle it. The general pose
+/// meridians. Each run refuses `ApexSection`, `NoRulingInside`, with the
+/// cone as the operand whose apex it is, never a desync or a misbuilt body;
+/// the face it names is an arena key, not asserted. The rulings are the
+/// cone's seams, on its face's own boundary, so none runs inside it. The general pose
 /// builds
 /// (`a_ball_through_the_cones_apex_builds_in_every_order`);
-/// this pose waits on the seam's touch
+/// this pose waits on a node whose rays are the seams
 /// (`work/sectcone/a-cone-seam-along-a-node-ray-on-a-curved-face-is-an-unsettled-touch.md`).
 #[test]
 fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
@@ -341,8 +339,8 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
         ball_poled_z(0.4, Vec3::new(0.4, 2.0, 0.0), tol),
         tol,
     );
-    // The refusal by its variant and the operand whose edge pierces, the
-    // cone's: its face and edge keys are the arenas', not the geometry's.
+    // The refusal by its variant and the operand whose apex it is, the
+    // cone's: its face key is the arena's, not the geometry's.
     for (name, a, b, seam) in [
         ("the cone first", &k, &ball, topo::Operand::A),
         ("the ball first", &ball, &k, topo::Operand::B),
@@ -354,13 +352,14 @@ fn a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
         ] {
             let label = format!("{name}, {op}");
             match r {
-                Err(topo::BooleanError::CurvedPierceUnsupported { operand, .. }) => assert_eq!(
-                    operand, seam,
-                    "{label}: the cone's seam pierces the ball's face"
-                ),
+                Err(topo::BooleanError::ApexSection {
+                    operand,
+                    reading: topo::ApexSectionReading::NoRulingInside,
+                    ..
+                }) => assert_eq!(operand, seam, "{label}: the cone's apex"),
                 other => {
                     let (_, shown) = outcome(&label, other, tol);
-                    panic!("{label}: {shown}, not the cone's pierce of the ball's face");
+                    panic!("{label}: {shown}, not the cone's apex section");
                 }
             }
         }

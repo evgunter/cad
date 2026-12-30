@@ -1,13 +1,11 @@
-//! **A frontier's row: a drafted edge tangent to a cylinder's wall, with no
-//! declared cover**, for
-//! `work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`.
+//! **A drafted edge tangent to a cylinder's wall, with no declared cover.**
 //! A unit cylinder about `z`, and a block whose edge runs through
 //! `(1, 0, 0)` leaned 1° off the axis in the tangent plane there, touching
 //! the wall at that point and trimmed where it stands `0.8·ε` off it.
 //!
-//! It holds what the Boolean answers of such a touch, wherever the edge is
-//! trimmed. The end rule's own reading of that end does not show here
-//! (`geom_brep`'s `curve_face::line_run_rows` holds it).
+//! It holds that the Boolean cuts the edge at such a touch and builds,
+//! with the edge trimmed there. The end rule's own reading of that end does
+//! not show here (`geom_brep`'s `curve_face::line_run_rows` holds it).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
@@ -72,45 +70,76 @@ fn block(foot: f64) -> AtRestBody<f64> {
     finished(leaned)
 }
 
-/// **With the touch on the wall every op refuses at that edge and wall**,
-/// the edge trimmed beside the touch at one end or at both, where the
-/// whole edge stands within `ε` of the wall. The stretch of the edge within
-/// the band of the wall lies on the face, and the curved lane takes no
-/// touch the face holds with no declared cover.
+/// The volume that the block along the leaned edge from `foot` to its trim
+/// shares with the cylinder over `-half` to `half`: the integral, over the
+/// block's own section across `x`, of the chord that the cylinder leaves in
+/// it.
+fn shared(foot: f64, half: f64) -> f64 {
+    const ACROSS: u32 = 1200;
+    const ALONG: u32 = 1200;
+    let (sin, cos) = (-LEAN.asin()).sin_cos();
+    let (wide, long) = (0.6 / f64::from(ACROSS), (trim() - foot) / f64::from(ALONG));
+    let mut sum = 0.0;
+    for k in 0..ACROSS {
+        let y = (f64::from(k) + 0.5) * wide;
+        // The section is its own mirror in `y`; so is not the leaned block.
+        let far = if y < 0.5 {
+            1.0 + y
+        } else {
+            1.5 - 12.0 * (y - 0.5)
+        };
+        for y in [y, -y] {
+            for m in 0..ALONG {
+                let z = foot + (f64::from(m) + 0.5) * long;
+                let (y, z) = (y * cos - z * sin, y * sin + z * cos);
+                if z.abs() < half {
+                    let chord = (1.0 - y * y).max(0.0).sqrt();
+                    sum += (far.min(chord) - 0.3).max(0.0);
+                }
+            }
+        }
+    }
+    sum * wide * long
+}
+
+/// **With the touch on the wall every op builds at its volume**, the edge
+/// trimmed beside the touch at one end. Trimmed so at both, the whole edge
+/// stands within `ε` of the wall, which is no touch: it may lie on the wall,
+/// and with no glue to say so every op refuses.
 #[test]
-fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
+fn a_drafted_edge_touching_on_the_wall_builds() {
     let half = clear().max(0.1);
     let a = cylinder(-half, half);
-    let touches = |face, wall_of: &AtRestBody<f64>, edge, edge_of: &AtRestBody<f64>| {
-        let wall = wall_of.face_surface(face).unwrap().kind() == geom::SurfaceKind::Cylinder;
-        let curve = edge_of.edge(edge).unwrap().certified().unwrap();
-        let (t0, t1) = curve.params();
-        let ends = [t0, t1].map(|t| curve.carrier().eval(t));
-        wall && ends.iter().all(|p| (p.x - 1.0).abs() < 1e-6)
-    };
-    type Answer = Result<topo::BooleanResult<f64>, topo::BooleanError>;
-    let refuses = |r: Answer, x: &AtRestBody<f64>, y: &AtRestBody<f64>| {
-        let Err(topo::BooleanError::CurvedPierceUnsupported {
-            operand,
-            face,
-            edge,
-            ..
-        }) = r
-        else {
-            panic!("a typed frontier, got {r:?}");
-        };
-        let (edge_of, wall_of) = match operand {
-            topo::Operand::A => (x, y),
-            topo::Operand::B => (y, x),
-        };
-        assert!(touches(face, wall_of, edge, edge_of), "at the leaned edge");
-    };
-    for foot in [-half - 0.1, -trim()] {
-        let b = block(foot);
-        for (x, y) in [(&a, &b), (&b, &a)] {
-            refuses(topo::union(x, y, tol()), x, y);
-            refuses(topo::subtract(x, y, tol()), x, y);
-            refuses(topo::intersect(x, y, tol()), x, y);
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a body", b, tol()).volume;
+    let foot = -half - 0.1;
+    let (b, both) = (block(foot), shared(foot, half));
+    for (x, y) in [(&a, &b), (&b, &a)] {
+        let (vx, vy) = (volume(x), volume(y));
+        for (op, built, want) in [
+            ("union", topo::union(x, y, tol()), vx + vy - both),
+            ("subtract", topo::subtract(x, y, tol()), vx - both),
+            ("intersect", topo::intersect(x, y, tol()), both),
+        ] {
+            let built = built.unwrap_or_else(|e| panic!("{op}: {e:?}"));
+            let body = &built.body().unwrap().body;
+            topo::validate_geometric(body, tol()).unwrap();
+            let got = volume(body);
+            // The integral counts the cylinder's foot by whole cells.
+            assert!((got - want).abs() < 1e-5, "{op}: {got}, not {want}");
+        }
+    }
+    let b = block(-trim());
+    for (x, y) in [(&a, &b), (&b, &a)] {
+        for (op, built) in [
+            ("union", topo::union(x, y, tol())),
+            ("subtract", topo::subtract(x, y, tol())),
+            ("intersect", topo::intersect(x, y, tol())),
+        ] {
+            assert!(
+                matches!(&built, Err(e) if e.kind() == topo::BooleanErrorKind::CurvedPierceUnsupported),
+                "trimmed at both ends, {op}: {:?}",
+                built.map(|_| "a body")
+            );
         }
     }
 }

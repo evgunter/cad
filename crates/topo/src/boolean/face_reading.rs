@@ -1417,8 +1417,10 @@ fn touch_stands<T: geom_brep::ScalarLanes + Bounds>(
     match placed {
         Placed::At(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_), _)
         | Placed::NappeGap(_) => return Ok(placed),
-        Placed::Out | Placed::OffNappe | Placed::Unplaced => return Ok(Placed::Unplaced),
-        Placed::At(FaceContainment::In | FaceContainment::Out, _) => {}
+        Placed::At(FaceContainment::Out, _) | Placed::Out | Placed::OffNappe | Placed::Unplaced => {
+            return Ok(Placed::Unplaced);
+        }
+        Placed::At(FaceContainment::In, _) => {}
     }
     let Some(rho) = reach_over(surface, span.carrier(), arc, band) else {
         return Ok(Placed::Unplaced);
