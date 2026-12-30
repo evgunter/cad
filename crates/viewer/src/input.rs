@@ -954,7 +954,7 @@ impl Pair {
     fn twist_since(self, before: Self) -> f64 {
         let line = |Self([a, b]): Self| [b[0] - a[0], b[1] - a[1]];
         let ([x, y], [u, v]) = (line(before), line(self));
-        libm::atan2(x * v - y * u, x * u + y * v)
+        pncad::geom_core::Real::atan2(x * v - y * u, x * u + y * v)
     }
 
     /// How far each of the two moved since `before`.
@@ -1168,6 +1168,9 @@ impl Motion {
 
 #[cfg(test)]
 mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used, clippy::panic)]
+
     use super::{
         InputMap, Touch, TouchPhase, TouchThresholds, Touches, ViewportEvent, ViewportSize,
         fold_events,
