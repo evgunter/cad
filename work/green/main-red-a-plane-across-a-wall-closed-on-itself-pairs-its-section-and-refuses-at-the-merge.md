@@ -4,6 +4,8 @@ kind: issue
 title: main red: topo's a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name now pairs the section and refuses at the merge
 status: open
 opened: 2026-12-29
+priority: P2
+cost: E
 ---
 
 

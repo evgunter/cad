@@ -7255,6 +7255,8 @@ impl ValidationError {
                 // "no way through yet", row 2.
                 Merge::UnsupportedConfiguration { .. }
                 | Merge::PeriodClosure { .. }
+                | Merge::ChartVertex { .. }
+                | Merge::WholeOutline { .. }
                 | Merge::CapWithNoVertex { .. }
                 | Merge::WithheldRunNotWhole { .. }
                 | Merge::NeighbourNetsUndecided { .. } => Ok(Refusal::Limit),
@@ -14982,7 +14984,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 unread,
                 overlaps,
                 undecided,
-                descent: cells.descent().clone(),
+                descent: cells.descent(),
             },
         })
     }

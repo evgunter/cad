@@ -272,9 +272,9 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// A named cap of a prism, read at the node that owns it: the prism, or
 /// the placement whose copy wears it.
 fn cap(ev: &Evaluation<f64>, node: RecipeNodeId, end: editor_core::CapEnd) -> SitedRef {
-    use editor_core::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
+    use editor_core::{EntityKind, NamePat, SegPat, SegTag, Selector};
     let own = NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end));
-    let mut found = select(ev, node, &Selector::of(own));
+    let mut found = editor_core::test_support::selected(ev, node, &Selector::of(own));
     assert_eq!(found.len(), 1, "one {end:?} cap on node {node:?}");
     SitedRef::new(node, found.remove(0))
 }
@@ -572,12 +572,12 @@ fn plane_angle_between_opposed_caps_is_pi() {
     // side walls are the rest. Picked by NAME (the cap role), not by
     // measuring, so the oracle stays independent of the arm.
     let caps: Vec<SitedRef> = {
-        use editor_core::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
+        use editor_core::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector};
         let pick = |end| {
             let sel = Selector::of(
                 NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)),
             );
-            let mut found = select(&ev, body, &sel);
+            let mut found = editor_core::test_support::selected(&ev, body, &sel);
             assert_eq!(found.len(), 1, "one {end:?} cap");
             SitedRef::new(body, found.remove(0))
         };
@@ -840,7 +840,7 @@ fn the_same_division_in_a_slot_has_always_refused() {
 /// number and said `Ok`.
 #[test]
 fn a_measure_at_a_placement_reads_the_placed_carrier() {
-    use editor_core::{EntityKind, NamePat, Selector, select};
+    use editor_core::{EntityKind, NamePat, Selector};
     const SHIFT: f64 = 100.0;
     let mut doc = ProfileDoc::empty(DocumentId::derive("m10-2-placed"), Tol::witness());
     doc = push(
@@ -883,7 +883,7 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
     // sites: the only thing that differs is `at`, since a copy carries
     // its source's names as they are.
     let vname = {
-        let mut vs = select(
+        let mut vs = editor_core::test_support::selected(
             &ev,
             solid,
             &Selector::of(NamePat::of_kind(EntityKind::Vertex)),
@@ -1010,13 +1010,17 @@ fn deleting_a_referenced_node_leaves_the_measure_refusing() {
 /// by the seat's kind (FORK-VTX) rather than evaluation guessing an arm.
 #[test]
 fn a_whole_body_is_no_distance_reference() {
-    use editor_core::{EntityKind, NamePat, Selector, select};
+    use editor_core::{EntityKind, NamePat, Selector};
     let (doc, body, _) = plate();
     let ev = eval(&doc);
-    let whole: Vec<SitedRef> = select(&ev, body, &Selector::of(NamePat::of_kind(EntityKind::Body)))
-        .into_iter()
-        .map(|name| SitedRef::new(body, name))
-        .collect();
+    let whole: Vec<SitedRef> = editor_core::test_support::selected(
+        &ev,
+        body,
+        &Selector::of(NamePat::of_kind(EntityKind::Body)),
+    )
+    .into_iter()
+    .map(|name| SitedRef::new(body, name))
+    .collect();
     assert_eq!(whole.len(), 1, "one output body");
     let refused = editor_core::measure(
         &doc,

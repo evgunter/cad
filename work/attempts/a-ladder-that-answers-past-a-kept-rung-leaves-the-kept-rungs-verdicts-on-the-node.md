@@ -313,6 +313,21 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     is asserted against in `shell_side`.
   - `rehome` can be posed over a box: its reading of a vertex is a function of
     its own (`ring_vertex_rung`), asked of a face and points about its edge.
+- 2026-12-26 — **Part 2, the fourth group, outside `topo`** (`attempts/ladder-answers-1`):
+  `chart_singularity`'s `Sides::holds` and `sphere_region_material_sign`, a
+  question each.
+  - `Sides::holds` kept a loop's walk that it could not read, for the next point
+    of the same face, so what it left undecided was on the first point's reading
+    alone. It is walked again now (`an_undecided_walk_is_on_each_points_question`).
+    That is a guard and repairs nothing: only `locate` asks two points of one
+    `Sides`, for the STEP import, at `f64`.
+  - A spindle sheet off its apexes reaches `Sides::holds` in a drive: a barrel on a
+    shaft whose foot stands in a block
+    (`a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval`).
+  - `profile`'s two (`arc_arc`'s ends, `touches_past_corners`) need nothing:
+    their one reader is `judge_pair`'s question (`Gate::SegmentsMeet`).
+  - `edge_wedge`'s `carry` owes nothing now: `covers` logs one verdict for a
+    span once it is carried (ledger row F95).
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the
@@ -346,8 +361,7 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   undecided reading outside any question of the reader door.
   - **Written, not merged** (`attempts/ladder-answers-1`, then `-2`): `chart_singularity`'s
     `Sides::holds`, `sphere_region_material_sign`; `cycles_wrap`, `walls_cross`,
-    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link::place` if PR 10855's
-    ruling leaves it standing.
+    `pairs_parity`, `gaps_apart`, `carried_alike`, and `link`'s `place`.
   - **`climb_paths` and `path_ring_side`** (`chord_join`), by themselves: a draw of
     two decided paths that differ comes first. If a member can have them differ, it is
     an agreeing ladder.
@@ -357,15 +371,52 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     `face_nappe_reading` (its marker is a proof), `one_smooth_line` (`dihedral_side`),
     and `solid_contain::held_by` for `place` alone, its other reader being off the
     record (ledger row F101).
-  - **Agreeing ladders**: `unanimous_rim_side`, `seam_germ_side`, `tangent_lump`,
-    `read_paths_from`, `inside_at_every_vertex`, `side_every_vertex_agrees_on`,
-    `ask_rims`, `ladder_agreeing`. What each still costs under the driver's
-    open-question rule is said before any moves: a leaf that parts, a leaf split for
-    nothing, or neither. One that costs nothing leaves this row.
-  - **Held by hand and citing this row**: 27, sorted the same way. Only those that can
-    part a leaf stay with this row.
+  - **The eight agreeing ladders leave this row** for
+    `eight-agreeing-ladders-stand-outside-a-question` (P3), which says what each
+    costs: the ladder itself parts no leaf.
+  - **Held by hand and citing this row: 27, read one by one**, nothing measured. A box may
+    go past an undecided reading and answer another way with nothing open, while its witness
+    decided that reading and has it on its record. The shape allows it at 16:
+    `contact::gathered`, `carrier_distance::superseded`, `curve_pair`'s `read_crossing`,
+    `locus_of`, `outline_apart::read_past`, `foot_read_at`, `period`'s `not_over`,
+    `both_reach_a_touch`, `coaxial_circle_typed`, `pair_verdict`, `wrap_band`,
+    `tangent_table_at`, `tangent_pass`, `at_both_ends` (it supersedes on any two ends that
+    answer alike, two decided rulings among them), `cover::constraint` and
+    `release::settled`. They stay until partings with nothing open are counted over the
+    corpus drives, and only a site that shows one moves. The other 11 leave this row, each
+    with its reason said at the site (*Not yet*): `certify`'s four and `verify_distinct`
+    only name or make a refusal; `first_pair` passes a decided Zero alone; `touch_of` and
+    `wall_comes_back` name or keep what was open; `matched_area` names nothing where a later
+    vertex is decided apart, and its caller's question (`ChartRegionRead::Shared`) drops
+    that attempt's verdicts; `mesh`'s two splice whole.
   - **Known and left**: `pieced_arc`'s `contact`, `stands::witness_insides`, and
     `curve_pair::pose`'s `run_left_open`, the router's.
   - **Owe nothing**: `edge_wedge`'s `carry` (F95: `covers` logs one verdict a span),
     `link::second_order`'s `thorns` (an unread pair ends it, so none is kept), and
     `junction_end_boundary_clear` (its marker proves it).
+- 2026-12-29 — **Part 2, the fourth group, in `topo`** (`attempts/ladder-answers-2`): six
+  questions, `cycles_wrap` (`ShellRead::GroupWraps`), `walls_cross`
+  (`MovedWallsCross`), `pairs_parity` (`RingPathRead::Parity`), `gaps_apart`
+  (`ReplaceFaceRead::GapPast`), `carried_alike` (`CarriedAlike`) and `link`'s `place`
+  (`LinkRead::InSector`). Each has a box row, red under a reading in band dropped at
+  its site.
+  - The parity and the place have three answers, and each is a verdict of its own. A
+    place asked inside an attempt that is given up leaves nothing
+    (`a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it`).
+  - At `carried_alike`'s two sides a fault that passes a side in band cannot answer: it
+    has no image, and the next step panics on it. One that reads it as a side with no
+    image does, and turns the row red.
+  - *Left as it is*: `place` reads both turns of a wedge at once, so a wedge that one
+    turn rules out leaves the other's reading open beside the answer, and a leaf is
+    split for it. It was so before.
+  - **A question refused on no margin leaves `DoorRead::Unanswered`, which ends a drive
+    at its witness, and that is owed only where a box's width may have lost the
+    reading.** Without a question the refusal left nothing. `place` is refused so at a
+    corner's own point, its callers go past it and answer, and a gap held at nought
+    between two cells that touch was refused at every width (PR 12244's review; on no
+    main). `AttemptEnd::Decided` is a site's claim that every member is refused alike,
+    and leaves nothing. `place` makes it by `Unsettled::lost_over_a_box`, and
+    `pairs_parity` for a piece of no length. Rows:
+    `a_refusal_that_every_member_shares_leaves_nothing_open`,
+    `a_box_refused_with_nothing_open_is_refused_at_every_member`, and the drive
+    `a_gap_held_at_nought_between_cells_that_touch_certifies_interval`.

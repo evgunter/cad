@@ -134,9 +134,11 @@ cannot:
   the same way, but there may be none: a wrapped loft's unread seams share
   their role and their kinds with seams that are read. A query that asks
   for no turn at all refuses too.
-- **A tied name is asked of every candidate (GS-Q4).** All match and the
-  name is in, still tied; none match and it is out; a mixture refuses.
-  Leaving tied names out altogether would shrink the result silently.
+- **A tied name is asked of each of its places (GS-Q4)**, and each that
+  matches is a pick of its own: the name, and the witness that says which
+  place (names README, N2). *Not yet:* all match and the name is in, still
+  tied; none match and it is out; a mixture refuses
+  (`work/borders/a-corner-whose-twin-was-cut-away-has-no-short-way-to-be-selected.md`).
 
 No atom orders its candidates, so none ever picks one of several. A
 "nearest to X" door would, and would owe an order by intrinsic
@@ -151,8 +153,9 @@ offers a contact to declare, and no refusal does.
 
 ## §4 — A selection is one type
 
-A GUI's selection is the value a recipe stores, `Vec<StableName>`, which
-already spans entity kinds. From the click onward the GUI is a library
+A GUI's selection is the value a recipe stores, a list of picks: each a
+`StableName` and, where the name fits several places, the witness that says
+which (names README, N2). It spans entity kinds. From the click onward the GUI is a library
 caller: there is no second selection object, no conversion and no second
 rule for a name that no longer resolves. What is the GUI's own (picking,
 filters on offer, that undo leaves the selection alone) is
