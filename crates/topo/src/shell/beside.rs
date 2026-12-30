@@ -128,9 +128,7 @@ pub(super) fn stretches<T: Decide>(
             })?;
         let (carrier, (t0, t1)) = (stored.carrier(), stored.params());
         let speed = geom::carrier_speed::speed_inf(carrier);
-        let source = proven(&operand.edges, edge, EntityId::Edge);
-        let corners = [source.he_plus, source.he_minus]
-            .map(|he| proven(&operand.half_edges, he, EntityId::HalfEdge).start);
+        let corners = <[VertexKey; 2]>::from(crate::query::edge_ends(operand, edge));
         let read = |length: T| {
             decide(
                 ShellRead::OutlineCutOrder,
@@ -174,8 +172,7 @@ pub(super) fn stretches<T: Decide>(
                     face: designated,
                     error: error.from_driver(),
                 })?;
-            let ends = [data.he_plus, data.he_minus]
-                .map(|he| proven(&hollow.half_edges, he, EntityId::HalfEdge).start);
+            let ends = <[VertexKey; 2]>::from(crate::query::edge_ends(hollow, mouth));
             let stop = |vertex: VertexKey| -> Result<(T, StretchStop<T>), ShellError<T>> {
                 let (t, stop) = place(vertex)?;
                 let at = match stop {
