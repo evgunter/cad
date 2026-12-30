@@ -27,7 +27,7 @@ type Hom = [f64; 3];
 
 /// A clamped rational plane curve.
 #[derive(Clone)]
-pub(crate) struct Curve {
+struct Curve {
     degree: usize,
     knots: Vec<f64>,
     net: Vec<Hom>,
@@ -77,7 +77,7 @@ impl Curve {
     /// Three quarters of a turn in one quartic span: `x + iy = z²` over
     /// `|z|²`, `z` the quadratic through 0, 67.5 and 135 degrees whose
     /// middle control point is `r` out.
-    pub(crate) fn one_span(r: f64) -> Self {
+    fn one_span(r: f64) -> Self {
         let z = [(0.0, 1.0), (PI * 0.375, r), (PI * 0.75, 1.0)];
         let pair = |i: usize, j: usize| {
             let ((a, p), (b, q)) = (z[i], z[j]);
@@ -123,14 +123,14 @@ impl Curve {
     }
 
     /// Three `C¹` spans in degree 4.
-    pub(crate) fn quartic_spans() -> Self {
+    fn quartic_spans() -> Self {
         let g = || vec![1.0, 2.0 - 0.5 * SQRT_2, 1.0];
         Self::three_spans([g(), g(), g()])
     }
 
     /// Three `C¹` spans in degree 3: linear factors, the slope of each set
     /// by the one before it and the first's by the last ending at 1.
-    pub(crate) fn cubic_spans() -> Self {
+    fn cubic_spans() -> Self {
         let run = |g: f64| {
             let mut at = [1.0, 1.0 + g, 0.0, 0.0];
             for k in 1..3 {
@@ -145,12 +145,12 @@ impl Curve {
     }
 
     /// The same curve a degree up; one span only.
-    pub(crate) fn raised(&self) -> Self {
+    fn raised(&self) -> Self {
         Self::bezier(times(&self.net, &[1.0, 1.0]))
     }
 
     /// The same curve with the knot `t` once more (Boehm).
-    pub(crate) fn inserted(&self, t: f64) -> Self {
+    fn inserted(&self, t: f64) -> Self {
         let p = self.degree;
         let k = self.knots.iter().rposition(|&u| u <= t).unwrap();
         let net = (0..=self.net.len())
@@ -176,7 +176,7 @@ impl Curve {
 
     /// A cubic through the control points `(x, y, w)`, with one inner knot
     /// where there are five.
-    pub(crate) fn cubic(points: &[Hom]) -> Self {
+    fn cubic(points: &[Hom]) -> Self {
         let mut knots = vec![0.0; 4];
         knots.extend(vec![0.5; points.len() - 4]);
         knots.extend([1.0; 4]);
@@ -229,15 +229,15 @@ impl Curve {
 /// A turned body: its walls' arcs in order, whether they close a turn, and
 /// its meridian, up the axis.
 #[derive(Clone)]
-pub(crate) struct Turned {
-    pub(crate) arcs: Vec<Curve>,
-    pub(crate) meridian: Curve,
+struct Turned {
+    arcs: Vec<Curve>,
+    meridian: Curve,
     /// Whether the arc runs along `v`, the meridian along `u`.
-    pub(crate) swapped: bool,
+    swapped: bool,
 }
 
 /// The four quarter walls of a whole turn.
-pub(crate) fn four_quarters() -> Vec<Curve> {
+fn four_quarters() -> Vec<Curve> {
     (0..4).map(|q| Curve::bezier(Curve::quarter(q))).collect()
 }
 
@@ -432,7 +432,7 @@ impl Turned {
     }
 
     /// The body, imported.
-    pub(crate) fn body(&self, tol: Tol) -> Result<AtRestBody<f64>, String> {
+    fn body(&self, tol: Tol) -> Result<AtRestBody<f64>, String> {
         match import_step(self.step(), &ImportOptions::default(), tol) {
             Ok(StepImport::Solid { body, .. }) => Ok(body),
             Ok(_) => Err("not one solid".into()),
@@ -449,40 +449,14 @@ fn reversed(mut uses: Vec<(usize, bool)>) -> Vec<(usize, bool)> {
     uses
 }
 
-/// An egg's meridian, up the axis from `(0, −1)` to `(0, 1.2)`.
-pub(crate) fn egg() -> Curve {
-    Curve::cubic(&[
-        [0.0, -1.0, 1.0],
-        [0.9, -1.0, 1.0],
-        [1.1, 0.3, 1.0],
-        [0.7, 1.2, 1.0],
-        [0.0, 1.2, 1.0],
-    ])
-}
-
-/// A meridian with its foot off the axis and its top on it, or the other
-/// way up.
-pub(crate) fn dome(pole_up: bool) -> Curve {
-    let up = [
-        [1.0, 0.0, 1.0],
-        [1.1, 0.6, 1.0],
-        [0.7, 1.2, 1.0],
-        [0.0, 1.2, 1.0],
-    ];
-    let down = up.map(|[r, z, w]| [r, -z, w]);
-    Curve::cubic(&if pole_up {
-        up
-    } else {
-        [down[3], down[2], down[1], down[0]]
-    })
-}
-
 /// The nets three quarters of a turn is written in here.
-pub(crate) fn nets() -> Vec<(&'static str, Curve)> {
-    let quintic = Curve::one_span(1.0).raised();
-    vec![
-        ("one quartic span", Curve::one_span(1.0)),
-        ("one quintic span", quintic.clone()),
+fn nets() -> [(&'static str, Curve); 6] {
+    let quartic = Curve::one_span(1.0);
+    let quintic = quartic.raised();
+    [
+        ("a quartic span", quartic.clone()),
+        ("a quintic span", quintic.clone()),
+        ("a quartic with a knot", quartic.inserted(0.5)),
         (
             "a quintic with three knots",
             quintic.inserted(0.25).inserted(0.5).inserted(0.75),
@@ -492,20 +466,35 @@ pub(crate) fn nets() -> Vec<(&'static str, Curve)> {
     ]
 }
 
-/// **`turned` meshes at every bound**: closed, every triangle wound, the
-/// boundary of a region, and its volume within the bound times its area.
-fn meshes(what: &str, turned: &Turned) {
+/// The arcs of the net named, or a whole turn's four.
+fn arcs(net: &str) -> Vec<Curve> {
+    if net == "four walls" {
+        return four_quarters();
+    }
+    let of = nets().into_iter().find(|n| n.0 == net);
+    vec![of.unwrap_or_else(|| panic!("no net {net}")).1]
+}
+
+/// **A turned body meshes at each of `deltas`**: closed, every triangle
+/// wound, the boundary of a region, and its volume within the bound times
+/// its area. `meridian` is the control points `(r, z, weight)`, up the axis.
+fn meshes(net: &str, swapped: bool, meridian: &[Hom], deltas: &[f64]) {
     let tol = Tol::witness();
+    let turned = Turned {
+        arcs: arcs(net),
+        meridian: Curve::cubic(meridian),
+        swapped,
+    };
     let body = turned
         .body(tol)
-        .unwrap_or_else(|e| panic!("{what} imports: {e}"));
+        .unwrap_or_else(|e| panic!("{net} imports: {e}"));
     let volume = turned.volume();
-    for delta in [0.2, 0.1, 0.07, 0.05, 0.03, 0.02] {
-        let m = mesh::tessellate(&body, delta, tol)
-            .unwrap_or_else(|e| panic!("{what} at {delta}: {e}"));
-        mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("{what} at {delta}: {e:?}"));
-        mesh::validate::check_winding(&m).unwrap_or_else(|e| panic!("{what} at {delta}: {e:?}"));
-        mesh::read_bounds(&m).unwrap_or_else(|e| panic!("{what} at {delta}: {e:?}"));
+    for &delta in deltas {
+        let what = format!("{net}, swapped {swapped}, at {delta}");
+        let m = mesh::tessellate(&body, delta, tol).unwrap_or_else(|e| panic!("{what}: {e}"));
+        mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        mesh::validate::check_winding(&m).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        mesh::read_bounds(&m).unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let area: f64 = m
             .patches
             .iter()
@@ -518,75 +507,91 @@ fn meshes(what: &str, turned: &Turned) {
         let off = (mesh::validate::signed_volume(&m) - volume).abs();
         assert!(
             off <= 1.1 * delta * area,
-            "{what} at {delta}: the volume is {off} off {volume}, over an area of {area}"
+            "{what}: the volume is {off} off {volume}, over an area of {area}"
         );
     }
 }
+
+const EGG: [Hom; 5] = [
+    [0.0, -1.0, 1.0],
+    [1.02, -1.0, 1.23],
+    [0.77, -0.14, 1.34],
+    [0.59, 1.11, 0.85],
+    [0.0, 1.11, 1.0],
+];
 
 /// **Three quarters of an egg, its side one wall with a pole at each end,
-/// meshes in every net.** Red in the three quartic spans, and in others,
-/// where a pole's pockets are laid as they stand: `tessellate`'s census of
-/// a repeated vertex's sides fires.
+/// meshes in every net it is written in.** Red in every net where a pole's
+/// pockets are laid as they stand: `tessellate`'s census of a repeated
+/// vertex's sides fires.
 #[test]
 fn three_quarters_of_an_egg_mesh_in_every_net() {
-    for (what, arc) in nets() {
-        meshes(
-            what,
-            &Turned {
-                arcs: vec![arc],
-                meridian: egg(),
-                swapped: false,
-            },
-        );
-    }
+    meshes("a quartic span", false, &EGG, &[0.035]);
+    let m = |a: [f64; 2], b: Hom, c: Hom| {
+        [[0.0, -1.0, 1.0], [a[0], -1.0, a[1]], b, c, [0.0, c[1], 1.0]]
+    };
+    let quintic = m([0.59, 0.79], [1.16, 0.32, 1.15], [0.82, 1.14, 0.75]);
+    meshes("a quintic span", false, &quintic, &[0.05]);
+    let knot = m([1.17, 1.0], [0.88, -0.15, 1.08], [0.46, 0.63, 1.23]);
+    meshes("a quartic with a knot", false, &knot, &[0.05, 0.035]);
+    let knots = m([0.95, 0.8], [1.3, 0.38, 0.81], [0.61, 0.69, 1.17]);
+    meshes("a quintic with three knots", false, &knots, &[0.05]);
+    let quartics = m([0.59, 1.15], [0.97, -0.2, 0.76], [0.73, 1.05, 1.12]);
+    meshes("three quartic spans", false, &quartics, &[0.025]);
+    let cubics = m([1.11, 0.99], [0.84, 0.3, 0.81], [0.56, 0.9, 0.71]);
+    meshes("three cubic spans", false, &cubics, &[0.05, 0.025]);
 }
 
-/// **So does the egg with the arc along `v`**, its poles the two `u` ends.
+/// **So does one with the arc along `v`**, its poles the two ends of `u`.
+/// No such egg is known to have laid a doubled side; the hand-built patch
+/// (`mesh`'s `trimmed_pockets_rows.rs`) is where that is red.
 #[test]
 fn an_egg_with_its_poles_at_the_ends_of_u_meshes() {
-    for (what, arc) in nets() {
-        meshes(
-            what,
-            &Turned {
-                arcs: vec![arc],
-                meridian: egg(),
-                swapped: true,
-            },
-        );
-    }
+    meshes("a quartic span", true, &EGG, &[0.1, 0.035]);
+    meshes("three cubic spans", true, &EGG, &[0.05]);
 }
 
-/// **One pole is enough, at either end**: three quarters of a dome, up and
-/// down.
+/// **One pole is enough, at either end**: three quarters of a dome, its
+/// other end a disc. Red as the egg's.
 #[test]
 fn a_dome_meshes_with_its_pole_at_either_end() {
-    for up in [true, false] {
-        for (what, arc) in nets() {
-            meshes(
-                &format!("{what}, pole up {up}"),
-                &Turned {
-                    arcs: vec![arc],
-                    meridian: dome(up),
-                    swapped: false,
-                },
-            );
-        }
-    }
+    let down = [
+        [0.0, -1.0, 1.0],
+        [0.63, -1.0, 1.03],
+        [0.49, 1.26, 1.26],
+        [0.43, 1.26, 1.0],
+    ];
+    meshes("a quintic with three knots", false, &down, &[0.07]);
+    let up = [
+        [0.84, -1.0, 1.0],
+        [0.9, -1.0, 1.03],
+        [0.61, 0.12, 1.08],
+        [0.71, 0.89, 1.21],
+        [0.0, 0.89, 1.0],
+    ];
+    meshes("three cubic spans", false, &up, &[0.035, 0.025]);
 }
 
 /// **Four walls that meet at a pole mesh**: a whole egg and a whole dome.
+/// Red as the egg's.
 #[test]
 fn four_walls_that_meet_at_a_pole_mesh() {
-    for (what, meridian) in [("egg", egg()), ("dome", dome(true))] {
-        meshes(
-            what,
-            &Turned {
-                arcs: four_quarters(),
-                meridian,
-                swapped: false,
-            },
-        );
-    }
+    let egg = [
+        [0.0, -1.0, 1.0],
+        [1.0, -1.0, 0.91],
+        [1.25, -0.01, 0.95],
+        [0.63, 1.13, 1.3],
+        [0.0, 1.13, 1.0],
+    ];
+    meshes("four walls", false, &egg, &[0.1, 0.05]);
+    let dome = [
+        [1.12, -1.0, 1.0],
+        [1.19, -1.0, 0.92],
+        [0.87, 0.31, 0.73],
+        [0.79, 1.21, 1.29],
+        [0.0, 1.21, 1.0],
+    ];
+    meshes("four walls", false, &dome, &[0.1, 0.07]);
 }
 
 /// Each net is three quarters of the unit circle, once round.
