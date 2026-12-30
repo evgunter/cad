@@ -296,6 +296,20 @@ impl<T: Real> ExtentBall<T> {
         Self::new(center, radius)
     }
 
+    /// The ball about the same centre, `by` times as wide.
+    #[must_use]
+    pub fn widened(self, by: T) -> Self {
+        Self::new(self.center, self.radius * by)
+    }
+
+    /// The ball about a cone's apex that every meeting of its rulings with a
+    /// partner lies in: `beside`, a length read off the pair, over the sine
+    /// of the least angle between the two walls' rulings.
+    #[must_use]
+    pub(crate) fn of_rulings_apart(apex: Point3<T>, beside: T, sine: T) -> Self {
+        Self::new(apex, beside / sine)
+    }
+
     /// The single point `p`.
     #[must_use]
     pub fn point(p: Point3<T>) -> Self {

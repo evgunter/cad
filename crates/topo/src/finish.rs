@@ -2435,6 +2435,7 @@ impl CensusEscalation {
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
                     | Region::RayExhausted
+                    | Region::ArcUnread(_)
                     | Region::WitnessSegmentCapExceeded { .. }
                     | Region::WitnessCellCapExceeded { .. }
                     | Region::EdgeScale
