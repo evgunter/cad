@@ -140,7 +140,8 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
             let (sin, cos) = degrees.to_radians().sin_cos();
             (
                 extrude(doc, p, *dz),
-                axes_at([0.0, 0.0, *z0], [cos, sin, 0.0], [-sin, cos, 0.0]),
+                // `0.0 - sin`, not `-sin`: a rod that is not turned can be the root.
+                axes_at([0.0, 0.0, *z0], [cos, sin, 0.0], [0.0 - sin, cos, 0.0]),
             )
         }
         Mem::Along(pts, x0, dx) => {
