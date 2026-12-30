@@ -10,10 +10,11 @@ use topo::{AtRestBody, BooleanResult};
 
 use super::{arc_polygon, finished, prism_at, revolved_about_y};
 
-/// The rod's radius and half its length.
-const ROD: (f64, f64) = (0.010, 0.080);
+/// The rod's radius.
+const ROD: f64 = 0.010;
 
-/// **A rod of radius 10 mm about `z`, 160 mm long, less a through hole.**
+/// **A rod of radius 10 mm about `z`, 160 mm long, less a through hole.** At
+/// a slant that takes the hole out through the rod's ends, it is longer.
 #[derive(Clone, Copy, Debug)]
 pub struct SlantedHole {
     /// The angle between the two axes.
@@ -43,6 +44,12 @@ impl SlantedHole {
         }
     }
 
+    /// Half the rod's length, and the drill's.
+    fn half_length(self) -> f64 {
+        let slant = geom_core::Real::sin(self.degrees.to_radians());
+        ((ROD + self.hole) / slant + 0.010).max(0.080)
+    }
+
     /// The drilled rod.
     ///
     /// # Panics
@@ -57,24 +64,25 @@ impl SlantedHole {
                 Err(e) => panic!("the rod is placed: {e:?}"),
             }
         };
+        let half = self.half_length();
         let about = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
         let rod = |r: f64, n: usize, spin| {
             let turned = about(Vec3::unit_z(), spin);
             if n == 1 {
-                let half = [(0.0, -ROD.1), (r, -ROD.1), (r, ROD.1), (0.0, ROD.1)];
-                let half = half.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
-                let rod = revolved_about_y(half, crate::Revolution::Full, tol);
+                let side = [(0.0, -half), (r, -half), (r, half), (0.0, half)];
+                let side = side.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+                let rod = revolved_about_y(side, crate::Revolution::Full, tol);
                 let upright = about(Vec3::unit_x(), PI / 2.0);
                 return moved(&finished("a rod", rod, tol), &(turned * upright));
             }
             let section = arc_polygon(n, r, Point2::new(0.0, 0.0));
-            let rod = prism_at(section, -ROD.1, 2.0 * ROD.1, tol);
+            let rod = prism_at(section, -half, 2.0 * half, tol);
             moved(&finished("a rod", rod, tol), &turned)
         };
         let place = Affine3::translation(Vec3::unit_y() * self.off)
             * about(Vec3::unit_y(), self.degrees.to_radians());
         let drill = moved(&rod(self.hole, self.seams.0, self.spins.0), &place);
-        let run = rod(ROD.0, self.seams.1, self.spins.1);
+        let run = rod(ROD, self.seams.1, self.spins.1);
         match topo::subtract(&run, &drill, tol) {
             Ok(BooleanResult::Body(cut)) => cut.body,
             other => panic!("the cut builds: {other:?}"),
@@ -99,7 +107,7 @@ impl SlantedHole {
             })
         };
         let side = |x: f64| i8::from(x > 1e-9) - i8::from(x < -1e-9);
-        let crosses = |sine: f64, by: f64| ((ROD.0 - by) * sine - self.off) / (self.hole + by);
+        let crosses = |sine: f64, by: f64| ((ROD - by) * sine - self.off) / (self.hole + by);
         sines(self.seams.1, self.spins.1).all(|rod| {
             let (old, new) = (crosses(rod, 0.0), crosses(rod, inset));
             [-1.0, 1.0]
@@ -118,7 +126,7 @@ impl SlantedHole {
     /// it takes `1/sin φ` of that.
     #[must_use]
     pub fn volume(self, inset: f64) -> f64 {
-        let (big, half, r) = (ROD.0 - inset, ROD.1 - inset, self.hole + inset);
+        let (big, half, r) = (ROD - inset, self.half_length() - inset, self.hole + inset);
         let n = 4000;
         let step = PI / f64::from(n);
         let square: f64 = (0..n)
