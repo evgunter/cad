@@ -26,7 +26,7 @@ and corners that share more than the band allows break it.
 **PR 12205 names such a loss (`link::REFERENCES_PASSED`), and the leaf is split.**
 The other refusals on no margin (`Unplaced`, `Slack`) are decided for every
 member, by argument. *Not yet*: a draw as large as the first, on that code. The
-smaller ones in `link/passed_over_rows.rs` find none, and would seldom have met
+smaller ones on `attempts/a-reference-in-band` find none, and would seldom have met
 this at the old rate. One that finds none closes this row.
 
 With corners that stand apart, or share less than the band, no such box was

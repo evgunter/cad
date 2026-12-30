@@ -2,9 +2,8 @@
 id: a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers
 kind: issue
 title: A reference read in band at a point stays open on the record though the next one answers, so nothing that holds the pose can certify
-status: closed
+status: open
 opened: 2026-12-26
-closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -57,24 +56,50 @@ whether that premise is good enough for it here. A cone of several vertices does
 **Done when** the document certifies in one leaf at 1e-6, or the reason that it must not is written
 at the reader.
 
-## Closed (2026-12-29): it certifies, and the premise is not needed
+## Tried in PR 12218, and stopped
 
-The document certifies in one leaf at 1e-9 and at 1e-6
-(`a_bell_on_a_stepped_rod_certifies_in_one_leaf` and its wide twin, in
-`editor-core`). It had two readings open, and this row knew the first:
+The branch is `attempts/a-reference-in-band`, with the code, the rows and the draws named here.
 
-- **The refused reference**. All that it left open is in band at every member of
-  the box, so none can answer by it, and each goes on to the same later ones,
-  whatever class it would have read. It leaves nothing beside the answer
-  (`Answering::first_over`).
-- **In the reference that answers**, a ray of a wedge that the point is out of by
-  the wedge's other ray. The document needs this where an arc is shown to miss a
-  sector (`Sector::misses`); `Sector::place` reads a wedge alike.
+**The rule.** The premise that every reference of a cone reads one class is false where corners share
+material, so the branch does without it. A refused reference leaves nothing beside the answer where no
+member of the box could answer by it: every reading that it left open is in band throughout the box,
+and none was lost on no margin. Every member is then refused it too, and goes on to the same later
+references. A second rule goes with it: one ray that decides a point out of a wedge is enough, so the
+other ray's open reading goes.
 
-A reference that a member may still read stays open, and splits the leaf. To drop
-that one too would need every reference to read one class, which fails where
-corners share material: a clean box can then hold a member of another class. What
-is known of such boxes is in
-`work/honeone/a-box-of-a-cone-whose-corners-share-material-is-read-past-a-lost-reference.md`,
-and the same rule for other ladders is
-`a-first-shaped-ladder-keeps-open-a-rung-that-no-member-could-answer-by`.
+**The document certifies by it**, in one leaf at ±1e-9 and ±1e-6, at ε 1e-9 and 1e-6. At 1.37e-12 no
+reading of a cone is left open.
+
+**Why it stopped: a reading in band throughout the box says so of a member only where it is the
+member's own.** Four ways it is not were found, one after another. Each lets a box go past a reference
+that a member answers by, and the two can read different classes. The first three have a cure on the
+branch, and a row that is red without it (`link/passed_over_rows.rs`, `geom-core`'s `k_stats`):
+
+| | what differs at a member | pose | cure |
+|---|---|---|---|
+| 1 | the refusal names one ray of a wedge, and the other ray only straddles the band | `a_reference_that_a_wedges_other_ray_may_settle_stays_open` | the reference's whole run is judged |
+| 2 | a length known from two sides is read at both, and a refusal at the lower was handed on without the upper; or a slack takes back a decided lower end, which leaves nothing | `a_reference_that_some_members_have_off_a_face_stays_open`; the slack at the `geom-core` door only | `k_stats::at_both_ends` |
+| 3 | a parity arc's stretch ends at a length that a wedge gives to some members alone (`Sector::runs_along`) | `a_length_that_some_members_have_settles_nothing_for_the_rest` | `ArcEnd::for_all` |
+| 4 | a wedge's first reference is drawn from a divider's run, which only some members have | none: by reading | none. `a-dividers-run-over-a-box-is-one-that-only-some-members-have` |
+
+**The document with each cure of 3**, at ε 1e-9, `main` merged in:
+
+| cure of 3 | the document | clean boxes of 1,500 drawn at pose 2 | parted from their witness |
+|---|---|---|---|
+| none | certifies | 773 | 1 |
+| every length known from two sides stays open | refused, `SliverTerminal` on `LinkRead::InSector` | 292 | 0 |
+| only a length that some members alone have | certifies | 768 | 0 |
+
+The rule of `main` had 109 clean there. None of the boxes of the three was wrong, and none held a
+member that refused.
+
+**What a next attempt needs** is that each length and each place that a reading rests on is enclosed
+for every member, or says that it is not. The makers of a length known from two sides that reach a
+cone's reading:
+
+- an edge's reach (`edge_reach_bounds`), and what widens it or takes the least or the greatest of
+  several: a member has the same bounds by the same formulas, inside the box's;
+- `Spread::within`, in `Sector::runs_along`: not, where a wedge holds the direction for some values
+  alone (3);
+- `LeverBounds::first_exit`, in `star::run::face_run`: not, where some values' ray meets an edge of the
+  face and others' does not (4).

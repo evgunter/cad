@@ -13,7 +13,8 @@ Met while writing the document of
 2026-12-29, on main at `8f40a367d4` with that row's cure.
 
 The document is `bell_on_a_stepped_rod` in `editor-core`'s
-`a_half_ball_on_a_rod_certifies_interval.rs`: a rod less three part turns, and a
+`a_half_ball_on_a_rod_certifies_interval.rs`, on the branch
+`attempts/a-reference-in-band` (PR 12218, stopped): a rod less three part turns, and a
 bell on it, driven over the bell's top in one leaf. Its solids that start at the
 turn 0 are drawn on the world's frame, and it certifies at ±1e-9 and ±1e-6. Drawn
 on that frame spun about its y axis by a turn of zero (`PoseDef::Spin`, `by` 0),

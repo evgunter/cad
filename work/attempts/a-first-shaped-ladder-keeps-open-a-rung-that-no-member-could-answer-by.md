@@ -16,10 +16,12 @@ every member is refused it too, and goes on to the same later rungs. At a point 
 The leaf is then refused for good, as no narrower box decides the reading, though
 nothing rests on it.
 
-`Answering::first_over::<T>()` is the mode that drops such a rung, by the rule
-that `climb_agreeing` has (`Run::open_throughout`), and `Cone::reads_with`
-(`crates/topo/src/link.rs`) climbs under it. The argument is the ladder's and not
-the reader's, so it would hold for the rest: about fifteen callers in `topo` and `geom-brep`, by `grep 'Answering::First'`. None is known to
+A mode that drops such a rung, by the rule that `climb_agreeing` has, is written
+on `attempts/a-reference-in-band` (`Answering::first_over::<T>()`, PR 12218). It
+was stopped at its first caller, `Cone::reads_with`: a reading in band throughout
+is every member's only where all that it rests on is
+(`a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers`). So each
+caller owes that first. There are about fifteen in `topo` and `geom-brep`, by `grep 'Answering::First'`. None is known to
 refuse a document for it.
 
 **What to mind.**
