@@ -583,8 +583,8 @@ pub struct Cover<T: Real>(Node<T>);
 /// readers folding the operands left to right. So a chain accumulated on
 /// the left, as every fold over covers accumulates (an operand's faces,
 /// a face's edges), is one node however long, and every walk over the
-/// expression, its clone and its drop among them, is as deep as the
-/// expression's nesting of kinds.
+/// expression, its drop among them, is as deep as the expression's
+/// nesting of kinds.
 ///
 /// **A right operand of the chain's own kind stays one operand**:
 /// `a.hull(b.hull(c))` is `Hull[a; Hull[b; c]]`. The balls do not
@@ -611,8 +611,9 @@ enum Node<T: Real> {
 ///
 /// **Its copies are one set of operands**: a face's cover is met with
 /// many partners' and an operand's with every pair's, and each region
-/// built so holds them and none copies them. A chain joined to while a
-/// copy of it stands leaves the copy as it was.
+/// built so holds the same ones. A chain joined to while a copy of it
+/// stands leaves the copy as it was: it takes a list of its own, whose
+/// chains are the copy's still.
 #[derive(Clone)]
 struct Chain<T: Real>(sync::Arc<Operands<T>>);
 
@@ -622,7 +623,8 @@ struct Operands<T: Real> {
     first: Node<T>,
     rest: Vec<Node<T>>,
     /// The chain's own extent ([`Node::extent`]), a function of the
-    /// operands alone: kept once read, and dropped where another joins.
+    /// operands and of whether they meet or hull, which no chain changes:
+    /// kept once read, and dropped where another operand joins.
     extent: OnceLock<Extent<T>>,
 }
 
@@ -657,9 +659,14 @@ impl<T: Real> Chain<T> {
 /// what the chain is.
 impl<T: Real> core::fmt::Debug for Chain<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Operands {
+            first,
+            rest,
+            extent: _,
+        } = &*self.0;
         f.debug_struct("Chain")
-            .field("first", &self.0.first)
-            .field("rest", &self.0.rest)
+            .field("first", first)
+            .field("rest", rest)
             .finish()
     }
 }
@@ -1754,7 +1761,8 @@ type Held<T> = (Cover<T>, Near<T>);
 
 /// `cover` with its point reading taken.
 fn held<T: Real>(cover: Cover<T>) -> Held<T> {
-    (cover.clone(), Near::of(cover.0))
+    let near = Near::of(&cover.0);
+    (cover, near)
 }
 
 /// A held cover's nearest from `site`.
@@ -1781,17 +1789,14 @@ enum Near<T: Real> {
 }
 
 impl<T: Real> Near<T> {
-    fn of(node: Node<T>) -> Self {
-        let each = |chain: Chain<T>| {
-            // The cover beside this reading holds the operands too.
-            chain.iter().cloned().map(Self::of).collect()
-        };
+    fn of(node: &Node<T>) -> Self {
+        let each = |chain: &Chain<T>| chain.iter().map(Self::of).collect();
         match node {
             Node::Piece(Piece::Net(_)) => Self::Net(node.world_box()),
             Node::Piece(Piece::HeldArc(arc)) => Self::Chords(arc.chord_reaches(), arc.gauge()),
             Node::Meet(chain) => Self::Meet(each(chain)),
             Node::Hull(chain) => Self::Hull(each(chain)),
-            other => Self::Node(other),
+            other => Self::Node(other.clone()),
         }
     }
 
@@ -1990,8 +1995,8 @@ pub fn padded_box<T: Bounds>((lo, hi): (Point3<T>, Point3<T>), pad: f64) -> Aabb
 /// joined by `join` in the order they were built, `((x0 ⋅ x1) ⋅ x2) ⋅ …`,
 /// the left-deep form's own order ([`Node`]).
 fn fold<T: Real, R>(chain: &Chain<T>, read: impl Fn(&Node<T>) -> R, join: impl Fn(R, R) -> R) -> R {
-    let operands = &chain.0;
-    (operands.rest.iter()).fold(read(&operands.first), |acc, n| join(acc, read(n)))
+    let Operands { first, rest, .. } = &*chain.0;
+    rest.iter().fold(read(first), |acc, n| join(acc, read(n)))
 }
 
 impl<T: Real> Node<T> {
