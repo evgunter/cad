@@ -497,7 +497,11 @@ lines.
   classed refuses. A seam's is read off which of its pieces survives.
   At a point that uniting a cut's tool made, the same sense is supplied by
   what the united tool kept, and by no second rule: it keeps an edge of a part
-  on just the sides where that lies in the closed body of no other part.
+  on just the sides where that lies in the closed body of no other part. An
+  edge between two faces that the uniting made one is dropped where no part
+  covers it too, so that it is gone says nothing, and the point refuses. *Not
+  yet:* the union names it
+  (`work/borders/a-cut-refuses-a-point-on-an-edge-that-uniting-its-tool-dropped.md`).
 - **An operand's corner that the result holds as several vertices** is a
   fragment of it: `Borders` at a boolean, `Keeps` at a split. A line that a
   face was parted along divides the corners that it ends at, whichever face

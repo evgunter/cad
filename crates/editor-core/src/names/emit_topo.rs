@@ -3124,6 +3124,15 @@ fn name_boolean_vertices<T: Decide>(
             |side| named_in_at(v, side),
             |side| corner_at(side, v),
         )?;
+        if held.is_empty() {
+            for &(of, k) in &own_keys {
+                if of == topo::Operand::B
+                    && let Some(ToolPoint::Untold) = tool_edges.at_vertex(k, b.table)?
+                {
+                    return Err(fused_tool_point(v));
+                }
+            }
+        }
         if !held.is_empty() {
             let sides: BTreeSet<_> = held.iter().map(|corner| corner.side).collect();
             let mut said: Vec<_> = held

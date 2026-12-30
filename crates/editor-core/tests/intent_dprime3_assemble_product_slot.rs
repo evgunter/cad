@@ -1289,6 +1289,64 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
     );
 }
 
+/// **A point on an edge of a part that uniting the parts dropped refuses**,
+/// in both orders. A round post stands on a round bar of its own radius, and
+/// the edges between the halves of its wall touch the bar from outside. Below
+/// the touch the bar's end leaves the wall open, so the halves are one face
+/// and the edge is gone, though the bar covers none of it. The bar moved
+/// across by 0.01 covers one of the two edges and leaves the other clear.
+///
+/// *Breaks if* an edge that the uniting dropped is read as one that a part
+/// covers: the point is then named as a crossing.
+#[test]
+fn a_point_on_an_edge_that_uniting_a_cuts_tool_dropped_refuses() {
+    let over = |across: f64| {
+        let (mut doc, frame) = block(doc("dprime3-dropped"), [0.0; 2], 1.0, 1.0);
+        let mut rods = Vec::new();
+        for (at, [u, v], length) in [
+            ([1.0, 1.5, 1.5], [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], 1.5),
+            (
+                [0.5, 1.5 + across, 2.0],
+                [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                4.0,
+            ),
+        ] {
+            let mut section = desc(Vec::new());
+            let circle = editor_core::LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+            };
+            section.loops.push(circle.into());
+            let (d, profile) = put(doc, Node::Profile(section));
+            let (profile, distance) = (profile.into(), len(length));
+            let slide = editor_core::straight();
+            let rod = Node::Extrude {
+                profile,
+                distance,
+                slide,
+            };
+            let (d, rod) = put(d, rod);
+            let placed;
+            (doc, placed) = fixture::against(d, frame, rod, &fixture::axes_at(at, u, v));
+            rods.push(placed);
+        }
+        let (doc, from) = laid_out(doc, frame, oblong([-0.5, 3.5], [0.0, 3.0]), [0.0, 2.8]);
+        Fused::less(doc, rods, from)
+    };
+    let touch = over(0.0);
+    for doc in [&touch.doc, &touch.turned()] {
+        let ev = run(doc, &EvalOptions::default());
+        assert!(ev.value(touch.by_union).is_some(), "the way round builds");
+        let said = ev
+            .node_error(touch.cut)
+            .expect("it refuses")
+            .kind
+            .to_string();
+        assert!(said.contains("stands where parts"), "{said}");
+    }
+    over(0.01).made_and_shared("moved across");
+}
+
 /// **A corner that several parts of a cut's tool share is the `Merged` of
 /// them**, in every order of the parts.
 ///

@@ -20,7 +20,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 use topo::{Body, EdgeKey, FaceKey, Operand, ToolVertex, VertexKey};
 
 use super::discriminate::NameRead;
-use super::emit::{NamingError, edge_ends, read_held, vertex_point};
+use super::emit::{NamingError, edge_ends, read_held, rims_between, vertex_point};
 use super::emit_topo::{
     CarrierArc, Cover, EdgeCarrier, carrier_arc, chord_within, edge_holds_as, joined_along,
     joined_candidates, live_edge_sides, live_vertex_edges, live_vertex_faces,
@@ -74,7 +74,8 @@ pub(super) enum ToolPoint {
     /// lines of the tool meet.
     Made(Meeting),
     /// Nothing says: an edge there is one that nothing tells of the tool
-    /// ([`Lies::Untold`]).
+    /// ([`Lies::Untold`]), or the uniting dropped an edge there that no part
+    /// covers.
     Untold,
 }
 
@@ -566,13 +567,16 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
     /// The material has an edge of the tool on just the sides of the vertex
     /// on which it lies outside every other of the tool's solids. On the
     /// others it lies in one's closed body, inside it or on its face, where
-    /// the uniting took the edge. A seam likewise.
+    /// the uniting took the edge. A seam likewise. An edge that ran between
+    /// two faces that a face here holds as one is no such edge: the uniting
+    /// dropped it where nothing covers it, so that it is gone says nothing.
     ///
-    /// `None` where an edge there is one that nothing tells of the tool.
+    /// `None` where an edge there is one that nothing tells of the tool, or
+    /// where a line is gone on a side and that says nothing.
     ///
     /// # Errors
     ///
-    /// As [`Self::lies`] and [`Self::at`].
+    /// As [`Self::lies`], [`Self::at`] and [`Self::dropped_at`].
     fn meeting(&self, at: &MaterialVertex<'_, T>) -> Result<Option<Meeting>, NamingError> {
         let p = vertex_point(at.body, at.vertex);
         let mut rims: BTreeMap<EdgeKey, [bool; 2]> = BTreeMap::new();
@@ -595,6 +599,12 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
                 add(rims.entry(l.edge).or_default(), has, l.same_way);
             }
         }
+        let gone = |has: &[bool; 2]| *has != [true; 2];
+        for r in self.dropped_at(at, p)? {
+            if rims.get(&r).is_none_or(gone) {
+                return Ok(None);
+            }
+        }
         let bounded: BTreeSet<FaceKey> = rims
             .keys()
             .flat_map(|&r| <[FaceKey; 2]>::from(self.faces(r)))
@@ -610,12 +620,49 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
             let line = if as_stored { [x, y] } else { [y, x] };
             add(seams.entry(line).or_default(), has, as_stored);
         }
+        let merged = |[x, y]: &[Vec<FaceKey>; 2]| {
+            let holds =
+                |held: &Vec<FaceKey>, side: &[FaceKey]| side.iter().any(|f| held.contains(f));
+            at.faces.iter().any(|held| holds(held, x) && holds(held, y))
+        };
+        if seams.iter().any(|(sides, has)| gone(has) && merged(sides)) {
+            return Ok(None);
+        }
         let across = at.faces.iter().filter(|held| !bounds(held));
         Ok(Some(Meeting {
             rims,
             seams,
             across: across.cloned().collect(),
         }))
+    }
+
+    /// **The tool's edges through `p` between two faces that one face at `at`
+    /// holds**, or between such a face and itself: the uniting can have made
+    /// one face of the two, and dropped the edge.
+    ///
+    /// # Errors
+    ///
+    /// As [`edge_holds_as`].
+    fn dropped_at(
+        &self,
+        at: &MaterialVertex<'_, T>,
+        p: Point3<T>,
+    ) -> Result<BTreeSet<EdgeKey>, NamingError> {
+        let mut out = BTreeSet::new();
+        for held in &at.faces {
+            for (i, &f) in held.iter().enumerate() {
+                for r in held[i..]
+                    .iter()
+                    .flat_map(|&g| rims_between(self.tool, f, g))
+                {
+                    let unread = matches!(EdgeCarrier::of_edge(self.tool, r)?, EdgeCarrier::Unread);
+                    if unread || edge_holds_as(self.tool, r, p, NameRead::OnMemberEdge, self.bnd)? {
+                        out.insert(r);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Those of `lain` that hold point `p`: a vertex there can be named by
