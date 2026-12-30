@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::{Bounds, Interval, Point3, Vec3};
 
-use super::{NurbsSurface, restricted_points};
+use super::{NurbsSurface, RectCell, points, restricted_points};
 
 /// The patch's piece over a rectangle, by knot cells
 /// ([`NurbsSurface::rect_pieces`]).
@@ -28,7 +28,7 @@ pub struct Pieces {
 #[derive(Debug)]
 struct Cell {
     spans: (usize, usize),
-    ends: [(Interval, Interval); 2],
+    ends: [(f64, f64); 2],
     /// The cell's own net, cut once a reading asks for it; `None` where a
     /// restriction refuses or a weight is not certified positive.
     cut: OnceLock<Option<Vec<Point3<Interval>>>>,
@@ -42,14 +42,16 @@ impl NurbsSurface<Interval> {
     /// and a weight over it not certified positive.
     pub fn rect_pieces(self, u: (f64, f64), v: (f64, f64)) -> Option<Pieces> {
         let cells: Vec<_> = (self.rect_cells(u, v)?.into_iter())
-            .map(|(win, eu, ev)| {
+            .map(|RectCell { win, u, v }| {
+                // The hull of the uncut window rests on this, and
+                // `NurbsSurface::new` has shown it of every weight.
                 let positive = (0..=win.span_u().degree()).all(|i| {
                     let row = win.row(i);
                     certainly_positive(&self.weights.values()[row..=row + win.span_v().degree()])
                 });
                 positive.then(|| Cell {
                     spans: (win.span_u().index(), win.span_v().index()),
-                    ends: [eu, ev],
+                    ends: [u, v],
                     cut: OnceLock::new(),
                 })
             })
@@ -117,8 +119,10 @@ impl Reach<'_> {
         (self.uncut.last()).map_or(self.cut, |(far, _)| far.max(self.cut))
     }
 
-    /// What [`Self::most`] comes to once narrowed all the way is no less:
-    /// that is the farthest of [`NurbsSurface::rect_net`]'s points.
+    /// What [`Self::most`] comes to once narrowed all the way is no less.
+    /// That is no more than the farthest of [`NurbsSurface::rect_net`]'s
+    /// points, and where the net has width it may be less: a cell whose
+    /// window answers is not cut, and a cut widens a net.
     pub fn least(&self) -> f64 {
         self.cut
     }
@@ -130,14 +134,16 @@ impl Reach<'_> {
         if self.most() <= self.cut {
             return Some(());
         }
-        let Some((_, cell)) = self.uncut.pop() else {
+        let Some(&(_, cell)) = self.uncut.last() else {
             return Some(());
         };
         let cut = cell.cut.get_or_init(|| {
             let win = self.surface.window(cell.spans.0, cell.spans.1)?;
-            restricted_points(win, cell.ends[0], cell.ends[1])
+            restricted_points(win, points(cell.ends[0]), points(cell.ends[1]))
         });
+        // A cell that is refused stays uncut, and its window's reach stands.
         self.cut = (self.cut).max(farthest(self.from, self.n, cut.as_ref()?)?);
+        self.uncut.pop();
         Some(())
     }
 }

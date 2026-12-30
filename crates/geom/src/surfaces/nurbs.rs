@@ -744,10 +744,11 @@ impl<T: Real> NurbsSurface<T> {
 
     /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the whole domain, read off
     /// the control net alone**, at one pass over it, where
-    /// [`Self::stretch_sup`] forms a product a cell. It is the looser by a
-    /// factor that grows with the weights' spread and with the net's extent
-    /// over its own steps (a hundred on a long thread's wall). For a reader
-    /// that multiplies it by a rounding, and by no more. At `Interval`
+    /// [`Self::stretch_sup`] forms a product a cell. It is the looser, by a
+    /// factor with no bound that grows with the weights' spread and with the
+    /// net's extent over its own steps. For a reader that multiplies it by a
+    /// rounding, and by no more: every other reads the one quotient bound
+    /// ([`geom_core::spline::derivative`]). At `Interval`
     /// certified, at `f64` the same expression in round-to-nearest. Not
     /// kept: a second reading passes over the net again.
     ///
@@ -761,8 +762,7 @@ impl<T: Real> NurbsSurface<T> {
     /// ‖S_u‖ ≤ (max ‖ΔA_i‖ + max ‖P − c‖ · max |ΔW_i|) / min w
     /// ```
     ///
-    /// over the pairs `i` along `u` whose knots differ, the others' share
-    /// of the basis being none. `c` is the first control point.
+    /// over the pairs `i` along `u`. `c` is the first control point.
     #[must_use]
     pub fn stretch_sup_of_net(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
         let (nu, nv) = self.control_counts();
@@ -776,7 +776,7 @@ impl<T: Real> NurbsSurface<T> {
             let (of, held) = (knots.structure(), knots.values());
             let p = of.degree();
             let (mut slope, mut weight) = (T::zero(), T::zero());
-            for i in (0..of.control_count() - 1).filter(|i| !of.same_run(i + 1, i + p + 1)) {
+            for i in 0..of.control_count() - 1 {
                 let scale =
                     geom_core::spline::span_derivative_scale(p, held[i + 1], held[i + p + 1]);
                 for line in 0..across {
@@ -1894,34 +1894,20 @@ impl NurbsSurface<Interval> {
     }
 
     fn read_rect_net(&self, u: (f64, f64), v: (f64, f64)) -> Option<Vec<Point3<Interval>>> {
-        let mut points = Vec::new();
-        for (win, eu, ev) in self.rect_cells(u, v)? {
-            points.extend(restricted_points(win, eu, ev)?);
+        let mut net = Vec::new();
+        for RectCell { win, u, v } in self.rect_cells(u, v)? {
+            net.extend(restricted_points(win, points(u), points(v))?);
         }
-        (!points.is_empty()).then_some(points)
+        (!net.is_empty()).then_some(net)
     }
 
-    /// The knot cells that `u × v` meets, each with its meet with it along
-    /// either axis; `None` for a rectangle past the knot domain.
-    #[allow(clippy::type_complexity)]
-    fn rect_cells(
-        &self,
-        u: (f64, f64),
-        v: (f64, f64),
-    ) -> Option<
-        Vec<(
-            SurfaceWindow<'_, Interval>,
-            (Interval, Interval),
-            (Interval, Interval),
-        )>,
-    > {
-        let (iu, iv) = (
-            Interval::from_bounds(u.0, u.1),
-            Interval::from_bounds(v.0, v.1),
-        );
-        // The knot reads here and in `clip_to_span` only select cells and
-        // clip ends: the restriction re-admits each end to the span's own
-        // knots (`blossom`'s `admit`) and refuses one outside it.
+    /// The knot cells that `u × v` meets, a touch included; `None` for a
+    /// rectangle past the knot domain.
+    ///
+    /// The knot reads here only select cells and clip ends: the restriction
+    /// re-admits each end to the span's own knots (`blossom`'s `admit`) and
+    /// refuses one outside it.
+    fn rect_cells(&self, u: (f64, f64), v: (f64, f64)) -> Option<Vec<RectCell<'_>>> {
         let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
             let (start, end) = knots.domain();
             start
@@ -1932,30 +1918,47 @@ impl NurbsSurface<Interval> {
         if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
             return None;
         }
-        let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
+        let located = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
+            let (from, to) = knots.locate(Interval::from_bounds(lo, hi))?;
+            Some(from.span().index()..=to.span().index())
+        };
+        let (su, sv) = (located(&self.knots_u, u)?, located(&self.knots_v, v)?);
         let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
             let values = knots.values();
             let a = lo.max(values.get(span.index())?.ends()?.lo());
             let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
-            (a <= b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+            (a <= b).then_some((a, b))
         };
         let mut cells = Vec::new();
-        for cu in su.0.span().index()..=su.1.span().index() {
-            for cv in sv.0.span().index()..=sv.1.span().index() {
+        for cu in su {
+            for cv in sv.clone() {
                 let Some(win) = self.window(cu, cv) else {
                     continue;
                 };
-                let (Some(eu), Some(ev)) = (
+                let (Some(u), Some(v)) = (
                     clip_to_span(&self.knots_u, win.span_u(), u),
                     clip_to_span(&self.knots_v, win.span_v(), v),
                 ) else {
                     continue;
                 };
-                cells.push((win, eu, ev));
+                cells.push(RectCell { win, u, v });
             }
         }
         Some(cells)
     }
+}
+
+/// A knot cell that a rectangle meets, and their meet
+/// ([`NurbsSurface::rect_cells`]).
+struct RectCell<'a> {
+    win: SurfaceWindow<'a, Interval>,
+    u: (f64, f64),
+    v: (f64, f64),
+}
+
+/// Two chart ends as points.
+fn points((a, b): (f64, f64)) -> (Interval, Interval) {
+    (Interval::from_bounds(a, a), Interval::from_bounds(b, b))
 }
 
 impl NurbsSurface<Interval> {
@@ -2004,52 +2007,22 @@ impl NurbsSurface<Interval> {
         if !(u.0 < u.1 && v.0 < v.1) {
             return None;
         }
-        let (iu, iv) = (
-            Interval::from_bounds(u.0, u.1),
-            Interval::from_bounds(v.0, v.1),
-        );
-        // The knot reads here and in `clip_to_span` only select cells and
-        // clip ends: the restriction re-admits each end to the span's own
-        // knots (`blossom`'s `admit`) and refuses one outside it.
-        let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
-            let (start, end) = knots.domain();
-            start
-                .ends()
-                .zip(end.ends())
-                .is_some_and(|(start, end)| start.hi() <= lo && lo <= hi && hi <= end.lo())
-        };
-        if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
-            return None;
-        }
-        let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
-        let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
-            let values = knots.values();
-            let a = lo.max(values.get(span.index())?.ends()?.lo());
-            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
-            (a < b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
-        };
         let mut acc: Option<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)> = None;
-        for cu in su.0.span().index()..=su.1.span().index() {
-            for cv in sv.0.span().index()..=sv.1.span().index() {
-                let Some(win) = self.window(cu, cv) else {
-                    continue;
-                };
-                let (Some(eu), Some(ev)) = (
-                    clip_to_span(&self.knots_u, win.span_u(), u),
-                    clip_to_span(&self.knots_v, win.span_v(), v),
-                ) else {
-                    continue;
-                };
-                let piece = restricted_jet(win, eu, ev)?;
-                acc = Some(match acc {
-                    None => piece,
-                    Some(a) => (
-                        hull_vec(a.0, piece.0),
-                        hull_vec(a.1, piece.1),
-                        hull_vec(a.2, piece.2),
-                    ),
-                });
+        for RectCell { win, u, v } in self.rect_cells(u, v)? {
+            // A cell the rectangle only touches has no partials of its own
+            // there: its neighbour within it encloses the line between them.
+            if !(u.0 < u.1 && v.0 < v.1) {
+                continue;
             }
+            let piece = restricted_jet(win, points(u), points(v))?;
+            acc = Some(match acc {
+                None => piece,
+                Some(a) => (
+                    hull_vec(a.0, piece.0),
+                    hull_vec(a.1, piece.1),
+                    hull_vec(a.2, piece.2),
+                ),
+            });
         }
         acc
     }

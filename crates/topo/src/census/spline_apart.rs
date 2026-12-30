@@ -65,7 +65,8 @@ impl Part {
     /// image was decided to lie on its edge ([`crate::cover::RowAllowance`]'s
     /// width, on the same terms), and the way from the sheet's end to where
     /// an image runs past it, at a bound on the sheet's speed. An image runs
-    /// past by its rounding, and there the loosest bound will do.
+    /// past by its rounding, and there the loosest bound will do: past by
+    /// more, the allowance is too wide and the face is not shown apart.
     fn of<T: geom_brep::ScalarLanes + Certifies>(
         body: &Body<T>,
         face: FaceKey,
@@ -182,11 +183,13 @@ impl<T: geom_brep::ScalarLanes + Certifies> Hull<T> {
         let along = |x: f64, y: f64, z: f64| {
             let far = |n| self.reach(Point3::origin(), n);
             let mut ends = [far(Vec3::new(-x, -y, -z))?, far(Vec3::new(x, y, z))?];
-            // To an eighth of its width at either end.
+            // To a thirty-second of its width at either end: a coarser aim
+            // parts fewer pairs, and past this each end of a thread's wall
+            // is a cell or more a turn.
             while let [lo, hi] = &ends
                 && let Some(wide) = [lo, hi]
                     .iter()
-                    .position(|end| 8.0 * end.slack() > lo.most() + hi.most())
+                    .position(|end| 32.0 * end.slack() > lo.most() + hi.most())
             {
                 ends[wide].narrow()?;
             }
@@ -340,9 +343,10 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
         q.with_edge(p.with_edge(gap))
     };
     let parts = |gap: Interval| gap.ends().is_some_and(|gap| gap.lo() >= band.escalate());
-    // Each reach is narrowed until the gap parts the two, or until none is
-    // left however far they come in, or all the way: a gap that is not
-    // definite either way is decided on the nets' own.
+    // Each reach is narrowed until the gap parts the two, or until they cross
+    // past the band however far they come in, or all the way: a gap that is
+    // not definite either way is decided on the nets' own. A definite one is
+    // answered, and recorded, where the narrowing stopped.
     let ahead = |n: Vec3<f64>| {
         let mut ends = [p.reach(from, n)?, q.reach(from, -n)?];
         loop {
@@ -352,7 +356,12 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
                 return shown.ends().map(|_| shown);
             }
             let hoped = left(n, [ends[0].least(), ends[1].least()]);
-            if hoped.ends().is_some_and(|hoped| hoped.hi() <= 0.0) {
+            // While nothing of one is cut there is no hope to read: its least
+            // is no number's.
+            if hoped
+                .ends()
+                .is_some_and(|hoped| hoped.hi() <= -band.escalate())
+            {
                 return Some(hoped);
             }
             ends[slacker].narrow()?;
@@ -388,5 +397,69 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
             false
         }
         Err(never) => match never {},
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Band, Tol};
+
+    use super::{OneCarrierRead, spline_faces_apart};
+    use crate::spline_region::rows::{ruled, sheet};
+
+    /// The part of `ruled(rows)` over `x` (in the chart, `0..=1`) by
+    /// `v0..=v1`, with a corner at each knot its sides pass, so that every
+    /// side is straight.
+    #[allow(clippy::cast_precision_loss)]
+    fn part(
+        rows: &[(f64, f64)],
+        x: (f64, f64),
+        (v0, v1): (f64, f64),
+    ) -> (crate::Body<f64>, crate::FaceKey) {
+        let n = rows.len() - 1;
+        let knots = (1..n)
+            .map(|i| i as f64 / n as f64)
+            .filter(|&k| v0 < k && k < v1);
+        let up: Vec<f64> = core::iter::once(v0).chain(knots).chain([v1]).collect();
+        let near = up.iter().map(|&v| (x.1, v));
+        let far = up.iter().rev().map(|&v| (x.0, v));
+        sheet(&ruled(rows), &near.chain(far).collect::<Vec<_>>())
+    }
+
+    /// **The first cell cut does not answer for the ones after it**: the
+    /// cell whose window reaches farthest is cut by the part's edge to just
+    /// under a flat face, and the next runs five units through that face.
+    /// The pair is not shown apart, and is answered as crossing: nothing is
+    /// left in band, which is where the first cell's own gap lies.
+    #[test]
+    fn a_part_is_read_past_its_first_cell_cut() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wave = [(-1.0, 10.0), (-0.5, -5.0), (0.5, 5.0), (1.0, -5.0)];
+        // The first side of the wave passes z = 0 at two thirds of its cell.
+        let (a, wall) = part(&wave, (0.1, 0.9), (2.0 / 9.0, 0.9));
+        let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+        for gap in [30.0, 16.0, 5.0, 1.5, 0.0] {
+            let foot = gap * band.zero();
+            let block = crate::test_support::prism_z::<f64>(&square, foot, 1.0, Tol::witness());
+            let (b, under) = (&block.body, block.bottom_face);
+            for ((x, fx), (y, fy)) in [((&a, wall), (b, under)), ((b, under), (&a, wall))] {
+                let frame = Bracket::open();
+                assert!(!spline_faces_apart(x, fx, y, fy, band), "{gap} ε");
+                let read = frame.finish();
+                assert!(
+                    read.escalations.is_empty(),
+                    "{gap} ε: {:?}",
+                    read.escalations
+                );
+                assert_eq!(read.verdicts.len(), 1, "{gap} ε");
+                assert_eq!(
+                    read.verdicts[0].predicate,
+                    OneCarrierRead::NetsApart.erased(),
+                    "{gap} ε"
+                );
+            }
+        }
     }
 }
