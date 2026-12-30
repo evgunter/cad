@@ -481,34 +481,43 @@ fn joins_in_doubt(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<String> {
 /// revolve with its seam at the angle given. Their wall runs through the
 /// radii given at its foot, its joint and its top.
 fn placed_collars(
-    mut doc: ProfileDoc,
+    doc: ProfileDoc,
     seams: [f64; 2],
     [foot, joint, top]: [f64; 3],
 ) -> (ProfileDoc, [Operand; 2]) {
-    let placed = [(seams[0], 0.0, foot, joint), (seams[1], 2.0, joint, top)].map(
-        |(seam, base, below, above)| {
-            let outline = [(0.0, 0.0), (below, 0.0), (above, 2.0), (0.0, 2.0)];
-            let (d, section) = insert(
-                doc.clone(),
-                Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
-                    ids: Vec::new(),
-                    on: None,
-                }),
-            );
-            let turn = Formula::turn_over(1).unwrap();
-            let up = crate::fixture::along_y();
-            let (d, collar) = insert(
-                d,
-                crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
-            );
-            let (s, c) = f64::to_radians(seam).sin_cos();
-            let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
-            let (d, placed) = in_world(d, Operand::output(collar, 0), &at, Tol::witness());
-            doc = d;
-            Operand::Node(placed)
-        },
-    );
+    let lower = ((seams[0], 0.0), 2.0, [foot, joint]);
+    let upper = ((seams[1], 2.0), 2.0, [joint, top]);
+    frusta(doc, [lower, upper])
+}
+
+/// A collar's seam's angle and its foot's height, its own height, and its radii
+/// at its foot and at its top.
+type Frustum = ((f64, f64), f64, [f64; 2]);
+
+/// Two collars about `z`, each a full revolve.
+fn frusta(mut doc: ProfileDoc, collars: [Frustum; 2]) -> (ProfileDoc, [Operand; 2]) {
+    let placed = collars.map(|((seam, base), height, [below, above])| {
+        let outline = [(0.0, 0.0), (below, 0.0), (above, height), (0.0, height)];
+        let (d, section) = insert(
+            doc.clone(),
+            Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::polygon(outline).unwrap().into()],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let turn = Formula::turn_over(1).unwrap();
+        let up = crate::fixture::along_y();
+        let (d, collar) = insert(
+            d,
+            crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
+        );
+        let (s, c) = f64::to_radians(seam).sin_cos();
+        let at = axes_at([0.0, 0.0, base], [c, s, 0.0], [0.0, 0.0, 1.0]);
+        let (d, placed) = in_world(d, Operand::output(collar, 0), &at, Tol::witness());
+        doc = d;
+        Operand::Node(placed)
+    });
     (doc, placed)
 }
 
@@ -758,6 +767,33 @@ fn two_cone_collars_and_a_post_name_alike_in_every_order() {
             None => held = Some(read),
         }
     }
+}
+
+/// **A cone whose wall a pocket opens at its seam unites with one that fills
+/// the pocket**, and the one wall closes on itself. Its seam is a piece of the
+/// first cone's below the pocket and the second's from there, so it is named for
+/// both. *Breaks if* an edge with one face on both its sides is read as having
+/// one side: the union then refuses.
+#[test]
+fn a_wall_closed_over_a_pocket_at_its_seam_is_named_for_both_seams() {
+    let doc = ProfileDoc::empty_derived("a_filled_pocket", Tol::witness());
+    let below = ((0.0, 0.0), 1.0, [1.0, 1.25]);
+    let above = ((0.0, 0.6), 1.2, [1.15, 1.45]);
+    let (doc, [below, above]) = frusta(doc, [below, above]);
+    let (doc, pocketed) = less(doc, below, [0.8, -0.1, 0.6], [1.6, 0.1, 1.1]);
+    let (doc, union) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![above.into(), Operand::Node(pocketed).into()]),
+        },
+    );
+    let ev = run(&doc, union);
+    let held = names(&ev, union);
+    assert_eq!(count(&held, EntityKind::Face), 3, "two caps and one wall");
+    assert_eq!(count(&held, EntityKind::Edge), 3, "two rims and one seam");
+    let slope = std::f64::consts::PI * 1.8 / 3.0;
+    let whole = slope * (1.0 + 1.45 + 1.45 * 1.45);
+    close(volume(&ev, union), whole, "the whole cone");
 }
 
 /// **Three stacked cylinders and a post through the upper two, in every

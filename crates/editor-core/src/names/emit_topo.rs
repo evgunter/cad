@@ -2710,12 +2710,12 @@ enum JoinedCover {
 }
 
 /// The operand faces that each of the two faces beside edge `e` of a
-/// boolean's result holds, by operand.
+/// boolean's result holds, by operand: one face's twice where it is on both
+/// sides of `e`.
 ///
 /// # Errors
 ///
-/// [`NamingError::UnsupportedSeamSides`] where `e` lies between two faces
-/// that are one, or more than two.
+/// [`NamingError::UnsupportedSeamSides`] where `e` bounds more than two faces.
 fn held_of_operands(
     e: EdgeKey,
     inc: &Incidence,
@@ -2728,11 +2728,17 @@ fn held_of_operands(
              and in a tier-1-valid body each live edge has two half-edges, each in a face's loop"
         )
     };
-    let [f0, f1] = faces.as_slice() else {
-        return Err(NamingError::UnsupportedSeamSides {
-            edge: e,
-            shape: SeamSidesShape::NotTwoFaces,
-        });
+    let (f0, f1) = match faces.as_slice() {
+        [f0, f1] => (f0, f1),
+        // The wrap edge of a wall that closes on itself: the wall is on both
+        // sides.
+        [wall] => (wall, wall),
+        _ => {
+            return Err(NamingError::UnsupportedSeamSides {
+                edge: e,
+                shape: SeamSidesShape::NotTwoFaces,
+            });
+        }
     };
     let descents = |f: FaceKey| -> Result<Vec<OpSide<FaceKey>>, NamingError> {
         Ok(match held_faces.get(&f).filter(|h| h.holds.len() >= 2) {

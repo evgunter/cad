@@ -5622,17 +5622,24 @@ enum FoldRow {
 ///
 /// `node` is the fold's node and its own read, `row` the kernel's row that
 /// `named` names, `holdings` the step's, and `acc` the accumulation's table.
+///
+/// # Errors
+///
+/// [`names::NamingError::HoldingsUnread`] where what a face of the result holds
+/// is unread: which faces the one read is glued of is then not known.
 fn name_all_held(
     named: &mut crate::coincide::NamedCoincidence,
     (node, own_read): (RecipeNodeId, crate::VarId),
     row: &topo::Coincidence,
     holdings: &topo::Holdings,
     acc: &names::NameTable,
-) {
+) -> Result<(), names::NamingError> {
     use std::collections::BTreeSet;
     use topo::DecisionSite::{ArcOnFace, LineOnFace};
+    // Every other site decides on the operands' own faces, before the glue, or
+    // on edges alone: the face it says is the one it read.
     if !matches!(row.site, ArcOnFace | LineOnFace) {
-        return;
+        return Ok(());
     }
     let face = row.every_cell().find_map(|cell| match cell {
         topo::RowCell::Input {
@@ -5641,26 +5648,39 @@ fn name_all_held(
         } => Some(f),
         _ => None,
     });
-    let Some(face) = face else { return };
-    let said = |f| crate::coincide::cell_name(acc, topo::Cell::Face(f)).cloned();
-    let Some(said_one) = said(face) else { return };
-    let acc_faces = |held: &topo::Held| -> BTreeSet<topo::FaceKey> {
-        let faces = held.faces().into_iter().flatten();
-        faces.filter(|&&(m, _)| m == 0).map(|&(_, f)| f).collect()
+    // An edge of the accumulation in a face of the joining member, which is a
+    // finished body: no two faces of it are glued here.
+    let Some(face) = face else { return Ok(()) };
+    let said = |f: topo::FaceKey| {
+        let name = crate::coincide::cell_name(acc, topo::Cell::Face(f)).cloned();
+        name.unwrap_or_else(|| {
+            unreachable!(
+                "accumulation face {f:?} is unnamed: a fold step's table is total over the body \
+                 that it names"
+            )
+        })
     };
-    let beside: BTreeSet<topo::FaceKey> = holdings
-        .faces()
-        .map(|(_, held)| acc_faces(held))
-        .filter(|held| held.contains(&face))
-        .flatten()
-        .collect();
-    let all: BTreeSet<names::StableName> = beside.into_iter().filter_map(said).collect();
+    let mut beside: BTreeSet<topo::FaceKey> = BTreeSet::new();
+    for (f, held) in holdings.faces() {
+        let held = names::read_held(Some(held), Some(f))?;
+        let ours: BTreeSet<_> = held
+            .into_iter()
+            .flatten()
+            .filter(|&&(m, _)| m == 0)
+            .map(|&(_, g)| g)
+            .collect();
+        if ours.contains(&face) {
+            beside.extend(ours);
+        }
+    }
+    let all: BTreeSet<names::StableName> = beside.into_iter().map(said).collect();
+    // Glued of that face alone, or of pieces with one name: the row says it.
     if all.len() < 2 {
-        return;
+        return Ok(());
     }
     let one = crate::coincide::NamedCell::Entity {
         input: own_read,
-        name: said_one,
+        name: said(face),
     };
     let glued = names::StableName {
         kind: names::EntityKind::Face,
@@ -5673,6 +5693,7 @@ fn name_all_held(
             name: glued.clone(),
         };
     }
+    Ok(())
 }
 
 /// Whether the fold row `row` joined two edges of one line: every member
@@ -6564,7 +6585,8 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     .map_err(NodeErrorKind::Naming)?;
                 let [mut named] = <[_; 1]>::try_from(named)
                     .unwrap_or_else(|_| unreachable!("one row names one row"));
-                name_all_held(&mut named, (id, own_read), row, &out.holdings, &acc_view);
+                name_all_held(&mut named, (id, own_read), row, &out.holdings, &acc_view)
+                    .map_err(NodeErrorKind::Naming)?;
                 if joins_one_line(&named) {
                     fold_rows.push(FoldRow::Structure);
                     continue;
