@@ -38,11 +38,16 @@ across the seam a few ε from the corner, they refused then too.
 The corner is asked whether it coincides with its own place on the arc that
 its germ leaves the joint along, and not which side of the joint it is on.
 
-- **Where the section leaves away from the seam** the corner lies on that
-  arc, whether it is the joint or a point beside it: one body, and it builds.
-  That holds on the seam's `+` side and, mirrored, on its `-` side
+- **Where the section leaves away from the seam, and the corner is within 10 ε
+  of the joint,** the corner lies on that arc, whether it is the joint or a
+  point beside it: one body, and it builds. That holds on the seam's `+` side
+  and, mirrored, on its `-` side
   (`a_pocket_cornered_in_the_band_of_the_seam_builds_from_its_corner` and its
   low side's, `crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`).
+  The band is one round the joint, and a slanted section's joint stands
+  further off than the seam: such a corner still refuses where it is more than
+  10 ε from the joint and both arcs' boxes hold it
+  (`a-slanted-section-refuses-between-its-joints-band-and-its-arcs-boxes`).
 - **Where it runs over the seam to the corner** the corner stands past that
   arc's end. The joint is then either the corner's own vertex or one more, a
   few ε from it, and the operation refuses by the distance between the two
@@ -51,3 +56,7 @@ its germ leaves the joint along, and not which side of the joint it is on.
 The joint stands in the band of the brick's own face there, which places it
 neither in nor out. Its placement is asked for only where a chord ends at the
 joint or runs through it (`boolean::node::refuse_wanted`).
+
+A notch through the wall's rim and a half ball's flat face, as near the seam,
+refuse by other names
+(`a-corner-on-a-closed-walls-rim-or-a-half-balls-flat-face-in-the-band-of-its-seam-refuses`).

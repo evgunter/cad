@@ -816,6 +816,11 @@ pub(super) fn refuse_wanted<T: Decide + crate::props::AtRestPolicy>(
 /// germ on either arc the section passes whole, inside or out, and this says
 /// nothing. Two sites that are not told apart along the arc
 /// read as the one nearer that leaves toward the joint.
+///
+/// **What catches a joint wrongly cleared** is the join: it pairs a chord's
+/// ends on one arc and never past the arc's end, so the ends of a chord that
+/// runs through the joint are left over and refuse (`UnpairedLooseEnds`). A
+/// mistake here is a refusal and no wrong body.
 fn no_chord_reaches<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): (&Body<T>, &Body<T>),

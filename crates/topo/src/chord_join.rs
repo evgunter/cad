@@ -4025,7 +4025,9 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let joints1 = at_joint(p1)?;
     let (seat1, from, at_end) = match (joints1.beside(), joints1.at()) {
         // In the band of a joint the chord leaves from its site's own place
-        // on the arc, by the end it leaves the joint from.
+        // on the arc, by the end it leaves the joint from: the direction
+        // first, then the foot, as `CarriedSection::left` reads a germ's
+        // there, by its own decision of the direction.
         (Some(end), _) => {
             let end = match end {
                 geom_brep::SpanEnd::Start => lo,

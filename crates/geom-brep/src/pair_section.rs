@@ -5674,6 +5674,13 @@ impl<T: Decide> CarriedComponent<T> {
     /// The place is by `end`: an arc that goes once round has both its ends
     /// at one joint, and a site by its other end lies on it as well.
     ///
+    /// **The direction picks the end, and the foot is read by that end.** Two
+    /// readers keep that order, each with its own decision of the direction:
+    /// [`CarriedSection::left`] for a germ (`SectionSiteRead::JointHeading`),
+    /// and `topo`'s `chord_join` for a chord's end, through
+    /// [`EndsAt::foot`] (`ChordJoinRead::CarriedLeave`). A change to the one
+    /// is owed to the other.
+    ///
     /// # Errors
     ///
     /// `beside`, where the arc does not hold the site by `end`; a desync of
@@ -6250,6 +6257,9 @@ impl<T: Decide> CarriedSection<T> {
             match joint_stand(joint.point, p, band)? {
                 JointStand::At => return Ok(Placed::Read(SiteReading::AtJoint(ends))),
                 JointStand::Beside(beside) => {
+                    // No section known to be carried has two joints this
+                    // near: the arc between them is too short to march, or
+                    // the two arcs stand too near to be held apart.
                     if beside_one.replace((ends, beside.clone())).is_some() {
                         return Err(beside.refuse());
                     }
@@ -6258,6 +6268,8 @@ impl<T: Decide> CarriedSection<T> {
             }
         }
         if let Some((ends, beside)) = beside_one {
+            // No section known to be carried has a node this near a joint:
+            // the listing refuses the pose.
             self.off_node_boxes(p, &apart, band)?;
             return Ok(Placed::Beside(ends, beside));
         }
@@ -6420,6 +6432,10 @@ impl<T: Decide> CarriedSection<T> {
         let (mut foot, up) = self.leaving(&ends, dir, band)?;
         if let Some(beside) = beside {
             let joined = ends.ends.map(|(k, _)| k);
+            // No section known to be carried has a third arc this near: the
+            // carry holds an arc that shares neither joint nor node with
+            // these two apart from them, and one that shares another joint
+            // comes this near only past an arc too short to march.
             for (k, c) in self.components.iter().enumerate() {
                 if !joined.contains(&k) && c.witness(p, band)?.is_some() {
                     return Err(beside.refuse());

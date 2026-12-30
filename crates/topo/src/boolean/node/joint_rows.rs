@@ -10,21 +10,27 @@ use geom_core::{Band, Tol};
 use super::{BooleanError, UnplacedJoint, refuse_wanted};
 use crate::boolean::BooleanReduction;
 use crate::test_support::{barrel_solid, brick, finished, straight_barrel};
-use crate::{BooleanOp, boolean_reduce};
+use crate::{Body, BooleanOp, Operand, boolean_reduce};
 
 const PLACED: &str = "the row's own placement";
 
-/// The reduction of the wall and a brick over `y`, 0.3 high.
-fn pocket(y: (f64, f64)) -> BooleanReduction<f64> {
+/// The reduction of the wall, as operand `wall`, and `tool`.
+fn met(tool: Body<f64>, wall: Operand) -> BooleanReduction<f64> {
     let tol = Tol::witness();
-    let wall = barrel_solid(&straight_barrel(), (0.2, 0.7), tol);
-    let wall = finished("the wall", wall, tol);
-    let brick = finished(
-        "the brick",
-        brick::<f64>((0.5, 1.5), y, (0.3, 0.6), tol),
-        tol,
-    );
-    boolean_reduce(BooleanOp::Intersect, &wall, &brick, tol).unwrap()
+    let solid = barrel_solid(&straight_barrel(), (0.2, 0.7), tol);
+    let solid = finished("the wall", solid, tol);
+    let tool = finished("the tool", tool, tol);
+    let (a, b) = match wall {
+        Operand::A => (&solid, &tool),
+        Operand::B => (&tool, &solid),
+    };
+    boolean_reduce(BooleanOp::Intersect, a, b, tol).unwrap()
+}
+
+/// The reduction of the wall, as operand `wall`, and a brick over `y`, 0.3
+/// high.
+fn pocket(y: (f64, f64), wall: Operand) -> BooleanReduction<f64> {
+    met(brick((0.5, 1.5), y, (0.3, 0.6), Tol::witness()), wall)
 }
 
 /// Asks after every joint of the sections that `red`'s germs ride, each
@@ -93,13 +99,19 @@ fn asked(red: &BooleanReduction<f64>, keep: bool) -> (usize, bool) {
 /// joint asked for the nearest.
 #[test]
 fn a_joint_is_wanted_where_a_chord_runs_through_it() {
-    for (y, wanted) in [
-        ((-0.13, 0.17), true),
-        ((0.05, 0.17), false),
-        ((-0.17, -0.05), false),
-    ] {
-        let red = pocket(y);
-        assert_eq!(asked(&red, true), (2, wanted), "{y:?}");
-        assert_eq!(asked(&red, false), (2, true), "{y:?}, no germ");
+    for wall in [Operand::A, Operand::B] {
+        for (y, wanted) in [
+            ((-0.13, 0.17), true),
+            ((0.05, 0.17), false),
+            ((-0.17, -0.05), false),
+        ] {
+            let red = pocket(y, wall);
+            assert_eq!(asked(&red, true), (2, wanted), "{y:?}, the wall {wall:?}");
+            assert_eq!(
+                asked(&red, false),
+                (2, true),
+                "{y:?}, the wall {wall:?}, no germ"
+            );
+        }
     }
 }
