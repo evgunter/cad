@@ -626,9 +626,10 @@ fn two_leaned(
 
 /// **Two round walls that fold along the edge between them are refused**, cut
 /// at their folds, at the vertices, or a little off them, where the edge that
-/// holds the fold reads no class. The same walls side by side lie flat there,
-/// and nothing says that they fold. The walls are moved, so the bodies have
-/// other findings, and the vertices are asked alone.
+/// holds the fold is: by the turn where it reads no class, and else, where a
+/// coarse ε puts the cut farther off, for its two signs. The same walls side
+/// by side lie flat there, and nothing says that they fold. The walls are
+/// moved, so the bodies have other findings, and the vertices are asked alone.
 #[test]
 fn two_round_walls_that_fold_along_their_edge_are_refused_at_rest() {
     let tol = Tol::witness();
@@ -649,6 +650,7 @@ fn two_round_walls_that_fold_along_their_edge_are_refused_at_rest() {
                         *kind == ChangeKind::Fold
                     }
                     ValidationError::EdgeTurnFolds { kind, .. } => *kind == ChangeKind::Fold,
+                    ValidationError::MixedDihedral { .. } => !side_by_side,
                     ValidationError::TurnUndecidedAtRest { .. } => panic!("{finding:?}"),
                     _ => false,
                 };
