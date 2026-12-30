@@ -560,8 +560,12 @@ is made of these names.
 **A cavity's face can be a part of a face's twin, or several twins in one**,
 where the inset's cuts bound other faces than the wall's. Several are their
 `Merged` set. A part takes `Keeps` over the edges that bound it, each cited by
-its name on the cavity: no divider of its own cut it, its own boundary closes
-across it. A part never carries its twin's name alone, so a name that one inset
+its name on the cavity. What parts it can be its own boundary closing across
+it, or a hole that grows over a face which it never touched, and an edge of a
+part can then be one that a neighbour of the face had. `Borders` would tie the
+two parts beside a hole, since both border its one wall, and the edges that
+bound each tell them apart. That is all that N2 asks: a predicate that is made
+of names alone, and that fits what was cut. A part never carries its twin's name alone, so a name that one inset
 gave the whole does not come to mean a piece of it at another. A face that the
 inset used up has no twin and no name, and one that names it resolves
 `Vanished`.

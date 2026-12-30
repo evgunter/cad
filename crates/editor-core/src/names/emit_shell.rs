@@ -93,9 +93,10 @@ fn sole_seg(name: &StableName) -> RoleSeg {
 }
 
 /// **`Keeps` of a piece of a face that the inset parted** (N2): the lines of
-/// the edges that bound it, each as `line` reads it. Nothing foreign cuts such
-/// a face, its own boundary closes across it, so each of the piece's edges
-/// holds a stretch of an edge that the face had.
+/// the edges that bound it, each as `line` reads it. A hole's grown wall can be
+/// what parts it, and an edge of the piece one that a neighbour of the face
+/// had. The two pieces beside a hole both border its one wall, so the walls
+/// that `Borders` cites would tie them, and the edges tell them apart.
 fn keeps<T: geom_core::Real>(
     body: &Body<T>,
     piece: FaceKey,
@@ -306,12 +307,20 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         let (name, tied) = twin_faces(origin.faces())?;
         put(EntityKey::Face(*twin), sole_seg(&name), tied)?;
     }
-    // What the twin at `v` of `face` is of: `face`, and those it is one with.
-    let twin_at = |v: VertexKey, face: FaceKey| -> Vec<FaceKey> {
+    // The name of what the twin at `v` of `face` is of: `face`, and those it is
+    // one with. A corner on an edge has one face across it, but where a second
+    // cut comes to it from there. Of two it is the first by name, which no order
+    // of the arena changes.
+    let twin_at = |v: VertexKey, face: FaceKey| -> Result<(StableName, bool), NamingError> {
         let there = body.faces_of_vertex(v).unwrap_or_default();
-        let row = (rec.inner.iter())
-            .find(|(twin, origin)| origin.faces().contains(&face) && there.contains(twin));
-        row.map_or_else(|| vec![face], |(_, origin)| origin.faces().to_vec())
+        let rows = (rec.inner.iter())
+            .filter(|(twin, origin)| origin.faces().contains(&face) && there.contains(twin));
+        let names = rows.map(|(_, origin)| twin_faces(origin.faces()));
+        let names = names.collect::<Result<BTreeSet<_>, _>>()?;
+        names
+            .into_iter()
+            .next()
+            .map_or_else(|| twin_faces(&[face]), Ok)
     };
     // A run the inset parted anew: its pieces are named once their ends
     // are, below.
@@ -336,7 +345,7 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             // wall do not meet.
             VertexOrigin::Crossing { edge, face, starts } => {
                 let (edge, tied) = twin_run(&[edge])?;
-                let (face, face_tied) = twin_faces(&twin_at(*twin, face))?;
+                let (face, face_tied) = twin_at(*twin, face)?;
                 let seg = RoleSeg::Crossing {
                     edge: NameRef::new(edge),
                     face: NameRef::new(face),
