@@ -110,6 +110,12 @@ settle further apart than that. With that question left out all three certify ag
 question about the members' steps they do not. It cannot just go: without it a box about two places settles
 at one (`a_box_of_seeds_whose_middle_settles_is_still_at_neither_of_two_places`).
 
+**Open: the bound holds on one side alone.** `Search::closes` asks that the share of the way that a step leaves
+be at most 0.9. A share under -0.9 passes, and there the step goes past the place by more than nine tenths of
+the way, so those steps need not shrink either. The sine is about that of the side that is asked, with the ray on the
+other side of the edge. The foot rescues some. Not measured: of the 34 boxes left, how many hold a member whose
+share is under -0.9, and, if most do, what the bound on both sides costs in certified rays.
+
 ## What a proof would take
 
 A proof would take two things: a bound on the edge's curvature over the
