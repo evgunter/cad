@@ -5568,7 +5568,7 @@ pub(super) fn projected_envelope<T: Decide>(
             #[cfg(test)]
             let drift = super::mutants::cone_drift(sin - s, cos - c).unwrap_or(drift);
             let drift = Held::read(drift);
-            let stands = (Held::read(v_reach) + radius_off + incidence + d) / reach(one - drift)?;
+            let stands = Held::read(v_reach) + incidence + d;
             Some(radius_off + drift * stands)
         }
         _ => None,
