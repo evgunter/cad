@@ -32,3 +32,6 @@ refusal leaves as an image that did not derive.
 With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
+
+The same reading refuses a plain union, a cone's pocket filled again:
+`work/sectarms/a-pocket-filled-again-on-a-cone-refuses.md` (P0).

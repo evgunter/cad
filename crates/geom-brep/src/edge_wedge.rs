@@ -3782,17 +3782,70 @@ mod tests {
     fn a_fold_is_told_beside_a_turn_that_is_not_decided() {
         let near = 6.0 * band().zero();
         let steps = [[near, 1.0], [0.0, -1.0], [-2.0, 1.0]];
-        let control = steps.into_iter().zip([0.0, 0.5, 1.0]);
-        let control = control
-            .flat_map(|([y, z], x)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, z)])
+        on_the_floor(&steps, &|walk| {
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+            let each = walk.each_change(reach, band()).expect("a row of the wall");
+            let kinds: Vec<_> = each
+                .expect("it is read")
+                .into_iter()
+                .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+                .collect();
+            assert_eq!(kinds, [Err(WedgeRung::Normal), Ok(ChangeKind::Fold)]);
+            let one = walk.changes(reach, band()).expect("a row of the wall");
+            assert_eq!(
+                one.map(|_| ()).map_err(|e| e.rung()),
+                Err(WedgeRung::Normal)
+            );
+        });
+    }
+
+    /// **So has a fold beside a stretch that may hide turns.** A wall has no
+    /// width over a stretch of the edge, so nothing says which way it leans
+    /// there; past the stretch it folds. Where the stretch starts the edge,
+    /// no side is told beside that end.
+    #[test]
+    fn a_fold_is_told_beside_a_stretch_that_is_not() {
+        let fold = [[0.0, -1.0], [-2.0, 1.0]];
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for (before, beside) in [
+            (&[[0.0, -1.0], [0.0; 2], [0.0; 2]][..], true),
+            (&[[0.0, 1.0], [0.0; 2], [0.0; 2]], true),
+            (&[[0.0; 2]; 2], false),
+        ] {
+            on_the_floor(&[before, &fold].concat(), &|walk| {
+                let each = walk.each_change(reach, band()).expect("a row of the wall");
+                let kinds: Vec<_> = (each.expect("it is read").into_iter())
+                    .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+                    .collect();
+                let want = [Err(WedgeRung::Span), Ok(ChangeKind::Fold)];
+                assert_eq!(kinds, want, "{before:?}");
+                let start = walk.turn_beside(EdgeEnd::Start, reach, band());
+                assert_eq!(start.is_some(), beside, "{before:?}: {start:?}");
+            });
+        }
+    }
+
+    /// Asks a walk along the floor's x axis from 0 to 1, between it and a
+    /// wall that leaves it by `steps`, each a `[y, z]`, at even places, and
+    /// in straight lines between them.
+    fn on_the_floor(steps: &[[f64; 2]], ask: &dyn Fn(&WedgeWalk<'_, f64>)) {
+        let places: Vec<f64> = (0..steps.len())
+            .map(|k| k as f64 / (steps.len() - 1) as f64)
             .collect();
-        let knots = |k: &[f64]| geom_core::spline::KnotVector::clamped(k.to_vec(), 1).unwrap();
-        let (along, across) = (
-            knots(&[0.0, 0.0, 0.5, 1.0, 1.0]),
-            knots(&[0.0, 0.0, 1.0, 1.0]),
+        let control = steps
+            .iter()
+            .zip(&places)
+            .flat_map(|(&[y, z], &x)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, z)])
+            .collect();
+        let knots = |k: Vec<f64>| geom_core::spline::KnotVector::clamped(k, 1).unwrap();
+        let along = [&[0.0], &places[..], &[1.0]].concat();
+        let chart = geom::NurbsSurface::new(
+            knots(along),
+            knots(vec![0.0, 0.0, 1.0, 1.0]),
+            control,
+            vec![1.0; 2 * steps.len()],
         );
-        let chart = geom::NurbsSurface::new(along, across, control, vec![1.0; 6]).unwrap();
-        let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+        let wall = Surface::Nurbs(std::sync::Arc::new(chart.unwrap()));
         let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
         let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
         let walk = WedgeWalk::along_edge(
@@ -3801,21 +3854,8 @@ mod tests {
             &axis,
             0.0,
             1.0,
-        )
-        .on_rows(Some(row), None);
-        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let each = walk.each_change(reach, band()).expect("a row of the wall");
-        let kinds: Vec<_> = each
-            .expect("it is read")
-            .into_iter()
-            .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
-            .collect();
-        assert_eq!(kinds, [Err(WedgeRung::Normal), Ok(ChangeKind::Fold)]);
-        let one = walk.changes(reach, band()).expect("a row of the wall");
-        assert_eq!(
-            one.map(|_| ()).map_err(|e| e.rung()),
-            Err(WedgeRung::Normal)
         );
+        ask(&walk.on_rows(Some(row), None));
     }
 
     /// **A wall whose first row alone strays by less than ε reads a crease
