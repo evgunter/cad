@@ -217,6 +217,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_grown_bands_reach.rs"]
 mod a_grown_bands_reach;
+#[path = "a_grown_fillet_beside_another_piece.rs"]
+mod a_grown_fillet_beside_another_piece;
 #[path = "a_held_locus_compares_every_number.rs"]
 mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
@@ -339,6 +341,8 @@ mod a_plane_through_a_lofts_edges_halves_it;
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_pocket_in_a_closed_spline_wall.rs"]
 mod a_pocket_in_a_closed_spline_wall;
+#[path = "a_pocket_in_a_cone_is_filled_again.rs"]
+mod a_pocket_in_a_cone_is_filled_again;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -901,6 +905,8 @@ mod trimmed_sphere_aims;
 mod tube_rim_touch_rows;
 #[path = "two_crossing_lofts_build.rs"]
 mod two_crossing_lofts_build;
+#[path = "two_leaning_blocks_are_split_as_flush_ones.rs"]
+mod two_leaning_blocks_are_split_as_flush_ones;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]
