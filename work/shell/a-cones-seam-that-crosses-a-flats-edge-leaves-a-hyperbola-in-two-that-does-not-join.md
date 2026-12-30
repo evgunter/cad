@@ -13,7 +13,8 @@ floor 6.5, walls of 1, and a shaft turned in one piece, so with one seam. Each
 refuses, and turned by a few degrees it shells:
 
 - a cone from radius 12 to 9 over 60, a keyway between two ends: the seam at 16° or
-  17° from its middle; with the keyway out of an end, 17° to 19°;
+  17° from its middle; with the keyway, which starts 12 below the middle, out of
+  the narrow end, 16° to 19°; out of the wide end, 15° to 17°;
 - radius 10 with chamfers of 2, the keyway out of an end: 18° to 22°.
 
 A move through `offset_charts_together`, in or out, refuses alike.

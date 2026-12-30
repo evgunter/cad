@@ -1280,7 +1280,8 @@ impl<T: Real> AsShelled<'_, T> {
             } => write!(
                 f,
                 "a wall this thick leaves {face} no width: the walls on either side of it meet \
-                 across it. Recourse: {THINNER_WALL}"
+                 across it. Recourse: {THINNER_WALL}{}",
+                face.or_turn()
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::Seam,

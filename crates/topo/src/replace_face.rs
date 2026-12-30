@@ -350,6 +350,22 @@ pub struct UsedUp<T> {
     /// How wide it was where the corners pass: the straight distance
     /// across it, square to the side it runs along from there.
     pub width: T,
+    /// Whether the edge that ran out ends on a round wall's seam: the seam
+    /// may be what made the face so narrow there.
+    pub at_a_seam: bool,
+}
+
+impl<T> UsedUp<T> {
+    /// What helps beside a smaller move: nothing, or a turn of the wall whose
+    /// seam ends there.
+    pub(crate) fn or_turn(&self) -> &'static str {
+        if self.at_a_seam {
+            ", or, where a round wall's seam is what makes the face so narrow, turn that wall so \
+             that the seam stands clear"
+        } else {
+            ""
+        }
+    }
 }
 
 impl<T: Real> core::fmt::Display for UsedUp<T> {
@@ -1616,7 +1632,8 @@ impl<T: Real> ReplaceFaceError<T> {
             } => write!(
                 f,
                 "the move leaves {face} no width: the faces on either side of it meet across \
-                 it. Recourse: use a smaller offset"
+                 it. Recourse: use a smaller offset{}",
+                face.or_turn()
             ),
             Self::MovedCornersPass { cause, .. } => {
                 f.write_str(
@@ -7119,12 +7136,13 @@ fn pass_cause<T: Decide>(
     let (a, b) =
         crate::readback::edge_sides_of(body, edge, proven(&body.edges, edge, EntityId::Edge))
             .faces();
+    let at_a_seam = ends_on_a_seam(body, edge);
     let gone = |face| ring_sides(body, face).filter(|ring| is_used_up(ring, &at, band));
     let (face, ring) = match (gone(a), gone(b)) {
         (Some(ring), None) => (a, ring),
         (None, Some(ring)) => (b, ring),
         (None, None) | (Some(_), Some(_)) => {
-            return if ends_on_a_seam(body, edge) {
+            return if at_a_seam {
                 PassCause::Seam
             } else {
                 PassCause::Unnamed
@@ -7146,6 +7164,7 @@ fn pass_cause<T: Decide>(
         face,
         kind: body.proven_face(face).expect_described().kind(),
         width: square_to(&ring[(k + 1) % n]).min(square_to(&ring[(k + n - 1) % n])),
+        at_a_seam,
     })
 }
 

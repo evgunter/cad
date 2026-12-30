@@ -37,7 +37,8 @@ way of all, and had the last refuse:
 | 8 | 0.50 s | 0.06 s |
 | 16 | 5.3 to 6.4 s | 0.33 to 0.55 s |
 
-The time grows with the number of lines and not faster. Two ways to less of it,
+At one size of body the time grows with the number of lines and not faster; in
+the last table the body grows with them. Two ways to less of it,
 neither tried:
 
 - a move keeps the sections it marched for the next time round. A section is of

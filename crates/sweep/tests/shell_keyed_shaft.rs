@@ -166,6 +166,12 @@ fn run_out(slot: Slot) -> Slot {
     Slot { span, ..slot }
 }
 
+/// `slot` run out of the shaft's bottom end.
+fn run_in(slot: Slot) -> Slot {
+    let span = (-OUT, slot.span.1);
+    Slot { span, ..slot }
+}
+
 /// Half a shaft of radius 10 mm, and half of 8.5.
 const STEPPED: [(f64, f64); 4] = [(0.01, -0.03), (0.01, 0.0), (0.0085, 0.0), (0.0085, 0.03)];
 /// A shaft of radius 10 mm, each end chamfered by 2.
@@ -278,6 +284,7 @@ fn a_cones_seam_that_crosses_the_keyways_side_refuses() {
     for (profile, slot, at, says_the_arcs) in [
         (&TAPERED[..], keyway(0.0), 16..=17, true),
         (&TAPERED[..], out, 16..=19, true),
+        (&TAPERED[..], run_in(keyway(0.0)), 15..=17, true),
         (&CHAMFERED[..], out, 18..=21, false),
     ] {
         if profile == TAPERED && !the_taper_is_drawn() {
@@ -302,6 +309,78 @@ fn a_cones_seam_that_crosses_the_keyways_side_refuses() {
             assert!(as_said, "{label}: {got:?}");
         }
     }
+}
+
+/// **A seam that would cut a corner of the moved wall off as a face of its own
+/// is not laid**: a taper with its keyway out of the wide end
+/// (`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`).
+/// The door returns what the move first refused on, two edges that meet.
+/// Built, each shells to its drawing's volume.
+#[test]
+fn a_seam_that_cuts_a_corner_off_a_tapered_wall_refuses() {
+    if !the_taper_is_drawn() {
+        return;
+    }
+    for seam in (22..=26).map(f64::from) {
+        let slots = &[run_in(keyway(0.0))];
+        let shaft = Turned {
+            profile: &TAPERED,
+            seam,
+            slots,
+        };
+        let label = format!("{shaft:?}");
+        let got = refused(&label, shaft.inset(0.0, Tol::witness()));
+        let meet = matches!(got, ReplaceFaceError::MovedEdgesMeet { .. });
+        assert!(meet, "{label}: {got:?}");
+    }
+}
+
+/// **A chamfer that the wall uses up is named, wherever the seam is.** A wall
+/// of 1 mm takes 0.83 mm off a chamfer's width: all of one of 0.3 mm, and not
+/// of one of 0.8, where a seam at 19° leaves a sliver of the chamfer beside the
+/// keyway. That refuses in the same words, which offer a turn too, and turned
+/// it shells.
+#[test]
+fn a_chamfer_that_the_wall_uses_up_is_named() {
+    let chamfered = |by: f64| {
+        [
+            (0.01 - by, -0.03),
+            (0.01, by - 0.03),
+            (0.01, 0.03 - by),
+            (0.01 - by, 0.03),
+        ]
+    };
+    let says = |by: f64, seam: f64| {
+        let shaft = Turned {
+            profile: &chamfered(by),
+            seam,
+            slots: &[run_out(keyway(0.0))],
+        };
+        let label = format!("{shaft:?}");
+        let body = shaft.inset(0.0, Tol::witness()).unwrap();
+        let got = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
+        let got = got.map(|_| ()).expect_err(&label);
+        let said = got.to_string();
+        println!("USED {by} {seam} {said} ## {got:?}");
+        let ShellError::Face { error, .. } = got else {
+            panic!("{label}: {said}")
+        };
+        let ReplaceFaceError::MovedCornersPass {
+            cause: topo::PassCause::UsedUp(gone),
+            ..
+        } = *error
+        else {
+            panic!("{label}: {said}")
+        };
+        assert_eq!(gone.kind, geom::SurfaceKind::Cone, "{label}");
+        assert_eq!(gone.at_a_seam, said.contains("turn that wall"), "{said}");
+        gone.at_a_seam
+    };
+    for seam in [10.0, 19.0, 21.0, 25.0, 40.0, 90.0] {
+        says(0.0003, seam);
+    }
+    assert!(says(0.0008, 19.0), "a turn helps");
+    turned_shells(&chamfered(0.0008), run_out(keyway(0.0)), [25.0]);
 }
 
 /// Whether the taper less its keyway is drawn at the run's ε. At a coarse one

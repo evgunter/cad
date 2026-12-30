@@ -1177,8 +1177,9 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             // The first refusal blames a cut, and the solid refuses with that
             // cut off, so turning the wall would not help: the last one says
             // what of the solid stands in the way. A face with no width left
-            // is named all the same, since a thinner wall is the way through
-            // whether or not a cut made it narrow.
+            // is named all the same: whether the drawing made it narrow or a
+            // cut did, its refusal says what helps
+            // ([`UsedUp::at_a_seam`](crate::replace_face::UsedUp::at_a_seam)).
             let stands = if used_up { first } else { last };
             return Err(unjoined.unwrap_or(stands));
         };
