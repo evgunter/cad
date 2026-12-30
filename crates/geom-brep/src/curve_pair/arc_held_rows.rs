@@ -3471,7 +3471,8 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
 /// **The plane door reads a plane grazing an arc-held ellipse at its
 /// anchor as one root on the graze's run there**, the ellipse on either
 /// side of it, at
-/// `f64` and at `Interval`; and the same plane moved `30ε` off the arc,
+/// `f64` and at `Interval`, and the arc as in the plane where the whole of it is
+/// within the band's zero of it; and the same plane moved `30ε` off the arc,
 /// away from it, as missed. The graze's side is read off the height's
 /// extremes ([`geom::ConicPoly::extremes`]).
 #[test]
@@ -3488,14 +3489,20 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         // A graze's run: the arc within the escalation of the plane
         // about the vertex, `√(2e·ρ)`, `ρ = b²/a` the vertex's radius.
         let run = (2.0 * band.escalate() * (0.3 * a).powi(2) / a).sqrt() / (0.3 * a);
+        // How far the arc's ends stand off the plane: within the band's zero it
+        // lies in the plane from end to end.
+        let lies = 2.0 * a * (0.5 * half).sin().powi(2) <= band.zero();
         for sign in [-1.0, 1.0] {
             // The ellipse lies on the side of `−u_ref` from its vertex.
             let n = f.e.plane_basis().0 * sign;
             let at = |off: f64| vertex + f.e.plane_basis().0 * off;
             let got = on_plane(&f.carrier, -half, half, &(at(0.0), n), band);
             assert!(
-                matches!(&got, Meet::Roots(Ok(r))
-                    if r.len() == 1 && r[0].abs() <= run),
+                match &got {
+                    Meet::InPlane => lies,
+                    Meet::Roots(Ok(r)) => !lies && r.len() == 1 && r[0].abs() <= run,
+                    _ => false,
+                },
                 "a = {a:e}, normal {sign}·u: {got:?}"
             );
             let away = on_plane(&f.carrier, -half, half, &(at(thirty), n), band);
@@ -3515,10 +3522,16 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
                 band,
             );
             assert!(
-                matches!(&got_i, Meet::Roots(Ok(r))
-                    if r.len() == 1
-                        && geom_core::test_support::RawEnds::lo(r[0]) <= run
-                        && -run <= geom_core::test_support::RawEnds::hi(r[0])),
+                match &got_i {
+                    Meet::InPlane => lies,
+                    Meet::Roots(Ok(r)) => {
+                        !lies
+                            && r.len() == 1
+                            && geom_core::test_support::RawEnds::lo(r[0]) <= run
+                            && -run <= geom_core::test_support::RawEnds::hi(r[0])
+                    }
+                    _ => false,
+                },
                 "a = {a:e}, normal {sign}·u at Interval: {got_i:?}"
             );
         }

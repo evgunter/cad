@@ -308,7 +308,8 @@ fn the_second_harmonic_band_reaches_past_the_tilt_band() {
 /// the residual `−A₂(1 − cos 2θ)`: it touches the wall at `θ = 0` and `π`
 /// and lies `2A₂` inside it at `±π/2`. With `A₂` at seven tenths of the
 /// zero band the arm takes it, and its true greatest distance from the
-/// wall, `1.4·zero`, is past the zero band: no `On`. Read with
+/// wall, `1.4·zero`, is past the zero band: no `On` over a span that holds
+/// the place. Read with
 /// the dropped harmonic uncharged, the residual's constant part `−A₂` sits
 /// inside the band and the arm answered `On`.
 #[test]
@@ -341,7 +342,7 @@ fn a_near_square_circle_inside_the_band_by_its_second_harmonic_is_not_on_the_wal
             lo < -band.zero() && hi.abs() <= band.zero(),
             "{label}: the true distance runs over [{lo:e}, {hi:e}], `2A₂` deep"
         );
-        let got = conic_quadric_roots(&pose.carrier(), -0.5, 0.5, &wall(0.0, 0.0, r), band);
+        let got = conic_quadric_roots(&pose.carrier(), -2.0, 2.0, &wall(0.0, 0.0, r), band);
         assert!(
             !matches!(got, Ok(Ok(CircleRoots::On(_)))),
             "{label}: {:e} off the wall, got {got:?}",

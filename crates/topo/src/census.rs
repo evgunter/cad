@@ -7232,8 +7232,8 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
 ///   again beside the line ([`wall_comes_back`]) is behind it.
 ///
 /// So clear says the two are apart where they leave the line, and not
-/// decided to meet again on that cylinder. A second meeting on a cone, one
-/// in band, and the wall running into the solid through a face on another
+/// decided to meet again on that cylinder. A second meeting on a cone, a sphere
+/// or a torus, one in band, and the wall running into the solid through a face on another
 /// carrier are not read here: they are the search between two solids'
 /// faces
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
@@ -7284,22 +7284,16 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     if leans == Sign::Zero {
         return wall_along_face(body, wall, face, (e, span), band);
     }
-    let bend = {
-        let (sw, sf) = (
-            body.proven_face(wall).expect_described(),
-            body.proven_face(face).expect_described(),
-        );
-        let normal = geom_brep::implicit_gradient(sw, p).normalize();
-        geom_brep::implicit_graph_acceleration(sw, p, sheet, normal) * normal.dot(floor)
-            - geom_brep::implicit_graph_acceleration(sf, p, side, floor) * side.dot(sheet).powi(2)
-    };
-    // The bend that turns the wall back. The two part farthest at `r`, at
-    // `|lean|/back` or at the run's end where that is nearer, by
-    // `|lean|·r − back·r²/2`, a distance, read on the lean's own side.
-    let back = if leans == Sign::Positive { -bend } else { bend }.max(T::zero());
-    let steep = lean.abs();
-    let r = steep * below / steep.max(back * below);
-    let parts = Margin::of(lean * (r * (T::one() - back * r / (steep * T::from_f64(2.0)))));
+    let surface = |f: FaceKey| body.proven_face(f).expect_described();
+    let parts =
+        crate::wedge_reach::WallParts::at([surface(wall), surface(face)], p, [sheet, side, floor])
+            .farthest(below);
+    // Read on the lean's own side.
+    let parts = Margin::of(if leans == Sign::Positive {
+        parts
+    } else {
+        -parts
+    });
     let parted =
         decide(CensusRead::WallParts, parts, band).map_err(|e| beside_in_band(e.erased()))?;
     match (leans, parted) {
@@ -7457,14 +7451,13 @@ struct SecondMeeting<T: Real> {
 /// elliptic cylinder, whatever their two sections meet in beside `p`
 /// ([`curved::meet_unlogged`]), of which there may be three. None on a
 /// cone's wall, whose further meetings with a cylinder are not parallel to
-/// the line, nor on a cone's face, which is not read here
-/// ([`wall_beside`]).
+/// the line, nor on a cone's face, a sphere's or a torus's, which are not read
+/// here ([`wall_beside`]).
 ///
 /// # Errors
 ///
-/// Why the meetings are not read: a kind with no ruling where the edge's
-/// face was to hold one, a spline, or two sections whose meetings do not
-/// decide.
+/// Why the meetings are not read: a planar face, a spline, or two sections
+/// whose meetings do not decide.
 fn second_meetings<T: crate::props::AtRestPolicy>(
     (wall, sheet): (&geom::Surface<T>, Vec3<T>),
     (face, floor): (&geom::Surface<T>, Vec3<T>),
@@ -7500,16 +7493,9 @@ fn second_meetings<T: crate::props::AtRestPolicy>(
         | (S::Cylinder { .. }, S::EllipticCylinder { .. }) => {
             sections_meet_again((wall, sheet), face, (dir, p), few, band)
         }
-        (S::Cone { .. }, _) | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone { .. }) => {
-            Ok(Vec::new())
-        }
-        (S::Nurbs(_) | S::Approx(_), _)
-        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Nurbs(_) | S::Approx(_)) => {
-            Err(TouchUnread::Curved(CurvedUnread::Unreadable))
-        }
-        // No such face or wall holds the edge, a line.
+        // Each of these but the cone holds a line only as far as the band goes.
         (
-            S::Plane { .. }
+            S::Cone { .. }
             | S::Sphere { .. }
             | S::Spheroid { .. }
             | S::Torus { .. }
@@ -7518,8 +7504,18 @@ fn second_meetings<T: crate::props::AtRestPolicy>(
         )
         | (
             S::Cylinder { .. } | S::EllipticCylinder { .. },
-            S::Sphere { .. } | S::Spheroid { .. } | S::Torus { .. } | S::Spindle { .. },
-        ) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Spheroid { .. }
+            | S::Torus { .. }
+            | S::Spindle { .. },
+        ) => Ok(Vec::new()),
+        (S::Nurbs(_) | S::Approx(_), _)
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Nurbs(_) | S::Approx(_)) => {
+            Err(TouchUnread::Curved(CurvedUnread::Unreadable))
+        }
+        // A planar face's edge is read by its own wedge reading.
+        (S::Plane { .. }, _) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
     }
 }
 
@@ -13998,6 +13994,7 @@ mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
+mod run_on_curved;
 mod run_sheets;
 mod seat_between;
 mod spline_apart;
@@ -18483,7 +18480,9 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   that leaves the plane over the face, at whatever angle, touches the face
 ///   at a point or crosses it, and its record is stale.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
-///   own line ([`confirm_line_in_curved_face`]).
+///   own line ([`confirm_line_in_curved_face`]), and one on a curved face
+///   over a run alone by that run ([`run_on_curved::run_in_curved_face`]), as
+///   on a plane.
 /// - **An edge whose wall a face–face record beside this one holds
 ///   against the face** is read where it meets the line the two are
 ///   tangent along ([`point::edge_on_tangent_line`]), where they derive
@@ -18579,6 +18578,31 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             confirm_line_in_curved_face(body, geo, e, face, among, errors)
         }
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
+        (point::Read::Stale, Some(e)) => {
+            let gate = beside.records().is_some();
+            // One that also goes in, past the face's own boundary, is the
+            // parting's to divide there: a finished body holds none.
+            let read = run_on_curved::run_in_curved_face(body, e, face, band, errors);
+            let read = read.and_then(|runs| {
+                let past = gate
+                    && !runs.is_empty()
+                    && run_on_curved::goes_in(body, e, face, band, errors)?;
+                Ok(if past { Vec::new() } else { runs })
+            });
+            match read {
+                Ok(runs) if runs.is_empty() => point::Read::Stale,
+                Ok(runs) => {
+                    if gate || reading == Reading::Sides {
+                        errors.extend(run_sides(body, geo, e, face, &runs, band));
+                    }
+                    return;
+                }
+                Err(refused) => {
+                    errors.extend(refused);
+                    return;
+                }
+            }
+        }
         (read, _) => read,
     };
     if read == point::Read::Stale {
@@ -32008,7 +32032,9 @@ mod point_touch {
     /// On the arc of ±0.5 rad the ends stand `4.9ε` off, in the band's
     /// gap, held by no meeting and far past the band from the touch:
     /// they escalate (C5: an end the band reads in its gap owns no
-    /// meeting). At `3ε` the separation is undecided; at `0.5ε` the
+    /// meeting). At `3ε` the arc of ±1 rad leaves the separation undecided,
+    /// and that of ±0.5 rad is within `ε` of the plane throughout: it lies in
+    /// it (C5), a curve touch, refused typed. At `0.5ε` the
     /// circle lies in the plane through its centre (a curve touch,
     /// refused typed), or stands apart a metre off or `1.5kε` off.
     #[test]
@@ -32024,7 +32050,14 @@ mod point_touch {
                 0.5,
                 "escalated",
             ),
-            ("sagitta 3ε, touching", 3.0, None, 0.5, "escalated"),
+            ("sagitta 3ε, touching", 3.0, None, 1.0, "escalated"),
+            (
+                "sagitta 3ε, touching, on the plane to its ends",
+                3.0,
+                None,
+                0.5,
+                "unsupported",
+            ),
             (
                 "sagitta 0.5ε, through the centre",
                 0.5,
@@ -37581,6 +37614,109 @@ mod edges_meet_rows {
         let left = frame.finish().escalations;
         let left = left.iter().map(|e| e.source.terminal_sliver).collect();
         (matches!(read, Ok(None)), left)
+    }
+
+    /// What of an edge at azimuth 0 beside the unit wall, whose sides are `z = 0`
+    /// and `z = 1`, a face of the wall holds as a run
+    /// ([`super::run_on_curved::run_in_curved_face`]): how many it answers, and what
+    /// it leaves undecided, by whether it is terminal. The edge goes from height
+    /// `z[0]`, `off[0]` over the wall, to `z[1]`, `off[1]` over it.
+    fn runs_on_a_wall<T: crate::props::AtRestPolicy>(
+        z: [f64; 2],
+        off: [T; 2],
+    ) -> (Option<usize>, Vec<bool>) {
+        use crate::test_support_fixtures as fixtures;
+        let wall = |tol| {
+            let mut body = Body::<T>::new();
+            let frame = fixtures::CylFrame::canonical(1.0);
+            let face = fixtures::cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.0, 1.0), tol);
+            fixtures::set_sheet_sense(&mut body, face, geom_brep::FaceSense::ALONG, tol);
+            (body, face)
+        };
+        let (body, face) = wall(Tol::witness());
+        let c = geom_core::test_support::fixture::<T>;
+        let at = |off: T, z: f64| Point3::new(T::one() + off, T::zero(), c(z));
+        let e = edge_between(at(off[0], z[0]), at(off[1], z[1]));
+        let errors = super::PairFindings::stand_in();
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = super::run_on_curved::run_in_curved_face(&body, &e, face, band(), &errors);
+        let left = frame.finish().escalations;
+        let left = left.iter().map(|e| e.source.terminal_sliver).collect();
+        (read.ok().map(|runs| runs.len()), left)
+    }
+
+    /// **An edge that touches a curved wall at its own end and leaves it holds no
+    /// run there**, steep (the wall is left within half the band's escalation) or
+    /// at a tenth, and over a box of either as at its members: nothing is left on
+    /// the record beside the answer. Red at a tenth where the end alone, a cell of
+    /// no length, is taken for a run.
+    #[test]
+    fn an_edge_that_leaves_a_wall_from_its_end_holds_no_run_there() {
+        use geom_core::Interval;
+        for (lo, hi) in [(0.1, 0.11), (0.03, 0.03), (0.4, 0.5)] {
+            for out in [lo, hi] {
+                let none = runs_on_a_wall([0.5, 0.8], [0.0, out]);
+                assert_eq!(none, (Some(0), vec![]), "{out}");
+            }
+            let over = runs_on_a_wall(
+                [0.5, 0.8],
+                [
+                    Interval::from_bounds(0.0, 0.0),
+                    Interval::from_bounds(lo, hi),
+                ],
+            );
+            assert_eq!(over, (Some(0), vec![]), "{lo} {hi}");
+        }
+    }
+
+    /// **An edge that comes no nearer to a curved wall than the band's gap holds
+    /// none there, and leaves no sliver on the record**, and at a member nothing: a
+    /// smaller box that is in band answers alike. Red where the ends' readings
+    /// stand beside the answer.
+    #[test]
+    fn an_edge_in_band_of_a_wall_leaves_no_sliver_beside_its_answer() {
+        use geom_core::Interval;
+        let zero = band().zero();
+        for ends in [[-20.0, -5.0], [-5.0, -20.0]] {
+            let off = ends.map(|k| k * zero);
+            assert_eq!(
+                runs_on_a_wall([0.5, 0.8], off),
+                (Some(0), vec![]),
+                "{ends:?}"
+            );
+            let over = runs_on_a_wall([0.5, 0.8], off.map(|x| Interval::from_bounds(1.1 * x, x)));
+            assert_eq!(over.0, Some(0), "{ends:?}");
+            assert!(!over.1.contains(&true), "{ends:?}: {over:?}");
+        }
+    }
+
+    /// **An edge on a wall whose whole length is in the band's gap is not decided
+    /// to be a run**, over a box of heights as at a member: the reading refuses.
+    /// Red where such a length is taken for a stretch.
+    #[test]
+    fn an_edge_on_a_wall_with_no_decided_length_is_not_a_run() {
+        let zero = band().zero();
+        let read = runs_on_a_wall([0.5, 0.5 + 5.0 * zero], [0.0, 0.0]);
+        assert_eq!(read, (None, vec![true]));
+        let long = runs_on_a_wall([0.5, 0.5 + 20.0 * zero], [0.0, 0.0]);
+        assert_eq!(long, (Some(1), vec![]));
+    }
+
+    /// **A side that is unread is no cut where the stretch it is unread over
+    /// ends**: an edge from beside a wall's rim, in the band's gap of it, goes in
+    /// over the face and leaves the wall there. The face holds no stretch of it from
+    /// cut to cut, however far over the face that stretch ends. One that stays on
+    /// the wall as far as its other rim is held between the two. Red where the end of the
+    /// unread stretch bounds a run.
+    #[test]
+    fn an_edge_that_leaves_a_wall_past_an_unread_rim_holds_no_run() {
+        let zero = band().zero();
+        for off in [20.0, -20.0, 200.0, -200.0] {
+            let read = runs_on_a_wall([-5.0 * zero, 0.4], [-0.5 * zero, off * zero]);
+            assert_eq!(read.0, Some(0), "{off}");
+        }
+        let stays = runs_on_a_wall([-5.0 * zero, 31.0], [-0.2 * zero, 15.3 * zero]);
+        assert!(stays.0.is_some_and(|held| held > 0), "{stays:?}");
     }
 
     /// **An edge too steep to be on a face's plane for a length rests nowhere,

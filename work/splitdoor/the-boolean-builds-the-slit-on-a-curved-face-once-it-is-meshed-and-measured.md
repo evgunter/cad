@@ -2,11 +2,12 @@
 id: the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured
 kind: issue
 title: Build the slit form on a curved face, retiring EdgeInFaceGap::CurvedFace, once the walk meshes it and props measure its ring
-status: parked
+status: closed
 opened: 2026-10-30
+closed: 2026-12-26
+branch: splice/span-lies
 priority: P2
 cost: E
-blocked_on: [a-zero-area-ring-in-a-cylinder-face-measures-degenerate]
 ---
 
 
@@ -96,3 +97,34 @@ open). The gate in `crates/topo/src/boolean/slit.rs` (the loop over
 and the variant's own doc already name the ring row as the one it
 retires on. So the row is waiting on a trigger, not dispatchable:
 parked on that row.
+
+## 2026-12-26 — a slit of the outline builds; the ring is left (SPLICE)
+
+The gate refuses a zero-area ring, and a slit of a hole's loop, and no more. A
+slit of a curved face's outer loop builds. Of the rows above:
+
+- built, at their closed forms with tiers 3 and 3′:
+  `a_ruling_lying_on_a_wall.rs`, `t ∖ b` across the rim and
+  `a_ruling_across_an_ellipse_builds_every_op`, both at the census this row
+  gives, `(9, 20, 13, 1)`, with the slit's one edge–edge record; and
+  `a_keel_on_a_bores_ruling.rs`;
+- still `CurvedFace`, rings: `a_ruling_through_a_box_corner_edge.rs`,
+  `a_ruling_lying_on_a_wall.rs` `t ∖ b` inside one face, and
+  `verbs_ga_r2_probes.rs` `p ∖ b`.
+
+A slit of a **sphere's** face is refused at the finish instead:
+`VolumeUncomputable`, `SphereLoop { LoopCusp }`, the measure reading the turn at
+the slit's tip as a cusp (`edges_lying_in_a_face_part_wherever_they_lie.rs`
+`an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_ring`, the V
+turned −20°). That is owed with the ring.
+
+## 2026-12-26 — closed: the ring builds too, and the gate is gone (SPLICE)
+
+Built at their closed forms with tiers 3 and 3′, each with one edge–edge record
+for each parted edge: `a_ruling_through_a_box_corner_edge.rs`, `w ∖ b` at all twelve
+edges and with the post; `a_ruling_lying_on_a_wall.rs`, `t ∖ b` inside one
+face, at `(10, 19, 12, 1)`; `verbs_ga_r2_probes.rs`, `p ∖ b` at
+`4π − 2·√0.91·0.36`; and a V's arc inside a bore's wall
+(`edges_lying_in_a_face_part_wherever_they_lie.rs`). The sphere's slit and ring
+are left, and are
+`work/nearpoint/a-sphere-face-with-a-zero-angle-corner-refuses-its-measure.md`'s.

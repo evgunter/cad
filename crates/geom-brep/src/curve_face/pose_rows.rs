@@ -290,23 +290,27 @@ fn a_circles_spread_at_a_cones_apex_keeps_its_size_far_along_its_turns() {
     );
 }
 
-/// **A higher-order contact escalates on `Kappa`, whatever the span**:
+/// **A higher-order contact escalates on `Kappa`, however far the span runs
+/// off the surface**:
 /// `κ` is levered by the carrier's own scale at the touch, never the
 /// span's length. A line tangent to a unit wall at a slope `s` off its
 /// axis has `κ = s²/r`, its sagitta over the wall's radius `s²r/2`: at
 /// `s = 1e-4` that is `5e-9`, in the gap, and it escalates over the
 /// whole run (levered by the run of `6`, it would read definite); at
-/// `s = 1e-3` it is a definite touch over both. A conic against a plane is never so: past
+/// `s = 1e-3` it is a definite touch over both. Over `±0.3` the first is
+/// `4.5e-10` off at most, and lies on the wall whatever its touch is. A conic against a plane is never so: past
 /// the parallel gate its sagitta over its diameter is its whole swing
 /// `2R`, past `Kε`.
 #[test]
 fn a_higher_order_contact_escalates_on_kappa() {
     for (slope, touches) in [(1e-4_f64, false), (1e-3, true)] {
         let c = line([1.0, 0.0, 0.0], [0.0, slope, (1.0 - slope * slope).sqrt()]);
-        for span in [whole(&c), Span::new(&c, (-0.3, 0.3))] {
+        for span in [(-3.0, 3.0), (-2.0, 2.0), (-0.3, 0.3)].map(|over| Span::new(&c, over)) {
             let got = pose(&span, &wall(1.0), band());
             let label = format!("slope {slope} over {:?}", span.params());
-            if touches {
+            if !touches && span.params().1 < 1.0 {
+                assert!(matches!(got, Ok(Pose::Lies(_))), "{label}: {got:?}");
+            } else if touches {
                 assert!(matches!(got, Ok(Pose::Tangent(_))), "{label}: {got:?}");
             } else {
                 assert!(

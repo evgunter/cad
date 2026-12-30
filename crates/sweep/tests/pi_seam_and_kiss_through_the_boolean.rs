@@ -1458,9 +1458,8 @@ fn a_ball_seated_in_a_hemispherical_cup_answers_every_op() {
 /// **An arc lying in a curved face refuses `EdgeInFace`, a parting not
 /// built** ([`topo::EdgeInFaceGap::is_defect`] false), where its two
 /// faces both leave it into the face's material, rather than ship it as
-/// one edge. The material parts it into two coincident arcs, which leave
-/// a slit or a zero-area ring of the curved face, not measured
-/// (`CurvedFace`), or divide it between two pieces of the result that
+/// one edge. The material parts it into two coincident arcs, which
+/// divide it between two pieces of the result that
 /// touch only along the rim, whose curved faces the census does not read
 /// (`PartsTouch`); at some poses a crossing the parting does not place
 /// refuses first (`Unplaced`), or an end on the boundary it does not

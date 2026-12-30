@@ -27,8 +27,8 @@
 //!   divides the curved wall's face along it.
 //! - **An arc resting in a curved face**, a V revolved about `y` whose
 //!   tip arc lies in a bore's wall or a spherical floor: `A ∖ B`'s two
-//!   coincident arcs, a slit or ring of the curved face, refuse
-//!   `CurvedFace`.
+//!   coincident arcs are a ring of the curved face, or slit its outline. The
+//!   bore's wall builds, and the spherical floor is refused at the finish.
 //!
 //! Each op of the scenes that build, both orders, builds at its
 //! closed-form volume with tiers 3 and 3′ and its material at sample
@@ -41,7 +41,7 @@ use std::f64::consts::PI;
 use geom_core::{Affine3, Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
-use sweep::test_support::{brick, finished, revolved_about_y, sketch_at};
+use sweep::test_support::{brick, finished, prism_at, revolved_about_y, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult, SolidContainment};
 
@@ -582,17 +582,17 @@ fn turned_v(pts: &[(f64, f64)], turn: f64) -> AtRestBody<f64> {
     finished("the V", v, tol())
 }
 
-/// **An arc resting in a bore's wall, or in a spherical floor, refuses
-/// typed in every op**, `CurvedPierceUnsupported` at the reduction, which
-/// places no arc lying in a curved face's interior
-/// (`an-arc-lying-in-a-curved-faces-interior-refuses-at-the-reduction` (closed with CLEAVE: `docs/doc-ledger/cleave-leaves-the-tracker.md`)).
-/// This pins a refusal main gives too: the parting is never reached
-/// here, and past the reduction it refuses `CurvedFace`. The slab is a 270°
+/// **An arc resting in a bore's wall, or in a spherical floor, builds every
+/// op but the sphere's `A ∖ B`.** The slab is a 270°
 /// revolve about `y` whose inner wall is the cylinder `r = .5` or the
-/// sphere `|p| = 2`, less a V whose tip arc lies on it, the V inside the
-/// slab's turn (60°) or leaving through its end face (−20°).
+/// sphere `|p| = 2`, less a V whose tip arc lies on it. With the V inside the
+/// slab's turn (60°) `A ∖ B` leaves the arc a ring of no area in the wall, and
+/// with the V leaving through the slab's end face (−20°) a slit of the wall's
+/// outline. Both build on the cylinder. On the sphere the finish refuses them,
+/// whose measure reads the tip as a cusp
+/// (`work/nearpoint/a-sphere-face-with-a-zero-angle-corner-refuses-its-measure.md`).
 #[test]
-fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit() {
+fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_the_spheres_cut() {
     let profile = |pts: Vec<(Point2<f64>, f64)>| {
         finished(
             "the slab",
@@ -636,15 +636,14 @@ fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit() {
             let v = turned_v(&v, turn);
             for (op, _) in OPS {
                 let cut = format!("{what}, the V turned {turn}°, {op}");
+                let cut_on_a_sphere = op == "A ∖ B" && what == "the spherical floor";
                 match (op, run(op, slab, &v)) {
-                    (
-                        "A ∖ B",
-                        Err(BooleanError::EdgeInFace {
-                            gap: topo::EdgeInFaceGap::CurvedFace,
-                            ..
-                        }),
-                    ) => {}
-                    (op, Ok(BooleanResult::Body(r))) if op != "A ∖ B" => {
+                    (_, Err(BooleanError::ResultInvalid { findings }))
+                        if cut_on_a_sphere
+                            && findings.as_slice().iter().all(|f| {
+                                matches!(f, topo::ValidationError::VolumeUncomputable { .. })
+                            }) => {}
+                    (_, Ok(BooleanResult::Body(r))) => {
                         if let Err(e) = topo::validate_geometric(&r.body, tol()) {
                             wrong.push(format!("{cut}: tier 3: {e:?}"));
                         }
@@ -664,4 +663,149 @@ fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **An edge lying in a slit face from the slit's open end builds in every
+/// op.** The slab's top is slit along `z`, from a V cut out below it, out through
+/// the side at `z = 1`; the slit's end there is one point at two vertices of the
+/// top. A wedge's edge lies in the top from that point, 30°, 45° and 60° off the
+/// slit, the wedge standing on the top and hanging below it. Standing, it shares
+/// nothing with the slab; hanging, what the ops share adds up.
+///
+/// Red where a vertex on two of a face's corners is taken for a fault.
+#[test]
+fn an_edge_from_a_slits_open_end_builds_in_every_op() {
+    builds_from_the_open_end(&[true, false], &[30.0, 45.0, 60.0]);
+}
+
+/// One pose of [`an_edge_from_a_slits_open_end_builds_in_every_op`].
+#[test]
+fn an_edge_from_a_slits_open_end_builds() {
+    builds_from_the_open_end(&[false], &[45.0]);
+}
+
+/// The slit slab and the wedge in every op, the wedge standing on the slab's top
+/// or hanging below it, each of `angles` off the slit.
+fn builds_from_the_open_end(stand: &[bool], angles: &[f64]) {
+    let corners = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
+    let body = |r: Result<BooleanResult<f64>, BooleanError>, what: &str| match r {
+        Ok(BooleanResult::Body(b)) => {
+            let v = topo::test_support::pinned_volume("the result", &b.body, tol()).volume;
+            (Some(b.body), v)
+        }
+        Ok(BooleanResult::Empty) => (None, 0.0),
+        Err(e) => panic!("{what}: {e:?}"),
+    };
+    let slab = brick::<f64>((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), tol());
+    let keel = prism_at(
+        corners(&[(0.0, 1.0), (-0.3, 0.6), (0.3, 0.6)]),
+        0.0,
+        2.0,
+        tol(),
+    );
+    let (slab, keel) = (
+        finished("the slab", slab, tol()),
+        finished("the keel", keel, tol()),
+    );
+    let (slit, v) = body(topo::subtract(&slab, &keel, tol()), "the slit");
+    let slit = slit.expect("the keel leaves some of the slab");
+    for &stands in stand {
+        let up = if stands { 1.0 } else { -1.0 };
+        let section = [(0.0, 0.0), (0.2 * up, 0.3 * up), (-0.2 * up, 0.3 * up)];
+        for &off in angles {
+            let turn = (180.0 + off).to_radians();
+            let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
+            let place = Affine3 {
+                linear: turn.linear,
+                translation: Vec3::new(0.0, 1.0, 1.0),
+            };
+            let wedge = topo::transform_rigid(
+                &prism_at(corners(&section), 0.0, 0.5, tol()),
+                &geom_core::test_support::rigid(&place, tol()),
+            );
+            let wedge = finished("the wedge", wedge.unwrap(), tol());
+            let at = |op| format!("stands {stands}, {off}°: {op}");
+            let [union, back, less, rest, common] = [
+                ("A ∪ B", topo::union(&slit, &wedge, tol())),
+                ("B ∪ A", topo::union(&wedge, &slit, tol())),
+                ("A ∖ B", topo::subtract(&slit, &wedge, tol())),
+                ("B ∖ A", topo::subtract(&wedge, &slit, tol())),
+                ("A ∩ B", topo::intersect(&slit, &wedge, tol())),
+            ]
+            .map(|(op, r)| body(r, &at(op)).1);
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+            assert!(stands == near(common, 0.0), "{}: {common}", at("A ∩ B"));
+            assert!(near(union, v + 0.03 - common), "{}: {union}", at("A ∪ B"));
+            assert!(near(back, union), "{}: {back}", at("B ∪ A"));
+            assert!(near(less, v - common), "{}: {less}", at("A ∖ B"));
+            assert!(near(rest, 0.03 - common), "{}: {rest}", at("B ∖ A"));
+        }
+    }
+}
+
+/// **A ridge that ends in the band's gap of a flat face is no fault there.** A
+/// slab with a notch 65 zero bands wide, its side 104 past the ridge's end, and
+/// a bar whose ridge runs down into the slab's top at a slope of 0.003, from a
+/// third of a zero band over it. One edge of the bar's end stands 1.2 zero bands
+/// off the top at its far vertex. Every op refuses in band, or answers.
+///
+/// Red (`ClassificationInvariant`) where an edge in the gap of a flat face is
+/// read as lying in it, as one a curved face bends away from is.
+#[test]
+fn a_ridge_in_band_over_a_notch_is_no_fault() {
+    let z = Band::linear(tol()).unwrap().zero();
+    let (x, w) = (103.659_251_816_633_87 * z, 64.917_033_806_441_42 * z);
+    let outline = [
+        (-0.5, -0.5),
+        (x, -0.5),
+        (x, 0.0),
+        (-0.3, 0.0),
+        (-0.3, w),
+        (x, w),
+        (x, 0.5),
+        (-0.5, 0.5),
+    ];
+    let corners = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
+    let slab = finished(
+        "the notched slab",
+        prism_at(corners(&outline), -0.5, 1.0, tol()),
+        tol(),
+    );
+    let (root, high, pass) = (
+        117.851_534_041_924_42,
+        0.312_358_347_926_302_8,
+        114.865_481_363_553_09,
+    );
+    let (sin, cos) = (-1.091_328_407_959_537_6_f64).sin_cos();
+    let (ahead, left) = (Vec3::new(cos, sin, 0.0), Vec3::new(-sin, cos, 0.0));
+    let e = (ahead - Vec3::unit_z() * (high / root)).normalize();
+    let start = ahead * (-pass * z) + Vec3::unit_z() * (0.5 + high * z);
+    let at = |t: f64| (0.2 * t.cos(), 0.2 * t.sin());
+    let (sec, wide) = (-0.971_218_397_229_558, 2.548_977_033_052_946_4);
+    let stand = Affine3 {
+        linear: geom_core::Mat3::from_cols(e.cross(left), left, -e),
+        translation: start + e * 0.31,
+    };
+    let bar = topo::transform_rigid(
+        &prism_at(
+            corners(&[(0.0, 0.0), at(sec), at(sec + wide)]),
+            0.0,
+            0.31,
+            tol(),
+        ),
+        &geom_core::test_support::rigid(&stand, tol()),
+    );
+    let bar = finished("the bar", bar.unwrap(), tol());
+    for (op, r) in [
+        ("A ∪ B", topo::union(&bar, &slab, tol())),
+        ("A ∖ B", topo::subtract(&bar, &slab, tol())),
+        ("B ∖ A", topo::subtract(&slab, &bar, tol())),
+        ("A ∩ B", topo::intersect(&bar, &slab, tol())),
+    ] {
+        assert!(
+            r.as_ref()
+                .map_or_else(|e| e.escalated().is_some(), |_| true),
+            "{op}: {r:?}"
+        );
+    }
 }

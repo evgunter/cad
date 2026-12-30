@@ -667,6 +667,16 @@ pub fn iso_rectangle_sides<T: Decide>(
                 .lever;
             let record = CylinderRecord::stored(origin, axis, radius.get());
             let b = cylinder_boundary(record, level_from, outer, &record.edges(outer), band)?;
+            for e in outer {
+                if let &Curve3::Line(line) = &e.carrier {
+                    require_zero(
+                        MeridianRead::Axial,
+                        cylinder_ruling_miss(axis, line, e),
+                        band,
+                        Premise::Inventory,
+                    )?;
+                }
+            }
             linear_rims_at_extremes(&b, band)?;
             Ok(b.sides)
         }
@@ -2047,7 +2057,7 @@ fn cylinder_face<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let chart = cylinder_chart(record, loops, anchor, band)?;
     let va = loops_vector_area(loops, anchor.lever)?;
-    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart.rims, va);
+    let shape = cylinder_shape(record.axis.get(), record.radius, foot, &chart, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
         area: record.radius * chart.area.abs(),
@@ -2188,7 +2198,8 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// first is a curvature term read by Green on the chart, `−R²·Σ_rims (v −
 /// v_a)·(Δu − Δsin u)`, `Δu` the rim's signed turn, `Δsin u` the change
 /// of `sin u` between its ends and `v − v_a` its level less the anchor's
-/// ([`ChartRim::rise`]); a ruling has no `du` and adds nothing, and the
+/// ([`ChartRim::rise`]); a ruling has no `du` and adds nothing, a chord adds
+/// what a rim at its middle does ([`ChartChord`]), and the
 /// loops' zero total winding makes the sum free of the anchor's level.
 /// [`turn_less_sine`] reads `Δu − Δsin u` to its own digits. The second
 /// term reads `d` error-free at `f64` ([`Real::axis_foot`]): the anchor stands
@@ -2207,7 +2218,7 @@ fn cylinder_shape<T: Decide>(
     axis: Vec3<T>,
     radius: T,
     foot: &AxisFoot<T>,
-    rims: &[ChartRim<T>],
+    CylinderChart { rims, chords, .. }: &CylinderChart<T>,
     va: Vec3<T>,
 ) -> T {
     let radial = across(foot);
@@ -2223,6 +2234,9 @@ fn cylinder_shape<T: Decide>(
         let ends = (rim.start - rim.centre, rim.end - rim.centre);
         sum - rim.rise * turn_less_sine(axis, from, ends, rim.du)
     });
+    let curvature = chords.iter().fold(curvature, |sum, chord| {
+        sum - chord.rise * turn_less_sine(axis, from, chord.ends, chord.du)
+    });
     let far = radius.powi(2) * curvature - foot.offset * along;
     // An anchor within half the radius of the axis (a wall spanning
     // much of its circle) reads the plain form: `(x − a)·n = R − w⊥·n`
@@ -2231,7 +2245,9 @@ fn cylinder_shape<T: Decide>(
     // `e` is read nowhere.
     let swept = rims
         .iter()
-        .fold(T::zero(), |sum, rim| sum - rim.rise * rim.du);
+        .map(|rim| (rim.rise, rim.du))
+        .chain(chords.iter().map(|chord| (chord.rise, chord.du)))
+        .fold(T::zero(), |sum, (rise, du)| sum - rise * du);
     let near = radius.powi(2) * swept - radial.dot(va);
     (rho + rho - radius).select_le_zero(near, far)
 }
@@ -2285,6 +2301,57 @@ struct ChartRim<T: Real> {
     centre: Point3<T>,
 }
 
+/// **A chord on a cylinder's wall as its chart reads it**: a line that is no
+/// ruling, and is too short to leave the band. It counts as a rim does, its
+/// turn taken at its middle's level: the wall that this leaves out or takes in
+/// along it is thinner than it stands off the wall.
+#[derive(Clone, Copy)]
+struct ChartChord<T: Real> {
+    /// Its middle's level less the face anchor's, as [`ChartRim::rise`].
+    rise: T,
+    /// Its signed turn about the axis, in its traversal.
+    du: T,
+    /// Its traversal ends' offsets from the axis.
+    ends: (Vec3<T>, Vec3<T>),
+}
+
+impl<T: Decide> ChartChord<T> {
+    /// `e` as `read` against `record`, its level counted from the anchor's,
+    /// which is `below` its lever `level_from`. `None` for a rim, and for a
+    /// ruling, whose turn is rounding or the band's.
+    fn of(
+        record: CylinderRecord<T>,
+        (level_from, below): (Point3<T>, T),
+        e: &LoopEdge<T>,
+        AxisEdge { at, read }: &AxisEdge<T>,
+        band: Band,
+    ) -> Option<Self> {
+        let (&Curve3::Line(line), AxisRead::Ends(a, b)) = (&e.carrier, read) else {
+            return None;
+        };
+        let ruling = geom_core::k_stats::one_sided(
+            MeridianRead::Axial,
+            cylinder_ruling_miss(record.axis, line, e),
+            band,
+            "a chord's own form reads a ruling too, to the band",
+        );
+        if ruling.prunes(geom_core::SizedPass::Zero).is_some() {
+            // On the record: the edge adds nothing by it.
+            let _ = ruling.rests();
+            return None;
+        }
+        // A box that holds a ruling and a chord is split.
+        let _ = ruling.answers(geom_core::SizedPass::Zero);
+        let half = T::from_f64(0.5);
+        let ends = (across(a), across(b));
+        Some(Self {
+            rise: record.rise(at.0, level_from) - below + record.rise(at.1, at.0) * half,
+            du: turn_over(record.axis.get(), ends.0, at.1 - at.0),
+            ends,
+        })
+    }
+}
+
 /// A cylinder face's signed chart area and boundary length
 /// ([`cylinder_chart`]).
 struct CylinderChart<T: Real> {
@@ -2296,6 +2363,8 @@ struct CylinderChart<T: Real> {
     length: T,
     /// Every rim of every loop, in loop order.
     rims: Vec<ChartRim<T>>,
+    /// Every chord of every loop, in loop order.
+    chords: Vec<ChartChord<T>>,
 }
 
 /// **The one home of a cylinder face's chart Green form.**
@@ -2304,7 +2373,8 @@ struct CylinderChart<T: Real> {
 /// its differential is not), so the face's signed chart area is
 /// `A = −Σ_loops ∮ v du` whatever the region's shape: a notched wall, a
 /// wall with holes, a full-period band bounded by two whole rims. A
-/// rim at level `v` traversed through `Δu` contributes `−v·Δu`; a
+/// rim at level `v` traversed through `Δu` contributes `−v·Δu`, and so does
+/// a chord at its middle's level ([`ChartChord`]); a
 /// ruling has no `du` and contributes nothing. The stored traversal is
 /// interior-left about the outward normal and the chart is right-handed
 /// about the outward radial (`∂u × ∂v = R·r̂`), so `A` is positive
@@ -2325,8 +2395,8 @@ struct CylinderChart<T: Real> {
 /// the face's own points, however far along the axis it lies and
 /// however far its record's origin lies from it.
 ///
-/// Every edge is admitted by [`cylinder_boundary`]'s decisions (an
-/// axial line on the surface, a rim on it); the level extent must be
+/// Every edge is admitted by [`cylinder_boundary`]'s decisions (a
+/// line on the surface, a rim on it); the level extent must be
 /// definite, and a face with no rim bounds no area.
 #[expect(
     clippy::disallowed_methods,
@@ -2341,6 +2411,10 @@ fn cylinder_chart<T: Decide>(
     let radius = record.radius;
     let below = anchor.offset.dot(record.axis.get());
     let mut rims: Vec<ChartRim<T>> = Vec::new();
+    let mut chords: Vec<ChartChord<T>> = Vec::new();
+    // Each loop's advances and the level each is taken at, its rims' and its
+    // chords'.
+    let mut advances: Vec<Vec<(T, T)>> = Vec::with_capacity(loops.len());
     let mut levels = Vec::new();
     let mut length = T::zero();
     // Per loop: its first rim's index in `rims`, and its line length.
@@ -2381,6 +2455,21 @@ fn cylinder_chart<T: Decide>(
                 centre,
             });
         }
+        let first_chord = chords.len();
+        let from = (anchor.lever, below);
+        chords.extend(
+            edges
+                .iter()
+                .zip(reads)
+                .filter_map(|(e, read)| ChartChord::of(record, from, e, read, band)),
+        );
+        advances.push(
+            rims[first_rim..]
+                .iter()
+                .map(|r| (r.rise, r.du))
+                .chain(chords[first_chord..].iter().map(|c| (c.rise, c.du)))
+                .collect(),
+        );
         levels.extend(b.levels.iter().map(|l| l.0));
         spans.push((first_rim, length - length_before));
     }
@@ -2394,18 +2483,23 @@ fn cylinder_chart<T: Decide>(
         });
     }
     // One loop's chart area about the anchor's level, and boundary length.
-    let loop_chart = |rims: &[(T, T)], lines: T| {
+    let loop_chart = |advances: &[(T, T)], rims: &[(T, T)], lines: T| {
         (
-            strip_area(rims.iter().copied(), T::zero()),
+            strip_area(advances.iter().copied(), T::zero()),
             rims.iter().fold(lines, |l, &(_, du)| l + radius * du.abs()),
         )
     };
-    let (area, length) = loop_chart(&turns, length);
+    let (area, length) = loop_chart(&advances.concat(), &turns, length);
     if spans.len() > 1 {
-        let holes = cylinder_holes(&turns, &spans, &windings, loop_chart, radius);
+        let holes = cylinder_holes((&turns, &advances), &spans, &windings, loop_chart, radius);
         require_holes_wound_against(FaceRead::AreaSide, (radius * area, length), &holes, band)?;
     }
-    Ok(CylinderChart { area, length, rims })
+    Ok(CylinderChart {
+        area,
+        length,
+        rims,
+        chords,
+    })
 }
 
 /// **The strip form of a chart's Green area**, `−Σ (v − v_m)·Δu`: each
@@ -2505,6 +2599,10 @@ fn cylinder_windings<T: Decide>(
     closure::closed_form_windings(&chart_loops, band)
 }
 
+/// A level of a cylinder's chart, and the signed turn taken at it: a rim's, or a
+/// chord's at its middle.
+type LevelTurn<T> = (T, T);
+
 /// A cylinder face's holes: each ring that does not wind the cylinder
 /// ([`cylinder_windings`]), as its chart area in m² (`R·A`) and
 /// boundary length. A ring that winds it is a band's rim, whose chart
@@ -2513,16 +2611,16 @@ fn cylinder_windings<T: Decide>(
 /// whole anchor-free. On such a band the first loop stored is a hole
 /// too when it does not wind, so it is read as one.
 fn cylinder_holes<T: Decide>(
-    rims: &[(T, T)],
+    (rims, advances): (&[LevelTurn<T>], &[Vec<LevelTurn<T>>]),
     spans: &[(usize, T)],
     windings: &[[i64; 1]],
-    loop_chart: impl Fn(&[(T, T)], T) -> (T, T),
+    loop_chart: impl Fn(&[LevelTurn<T>], &[LevelTurn<T>], T) -> (T, T),
     radius: T,
 ) -> Vec<(T, T)> {
     let hole = |i: usize| {
         let (start, lines) = spans[i];
         let end = spans.get(i + 1).map_or(rims.len(), |&(next, _)| next);
-        let (a, l) = loop_chart(&rims[start..end], lines);
+        let (a, l) = loop_chart(&advances[i], &rims[start..end], lines);
         (radius * a, l)
     };
     let contractible = |i: &usize| windings[*i] == [0];
@@ -2543,8 +2641,10 @@ fn cylinder_holes<T: Decide>(
 /// (`FaceRead::RingWinding`), each read as its mean width `2·A/P`: an
 /// `(area, length)` pair in m² and m, the length an upper bound on the
 /// boundary's. A hole wound the same way would be ADDED to the face's
-/// area, silently ([`PropsError::RingWoundWithFace`]); a whole or a
-/// hole of no width is a degenerate face.
+/// area, silently ([`PropsError::RingWoundWithFace`]). A whole of no
+/// width is a degenerate face. A hole of no width winds no way and takes
+/// nothing out: it runs out along an edge and back, a zero-area ring, which
+/// the face carries where its body's material parts along a line in it.
 ///
 /// The rotational lane reads its rings through this same decision at
 /// the interval scalar (`quad::rotational_cut_face_rounds`), where an
@@ -2575,7 +2675,11 @@ fn require_holes_against<T: Decide>(
 ) -> Result<(), PropsError> {
     for &hole in holes {
         let side = mean_width_side(FaceRead::RingWinding, hole, band)?;
-        if side == Sign::Zero || whole == Sign::Zero {
+        // A hole of no width bounds nothing that the band tells.
+        if side == Sign::Zero {
+            continue;
+        }
+        if whole == Sign::Zero {
             return Err(PropsError::DegenerateFace);
         }
         if side == whole {
@@ -2994,6 +3098,22 @@ fn segment_off_cylinder<T: Real>(foot0: &AxisFoot<T>, foot1: &AxisFoot<T>) -> T 
         .max(radial_sag(across(foot0), across(foot1)) - f0.min(f1))
 }
 
+/// **How far a line on a cylinder is from a ruling of it**, the mint's own
+/// reading anchored at the span's start: a line tipped in the tangent plane
+/// leaves the ruling through its start to first order while it leaves the
+/// cylinder to second.
+fn cylinder_ruling_miss<T: Decide>(
+    axis: UnitVec3<T>,
+    line: geom::Line<T>,
+    e: &LoopEdge<T>,
+) -> Margin<T> {
+    let start = geom::Line {
+        origin: e.p0(),
+        dir: line.dir,
+    };
+    ruling_miss(&start, (T::zero(), e.t1 - e.t0), Ruling::Axis(axis.get()))
+}
+
 /// Classify a cylinder face's boundary into (rims, iso-levels) — the
 /// shared parse consumed by both the flux closed form and
 /// [`boundary_material_sign`]. Its levels are counted from `level_from`,
@@ -3001,6 +3121,11 @@ fn segment_off_cylinder<T: Real>(foot0: &AxisFoot<T>, foot1: &AxisFoot<T>) -> T 
 /// height keeps its own digits wherever its record's origin stands.
 /// `reads` are the edges read against the record
 /// ([`CylinderRecord::edges`]).
+///
+/// A line is on the cylinder over its span. Whether it is a ruling is asked
+/// by the iso door ([`iso_rectangle_sides`]), and by the chart, which reads a
+/// chord too short to leave the band as the chord it is
+/// ([`ChartChord`]).
 fn cylinder_boundary<T: Decide>(
     record: CylinderRecord<T>,
     level_from: Point3<T>,
@@ -3015,7 +3140,7 @@ fn cylinder_boundary<T: Decide>(
     let chart = RuledChart::Cylinder(record);
     for (e, AxisEdge { read, .. }) in edges.iter().zip(reads) {
         match (chart.read(e, band)?, read) {
-            (Ruled::Line(line), AxisRead::Ends(foot0, foot1)) => {
+            (Ruled::Line(_), AxisRead::Ends(foot0, foot1)) => {
                 // Incidence at the true distance from the cylinder over
                 // the span: the ends' radial residuals, and how far the
                 // segment sags inside between them ([`radial_sag`]).
@@ -3025,20 +3150,6 @@ fn cylinder_boundary<T: Decide>(
                     Margin::of(segment_off_cylinder(foot0, foot1)),
                     band,
                     Premise::OnSurface,
-                )?;
-                // Whether the on-surface line is a ruling, the mint's own
-                // reading anchored at the span's start: a line tipped in
-                // the tangent plane leaves the ruling through its start to
-                // first order while it leaves the cylinder to second.
-                let start = geom::Line {
-                    origin: p0,
-                    dir: line.dir,
-                };
-                require_zero(
-                    MeridianRead::Axial,
-                    ruling_miss(&start, (T::zero(), e.t1 - e.t0), Ruling::Axis(axis.get())),
-                    band,
-                    Premise::Inventory,
                 )?;
                 levels.push(LengthLevel(record.rise(p0, level_from)));
                 levels.push(LengthLevel(record.rise(p1, level_from)));
@@ -3543,8 +3654,11 @@ pub fn require_cone_cap<T: Decide>(
 /// distance from the cone of the edge's farthest point, every one
 /// through the cone's residual ([`cone_offset`]):
 ///
-/// - a line lies on it, and is a generator as the inventory's question
-///   ([`require_cone_generator`]), under the iso parse's names;
+/// - a line lies on it over its span ([`require_line_on_cone`]), under the
+///   iso parse's name. A generator does, and so does a chord too short to
+///   leave the band: a loop's vector area reads either as the segment it is,
+///   so whether it is a generator is asked by the iso parse alone
+///   ([`require_cone_generator`]);
 /// - a circle is coaxial (`FaceRead::CircleAxisClass`) at the cone's
 ///   radius for its height (`RimRead::Fit`, the residual at the radius
 ///   and the centre's axial height), and neither tilted
@@ -3568,9 +3682,7 @@ fn require_on_cone<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     match e.carrier {
-        Curve3::Line(geom::Line { dir, .. }) => {
-            require_cone_generator(apex, axis, slope, dir, e, band)
-        }
+        Curve3::Line(_) => require_line_on_cone(apex, axis, slope, e, band),
         Curve3::Circle(circle) => {
             let (center, n_c) = (circle.frame().origin(), circle.axis());
             let r_c = circle.radius();
@@ -3747,19 +3859,10 @@ fn require_cone_ellipse<T: Decide>(
     Ok(())
 }
 
-/// **A line segment lies on the cone, and is a generator.**
+/// **A line segment on the cone is a generator of it**: it lies on the cone
+/// ([`require_line_on_cone`]), and is one.
 ///
-/// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
-/// the segment's distance from the cone, which at a point is `|f|`,
-/// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
-/// from the axis and `h` its height above the apex. Along the segment
-/// `h` is affine and `ρ` convex, so on each piece of it either side of
-/// the apex's plane `f` is convex: greatest at the piece's ends — the
-/// segment's, and where it crosses the plane, `f = ρ·cos α` — and below
-/// the chord of theirs by at most `cos α` times the radial sag
-/// ([`radial_sag`]). The ends and the crossing are exact.
-///
-/// Then whether the on-surface line is a generator, the inventory's
+/// Whether the on-surface line is a generator is the inventory's
 /// question (`MeridianRead::Generator`, [`cone_generator_miss`]): how far
 /// it leaves the line through the apex and its farther end. A line on the
 /// cone through the apex is a generator, and a line tipped in the tangent
@@ -3770,6 +3873,33 @@ fn require_cone_generator<T: Decide>(
     axis: UnitVec3<T>,
     slope: geom::ConeSlope<T>,
     dir: UnitVec3<T>,
+    e: &LoopEdge<T>,
+    band: Band,
+) -> Result<(), PropsError> {
+    require_line_on_cone(apex, axis, slope, e, band)?;
+    require_zero(
+        MeridianRead::Generator,
+        cone_generator_miss(apex, dir, e),
+        band,
+        Premise::Inventory,
+    )
+}
+
+/// **A line segment lies on the cone** over its whole span.
+///
+/// Incidence first (`MeridianRead::OnSurface`), at an upper bound on
+/// the segment's distance from the cone, which at a point is `|f|`,
+/// `f = ρ·cos α − |h|·sin α` ([`cone_offset`]), with `ρ` its distance
+/// from the axis and `h` its height above the apex. Along the segment
+/// `h` is affine and `ρ` convex, so on each piece of it either side of
+/// the apex's plane `f` is convex: greatest at the piece's ends — the
+/// segment's, and where it crosses the plane, `f = ρ·cos α` — and below
+/// the chord of theirs by at most `cos α` times the radial sag
+/// ([`radial_sag`]). The ends and the crossing are exact.
+fn require_line_on_cone<T: Decide>(
+    apex: Point3<T>,
+    axis: UnitVec3<T>,
+    slope: geom::ConeSlope<T>,
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
@@ -3805,12 +3935,6 @@ fn require_cone_generator<T: Decide>(
         Margin::of(worst),
         band,
         Premise::OnSurface,
-    )?;
-    require_zero(
-        MeridianRead::Generator,
-        cone_generator_miss(apex, dir, e),
-        band,
-        Premise::Inventory,
     )
 }
 
@@ -9529,6 +9653,83 @@ mod ruling_scale_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A wall whose top is a chord, no ruling, is measured**: the unit
+    /// cylinder's patch over a chord `1.5·√ε` round and as far up, down to a rim
+    /// a metre below, about an axis through the origin, so its flux is its area
+    /// times the radius. The iso door still refuses it: it is no rectangle.
+    ///
+    /// Red where every line on a wall is taken for a ruling, and red where the
+    /// chord's turn is left out, which loses the patch.
+    #[test]
+    fn a_wall_under_a_short_chord_is_measured() {
+        let turn = 1.5 * band().zero().sqrt();
+        let at = |u: f64, v: f64| Point3::new(u.cos(), u.sin(), v);
+        let line = |p: Point3<f64>, q: Point3<f64>, i, j| {
+            let dir = geom_core::UnitVec3::along(q - p);
+            LoopEdge::hand_built(Curve3::line(p, dir), 0.0, (q - p).norm(), true, i, j)
+        };
+        let axis = geom_core::UnitVec3::exact_z();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let rim = Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(origin + axis.get() * -1.0, axis.get(), Vec3::unit_x()),
+            geom_core::Size::fixture(1.0),
+        ));
+        let edges = [
+            LoopEdge::hand_built(rim, 0.0, turn, true, 0, 1),
+            line(at(turn, -1.0), at(turn, turn), 1, 2),
+            line(at(turn, turn), at(0.0, 0.0), 2, 3),
+            line(at(0.0, 0.0), at(0.0, -1.0), 3, 0),
+        ];
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis.get(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let read = curved_face_loops(&wall, &[&edges], crate::FaceSense::ALONG, band()).unwrap();
+        let area = turn * (1.0 + 0.5 * turn);
+        assert!((read.area - area).abs() < band().zero(), "{read:?}, {area}");
+        assert!((read.flux - area).abs() < band().zero(), "{read:?}, {area}");
+        assert!(
+            matches!(
+                require_iso_rectangle(&wall, &edges, band()),
+                Err(PropsError::NotIsoRectangle { what }) if what == MeridianRead::Axial.key()
+            ),
+            "no rectangle"
+        );
+    }
+
+    /// **A chord bends the wall's shape as a rim over its ends at its middle's
+    /// level does.** On a half radian's turn, far more than a chord within the band
+    /// has, whose own term is under it. Red where that term is left out.
+    #[test]
+    fn a_chords_turn_adds_what_a_rims_does() {
+        let axis = Vec3::unit_z();
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let (du, rise) = (0.5_f64, 0.7);
+        let ends = (Vec3::unit_x(), Vec3::new(du.cos(), du.sin(), 0.0));
+        let rim = |rise, (start, end): (Vec3<f64>, Vec3<f64>), du| ChartRim {
+            rise,
+            du,
+            start: origin + start,
+            end: origin + end,
+            centre: origin,
+        };
+        let foot = f64::axis_foot([1.0, 0.0, 0.0], [0.0; 3], [0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let shape = |rims, chords| {
+            let chart = CylinderChart {
+                area: 0.0,
+                length: 0.0,
+                rims,
+                chords,
+            };
+            cylinder_shape(axis, 1.0, &foot, &chart, Vec3::new(0.4, 0.1, 0.0))
+        };
+        let below = rim(0.0, (ends.1, ends.0), -du);
+        let as_rim = shape(vec![below, rim(rise, ends, du)], vec![]);
+        let as_chord = shape(vec![below], vec![ChartChord { rise, du, ends }]);
+        assert!((as_rim + rise * (du - du.sin())).abs() < 1e-15, "{as_rim}");
+        assert_eq!(as_chord, as_rim);
     }
 
     /// A cone generator, and the same shifted `s` along the rim's tangent

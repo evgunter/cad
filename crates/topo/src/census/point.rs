@@ -868,12 +868,15 @@ fn leaves<T: geom_brep::ScalarLanes>(
     separates(PointTouchRead::KappaOnLine, kappa, arm, band, errors)
 }
 
-/// **A curved edge lying on a face's carrier, read in the carrier for a
-/// gap**: the edge is connected and lies on the surface the face is a
+/// **A curved edge lying on a face's carrier, read in the carrier for whether
+/// it is outside the face**: the edge is connected and lies on the surface the face is a
 /// region of, so where it is apart from every edge of the face's boundary
 /// it lies wholly inside the face or wholly outside it, and one point of
 /// it placed `Out` puts it outside: the record is stale, and a placement
-/// that escalates refuses. Anywhere else
+/// that escalates refuses. Where the edge meets the boundary, the boundary cuts
+/// it, and it is outside where each run between two cuts is
+/// ([`crate::line_runs::line_runs_in_face`]): a short arc that ends beside the
+/// face is within the band of its carrier from end to end. Anywhere else
 /// the edge may lie in the face, a curve touch, which is certified by the
 /// jet schedule along the edge (`[topology.tiers]`), and the census has
 /// no such lane along a curved edge: nothing is read of the touch
@@ -914,6 +917,19 @@ pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
             // left undecided, which refuses.
             None => return Read::Pushed,
             Some(_) => {}
+        }
+    }
+    if let Some(span) = curved::edge_span(body, edge, band) {
+        let params = geom_brep::curve_face::ascending(span.span().params());
+        let runs = crate::line_runs::line_runs_in_face(
+            (body, face),
+            span.carrier(),
+            params,
+            (band, false),
+            |_, _, unread: &mut Vec<()>| unread.push(()),
+        );
+        if runs.is_ok_and(|runs| runs.is_empty()) {
+            return Read::Stale;
         }
     }
     errors.unread(

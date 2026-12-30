@@ -8,10 +8,8 @@
 //!   the rest stays with the near piece, which `∩` drops.
 //! - wall `∖` box keeps the edge and the near piece, the two wedges of
 //!   wall material beside the box touching along the edge. The material
-//!   parts the edge into two, a ring of no area in the near piece, which
-//!   the measure of a curved face does not read: it refuses
-//!   `EdgeInFace` (`CurvedFace`,
-//!   `work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`).
+//!   parts the edge into two, a ring of no area in the near piece, and
+//!   records the pair.
 //! - `∪` and box `∖` wall lose the edge, and record nothing.
 //!
 //! A cone's ruling along a square prism's edge is the same pose on a
@@ -127,28 +125,9 @@ fn six(w: &AtRestBody<f64>, b: &AtRestBody<f64>) -> [Run; 6] {
     ]
 }
 
-/// **`w ∖ b` refuses `EdgeInFace` (`CurvedFace`)**: the box's faces at
-/// the corner edge both leave it into the near wall piece's material,
-/// so the edge is two, a ring of no area in that piece
-/// (`work/splitdoor/the-boolean-builds-the-slit-on-a-curved-face-once-it-is-meshed-and-measured.md`,
-/// whose Fix lists what these rows owe back).
-fn refuses_the_ring(what: &str, r: Result<BooleanResult<f64>, BooleanError>) {
-    assert!(
-        matches!(
-            r,
-            Err(BooleanError::EdgeInFace {
-                gap: topo::EdgeInFaceGap::CurvedFace,
-                ..
-            })
-        ),
-        "{what}: refuses the parting on the curved wall: {:?}",
-        r.map(|_| ())
-    );
-}
-
 /// The result's volume, after checking it passes tiers 2 and 3′ against
-/// its own records and carries none.
-fn checked(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> f64 {
+/// its own records, and carries `pairs` edge–edge records and no other.
+fn checked(what: &str, r: Result<BooleanResult<f64>, BooleanError>, pairs: usize) -> f64 {
     let t = tol();
     let bb = match r {
         Ok(BooleanResult::Body(bb)) => bb,
@@ -158,21 +137,21 @@ fn checked(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> f64 {
     topo::validate_pseudomanifold(&bb.body, bb.contacts(), t)
         .unwrap_or_else(|e| panic!("{what}: tier 3′ against its records: {e:?}"));
     assert_eq!(
-        bb.contacts().len(),
-        0,
-        "{what}: no record: {:?}",
+        (bb.contacts().len(), bb.contacts().edge_edge().count()),
+        (pairs, pairs),
+        "{what}: {:?}",
         bb.contacts()
     );
     topo::test_support::pinned_volume("the measured body", &bb.body, t).volume
 }
 
 /// **A cylinder's ruling along each of the box's twelve edges**: every
-/// op in both orders but `w ∖ b` builds at its closed form, passes tier
-/// 3′ against its own records, and records nothing, `∩` naming no rest
-/// on the far piece, which holds neither end; `w ∖ b` refuses the ring
-/// its edge would part into ([`refuses_the_ring`]).
+/// op in both orders builds at its closed form and passes tier
+/// 3′ against its own records. Each records nothing, `∩` naming no rest
+/// on the far piece, which holds neither end, but `w ∖ b`, which records
+/// the two edges of the ring that its edge parts into.
 #[test]
-fn a_wall_through_a_box_edge_builds_every_op_but_the_ring() {
+fn a_wall_through_a_box_edge_builds_every_op() {
     let b = the_box();
     let sign = |at: f64, (lo, _): (f64, f64)| if at == lo { 1.0 } else { -1.0 };
     for axis in [Axis::X, Axis::Y, Axis::Z] {
@@ -186,17 +165,13 @@ fn a_wall_through_a_box_edge_builds_every_op_but_the_ring() {
                 let common = (PI + 2.0) * C * C * len;
                 for (op, r) in six(&w, &b) {
                     let what = format!("{axis:?} edge at ({u}, {v}): {op}");
-                    if op == "w ∖ b" {
-                        refuses_the_ring(&what, r);
-                        continue;
-                    }
                     let want = match op {
                         "w ∩ b" | "b ∩ w" => common,
                         "w ∪ b" | "b ∪ w" => vw + vb - common,
                         "w ∖ b" => vw - common,
                         _ => vb - common,
                     };
-                    let got = checked(&what, r);
+                    let got = checked(&what, r, usize::from(op == "w ∖ b"));
                     assert!(
                         (got - want).abs() < 1e-9,
                         "{what}: volume {got} against {want}"
@@ -248,8 +223,7 @@ fn cone_and_prism(az: f64, s: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
 /// cone's generator, so the reduction refuses before any record is
 /// carried (`work/germ/a-line-parallel-to-a-cone-generator-has-no-root-lane.md`).
 /// When that lane lands, this pose owes what the cylinder's do: every op
-/// but `w ∖ b` built, and `w ∖ b` refusing the ring
-/// ([`refuses_the_ring`]) until the curved face measures it.
+/// built.
 #[test]
 fn a_prism_edge_along_a_cone_ruling_refuses_at_the_crossing_layer() {
     let (cone, prism) = cone_and_prism(0.7, 1.5);
@@ -283,11 +257,17 @@ fn post(axis: Axis, (u, v): (f64, f64), (su, sv): (f64, f64)) -> AtRestBody<f64>
 /// `∖` (box `∪` post), the post fused to the box and crossing the wall
 /// beside the ruling, at each of the box's twelve edges. The section of
 /// the post divides the wall again, and the corner edge still lies in
-/// the near piece with both ends in its interior: it refuses the ring
-/// as `w ∖ b` does ([`refuses_the_ring`]).
+/// the near piece with both ends in its interior: that piece carries the
+/// edge's ring beside the post's.
 #[test]
-fn a_post_through_the_near_wall_piece_refuses_the_ring() {
+fn a_post_through_the_near_wall_piece_builds_beside_the_ring() {
     let t = tol();
+    // The post inside the wall and off the box: at each `v` from `0.05`
+    // before the wall's centre to as far after it, from the box's face out to
+    // the wall.
+    let r2 = 2.0 * C * C;
+    let half = 0.05_f64;
+    let off = half * (r2 - half * half).sqrt() + r2 * (half / r2.sqrt()).asin() - 2.0 * half * C;
     let the_box = the_box();
     let sign = |at: f64, (lo, _): (f64, f64)| if at == lo { 1.0 } else { -1.0 };
     for axis in [Axis::X, Axis::Y, Axis::Z] {
@@ -301,7 +281,11 @@ fn a_post_through_the_near_wall_piece_refuses_the_ring() {
                     Ok(BooleanResult::Body(bb)) => bb.body,
                     other => panic!("{what}: box ∪ post builds: {other:?}"),
                 };
-                refuses_the_ring(&what, topo::subtract(&w, &b, t));
+                let len = axis.length();
+                let want =
+                    2.0 * PI * C * C * (len + 2.0) - (PI + 2.0) * C * C * len - off * len / 3.0;
+                let got = checked(&what, topo::subtract(&w, &b, t), 1);
+                assert!((got - want).abs() < 1e-9, "{what}: {got} against {want}");
             }
         }
     }

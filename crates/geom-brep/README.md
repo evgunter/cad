@@ -842,11 +842,16 @@ The fourth has one question and one answer, for every reader:
   and against an elliptic cylinder's face a touch of a circle or an ellipse,
   whose roots are read, and any span of a spline or a spiric
   (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
-- a span on the surface from end to end is read as lying in it for a line
-  on a plane and a circle on a torus. For the other pairs it still comes
-  back as a crossing or a refusal, and a boundary meeting past the root is
-  not read
-  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
+- a span on the surface from end to end whose certificate does not finish,
+  near the least ε, or at any ε against a torus in the last 3% of the
+  band: it still comes back as a crossing or a refusal
+  (`work/splice/a-span-on-the-surface-near-the-least-eps-is-certified-by-one-reading-and-not-the-other.md`);
+- a circle's arc on a cone from end to end, a few bands long and a few from
+  its apex: how the cone spreads there is in band, and the pose refuses
+  (`work/splice/an-arc-on-a-cone-a-few-bands-from-its-apex-refuses-its-pose.md`);
+- a boundary that is not read past the root on an end's stretch: the end
+  keeps its meeting, and the reading does not refuse
+  (`work/splice/a-boundary-not-read-past-a-joined-root-leaves-the-end-its-meeting.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);

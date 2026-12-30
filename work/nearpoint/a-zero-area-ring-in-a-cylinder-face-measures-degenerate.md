@@ -2,8 +2,10 @@
 id: a-zero-area-ring-in-a-cylinder-face-measures-degenerate
 kind: issue
 title: Mass properties refuse DegenerateFace on a cylinder face carrying a zero-area ring of two coincident rulings
-status: open
+status: closed
 opened: 2026-10-30
+closed: 2026-12-26
+branch: splice/span-lies
 priority: P2
 cost: M
 ---
@@ -59,3 +61,25 @@ that branch; the lift re-words them.
 ruling, with only one rim's vertex on that ruling. That operand's wrap
 edge lies along the other's wall, and the op keeping both walls refuses
 `EdgeInFace { gap: CurvedFace }`; the pin goes red when the gap retires.
+
+## A slit of the outline builds (SPLICE, 2026-12-25)
+
+`EdgeInFaceGap::CurvedFace` now refuses a zero-area ring, and a slit of a
+hole, and no more: a slit of the face's outline is measured and meshes, as
+`a_wall_slit_along_a_block_edge_meshes`
+(`crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs`)
+shows on a cylinder. The Boolean's parting mints the parted end on the end's
+own point record, which the paragraph above left unmeasured. What is left here
+is the ring.
+
+## 2026-12-26 — closed: a hole of no width takes nothing out (SPLICE)
+
+`require_holes_against` (`crates/geom-brep/src/props/curved.rs`) passes over a
+hole whose mean width is Zero: it winds no way, and its area is in the face's
+sum already, to the band. So a ring reads as the wall without it, on a
+cylinder, a cone and a torus. The ring also meshes on a cylinder
+(`a_ring_in_a_wall_is_measured_and_meshes`,
+`crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs`).
+With it `EdgeInFaceGap::CurvedFace` is gone. The sphere's measure reads the
+ring's tips as cusps, which is
+`a-sphere-face-with-a-zero-angle-corner-refuses-its-measure`'s.

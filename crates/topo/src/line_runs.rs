@@ -149,6 +149,26 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
         .collect())
 }
 
+/// **What a face reads of a `run` that none of its boundary crosses**: what it
+/// reads of the middle, and where that is not `placed`, of an end `strictly` in
+/// the face or out of it, which answers for the run as the middle would. A run may
+/// be so short that its middle is in the band of a boundary beside it, where an
+/// end stands clear. An end on the boundary says nothing. With neither, the
+/// middle's reading stands, and says why.
+pub(crate) fn uncrossed_run_reads<T: geom_core::Real, R>(
+    run: (T, T),
+    read: impl Fn(T) -> R,
+    placed: impl Fn(&R) -> bool,
+    strictly: impl Fn(&R) -> bool,
+) -> R {
+    let middle = read(geom::mid_param(run.0, run.1));
+    if placed(&middle) {
+        return middle;
+    }
+    let mut ends = [run.0, run.1].into_iter().map(read);
+    ends.find(strictly).unwrap_or(middle)
+}
+
 /// **Where a tangent line runs through two faces' interiors**, or a line
 /// on one face's carrier through that face's ([`line_runs_in_face`]): the
 /// runs of it over `overlap`, between the cuts where any of the faces'
@@ -167,7 +187,8 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 ///
 /// The overlap is cut wherever either face's boundary meets the locus
 /// ([`boundary_cuts`]), so no boundary crosses the open run between two
-/// cuts and one station, its middle, answers for each run. A station
+/// cuts and one station, its middle, answers for each run, or an end of it
+/// strictly in or out of a face that leaves the middle unread. A station
 /// both faces read in answers `true` whatever the cuts. A member of a
 /// face's boundary the pass cannot read is undecided over a window of
 /// the locus, whose ends are cuts; there, and over the whole locus where
@@ -227,24 +248,23 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     };
     // Each face's located boundary pass, or why its cuts are unknown.
     let read = faces.map(|(body, face)| boundary_cuts(body, face, locus, overlap, band));
-    let mut cuts: Vec<T> = [overlap.0, overlap.1]
-        .into_iter()
-        .chain(
-            read.iter()
-                .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default()),
-        )
-        .filter(|t| !t.is_poison())
-        .map(|t| t.max(overlap.0).min(overlap.1))
-        .collect();
-    // A compare-exchange sort: `min`/`max` order any scalar.
-    for i in 0..cuts.len() {
-        for j in (i + 1)..cuts.len() {
-            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
-            cuts[i] = lo;
-            cuts[j] = hi;
-        }
-    }
+    let found = read
+        .iter()
+        .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default());
+    let cuts = ordered_cuts(overlap, found);
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
+    // Where face `i` reads a run: its refusal is the middle's.
+    let run_place = |i: usize, run: &[T], held: &mut Vec<E>| {
+        let read = |s| {
+            let mut unread = Vec::new();
+            place(i, locus.eval(s), &mut unread).ok_or(unread)
+        };
+        let strictly =
+            |end: &Result<_, _>| matches!(end, Ok(FaceContainment::In | FaceContainment::Out));
+        uncrossed_run_reads((run[0], run[1]), read, Result::is_ok, strictly)
+            .map_err(|unread| held.extend(unread))
+            .ok()
+    };
     // The first of face `i`'s undecided windows the run reaches into.
     let undecided_over = |i: usize, run: &[T]| {
         read[i]
@@ -283,7 +303,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         let mut settled = false;
         while at.len() < N && !settled {
             let i = at.len();
-            at.push(place(i, p, &mut station));
+            at.push(run_place(i, run, &mut station));
             settled = settles(i, inside(at[i]), run);
         }
         if settled {
@@ -360,6 +380,28 @@ pub(crate) struct LineRun<T> {
     pub(crate) interior: bool,
 }
 
+/// **The cuts that part `whole`, in order**, its two ends among them: each of
+/// `cuts` held to it, and a poisoned one left out.
+pub(crate) fn ordered_cuts<T: geom_core::Real>(
+    whole: (T, T),
+    cuts: impl IntoIterator<Item = T>,
+) -> Vec<T> {
+    let mut at: Vec<T> = [whole.0, whole.1]
+        .into_iter()
+        .chain(cuts)
+        .filter(|t| !t.is_poison())
+        .map(|t| t.max(whole.0).min(whole.1))
+        .collect();
+    // A compare-exchange sort: `min`/`max` order any scalar.
+    for i in 0..at.len() {
+        for j in (i + 1)..at.len() {
+            let (lo, hi) = (at[i].min(at[j]), at[i].max(at[j]));
+            (at[i], at[j]) = (lo, hi);
+        }
+    }
+    at
+}
+
 /// **Where `face`'s boundary meets `locus` over `span`**: the parameter
 /// of every meeting the located boundary pass reads
 /// ([`crate::face_boundary::FaceBoundary::located`], each boundary vertex and
@@ -380,7 +422,7 @@ pub(crate) struct LineRun<T> {
 ///
 /// As [`crate::face_boundary::face_boundary`]'s, where a record past
 /// `face` does not resolve.
-fn boundary_cuts<T: geom::StoresFoot>(
+pub(crate) fn boundary_cuts<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
     locus: &geom::Curve3<T>,

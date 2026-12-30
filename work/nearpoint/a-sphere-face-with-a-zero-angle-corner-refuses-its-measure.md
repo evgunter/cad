@@ -39,3 +39,15 @@ known from the face's other corners and the loop's orientation.
 
 Pinned in `crates/sweep/tests/a_plane_through_a_pole_cuts_a_cap.rs`,
 `a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap`.
+
+## A second shape: the tip of a slit or a ring (SPLICE, 2026-12-26)
+
+The Boolean parts an edge that lies in a curved face into two, a slit of the
+face's outline or a ring of no area. On a cylinder, a cone and a torus both are
+measured. On a sphere the loop turns back on itself at the tip, `LoopCusp`
+refuses it, and the operation refuses `ResultInvalid`. There the side is known
+too: the face lies all round the tip, so the exterior turn is `−π`. The row is
+`edges_lying_in_a_face_part_wherever_they_lie.rs`,
+`an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_the_spheres_cut`
+(`crates/sweep/tests/`): a slab with a spherical floor less a V whose tip arc
+lies in it, the V inside the slab's turn and leaving through its end.

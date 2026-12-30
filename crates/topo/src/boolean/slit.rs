@@ -96,11 +96,8 @@
 //! one edge: an edge one of whose faces is tangent to the face leaves a
 //! cusp per edge, whose reading on a line of coincident edges is not
 //! built ([`EdgeInFaceGap::Tangent`]). On a curved face the partings
-//! build where, all made, they divide it, each edge's two copies
-//! bounding two of its faces; one that leaves a slit or a zero-area ring
-//! there, which is not measured, refuses ([`EdgeInFaceGap::CurvedFace`]),
-//! as does a division into two pieces of the result that touch only
-//! along it, whose curved faces the census does not read
+//! build as on a plane, but for a division into two pieces of the result
+//! that touch only along it, whose curved faces the census does not read
 //! ([`EdgeInFaceGap::PartsTouch`]). An arc's
 //! two coincident edges, or a line's on a curved floor, are recorded, an
 //! edge–edge record citing the parting's own row of the edge lying in
@@ -209,7 +206,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
 use geom_core::ladder::{Aborts, Refusal, climb_any};
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
+use geom_core::{Band, Decide, Margin, Point3, Real, Sign, SizedPass, Tol};
 
 use super::ops::{
     CrossingOf, DoorInBand, OpContacts, PieceRead, ReadBack, VertexContact, piece_reading,
@@ -263,14 +260,6 @@ pub enum EdgeInFaceGap {
     /// may keep to one side and only its control points not
     /// (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`).
     SideTurns,
-    /// The face is no plane, and the partings in it, all made, leave a
-    /// slit or a zero-area ring there rather than divide it: the edge's
-    /// two copies bound one face. A slit meshes (the chart lane takes a
-    /// face that passes one point at two vertices); a zero-area ring is
-    /// not measured by the curved mass-properties lane
-    /// (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`).
-    /// It retires when that row closes: the parting itself builds there.
-    CurvedFace,
     /// Which side of a closed edge inside the face the disc it parts off
     /// lies on is not read: a side reads zero within the band (an edge
     /// no larger than the band's order, or an outline vertex on the
@@ -425,11 +414,6 @@ impl EdgeInFaceGap {
             Self::SideTurns => {
                 "one of the edge's faces, a spline wall, is not shown to leave the edge to one \
                  side of the face all along it"
-            }
-            Self::CurvedFace => {
-                "the parting would leave a slit or a zero-area ring in the curved face rather than \
-                 divide it, and a zero-area ring in a curved face is not measured \
-                 (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`)"
             }
             Self::DiscSide => {
                 "which side of the closed edge lying in the face the disc it bounds lies on reads \
@@ -670,7 +654,7 @@ where
             if !of_one_material(body, (read_back, kept), edge, face) {
                 continue;
             }
-            if let Some(tangent) = walls_inside(body, edge, face, band)? {
+            if let Some(tangent) = walls_inside(body, edge, (face, held.over), band)? {
                 parting.push((face, tangent, held.divides, held.lies));
             }
         }
@@ -831,8 +815,6 @@ where
         if let Some(divided) = p.parted.divided {
             read_back.minted_face((divided, face))?;
         }
-        // Read once every parting is made: a slit one makes in a curved
-        // face, a later one ending on it may close into a division.
         if curved_floor {
             curved.push((p.parted.kept, p.parted.minted, floor));
         }
@@ -862,20 +844,6 @@ where
         settled.put(p.parted.ends, floor, placed);
         records = over_parting(body, &records, &p.parted, band)?;
         parted.push(p.parted);
-    }
-    // A slit or a zero-area ring in a curved face is not measured
-    // (`work/nearpoint/a-zero-area-ring-in-a-cylinder-face-measures-degenerate.md`):
-    // the partings there build only where, all made, the two edges of
-    // each bound two faces of its surface, which the face is divided into.
-    for &(kept, minted, surface) in &curved {
-        let [a, b] = floors(body, [kept, minted], surface)?;
-        if a == b {
-            return Err(BooleanError::EdgeInFace {
-                edge: kept,
-                face: a,
-                gap: EdgeInFaceGap::CurvedFace,
-            });
-        }
     }
     // A crossing no parting joined leaves two vertices where the material
     // is one cone. A division's crossing is joined by the parting of a
@@ -2009,24 +1977,31 @@ fn at_a_pole<T: Decide>(
     in_band.map_or(Ok(false), Err)
 }
 
+/// An edge and every face it lies in ([`riders`]).
+type Rider<T> = (EdgeKey, Vec<LiesIn<T>>);
+
 /// A face an edge lies in ([`riders`]).
 #[derive(Clone, Copy)]
-struct LiesIn {
+struct LiesIn<T> {
     /// The face.
     face: FaceKey,
     /// How it holds the edge ([`holding`]).
-    held: Held,
+    held: Held<T>,
 }
 
 /// **How a face holds an edge lying in it** ([`holding`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Held {
+struct Held<T> {
     /// Whether [`divide`] divides the edge against it before it is
     /// parted.
     divides: bool,
     /// The margin of the reading that put the edge on the face's surface
     /// ([`Placed::On`]).
     lies: geom_core::MarginDiag,
+    /// The stretch of the edge that reading is of: the whole edge, or the
+    /// piece between two crossings that lies on the surface where the edge
+    /// does not.
+    over: (T, T),
 }
 
 /// **The other straight edges between the points edge `e` runs between**,
@@ -2117,7 +2092,7 @@ fn riders<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     contacts: &ContactRecords,
     band: Band,
-) -> Result<Vec<(EdgeKey, Vec<LiesIn>)>, BooleanError> {
+) -> Result<Vec<Rider<T>>, BooleanError> {
     let vf: BTreeSet<(VertexKey, FaceKey)> = contacts.vertex_face().collect();
     let ve: BTreeSet<(VertexKey, EdgeKey)> = contacts.vertex_edge().collect();
     let ef: BTreeSet<(EdgeKey, FaceKey)> = contacts.edge_face().collect();
@@ -2299,7 +2274,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     f: FaceKey,
     names: Names,
     band: Band,
-) -> Result<Option<Held>, BooleanError> {
+) -> Result<Option<Held<T>>, BooleanError> {
     let Some((carrier, (t0, t1))) = span_of(body, e) else {
         return Ok(None);
     };
@@ -2342,7 +2317,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     };
     let lies = match on {
         Ok(Some(lies)) => lies,
-        Ok(None) => return Ok(None),
+        Ok(None) => return a_piece_held(body, (&carrier, (t0, t1)), named, (e, f), band),
         // Whether the edge lies on the surface matters only where both
         // its faces go into the face's material: where they do not, the
         // parting is not asked whatever the answer.
@@ -2357,7 +2332,7 @@ fn holding<T: crate::props::AtRestPolicy>(
                     ..
                 }
             );
-            return match walls_inside(body, e, f, band) {
+            return match walls_inside(body, e, (f, (t0, t1)), band) {
                 Ok(Some(_)) => unplaced(read),
                 // A definite `Crossed` cannot hold of an edge lying in
                 // the face's interior: a face of the edge leaving on the
@@ -2383,6 +2358,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     let held = Held {
         divides: divided,
         lies,
+        over: (t0, t1),
     };
     if names.record {
         return Ok(Some(held));
@@ -2396,7 +2372,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     let read = |t| piece_reading(body, f, carrier.eval(t), band, DoorInBand::Containment);
     let mut on_boundary: Vec<T> = Vec::new();
     let of_middle = |piece: &[T]| {
-        let reading = read(geom::mid_param(piece[0], piece[1]));
+        let reading = piece_placed(body, f, &carrier, (piece[0], piece[1]), band);
         if matches!(reading, Ok(PieceRead::OnBoundary)) {
             on_boundary.extend_from_slice(piece);
         }
@@ -2429,7 +2405,7 @@ fn holding<T: crate::props::AtRestPolicy>(
     };
     // As for a carrier not placed on the surface: it matters only where
     // both the edge's faces go into `f`'s material.
-    match walls_inside(body, e, f, band) {
+    match walls_inside(body, e, (f, (t0, t1)), band) {
         Ok(Some(_)) => Err(refusal),
         Ok(None)
         | Err(BooleanError::EdgeInFace {
@@ -2438,6 +2414,82 @@ fn holding<T: crate::props::AtRestPolicy>(
         }) => Ok(None),
         Err(read) => Err(read),
     }
+}
+
+/// **Whether `f` holds the piece of `carrier` over `over`**, which lies on its
+/// surface and which no boundary of it crosses
+/// ([`crate::line_runs::uncrossed_run_reads`]).
+///
+/// # Errors
+///
+/// The midpoint's, where no end answers.
+fn piece_placed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    carrier: &geom::Curve3<T>,
+    over: (T, T),
+    band: Band,
+) -> Result<PieceRead, BooleanError> {
+    crate::line_runs::uncrossed_run_reads(
+        over,
+        |s| piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment),
+        |read| {
+            !matches!(
+                read,
+                Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. })
+            )
+        },
+        |end| matches!(end, Ok(PieceRead::In | PieceRead::NotIn)),
+    )
+}
+
+/// **[`holding`] of an edge whose carrier leaves `f`'s surface**: the merge
+/// makes one edge of a piece that lies in the face and one that goes on off
+/// it, so each piece between the crossings its records name is asked as a span
+/// of its own (C5: a span on the surface from end to end lies in it, whatever
+/// its curve does beyond). One that lies on the surface and that `f` holds is
+/// divided off first. A piece on the surface that nothing places
+/// ([`piece_placed`]) is not held, and the edge stays one there.
+///
+/// A piece whose place on the surface is not decided lies there in no record
+/// that the reduction made.
+fn a_piece_held<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (carrier, (t0, t1)): (&geom::Curve3<T>, (T, T)),
+    named: &[&Contact],
+    (e, f): (EdgeKey, FaceKey),
+    band: Band,
+) -> Result<Option<Held<T>>, BooleanError> {
+    let along = Span::new(carrier, (t0, t1));
+    let Ok(at) = cuts(body, named, e, f, &along, band) else {
+        return Ok(None);
+    };
+    let ends: Vec<T> = core::iter::once(t0)
+        .chain(at.into_iter().rev())
+        .chain(core::iter::once(t1))
+        .collect();
+    if ends.len() < 3 {
+        return Ok(None);
+    }
+    for piece in ends.windows(2) {
+        let over = (piece[0], piece[1]);
+        let Ok(Placed::On(lies)) = carrier_on_surface(body, carrier, over, f, band) else {
+            continue;
+        };
+        match piece_placed(body, f, carrier, over, band) {
+            Ok(PieceRead::In) => {
+                return Ok(Some(Held {
+                    divides: true,
+                    lies,
+                    over,
+                }));
+            }
+            Ok(PieceRead::NotIn | PieceRead::OnBoundary | PieceRead::Unread(_))
+            | Err(BooleanError::Escalated { .. }) => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(None)
 }
 
 /// **Whether `f` holds one of [`holding`]'s pieces**, in piece order, each
@@ -2605,9 +2657,10 @@ pub(super) enum Placed {
 /// lies on a surface): `Lies` is on; `Apart`, `Tangent`, `Through` and
 /// `Isolated` are off; a rung read in band escalates as the coincidence;
 /// a pose with no closed form (a refused meter, an arm not built) is unread
-/// ([`EdgeInFaceGap::CarrierUnread`]). No line lies along a piece of a
-/// sphere or of any torus, a quartic, which meets a line in four points
-/// at most: off, by degree, before any pose.
+/// ([`EdgeInFaceGap::CarrierUnread`]). A line on a sphere or a torus is on it
+/// where the pose says so, a span that never leaves the band, and otherwise
+/// off by degree, a pose that is not read included: it meets a quartic in four
+/// points at most.
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
 /// spiric × plane arm's pose, as a conic does. A spline can lie on a
@@ -2653,16 +2706,21 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     match (carrier, surface) {
-        // No line lies along any piece of a sphere or of any torus (a
-        // quartic meets a line in four points at most): a degree argument,
-        // as for a spiric on a quadric below, so no pose is asked.
-        (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
-            Ok(Placed::Off)
-        }
         (
             geom::Curve3::Line(_) | geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..),
             geom::Surface::Plane { .. },
         ) => carrier_pose(carrier, (t0, t1), surface, band),
+        // No line lies along any piece of a sphere or of any torus farther than
+        // the band lets it (a quartic meets a line in four points at most): a
+        // degree argument, as for a spiric on a quadric below, so a pose that
+        // is not read is off.
+        (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
+            let on = carrier_pose(carrier, (t0, t1), surface, band)?;
+            Ok(match on {
+                Placed::Unread(_) => Placed::Off,
+                on => on,
+            })
+        }
         // A conic on a torus is read as on any curved quadric: the pose's
         // `Lies` is the within-band reader's, which reads a Villarceau
         // circle on its torus, so no second reading of `Lies` stands here.
@@ -3393,8 +3451,8 @@ mod torus_rows {
 }
 
 /// Whether both faces of edge `e` leave its line on the material side of
-/// the face `f` it lies in (`SlitRead::RiderWallSide`): at the edge's
-/// midpoint, each face's direction into itself off the line (its
+/// the face `f` it lies in over the stretch `over` (`SlitRead::RiderWallSide`):
+/// at that stretch's midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
 /// edge's chord. `Some` where both go in, with whether either face is
@@ -3419,7 +3477,7 @@ mod torus_rows {
 fn walls_inside<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: EdgeKey,
-    f: FaceKey,
+    (f, over): (FaceKey, (T, T)),
     band: Band,
 ) -> Result<Option<bool>, BooleanError> {
     let refused = |gap| BooleanError::EdgeInFace {
@@ -3433,8 +3491,9 @@ fn walls_inside<T: crate::props::AtRestPolicy>(
     let edge = body.edge(e).ok_or_else(desync)?;
     let curve = edge.certified().ok_or_else(desync)?;
     let (t0, t1) = curve.params();
-    let mid = curve.mid_point();
-    let tangent = curve.carrier().deriv(geom::mid_param(t0, t1)).normalize();
+    let at = geom::mid_param(over.0, over.1);
+    let mid = curve.carrier().eval(at);
+    let tangent = curve.carrier().deriv(at).normalize();
     let normal = |read| {
         normal_read(
             read,
@@ -3531,8 +3590,17 @@ fn walls_inside<T: crate::props::AtRestPolicy>(
         )?
         .sign
         {
-            Sign::Negative => true,
-            Sign::Positive => false,
+            leans @ (Sign::Negative | Sign::Positive) => {
+                let along = floor.cross(dir.map(Real::without_tangent)).normalize();
+                let back = turns_back(
+                    [surface(wall), surface(f)],
+                    curve.carrier().value_view().eval(at.without_tangent()),
+                    [into, along, floor],
+                    arm.below().length(),
+                    band,
+                );
+                (leans == Sign::Negative) != back
+            }
             // Tangent to the face along a straight line: the wall leaves
             // the line along the face's tangent plane, and its sheet lies
             // in the face's material where it bends off that plane
@@ -3738,7 +3806,8 @@ impl super::refusal_routes::OneQuestion for SlitRead {
             | Self::RiderWallSideStraddle
             | Self::RiderWallCoplanar
             | Self::RiderWallBendAcross
-            | Self::RiderWallBendAcrossStraddle => {
+            | Self::RiderWallBendAcrossStraddle
+            | Self::RiderWallDips => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::PassAfterLeaving
@@ -3774,6 +3843,44 @@ const RIDER_WALL_SIDE_ROWS: geom_brep::ReachRows<SlitRead, geom_brep::EverySign>
         straddle: SlitRead::RiderWallSideStraddle,
         acts: geom_brep::EverySign,
     };
+
+/// **Whether a wall that leaves the line on one side of the floor never leaves
+/// the band there, and is on the other side at its reach `below`**: beside a line
+/// that the two are tangent along, a wall leans one way by a hair and bends the
+/// other ([`crate::wedge_reach::WallParts`]). An edge lies in the floor there
+/// too, as far as the band goes, and the wall is on the side that it bends to.
+///
+/// That it stays in the band on the lean's side is what is asked
+/// (`SlitRead::RiderWallDips`), and the turn follows. The lean `θ` was decided at
+/// the reach, so `θ·below ≥ K` in bands (K the escalation, 10). Where `θ·r − β·r²/2`
+/// peaks within one band of the face, `β·below² ≥ K²/2`, and at the reach the wall
+/// is `K²/4 − K` bands or more to the other side.
+///
+/// A wall not shown to stay in the band on the lean's side is on that side beside
+/// the line, as its lean was decided, and the lune it makes there is refused as
+/// narrow in a result that keeps it, and is no matter in one that does not. A
+/// spline has no such bend here, and its lean answers.
+fn turns_back<T: Decide>(
+    surfaces: [&geom::Surface<T>; 2],
+    p: Point3<T::Value>,
+    dirs: [geom_core::Vec3<T::Value>; 3],
+    below: T::Value,
+    band: Band,
+) -> bool {
+    if surfaces.iter().any(|s| s.spline_chart().is_some()) {
+        return false;
+    }
+    let [wall, floor] = surfaces.map(geom::Surface::value_view);
+    let parts = crate::wedge_reach::WallParts::at([&wall, &floor], p, dirs);
+    geom_core::k_stats::one_sided(
+        SlitRead::RiderWallDips,
+        Margin::of(parts.farthest(below)),
+        band,
+        "the lean answers, decided at the wall's reach",
+    )
+    .answers(SizedPass::Zero)
+    .is_some()
+}
 
 /// **Whether a wall lying on the floor's own sheet along the line goes
 /// into the floor's material** (`SlitRead::RiderWallCoplanar`): never.
@@ -5494,7 +5601,8 @@ mod beside_a_spline_wall_rows {
         let (us, vs) = ((-0.5, 0.5), (-1.0, 2.0));
         let tol = Tol::witness();
         let round = crate::test_support::cyl_wall_sheet(&mut body, frame, us, vs, tol);
-        let read = walls_inside(&body, piece, round, Band::linear(tol).unwrap());
+        let over = body.edge(piece).unwrap().certified().unwrap().params();
+        let read = walls_inside(&body, piece, (round, over), Band::linear(tol).unwrap());
         let refused = matches!(
             read,
             Err(BooleanError::EdgeInFace {
@@ -5703,7 +5811,10 @@ mod middle_on_the_boundary {
 
     /// [`holding`] of `wedge`'s ridge in the top of the prism over
     /// `outline`, the ridge's ends named and no record of a touch given.
-    fn read(outline: &[(f64, f64)], wedge: &[(f64, f64); 3]) -> Result<Option<Held>, BooleanError> {
+    fn read(
+        outline: &[(f64, f64)],
+        wedge: &[(f64, f64); 3],
+    ) -> Result<Option<Held<f64>>, BooleanError> {
         let tol = Tol::witness();
         let prism = prism_z::<f64>(outline, 0.0, 1.0, tol);
         let (mut body, top) = (prism.body, prism.top_face);
@@ -6077,7 +6188,7 @@ mod spline_rider {
     ) {
         let read = |body: &Body<f64>| -> Vec<(EdgeKey, Vec<FaceKey>)> {
             let found = riders(body, contacts, band()).unwrap();
-            let faces = |lies: &[LiesIn]| lies.iter().map(|l| l.face).collect();
+            let faces = |lies: &[LiesIn<f64>]| lies.iter().map(|l| l.face).collect();
             found.iter().map(|(e, lies)| (*e, faces(lies))).collect()
         };
         let line = read(body);
@@ -7217,6 +7328,33 @@ mod curved_carrier_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A chord too short to leave the band lies on a sphere and on a torus**
+    /// ([`conic_or_line_on`]), and one a hundred times as long does not: no line
+    /// lies along a piece of either past that.
+    ///
+    /// Red where a line is off both by degree.
+    #[test]
+    fn a_short_chord_lies_on_a_sphere_and_on_a_torus() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let torus = geom::Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(2.0, 1.0, tol),
+        };
+        let half = (0.5 * band().zero()).sqrt();
+        for (surface, x) in [(sphere, 1.0), (torus, 3.0)] {
+            let chord =
+                geom::Curve3::line(Point3::new(x, 0.0, 0.0), geom_core::UnitVec3::exact_y());
+            let on = |by: f64| conic_or_line_on(&chord, (-by * half, by * half), &surface, band());
+            assert!(matches!(on(1.0), Ok(Placed::On(_))), "{:?}", on(1.0));
+            assert_eq!(on(100.0).unwrap(), Placed::Off);
+        }
     }
 
     const UNREAD: Placed = Placed::Unread(EdgeInFaceGap::CarrierUnread);

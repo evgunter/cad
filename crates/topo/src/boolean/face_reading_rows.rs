@@ -624,7 +624,8 @@ fn a_touch_just_past_the_faces_edge_is_off_the_face_over_a_long_window() {
 /// Read on a span with the touch strictly inside, the touch is held
 /// (`TouchOnFace`). Read on the span ending at the touch, the end's
 /// point is the vertex's, but the arc's stretch inside the span still
-/// reaches the face: held too, never passed as the end's.
+/// reaches the face: the line meets the face's edge there, within the band of
+/// the wall all the way from the end, and is split at it.
 ///
 /// Mutant: an end-touch read as the end's alone (its arc unread), red.
 #[test]
@@ -646,10 +647,15 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
         )
         .unwrap_or_else(|e| panic!("{:?}: {e:?}", span.params()));
         let held = match got {
-            FaceCrossings::Met { meetings, .. } => meetings
-                .iter()
-                .any(|m| matches!(m, FaceMeeting::TouchOnFace(_))),
-            FaceCrossings::Refused(_) | FaceCrossings::BesideTrim(_) => true,
+            FaceCrossings::Met { meetings, .. } => meetings.iter().any(|m| match m {
+                FaceMeeting::TouchOnFace(_) => span.params().1 > 0.0,
+                FaceMeeting::Inside { placed, .. } => matches!(
+                    placed,
+                    crate::boolean::reduce::Placed::At(FaceContainment::OnEdge(_), _)
+                ),
+                FaceMeeting::End => false,
+            }),
+            FaceCrossings::Refused(_) | FaceCrossings::BesideTrim(_) => false,
             FaceCrossings::Lies | FaceCrossings::Apart => false,
             FaceCrossings::Unstored(why) => panic!("a closed form is stored: {why:?}"),
         };
@@ -1419,6 +1425,65 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
             Err(why) => format!("{why:?}"),
         }
     );
+}
+
+/// **A closed edge's base is read on both its sides.** A circle whose base point
+/// stands on the wall inside the face, `12ε` over its bottom rim, crosses the wall
+/// there at 1e-3 to the ruling. Its base is one meeting, listed at one end of the
+/// span, and the rim is on the arc that leaves it one way or, the circle turned
+/// round, on the arc that comes back the other: the span meets the rim there.
+///
+/// Red (an end alone, one of the two) where only the listed end's side is read.
+#[test]
+fn a_closed_edges_base_is_read_against_the_boundary_on_both_sides() {
+    use crate::boolean::reduce::Placed;
+    let (y, face) = wall_face();
+    let surface = unit_wall();
+    let over = 12.0 * band().zero();
+    let out = Vec3::new(0.2f64.cos(), 0.2f64.sin(), 0.0);
+    let base = Point3::origin() + out + Vec3::unit_z() * over;
+    // The circle's plane holds the axis' direction and leans off the wall.
+    let along = (Vec3::unit_z() + out * 1e-3).normalize();
+    let inward = Vec3::unit_z().cross(out);
+    let radius = 0.4;
+    for turned in [1.0, -1.0] {
+        let circle = Curve3::circle(
+            base + inward * radius,
+            (-inward).cross(along * turned),
+            geom_core::Size::fixture(radius),
+            -inward,
+        );
+        let span = Span::new(&circle, (0.0, core::f64::consts::TAU));
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        let Ok(FaceCrossings::Met { meetings, .. }) = got else {
+            panic!("turned {turned}: the circle meets the face");
+        };
+        let on_the_rim = |m: &FaceMeeting<f64>| {
+            matches!(m, FaceMeeting::Inside {
+                p, placed: Placed::At(FaceContainment::OnEdge(_), _), ..
+            } if p.z.abs() < 0.01 * band().zero() && (*p - base).norm() < 2.0 * over)
+        };
+        assert!(
+            meetings.iter().any(on_the_rim),
+            "turned {turned}: none on the rim beside the base: {:?}",
+            meetings
+                .iter()
+                .map(|m| match m {
+                    FaceMeeting::Inside { p, .. } => Some(*p),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        );
+    }
 }
 
 /// **The wall face on a spline chart**: [`wall_face`] recharted onto the
@@ -2321,7 +2386,7 @@ fn ending_past_the_rim(
 /// - the end 25 zero bands past it, so that the boundary lies between the end
 ///   and a root on the face: the edge;
 /// - the end 120 past it, so that the boundary lies past the root, the line
-///   still on the carrier there: the end vertex's.
+///   still on the carrier there: the edge again.
 ///
 /// On the cone, the same line over the mirror nappe, which the face does not
 /// hold, is the end vertex's at every place.
@@ -2351,7 +2416,7 @@ fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
         (-150.0, "end"),
         (0.0, "end"),
         (25.0, "edge"),
-        (120.0, "end"),
+        (120.0, "edge"),
         (1200.0, "end"),
     ] {
         for (name, face, at, want) in [
