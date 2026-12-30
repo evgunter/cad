@@ -712,8 +712,9 @@ fn a_box_whose_reference_only_some_members_sheets_hold_leaves_it_open() {
 
 /// **A box that answers with nothing open over faces of unknown run owes its answer
 /// to every member**, one that is refused for a run included: edges of any opening,
-/// any of their runs not known, read by directions of any length. Red as the row
-/// before.
+/// any of their runs not known, read by directions of any length; and half of them
+/// about a right angle, where the upper face comes to hold the reference. Red as the
+/// row before.
 #[test]
 fn a_box_over_unknown_runs_answers_as_its_members() {
     let mut state = 0x1234_5678_9abc_u64;
@@ -726,9 +727,14 @@ fn a_box_over_unknown_runs_answers_as_its_members() {
     let (mut clean, mut refused) = (0, 0);
     for n in 0..240 {
         let half = [0.2, 0.01, 1e-6][n % 3];
-        let mid = 0.3 + 2.5 * draw();
+        let aimed = draw() < 0.5;
+        let mid = if aimed {
+            core::f64::consts::FRAC_PI_2 + 0.9 * half * (2.0 * draw() - 1.0)
+        } else {
+            0.3 + 2.5 * draw()
+        };
         let unknown = [(); 2].map(|()| [(); 3].map(|()| draw() < 0.4));
-        let flat = if draw() < 0.5 { 0.0 } else { 1.0 };
+        let flat = if aimed || draw() < 0.5 { 0.0 } else { 1.0 };
         let q = Vec3::new(draw() - 0.5, 2.0 * draw() - 1.0, flat * (draw() - 0.5));
         let q = q.normalize() * [0.3, 1.0, 30.0][(3.0 * draw()) as usize];
         let (own, gone) = held_to_members((mid, half), unknown, q);
@@ -739,4 +745,52 @@ fn a_box_over_unknown_runs_answers_as_its_members() {
         clean > 20 && refused > 20,
         "{clean} answer, {refused} hold a refused member"
     );
+}
+
+/// **A reference that slides over a ray two wedges share has a run at every
+/// value**, and over two rays that are merely near each other it has none: a sheet
+/// from 0° to 180° in two wedges, one ray at 90°, or two a thousandth of a radian
+/// apart, in one sector and in two. Red where a run is known over a box as soon as
+/// two wedges hold what lies on either side.
+#[test]
+fn a_reference_over_a_shared_ray_has_a_run_and_none_between_two_near_ones() {
+    fn sheets<T: Decide>(gap: f64, apart: bool) -> Vec<Sector<T, Dir<T>>> {
+        let ray = |turn: f64| {
+            let v = at::<T>(Vec3::new(turn.cos(), turn.sin(), 0.0));
+            super::point_ray(Point3::origin(), Point3::origin() + v)
+        };
+        let (quarter, half) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+        let first = (ray(0.0), ray(quarter - gap));
+        let second = (ray(quarter + gap), ray(half));
+        let sector = |wedges| Sector {
+            outward: at(Vec3::new(0.0, 0.0, 1.0)),
+            apex: Point3::origin(),
+            wedges,
+            closed: false,
+        };
+        if apart {
+            vec![sector(vec![first]), sector(vec![second])]
+        } else {
+            vec![sector(vec![first, second])]
+        }
+    }
+    fn runs<T: Decide>(turn: T, gap: f64, apart: bool) -> bool {
+        let w = Vec3::new(turn.cos(), turn.sin(), T::zero());
+        let w = super::point_ray(Point3::origin(), Point3::origin() + w);
+        sheets::<T>(gap, apart).iter().any(|s| s.runs_throughout(w))
+    }
+    let mid = core::f64::consts::FRAC_PI_2;
+    for (gap, apart, want) in [
+        (0.0, false, true),
+        (5e-4, false, false),
+        (5e-4, true, false),
+    ] {
+        for half in [0.3, 1e-2, 1e-3] {
+            let boxed = over("tied_sheets_slide", (mid, half), |t| runs(t, gap, apart));
+            let of = |k: i32| runs(mid + half * f64::from(k) / 20.0, gap, apart);
+            let without = (-20..=20).filter(|&k| !of(k)).count();
+            assert_eq!(boxed, want, "{gap}, {apart}, ± {half}");
+            assert_eq!(without == 0, want, "{gap}, {apart}, ± {half}: {without}");
+        }
+    }
 }

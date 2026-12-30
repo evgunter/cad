@@ -35,16 +35,16 @@ use crate::live::{EdgeView, Proven};
 /// so does any edge of a torus or a spline, whose near side can lie in several
 /// parts.
 ///
-/// A line edge with an end at the vertex's point meets the ray there and is
-/// passed over there; one that runs along the ray, as another pass's can, is met at
-/// its far end, where the face may end ([`Ray::leaves_along`]). Passed over too are the null edges a Boolean has hung at it. The
-/// ends at the point are those of the vertex's own point key and those at a
-/// vertex of `tied`, which the caller has decided to be one point with it: a face
-/// that touches itself there passes the point at each. Which
-/// edges the ray meets is structure ([`structure_ascends`]) and is decided
-/// against no band: one that some values meet and some miss bounds the run
-/// from below and not from above, and a ray through a corner of the boundary,
-/// or leaving by it, is bounded from below there.
+/// A line edge with an end at the vertex's point meets the ray there, and is passed
+/// over there. One that runs along the ray, as another pass's can, is met at its
+/// far end, where the face may end ([`Ray::leaves_along`]). The null edges that a
+/// Boolean has hung at the point are passed over whole. The ends at the point are
+/// those of the vertex's own point key and those at a vertex of `tied`, which the
+/// caller has decided to be one point with it: a face that touches itself there
+/// passes the point at each. Which edges the ray meets elsewhere is structure
+/// ([`structure_ascends`]) and is decided against no band: one that some values
+/// meet and some miss bounds the run from below and not from above, and a ray
+/// through a corner of the boundary, or leaving by it, is bounded from below there.
 pub(super) fn face_run<T: Decide>(
     body: &Body<T>,
     (face, n): (FaceKey, Vec3<T>),

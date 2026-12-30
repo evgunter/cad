@@ -443,77 +443,65 @@ fn turned_over(s: &BoolSector<f64>) -> BoolSector<f64> {
     }
 }
 
+/// **A divider along the other pass's edge runs no farther than that edge where
+/// the face ends at its far end.** A cap passes the point at two vertices, and
+/// halfway round the corner at the first lies an edge of the second, 0.99 long.
+/// There the face ends, and it lies across the ray again 2.83 out. Turned 60 ways,
+/// so that rounding puts the edge after it on either side, and with that edge in
+/// one piece and in two. Red where an edge from the point is passed over whole: a
+/// third of the runs then go on to 2.83.
 #[test]
-fn zz_n3() {
-    let profile = [
-        (0.0, 0.0),
-        (4.0, 0.0),
-        (4.0, 4.0),
-        (-4.0, 4.0),
-        (-4.0, 2.0),
-        (0.0, 2.0),
-        (0.0, 0.0),
-        (-0.7, 0.7),
-        (-1.4, 0.0),
-        (-1.4, -1.0),
-        (0.0, -1.0),
-    ];
-    let mut seen = std::collections::BTreeMap::<String, usize>::new();
-    for k in 0..60 {
-        let turned = |by: f64| {
-            geom_core::Affine3::rotation_about_axis(
-                geom_core::Point3::origin(),
+fn a_divider_along_another_passs_edge_ends_where_the_face_does() {
+    let ends = (0.98_f64).sqrt();
+    for broken in [false, true] {
+        let mut profile = vec![
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 4.0),
+            (-4.0, 4.0),
+            (-4.0, 2.0),
+            (0.0, 2.0),
+            (0.0, 0.0),
+        ];
+        profile.extend(broken.then_some((-0.3, 0.3)));
+        profile.extend([(-0.7, 0.7), (-1.4, 0.0), (-1.4, -1.0), (0.0, -1.0)]);
+        for k in 0..60 {
+            let turn = geom_core::Affine3::rotation_about_axis(
+                Point3::origin(),
                 Vec3::new(1.0, 2.0, 3.0),
-                by,
-            )
-        };
-        let (turn, back) = (turned(0.1 * f64::from(k)), turned(-0.1 * f64::from(k)));
-        let mut body = Body::<f64>::new();
-        let built = fx::prism_ops(
-            &mut body,
-            &profile,
-            (-1.0, 0.0),
-            |x, y, z| turn.transform_point(geom_core::Point3::new(x, y, z)),
-            fx::FaceGeometry::Certified,
-            Tol::witness(),
-        );
-        let face = built.seed.face;
-        let slits = SlitTips::of_pairs([]);
-        for operand in [Operand::A] {
-            let vs = [built.struts[0].vertex, built.struts[6].vertex];
-            let mut stars: Vec<_> = vs
-                .iter()
-                .map(|&v| ((operand, v), Star::walk(&body, v, &slits, band())))
-                .collect();
+                0.1 * f64::from(k),
+            );
+            let mut body = Body::<f64>::new();
+            let built = fx::prism_ops(
+                &mut body,
+                &profile,
+                (-1.0, 0.0),
+                |x, y, z| turn.transform_point(Point3::new(x, y, z)),
+                fx::FaceGeometry::Certified,
+                Tol::witness(),
+            );
+            let (face, slits) = (built.seed.face, SlitTips::of_pairs([]));
+            let mut stars: Vec<_> = [0, 6]
+                .map(|k: usize| built.struts[k].vertex)
+                .map(|v| ((Operand::A, v), Star::walk(&body, v, &slits, band())))
+                .into();
             Pinches::default()
                 .read_point([(&body, &slits); 2], &mut stars, band())
                 .unwrap();
-            for (n, (_, star)) in stars.iter().enumerate() {
-                let star = star.as_ref().unwrap();
-                for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
-                    if bound.real() || sector.face != face {
-                        continue;
-                    }
-                    let d = back.transform_vec(bound.dir.get());
-                    let run = match bound.support() {
-                        crate::bound_side::BoundSupport::Bisector { run, .. } => {
-                            run.map(|r| (r.below().length(), r.above().length()))
-                        }
-                        _ => None,
-                    };
-                    *seen
-                        .entry(format!(
-                            "vertex {n} d {:.3} {:.3} run {}",
-                            d.x,
-                            d.y,
-                            run.map_or("none".into(), |(a, b)| format!("{a:.4}..{b:.4}"))
-                        ))
-                        .or_default() += 1;
-                }
-            }
+            let star = stars[0].1.as_ref().unwrap();
+            let along = turn.transform_vec(Vec3::new(-1.0, 1.0, 0.0)).normalize();
+            let (bound, _) = (star.bounds.iter().zip(&star.sectors))
+                .find(|(b, s)| !b.real() && s.face == face)
+                .expect("a divider");
+            assert!((bound.dir.get() - along).norm() < 1e-9, "{:?}", bound.dir);
+            let BoundSupport::Bisector { run: Some(run), .. } = bound.support() else {
+                panic!("a run along the edge: {bound:?}");
+            };
+            let (least, most) = (run.below().length(), run.above().length());
+            assert!(
+                least < ends + 1e-9 && ends - 1e-9 < most,
+                "broken {broken}, turn {k}: {least} to {most}"
+            );
         }
-    }
-    for (k, v) in seen {
-        println!("N3 {v:3} {k}");
     }
 }

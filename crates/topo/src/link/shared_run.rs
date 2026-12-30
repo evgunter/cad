@@ -3,7 +3,7 @@
 
 use super::{Cone, Dir, Sector};
 use geom_brep::{LeverBounds, Spread};
-use geom_core::{Decide, structure_ascends};
+use geom_core::{Decide, structure_ascends, structure_nonzero};
 
 /// **A parity arc's far end, and the point on its ray where its side of the
 /// sheet the arc may cross is read** ([`Cone::crossing`]).
@@ -78,10 +78,12 @@ impl<T: Decide> Sector<T, Dir<T>> {
 
     /// **Whether every value's `w` lies in a wedge of this sheet whose rays' runs
     /// are known**: strictly inside one, or about the ray that two of them share,
-    /// left of the first's other ray and right of the second's. A wedge that holds
-    /// `w` for some values alone says nothing for the rest, whose run may not be
-    /// known at all.
-    fn runs_throughout(&self, w: Dir<T>) -> bool {
+    /// left of the first's other ray and right of the second's. Consecutive wedges
+    /// share a ray by the sector's record ([`Sector::wedges`]), and both have to
+    /// turn one way round it, so that no value falls between them; two rays that are
+    /// merely near are not one. A wedge that holds `w` for some values alone says
+    /// nothing for the rest, whose run may not be known at all.
+    pub(super) fn runs_throughout(&self, w: Dir<T>) -> bool {
         if self.known_runs(w).any(|(_, holds)| holds) {
             return true;
         }
@@ -95,7 +97,13 @@ impl<T: Decide> Sector<T, Dir<T>> {
             .zip(self.wedges.iter().skip(1))
             .any(|(first, second)| {
                 let rays = [first.0, first.1, second.1];
-                rays.into_iter().all(known) && turns(first.0, w) && turns(w, second.1)
+                let gap = first.1.unit().get() - second.0.unit().get();
+                rays.into_iter().all(known)
+                    && !structure_nonzero(gap.norm_squared())
+                    && turns(first.0, first.1)
+                    && turns(second.0, second.1)
+                    && turns(first.0, w)
+                    && turns(w, second.1)
             })
     }
 
