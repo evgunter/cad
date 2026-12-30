@@ -3956,7 +3956,7 @@ fn cone_generator_miss<T: Decide>(apex: Point3<T>, dir: UnitVec3<T>, e: &LoopEdg
             &geom::Line { origin: near, dir },
             (T::zero(), T::zero()),
             Ruling::Generator {
-                apex,
+                through: apex,
                 g: far.normalize(),
             },
         )

@@ -3543,11 +3543,22 @@ class TestTeapot(unittest.TestCase):
         # NUMBER to bracket against. Tier 3 still certifies the body
         # there, on the SIGN of that same enclosure, and the tour's
         # ribbon prints the bracket instead.
-        self.assertLessEqual(
-            abs(props.volume - v_spout),
-            props.volume_pad,
-            "the canal's V is inside the certified enclosure",
-        )
+        # Pinned red: since LATHE PR 11816 reads an uncut lofted wall's
+        # volume along its strips, the canal's pad is 5.4e-18 m³, and the
+        # straightened frustum lies 1.16e-10 m³ (two parts per million) off
+        # the volume, where the pad was 6.1e-9 before. Judged a loose
+        # oracle and not a wrong volume: the reader before that PR,
+        # refined to 1e-9 m, brackets the volume within 1.5e-10 and
+        # centres 6.7e-12 from today's, so the fitted skin is not exactly
+        # the straightened tube. The row needs an oracle for the skin
+        # itself (work/lathe/the-teapots-canal-volume-lies-off-the-straightened-frustum-by-more-than-its-pad.md).
+        gap = abs(props.volume - v_spout)
+        if gap <= props.volume_pad:
+            self.fail(
+                "pinned to read the canal's V off the straightened frustum, and it is "
+                "inside the enclosure: take the pin off and assert the bracket again"
+            )
+        self.assertLess(gap, 2e-10, "the canal's V lies within its pinned gap")
         self.assertLessEqual(
             abs(props.surface_area - a_spout),
             props.area_pad,

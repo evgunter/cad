@@ -30,6 +30,7 @@ use super::role::{
     EntityKind, NameRef, Qualifier, RoleSeg, RunLine, Sense, SplitHalf, StableName, edge_line,
 };
 use super::seam_pair;
+use super::shared_lines::{Cited, SharedLines};
 use super::split_crossings::{HalfEdges, SplitCrossings};
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
 use super::tool_edges::{Kept, Lain, Lies, ToolEdges};
@@ -2562,7 +2563,24 @@ fn name_boolean_edges<T: Decide>(
     for (e, r) in joined_one {
         groups.entry(r).or_default().push(e);
     }
-    let in_sets: BTreeSet<OpSide<EdgeKey>> = joined_sets.keys().flatten().copied().collect();
+    let along = joined_sets
+        .keys()
+        .map(Vec::as_slice)
+        .chain(groups.keys().map(core::slice::from_ref));
+    let shared = SharedLines::read(
+        body,
+        |f| &held_faces[&f].holds,
+        along,
+        |root: &OpSide<EdgeKey>| {
+            let (op, k) = root.of(a, b);
+            let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
+            Ok::<_, NamingError>(Cited {
+                of: root.operand(),
+                name: up.name,
+                tied: up.tied,
+            })
+        },
+    )?;
     let mut out = Vec::with_capacity(seam_groups.len() + groups.len() + joined_sets.len());
     for (set, edges) in joined_sets {
         for r in &set {
@@ -2583,9 +2601,9 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(tied),
+            lone: Lone::unless(shared.along(&set, &edges)),
             edges,
             of: EdgeParent::Set(set),
-            lone: Lone::Whole,
         });
     }
     for ((fa, fb, _), (from_tie, one, edges)) in seam_groups {
@@ -2598,11 +2616,11 @@ fn name_boolean_edges<T: Decide>(
         out.push(EdgeGroup {
             base: NameRef::new(base),
             lineage: Lineage::minted(from_tie),
+            lone: Lone::unless(shared.beside(&edges)),
             edges,
             of: EdgeParent::Seam {
                 one_operand: one.is_some(),
             },
-            lone: Lone::Whole,
         });
     }
     for (root, edges) in groups {
@@ -2623,11 +2641,8 @@ fn name_boolean_edges<T: Decide>(
             }
             _ => false,
         };
-        let lone = if in_sets.contains(&root) || !whole {
-            Lone::Piece
-        } else {
-            Lone::Whole
-        };
+        let along = shared.along(&[root], &edges);
+        let lone = Lone::unless(!whole || along);
         // An edge left whole has no entry where the names pass on: the
         // result holds it under its name. A fold's step keeps one, since
         // the step after it reads the edge by key.
@@ -2637,6 +2652,7 @@ fn name_boolean_edges<T: Decide>(
             for &e in &edges {
                 let to = match lone {
                     Lone::Whole => Stretch::Whole(e),
+                    Lone::Piece if along => Stretch::Shared(e),
                     Lone::Piece => Stretch::Part(e),
                 };
                 descent.push(k, to);
@@ -3714,23 +3730,25 @@ struct Fused {
     one_point: Vec<((topo::Operand, VertexKey), (topo::Operand, VertexKey))>,
     /// The copies per cone (`BooleanNaming::cone_splits`).
     cones: topo::ConeCopies,
-    /// Each copy per cone → the vertex it copies, and how many fusions came
-    /// before it.
-    copied: BTreeMap<VertexKey, (VertexKey, usize)>,
+    /// `BooleanNaming::restood`.
+    restood: BTreeMap<VertexKey, Vec<VertexKey>>,
 }
 
 impl Fused {
     fn of(naming: &topo::BooleanNaming) -> Self {
-        Self::from_rows(
+        let mut fused = Self::from_rows(
             naming.vertex_merges.rows(),
             naming.cone_splits.clone(),
             &naming.null_copies,
-        )
+        );
+        fused.restood = naming.restood.clone();
+        fused
     }
 
     /// From the zips' and the partings' fusions `(dead, kept)`
     /// (`vertex_merges`), the copies per cone and the null copies, each
-    /// in the order made.
+    /// in the order made, with no vertex made where others had stood
+    /// ([`Fused::of`] adds those).
     fn from_rows(
         merges: &[(VertexKey, VertexKey)],
         cones: topo::ConeCopies,
@@ -3747,15 +3765,17 @@ impl Fused {
                 .copied()
                 .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
                 .collect(),
-            copied: cones.copies().map(|(c, from, n)| (c, (from, n))).collect(),
             cones,
+            restood: BTreeMap::new(),
         }
     }
 
     /// **The vertices of the operands that result vertex `v` is**, by the
     /// keys the result had them under. A copy is minted on the result, so it
     /// is no key of either operand, and stands here as the vertex it copies,
-    /// through every split.
+    /// through every split. So is a vertex that a parting made where others
+    /// had stood, and those stand here after it, one hop on: its own, and
+    /// shared by each copy of it, which may have a face of only some.
     fn stands_for(&self, v: VertexKey) -> StandsFor {
         let mut own = Vec::new();
         let mut shared = Vec::new();
@@ -3774,15 +3794,18 @@ impl Fused {
                     } else if !own.contains(&root) && !shared.contains(&root) {
                         shared.push(root);
                     }
-                    if let Some(&copied) = self.copied.get(&k) {
+                    if let Some(copied) = self.cones.copied(k) {
                         todo.push_back(copied);
                     }
                 }
                 hop = hop
                     .iter()
-                    .flat_map(|k| self.into.get(k).into_iter().flatten())
-                    .filter(|&&(row, _)| row < before)
-                    .map(|&(_, dead)| dead)
+                    .flat_map(|&k| {
+                        let stood = self.restood.get(&k).into_iter().flatten();
+                        let fused = self.into.get(&k).into_iter().flatten();
+                        let fused = fused.filter(|&&(row, _)| row < before);
+                        stood.copied().chain(fused.map(|&(_, dead)| dead))
+                    })
                     .collect();
             }
             first = false;
@@ -4260,6 +4283,24 @@ mod fused_tests {
         };
         assert_eq!(read(a), (vec![a, x], vec![]), "the vertex copied");
         assert_eq!(read(copy), (vec![a, y], vec![]), "the copy");
+    }
+
+    /// **A copy of a vertex that a parting made where others had stood is
+    /// those too**: `made` stands where `x` and `y` did, and its copy shares
+    /// them. One of them can have gone whole to the other cone, so the copy is
+    /// named by either only where a face of it is there ([`corners_held`]).
+    #[test]
+    fn a_copy_of_a_vertex_made_where_others_stood_is_those_too() {
+        let (x, y, made, copy) = (vk(1), vk(2), vk(3), vk(4));
+        let mut fused = Fused::from_rows(&[], copies([(copy, made, 0)]), &[]);
+        fused.restood = BTreeMap::from([(made, vec![x, y])]);
+        for (v, want) in [
+            (made, (vec![made, x, y], vec![])),
+            (copy, (vec![made], vec![x, y])),
+        ] {
+            let StandsFor { own, shared } = fused.stands_for(v);
+            assert_eq!((own, shared), want, "{v:?}");
+        }
     }
 
     /// The operand keys of result vertex `r`, the graft of B's `kb`,
@@ -5792,12 +5833,19 @@ impl EdgePieces {
 }
 
 /// What a lone piece of a parent edge is named for: the parent whole,
-/// or, where a set-named edge holds the rest of the parent, a piece of
-/// it by its ends (the parent is not the piece's cell; N3).
+/// or, where another edge lies along part of it ([`super::shared_lines`])
+/// or some of it is gone, a piece of it by its ends (N2, N3).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Lone {
     Whole,
     Piece,
+}
+
+impl Lone {
+    /// A piece where `parted`, and else the parent whole.
+    pub(super) fn unless(parted: bool) -> Self {
+        if parted { Self::Piece } else { Self::Whole }
+    }
 }
 
 /// Mints each piece as `base` + `Fragment(q)` over its qualifier, the

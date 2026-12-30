@@ -1060,9 +1060,6 @@ tier 3 kept takes the bundle, never the bare body.
   operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
   decides its pieces' overlaps again
   (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
-  a blend refuses where another piece rests on the blended one within its
-  fill
-  (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
@@ -2286,7 +2283,10 @@ one space ([placement.spaces]).
 - **A shell's role is read from outside it**: off a ray aimed at one of
   its faces, and off the certified sign of its volume where no ray
   reads. A ray that meets an edge within the band counts half a crossing
-  for each face the edge bounds ([verdicts]). It refuses only on two
+  for each face the edge bounds ([verdicts]). *Not yet:* it reads nothing
+  where one of those faces crosses it past the band from the edge
+  (`work/attempts/a-ray-that-meets-an-edge-refuses-where-one-face-crosses-its-carrier-past-the-band.md`).
+  It refuses only on two
   faces that do not meet whose crossings lie in band of each other, and
   one that meets a corner or a wedge reads nothing. The volume's sign is
   certified by its enclosure alone, so how thin a result is gets judged

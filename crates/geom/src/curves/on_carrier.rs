@@ -1966,7 +1966,8 @@ impl<T: Decide> Curve3<T> {
     /// clearing test's name decided positive where every piece clears, and
     /// where the walk stops the reading of the piece that it stops at,
     /// undecided or not. A piece that is not shown clear, or whose reach is
-    /// not shown within the band, is halved, and its halves cover it. A
+    /// not shown within the band, is halved, and its halves cover it; where
+    /// some members of a box stop at it, its reach goes on the record too. A
     /// walk that runs out leaves what it halved for want of: over a span
     /// whose ends are known to a width, no piece's reach narrows below that
     /// width, and a narrower box may read it.
