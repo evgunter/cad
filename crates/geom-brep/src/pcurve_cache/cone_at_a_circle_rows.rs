@@ -932,7 +932,8 @@ fn a_moved_radius_is_charged_at_the_images_sine() {
 /// **A slant direction's drift is levered at the chart's own slant**, not at
 /// the `v` that the image writes: a parallel `0.4` of ε up the wall, whose
 /// image is written half a radian steeper about a circle so much wider that
-/// it reads `v = 0` there.
+/// it reads `v = 0` there. The arc is short, so that its box is: a box on `v`
+/// is as wide as the square of the arc.
 #[test]
 fn a_slants_drift_is_levered_where_the_chart_reads_it() {
     let (k, turned) = (0.25_f64, 0.5_f64);
@@ -940,14 +941,18 @@ fn a_slants_drift_is_levered_where_the_chart_reads_it() {
     let up = 0.4 * band().zero();
     let (sin, cos) = cone.slope().sin_cos();
     let frame = cone.held_frame();
-    let root = core::f64::consts::FRAC_1_SQRT_2;
+    let half = 0.5e-2 * band().zero().sqrt();
     let corner = |x: f64, y: f64| {
         let radial = frame.u_ref() * x + frame.v_ref() * y;
         frame.origin() + radial * (1.0 + up * sin) + frame.axis() * (up * cos)
     };
     let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
-    let points = vec![corner(1.0, 0.0), corner(1.0, 1.0), corner(0.0, 1.0)];
-    let net = geom::NurbsCurve3::new(knots.unwrap(), points, vec![1.0, root, 1.0]).unwrap();
+    let points = vec![
+        corner(1.0, 0.0),
+        corner(1.0, half.tan()),
+        corner((2.0 * half).cos(), (2.0 * half).sin()),
+    ];
+    let net = geom::NurbsCurve3::new(knots.unwrap(), points, vec![1.0, half.cos(), 1.0]).unwrap();
     let steeper = geom::ConeSlope::fixture_half_angle(k.atan() + turned);
     let wider = up * turned.cos() / steeper.sin();
     let (off, charged) = off_and_charged(
