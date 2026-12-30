@@ -319,6 +319,21 @@ fn in_box(lo: [f64; 3], hi: [f64; 3]) -> f64 {
     breaks.windows(2).map(|w| over(w[0], w[1])).sum()
 }
 
+/// Whether `got` passes validation, or, of two parts or more, all that is found
+/// of it is that the census cannot say that two of their curved faces are clear
+/// of each other
+/// (`work/sectarms/the-census-leaves-the-two-parts-of-a-holed-ball-less-its-middle-undecided.md`).
+fn sound(got: &BooleanBody<f64>) -> bool {
+    let several = got.body.solids().count() > 1;
+    match topo::validate_pseudomanifold(&got.body, got.contacts(), tol()) {
+        Ok(()) => true,
+        Err(found) => {
+            let undecided = |e: &_| matches!(e, topo::ValidationError::CensusUndecidable { .. });
+            several && found.iter().all(undecided)
+        }
+    }
+}
+
 /// Past every bound of [`ELBOW`].
 const FAR: f64 = 9.0;
 
@@ -337,8 +352,7 @@ fn a_level_cut_unites(what: &str, lo: [f64; 3], hi: [f64; 3]) {
     let met = built(what, topo::intersect(&body, &tool, tol()));
     let held_in = |what: String, got: &BooleanBody<f64>, solids: usize, want: f64| {
         assert_eq!(got.body.solids().count(), solids, "{what}: solids");
-        let read = topo::validate_pseudomanifold(&got.body, got.contacts(), tol());
-        assert_eq!(read, Ok(()), "{what}: tier 3′");
+        assert!(sound(got), "{what}: tier 3′");
         let v = topo::test_support::pinned_volume(&what, &got.body, tol());
         let off = (v.volume - want).abs();
         assert!(
@@ -457,18 +471,9 @@ fn an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse() {
                     ("empty".to_string(), None)
                 }
                 Ok(BooleanResult::Body(made)) => {
-                    let ok = topo::validate_pseudomanifold(&made.body, made.contacts(), tol());
+                    let ok = sound(&made);
                     let v = topo::test_support::pinned_volume(op, &made.body, tol());
                     let off = (v.volume - want).abs();
-                    // Two parts' curved faces the check may leave undecided.
-                    let ok = ok.map_or_else(
-                        |found| {
-                            (found.iter()).all(|e| {
-                                matches!(e, topo::ValidationError::CensusUndecidable { .. })
-                            })
-                        },
-                        |()| true,
-                    );
                     if !ok || off > v.volume_pad + 1e-7 + tol().eps() {
                         wrong.push(format!("{i} {op}: {} against {want}, valid {ok}", v.volume));
                     }
