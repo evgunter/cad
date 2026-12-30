@@ -109,20 +109,18 @@ fn a_ball_bored_square_to_its_poles_builds() {
 #[test]
 fn a_blind_hole_square_to_a_balls_poles_builds() {
     let r = 0.19;
-        let peg = turned(&[(0.0, 0.0), (r, 0.0), (r, 1.0), (0.0, 1.0)]);
-        let laid = about(&peg, Vec3::new(0.0, 0.0, 1.0), -FRAC_PI_2);
-        let on = RigidMotion::translation(Vec3::new(0.5, 0.2, 0.0)).unwrap();
-        let peg = finished("the peg", topo::transform_rigid(&laid, &on).unwrap(), t());
-        let Ok(BooleanResult::Body(meet)) = topo::intersect(&ball(1.0, FRAC_PI_2), &peg, t())
-        else {
-            panic!("the peg {r} meets the ball with its seam turned");
-        };
-        all_hold(
-            &format!("the peg {r}"),
-            (&ball(1.0, 0.0), &peg),
-            volume(&meet.body),
-        );
-    }
+    let peg = turned(&[(0.0, 0.0), (r, 0.0), (r, 1.0), (0.0, 1.0)]);
+    let laid = about(&peg, Vec3::new(0.0, 0.0, 1.0), -FRAC_PI_2);
+    let on = RigidMotion::translation(Vec3::new(0.5, 0.2, 0.0)).unwrap();
+    let peg = finished("the peg", topo::transform_rigid(&laid, &on).unwrap(), t());
+    let Ok(BooleanResult::Body(meet)) = topo::intersect(&ball(1.0, FRAC_PI_2), &peg, t()) else {
+        panic!("the peg {r} meets the ball with its seam turned");
+    };
+    all_hold(
+        &format!("the peg {r}"),
+        (&ball(1.0, 0.0), &peg),
+        volume(&meet.body),
+    );
 }
 
 /// **A hole beside a flat on a ball**, the ball poled across the flat and the
