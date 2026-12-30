@@ -220,7 +220,7 @@ fn read<T: geom_brep::ScalarLanes>(
         walls,
         band,
     };
-    let behind = strictly_inside(&w, -floor.outward, band);
+    let behind = strictly_inside(&w, w.bare(-floor.outward), band);
     if matches!(behind, Ok(false)) && touch.walls.iter().all(|w| touch.is_clear(w)) {
         return Ok(true);
     }
