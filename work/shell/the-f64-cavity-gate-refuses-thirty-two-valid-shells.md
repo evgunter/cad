@@ -433,7 +433,10 @@ Shells that build wrong at f64 and that nothing refuses, found since the last se
 - a coin in a rod: a rod of radius 1 with a flat round void of radius 0.9, 0.35 high, by a wall of 0.15,
   and the same void between ends that lean 0.06 to 0.1 apart (PR 12256 and its review);
 - blind holes whose floor comes through the far wall, in a rod and down a ball's axis: these have a
-  common edge, and PR 12299 refuses them without this gate.
+  common edge, and PR 12299 refuses them without this gate;
+- the same hole where it goes in through a flat end, so that its wall and the far one share no edge: in a
+  rod with a domed end, or with a rounded foot, drilled down from the other end. Of 478 random ones, 53
+  shell so, on the axis and beside it, and 257 would leave a sound cavity. PR 12299 reads none of the 53.
 - two holes that a wall grows into each other: `clear` and `z8_1` of `shell/review-12183-r2` (REPORT.md F1),
   and a 20 mm rod with holes of 8.3 and 6.3 mm, one leaning 14 degrees, by a wall of 1.2288 mm
   (`r1_probe show lean 52` on `shell/review-12183-r1`): the axes pass 8.772 mm apart and the grown radii sum

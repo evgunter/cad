@@ -62,7 +62,12 @@ Where any of it is inside both, `MovedWallsCross` names the two.
   boundary, so the part is read by itself.
 - A loop with an edge on part of it is read on the rest. The end wall of a
   slanted slot and its rod meet in one ellipse, and cross on it so.
-- A reading in the band refuses, `Escalated`.
+- A reading in the band refuses, `Escalated`. A floor whose rim comes to lie on the
+  far wall, to within the band, refuses as `MovedWallsTouch`: the two do not cross,
+  and nothing is left between them.
+- A face that only a boundary changed on is read too. `replace_faces_offset` of a
+  hole's floor alone takes the hole's wall through the far one, and moves no edge
+  between the two.
 - What it does not read is
   `work/shell/two-moved-faces-whose-section-is-not-at-hand-are-not-read.md`, and two
   faces with no edge in common are the cavity gate's.
