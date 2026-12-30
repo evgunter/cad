@@ -240,5 +240,5 @@ shells. Main's build of the same probe over 1,070 openings and the hand-made cas
   the workspace suite, clippy and rustdoc.
 - Two solids, a boss under a mouth, mesh checks, an arena-order test of my own.
 
-Time: 00:59 to 02:44 UTC on 2026-12-30. Tokens (input, output, cache write,
+Time: 00:59 to 02:40 UTC on 2026-12-30. Tokens (input, output, cache write,
 cache read): missing.
