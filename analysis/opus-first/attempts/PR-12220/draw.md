@@ -10,3 +10,4 @@
 - A/B for the blind coder: byte 221, A = R2
 - R1 reported 2026-12-30 about 01:32Z, APPROVE-WITH-FIXES, 1 MAJOR, 5 MINOR, 3 NOTE. It saw in a process list and a directory listing that R2's directory exists, and opened nothing. Served by claude-opus-5-6; 120 min; 240,368 tokens as the harness reports a subagent; by its transcript output 66,681, cache read 9,124,533, cache write 2,588,419, uncached input 108; 93 tool uses.
 - Both reports, stripped, were posted on the PR as A and B at 01:33Z, after both were in.
+- Blind coder: a fresh subagent on claude-opus-5-6, 2026-12-30 01:34Z. 6 bilateral, 5 unilateral to A, 10 to B, no tally candidate.
