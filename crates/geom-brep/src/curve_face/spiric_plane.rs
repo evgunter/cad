@@ -49,6 +49,12 @@
 //! certified a miss only where the oval stopped 7e-9 or more short of it,
 //! past the zero band; the arm refuses all the same.
 //!
+//! A meeting is answered where the spiric's own point at it lies on `Q`
+//! (`SpiricOvalRead::OnPlane`): its distance across `L` times `s`. The
+//! ladder certifies its roots on the torus, and near a graze a root's place
+//! is known only to about the square root of that, so the oval's point at it
+//! can stand off `L`. One that the band does not hold on `Q` refuses.
+//!
 //! `s` is the line's own `√(α² + β²)`, the `|û × n̂|` of the pose's
 //! parallel rung to a rounding. That rung has `|û × n̂|` times the radius
 //! of the span's cover ball past the band, so the move is under that
@@ -73,6 +79,8 @@ geom_core::decisions! {
         Side,
         /// An oval no line meets stands past the band.
         InBand,
+        /// A meeting's height off the plane.
+        OnPlane,
     }
 }
 
@@ -89,12 +97,15 @@ geom_core::decisions! {
 /// it (the span's middle, any point serving) lies between the line and a
 /// moved one (the whole oval within the escalation of `Q`), the reading
 /// refuses as a tangency rather than answer a count the band cannot hold.
+/// Where the count holds, each meeting's point of the oval is read on `Q`
+/// before it is answered.
 ///
 /// Each refusal is the whole span's: a count the shifted lines do not
 /// keep, or an oval no line meets inside the band
 /// ([`Unsettled::Tangency`]), one the ladder does not certify (a graze of
-/// either oval), a ladder rung, a root's side or the oval's side of a
-/// moved line in band.
+/// either oval), a ladder rung, a root's side, the oval's side of a
+/// moved line or a meeting's height off `Q` in band, or a meeting off `Q`
+/// ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
@@ -150,7 +161,22 @@ fn spiric_roots<T: Decide>(
             Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
         }
     }
-    found.into_iter().map(|y| param_of(span, y, mid)).collect()
+    found
+        .into_iter()
+        .map(|y| {
+            let at = param_of(span, y, mid)?;
+            let height = (span.carrier().eval(at) - line.origin).dot(across) * sine;
+            // question-mark: not-a-search — every meeting is held to the plane by itself.
+            match decide(SpiricOvalRead::OnPlane, Margin::of(height), band)
+                .map_err(|e| MeetFault::Escalated(e.erased()))?
+            {
+                Sign::Zero => Ok(at),
+                Sign::Positive | Sign::Negative => Err(MeetFault::Unsettled(Unsettled::Meter {
+                    row: SpiricOvalRead::OnPlane.erased(),
+                })),
+            }
+        })
+        .collect()
 }
 
 /// **Where `line`, a line of the span's own plane, meets the span's oval**:
@@ -848,6 +874,72 @@ mod tests {
             dir: geom_core::UnitVec3::exact_z(),
         };
         super::line_torus_roots(line, axis, major, minor, band()).is_err()
+    }
+
+    /// **A meeting is on the plane, or it is not answered** (`[bands]`): thin
+    /// tubes cut nearly square to the torus's axis, from the oval's top down,
+    /// where the ladder's roots stand off the plane by up to half as much again
+    /// as the band's zero. The height of each answered meeting is read on the oval written out. Red
+    /// where a root is answered with no reading of its own height.
+    #[test]
+    fn a_meeting_on_a_thin_tube_is_on_the_plane_or_refuses() {
+        let (mut wrong, mut answered, mut refused) = (Vec::new(), 0, 0);
+        for zero in [1e-6, 1e-9] {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            for (major, minor, part) in (0..300).map(|i| {
+                let f = |k: f64| (f64::from(i) * k).fract();
+                (
+                    1.0 + 9.0 * f(0.618_034),
+                    1e-3 * 100.0_f64.powf(f(0.754_878)),
+                    0.05 + 0.9 * f(0.569_840),
+                )
+            }) {
+                let torus = (major, minor, part * (major - minor));
+                let Ok(curve) = Curve3::spiric(
+                    Point3::origin(),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                    geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+                    torus.2,
+                    band,
+                ) else {
+                    continue;
+                };
+                for lean in [1e-4, -3e-3] {
+                    let normal = Vec3::new(0.3 * lean, lean, 1.0).normalize();
+                    let top = turn_extremes(|v| (oval_at(torus, v) - Point3::origin()).dot(normal))
+                        .into_iter()
+                        .map(|v| oval_at(torus, v))
+                        .max_by(|p, q| p.z.total_cmp(&q.z))
+                        .unwrap();
+                    let steps = 24;
+                    for deep in 1..steps {
+                        let deep = band.escalate()
+                            * (1.5 * minor / band.escalate())
+                                .powf(f64::from(deep) / f64::from(steps));
+                        let origin = top - normal * deep;
+                        let got = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band);
+                        let Ok(got) = got else {
+                            refused += 1;
+                            continue;
+                        };
+                        for m in &got.meetings {
+                            answered += 1;
+                            let off = (oval_at(torus, m.place.value()) - origin).dot(normal);
+                            if off.abs() > 1.001 * band.zero() {
+                                wrong.push((zero, torus, lean, deep, off));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} wrong of {answered}, {refused} refused: {wrong:?}",
+            wrong.len()
+        );
+        assert!(answered > 1000, "{answered} answered, {refused} refused");
     }
 
     /// **An oval wholly inside the band off the cutting plane refuses**

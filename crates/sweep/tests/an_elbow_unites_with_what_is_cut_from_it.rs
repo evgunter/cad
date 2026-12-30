@@ -261,6 +261,233 @@ fn an_elbow_cut_on_one_side_of_its_bend_unites() {
     }
 }
 
+/// The part of [`ELBOW`] in the box `[lo, hi]`, by Simpson's rule over the
+/// section. At the distance `s` of its centre line toward the bend's axis the
+/// section is a chord across `y`, straight up to the joint and then turning at
+/// the radius `ring - s`: the box holds a stretch of the one and of the other,
+/// each in closed form. Between the `s` where a bound of a stretch changes, the
+/// rule runs in an angle, which takes the square roots out of the two ends.
+fn in_box(lo: [f64; 3], hi: [f64; 3]) -> f64 {
+    let Elbow {
+        r,
+        ring,
+        angle: turn,
+        ..
+    } = ELBOW;
+    // The bend at `(s, t)`: `x = ring - (ring - s) cos t`, `z = ring + (ring - s) sin t`.
+    let up = |z: f64, rho: f64| ((z - ring) / rho).clamp(-1.0, 1.0).asin().clamp(0.0, turn);
+    let along = |x: f64, rho: f64| ((ring - x) / rho).clamp(-1.0, 1.0).acos().clamp(0.0, turn);
+    let at = |s: f64| {
+        let half = (r * r - s * s).max(0.0).sqrt();
+        let chord = (half.min(hi[1]) - (-half).max(lo[1])).max(0.0);
+        let rho = ring - s;
+        let straight = if lo[0] < s && s < hi[0] {
+            (hi[2].min(ring) - lo[2].max(0.0)).max(0.0)
+        } else {
+            0.0
+        };
+        let from = up(lo[2], rho).max(along(lo[0], rho));
+        let to = up(hi[2], rho).min(along(hi[0], rho));
+        chord * (straight + rho * (to - from).max(0.0))
+    };
+    let mut breaks = vec![-r, r];
+    for y in [lo[1], hi[1]] {
+        let s = (r * r - y * y).max(0.0).sqrt();
+        breaks.extend([-s, s]);
+    }
+    for x in [lo[0], hi[0]] {
+        breaks.extend([x, ring - (ring - x) / turn.cos()]);
+        for z in [lo[2], hi[2]] {
+            breaks.push(ring - (ring - x).hypot(z - ring));
+        }
+    }
+    for z in [lo[2], hi[2]] {
+        breaks.extend([ring - (z - ring).abs(), ring - (z - ring) / turn.sin()]);
+    }
+    breaks.retain(|s| s.abs() <= r);
+    breaks.sort_by(f64::total_cmp);
+    let over = |a: f64, b: f64| {
+        let n = 400_u32;
+        let h = PI / f64::from(n);
+        let f = |i: u32| {
+            let u = f64::from(i) * h;
+            at(0.5 * (a + b) - 0.5 * (b - a) * u.cos()) * 0.5 * (b - a) * u.sin()
+        };
+        let inner = (1..n).map(|i| f64::from(2 + 2 * (i % 2)) * f(i));
+        (f(0) + f(n) + inner.sum::<f64>()) * h / 3.0
+    };
+    breaks.windows(2).map(|w| over(w[0], w[1])).sum()
+}
+
+/// Past every bound of [`ELBOW`].
+const FAR: f64 = 9.0;
+
+fn block(lo: [f64; 3], hi: [f64; 3]) -> Solid {
+    let [x, y, z] = [0, 1, 2].map(|i| (lo[i], hi[i]));
+    finished("the brick", brick::<f64>(x, y, z, tol()), tol())
+}
+
+/// [`ELBOW`] cut by a brick whose top crosses the bend square to its plane, so
+/// that the cut's edge on the bend is a spiric: the two parts unite in either
+/// order, and what they make less a small brick on the joint is right too.
+fn a_level_cut_unites(what: &str, lo: [f64; 3], hi: [f64; 3]) {
+    let (body, tool) = (ELBOW.body(), block(lo, hi));
+    let (whole, held) = (ELBOW.volume(), in_box(lo, hi));
+    let cut = built(what, topo::subtract(&body, &tool, tol()));
+    let met = built(what, topo::intersect(&body, &tool, tol()));
+    let held_in = |what: String, got: &BooleanBody<f64>, solids: usize, want: f64| {
+        assert_eq!(got.body.solids().count(), solids, "{what}: solids");
+        let read = topo::validate_pseudomanifold(&got.body, got.contacts(), tol());
+        assert_eq!(read, Ok(()), "{what}: tier 3′");
+        let v = topo::test_support::pinned_volume(&what, &got.body, tol());
+        let off = (v.volume - want).abs();
+        assert!(
+            off <= v.volume_pad + 1e-9 * whole,
+            "{what}: volume {} against {want}",
+            v.volume
+        );
+    };
+    // A brick over the whole width leaves two pieces.
+    let split = lo[0] <= -ELBOW.r && lo[1] <= -ELBOW.r && hi[0] >= FAR;
+    held_in(
+        format!("{what}, cut"),
+        &cut,
+        1 + usize::from(split),
+        whole - held,
+    );
+    held_in(format!("{what}, met"), &met, 1, held);
+    for (order, a, b) in [("cut first", &cut, &met), ("met first", &met, &cut)] {
+        let what = format!("{what}, {order}");
+        let one = built(&what, topo::union(&a.body, &b.body, tol()));
+        holds(&what, &one, whole);
+        // A corner taken out on the joint, away from the cut's own faces.
+        let corner = [[0.15, -0.2, 0.93], [0.35, 0.05, 1.07]];
+        let small = block(corner[0], corner[1]);
+        let less = built(&what, topo::subtract(&one.body, &small, tol()));
+        let want = whole - in_box(corner[0], corner[1]);
+        held_in(format!("{what}, less a corner"), &less, 1, want);
+    }
+}
+
+/// **A notch over the joint whose top is level in the bend unites with what it
+/// took**: on one side of the bend's plane, on the bend's inner side and its
+/// outer, and over the whole width. The parts' edges on the bend end on the
+/// other part's plane faces, and one lies in the other's top.
+#[test]
+fn an_elbow_cut_level_in_its_bend_unites() {
+    let (low, top) = (0.8, 1.2);
+    a_level_cut_unites("y > 0.1", [-FAR, 0.1, low], [FAR, FAR, top]);
+    a_level_cut_unites("x > 0.1", [0.1, -FAR, low], [FAR, FAR, top]);
+    a_level_cut_unites("x < -0.1", [-FAR, -FAR, low], [-0.1, FAR, top]);
+    a_level_cut_unites("the whole width", [-FAR, -FAR, low], [FAR, FAR, top]);
+}
+
+/// **The same with both ends of the brick level in the bend.**
+#[test]
+fn an_elbow_cut_level_twice_in_its_bend_unites() {
+    let (low, top) = (1.2, 1.4);
+    a_level_cut_unites("y > 0.1", [-FAR, 0.1, low], [FAR, FAR, top]);
+    a_level_cut_unites("the whole width", [-FAR, -FAR, low], [FAR, FAR, top]);
+}
+
+/// The box both hold; empty where a side of it runs backward.
+fn both(a: [[f64; 3]; 2], b: [[f64; 3]; 2]) -> [[f64; 3]; 2] {
+    let lo = [0, 1, 2].map(|i| a[0][i].max(b[0][i]));
+    [lo, [0, 1, 2].map(|i| a[1][i].min(b[1][i]).max(lo[i]))]
+}
+
+/// **Drawn bricks against drawn cuts of the elbow, level in its bend.** A part
+/// of the elbow with spiric edges and a brick, joined, met and cut in both
+/// orders, and what they make together less a small brick on the joint: each
+/// holds its volume or refuses, and nothing is built wrong. The volumes are
+/// [`in_box`]'s, by inclusion and exclusion.
+#[test]
+fn an_elbow_cut_level_in_its_bend_and_drawn_bricks_build_right_or_refuse() {
+    let whole = ELBOW.volume();
+    let body = ELBOW.body();
+    let corner = [[0.15, -0.1, 0.93], [0.35, 0.1, 1.07]];
+    let small = block(corner[0], corner[1]);
+    let box_volume = |[lo, hi]: [[f64; 3]; 2]| (0..3).map(|i| hi[i] - lo[i]).product::<f64>();
+    let mut tally = std::collections::BTreeMap::<String, u32>::new();
+    let mut wrong = Vec::new();
+    for i in 0..24_u32 {
+        let f = |k: f64| (f64::from(i + 1) * k).fract();
+        let (low, high) = (0.6 + 0.7 * f(0.618_034), 0.1 + 0.4 * f(0.754_878));
+        let slab = [
+            [-FAR, -FAR, low],
+            [FAR, FAR, (low + high).max(1.03 + 0.2 * f(0.32))],
+        ];
+        let inside = i % 2 == 0;
+        // Of the elbow in a box, what the part holds.
+        let of_part = |q: [[f64; 3]; 2]| {
+            let in_slab = both(q, slab);
+            let met = in_box(in_slab[0], in_slab[1]);
+            if inside {
+                met
+            } else {
+                in_box(q[0], q[1]) - met
+            }
+        };
+        let cutter = block(slab[0], slab[1]);
+        let part = if inside {
+            topo::intersect(&body, &cutter, tol())
+        } else {
+            topo::subtract(&body, &cutter, tol())
+        };
+        let part = built("the part", part).body;
+        let side = |k: f64, from: f64, over: f64| from + over * f(k);
+        let mut tool = [
+            [side(0.569_840, -0.3, 0.5), -0.6, side(0.412_1, 0.7, 0.5)],
+            [1.2, side(0.823_4, -0.2, 0.5), 0.0],
+        ];
+        tool[1][2] = tool[0][2] + side(0.271_8, 0.15, 0.6);
+        let other = block(tool[0], tool[1]);
+        let all = [[-FAR; 3], [FAR; 3]];
+        let (a, b, common) = (of_part(all), box_volume(tool), of_part(tool));
+        let mut read = |op: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64| {
+            let (said, body) = match got {
+                Err(e) => (format!("{:?}", e.kind()), None),
+                Ok(BooleanResult::Empty) => {
+                    if want > 1e-9 {
+                        wrong.push(format!("{i} {op}: empty against {want}"));
+                    }
+                    ("empty".to_string(), None)
+                }
+                Ok(BooleanResult::Body(made)) => {
+                    let ok = topo::validate_pseudomanifold(&made.body, made.contacts(), tol());
+                    let v = topo::test_support::pinned_volume(op, &made.body, tol());
+                    let off = (v.volume - want).abs();
+                    if ok.is_err() || off > v.volume_pad + 1e-7 * (whole + b) {
+                        wrong.push(format!("{i} {op}: {} against {want}, {ok:?}", v.volume));
+                    }
+                    ("built".to_string(), Some(made.body))
+                }
+            };
+            println!("{i} {op}: {said}");
+            *tally.entry(format!("{op}: {said}")).or_default() += 1;
+            body
+        };
+        let one = read("a+b", topo::union(&part, &other, tol()), a + b - common);
+        read("b+a", topo::union(&other, &part, tol()), a + b - common);
+        read("a*b", topo::intersect(&part, &other, tol()), common);
+        read("b*a", topo::intersect(&other, &part, tol()), common);
+        read("a-b", topo::subtract(&part, &other, tol()), a - common);
+        read("b-a", topo::subtract(&other, &part, tol()), b - common);
+        if let Some(one) = one {
+            let gone =
+                of_part(corner) + box_volume(both(tool, corner)) - of_part(both(tool, corner));
+            let got = topo::subtract(&one, &small, tol());
+            read("a+b less a corner", got, a + b - common - gone);
+        }
+    }
+    println!("{tally:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let made: u32 = (tally.iter().filter(|(k, _)| k.ends_with("built")))
+        .map(|(_, n)| n)
+        .sum();
+    assert!(made >= 100, "{made} built");
+}
+
 /// **A slab out of the middle of a bored elbow**: some pairs of walls share
 /// none of the joint, where nothing is glued whatever the carriers' bend.
 #[test]

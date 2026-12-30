@@ -322,16 +322,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "EdgeCarrierUnsupported(PlanarCrossing)",
-            BooleanError::EdgeCarrierUnsupported {
-                operand: Operand::A,
-                edge,
-                face,
-                face_of: Operand::B,
-                site: topo::EdgeCarrierSite::PlanarCrossing,
-            },
-        ),
-        (
             "EdgeCarrierUnsupported(CurvedCrossing)",
             BooleanError::EdgeCarrierUnsupported {
                 operand: Operand::B,
