@@ -73,7 +73,7 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5.
 ## Executed
 
 - Fuzz at the frozen head, default ε: plain 44 seeds, lean 53, joint 33, moved faces 43, STEP read-back 39. Each shelled body was held to a drawn one by volume, and to tier 3, mesh and `origins_stand`.
-- Reds in those, all accounted for. `plain 10` and `37` were my drawing's fault, right once it was mended. `plain 42`: the closed form gives the shell's volume, so the drawn reference is off. `lean 52`: the PR and main give the same volume to the last digit, no wall face changed; which of shell and drawing is off I did not find. `plain 13`, `joint 132`: N1.
+- Reds in those: none is this PR's, one is not explained (`lean 52`). `plain 10` and `37` were my drawing's fault, right once it was mended. `plain 42`: the closed form gives the shell's volume, so the drawn reference is off. `lean 52`: the PR and main give the same volume to the last digit, no wall face changed; which of shell and drawing is off I did not find. `plain 13`, `joint 132`: N1.
 - Main against the PR on 91 cases. The binaries' checksums differ, and main's holds no mutant switch. (My first "main" binary was the PR's, from a shared target directory; the checksum caught it and none of its output is used.)
 - `sweep`'s `shell_pipe_tee` and `shell_rounded_box`, in a reduced test target: 61 of 61 of the rows named `shell_`, in the mutant tree with no mutant on.
 - Ten mutants over the five new rows; two of them over part of `shell_pipe_tee`.
