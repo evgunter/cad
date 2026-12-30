@@ -152,7 +152,7 @@ fn ended<V>(got: &Result<V, geom_brep::PcurveCertifyError>) -> &'static str {
 /// band, and one a hundred off refuses. A torus's form is of degree four, and
 /// at `1e-12` its rounding along a conic of 2 m, which the bound pays for, is
 /// most of `ε`: an edge half of one off may be in band there, and refuses as
-/// undecided.
+/// undecided. Its turn is no way out: over that every conic here is off.
 #[test]
 fn an_edge_within_eps_of_a_wall_takes_the_general_image() {
     let lift = Interval::from_f64;
@@ -202,8 +202,8 @@ fn an_edge_within_eps_of_a_wall_takes_the_general_image() {
 
 /// **A conic within `ε` of a wall over its edge and far off over its turn is
 /// read by a bound and not by samples**: an arc whose top is between two
-/// samples, just past `ε`, and whose ends are nearly as far under the plane. At `1e-12`
-/// the difference is under the numbers' own rounding.
+/// samples, just past `ε`, and whose ends are nearly as far under the plane. At
+/// `1e-12` the difference is under the numbers' own rounding.
 #[test]
 fn an_arc_past_eps_between_its_samples_is_not_read_on() {
     if eps() < 1e-9 {
