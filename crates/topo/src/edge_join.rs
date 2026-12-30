@@ -4529,11 +4529,14 @@ mod corner_beside_a_spline {
     /// different spans on either side of the vertex, each a tolerance off and
     /// the two off opposite ways, where their directions there are furthest
     /// apart. The same two turned by a hundredth are one.
+    ///
+    /// Red at the weight of 100 where the arm forgets the weights' ratio, and
+    /// at each where it is the span's own speed.
     #[test]
     fn two_fits_of_one_curve_are_no_corner() {
         let eps = band().zero();
         for (before, after) in [(1.0, 1.0), (1.0, 0.125), (0.0625, 0.75), (2.0, 0.03125)] {
-            for w in [1.0, 0.5, 3.0] {
+            for w in [1.0, 0.5, 3.0, 100.0] {
                 for (p, q) in [
                     (1.0, 1.0),
                     (1.0, -1.0),
