@@ -675,11 +675,12 @@ pub fn pair_door_reading_over<T: Decide>(
         let scope = Bracket::open();
         let (one, left) = undecided_in(|| one_plane_over_faces(p1, p2, extent, faces, band));
         let read = scope.finish();
-        if let Some(one) = one {
+        if let Ok(Some(one)) = one {
             relog(&read);
             return Ok(PairDoorReading::Verdict(one));
         }
-        // A narrower box may settle what the region left open.
+        // The ball answers, so the region's steps are not on the record. What it
+        // left in band is: a narrower box may settle it as one.
         if let Some(left) = left {
             left.stand();
         }
@@ -706,35 +707,47 @@ pub fn pair_door_reading_over<T: Decide>(
 /// **Two planes decided one over `faces`**: their gap's largest magnitude
 /// over every piece decided `Zero`, facing the way that their normals'
 /// cosine says. `None` where it is not, or where `faces` holds no piece.
+/// It is no answer by itself: [`pair_door_reading_over`] answers what this
+/// does not, over the ball.
 ///
 /// The gap is read first under whichever orientation makes it smaller, so
 /// two planes far from parallel, whose cosine may have no sign to decide,
 /// end on the gap.
+///
+/// # Errors
+///
+/// The gap or the cosine in the band.
 fn one_plane_over_faces<T: Decide>(
     p1: &PlaneDesc<T>,
     p2: &PlaneDesc<T>,
     extent: &ConsumedExtent<T>,
     faces: &FacesReach<T>,
     band: Band,
-) -> Option<CarrierVerdict> {
+) -> Result<Option<CarrierVerdict>, CarrierEqError> {
     let sup = |relation| faces.sup(&PlaneGap::of(p1, p2, relation));
-    let zero = |gap| match decide_reported(CarrierEqRead::PlaneReach, Margin::of(gap), band) {
-        Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-            ..
-        }) => Some(margin),
-        _ => None,
+    let (Some(aligned), Some(opposed)) = (
+        sup(CarrierRelation::SameOriented),
+        sup(CarrierRelation::SameOpposite),
+    ) else {
+        return Ok(None);
     };
-    let aligned = sup(CarrierRelation::SameOriented)?;
-    let opposed = sup(CarrierRelation::SameOpposite)?;
-    zero(aligned.min(opposed))?;
-    let relation = crate::plane_eq::orientation(p1, p2, extent, band).ok()?;
-    let margin = zero(match relation {
+    let gap = |gap| {
+        decide_reported(CarrierEqRead::PlaneReach, Margin::of(gap), band).map_err(|diag| {
+            CarrierEqError::Escalated {
+                rung: PlaneRung::Offset,
+                diag: diag.erased(),
+            }
+        })
+    };
+    if gap(aligned.min(opposed))?.sign != Sign::Zero {
+        return Ok(None);
+    }
+    let relation = crate::plane_eq::orientation(p1, p2, extent, band)?;
+    let Decided { sign, margin, .. } = gap(match relation {
         CarrierRelation::SameOpposite => opposed,
         CarrierRelation::SameOriented | CarrierRelation::Distinct => aligned,
     })?;
-    Some(CarrierVerdict::One { relation, margin })
+    Ok((sign == Sign::Zero).then_some(CarrierVerdict::One { relation, margin }))
 }
 
 /// A margin the ladder reads, by its predicate's name.
