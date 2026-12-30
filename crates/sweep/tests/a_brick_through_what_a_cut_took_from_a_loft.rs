@@ -320,9 +320,7 @@ type Outcome = [Option<&'static str>; 2];
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
 const BAND: &str = "Escalated";
-/// A section edge about as short as the tubes of its description, which it has
-/// or has not by a rounding: a pose that names this refuses with it, or builds
-/// to its shape.
+/// A section edge on a line that ends more than the zero from the section.
 const SHORT: &str = "EdgeUndescribed";
 
 /// Where the union in either order is not `want`, a body being `shape`, or
@@ -349,8 +347,7 @@ fn holds(
         // The refusal's name, up to its first field.
         let short = got.as_deref().map(|e| e.split([' ', '(']).next().unwrap());
         let want = want[i];
-        let either = want == Some(SHORT) && short.is_none();
-        if short != want && !either {
+        if short != want {
             wrong.push(format!("{name}, order {i}: {want:?} wanted, got {got:?}"));
         }
     }
@@ -536,8 +533,12 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 ///   `(y, z) = (1.3, 0.5)` lies in the wall `y = w(z)` from the cut out.
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it. On the rim
-///   the two edges are one run and the bodies join. Half a zero out of the
-///   wall, a section edge is about as short as its tubes ([`SHORT`]).
+///   the two edges are one run and the bodies join. With the brick's face
+///   half a zero inside the wall's rim (`out`, −0.5), that face meets the wall
+///   1.25 zeros below the rim, the wall leaning by 0.4 there. The edge is kept
+///   on a line at the rim's height, since the wall's image of it is stated over
+///   that line (`topo`'s `pcurves::intersection_draft`), and its certificate
+///   refuses it ([`SHORT`]).
 #[test]
 fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
