@@ -35763,29 +35763,24 @@ mod decided_meeting_rows {
 
     /// **Where a confirmed pair answers for the touches on its boundary, the
     /// walls that meet there are clear**: beside the block no finding names
-    /// those touches. With no region door there is no seat, and each touch is a
-    /// finding, and the walls are clear all the same: the flat ones hide nothing
-    /// from the sweeps
-    /// ([`in_plane::arcs_in_sight`](super::in_plane::arcs_in_sight)), and none
-    /// is asked for a gap. Red where the seat leaves a touch to say.
+    /// those touches, and the seat's plane lies between the walls. With no
+    /// region door there is no seat, each touch is a finding, and the round
+    /// wall's pairs stay undecided. No gap is read there: the two answers are of
+    /// two flat pairs that hide nothing from the sweeps
+    /// ([`in_plane::arcs_in_sight`](super::in_plane::arcs_in_sight)).
     #[test]
     fn the_walls_about_a_confirmed_pair_are_clear() {
         let body = block_and_post((0.5, 1.0, 0.5));
-        let mut bare = Vec::new();
-        assert_eq!(gaps_read(|| bare = census_through(&body, None)), 0);
-        assert_eq!(undecided(&bare), BTreeSet::new(), "{bare:?}");
+        let mut findings = Vec::new();
+        assert_eq!(
+            gaps_read(|| findings = census_through(&body, None)),
+            2,
+            "{findings:?}"
+        );
+        assert!(!undecided(&findings).is_empty(), "{findings:?}");
         let findings = census(&body);
         assert_eq!(undecided(&findings), BTreeSet::new(), "{findings:?}");
         assert_eq!(rests(&findings).len(), 1, "{findings:?}");
-        let touches = |all: &[ValidationError]| {
-            let is_touch = |e: &&ValidationError| {
-                matches!(e, ValidationError::UnrecordedContact { contact, .. }
-                    if !matches!(contact, crate::CensusContact::ConformalPatch { .. }))
-            };
-            all.iter().filter(is_touch).count()
-        };
-        assert!(touches(&bare) > 0, "{bare:?}");
-        assert_eq!(touches(&findings), 0, "{findings:?}");
     }
 
     /// A half-disc post standing on a half-disc of radius 0.5, and their

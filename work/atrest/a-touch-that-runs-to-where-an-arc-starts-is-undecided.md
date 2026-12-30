@@ -38,9 +38,9 @@ region door and `census::in_plane` `arcs_in_sight` answer for those.
    (`crates/topo/src/census/in_plane.rs:240`) is asked of two flat faces alone.
    A flat side of the block that starts at the arc's end is a third such plane.
 2. **The corner at the arc's end.** `FaceSector::cleared`
-   (`crates/topo/src/link.rs:3582`) reads a corner of a flat face with an arc
-   where both its edges are straight, by `cleared_corner` (4538). At the arc's
-   end one is not, and it returns `CurvedUnread::Unreadable` (at 3663). The
+   (`crates/topo/src/link.rs:3580`) reads a corner of a flat face with an arc
+   where both its edges are straight, by `cleared_corner` (4535). At the arc's
+   end one is not, and it returns `CurvedUnread::Unreadable` (at 3661). The
    plate's round wall there is no flat face either, and `Link::planar_of`
    refuses the same. So the touch is unread between the two solids. That is the
    finding of the pair of solids, and it is also why the seat of a level block

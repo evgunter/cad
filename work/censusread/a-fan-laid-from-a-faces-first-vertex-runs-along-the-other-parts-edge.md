@@ -46,3 +46,16 @@ is in the way of the second.
 
 **How often.** One scene of the review's random ones, all of that kind drawn with
 a corner thirty or three hundred tolerances off a lattice.
+
+**Two more, not traced.** At 1e-9, two scenes of 1,500 with a corner thirty
+tolerances off a lattice lose the seat from the record against main, and go from
+one finding to three. They were loud on main, for a flat pair that it does not
+read. In both the two faces on one plane now say that whether their insides meet
+is undecided, and a touch is in band at the same line of `face_piece`.
+
+- A block `1.5 × 1.5 × 0.5`, and a slab with a round hole beside it: the outline
+  `1.5 × 2` with a hole of radius 0.5 about `(0.75, 1)`, 0.75 high, turned by a
+  quarter and set at `(0, -1.49999997, 0)`.
+- A `2 × 2` plate with a hole that has one rounded corner, and a block with a half
+  round of bulge 0.5 cut into its bottom side, on end against the plate's side
+  and `3e-8` off flush.
