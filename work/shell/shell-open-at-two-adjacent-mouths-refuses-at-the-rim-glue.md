@@ -2,7 +2,7 @@
 id: shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue
 kind: issue
 title: A shell cannot open two faces that share an edge, as the top and the front of a box
-status: open
+status: dispatched
 opened: 2026-10-06
 priority: P0
 cost: H
