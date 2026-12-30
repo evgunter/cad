@@ -25,6 +25,10 @@ seams and the post's ends stand:
 A post less a rod as wide is the like solid, and refuses in the same three ways. So does a
 post less a block and a rod.
 
+The first wording gives the user no way forward: it names a record and two faces, and no
+edit that would help. It is the commonest of the three. The two reviews of PR 12314 met it
+in 218 answers of 2,781, all of the common part, and in 280 results where main had 112.
+
 The first wording was hidden behind a kernel error until the bored block's cut and join were
 cured (`a-rod-and-a-post-that-touches-its-wall-refuse-as-two-tools-in-one-order`).
 
