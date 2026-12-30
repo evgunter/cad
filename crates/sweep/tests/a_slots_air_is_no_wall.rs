@@ -206,11 +206,12 @@ fn a_wall_that_leans_through_the_level_of_another_is_material() {
         (-1.0, 2.0),
     ];
     let void = [(0.2, 0.03), (1.8, -0.02), (1.8, 0.8), (0.2, 0.8)];
-    // One way round the floor's plane is placed at its far end, and the other
-    // way at its near one.
+    // The floor's plane is placed where it passes nearest the sketch's middle:
+    // drawn to one side, that is far outside the foot's.
+    let aside = |x: f64| move |(at, y): (f64, f64)| (at - x, y);
     for (label, block, void) in [
         ("a leaning floor", block, void),
-        ("its mirror image", mirrored(block), mirrored(void)),
+        ("drawn aside", block.map(aside(4.0)), void.map(aside(4.0))),
     ] {
         let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
         let body = less(&finished("the block", slab(&block, 2.0), tol), void);
