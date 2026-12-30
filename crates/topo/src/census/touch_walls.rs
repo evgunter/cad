@@ -495,7 +495,7 @@ impl<T: geom_brep::ScalarLanes> Touch<'_, T> {
     ///
     /// The points are on the edge part of the way to either end of it, and
     /// straight off it on each wall, a quarter of the least radius of curvature
-    /// out at the most.
+    /// out at the most; and on a wall also where the second order has it deepest.
     fn crosses(&self) -> bool {
         let near = self.radius().length() * T::from_f64(0.25);
         let mut points = vec![];
@@ -508,8 +508,12 @@ impl<T: geom_brep::ScalarLanes> Touch<'_, T> {
             }
         }
         for wall in &self.walls {
-            for part in [1.0, 0.25, 0.0625, 0.015_625] {
-                let x = wall.sheet.point_out(wall.into * (near * T::from_f64(part)));
+            let zero = T::zero();
+            let bend = wall.turns.max(T::from_f64(f64::MIN_POSITIVE));
+            let deepest = ((zero - wall.lean).max(zero) / bend).min(near);
+            let part = |part| near * T::from_f64(part);
+            for out in [near, part(0.25), part(0.0625), deepest] {
+                let x = wall.sheet.point_out(wall.into * out);
                 points.extend(x.map(|x| (Some(wall.sheet.key), x)));
             }
         }

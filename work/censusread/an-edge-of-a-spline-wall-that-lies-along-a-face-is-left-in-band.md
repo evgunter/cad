@@ -17,6 +17,12 @@ side on a plate or on a rod, parts from it nowhere, and its support is not read
 (`cover::face_support_along` has no crests of a spline). So the record of its rim
 and the face is `FaceThroughEdgeWedgeUndecided`, where the two rest.
 
+**The same answer elsewhere.** A wall whose bend all but matches the face's, held
+by neither the plane nor the hollow, parts from it nowhere close by: the rim of a
+spheroid's bore a hundredth long, on a ball that bends a two-thousandth more, is
+in band at an epsilon of `1e-6`, where the two are never more than a tenth of an
+epsilon into each other.
+
 **Repair shape.** A support of the wall along the face's normal, from above and
 tight to the band. A net's hull stands off its wall by more than that.
 

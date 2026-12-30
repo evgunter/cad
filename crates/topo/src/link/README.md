@@ -551,6 +551,9 @@ of a wall straight off it, that is past the band behind the face's carrier, is
 inside the wall, and stands over the inside of the face.
 
 What is neither is in band. An edge whose wedge is a cusp or a slit stays there.
+So does one where a wall's bend all but matches the face's and neither the plane
+nor the hollow holds the two apart: a strip of a spheroid's bore on a ball that
+bends a two-thousandth more than it does.
 *Not yet*: so does a spline wall that lies along a face, whose support is not read
 (`work/censusread/an-edge-of-a-spline-wall-that-lies-along-a-face-is-left-in-band.md`).
 

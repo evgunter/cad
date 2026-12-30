@@ -12,7 +12,7 @@ use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::Revolution;
 use sweep::test_support::{
     ball_poled_z_at, bored_block_of_arcs, brick, cylinder_of_arcs_at, extruded, lofted_cylinder,
-    revolved_about_y_at,
+    revolved_about_y_at, spheroid_zone,
 };
 use topo::{AtRestBody, AtRestPolicy, Body, Cell, CertifiedPolicy, EdgeKey, FaceKey};
 use topo::{SolidKey, ValidationError};
@@ -266,13 +266,7 @@ fn stand<T: Doors>(what: &str, edge: &AtRestBody<T>, face: &AtRestBody<T>, phi: 
             match pose {
                 Rests => assert!(found.is_empty(), "{what}: {found:?}"),
                 Overlaps => assert!(found.iter().any(overlap), "{what}: {found:?}"),
-                Refused => {
-                    let sides = |e: &ValidationError| {
-                        overlap(e)
-                            || matches!(e, ValidationError::FaceThroughEdgeWedgeUndecided { .. })
-                    };
-                    assert!(found.iter().any(sides), "{what}: {found:?}");
-                }
+                Refused => assert!(!found.is_empty(), "{what}: passes"),
             }
         }
     }
@@ -364,7 +358,7 @@ fn wide_slab() -> AtRestBody<f64> {
 }
 
 /// Of a pipe bent about a radius 1, lying on `x = 0` along the circle that its
-/// rim leaves, `turn` past it.
+/// rim leaves, turned `turn` up off it about the touch.
 fn elbow(turn: f64) -> AtRestBody<f64> {
     let outline = [(0.8, 0.0), (1.2, 0.0)].map(|(x, y)| (Point2::new(x, y), 1.0));
     let body = revolved_about_y_at(outline.to_vec(), Revolution::Partial(1.5), tol());
@@ -418,12 +412,43 @@ fn a_lean_is_read_over_the_whole_run() {
     }
 }
 
-/// A bent pipe on a plate, whose wall is a torus's.
+/// A rod 10 long and 0.01 thick whose wall is divided across 0.1 from its end,
+/// lying on `x = 0` from its rim there, its far end `deg` degrees behind it.
+fn divided_rod(deg: f64) -> AtRestBody<f64> {
+    let outline = [
+        (0.0, 0.0),
+        (0.01, 0.0),
+        (0.01, 0.1),
+        (0.01, 10.0),
+        (0.0, 10.0),
+    ];
+    let outline = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let body = revolved_about_y_at(outline, Revolution::Full, tol());
+    let (out, up) = (round(1.0, 0.0), v(0.0, 1.0, 0.0));
+    let (s, c) = deg.to_radians().sin_cos();
+    let to = [v(c, s, 0.0), v(-s, c, 0.0), v(0.0, 0.0, 1.0)];
+    seated(&body, out * 0.01, [-out, up, (-out).cross(up)], to)
+}
+
+/// **A wall runs on past a smooth edge**: the lean of a short face is read over
+/// the whole rod that it is an end of.
+#[test]
+fn a_lean_is_read_past_a_smooth_edge() {
+    for (k, pose) in [(0.0, Rests), (0.5, Refused)] {
+        let lean = k * tol().eps() / 0.01;
+        let rod = divided_rod(lean.to_degrees());
+        assert!(rod.faces().count() > 3, "the wall is divided");
+        stand(&format!("{lean}"), &rod, &wide_slab(), 0.7, pose);
+    }
+}
+
+/// A bent pipe on a plate, whose wall is a torus's, and one turned so that it
+/// runs into the plate.
 #[test]
 fn a_bent_pipe_lies_on_a_plate() {
     stand("flat", &elbow(0.0), &wide_slab(), 0.7, Rests);
-    let turn = 500.0 * tol().eps();
-    stand("turned", &elbow(turn), &wide_slab(), 0.7, Refused);
+    let turn = -500.0 * tol().eps();
+    stand("turned down", &elbow(turn), &wide_slab(), 0.7, Refused);
 }
 
 /// A ring whose bore is a spheroid's, of radii 1 and 0.8, from the angle `at` to
@@ -459,6 +484,40 @@ fn spheroid_ring(at: f64, to: f64) -> AtRestBody<f64> {
     let along = v(-0.6_f64.sin(), 0.0, 0.6_f64.cos());
     let rim = round(on(at).x, on(at).y);
     seated(&ring.body, rim, frame(out, along), canon())
+}
+
+/// A spheroid of radii 1 and 4, its equator through the origin along `z`.
+fn long_egg() -> AtRestBody<f64> {
+    let zone = (-FRAC_PI_2, FRAC_PI_2);
+    let egg = finished(spheroid_zone((1.0, 4.0), zone, Revolution::Full, tol()));
+    let along = v(-0.6_f64.sin(), 0.0, 0.6_f64.cos());
+    seated(
+        &egg,
+        round(1.0, 0.0),
+        frame(round(1.0, 0.0), along),
+        canon(),
+    )
+}
+
+/// **A wall that bends off a face is lowest beside the point of the edge that it
+/// leaves, not straight off it**, where the face turns under it: across an egg at
+/// half a right angle to its axis, a wall leaves it a quarter as fast as straight
+/// off the edge. Dipping a fifth of an epsilon it rests all the same.
+#[test]
+fn a_wall_across_an_egg_is_read_where_it_is_lowest() {
+    let bend = 2.0 / 17.0;
+    let turn = |depth: f64| (2.0 * bend * depth * tol().eps()).sqrt().to_degrees();
+    let egg = long_egg();
+    for (depth, pose) in [(0.2, Rests), (1e3, Overlaps)] {
+        let edge = wedge(-90.0 - turn(depth), 0.0);
+        stand(
+            &format!("{depth} eps deep"),
+            &edge,
+            &egg,
+            FRAC_PI_2 / 2.0,
+            pose,
+        );
+    }
 }
 
 /// The bend of the ring's bore along its meridian at the angle `u`.

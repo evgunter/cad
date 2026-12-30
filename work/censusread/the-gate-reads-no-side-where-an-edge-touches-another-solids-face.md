@@ -45,15 +45,16 @@ The gate reads each such record as the census does
 (`census::inside_edges::read_edge_face_sides`). The two links read only a
 straight edge between flat walls on a sphere or a cylinder, and called one
 between thin walls a rest where it ran deep into a bore's wall along its
-length. So the edge's walls are read first, to second order
-(`census::touch_walls`; proof in `crates/topo/src/link/README.md`, *An edge
-touching a face*), at the census as at the gate.
+length. So the edge's walls are read in their place (`census::touch_walls`;
+proof in `crates/topo/src/link/README.md`, *An edge touching a face*), at the
+census as at the gate.
 
 The row was right about the gap and wrong that no operation writes such a
 record: a union does, wherever a touch it finds is an edge's inside and a face's
-inside (a box's edge on a rod or a cone, a disc's rim on a rod). None of those
-found is an overlap.
+inside (a box's edge on a rod or a cone, a disc's rim on a rod or in a bore).
+None of those found is an overlap.
 
-Left: `an-edge-face-record-on-a-tangent-line-is-read-for-no-side`, and a solid
+Left: `an-edge-of-a-spline-wall-that-lies-along-a-face-is-left-in-band`,
+`an-edge-face-record-on-a-tangent-line-is-read-for-no-side`, and a solid
 with another face at the point
 (`an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it`).

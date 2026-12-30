@@ -17,7 +17,7 @@ not placed by `edge_touch`, so it is confirmed at a point and no side is read
 there. Found by reading; no body was built.
 
 **What it takes.** The point is where the edge meets the line. With it, the
-reading is `census::touch_walls::walls_over`, whose tie along a tangent line
-is already asked of `tangent_line::at_rest`. The two faces' own record is read for
+reading is `census::touch_walls::walls_over`, which reads a wall that lies along
+the face over its whole run. The two faces' own record is read for
 its sides along the line, and whether that names every overlap here is not
 shown.
