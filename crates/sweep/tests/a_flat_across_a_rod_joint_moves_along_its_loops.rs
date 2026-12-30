@@ -7,9 +7,9 @@
 
 use std::f64::consts::FRAC_PI_2;
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Tol, Vec3};
 use sweep::test_support::rod_joint::{
-    RodJoint, arcs, cut_flat, cut_notch, off_volume, push_flat, push_plane, same_spans,
+    RodJoint, arcs, cut_flat, cut_notch, cut_past, off_volume, push_flat, push_plane, same_spans,
 };
 use sweep::test_support::{finished, prism_at};
 use topo::{AtRestBody, ReplaceFaceError};
@@ -230,7 +230,7 @@ fn a_notchs_wall_moved_past_a_seam_uses_an_arc_up() {
     let whole = SQUARE.whole(tol).expect("the rods join");
     let body = cut_notch(&whole, (0.1, -0.3), tol).expect("the notch is cut");
     for d in [-0.11, -0.2] {
-        let got = push_plane(&body, (geom_core::Vec3::unit_y(), 0.1), d, tol);
+        let got = push_plane(&body, (Vec3::unit_y(), 0.1), d, tol);
         assert!(
             matches!(got, Err(ReplaceFaceError::ReanchorCollapse { offset, .. }) if offset == d),
             "by {d}: {got:?}"
@@ -259,4 +259,86 @@ fn a_plain_rods_flat_moves_to_any_height() {
             );
         }
     }
+}
+
+/// **A slanted cut moves by a hair as it does by more.** Its edges are arcs
+/// of ellipses, up to nearly four times as long as the rod is wide here, and a
+/// bound on one that is loose by more than the move put the moved edge
+/// outside the ball it was read over. The rod under the cut is as long, on
+/// average, as its axis is.
+#[test]
+fn a_plain_rods_slanted_cut_moves_by_a_hair() {
+    let tol = Tol::witness();
+    let ends = vec![(Point2::new(-1.0, 0.0), 1.0), (Point2::new(1.0, 0.0), 1.0)];
+    let rod = finished("the rod", prism_at(ends, -4.0, 8.0, tol), tol);
+    let h = 0.1;
+    for lean in [0.3_f64, 1.0, 1.3] {
+        for round in [0.0_f64, 1.1] {
+            let n = Vec3::new(
+                lean.sin() * round.cos(),
+                lean.sin() * round.sin(),
+                lean.cos(),
+            );
+            let body = cut_past(&rod, (n, h), tol).expect("the rod is cut");
+            for d in [4e-4, -4e-4, 0.02, -0.02] {
+                let what = format!("leaning {lean}, {round} round, by {d}");
+                let moved =
+                    push_plane(&body, (n, h), d, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let want = std::f64::consts::PI * (4.0 + (h + d) / lean.cos());
+                let (off, slack) = off_volume(&moved, want, tol);
+                assert!(off <= slack, "{what}: {off:e} off, slack {slack:e}");
+            }
+        }
+    }
+}
+
+/// **A tilted flat across a joint of two rods moves by a hair**, to the
+/// volume that cutting the joint afresh leaves.
+#[test]
+fn a_tilted_flat_across_a_joint_moves_by_a_hair() {
+    let tol = Tol::witness();
+    let (n, h, d) = (Vec3::new(-0.11, -0.97, -0.21).normalize(), 0.27, 0.003);
+    let whole = SQUARE.whole(tol).expect("the rods join");
+    let cut = |h| cut_past(&whole, (n, h), tol).expect("the joint is cut");
+    let moved = push_plane(&cut(h), (n, h), d, tol).unwrap_or_else(|e| panic!("{e:?}"));
+    let afresh =
+        topo::mass_properties(&cut(h + d), tol, topo::test_support::pinned_resolution(tol))
+            .expect("the cut joint measures")
+            .enclosure;
+    let (off, slack) = off_volume(&moved, afresh.volume, tol);
+    let slack = slack + afresh.volume_pad;
+    assert!(off <= slack, "{off:e} off, slack {slack:e}");
+}
+
+/// **An edge between two cuts is used up where its two corners pass**, though
+/// a cut afresh there has as many edges: the short one on the thicker rod is
+/// gone, and one on the thinner is in its place. A second cut's line on the
+/// flat leaves it by the thicker rod's side, close by the corner where the
+/// rods' outlines meet, and by the closed forms goes over that corner where
+/// the flat has risen by 0.0729.
+#[test]
+fn a_flats_short_edge_is_used_up_where_the_second_cut_passes_its_corner() {
+    let tol = Tol::witness();
+    let flat = -0.431_712_501_280_232_9;
+    let n = Vec3::new(
+        -0.164_939_855_192_352_05,
+        -0.277_565_467_288_309,
+        0.946_441_892_319_939_8,
+    );
+    let second = (n, 0.275_231_503_246_391_5);
+    let edges = |body: &AtRestBody<f64>| body.edges().count();
+    let whole = SQUARE.whole(tol).expect("the rods join");
+    let body = |top| {
+        let under = cut_flat(&whole, top, tol).expect("the flat is cut");
+        cut_past(&under, second, tol).expect("the second cut is made")
+    };
+    let first = body(flat);
+    let short_of_it = push_flat(&first, flat, 0.07, tol).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(edges(&short_of_it), edges(&first), "by 0.07");
+    assert_eq!(edges(&body(flat + 0.076)), edges(&first), "cut afresh");
+    let past_it = push_flat(&first, flat, 0.076, tol);
+    assert!(
+        matches!(past_it, Err(ReplaceFaceError::MovedCornersPass { .. })),
+        "by 0.076: {past_it:?}"
+    );
 }
