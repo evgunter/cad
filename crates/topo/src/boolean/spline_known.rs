@@ -1249,8 +1249,14 @@ mod known_row_rows {
             ("twenty ε off", cut_low, cut_high, 20.0, 0, 0),
         ] {
             let wall = scaled(&high, false, 1.0 + k * band().zero());
-            let (a, fa, sf) = sheet_on(low.clone(), f.0, f.1);
-            let (b, gb, sg) = sheet_on(wall, g.0, g.1);
+            let (mut a, fa, sf) = sheet_on(low.clone(), f.0, f.1);
+            let (mut b, gb, sg) = sheet_on(wall, g.0, g.1);
+            // The images a finished body stores, which a face's own corners
+            // are read off.
+            if k == 0.0 {
+                crate::mint_pcurves_of(&mut a, &[fa], Tol::witness()).expect("rows");
+                crate::mint_pcurves_of(&mut b, &[gb], Tol::witness()).expect("rows");
+            }
             let (x, y) = ((&a, fa, &sf), (&b, gb, &sg));
             for (first, second) in [(x, y), (y, x)] {
                 let settled = super::SplineSettled::default();

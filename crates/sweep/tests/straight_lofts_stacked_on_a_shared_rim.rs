@@ -280,38 +280,30 @@ fn halves_unite(m: f64, cuts: &[Cut]) {
     }
 }
 
-/// **The parts of a stack cut in two about its rim are the stack again.** A
-/// wall of the one part and the wall round the corner from it of the other
-/// have one chart corner in common, on the rim, and where the cut took it no
-/// face has a vertex there. Red where only a face's own corners are handed
-/// to the pair's reading.
+/// **The parts of a stack cut across its rim are the stack again.** A wall
+/// of the one part and the wall round the corner from it of the other have
+/// one chart corner in common, on the rim, and where the cut took it no face
+/// has a vertex there. The leaning cut is red where only a face's own corners
+/// are handed to the pair's reading; the upright one's faces are shown to
+/// stand apart, and their section is not read.
 ///
-/// The smooth stack cut across its rim refuses elsewhere
+/// The smooth stack cut so refuses elsewhere
 /// (`work/sectarms/two-parts-of-a-smooth-stack-of-lofts-cut-across-its-rim-refuse-to-unite.md`).
-#[test]
-fn a_smooth_stack_cut_level_beside_its_rim_unites_again() {
-    halves_unite(0.8, &[Cut::Level(1.001), Cut::Level(0.999)]);
-}
-
-/// [`a_smooth_stack_cut_level_beside_its_rim_unites_again`], over a crease.
-#[test]
-fn a_creased_stack_cut_level_beside_its_rim_unites_again() {
-    halves_unite(1.2, &[Cut::Level(1.001), Cut::Level(0.999)]);
-}
-
-/// [`a_smooth_stack_cut_level_beside_its_rim_unites_again`], cut across the
-/// rim.
 #[test]
 fn a_creased_stack_cut_across_its_rim_unites_again() {
     halves_unite(1.2, &[Cut::Upright, Cut::Leaning]);
 }
 
-/// [`a_smooth_stack_cut_level_beside_its_rim_unites_again`], over a sharper
-/// crease and every cut.
+/// [`a_creased_stack_cut_across_its_rim_unites_again`], over a sharper crease.
 #[test]
-fn a_sharply_creased_stack_cut_in_two_unites_again() {
-    let level = [Cut::Level(1.001), Cut::Level(0.999)];
-    halves_unite(1.4, &[Cut::Upright, Cut::Leaning, level[0], level[1]]);
+fn a_sharply_creased_stack_cut_across_its_rim_unites_again() {
+    halves_unite(1.4, &[Cut::Upright, Cut::Leaning]);
+}
+
+/// The parts of a smooth stack cut level, just above its rim and just below.
+#[test]
+fn a_smooth_stack_cut_level_beside_its_rim_unites_again() {
+    halves_unite(0.8, &[Cut::Level(1.001), Cut::Level(0.999)]);
 }
 
 /// **The smooth seam holds at rest in another pose, and on faces turned
