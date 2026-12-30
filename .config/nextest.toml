@@ -200,9 +200,12 @@ failure-output = "immediate-final"
 #   31 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again
 #   1.3 s  sweep::all a_torus_cut_in_two_unites_again::a_pipe_cut_through_its_bend_unites_again
 # Half of that torus cut again across its two ovals (another box, opt 2, three
-# beside each other; 240 s and 80 s at the least ε):
+# beside each other; the first two about 190 s at the least ε):
 #   23 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_across_the_ovals_cuts_the_half
-#   8.4 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side
+#   20 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side
+#   8.9 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_part_cut_beside_the_holes_rim_stands_on_a_block_or_refuses
+#   1.3 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_half_torus_standing_on_a_block_is_united_with_it
+#   0.9 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_nearly_flush_with_the_half_is_never_a_wrong_body
 #   2.1 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_cut_that_grazes_an_oval_is_never_a_wrong_body
 # and what its two copies of an edge read as (the same box, busy): spirics
 # boxed about the zero, whose walk refuses, and copies parting mid-edge:
