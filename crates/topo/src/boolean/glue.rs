@@ -1209,28 +1209,29 @@ mod region_rows {
         }
     }
 
-    /// **Two cylinders are read over the region their own faces can
-    /// share, and a plane and a cylinder over the operation's** (C3,
-    /// `pair_domains`, `geom_brep::reads_its_own_region`): a drum of radius
-    /// 1 and height 2 about `z`, against a drum of radius 0.4 and length 2.4
-    /// about `x` at height 1.8, both turned 0.3 about `(1, 2, 3)` and moved
-    /// off the axes (so no face, axis or box is aligned with the world's),
-    /// in both member orders. The two walls, which cross, are held over a
-    /// cover, the hull of the pair's face meets widened by the band,
-    /// narrower than the operation's ball; their pose cuts its components
+    /// **Two cylinders, and a plane and a cylinder, are read over the
+    /// region their own faces can share** (C3, `pair_domains`,
+    /// `geom_brep::reads_its_own_region`): a drum of radius 1 and height 2
+    /// about `z`, against a drum of radius 0.4 and length 2.4 about `x` at
+    /// height 1.8, both turned 0.3 about `(1, 2, 3)` and moved off the axes
+    /// (so no face, axis or box is aligned with the world's), in both member
+    /// orders. The two walls, which cross, and the upright drum's top cap
+    /// against the lying wall, which it cuts, are each held over a cover, the
+    /// hull of the pair's face meets widened by the band, whose ball has a
+    /// smaller radius than the operation's; each pose cuts its components
     /// by that cover's ball, and a reader outside the table reads the held
-    /// pair across the same ball (`SectionTable::pair_ball`: the guard's
-    /// own classifier, the sphere cut-in). A ball's equality cannot tell
-    /// whether the pose was levered by the cover's window or by its ball:
-    /// sweep's `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`
-    /// pins the window. The upright drum's top cap against
-    /// the lying wall, which it cuts, is held over the operation's ball,
-    /// and read outside the table across it. Red where the cylinder pair is
-    /// handed the operation's region again, a reader outside the table
-    /// reads the operation's for it, or plane × cylinder is handed its own.
+    /// pair across the same ball (`SectionTable::pair_ball`: the guard's own
+    /// classifier, the sphere cut-in). A ball's equality cannot tell whether
+    /// the pose was levered by the cover's window or by its ball: sweep's
+    /// `parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window`
+    /// pins the window for two cylinders, and `section_end_poses`'s
+    /// `WALL_FIRST` margins for a plane and a round cylinder. This row's
+    /// drums are round; sweep's `a_wall_tilted_in_band_off_a_rods_axis`
+    /// pins a plane against a cylinder of either kind. Red where either kind
+    /// here is handed the operation's region again, or a reader outside the
+    /// table reads the operation's for it.
     #[test]
-    fn two_cylinders_are_read_over_their_own_region_and_a_plane_and_a_cylinder_over_the_operations()
-    {
+    fn two_cylinders_and_a_plane_and_a_cylinder_are_read_over_their_own_region() {
         use crate::boolean::section_table::HeldOver;
         use geom::SurfaceKind as K;
         let tol = Tol::witness();
@@ -1285,18 +1286,6 @@ mod region_rows {
                     let Some(over) = table.held_over((a, fa), (b, fb)) else {
                         continue;
                     };
-                    if ka != kb {
-                        assert!(
-                            matches!(over, HeldOver::Ball),
-                            "{what}: read over the operation's ball, got {over:?}"
-                        );
-                        assert!(
-                            same(table.pair_ball((a, fa), (b, fb)), whole),
-                            "{what}: read outside the table across the operation's ball"
-                        );
-                        read.insert("a plane and a cylinder");
-                        continue;
-                    }
                     let HeldOver::Own(cover) = over else {
                         panic!("{what}: read over a ball")
                     };
@@ -1317,15 +1306,18 @@ mod region_rows {
                     let Some(Ok(section)) = table.held((a, fa), (b, fb)) else {
                         continue;
                     };
-                    let posed = match section.pose() {
-                        geom_brep::PairPose::CylinderCylinder(p) => p.region(),
+                    let (posed, kind) = match section.pose() {
+                        geom_brep::PairPose::CylinderCylinder(p) => (p.region(), "two cylinders"),
+                        geom_brep::PairPose::PlaneCylinder(p) => {
+                            (p.region(), "a plane and a cylinder")
+                        }
                         _ => continue,
                     };
                     assert!(
                         same(Some(posed), own),
                         "{what}: posed across {posed:?}, its own region's ball {own:?}"
                     );
-                    read.insert("two cylinders");
+                    read.insert(kind);
                 }
             }
             for w in ["two cylinders", "a plane and a cylinder"] {

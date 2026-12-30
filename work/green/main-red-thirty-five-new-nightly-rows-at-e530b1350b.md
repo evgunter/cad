@@ -1,0 +1,50 @@
+---
+id: main-red-thirty-five-new-nightly-rows-at-e530b1350b
+kind: issue
+title: Thirty-five new reds in the 12-30 nightly at e530b1350b
+status: open
+opened: 2026-12-30
+priority: P1
+cost: H
+---
+
+
+The 12-30 nightly (run 52686364831, main at e530b1350b) fails 156 tests, 35 of them not failing on 12-29. Some leaf names appear in other rows, but none was checked to hold these reds. Each is greened per the charter: re-blessed with the merge's reason, or pinned at main's reading with a P2 on the owner of the bisected merge. A timeout or a fuzz seed is held on its owner's row. The germ-torus rods row is a timeout at the least ε (its name is about wrong bodies, but no wrong body was reported). The nightly's render-lanes jobs (scene inputs, uv sheet, wild montage) are red for the first time and are read here too.
+
+| test | failed at ε |
+|---|---|
+| `editor-core::all a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven` | 1E-06 default least  |
+| `editor-core::all intent_dprime3_assemble_product_slot::a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order` | 1E-06 least  |
+| `editor-core::all ops_over_an_overlapping_assemble::each_side_of_a_split_says_what_its_own_gate_left_unread` | 1E-06 default least  |
+| `geom-core::all flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` | 1E-06 default least  |
+| `step-import::all a_lofts_cap_rim_is_its_walls_row::a_loft_whose_walls_overshoot_their_sections_round_trips` | 1E-06  |
+| `step-import::all bands_of_one_round_wall_come_back::a_wall_of_ours_cut_on_a_slant_round_trips` | 1E-06 default least  |
+| `sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first` | 1E-06 default least  |
+| `sweep::all a_box_and_a_leaned_wall_combine_as_their_twins::a_post_leaned_far_combines_as_its_twin` | default  |
+| `sweep::all a_grown_fillet_beside_another_piece::two_fills_that_meet_clear_of_every_wall_are_said` | 1E-06  |
+| `sweep::all a_line_contact_carves_alike_whatever_its_seams::a_touch_on_the_face_beyond_a_seam_is_kept` | 1E-06 default least  |
+| `sweep::all a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn` | 1E-06  |
+| `sweep::all a_plane_through_a_cones_apex::a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 1E-06  |
+| `sweep::all a_plane_through_a_cones_apex::a_plane_through_a_45_degree_cones_apex_cuts_its_closed_forms` | 1E-06  |
+| `sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body` | least  |
+| `sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim` | 1E-06 default least  |
+| `sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order` | 1E-06 default least  |
+| `sweep::all screw_walls_cut_square::a_wall_is_cut_at_a_round_part_of_a_turn` | least  |
+| `sweep::all screw_walls_turned_and_bored::a_coil_of_round_wire_is_turned_and_not_grazed` | least  |
+| `sweep::all screw_walls_turned_and_bored::a_cylinder_may_stop_at_a_round_part_of_a_turn` | least  |
+| `sweep::all screw_walls_turned_and_bored::a_shank_nearly_as_wide_as_the_crest_or_the_root_is_joined` | least  |
+| `sweep::all screw_walls_turned_and_bored::a_tool_flush_with_the_threads_ends_is_cut_either_way_round` | least  |
+| `sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_first_quarter` | default least  |
+| `sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_last_quarter` | least  |
+| `sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_second_quarter` | least  |
+| `sweep::all screw_walls_turned_and_bored::twenty_turns_are_turned_at_any_angle_of_the_third_quarter` | default least  |
+| `sweep::all shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are` | 1E-06  |
+| `test-utils::all deny_unknown_fields_census::the_walk_still_sees_every_attribute_site` | 1E-06 default least  |
+| `topo::all a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name` | 1E-06 default least  |
+| `topo::all a_vertex_through_a_declared_seat::a_seat_met_with_a_seat_refuses_at_the_carry` | 1E-06 default least  |
+| `topo::all union_flush_onto_edge_contact::a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op` | 1E-06 default least  |
+| `topo::all union_flush_onto_edge_contact::every_tied_strut_witness_holds_with_its_vertex_pairs_reversed` | 1E-06 default least  |
+| `topo::all union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op` | 1E-06 default least  |
+| `topo::all union_flush_onto_edge_contact::two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op` | 1E-06 default least  |
+| `viewer::all node_badges::every_surface_names_the_row_the_tree_names_for_a_chained_node` | 1E-06 default least  |
+| `viewer::all placement_editor::a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once` | 1E-06 default least  |

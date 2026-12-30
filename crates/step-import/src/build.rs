@@ -5566,27 +5566,33 @@ mod tests {
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
     /// the touch moved 10ε below it (two roots the band does not part),
-    /// and a carrier 5ε off it along its length each read in the band at
-    /// the crossing table, which the import decides on as a graze, and
-    /// the vertex is free; a transverse crossing is the root.
+    /// and a carrier 5ε off it along its length each fix no root, and the
+    /// vertex is free: the table proves the touch, and reads the other two
+    /// in the band, which the import decides on as a graze. So does a touch
+    /// at the carrier's end, with a crossing further along. A transverse
+    /// crossing is the root.
     ///
-    /// Mutant: the spline lane's band reading left an escalation (each of
-    /// the first three reads unsettled, and the import fails).
+    /// Mutants: the spline lane's band reading left an escalation (the
+    /// second and third read unsettled, and the import fails); a proved
+    /// touch answered as a limit of the reading (both touches read
+    /// unsupported).
     #[test]
     fn a_spline_edges_band_reading_against_a_plane_frees_the_vertex() {
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let eps = band.zero();
-        let quad = |z: [f64; 3]| {
-            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let spline = |z: &[f64]| {
+            let degree = z.len() - 1;
+            let mut knots = vec![0.0; z.len()];
+            knots.resize(2 * z.len(), 1.0);
+            let kv = KnotVector::clamped(knots, degree).unwrap();
+            let x = |i: usize| 2.0 * i as f64 / degree as f64 - 1.0;
             Curve3::Nurbs(std::sync::Arc::new(
                 geom::NurbsCurve3::new(
                     geom_core::spline::Knots::from(kv).fixture_at(geom_core::Real::from_f64),
-                    vec![
-                        Point3::new(-1.0, 0.0, z[0]),
-                        Point3::new(0.0, 0.0, z[1]),
-                        Point3::new(1.0, 0.0, z[2]),
-                    ],
-                    vec![geom_core::Real::one(); 3],
+                    (z.iter().enumerate())
+                        .map(|(i, &z)| Point3::new(x(i), 0.0, z))
+                        .collect(),
+                    vec![geom_core::Real::one(); z.len()],
                 )
                 .unwrap(),
             ))
@@ -5603,20 +5609,25 @@ mod tests {
             )
         };
         for (name, z) in [
-            ("a touch", [a, -a, a]),
+            ("a touch", &[a, -a, a][..]),
+            // t²(0.6 − t)
+            (
+                "a touch at the start, and a crossing",
+                &[0.0, 0.0, 0.2, -0.4],
+            ),
             (
                 "two roots 10ε below a touch",
-                [a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
+                &[a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
             ),
-            ("a carrier 5ε off the plane", [5.0 * eps; 3]),
+            ("a carrier 5ε off the plane", &[5.0 * eps; 3]),
         ] {
-            let got = read(&quad(z));
+            let got = read(&spline(z));
             assert!(
                 matches!(got, RootRead::Decided),
                 "{name}: the vertex is free: {got:?}"
             );
         }
-        let got = read(&quad([-a, 0.0, a]));
+        let got = read(&spline(&[-a, 0.0, a]));
         assert!(
             matches!(got, RootRead::At(p) if p.z.abs() <= eps && p.x.abs() <= eps),
             "a transverse crossing is the root: {got:?}"

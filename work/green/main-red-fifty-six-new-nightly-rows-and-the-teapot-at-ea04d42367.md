@@ -109,6 +109,23 @@ at an ε it failed at; the teapot with the extension built either side.
 
 None traces to nearpoint. The 35 sweep rows are lane C's.
 
+## Lane C's (GREEN lane C, PR 12339)
+
+Each merge was found by bisecting main's first-parent merges between the 12-28
+nightly (`2d867c8eb8d`) and the 12-29 one (`ea04d42367a`), in a release build. The
+build carried only the test files these rows need. Lanes A and B took the other
+rows of the 35 (their PRs 12376 and 12365).
+
+| test | at ε | what | row |
+|---|---|---|---|
+| `a_ball_and_a_ring_cross_a_leaned_post::a_ring_combines_with_a_leaned_post`, `…_bore` | 1e-6, least | red since LATHE PR 10976 added them; pinned | `work/lathe/a-ring-across-a-leaned-wall-is-undecided-at-its-edge-at-1e-6-and-the-least-eps.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_thin_rod_beside_the_tangency_builds` | least | red since LATHE PR 10976 added it; pinned | `work/lathe/a-thin-rod-beside-a-cones-tangency-runs-out-of-ruling-cells-at-the-least-eps.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order` | least | turned at LATHE PR 10976; pinned | `work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md` |
+| `a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band` | least | red since SECT PR 11224 rewrote it; pinned | `work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md` |
+| `a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod` | least | turned at SECT PR 11224; pinned | `work/sect/two-builds-at-the-least-eps-refuse-on-fitted-spans.md` (and GREEN's `main-red-a-torus-cut-by-a-rod-refuses-its-description-at-1-37e-12.md`) |
+| `a_wall_over_wide_weights_is_read::a_block_apart_…`, `a_void_beside_…`, `a_volume_under_…` | least | turned at LATHE PR 11816, a looser bracket; pinned | `work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md` |
+| `a_ball_on_a_round_lofts_axis_is_inside_it` | 1e-6 | measured within its bar since LATHE PR 11816; pin off | `work/lathe/the-ball-in-a-round-lofts-union-pad-is-over-its-flat-bar-at-1e-6.md`, closed |
+
 ## Lane B's eighteen sweep rows (GREEN, lane B, round 15, 2026-12-30)
 
 The last eighteen sweep rows of the table, from `an_aimed_ray_from_far_reads_a_split_side_right` on, taken by lane B. Bisected locally over the 124 merges from the 12-28 nightly `2d867c8eb8d` to `ea04d42367`, each test at an ε it failed at (a run past 1500 s counted red).
