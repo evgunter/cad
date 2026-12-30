@@ -6626,18 +6626,14 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
 #[test]
 fn a_sliver_the_march_could_step_through_refuses_as_near_tangent() {
-    // Pinned red since ONEROUND's PR 11605's settle: the pair β = 3, g = 1e-3
-    // escalates on its uniqueness tube's straddle, not as the march's step in
-    // the band
-    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    // Pinned red since PR 11224: the hyperbola with `c = 3e-8` on the plain
+    // chart certifies, rightly, and the row stops there
+    // (`work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`).
     test_utils::pinned_red::row(
         eps(),
         &test_utils::pinned_red::every_row(),
         "a sliver the march could step through refuses as near tangent",
-        &[
-            "pair β = 3, g = 1e-3",
-            "got Err(CertificateEscalated { limb: Tube",
-        ],
+        &["hyperbola c = 3e-8 on the plain chart", "got Ok("],
         a_sliver_the_march_could_step_through_refuses_as_near_tangent_row,
     );
 }

@@ -2412,7 +2412,10 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 /// ([`settle_deferred`]) and the pieces of every line edge lying in a
 /// face recorded ([`settle_in_face`]). Every boolean driver sweeps through
 /// here, with each operand's slit tips read at rest
-/// ([`crate::sector_shape::SlitTips`]).
+/// ([`crate::sector_shape::SlitTips`]), and the section table leaves it with
+/// the corners it decided on a side of a spline wall
+/// ([`super::section_table::SectionTable::hold_landings`]): `operands` are the
+/// bodies the glue door read, which `a` and `b` are clones of.
 ///
 /// `T: Decide + Bounds` is the driver seam [`sweep_direction`] carries
 /// (the face tree reads brackets): this forwards to it and adds no
@@ -2422,8 +2425,9 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 #[allow(clippy::too_many_arguments)] // the two directions' knobs and traces, side by side
 pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
+    operands: [&Body<T>; 2],
     [a_tips, b_tips]: &[SlitTips; 2],
-    declared: &super::GluedPairs<T>,
+    declared: &mut super::GluedPairs<T>,
     contacts: &mut ContactAcc,
     band: Band,
     strategy: SweepStrategy,
@@ -2473,7 +2477,10 @@ pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [ab_trace, ba_trace],
         tol,
     )?;
-    settle_in_face([a, b], contacts, band)
+    settle_in_face([a, b], contacts, band)?;
+    let landed = contacts.splits.landed();
+    (declared.sections).hold_landings(operands[0], operands[1], &landed);
+    Ok(())
 }
 
 /// The vertices bounding `face` of `body`, outer loop and rings, for a
@@ -3731,10 +3738,10 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
 /// **Whether an edge of the target face leaving the end holds the
 /// target's own side of the rim within the spread**: one of its ends
 /// decided at the end (`ReduceUnraisedRead::JunctionBoundaryAtEnd`); out to arc
-/// `NEAR_PIECE·σ`, by its carrier's top speed and bend, the side margin
+/// `NEAR_PIECE·σ`, by its carrier's top speed and its bend there, the side margin
 /// read with its departure toward the target (`JunctionRead::Side`, under
-/// its premises); past that, its carrier's distance floor clearing `σ`
-/// (`ReduceUnraisedRead::JunctionBoundaryClear`).
+/// its premises); past that, nothing of it proved left, or its carrier's
+/// distance floor clearing `σ` (`ReduceUnraisedRead::JunctionBoundaryClear`).
 fn leaves_on_its_side<T: Decide>(
     q: &JunctionEnd<'_, T>,
     conormal: Vec3<T>,
@@ -3758,28 +3765,36 @@ fn leaves_on_its_side<T: Decide>(
     } else {
         return false;
     };
-    let Some(speed) = geom::carrier_speed::speed_hi(carrier) else {
+    // Every kind's, a spline's proved at each scalar: a plane's cut of a torus
+    // that misses its hole is a fitted one.
+    let Some(speed) = geom::carrier_speed::ProvedSpeed::of(carrier) else {
         return false;
     };
-    let bend = geom::carrier_speed::curvature_hi(carrier);
     let toward = if forward { T::one() } else { -T::one() };
     let near = spread * T::from_f64(NEAR_PIECE);
+    let split = t_end + toward * near / speed.sup().get();
+    let bend =
+        geom::carrier_speed::curvature_hi_over(carrier, (t_end.min(split), t_end.max(split)));
     let reach = geom_brep::one_sheet_radius(q.surface, p, near);
     let (_, d) = carrier.ders1(t_end);
     let into = -(d * toward).normalize().dot(conormal);
     let held = junction_side_premises(near, rim.radius(), reach)
         && junction_side(into, bend, rim.radius(), near, band) == Ok(Sign::Positive);
-    let split = t_end + toward * near / speed;
-    let rest_left = geom_core::k_stats::prove(
-        ReduceUnraisedRead::JunctionBoundarySplit,
-        Margin::sign_of((t_far - split) * toward),
-    ) == Ok(Sign::Positive);
+    // Proved, and not what is left where a rest is not proved: a speed with no
+    // finite bound puts `split` nowhere.
+    let none_left = matches!(
+        geom_core::k_stats::prove(
+            ReduceUnraisedRead::JunctionBoundarySplit,
+            Margin::sign_of((t_far - split) * toward),
+        ),
+        Ok(Sign::Zero | Sign::Negative)
+    );
     let rest = if forward {
         (split, t_far)
     } else {
         (t_far, split)
     };
-    held && (!rest_left
+    held && (none_left
         || super::carrier_touch::arc_clear_of_ball(carrier, rest, p, spread, band) == Some(true))
 }
 
@@ -3802,11 +3817,11 @@ const NEAR_PIECE: f64 = 1.25;
 ///   offset. One in band is not, and is read as any other edge.
 /// - An edge leaving the end (one of its ends decided at it,
 ///   `ReduceUnraisedRead::JunctionBoundaryAtEnd`) is read in two pieces, by its
-///   carrier's top speed and bend. Out to arc `NEAR_PIECE·σ` it holds `face`'s own side of the rim, the
-///   side margin read with its departure toward `face`
-///   (`JunctionRead::Side`, under its premises), so `face`'s
-///   corner there lies away from the edge's side. Past that, its
-///   carrier's distance floor clears `σ`.
+///   carrier's top speed. Out to arc `NEAR_PIECE·σ` it holds `face`'s own side
+///   of the rim, the side margin read with its departure toward `face` and
+///   its bend over that piece (`JunctionRead::Side`, under its premises), so
+///   `face`'s corner there lies away from the edge's side. Past that, its
+///   carrier's distance floor clears `σ`, or nothing is proved left of it.
 /// - Any other edge is read by its carrier's distance floor
 ///   ([`super::carrier_touch::arc_clear_of_ball`]), and a lone vertex by
 ///   its distance.
@@ -4088,14 +4103,17 @@ impl JunctionEndUnsettled {
 /// signed departure `d`, its unit tangent's component along `P`'s inward
 /// conormal `ν = n_P × t_P` (the face's interior lies left of its riding
 /// half-edge `t_P` about its outward normal `n_P`). Over arc length `s`
-/// its component along `ν` is at least `d·s·(1 − (κ_e·s)²/6)` (a line's
-/// `d·s`; a circle of curvature `κ_e` gives `d·sin(κ_e·s)/κ_e`), less its
-/// own bend `κ_e·s²/2` toward `ν`'s negative and the rim's offset where it
-/// reaches the same tangent coordinate, at most `R − √(R² − s²)`
-/// ([`junction_side_premises`]). So the margin (`JunctionRead::Side`)
+/// its component along `ν` is at least `d·s − d⁺·s·(κ_e·s)²/6`, `d⁺` the
+/// departure where it is positive and zero elsewhere (a line's `d·s`; a
+/// circle of curvature `κ_e` gives `d·sin(κ_e·s)/κ_e`, which for `d < 0` is
+/// no less than `d·s`), less its own bend `κ_e·s²/2` toward `ν`'s negative
+/// and the rim's offset where it reaches the same tangent coordinate, at most
+/// `R − √(R² − s²)` ([`junction_side_premises`]). This holds however far the
+/// edge turns. So the margin (`JunctionRead::Side`)
 ///
-/// `g(σ) = d·σ·(1 − (κ_e·σ)²/6) − κ_e·σ²/2 − σ²/(R + √(R² − σ²))`
+/// `g(σ) = d·σ − d⁺·σ·(κ_e·σ)²/6 − κ_e·σ²/2 − σ²/(R + √(R² − σ²))`,
 ///
+/// never positive for an edge that leaves along the rim or to its other side,
 /// decided Positive is the side held at the spread's end, once the
 /// premises it is read under are proven over `σ` (`ReduceUnraisedRead::JunctionReach`,
 /// `ReduceUnraisedRead::JunctionRimReach`). `g` is concave in `σ` and zero at the end, so
@@ -4214,7 +4232,8 @@ fn junction_side<T: Decide>(
 ) -> Result<Sign, Escalation<JunctionRead>> {
     let half = T::from_f64(0.5);
     let sixth = T::from_f64(1.0 / 6.0);
-    let lead = departure * spread * (T::one() - (bend_e * spread).powi(2) * sixth);
+    let lost = departure.max(T::zero()) * (bend_e * spread).powi(2) * sixth;
+    let lead = (departure - lost) * spread;
     let rim = spread.powi(2) / (rim_radius + (rim_radius.powi(2) - spread.powi(2)).sqrt());
     let bent = bend_e * spread.powi(2) * half + rim;
     geom_core::k_stats::decide(JunctionRead::Side, Margin::of(lead - bent), band)
@@ -14628,66 +14647,171 @@ mod junction_end_rows {
         );
     }
 
-    /// **An edge of the target leaving the end is read in two pieces.**
-    /// At the elbow's ruling end `(1, 0, 2)`, its face the pipe, the bend
-    /// lies above the cap. The bend's sweep arc leaving the end upward
-    /// holds the bend's side; a line leaving it downward, into the pipe's
-    /// side, does not; a circle of radius 0.2 leaving it upward, which
-    /// holds the bend's side out to `1.25σ` but comes round to within
-    /// 0.002 of the end, is not clear past that piece. `σ = 0.02`.
-    #[test]
-    fn an_edge_leaving_the_end_holds_the_targets_side_or_is_near() {
+    /// Whether `edge` over `span` holds the bend's side within `0.02` of the
+    /// elbow's ruling end `(1, 0, 2)`, whose face is the pipe. The bend lies
+    /// above the cap.
+    fn holds_the_bends_side<T: Decide>(edge: &geom::Curve3<T>, span: (T, T)) -> bool {
+        let f = T::from_f64;
+        let at = |x, y, z| Point3::new(f(x), f(y), f(z));
+        let to = |x, y, z| Vec3::new(f(x), f(y), f(z));
         let ruling = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(1.0, 0.0, 0.0),
+            origin: at(1.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::exact_z(),
         });
         let bend = geom::Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(3.0, 0.0, 2.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+            frame: geom::Frame::new(at(3.0, 0.0, 2.0), to(0.0, 1.0, 0.0), to(1.0, 0.0, 0.0)),
+            ring: geom::RingTorus::fixture(f(3.0), f(1.0), geom_core::Tol::witness()),
         };
+        let level = geom::Frame::new(at(0.0, 0.0, 2.0), to(0.0, 0.0, 1.0), to(1.0, 0.0, 0.0));
+        let rim = geom::Circle::new(level, geom_core::Size::fixture(f(1.0)));
         let q = JunctionEnd {
             carrier: &ruling,
-            span: (0.0, 2.0),
+            span: (f(0.0), f(2.0)),
             end: SpanEnd::Stop,
-            p: Point3::new(1.0, 0.0, 2.0),
+            p: at(1.0, 0.0, 2.0),
             surface: &bend,
-            rim: rim(Point3::new(0.0, 0.0, 2.0), 1.0),
-            normal: Vec3::new(1.0, 0.0, 0.0),
+            rim: crate::rim_wedge::Rim::of_circle(&rim),
+            normal: to(1.0, 0.0, 0.0),
             rides: Sign::Negative,
         };
         let conormal = junction_conormal(&q).expect("a ride");
-        let read = |carrier: &geom::Curve3<f64>, span| {
-            leaves_on_its_side(&q, conormal, (carrier, span), 0.02, band())
-        };
-        let sweep = geom::Curve3::circle(
-            Point3::new(3.0, 0.0, 2.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            geom_core::Size::fixture(2.0),
-            Vec3::new(-1.0, 0.0, 0.0),
-        );
+        leaves_on_its_side(&q, conormal, (edge, span), f(0.02), band())
+    }
+
+    /// The circle of `radius` in the plane `y = 0` that leaves the end upward.
+    fn round<T: Decide>(radius: f64) -> geom::Curve3<T> {
+        let f = T::from_f64;
+        geom::Curve3::circle(
+            Point3::new(f(1.0 + radius), f(0.0), f(2.0)),
+            Vec3::new(f(0.0), f(1.0), f(0.0)),
+            geom_core::Size::fixture(f(radius)),
+            Vec3::new(f(-1.0), f(0.0), f(0.0)),
+        )
+    }
+
+    /// The uniform quadratic spline from the end `(1, 0, 2)` over these steps.
+    fn spline(steps: &[(f64, f64)]) -> geom::Curve3<f64> {
+        let spans = u32::try_from(steps.len() - 1).unwrap();
+        let mut knots = vec![0.0; 2];
+        knots.extend((0..=spans).map(|k| f64::from(k) / f64::from(spans)));
+        knots.extend([1.0; 2]);
+        let mut points = vec![Point3::new(1.0, 0.0, 2.0)];
+        for &(y, z) in steps {
+            points.push(points[points.len() - 1] + Vec3::new(0.0, y, z));
+        }
+        let weights = vec![1.0; points.len()];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        let net = geom::NurbsCurve3::new(knots, points, weights).unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    }
+
+    /// **An edge of the target leaving the end is read in two pieces.** The
+    /// bend's sweep arc leaving the end upward holds the bend's side; a line
+    /// leaving it downward, into the pipe's side, does not; a circle of
+    /// radius 0.2 leaving it upward, which holds the bend's side out to
+    /// `1.25σ` but comes round to within 0.002 of the end, is not clear past
+    /// that piece. `σ = 0.02`.
+    #[test]
+    fn an_edge_leaving_the_end_holds_the_targets_side_or_is_near() {
         assert!(
-            read(&sweep, (0.0, core::f64::consts::FRAC_PI_2)),
+            holds_the_bends_side(&round::<f64>(2.0), (0.0, core::f64::consts::FRAC_PI_2)),
             "the sweep arc holds the bend's side"
         );
         let down = geom::Curve3::Line(geom::Line {
             origin: Point3::new(1.0, 0.0, 2.0),
             dir: geom_core::UnitVec3::exact_z(),
         });
-        assert!(!read(&down, (-1.0, 0.0)), "a line into the pipe's side");
-        let round = geom::Curve3::circle(
-            Point3::new(1.2, 0.0, 2.0),
-            Vec3::new(0.0, 1.0, 0.0),
-            geom_core::Size::fixture(0.2),
-            Vec3::new(-1.0, 0.0, 0.0),
+        assert!(
+            !holds_the_bends_side(&down, (-1.0, 0.0)),
+            "a line into the pipe's side"
         );
         assert!(
-            !read(&round, (0.0, core::f64::consts::TAU - 0.01)),
+            !holds_the_bends_side(&round::<f64>(0.2), (0.0, core::f64::consts::TAU - 0.01)),
             "a circle coming round to the end"
         );
+    }
+
+    /// **The bend is read over the near piece alone.** The spline goes straight
+    /// up from the end for 0.3 and then turns in 0.005: read over the whole
+    /// edge, its bend would leave no side held.
+    #[test]
+    fn a_sharp_bend_far_from_the_end_does_not_unsettle_its_side() {
+        let hook = spline(&[(0.0, 0.3), (0.0, 0.3), (0.005, 0.0), (0.0, -0.1)]);
+        let whole = geom::carrier_speed::curvature_hi_over(&hook, (0.0, 1.0));
+        assert!(whole * 0.025 > 2.0, "a bend that outruns the lead: {whole}");
+        assert!(holds_the_bends_side(&hook, (0.0, 1.0)));
+    }
+
+    /// **A rest that is not decided is read.** The edge's far end is known only
+    /// to lie from inside the near piece to all round the circle. A member that
+    /// comes round is near the end, so the box is not clear.
+    #[test]
+    fn a_rest_that_only_some_members_have_is_read() {
+        use geom_core::Interval;
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let far = |hi: f64| (zero, Interval::from_bounds(0.12, hi));
+        let circle = round::<Interval>(0.2);
+        assert!(!holds_the_bends_side(
+            &circle,
+            far(core::f64::consts::TAU - 0.01)
+        ));
+        let short = (zero, Interval::from_bounds(0.10, 0.12));
+        assert!(holds_the_bends_side(&circle, short), "nothing is left");
+    }
+
+    /// **An edge that leaves into the other side is never read on its own**,
+    /// however sharply it turns: a spline that goes down and then off along the
+    /// rim, and a circle far smaller than the spread, which goes down and round.
+    #[test]
+    fn a_sharp_turn_does_not_bring_an_edge_back_to_its_side() {
+        for turn in [0.02, 0.005, 0.002] {
+            let edge = spline(&[(0.0, -turn), (0.4, 0.0)]);
+            assert!(!holds_the_bends_side(&edge, (0.0, 1.0)), "a spline, {turn}");
+        }
+        for radius in [0.02, 0.008, 0.004] {
+            let circle = round::<f64>(radius);
+            assert!(!holds_the_bends_side(&circle, (-2.0, 0.0)), "{radius}");
+        }
+    }
+
+    /// **The margin is below every edge's own offset.** The worst edge of a
+    /// departure and a bend turns away at that bend in the plane of the conormal,
+    /// and stands `∫ cos(θ + κs)` off the rim's tangent, down to straight away
+    /// from it. Where the margin is positive, that stands off the rim's own
+    /// offset all along the spread, for departures of both signs and turns from
+    /// none to many times round.
+    #[test]
+    fn a_side_read_held_is_held_by_the_worst_edge() {
+        use core::f64::consts::PI;
+        let b = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let spread = 0.02;
+        let mut held = 0;
+        for d in -20..=20 {
+            let departure = f64::from(d) / 20.0;
+            for k in 0..60 {
+                let bend = 0.05 * 1.25_f64.powi(k) - 0.05;
+                for radius in [0.021, 0.1, 5.0] {
+                    if junction_side(departure, bend, radius, spread, b) != Ok(Sign::Positive) {
+                        continue;
+                    }
+                    held += 1;
+                    let steps = 2000;
+                    let ds = spread / f64::from(steps);
+                    let mut off = 0.0;
+                    for i in 0..steps {
+                        let s = (f64::from(i) + 0.5) * ds;
+                        off += (departure.acos() + bend * s).min(PI).cos() * ds;
+                        let x: f64 = f64::from(i + 1) * ds;
+                        let rim = radius - (radius * radius - x * x).sqrt();
+                        assert!(
+                            off > rim,
+                            "{departure}, {bend}, {radius}, at {x}: {off} {rim}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(held > 200, "{held}");
     }
 
     /// **A cone's reach stops short of its other nappe.** A cone opened
