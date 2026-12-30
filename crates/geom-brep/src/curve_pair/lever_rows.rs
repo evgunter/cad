@@ -104,16 +104,19 @@ fn a_segment_over_a_short_arcs_far_side_meets_it_at_its_middle() {
 }
 
 /// **Where the pair can meet is bounded from above.** A hundred metres
-/// of line through the middle of an ellipse arc, tilted out of its plane
+/// of line through the top of an ellipse arc, tilted out of its plane
 /// so that the tilt levered by the arc's reach from that point reads
 /// Zero from below and in band from above: the level reading, which
-/// acts on its Zero, must not read Zero there. Red where the nearer
-/// span's reach is read from below.
+/// acts on its Zero, must not read Zero there. The arc is alike either
+/// side of its top, so the top is where the router reads the reach, the
+/// middle of the ellipse's extent along the line; and it runs past both
+/// of the major axis's ends, so its box's far corner is no point of it.
+/// Red where the nearer span's reach is read from below.
 #[test]
 fn the_level_tilt_reads_the_nearer_span_from_above() {
     let k = ellipse([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
-    let (t0, t1) = (0.2, 2.9);
-    let middle = k.eval(0.5 * (t0 + t1));
+    let (t0, t1) = (-0.6, core::f64::consts::PI + 0.6);
+    let middle = Point3::new(0.0, 1.0, 0.0);
     let (below, above) = reach(&k, (t0, t1), middle);
     let z = band().zero();
     let tilt = 2.0 * z / (below + above);
@@ -127,6 +130,7 @@ fn the_level_tilt_reads_the_nearer_span_from_above() {
         &Span::new(&k, (t0, t1)),
         band(),
     );
+    assert!(!tilts.is_empty(), "the tilt is read: {got:?}");
     assert!(
         !tilts.contains(&Sign::Zero),
         "no tilt read is Zero where the arc's reach straddles it: {tilts:?}, {got:?}"
