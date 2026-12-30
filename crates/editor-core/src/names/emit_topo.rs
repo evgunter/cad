@@ -3367,6 +3367,48 @@ fn name_boolean_vertices<T: Decide>(
         } else {
             one_across(topo::Operand::B)?
         };
+        // **One seam line that an operand's edge ends on, neither of whose
+        // sides is across that edge, stands for the other operand's edges it
+        // runs along**: those that its sides' faces bound and the boolean
+        // classified here, as a seam of one operand does. Two coaxial walls
+        // that overlap leave such a line along the rim where one of them
+        // ends, with faces of both on each side, and the other's own seam
+        // ends on it: the vertex is where the rim and that seam cross.
+        if let (1, Some((s0, s1))) = (seam_lines.len(), seam_lines.first()) {
+            let missing = match (
+                a_edges.is_empty(),
+                b_edges.is_empty(),
+                a_across.is_some() || b_across.is_some(),
+            ) {
+                (true, false, false) => Some(topo::Operand::A),
+                (false, true, false) => Some(topo::Operand::B),
+                _ => None,
+            };
+            for r in at_v.iter().map(|s| s.edge) {
+                if missing != Some(r.operand()) {
+                    continue;
+                }
+                let ends = bounded_by([r], a, b);
+                let runs = [s0, s1].iter().any(|s| {
+                    let held = held_by_side(side_holds, s);
+                    held.iter().any(|d| ends.contains(d))
+                });
+                if !runs {
+                    continue;
+                }
+                let (op, k) = r.of(a, b);
+                let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
+                from_tie |= up.tied;
+                match r.operand() {
+                    topo::Operand::A => a_edges.push(up.name),
+                    topo::Operand::B => b_edges.push(up.name),
+                }
+            }
+            for list in [&mut a_edges, &mut b_edges] {
+                list.sort_unstable();
+                list.dedup();
+            }
+        }
         // The vertex's head: an edge meeting a face is a crossing with
         // the edge's sense, two edges meeting a crossing with both
         // senses, and a point on one seam line a seam of its two faces.

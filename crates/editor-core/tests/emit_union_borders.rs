@@ -102,6 +102,8 @@ enum Mem {
     Side(Vec<(f64, f64)>, f64, f64),
     /// A rod about the z axis: its radius, its foot's z and its height.
     Rod(f64, f64, f64),
+    /// A rod as [`Mem::Rod`] is, turned about its axis by an angle in degrees.
+    Turned(f64, f64, f64, f64),
     /// A profile in the yz plane at x = x0, extruded toward +x by dx.
     Along(Vec<(f64, f64)>, f64, f64),
 }
@@ -123,7 +125,8 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
                 axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
             )
         }
-        Mem::Rod(r, z0, dz) => {
+        &Mem::Rod(r, z0, dz) => return add(doc, root, &Mem::Turned(r, z0, dz, 0.0)),
+        Mem::Turned(r, z0, dz, degrees) => {
             let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
             let mut profile = crate::fixture::desc(vec![square]);
             profile.loops = vec![
@@ -134,9 +137,10 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
                 .into(),
             ];
             let (doc, p) = insert(doc, Node::Profile(profile));
+            let (sin, cos) = degrees.to_radians().sin_cos();
             (
                 extrude(doc, p, *dz),
-                axes_at([0.0, 0.0, *z0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                axes_at([0.0, 0.0, *z0], [cos, sin, 0.0], [-sin, cos, 0.0]),
             )
         }
         Mem::Along(pts, x0, dx) => {
@@ -4203,6 +4207,34 @@ fn tools_edges_across_the_rims_of_stacked_rods_are_named_in_every_order() {
                 .map(|_| ())
                 .map_err(|e| format!("{e:?}"));
             assert_eq!(stood, Ok(()), "{} rods, {degrees:?}: {tools:?}", rods.len());
+        }
+    }
+}
+
+/// **Two rods that overlap along their axis unite with a post past both in
+/// every order, wherever each rod's circle starts.** Where the post comes last,
+/// the step before it leaves the rods' walls parted along a rim, and the other
+/// rod's own seam ends on that rim. Red where that point has no name: the two
+/// orders with the post last then refuse.
+#[test]
+fn rods_whose_circles_start_apart_unite_with_a_post_in_every_order() {
+    for (first, second) in [(0.0, 60.0), (20.0, 200.0), (0.0, 0.0)] {
+        let members = vec![
+            ("p", b((0.5, 1.5), (-0.3, 0.3), (0.0, 2.5))),
+            ("a", Mem::Turned(1.0, 0.0, 1.0, first)),
+            ("b", Mem::Turned(1.0, 0.7, 0.9, second)),
+        ];
+        let (doc, ids, _) = labelled("rods_that_start_apart", members);
+        for order in permutations(&[0, 1, 2]) {
+            let (doc, node) = crate::fixture::union_over(
+                doc.clone(),
+                &order.iter().map(|&i| ids[i]).collect::<Vec<_>>(),
+            );
+            let stood = run(&doc)
+                .stand(node)
+                .map(|_| ())
+                .map_err(|e| format!("{e:?}"));
+            assert_eq!(stood, Ok(()), "starts {first} and {second}: {order:?}");
         }
     }
 }
