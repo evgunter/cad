@@ -173,14 +173,22 @@ pub(super) fn keep_apart<T: Real>(
     run: Run,
     band: Band,
 ) -> Result<(), WedgeRefusal> {
-    T::certified(RunApart {
+    let new: Result<_, WedgeRefusal> = T::certified(RunApart {
         body,
         a,
         b,
         run,
         band,
         most: MOST_PAIRS,
-    })?;
+    });
+    let way = match run {
+        Run::Together => super::run_sheets_old::Run::Together,
+        Run::Opposed => super::run_sheets_old::Run::Opposed,
+    };
+    let old = super::run_sheets_old::keep_apart(body, (a, b), way, band);
+    println!("RUNS old {} new {}", old.is_ok(), new.is_ok());
+    assert!(old.is_err() || new.is_ok(), "LOST RUN {a:?} {b:?}");
+    new?;
     Ok(())
 }
 
@@ -569,3 +577,8 @@ impl Piece {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(warnings, clippy::all)]
+#[path = "run_probe.rs"]
+mod probe;

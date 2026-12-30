@@ -272,6 +272,17 @@ impl Cee {
         let way = super::run_sheets::Run::Together;
         super::run_sheets::keep_apart_within(&body, run, way, band, most)
     }
+
+    #[allow(warnings)]
+    pub(super) fn proof_old(&self, most: usize) -> Result<(), WedgeRefusal> {
+        let (body, touches) = self.body();
+        let records = crate::test_support::records(&body, touches);
+        let run = records.edge_edge().next().unwrap();
+        let band = Band::linear(tol()).unwrap();
+        // Both keels run along +x.
+        let way = super::run_sheets_old::Run::Together;
+        super::run_sheets_old::keep_apart_within(&body, run, way, band, most)
+    }
 }
 
 /// Four times the pairs that the proof ended after about the product of the

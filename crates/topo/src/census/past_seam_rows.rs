@@ -104,6 +104,22 @@ impl Angle {
         }
         .proof(most)
     }
+
+    #[allow(warnings)]
+    fn proofs(self, most: usize, by: f64) -> [bool; 2] {
+        let ends = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let keel = vec![P::origin(), P::new(Self::length(), 0.0, 0.0)];
+        let c = Cee {
+            w: W,
+            length: Self::length(),
+            keel: Curve3::Nurbs(Arc::new(
+                NurbsCurve3::new(ends, keel, vec![1.0; 2]).unwrap(),
+            )),
+            walls: [-1.0, 1.0].map(|side| self.wall(side)),
+            image: (by + IMAGE.0, by + IMAGE.1),
+        };
+        [c.proof_old(most).is_ok(), c.proof(most).is_ok()]
+    }
 }
 
 /// `2W` before the seam, and after it that less `2W·deep` halfway to the
@@ -165,4 +181,66 @@ fn walls_that_keep_apart_across_a_seam_are_proved_apart() {
         let proof = angle.proof(4096);
         assert!(proof.is_ok(), "{angle:?}: {proof:?}");
     }
+}
+
+#[test]
+fn probe_drawn() {
+    let mut rng = test_utils::fuzz::pinned_sweep("probe_drawn", 0x2a);
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for case in 0..500 {
+        let c0 = rng.range(0.05, 1.0) * 2.0 * W;
+        let amp = rng.log_uniform(0.05, 2.0) * 2.0 * W;
+        let kind = rng.below(3);
+        let mut q = |rng: &mut test_utils::fuzz::Rng, r: f64| {
+            let mut c = [c0, 0.0, 0.0, 0.0, 0.0];
+            for k in 1..5 {
+                c[k] = rng.range(-1.0, 1.0) * amp / r.powi(k as i32);
+            }
+            c
+        };
+        let a = q(&mut rng, 0.4);
+        let mut b = q(&mut rng, 0.24);
+        if kind == 0 {
+            b = a;
+        }
+        if kind == 1 {
+            b[1] = a[1];
+        }
+        let at = |c: [f64; 5], s: f64| c.iter().rev().fold(0.0, |x, k| x * s + k);
+        let least = (0..=4000)
+            .map(|i| -0.4 + 0.64 * i as f64 / 4000.0)
+            .map(|s| at(if s < 0.0 { a } else { b }, s) / (2.0 * W))
+            .fold(f64::INFINITY, f64::min);
+        let by = [0.0, 1.0, 2.0, -3.0][rng.below(4)];
+        let truth = if least < -0.01 {
+            "OVERLAPS"
+        } else if least > 0.0 {
+            "sound"
+        } else {
+            "between"
+        };
+        let most = if case < 60 && least < 0.0 { MANY } else { 4096 };
+        let [old, new] = Angle([a, b]).proofs(most, by);
+        println!(
+            "DRAWN {case} kind {kind} by {by} least {least:.4} {truth} old {old} new {new} most {most}"
+        );
+        *tally
+            .entry(format!("{truth} kind {kind} old {old} new {new}"))
+            .or_default() += 1;
+    }
+    println!("DRAWN TALLY {tally:#?}");
+    for angle in [
+        dips_past_the_seam(1.1),
+        dips_past_the_seam(2.0),
+        dips_at_the_seam(1.05),
+        dips_past_the_seam(0.5),
+        dips_at_the_seam(0.5),
+    ] {
+        println!(
+            "ROW {angle:?} {:?} {:?}",
+            angle.proofs(4096, 1.0),
+            angle.proofs(MANY, 1.0)
+        );
+    }
+    panic!("show");
 }

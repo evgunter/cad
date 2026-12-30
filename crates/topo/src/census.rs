@@ -14127,6 +14127,8 @@ mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
+#[allow(warnings, clippy::all)]
+mod run_sheets_old;
 mod seat_between;
 mod spline_apart;
 #[cfg(test)]
