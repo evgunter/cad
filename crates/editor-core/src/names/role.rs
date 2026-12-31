@@ -1255,10 +1255,11 @@ pub enum Qualifier {
     /// result's topology and the boolean's record of what it discarded;
     /// the pieces the wall set does not tell apart are N2's tie.
     Borders(Vec<StableName>),
-    /// A Split's same-side face piece or vertex copy, by what it keeps
-    /// of its parent: for a face piece, the parent face's boundary edges
-    /// it holds a stretch of; for a vertex copy, the operand vertex's
-    /// own edges it is an end of a piece of. Both read by descent alone.
+    /// A piece by what it keeps of its parent, or is bounded by. A Split's
+    /// same-side face piece: the parent face's boundary edges it holds a
+    /// stretch of. A Split's vertex copy: the operand vertex's own edges it is
+    /// an end of a piece of. A shell's part of a face's twin: the edges of the
+    /// cavity that bound it. Each read by descent alone.
     /// Each cited by its name without piece qualifiers, sorted and
     /// deduplicated (N2). Equal sets are N2's tie.
     Keeps(Vec<StableName>),

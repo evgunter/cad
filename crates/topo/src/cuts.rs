@@ -26,11 +26,18 @@
 //! keeps every key, so between the two calls no key that [`TakenOff`] holds
 //! dies. Where two cuts pass each other on a loop, either one off lets the
 //! other move, so where the first leaves a corner between two arcs that do not
-//! join, the other comes off in its place ([`TakenOff::unjoined`]). While the lines are laid only the parts of a wall change, and each
-//! line looks its wall's parts up afresh ([`Walls`]). Which old face a part
-//! is, is read once all of them are down, off the sides of the cuts that
-//! bound it.
+//! join, the other comes off in its place ([`TakenOff::unjoined`]). While the
+//! lines are laid only the parts of a wall change, and each line looks its
+//! wall's parts up afresh ([`Walls`]).
+//!
+//! **The moved wall need not have the faces the wall had.** A hole that grows
+//! over a face between two cuts parts it, one that shrinks from between two
+//! faces makes them one, and a face can be used up with the cuts beside it.
+//! Which old faces a part is of is read once every line is down: off the cuts
+//! laid beside it ([`TakenOff::parts_are`]), and then off the places it lies
+//! over ([`TakenOff::lies_over`]), as a face can outlive every cut it had.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Line};
@@ -101,6 +108,9 @@ pub enum CutTrouble {
     WhichHole,
     /// An edge of the wall has no image in the wall's chart.
     NoImage,
+    /// Which of the wall's old faces a part of the moved wall is of is not
+    /// read.
+    WhichFace,
 }
 
 impl CutTrouble {
@@ -111,6 +121,8 @@ impl CutTrouble {
         const NOT_YET: &str = geom_core::predicate::NOT_YET_ENDING;
         let turned =
             format!("Recourse: turn that wall so that its cut stands elsewhere, or use a {other}");
+        // A wall that does not go all the way round is not turned in its place.
+        let drawn = format!("Recourse: draw the wall with that cut elsewhere, or use a {other}");
         match self {
             Self::Touches => write!(
                 f,
@@ -151,22 +163,12 @@ impl CutTrouble {
                 "{CUT} has to be laid again on the moved wall, which has an edge that the kernel \
                  does not draw in the wall's own coordinates. {NOT_YET}"
             ),
+            Self::WhichFace => write!(
+                f,
+                "{CUT} is used up on the moved wall, and which of the faces beside it is left \
+                 there is not read. {drawn}"
+            ),
         }
-    }
-}
-
-/// Why the lines did not come off or go back.
-pub(crate) enum Unlaid<T: geom_core::Real> {
-    /// This refusal.
-    Refused(ReplaceFaceError<T>),
-    /// The moved wall does not have the parts the wall had: a face of it is
-    /// used up, or in two pieces. What the move refused on says so.
-    PartLost,
-}
-
-impl<T: geom_core::Real> From<ReplaceFaceError<T>> for Unlaid<T> {
-    fn from(error: ReplaceFaceError<T>) -> Self {
-        Self::Refused(error)
     }
 }
 
@@ -483,6 +485,17 @@ enum At<T> {
     Edge(EdgeKey, T),
 }
 
+/// What a moved line has on its wall.
+struct Stretches {
+    /// The stretches that are laid.
+    laid: Vec<Stretch>,
+    /// Each cut that is along none of them, with the rim that the moved wall
+    /// has over it.
+    covered: BTreeMap<EdgeKey, Option<Rim>>,
+    /// Whether every cut has a stretch where it ran.
+    whole: bool,
+}
+
 /// A stretch of the moved line that is laid: from one landing to the next.
 struct Stretch {
     from: usize,
@@ -628,34 +641,32 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
     /// what became of each cell.
     pub(crate) fn lay(
         self,
+        before: &Body<T>,
         body: &mut Body<T>,
         band: Band,
         tol: Tol,
-    ) -> Result<(Vec<EdgeKey>, Trace), Unlaid<T>> {
+    ) -> Result<(Vec<EdgeKey>, Trace), ReplaceFaceError<T>> {
         let mut trace = self.trace.clone();
         let mut walls = Walls(self.stands.values().map(|&f| (f, [f].into())).collect());
         let mut laid = Vec::new();
+        let mut covered = BTreeMap::new();
         let whole = self.edges_of_places(body);
         for line in 0..self.lines.len() {
             let done = self
                 .lay_line(body, (&mut trace, &mut walls, &mut laid), line, (band, tol))
-                .map_err(|error| match error {
-                    Unlaid::Refused(error) => {
-                        Unlaid::Refused(self.as_it_was(&walls, error, &trace))
-                    }
-                    Unlaid::PartLost => Unlaid::PartLost,
-                });
-            done?;
+                .map_err(|error| self.as_it_was(&walls, error, &trace));
+            covered.extend(done?);
         }
         trace.faces = self
-            .parts_are(body, &walls, &laid)
-            .ok_or(Unlaid::PartLost)?;
+            .parts_are((before, body), &walls, (&laid, &covered), band)
+            .map_err(|error| self.as_it_was(&walls, error, &trace))?;
+        trace.walls = self.stands.clone();
         trace.passed = self.passed(body, &trace, &whole, band)?;
         for join in join_freed(body, &self.freed, tol)? {
             trace.joined(join);
         }
         if let Some(&v) = self.freed.iter().find(|&&v| self.is_left(body, v)) {
-            return Err(refused(self.beside(v), CutTrouble::ArcsUnjoined).into());
+            return Err(refused(self.beside(v), CutTrouble::ArcsUnjoined));
         }
         for l in &laid {
             let pieces = &self.lines[l.line].pieces;
@@ -772,14 +783,15 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         }
     }
 
-    /// Lays one line.
+    /// Lays one line. The cuts of it that are laid nowhere come back, each with
+    /// the rim over it.
     fn lay_line(
         &self,
         body: &mut Body<T>,
         (trace, walls, laid): (&mut Trace, &mut Walls, &mut Vec<Laid>),
         k: usize,
         (band, tol): (Band, Tol),
-    ) -> Result<(), Unlaid<T>> {
+    ) -> Result<BTreeMap<EdgeKey, Option<Rim>>, ReplaceFaceError<T>> {
         let cuts = &self.lines[k];
         let line = cuts.moved();
         // Every edge laid is a piece of one line, stated once.
@@ -792,8 +804,16 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             .collect();
         let on_wall = walls.parts(own.iter().copied());
         let landings = landings(body, &on_wall, (cuts.pieces[0].edge, &line), band)?;
-        let was = self.matched(body, k, &landings, trace);
-        let stretches = self.stretches(own[0], k, &landings, &was, band)?;
+        let on_rim: Vec<Option<Rim>> = (landings.iter())
+            .map(|l| self.rim_of(body, k, l, trace))
+            .collect();
+        let was = self.matched(k, &landings, &on_rim);
+        let Stretches {
+            laid: stretches,
+            covered,
+            whole,
+        } = self.stretches(own[0], k, (&landings, &on_rim), &was, band)?;
+        trace.lost |= !whole;
         let vertices = split_at(body, trace, &landings, &stretches, (band, tol))?;
         for stretch in &stretches {
             let ends = [stretch.from, stretch.from + 1].map(|l| (landings[l].t, vertices[&l]));
@@ -830,13 +850,16 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 pieces: stretch.pieces.clone(),
             });
         }
-        // A cut with nothing laid where it ran is gone, and its wall there
-        // with it.
-        let covered: BTreeSet<usize> = stretches.iter().flat_map(|s| &s.pieces).copied().collect();
-        if covered.len() < cuts.pieces.len() {
-            return Err(Unlaid::PartLost);
+        Ok(covered)
+    }
+
+    /// The rim that line `k` meets at `landing`.
+    fn rim_of(&self, body: &Body<T>, k: usize, landing: &Landing<T>, trace: &Trace) -> Option<Rim> {
+        let rims = &self.rims[&self.lines[k].chart];
+        match landing.at {
+            At::Vertex(v) => rim_at(body, v, rims, trace),
+            At::Edge(edge, _) => rims.get(&trace.stem(edge)).copied(),
         }
-        Ok(())
     }
 
     /// **Which of the corners that line `k` had each landing is**, by its
@@ -849,19 +872,12 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
     /// none is told to be any.
     fn matched(
         &self,
-        body: &Body<T>,
         k: usize,
         landings: &[Landing<T>],
-        trace: &Trace,
+        on_rim: &[Option<Rim>],
     ) -> Vec<Option<usize>> {
-        let rims = &self.rims[&self.lines[k].chart];
         let stood = &self.corners[k];
-        let rim = |l: &Landing<T>| match l.at {
-            At::Vertex(v) => rim_at(body, v, rims, trace),
-            At::Edge(edge, _) => rims.get(&trace.stem(edge)).copied(),
-        };
         let mut out = vec![None; landings.len()];
-        let on_rim: Vec<Option<Rim>> = landings.iter().map(rim).collect();
         for rim in on_rim.iter().flatten().collect::<BTreeSet<_>>() {
             let now: Vec<usize> = (0..landings.len())
                 .filter(|&l| on_rim[l].as_ref() == Some(rim))
@@ -883,21 +899,31 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         out
     }
 
-    /// The stretches of the moved line `k` on the wall that a cut ran along,
-    /// each from one landing to the next, with the cuts that did.
+    /// The stretches of the moved line `k` on the wall that are of its cuts,
+    /// each from one landing to the next, with the cuts that it is of.
     ///
-    /// A landing that is a corner the line had stands where that corner
-    /// stood, so a stretch between two such has the cuts that were between
-    /// them however far the move slid them along the line. Any other landing
-    /// stands at its own place, held between the nearest two that are.
+    /// **A stretch is of the cuts that it lies over, and of the cut that ended
+    /// where it ends.** A landing that is a corner the line had stands where
+    /// that corner stood, so a stretch between two such has the cuts that were
+    /// between them however far the move slid them along the line. Any other
+    /// landing stands at its own place, held between the nearest two that are.
+    /// The cut that ended at such a corner still runs up to it, though a hole
+    /// has grown over every place that the cut ran along: what is left of it
+    /// is where the wall drew back from what it ended on.
+    ///
+    /// **Any other stretch is not laid.** Where the old wall was there, the line
+    /// ran over it uncut, and does so still. Where something covered it, as where
+    /// two branches draw back from the valley between them, the ground is no old
+    /// face's, and goes with the face that it is open to.
     fn stretches(
         &self,
         face: FaceKey,
         k: usize,
-        landings: &[Landing<T>],
+        (landings, on_rim): (&[Landing<T>], &[Option<Rim>]),
         was: &[Option<usize>],
         band: Band,
-    ) -> Result<Vec<Stretch>, ReplaceFaceError<T>> {
+    ) -> Result<Stretches, ReplaceFaceError<T>> {
+        let line = &self.lines[k];
         let stood = |l: usize| was[l].map(|c| self.corners[k][c].t);
         let place = |l: usize| {
             stood(l).unwrap_or_else(|| {
@@ -907,7 +933,16 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 before.map_or(t, |b| t.min(b))
             })
         };
-        let mut out = Vec::new();
+        let ahead = |by: T| {
+            decide(CutRead::Order, Margin::of(by), band)
+                .map(|sign| sign == Sign::Positive)
+                .map_err(esc)
+        };
+        let over = |(from, to): (T, T), piece: &Piece<T>| {
+            ahead(to.min(piece.span.1) - from.max(piece.span.0))
+        };
+        let mut out: Vec<Stretch> = Vec::new();
+        let mut ran_on = BTreeSet::new();
         for from in 1..landings.len() {
             let from = from - 1;
             if landings[from].inside.1 != landings[from + 1].inside.0 {
@@ -917,11 +952,17 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 continue;
             }
             let run = (place(from), place(from + 1));
+            let corner = |l: usize| was[l].map(|c| self.corners[k][c].vertex);
+            let (starts, ends) = (corner(from), corner(from + 1));
             let mut pieces = Vec::new();
-            for (p, piece) in self.lines[k].pieces.iter().enumerate() {
-                let over = run.1.min(piece.span.1) - run.0.max(piece.span.0);
+            for (p, piece) in line.pieces.iter().enumerate() {
+                let ended = starts == Some(piece.ends[0]) || ends == Some(piece.ends[1]);
                 // question-mark: not-a-search — every cut along the stretch is wanted.
-                if decide(CutRead::Order, Margin::of(over), band).map_err(esc)? == Sign::Positive {
+                let over = over(run, piece)?;
+                if over {
+                    ran_on.insert(p);
+                }
+                if ended || over {
                     pieces.push(p);
                 }
             }
@@ -929,7 +970,25 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 out.push(Stretch { from, pieces });
             }
         }
-        Ok(out)
+        let mut covered = BTreeMap::new();
+        for (p, piece) in line.pieces.iter().enumerate() {
+            if out.iter().any(|s| s.pieces.contains(&p)) {
+                continue;
+            }
+            let mut rim = None;
+            for l in 1..landings.len() {
+                // question-mark: not-a-search — one place off the wall is over the cut.
+                if !landings[l - 1].inside.1 && over((place(l - 1), place(l)), piece)? {
+                    rim = on_rim[l - 1];
+                }
+            }
+            covered.insert(piece.edge, rim);
+        }
+        Ok(Stretches {
+            laid: out,
+            covered,
+            whole: ran_on.len() == line.pieces.len(),
+        })
     }
 
     /// Lays one stretch: it opens a ring into another loop of its face, or
@@ -1044,16 +1103,27 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         seen.contains(&to)
     }
 
-    /// **Which old face each part of the walls is**: the one that lay on its
-    /// side of every cut that bounds it. `None` where the cuts of a part do
-    /// not agree, or where a wall's parts are not its old faces, each once.
+    /// **Which old faces each part of the walls is of**: every one that lay on
+    /// its side of a cut that is laid on its boundary, or that ended where that
+    /// cut ends, and every other one that it is found to lie over
+    /// ([`Self::lies_over`]). A part that no cut bounds is told by
+    /// [`Self::alone`].
+    ///
+    /// # Errors
+    ///
+    /// [`CutTrouble::WhichFace`] for an old face that is found nowhere and is
+    /// not used up. What the moved wall has over it is off the wall, and the
+    /// rims that bound that do not meet, while the face was in one piece: so
+    /// one rim is over all of it, or some of it is left. Two of its cuts under
+    /// two rims say that some is.
     fn parts_are(
         &self,
-        body: &Body<T>,
+        (before, body): (&Body<T>, &Body<T>),
         walls: &Walls,
-        laid: &[Laid],
-    ) -> Option<BTreeMap<FaceKey, FaceKey>> {
-        let mut is: BTreeMap<FaceKey, FaceKey> = BTreeMap::new();
+        (laid, covered): (&[Laid], &BTreeMap<EdgeKey, Option<Rim>>),
+        band: Band,
+    ) -> Result<BTreeMap<FaceKey, BTreeSet<FaceKey>>, ReplaceFaceError<T>> {
+        let mut are: BTreeMap<FaceKey, BTreeSet<FaceKey>> = BTreeMap::new();
         for l in laid {
             let [plus, minus] = edge_faces(body, l.edge);
             let [left, right] = if l.forward {
@@ -1064,25 +1134,119 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             for &p in &l.pieces {
                 let was = self.lines[l.line].pieces[p].sides;
                 for (part, old) in [left, right].into_iter().zip(was) {
-                    if *is.entry(part).or_insert(old) != old {
-                        return None;
-                    }
+                    are.entry(part).or_default().insert(old);
                 }
             }
         }
         for (&whole, parts) in &walls.0 {
-            let old = |part| is.get(part).copied().unwrap_or(whole);
-            let are: Vec<FaceKey> = parts.iter().map(old).collect();
-            let once: BTreeSet<FaceKey> = are.iter().copied().collect();
-            let were: BTreeSet<FaceKey> = (self.stands.iter())
-                .filter(|&(_, &into)| into == whole)
-                .map(|(&f, _)| f)
-                .collect();
-            if once.len() != are.len() || once != were {
-                return None;
+            for &part in parts {
+                match are.entry(part) {
+                    Entry::Vacant(entry) => {
+                        entry.insert([self.alone((whole, part))?].into());
+                    }
+                    Entry::Occupied(mut entry) => {
+                        let more = self.lies_over(
+                            (before, body),
+                            (whole, part),
+                            (laid, entry.get()),
+                            band,
+                        );
+                        entry.get_mut().extend(more);
+                    }
+                }
             }
         }
-        Some(is)
+        for (&old, &whole) in &self.stands {
+            if are.values().any(|of| of.contains(&old)) {
+                continue;
+            }
+            let own = (self.lines.iter().flat_map(|l| &l.pieces))
+                .filter(|p| p.sides.contains(&old))
+                .filter_map(|p| covered.get(&p.edge));
+            if own.collect::<BTreeSet<_>>().len() > 1 {
+                return Err(refused(whole, CutTrouble::WhichFace));
+            }
+        }
+        Ok(are)
+    }
+
+    /// **The old faces that `part` is found to lie over, past those it is
+    /// `told` to be of**, read at points along the rims beside it.
+    ///
+    /// A wall moves square to itself, so each point of it has one place on the
+    /// old wall, and an old face that holds the place strictly is one that the
+    /// part is of. A face that outlives its cuts, and is not all of its part,
+    /// has a rim run through it. The points are a sample of the rims: what is
+    /// found is so, and a face that none of them is over is not shown to be
+    /// gone.
+    fn lies_over(
+        &self,
+        (before, body): (&Body<T>, &Body<T>),
+        (whole, part): (FaceKey, FaceKey),
+        (laid, told): (&[Laid], &BTreeSet<FaceKey>),
+        band: Band,
+    ) -> BTreeSet<FaceKey> {
+        /// How many points of each edge are read.
+        const PLACES: u32 = 15;
+        let mut others: BTreeSet<FaceKey> = (self.stands.iter())
+            .filter(|&(old, &into)| into == whole && !told.contains(old))
+            .map(|(&old, _)| old)
+            .collect();
+        // The move gives the wall a surface of a new key, so the wall is known by
+        // the faces it had.
+        let of_wall = |l: &&CutLine<T>| {
+            let sides = l.pieces.iter().flat_map(|p| p.sides);
+            sides.into_iter().any(|f| self.stands[&f] == whole)
+        };
+        let line = self.lines.iter().find(of_wall);
+        let frame = line
+            .and_then(|l| before.get_surface(l.chart).ok())
+            .and_then(crate::chart::Chart::of)
+            .map(|c| c.frame().clone());
+        let (Some(line), Some(frame)) = (line, frame) else {
+            return BTreeSet::new();
+        };
+        let (origin, axis) = (frame.origin(), frame.axis());
+        let out = |p: Point3<T>| (p - origin).reject_from(axis).normalize();
+        // How far every point of the wall went away from its axis, and along
+        // it, as this line did.
+        let away = line.delta.dot(out(on(&line.line, line.pieces[0].span.0)));
+        let up = line.delta.dot(axis);
+        let mut found = BTreeSet::new();
+        for he in body.proven_face(part).half_edges() {
+            let edge = edge_of(body, he);
+            if others.is_empty() || laid.iter().any(|l| l.edge == edge) {
+                continue;
+            }
+            let Some(curve) = body.proven_edge(edge).certified() else {
+                continue;
+            };
+            let (t0, t1) = curve.params();
+            for i in 1..=PLACES {
+                let along = T::from_place(f64::from(i) / f64::from(PLACES + 1));
+                let p = curve.carrier().eval(t0 + (t1 - t0) * along);
+                let was = p - out(p) * away - axis * up;
+                let holds = |old: &FaceKey| over_face(before, *old, was, band);
+                if let Some(old) = others.iter().copied().find(holds) {
+                    others.remove(&old);
+                    found.insert(old);
+                }
+            }
+        }
+        found
+    }
+
+    /// **The old face that `part`, a part of the wall `whole` that no cut
+    /// bounds, is of**: the wall's own, where it had one. The wall is one face
+    /// while its cuts are off, so each of its parts has one laid beside it, but
+    /// where every one of them is used up. What is left is then of one of the
+    /// faces they parted, which no cut tells, and that refuses.
+    fn alone(&self, (whole, part): (FaceKey, FaceKey)) -> Result<FaceKey, ReplaceFaceError<T>> {
+        let mut old = self.stands.iter().filter(|&(_, &into)| into == whole);
+        match (old.next(), old.next()) {
+            (Some((&only, _)), None) => Ok(only),
+            _ => Err(refused(part, CutTrouble::WhichFace)),
+        }
     }
 }
 
@@ -1091,7 +1255,7 @@ enum NotMoved<T: geom_core::Real> {
     /// The move refused.
     Move(Box<Refused<T>>),
     /// The cuts did not come off or go back.
-    Cuts(Unlaid<T>),
+    Cuts(ReplaceFaceError<T>),
 }
 
 /// What a move refused, and where its cuts stand to that.
@@ -1106,7 +1270,7 @@ struct Refused<T: geom_core::Real> {
 
 impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
     fn from(error: ReplaceFaceError<T>) -> Self {
-        Self::Cuts(error.into())
+        Self::Cuts(error)
     }
 }
 
@@ -1146,7 +1310,6 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
         Err(refusal) => refusal,
     };
     let mut cut = refused_on(body, &first);
-    // What a move with no further cut to take off refused.
     let used_up = matches!(
         first,
         ReplaceFaceError::MovedCornersPass {
@@ -1154,6 +1317,7 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             ..
         }
     );
+    // What the move refused with the most cuts off.
     let mut last = first.clone();
     let mut lines: Vec<CutLine<T>> = Vec::new();
     // The lines that left a corner behind, laid as they were for another.
@@ -1207,12 +1371,9 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                 }
                 (last, cut) = (refusal, on);
             }
-            Err(NotMoved::Cuts(Unlaid::Refused(refusal))) => {
+            Err(NotMoved::Cuts(refusal)) => {
                 return Err(stands.unwrap_or(refusal));
             }
-            // The wall does not keep its faces, and what the move refused on
-            // before any cut came off says so.
-            Err(NotMoved::Cuts(Unlaid::PartLost)) => return Err(first),
         }
     }
 }
@@ -1243,19 +1404,24 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
         };
         return Err(NotMoved::Move(Box::new(Refused { refusal, cut, left })));
     }
-    let (laid, trace) = taken.lay(&mut work, band, tol).map_err(NotMoved::Cuts)?;
+    let (laid, trace) = taken
+        .lay(body, &mut work, band, tol)
+        .map_err(NotMoved::Cuts)?;
     work.close_gated(door)
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     let unread = |cut| refused(edge_faces(body, cut)[0], CutTrouble::Disagree);
     let moved = trace.cells(body, &staged).map_err(unread)?;
+    // A refusal names a face of the body before, one of several where they are
+    // one.
+    let old = |face| moved.face(face).faces()[0];
     crate::replace_face::moved_boundary_holds(&staged, laid.iter().copied(), band).map_err(
         |error| match error {
-            ReplaceFaceError::ApexInsideFace { face } => ReplaceFaceError::ApexInsideFace {
-                face: moved.face(face),
-            },
+            ReplaceFaceError::ApexInsideFace { face } => {
+                ReplaceFaceError::ApexInsideFace { face: old(face) }
+            }
             ReplaceFaceError::MovedEdgesMeet { face, edge, other } => {
                 ReplaceFaceError::MovedEdgesMeet {
-                    face: moved.face(face),
+                    face: old(face),
                     edge: moved.edge(edge).edges()[0],
                     other: moved.edge(other).edges()[0],
                 }
@@ -1266,7 +1432,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
                 other,
                 why,
             } => ReplaceFaceError::MovedEdgesUnread {
-                face: moved.face(face),
+                face: old(face),
                 edge: moved.edge(edge).edges()[0],
                 other: moved.edge(other).edges()[0],
                 why,
@@ -1278,7 +1444,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
     // left: the door writes no other.
     let ends: BTreeSet<VertexKey> = faces
         .iter()
-        .map(|&f| moved.moved_face(f))
+        .flat_map(|&f| moved.became(f))
         .flat_map(|f| staged.proven_face(f).half_edges())
         .chain(
             laid.iter()
@@ -1841,6 +2007,17 @@ fn split_at<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(out)
+}
+
+/// Whether `face` is shown to hold `p`, a point of its surface, strictly.
+fn over_face<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> bool {
+    crate::cover::placement_in_face(body, face, p, band)
+        == Some(crate::contain::FaceContainment::In)
 }
 
 /// The point of `line` at `t`.

@@ -1794,10 +1794,11 @@ one's outside just touches the other's inside, since something there is exactly
 
 - *Not yet*: whether the cavity crosses itself is asked in the interval
   lanes, and at `f64` only of a body that holds two flat walls closer
-  than `2t` with air between them, as a narrow slot's sides are. In any
-  other, at `f64`, **two curved walls closer than `2t` make a body that
-  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
-  certify enough valid shells at `f64`
+  than `2t` with air between them, as a narrow slot's sides are, and of one
+  with a round wall that has other faces inset, or a cut that the inset
+  covers. In any other, at `f64`, **two curved walls closer than `2t` make a
+  body that crosses itself and passes tier 3**, with a wrong volume. The
+  engine cannot yet certify enough valid shells at `f64`
   (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
@@ -1848,24 +1849,27 @@ into another edge of its face; or where it is off its own wall. The cuts on its
 line then come off, those of every line found before them too, the rest of
 the wall moves, and all of them are laid again between the loops the moved
 wall has. Where taking a cut off leaves a corner between two arcs that do not
-join, the cut that passes it comes off in its place. The face has the parts
-it had. An edge of the result can be a part of an edge of the operand, or
-several of them in one, and the door returns which (`MovedCells`); a move
-that took no cut off returns the identity, and every reader reads the map
-(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
-Where the moved wall has other faces (one is used up, or in two, or two are
-one), the door returns what the move first refused on, and a cut that the band
-cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+join, the cut that passes it comes off in its place. The moved wall has the
+faces that its cuts and loops then bound, which need not be the wall's: one of
+the wall's can be parted in several, run together with another, or used up. A
+part of the moved wall is of the faces that the cuts laid beside it parted, and
+of any other that it lies over, since a face can outlive every cut that it had.
+A face, an edge or a corner of the result is one of the operand, a part of
+one, or several in one, and the door returns which (`MovedCells`). What it
+gives no face of the result for is used up; a move that took no cut off
+returns the identity, and every reader reads the map (`topo/src/cuts.rs`,
+`topo/src/moved_cells.rs`). A cut that the band cannot tell from a touch
+refuses as undecided. *Not yet*: a cut that touches a
 moved loop and does not cross it, away from a corner, which refuses
 (`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
-a face that is used up, parted or joined to another beside a cut
-(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
 a cone's cut that leaves the edge of a flat beside it, a hyperbola in two arcs
 that do not join
 (`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`);
 and two cuts that pass each other between arcs that a file states on splines
 of their own, where neither cut leaves arcs that join
-(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`);
+and a wall of which neither the cuts nor the places read say what a part of it is
+of (`work/shell/a-moved-wall-whose-old-faces-no-cut-tells-refuses.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

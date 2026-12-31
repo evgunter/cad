@@ -36,13 +36,21 @@ switch is this unit. When it lands:
 **What asks already.** Where `wall_clearance` passes two flat walls nearer
 than two walls, with air between them (a narrow slot), every solid of that body
 with a curved face is asked at every scalar. The wall gate refused every such
-body whole, falsely, so asking loses none. `narrow_air` goes with `CavityGate`.
-What is left, on a rod of radius 1 with a flat round void of radius 0.9, by a
-wall of 0.15:
+body whole, falsely, so asking loses none. The same is asked where a round wall
+comes out of the inset with other faces, or with a cut covered
+(`MovedCells::remade`), which the offset door used to refuse. `lifted` goes with
+`CavityGate`. What is left of the first, on a rod of radius 1 with a flat round
+void of radius 0.9, by a wall of 0.15:
 - the void 0.1 or 0.29 high refuses, and at 0.35 it still shells silently wrong;
 - so does a void whose ends lean 0.06 to 0.1 apart, 0.06 to 0.24 high. Two
   walls that lean by more than one wall across the pair are not read by
   `wall_clearance`, and the pair reached no gate on main either.
+
+**Valid bodies that a remade wall's gate refuses.** A rod of 10 mm in equal
+arcs, 60 mm long, with one through hole of 6 mm, by a wall of 1 mm. In 52 arcs
+the gate passes it. In 56, 64 and 96 it spends its budget of 65,536 cell pairs,
+which is one for the whole solid, after 248, 261 and 502 s at opt level 1. With
+the gate off, 64 and 96 shell to the drawn volume.
 
 A round void off its rod's axis that runs through the wall is refused only
 after 16 to 27 s in a release build, some for the pair budget

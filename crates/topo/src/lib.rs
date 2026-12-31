@@ -512,7 +512,7 @@ pub mod test_support {
     use crate::body::Body;
 
     #[cfg(any(test, feature = "test-support"))]
-    pub use crate::test_support_origins::{SaidOrigins, origins_stand};
+    pub use crate::test_support_origins::{SaidOrigins, fates_stand, origins_stand};
 
     /// **The side a face's loops encode in its chart**
     /// ([`crate::spline_trim::chart_side`], check 6's reading at a point):
@@ -2377,7 +2377,7 @@ pub use least_draft::{
 pub use link::LinkRead;
 pub use made::{AddedMaterial, AddedPair, FinishedMade, Made, MadeRead, SolidDescent};
 pub use mirror::mirror_body;
-pub use moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
+pub use moved_cells::{EdgeOrigin, FaceOrigin, MovedCells, VertexOrigin};
 pub use offset_axial::OffsetAxialRead;
 pub use offset_derive::OffsetDeriveRead;
 pub use offset_nappe::OffsetNappeRead;

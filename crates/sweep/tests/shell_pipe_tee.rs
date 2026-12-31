@@ -20,6 +20,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::crossed_run::{BIG, Cross, REACH, Run, crossing, rod_of_arcs, tee_volume};
 use sweep::test_support::slanted_hole::SlantedHole;
 use sweep::test_support::{ball_poled_z, finished, prism_at, revolved_about_y};
+use topo::construction::Construct;
 use topo::{AtRestBody, Body, BooleanResult, FaceKey};
 
 /// `body` turned `by` about `axis` through the origin, then moved.
@@ -335,7 +336,72 @@ pub(crate) fn shells_as_said(
     let out = shells(label, body, t, open, want, rel);
     let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
     origins_stand(label, (body, &out.body), &said, (t, lean));
+    rims_are_drawn(label, body, &out, t);
     out
+}
+
+/// **Each round edge of a rim against the drawing.** An end's plane stands
+/// square to the walls that it cuts, so it cuts the hollow in circles about
+/// the operand's own there, one wall off them. Each edge that the hollow has
+/// on the rim is on such a circle, and the old edges that it is said to be of
+/// are those that it runs beside.
+fn rims_are_drawn(label: &str, before: &Body<f64>, out: &topo::Shelled<f64>, t: f64) {
+    let along = |body: &Body<f64>, edge, steps: u32| -> Vec<Point3<f64>> {
+        let curve = body.edge(edge).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let at = |i| t0 + (t1 - t0) * f64::from(i) / f64::from(steps);
+        (0..=steps).map(|i| curve.carrier().eval(at(i))).collect()
+    };
+    for rim in &out.naming.rims {
+        let arcs: Vec<_> = (before.edges().map(|(edge, _)| edge))
+            .filter(|&edge| {
+                let sides = topo::edge_faces(before, edge);
+                sides.iter().any(|side| rim.sources.contains(side))
+            })
+            .filter_map(|edge| {
+                let curve = before.edge(edge).unwrap().certified().unwrap();
+                let geom::Curve3::Circle(circle) = curve.carrier() else {
+                    return None;
+                };
+                let centre = circle.frame().origin();
+                Some((edge, centre, circle.radius(), along(before, edge, 4096)))
+            })
+            .collect();
+        let mut held = 0;
+        for (edge, origin) in rim.parts.iter().flat_map(|part| &part.hollow_edges) {
+            let drawn = out.body.edge(*edge).unwrap().certified().unwrap();
+            if !matches!(drawn.carrier(), geom::Curve3::Circle { .. }) {
+                continue;
+            }
+            held += 1;
+            // Which old arc runs beside each point: more than one at a corner.
+            let points = along(&out.body, *edge, 64);
+            let beside = points[1..64].iter().map(|p| {
+                let near = arcs.iter().filter(|(_, centre, radius, old)| {
+                    let out = *p - *centre;
+                    let was = *centre + out * (*radius / out.norm());
+                    let step = 8.0 * radius / 4096.0;
+                    ((out.norm() - radius).abs() - t).abs() < 1e-9 + 10.0 * Tol::witness().eps()
+                        && old.iter().any(|at| at.distance(was) < step)
+                });
+                near.map(|arc| arc.0).collect::<Vec<_>>()
+            });
+            let beside: Vec<_> = beside.collect();
+            let said = origin.edges();
+            assert!(
+                beside
+                    .iter()
+                    .all(|at| at.iter().any(|of| said.contains(of))),
+                "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
+            );
+            let met = |of: &topo::EdgeKey| beside.iter().any(|at| at[..] == [*of]);
+            assert!(
+                said.iter().all(met),
+                "{label}: {edge:?} is said to be {origin:?}, and runs beside {beside:?}"
+            );
+        }
+        assert_eq!(held > 0, !arcs.is_empty(), "{label}: an edge is held");
+    }
 }
 
 /// Shells `run` by `t`: the body, and the shell.
@@ -414,15 +480,14 @@ fn a_drilled_rod_shells_wherever_its_seam_is() {
 }
 
 /// **A run shells alike wherever nobody placed its cuts**: its outline in
-/// one arc to four, one to three holes and branches along it, each at a turn,
+/// one arc to six, one to three holes and branches along it, each at a turn,
 /// an offset and a radius of its own and in one arc to four, and a thickness.
 /// The volume is the one the drawing has, which no cut is in, and each cell of
 /// the cavity is held to the one it is said to be.
 ///
 /// A draw may refuse for a reason that is known here and no other: a reading
-/// falls in the band, a cut touches a hole or ends too near a corner of it, or
-/// the inset wall has other faces than the wall, which the body drawn inset
-/// says. Where the tolerance is a fine one some draw shells.
+/// falls in the band, or a cut touches a hole or ends too near a corner of it.
+/// Where the tolerance is a fine one some draw shells.
 #[test]
 fn a_shell_does_not_depend_on_where_the_seams_are() {
     let mut rng = test_utils::fuzz::start("shell_pipe_tee_seams");
@@ -445,7 +510,7 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
             .collect();
         let run = Run {
             half: REACH,
-            arcs: 1 + rng.below(4),
+            arcs: 1 + rng.below(6),
             seam: rng.range(0.0, 360.0),
             crosses: &crosses,
         };
@@ -475,24 +540,12 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
                 let topo::ShellError::Face { error, .. } = &e else {
                     panic!("{label}: it shells, got {e:?}")
                 };
-                let faces = |body: &AtRestBody<f64>| body.faces().count();
-                let other_faces = || {
-                    let inset = run.inset(t, tol);
-                    inset.is_ok_and(|inset| faces(&inset) != faces(&body))
-                };
                 let why = match &**error {
                     R::Escalated { .. } => "undecided",
                     R::CutNotLaid {
                         why: CutTrouble::Touches | CutTrouble::TooNear,
                         ..
                     } => "a cut touches",
-                    R::MovedCornersPass { .. }
-                    | R::MovedEdgesMeet { .. }
-                    | R::CornerSection { .. }
-                        if other_faces() =>
-                    {
-                        "the inset wall has other faces"
-                    }
                     _ => panic!("{label}: it shells, got {e:?}"),
                 };
                 refused.push(format!("{label}: {why}: {e:?}"));
@@ -723,6 +776,69 @@ fn a_cut_that_ends_on_a_joint_of_two_lengths_shells() {
     }
 }
 
+/// **An arc of the circle that two lengths meet at is the arc it was, whatever
+/// the faces beside it became.** The upper length has two corners, at 30° to
+/// either side of a branch of 5.3 mm that covers both. On the inset walls the
+/// branch draws back from them, and the narrow face's two pieces, one at each end
+/// of the branch, are one. The lower length's two cuts, 10° apart, meet the circle
+/// under that face. Of the three arcs beside it, the outer two are split off the
+/// circle's one long arc again when the upper cuts are laid, and each is told from
+/// the other by its corners and the way that it runs. That way is read off which of
+/// its two faces comes first by key, and here a face below the circle comes between
+/// the two that are one.
+#[test]
+fn an_arc_between_two_lengths_is_itself_beside_a_joined_face() {
+    let (t, tol) = (0.001, Tol::witness());
+    let label = "a joined face at a joint";
+    let run = Run {
+        half: REACH,
+        arcs: 2,
+        seam: 0.0,
+        crosses: &[Cross {
+            r: 0.0053,
+            ..crossing(false, 0.012, 0.0)
+        }],
+    };
+    let upper = length_with_corners(&[-30.0, 30.0], (0.0, REACH));
+    let lower = length_with_corners(&[0.0, 10.0], (-REACH, 0.0));
+    let body = match run.crossed(united(&upper, &lower), 0.0, tol) {
+        Ok(body) => body,
+        Err(topo::BooleanError::Escalated(_)) if tol.eps() > 1e-7 => {
+            test_utils::vacuity::stood_down(label, "its Boolean is undecided");
+            return;
+        }
+        Err(e) => panic!("{label}: it builds, got {e:?}"),
+    };
+    let want = run.volume(0.0) - run.volume(t);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let out = shells_as_said(label, &body, (t, 5.0), &[], (want, rel));
+    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+    assert_eq!(
+        said.other_faces(&body),
+        [1, 0, 0],
+        "{label}: {:?}",
+        said.faces
+    );
+    // The circle's arcs have one wall on both of their sides.
+    let on_the_joint = |body: &Body<f64>, edge| {
+        let [a, b] = topo::edge_faces(body, edge).map(|f| body.get_face(f).unwrap().surface);
+        let curve = body.edge(edge).unwrap().certified().unwrap().carrier();
+        a == b && matches!(curve, geom::Curve3::Circle(_))
+    };
+    let mut arcs = 0;
+    for (moved, origin) in &said.edges {
+        if !on_the_joint(&out.body, *moved) {
+            continue;
+        }
+        let topo::EdgeOrigin::Edge(was) = *origin else {
+            panic!("{label}: {moved:?} is {origin:?}");
+        };
+        assert!(on_the_joint(&body, was), "{label}: {moved:?} is {was:?}");
+        arcs += 1;
+    }
+    assert_eq!(arcs, 4, "{label}");
+}
+
 /// **A hole at a joint of two lengths narrows off their seams**: moved alone
 /// from 6 to 5 mm it uncovers the place where the seams cross the circle
 /// that the lengths meet at, and each runs on to it.
@@ -763,45 +879,631 @@ fn a_hole_narrowed_at_a_joint_leaves_the_seams_whole() {
     }
 }
 
-/// **A wall whose inset has other faces refuses, as the move that took no
-/// cut off did.** Four arcs with two of their corners in the way of a hole
-/// that goes through: the hole widened parts the face between them in two.
+/// The run's inset walls have other faces than the run's, the count of which
+/// [`SaidOrigins::other_faces`] gives: those that are several in one, the
+/// parts, and those used up.
+///
+/// [`SaidOrigins::other_faces`]: topo::test_support::SaidOrigins::other_faces
+type OtherFaces = (&'static str, usize, f64, &'static [Cross], [usize; 3]);
+
+/// Four arcs with two of their corners in the way of a hole that goes
+/// through: the hole widened parts the face between them in two, on each side.
 /// Six, with two corners on a branch that the inset takes off it: the faces
-/// between them at its two ends are one.
+/// between them at its two ends are one. The same with a narrower hole along
+/// that strip: one part of the farther face is one with the nearer.
+///
+/// Two through holes of 6 mm, 10 mm apart along the run, overlap, and their
+/// loops cross `√(36 − 25) = 3.32` mm off the run's middle. A seam of the run
+/// at 30°, 5 mm off it, leaves a small face between the holes on each side. On
+/// the inset walls the loops cross `√(49 − 25) = 4.90` off, past the seam at
+/// 4.5, and both small faces are gone.
+const OTHER_FACES: [OtherFaces; 4] = {
+    const fn cross(hole: bool, r: f64, z: f64) -> Cross {
+        Cross {
+            r,
+            through: hole,
+            ..crossing(hole, z, 0.0)
+        }
+    }
+    [
+        ("parted", 4, 45.0, &[cross(true, 0.006, 0.0)], [0, 4, 0]),
+        ("joined", 6, 30.0, &[cross(false, 0.0053, 0.0)], [1, 0, 0]),
+        (
+            "joined and parted",
+            6,
+            30.0,
+            &[cross(false, 0.0053, -0.012), cross(true, 0.004, 0.012)],
+            [0, 4, 0],
+        ),
+        (
+            "used up",
+            2,
+            30.0,
+            &[cross(true, 0.006, -0.005), cross(true, 0.006, 0.005)],
+            [0, 0, 2],
+        ),
+    ]
+};
+
+/// Shells each of `kinds` by 1 mm, its run's ends open or not, and holds the
+/// map to the counts.
+fn shells_to_other_faces(kinds: &[OtherFaces], open: bool) {
+    let (t, tol) = (0.001, Tol::witness());
+    for &(label, arcs, seam, crosses, other) in kinds {
+        let label = format!("{label}, open: {open}");
+        let run = |half| Run {
+            half,
+            arcs,
+            seam,
+            crosses,
+        };
+        let build = |run: &Run, inset| {
+            run.inset(inset, tol)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
+        };
+        // Holes that overlap are not in the drawing's formula, so their
+        // volume is read off the body drawn inset.
+        let volume = |run: &Run, inset| {
+            if other[2] == 0 {
+                return run.volume(inset);
+            }
+            let fine = topo::test_support::pinned_resolution(tol);
+            let read = topo::mass_properties(&build(run, inset), tol, fine);
+            read.expect("it measures").enclosure.volume
+        };
+        let body = build(&run(REACH), 0.0);
+        let ends: Vec<FaceKey> = if open {
+            let on_an_end = |f: &FaceKey| {
+                let plane = body.face_surface(*f).expect("it is live");
+                matches!(plane, geom::Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.5)
+            };
+            flat_ends(&body).into_iter().filter(on_an_end).collect()
+        } else {
+            Vec::new()
+        };
+        assert_eq!(ends.len(), if open { 2 } else { 0 }, "{label}");
+        // An open end is no wall, so the cavity runs out to it.
+        let cavity = run(if open { REACH + t } else { REACH });
+        let want = volume(&run(REACH), 0.0) - volume(&cavity, t);
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(&label, &body, (t, 5.0), &ends, (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(said.other_faces(&body), other, "{label}: {:?}", said.faces);
+        let of_several = |o: &topo::FaceOrigin| o.faces().len() > 1;
+        assert_eq!(
+            said.faces.values().filter(|o| of_several(o)).count(),
+            usize::from(label.starts_with("joined")),
+            "{label}: {:?}",
+            said.faces
+        );
+    }
+}
+
+/// **A wall whose inset has other faces shells, and says which**: which are
+/// parted and which are one.
 #[test]
-fn a_wall_whose_inset_has_other_faces_refuses_in_words() {
+fn a_wall_whose_inset_has_other_faces_shells() {
+    shells_to_other_faces(&OTHER_FACES[..3], false);
+}
+
+/// **It shells with its ends open too.**
+#[test]
+fn an_open_run_whose_inset_has_other_faces_shells() {
+    shells_to_other_faces(&OTHER_FACES[..3], true);
+}
+
+/// **A wall of which the inset uses faces up shells, and says which.** Two
+/// holes side by side come to overlap, and the two small faces between them,
+/// one on each side of the run, have no inset.
+#[test]
+fn a_wall_whose_inset_uses_faces_up_shells() {
+    shells_to_other_faces(&OTHER_FACES[3..], false);
+}
+
+/// **It shells with its ends open too.**
+#[test]
+fn an_open_run_whose_inset_uses_faces_up_shells() {
+    shells_to_other_faces(&OTHER_FACES[3..], true);
+}
+
+/// **What each face became is what the others are of, read from its side**, where
+/// a wall that moves alone gives the run other faces: each of [`OTHER_FACES`]'
+/// four kinds, its first branch narrowed or its hole widened, and between two holes
+/// the run itself narrowed, until their walls meet over its seams.
+///
+/// The run's outline starts at one corner or another, which is one body under
+/// other keys. In one of them the wall that is left has the key of a face that
+/// is used up.
+#[test]
+fn a_wall_that_moves_alone_says_what_became_of_each_face() {
+    let tol = Tol::witness();
+    let mut under_its_key = 0;
+    for &(label, arcs, seam, crosses, other) in &OTHER_FACES {
+        for turn in 0..2_u32 {
+            let turned = seam + 360.0 * f64::from(turn) / arcs as f64;
+            let label = format!("{label}, from {turned} degrees");
+            let run = Run {
+                half: REACH,
+                arcs,
+                seam: turned,
+                crosses,
+            };
+            let before = run
+                .inset(0.0, tol)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
+            let mut body: Body<f64> = (*before).clone();
+            let (wall, by) = match (crosses[0].hole, crosses.len()) {
+                (true, 1) => (0.006, 0.0013),
+                (true, _) => (BIG, -0.0036),
+                (false, _) => (0.0053, -0.0006),
+            };
+            let out = wall_moved(&label, &mut body, wall, by);
+            assert_eq!(
+                topo::test_support::fates_stand(&before, &body, &out),
+                Ok(()),
+                "{label}"
+            );
+            let map = topo::test_support::SaidOrigins::of_move(&body, &out.moved);
+            origins_stand(&label, (&before, &body), &map, (by, 6.0));
+            let gone = |f: &FaceKey| out.moved.became(*f).is_empty();
+            under_its_key += (before.faces().map(|(f, _)| f))
+                .filter(|f| gone(f) && body.get_face(*f).is_some())
+                .count();
+            println!("{label}: {:?} for {other:?}", map.other_faces(&before));
+        }
+    }
+    assert!(under_its_key > 0, "no key of a used-up face is used again");
+}
+
+/// **A corner that parts nothing is joined away on every part of a moved
+/// wall.** Each arc of the run's two ends is split in the middle, and the run's
+/// wall narrowed alone comes to have two of its faces parted by the hole. The
+/// door ends with the join over what it wrote, which is all the parts of a face
+/// and not the first of them.
+#[test]
+fn a_parted_walls_loose_corners_are_joined_on_every_part() {
+    let tol = Tol::witness();
+    let (label, arcs, seam, crosses, _) = OTHER_FACES[0];
+    let run = Run {
+        half: REACH,
+        arcs,
+        seam,
+        crosses,
+    };
+    let before = run.inset(0.0, tol).expect("it builds");
+    let mut body: Body<f64> = (*before).clone();
+    let rims: Vec<topo::EdgeKey> = (body.edges().map(|(e, _)| e))
+        .filter(|&e| {
+            let sides = topo::edge_faces(&body, e).map(|f| body.face_surface(f).unwrap().clone());
+            sides
+                .iter()
+                .any(|s| matches!(s, geom::Surface::Plane { .. }))
+        })
+        .collect();
+    assert_eq!(rims.len(), 2 * arcs);
+    for edge in rims {
+        let (t0, t1) = body.edge(edge).unwrap().certified().unwrap().params();
+        body.split_edge(edge, 0.5 * (t0 + t1), tol)
+            .expect("it splits");
+    }
+    let out = wall_moved(label, &mut body, BIG, -0.0018);
+    let parted = |f: FaceKey| out.moved.became(f).len() == 2;
+    assert_eq!(before.faces().filter(|&(f, _)| parted(f)).count(), 2);
+    assert_eq!(out.joins.len(), 2 * arcs, "each is joined away");
+    let want = tee_volume(BIG - 0.0018, REACH, 0.006, 0.0, 0.0, 2.0);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    is_sound(label, &finished(label, body, tol), want, rel);
+}
+
+/// **Two holes that grow into each other are a cavity that crosses itself, and
+/// say so**, where a cut of the run is lost with them too. The run is in seven
+/// unlike arcs. Its holes are 9.38 mm apart along it and turned 20° from each
+/// other, clear of each other at 3.95 and 3.88 mm; on the inset walls the two
+/// are 9.83 across. The second body has a third hole beside them.
+///
+/// The last is a small face with its cuts covered ([`SmallFace`]), whose run keeps
+/// its faces. Farther along, two holes of 2 mm cross each other's way 4.5 mm apart.
+#[test]
+fn holes_that_grow_into_each_other_beside_a_lost_cut_refuse() {
+    let tol = Tol::witness();
+    let at = [93.028, 203.873, 220.437, 251.419, 278.623, 344.418, 346.029];
+    let run = run_with_corners(&at);
+    let hole = |r, z, turn, spin, through| Cross {
+        r,
+        spin,
+        through,
+        ..crossing(true, z, turn)
+    };
+    let holes = [
+        hole(0.00395, -0.013, 195.10, 144.4, true),
+        hole(0.00388, -0.00362, 174.72, 152.8, true),
+        hole(0.00497, 0.00823, 180.37, 22.1, false),
+    ];
+    for count in [2, 3] {
+        let crossed = Run {
+            half: REACH,
+            arcs: at.len(),
+            seam: 0.0,
+            crosses: &holes[..count],
+        };
+        let body = crossed.crossed(run.clone(), 0.0, tol).expect("it builds");
+        crosses_itself(&format!("{count} holes"), &body);
+    }
+
+    let small = SmallFace {
+        across: 0.0017,
+        far: vec![1.75, 2.0 * PI - 1.75],
+        branch: 0.004,
+        apart: 0.0012,
+        holes: vec![(0.0026, 0.0046, 0.0), (0.0026, -0.0046, 0.0)],
+    };
+    let far = [(0.018, 45.0), (0.0225, 135.0)];
+    let far = far.map(|(z, turn)| hole(0.002, z, turn, 0.0, true));
+    let body = small.inset(0.0).expect("it builds");
+    let body = small.run(&far).crossed(body, 0.0, tol).expect("it builds");
+    crosses_itself("beside a small face", &body);
+}
+
+/// **An edge is the edge it was where a cut slides past the whole of it**, though
+/// the face beside it is then the wall's next one. The run has two corners 7.6°
+/// apart in a hole's mouth, and the hole's own cut meets the mouth past both of
+/// them on the inset walls. The short edge between them was on one half of the
+/// hole and is on the other.
+#[test]
+fn an_edge_that_a_cut_slides_past_is_the_edge_it_was() {
+    let (t, tol) = (0.001, Tol::witness());
+    let at = [10.0, 204.8, 212.4];
     let hole = Cross {
+        spin: 44.0,
         through: true,
         ..crossing(true, 0.0, 0.0)
     };
-    let branch = Cross {
-        r: 0.0053,
-        ..crossing(false, 0.0, 0.0)
+    let run = Run {
+        half: REACH,
+        arcs: at.len(),
+        seam: 0.0,
+        crosses: &[hole],
     };
-    for (label, arcs, seam, cross) in [
-        ("a face parted", 4, 45.0, hole),
-        ("two faces joined", 6, 30.0, branch),
-    ] {
-        let tol = Tol::witness();
-        let run = Run {
+    let body = run
+        .crossed(run_with_corners(&at), 0.0, tol)
+        .expect("it builds");
+    let want = run.volume(0.0) - run.volume(t);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    let out = shells_as_said("a short edge", &body, (t, 5.0), &[], (want, rel));
+    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+    let slid = said.edges.iter().filter(|(moved, origin)| {
+        let topo::EdgeOrigin::Edge(was) = *origin else {
+            return false;
+        };
+        let was = topo::edge_faces(&body, was);
+        let beside = |f: &FaceKey| {
+            let of = said.faces.get(f).map(topo::FaceOrigin::faces);
+            of.is_some_and(|of| was.iter().any(|w| of.contains(w)))
+        };
+        !topo::edge_faces(&out.body, *moved).iter().all(beside)
+    });
+    assert!(slid.count() > 0, "no edge is beside another face");
+}
+
+/// The run of 10 mm with its corners at the angles `at`, in degrees.
+fn run_with_corners(at: &[f64]) -> AtRestBody<f64> {
+    length_with_corners(at, (-REACH, REACH))
+}
+
+/// The same between two heights.
+fn length_with_corners(at: &[f64], (z0, z1): (f64, f64)) -> AtRestBody<f64> {
+    let next = at[1..].iter().copied().chain([at[0] + 360.0]);
+    let outline = at.iter().zip(next).map(|(a, b)| {
+        let (sin, cos) = a.to_radians().sin_cos();
+        let bulge = ((b - a).to_radians() / 4.0).tan();
+        (Point2::new(BIG * cos, BIG * sin), bulge)
+    });
+    let tol = Tol::witness();
+    let run = prism_at(outline.collect(), z0, z1 - z0, tol);
+    finished("the run", run, tol)
+}
+
+/// `body` refuses to shell by 1 mm, since its cavity crosses itself.
+fn crosses_itself(label: &str, body: &AtRestBody<f64>) {
+    let got = topo::shell(body, 0.001, Tol::witness(), geom_core::WorkAllowance::ONE);
+    assert!(
+        matches!(got, Err(topo::ShellError::CavityCrosses { .. })),
+        "{label}: {:?}",
+        got.map(|_| "it shells")
+    );
+}
+
+/// **A cut's line that comes out on ground that was covered.** Two branches of
+/// 4 mm overlap, and their loops cross `√(16 − 8.41) = 2.75` mm off the run's
+/// middle, past its seam at 1.5. Inset they cross at `√(9 − 8.41) = 0.77`, inside
+/// the seam at 1.35, which so runs across the valley between them.
+///
+/// A hole that grows into the seam farther along it has the line laid again. The
+/// valley is open to one side of the seam alone and goes with that face, as it
+/// does where no cut comes off.
+#[test]
+fn a_cut_that_comes_out_on_covered_ground_parts_no_face() {
+    let (t, tol) = (0.001, Tol::witness());
+    let branch = |z| Cross {
+        r: 0.004,
+        ..crossing(false, z, 0.0)
+    };
+    let hole = Cross {
+        r: 0.0026,
+        off: 0.0044,
+        through: true,
+        ..crossing(true, 0.018, 0.0)
+    };
+    let run = Run {
+        half: REACH,
+        arcs: 2,
+        seam: 0.15_f64.asin().to_degrees(),
+        crosses: &[branch(-0.0029), branch(0.0029), hole],
+    };
+    let [body, drawn] = [0.0, t].map(|by| run.inset(by, tol).expect("it builds"));
+    let want = volume(&body) - volume(&drawn);
+    let label = "a valley open to one side";
+    let out = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"));
+    is_sound(label, &out.body, want, 1e-9 + 6e-3 * tol.eps() / want);
+    let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+    origins_stand(label, (&body, &out.body), &said, (t, 6.0));
+    assert_eq!(
+        said.other_faces(&body),
+        [0, 0, 0],
+        "{label}: {:?}",
+        said.faces
+    );
+}
+
+/// **A small face of a run**, between two seams `asin(across / 10 mm)` to
+/// either side of a line along it and two branches of radius `branch` on that
+/// line, whose loops are `apart` from its middle each. The run has seams at
+/// the turns `far` too, and `holes` beside the face: the radius of each, how
+/// far off that line it is, and how far along.
+#[derive(Clone, Debug)]
+struct SmallFace {
+    across: f64,
+    far: Vec<f64>,
+    branch: f64,
+    apart: f64,
+    holes: Vec<(f64, f64, f64)>,
+}
+
+impl SmallFace {
+    fn crosses(&self) -> Vec<Cross> {
+        let branch = |z| Cross {
+            r: self.branch,
+            ..crossing(false, z, 0.0)
+        };
+        let hole = |&(r, off, z)| Cross {
+            r,
+            off,
+            through: true,
+            ..crossing(true, z, 0.0)
+        };
+        let out = self.branch + self.apart;
+        [branch(-out), branch(out)]
+            .into_iter()
+            .chain(self.holes.iter().map(hole))
+            .collect()
+    }
+
+    /// The body with every wall inset by `t`.
+    fn inset(&self, t: f64) -> Result<AtRestBody<f64>, topo::BooleanError> {
+        let (tol, r, half) = (Tol::witness(), BIG - t, REACH - t);
+        let seam = (self.across / BIG).asin();
+        let mut at = vec![-seam, seam];
+        at.extend(&self.far);
+        let next = at[1..].iter().copied().chain([2.0 * PI - seam]);
+        let outline = at.iter().zip(next).map(|(a, b)| {
+            let corner = Point2::new(r * a.cos(), r * a.sin());
+            (corner, ((b - a) / 4.0).tan())
+        });
+        let run = prism_at(outline.collect(), -half, 2.0 * half, tol);
+        self.run(&self.crosses())
+            .crossed(finished("the run", run, tol), t, tol)
+    }
+
+    fn run<'a>(&self, crosses: &'a [Cross]) -> Run<'a> {
+        Run {
             half: REACH,
-            arcs,
-            seam,
-            crosses: &[cross],
+            arcs: 2 + self.far.len(),
+            seam: 0.0,
+            crosses,
+        }
+    }
+
+    fn volume(&self, t: f64) -> f64 {
+        self.run(&self.crosses()).volume(t)
+    }
+}
+
+/// **A small face that every cut of it is covered at shells, and is not lost
+/// from the map.** The holes stand clear of its seams, and on the walls inset
+/// by 1 mm they are over all that the seams had between the branches, which
+/// draw back as far. The first three have a branch still on each seam, so each
+/// seam goes on for the stretch that its branch left, as it does in the inset
+/// drawing, and the faces are the drawing's:
+///
+/// - a hole beyond each seam, 0.3 mm clear of it: the face's middle is left
+///   between them;
+/// - the same with one far seam and not two, whose two sides stay two faces;
+/// - one hole in the middle, which grows over all of the face. What is left
+///   between the seams is on ground that the branches covered.
+///
+/// In the last the branches are off the seams too, and the face is one with
+/// those beyond them. No cut beside it is one that it had.
+#[test]
+fn a_small_face_whose_cuts_are_covered_shells() {
+    let t = 0.001;
+    let far = vec![1.75, 2.0 * PI - 1.75];
+    let beyond = vec![(0.0026, 0.0046, 0.0), (0.0026, -0.0046, 0.0)];
+    let two = SmallFace {
+        across: 0.0017,
+        far: far.clone(),
+        branch: 0.004,
+        apart: 0.0012,
+        holes: beyond,
+    };
+    let covered = SmallFace {
+        across: 0.0012,
+        holes: vec![(0.001, 0.0, 0.0)],
+        ..two.clone()
+    };
+    let narrow = SmallFace {
+        across: 0.0015,
+        branch: 0.0019,
+        apart: 0.00045,
+        holes: vec![(0.0026, 0.00455, 0.0), (0.0026, -0.00455, 0.0)],
+        ..two.clone()
+    };
+    let one = SmallFace {
+        far: vec![PI],
+        ..two.clone()
+    };
+    for (label, face, other) in [
+        ("a hole beyond each seam", two, [0, 0, 0]),
+        ("and one far seam", one, [0, 0, 0]),
+        ("a hole over all of it", covered, [0, 2, 0]),
+        ("the branches off the seams", narrow, [1, 0, 0]),
+    ] {
+        let built = |t| {
+            face.inset(t)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
         };
-        let [body, inset] = [0.0, 0.001].map(|t| run.inset(t, tol).unwrap());
-        assert_ne!(body.faces().count(), inset.faces().count(), "{label}");
-        let got = topo::shell(&body, 0.001, tol, geom_core::WorkAllowance::ONE).map(|_| ());
-        let Err(topo::ShellError::Face { error, .. }) = &got else {
-            panic!("{label}: it refuses, got {got:?}")
+        let (body, drawn) = (built(0.0), built(t));
+        let want = face.volume(0.0) - face.volume(t);
+        let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
+        let out = shells_as_said(label, &body, (t, 5.0), &[], (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(said.other_faces(&body), other, "{label}: {:?}", said.faces);
+        assert_eq!(said.faces.len(), drawn.faces().count(), "{label}");
+    }
+}
+
+/// **A shell's map is so wherever a hole stands beside a small face**
+/// ([`SmallFace`]): the face, its branches, one hole or two at random near its
+/// ends and its seams, and a thickness. Each part of the cavity is held to the
+/// faces that it lies over, and the volume to the drawing's.
+///
+/// A draw may refuse for the reasons that
+/// [`a_shell_does_not_depend_on_where_the_seams_are`] gives, and where what is
+/// left of a face is not read.
+#[test]
+fn a_hole_beside_a_small_face_leaves_the_map_so() {
+    let mut rng = test_utils::fuzz::start("shell_pipe_tee_small_face");
+    let wanted = test_utils::fuzz::scaled(4);
+    let tol = Tol::witness();
+    let (mut refused, mut asked) = (Vec::new(), 0);
+    while asked < wanted {
+        let t = rng.range(0.0006, 0.0013);
+        let across = rng.range(0.0008, 0.0025);
+        let holes = (0..1 + rng.below(2)).map(|k| {
+            let side = if k == 0 { 1.0 } else { -1.0 };
+            let r = rng.range(0.0008, 0.003);
+            (
+                r,
+                side * rng.range(0.0, across + r + 0.0006),
+                rng.range(-0.001, 0.001),
+            )
+        });
+        let holes: Vec<_> = holes.collect();
+        let face = SmallFace {
+            across,
+            far: vec![1.75, 2.0 * PI - 1.75],
+            branch: rng.range(across + 0.0002, 0.0045),
+            apart: rng.range(0.0003, 0.0018),
+            holes,
         };
-        use topo::ReplaceFaceError as R;
-        assert!(
-            matches!(**error, R::MovedEdgesMeet { .. } | R::CornerSection { .. }),
-            "{label}: {error:?}"
+        // What crosses the run is apart, on both walls, by a tenth of a
+        // millimetre, and the holes are inside it.
+        let crosses = face.crosses();
+        let clear = crosses.iter().enumerate().all(|(k, a)| {
+            crosses[..k].iter().all(|b| {
+                let grow = |c: &Cross| if c.hole { t } else { -t };
+                let reach = a.r + b.r + (grow(a) + grow(b)).max(0.0);
+                (a.z - b.z).hypot(a.off - b.off) > reach + 1e-4
+            }) && a.off.abs() + a.r + t < BIG - t - 1e-3
+        });
+        if !clear || face.branch < t + 2e-4 {
+            continue;
+        }
+        asked += 1;
+        let label = format!("{t} thick, {face:?}, {}", test_utils::fuzz::replay());
+        let body = match face.inset(0.0) {
+            Ok(body) => body,
+            Err(e) => {
+                refused.push(format!("{label}: it does not build: {e:?}"));
+                continue;
+            }
+        };
+        match topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE) {
+            Ok(out) => {
+                let want = face.volume(0.0) - face.volume(t);
+                is_sound(&label, &out.body, want, 1e-9 + 6e-3 * tol.eps() / want);
+                let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+                origins_stand(&label, (&body, &out.body), &said, (t, 6.0));
+            }
+            Err(e) => {
+                use topo::{CutTrouble, ReplaceFaceError as R};
+                let topo::ShellError::Face { error, .. } = &e else {
+                    panic!("{label}: it shells, got {e:?}")
+                };
+                match &**error {
+                    R::Escalated { .. }
+                    | R::CutNotLaid {
+                        why: CutTrouble::Touches | CutTrouble::TooNear | CutTrouble::WhichFace,
+                        ..
+                    } => refused.push(format!("{label}: {e}")),
+                    _ => panic!("{label}: it shells, got {e:?}"),
+                }
+            }
+        }
+    }
+    for why in &refused {
+        println!("{why}");
+    }
+    assert!(
+        refused.len() < wanted || tol.eps() > 1e-7,
+        "none of {wanted} shells: {refused:#?}"
+    );
+}
+
+/// **A cone of which the inset uses a face up shells, and says which**,
+/// whichever way it leans. The last of [`OTHER_FACES`] on a run whose wall is
+/// a cone with one seam, so on one side alone is there a small face between
+/// the holes.
+#[test]
+fn a_cone_whose_inset_uses_a_face_up_shells() {
+    let (t, tol) = (0.001, Tol::witness());
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let run = Run {
+        half: REACH,
+        arcs: 1,
+        seam: 30.0,
+        crosses: OTHER_FACES[3].3,
+    };
+    for slope in [-0.1, 0.25] {
+        let label = format!("a cone of slope {slope}");
+        let of = |inset| {
+            let about_y = frustum((BIG, slope, REACH), inset);
+            let up = placed(&about_y, Vec3::unit_x(), FRAC_PI_2, still);
+            let cone = placed(&up, Vec3::unit_z(), run.seam.to_radians(), still);
+            run.crossed(cone, inset, tol)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
+        };
+        let body = of(0.0);
+        let want = volume(&body) - volume(&of(t));
+        let rel = 1e-9 + 6e-3 * tol.eps() / want;
+        let out = shells_as_said(&label, &body, (t, 6.0), &[], (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(
+            said.other_faces(&body),
+            [0, 0, 1],
+            "{label}: {:?}",
+            said.faces
         );
-        let words = got.unwrap_err().to_string();
-        assert!(words.contains("turn"), "{label}: {words}");
     }
 }
 
@@ -1526,14 +2228,17 @@ fn a_hole_that_moves_alone_cuts_a_seam_and_leaves_one() {
     }
 }
 
-/// `body` with the walls of radius `from` offset by `by`.
+/// `body` with the first of its walls of radius `from` offset by `by`.
 fn wall_moved(label: &str, body: &mut Body<f64>, from: f64, by: f64) -> topo::OffsetOutcome {
+    let surface = |body: &Body<f64>, f: FaceKey| body.get_face(f).unwrap().surface;
     let worn = |k: &FaceKey| {
         matches!(body.face_surface(*k), Ok(geom::Surface::Cylinder { radius, .. })
             if (radius.get() - from).abs() < 1e-9)
     };
-    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).filter(worn).collect();
+    let mut faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).filter(worn).collect();
     assert!(!faces.is_empty(), "{label}: a wall of radius {from}");
+    let first = surface(body, faces[0]);
+    faces.retain(|&f| surface(body, f) == first);
     topo::replace_faces_offset(
         body,
         &faces,

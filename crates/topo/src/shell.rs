@@ -173,9 +173,11 @@
 //!
 //! The shell asks it at `Interval` and `Sym` over it. **At `f64`, `Probe` and
 //! `Sym<f64>` it does not ask yet, and there a curved crossing shells
-//! silently wrong.** The one exception is a body in which [`wall_clearance`]
-//! passed two flat walls nearer than two walls, with air between them. In such
-//! a body every curved solid is asked, at every scalar ([`CavityGate::asked`]).
+//! silently wrong.** The exceptions are a body in which [`wall_clearance`]
+//! passed two flat walls nearer than two walls, with air between them, and one
+//! with a round wall that has other faces inset, or a cut that the inset covers
+//! ([`MovedCells::remade`]). In such a body every curved solid is asked, at
+//! every scalar ([`CavityGate::asked`]).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -376,7 +378,7 @@ use crate::entity::{
 use crate::euler::EulerOpError;
 use crate::face_normal::plane_outward_normal;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
-use crate::moved_cells::{EdgeOrigin, MovedCells, VertexOrigin};
+use crate::moved_cells::{EdgeOrigin, FaceOrigin, MovedCells, VertexOrigin};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
@@ -1666,11 +1668,12 @@ pub struct ShellNaming {
     /// void faces included, since a void's wall is a wall too —
     /// in face-arena order.
     pub outer: Vec<(FaceKey, FaceKey)>,
-    /// Inner (cavity) twin face (result) ← the source face it was
-    /// offset from. Every source face, face-arena order — a designated
-    /// face's twin is listed too; it dies in the rim surgery and is
-    /// then in `dead`.
-    pub inner: Vec<(FaceKey, FaceKey)>,
+    /// Inner (cavity) twin face (result) ← what it is of the source faces
+    /// ([`FaceOrigin`]), face-arena order: one source face, but on a round
+    /// wall whose cuts the inset carried past what they met. There a source
+    /// face can have no twin, or several, or share one. A designated face's
+    /// twin is listed too; it dies in the rim surgery and is then in `dead`.
+    pub inner: Vec<(FaceKey, FaceOrigin)>,
     /// Inner twin edge (result) ← what it is of the source edges
     /// ([`EdgeOrigin`]), edge-arena order: one source edge, but on a round
     /// wall whose cuts the inset carried past what they met.
@@ -1706,16 +1709,17 @@ pub struct ShellNaming {
 }
 
 impl ShellNaming {
-    /// The cavity twin of a source face, in result keys. `None` for a
-    /// key the operand did not hold. A twin that has since died is
+    /// The cavity twin of a source face, in result keys: `None` where no
+    /// one face of the cavity is it, and for a key the operand did not
+    /// hold. A twin that has since died is
     /// still answered — the rows are historical — so a consumer that
     /// needs a LIVE key checks `dead` or the body.
     #[must_use]
     pub fn inner_of(&self, source: FaceKey) -> Option<FaceKey> {
         self.inner
             .iter()
-            .find(|(_, s)| *s == source)
-            .map(|&(twin, _)| twin)
+            .find(|(_, s)| *s == FaceOrigin::Face(source))
+            .map(|row| row.0)
     }
 
     /// The rim row of the chart a designated face belongs to. `None`
@@ -2361,7 +2365,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    let lifted = narrow_air || cells.remade();
+    cavity_embedded(&cavity, &mut scope, &solids, lifted, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -2375,7 +2380,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         shells: cavity
             .shells()
             .map(|(k, shell)| {
-                let opens = shell.faces.iter().any(|f| open_faces.contains(f));
+                // A chart opens whole, so where a face of the cavity is several
+                // of the operand's, one stands for them all.
+                let opens = |&f: &FaceKey| open_faces.contains(&cells.face(f).faces()[0]);
+                let opens = shell.faces.iter().any(opens);
                 let sign = if opens { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
             })
@@ -2423,7 +2431,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // result unnameable and is a kernel bug.
     for face in cavity_faces {
         let source = cells.face(face);
-        proven(&body.faces, source, EntityId::Face);
+        for &face in source.faces() {
+            proven(&body.faces, face, EntityId::Face);
+        }
         let twin = inserted
             .face(face)
             .unwrap_or_else(|| ungrafted(EntityId::Face(face)));
@@ -2517,8 +2527,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let designated = group[0];
         let sources: Vec<FaceKey> = group
             .iter()
-            .map(|&f| {
-                let moved = cells.moved_face(f);
+            .flat_map(|&f| cells.became(f))
+            .map(|moved| {
                 inserted
                     .face(moved)
                     .unwrap_or_else(|| ungrafted(EntityId::Face(moved)))
@@ -2799,7 +2809,11 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         edge_joins: _,
         source: _,
     } = naming;
-    let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().collect();
+    let faces: Vec<FaceKey> = outer
+        .iter()
+        .map(|row| row.0)
+        .chain(inner.iter().map(|row| row.0))
+        .collect();
     let mut edges: Vec<(EdgeKey, EdgeOrigin)> = inner_edges.clone();
     let mut vertices: Vec<(VertexKey, VertexOrigin)> = inner_vertices.clone();
     let mut designated: Vec<FaceKey> = Vec::new();
@@ -2852,7 +2866,9 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
     for &(_, s) in thickened {
         check(operand.get_shell(s).is_some(), &s, SOURCE);
     }
-    for s in faces.iter().map(|&(_, s)| s).chain(designated) {
+    let sources = outer.iter().map(|row| row.1);
+    let inner_sources = inner.iter().flat_map(|(_, origin)| origin.faces()).copied();
+    for s in sources.chain(inner_sources).chain(designated) {
         check(operand.get_face(s).is_some(), &s, SOURCE);
     }
     for s in edges.iter().flat_map(|(_, of)| of.edges()).chain(&crossed) {
@@ -2867,7 +2883,7 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             }
         }
     }
-    let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
+    let minted_f: BTreeSet<FaceKey> = faces.into_iter().chain(rim_faces).collect();
     let minted_e: BTreeSet<EdgeKey> = edges.iter().map(|row| row.0).collect();
     let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|row| row.0).chain(met).collect();
     for &f in dead_faces {
@@ -5501,8 +5517,8 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. [`CavityGate::asked`] says which
-/// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
-/// a pair across `narrow_air`.
+/// solids it asks of, by the scalar and by whether a refusal of the whole body
+/// was `lifted` for it.
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5529,11 +5545,11 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
-    narrow_air: bool,
+    lifted: bool,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, lifted);
     if asked.is_empty() {
         return Ok(());
     }
@@ -5651,9 +5667,9 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// A solid's cavity is asked only where the body holds a narrow slot
-    /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
-    /// wrong (module docs).
+    /// A solid's cavity is asked only where the body is one that a lifted
+    /// refusal stood in front of ([`CavityGate::asked`]). Elsewhere a curved
+    /// crossing shells silently wrong (module docs).
     WaitsOnTheEngineRows,
 }
 
@@ -5665,21 +5681,24 @@ impl CavityGate {
         }
     }
 
-    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
-    /// walls across `narrow_air` or did not.
+    /// **The solids asked**, of a body that a refusal was `lifted` for or was
+    /// not.
     ///
-    /// Where it did, every curved solid is asked at every scalar. A gate that
-    /// took that air for material refused the whole body, and so stood in
-    /// front of any curved wall in it that crosses another: a flat round
-    /// void's two ends part, while its rim may run through the wall round it,
-    /// and so may the rim of a second solid's void. A solid with flat faces
-    /// alone is read whole by [`wall_clearance`] and [`moved_walls_cross`].
+    /// Where one was, every curved solid is asked at every scalar: what refused
+    /// the whole body stood in front of any curved wall in it that crosses
+    /// another. Two are lifted. One took the air between two flat walls for
+    /// material ([`wall_clearance`]): a flat round void's two ends part, while
+    /// its rim may run through the wall round it, and so may the rim of a second
+    /// solid's void. The other asked that a round wall keep its faces and the
+    /// place of every cut ([`MovedCells::remade`]): two holes that grow into
+    /// each other can take a cut with them. A solid with flat faces alone is
+    /// read whole by [`wall_clearance`] and [`moved_walls_cross`].
     fn asked<T: Decide>(
         self,
         cavity: &Body<T>,
         scope: &mut crate::offset_together::Scope,
         solids: &[SolidKey],
-        narrow_air: bool,
+        lifted: bool,
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
@@ -5691,9 +5710,7 @@ impl CavityGate {
         };
         match self {
             Self::Asks => solids.to_vec(),
-            Self::WaitsOnTheEngineRows if narrow_air => {
-                solids.iter().copied().filter(curved).collect()
-            }
+            Self::WaitsOnTheEngineRows if lifted => solids.iter().copied().filter(curved).collect(),
             Self::WaitsOnTheEngineRows => Vec::new(),
         }
     }

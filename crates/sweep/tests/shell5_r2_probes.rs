@@ -398,7 +398,7 @@ fn r2_each_thin_solid_pairs_its_own_voids_twin() {
     .expect("well clear of every wall");
     let out = &shelled.body;
     assert_eq!(out.solids().count(), 3);
-    // `naming.inner` rows are (RESULT twin, SOURCE operand face).
+    // `naming.inner` rows are (RESULT twin, what it is of the operand).
     let inner = &shelled.naming.inner;
 
     for &(solid, shell) in &shelled.naming.thickened {
@@ -420,7 +420,7 @@ fn r2_each_thin_solid_pairs_its_own_voids_twin() {
             let source = inner
                 .iter()
                 .find(|(t, _)| *t == face)
-                .map(|(_, s)| *s)
+                .and_then(|(_, s)| s.face())
                 .expect("every twin face names a source");
             assert!(
                 own.contains(&source),
