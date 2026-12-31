@@ -2419,8 +2419,8 @@ pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
     NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
-    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
-    ThicknessVerdict, shell, shell_open,
+    RimPlace, RimShell, SeamPiece, ShellError, ShellNaming, ShellRetired, Shelled,
+    ThicknessRefusal, ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

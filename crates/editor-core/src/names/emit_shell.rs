@@ -18,7 +18,7 @@
 //! | `inner_vertices`, a [`VertexOrigin::Crossing`] | a corner only the cavity has | [`RoleSeg::Crossing`] of the cut's `Inner` name and the face's; the cut [`Sense::Enters`] what lies across where it ends, and [`Sense::Leaves`] it where it starts |
 //! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
 //! | `rims[i].parts[j].hollow_edges` / `hollow_vertices` | the hollow's boundary of a part | rows of `inner_edges` / `inner_vertices` verbatim, or pieces of one — no second role |
-//! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
+//! | `rims[i].seam_pieces` | what each band between two boundaries leaves of its region's seam | each the seam's own name, or its twin's `Inner` where the band is the hollow's, as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
 //! | `rims[i].crossings` | a vertex where two outlines cross | [`RoleSeg::RimCrossing`] of its two edges' names |
 //! | `rims[i].cut_edges`, `rims[i].cut_twins` | the pieces that the crossings divide an edge into | as `seam_pieces`, on the divided edge's own name or its twin's `Inner` |
 //! | `dead` | nothing | nothing — a designated face's own name VANISHES |
@@ -362,9 +362,9 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         target.name_ref_of(&ent(0, EntityKey::Edge(m)))
     });
     for rim in &rec.rims {
-        if rim.side == topo::RimShell::Outer {
-            for &(piece, source) in &rim.seam_pieces {
-                edges.push(source, Stretch::Part(piece));
+        for of in &rim.seam_pieces {
+            if of.of == topo::RimOutline::Opened {
+                edges.push(of.seam, Stretch::Part(of.piece));
             }
         }
         for &(piece, source) in &rim.cut_edges {
@@ -390,9 +390,11 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     // its twin's, and the name the divided edge carried.
     let mut divided: BTreeMap<(Vec<EdgeKey>, bool), Vec<EdgeKey>> = BTreeMap::new();
     for rim in &rec.rims {
-        let on_void = rim.side == topo::RimShell::Void;
         let seams = rim.seam_pieces.iter();
-        let seams = seams.map(|&(piece, of)| (piece, (vec![of], on_void)));
+        let seams = seams.map(|of| {
+            let twin = of.of == topo::RimOutline::Hollow;
+            (of.piece, (vec![of.seam], twin))
+        });
         let own = rim.cut_edges.iter();
         let own = own.map(|&(piece, of)| (piece, (vec![of], false)));
         let twins = rim

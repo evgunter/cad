@@ -174,8 +174,10 @@
 //! The shell asks it at `Interval` and `Sym` over it. **At `f64`, `Probe` and
 //! `Sym<f64>` it does not ask yet, and there a curved crossing shells
 //! silently wrong.** The one exception is a body in which [`wall_clearance`]
-//! passed two flat walls nearer than two walls, with air between them. In such
-//! a body every curved solid is asked, at every scalar ([`CavityGate::asked`]).
+//! passed two flat walls nearer than two walls, with air between them, or in
+//! which the hollow runs on past the end of an opened wall that goes all the
+//! way round ([`runs_on_past_an_opening`]). In such a body every curved solid
+//! is asked, at every scalar ([`CavityGate::asked`]).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -295,10 +297,15 @@
 //!   survives under its key and no face carries a ring. Built through a
 //!   POLE: one face whose seam ends there, its wrap tip (the cap a full
 //!   revolve mints), or two branches whose seams meet there (a cap cut
-//!   along a meridian). Built between two boundaries (one face
+//!   along a meridian). Where a wall rises round such a face, as round a
+//!   dome on a wider disc, the hollow runs on past its boundary, and it is
+//!   the hollow's side that survives and is cut ([`runs_on_from_a_pole`]).
+//!   Built between two boundaries (one face
 //!   walking one seam, the band a full revolve mints): that chart's rim
-//!   is TWO bands, one at each boundary, the second a face of its own
-//!   recorded as one more part of the rim ([`band_between_boundaries`]).
+//!   is TWO bands, one at each boundary, each a part of the rim
+//!   ([`band_between_boundaries`]). A band lies in the opened face, or,
+//!   where a wall rises beside the face there, past its end under that
+//!   wall, and faces the hollow.
 //!   A band of several branches between two boundaries refuses
 //!   [`ShellError::OpenFaceRimNotExpressible`].
 //! - **A window that does not wrap** is cut from its two regions, exactly as
@@ -1611,12 +1618,12 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                     own.chain(part.hollow_vertices.iter().map(|row| row.0))
                 })
                 .collect();
-            // `seam_pieces` is a map from each piece to the seam it
-            // divides, the outer seam's first piece keeping its key.
+            // A seam came to the pieces left of it and of its twin, which is
+            // on its carrier.
             let mut divided: std::collections::BTreeMap<EdgeKey, Vec<EdgeKey>> =
                 std::collections::BTreeMap::new();
-            for &(piece, seam) in &rim.seam_pieces {
-                divided.entry(seam).or_default().push(piece);
+            for of in &rim.seam_pieces {
+                divided.entry(of.seam).or_default().push(of.piece);
             }
             for (seam, mut pieces) in divided {
                 pieces.sort_unstable();
@@ -1743,8 +1750,9 @@ impl ShellNaming {
             .iter()
             .cloned()
             .chain(self.rims.iter().flat_map(|rim| {
-                let own = rim.seam_pieces.iter().chain(&rim.cut_edges);
+                let own = rim.cut_edges.iter();
                 own.map(|&(piece, of)| (piece, EdgeOrigin::Edge(of)))
+                    .chain(rim.seam_pieces.iter().map(SeamPiece::row))
                     .chain(rim.cut_twins.iter().cloned())
             }))
             .filter(|(result, source)| *source != EdgeOrigin::Edge(*result))
@@ -1794,7 +1802,8 @@ pub enum RimShell {
     /// The designated chart is on the operand's OUTER shell: the
     /// designated face survives as the rim, its cavity counterpart
     /// dies, and the ring's entities are inward twins (rows verbatim
-    /// from the `inner_*` rows).
+    /// from the `inner_*` rows). Where no part of the rim is the opened
+    /// face's ([`RimPart::of`]), the designated face dies.
     Outer,
     /// The designated chart is on an operand VOID: the counterpart's
     /// twin survives as the rim (it faces the gap), the designated
@@ -1812,6 +1821,16 @@ pub enum RimOutline {
     Opened,
     /// The hollow's section there, with its own.
     Hollow,
+}
+
+impl RimOutline {
+    /// The other region.
+    pub(crate) fn other(self) -> Self {
+        match self {
+            Self::Opened => Self::Hollow,
+            Self::Hollow => Self::Opened,
+        }
+    }
 }
 
 /// One face of a rim: what the opened face covers past the hollow, or the
@@ -1872,8 +1891,8 @@ impl RimPart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RimPlace {
     /// The only part of its region at the outer boundary. On a chart that
-    /// wraps its period, the band that the surviving side's own first face is
-    /// in.
+    /// wraps its period, the band at the first boundary, whichever region it
+    /// is in.
     Round,
     /// The only one at a hole and not at the outer boundary, where the opened
     /// face has just one hole. On a chart that wraps its period between two
@@ -1898,6 +1917,28 @@ pub struct RimCrossing {
     pub enters: bool,
 }
 
+/// **What a band between two boundaries leaves of a seam**
+/// ([`RimNaming::seam_pieces`]): the piece that the band is seamed along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeamPiece {
+    /// The piece (result). One at the start of its seam keeps the seam's key,
+    /// and one at its end is a mint.
+    pub piece: EdgeKey,
+    /// The seam of the designated chart (source).
+    pub seam: EdgeKey,
+    /// The region that the band lies in, whose seam this is a piece of: the
+    /// source seam itself, or, of the hollow's, its cavity twin (a row of
+    /// [`ShellNaming::inner_edges`]).
+    pub of: RimOutline,
+}
+
+impl SeamPiece {
+    /// The piece, and what the edge that it is a piece of is of the source.
+    fn row(&self) -> (EdgeKey, EdgeOrigin) {
+        (self.piece, EdgeOrigin::Edge(self.seam))
+    }
+}
+
 /// The rim a designated chart became.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RimNaming {
@@ -1914,22 +1955,10 @@ pub struct RimNaming {
     /// On a void the first is the twin of `sources[0]`, which is itself in
     /// `dead.faces`.
     pub parts: Vec<RimPart>,
-    /// Seam piece (result) ← the source seam of the designated chart it
-    /// is a piece of, where the rim surgery DIVIDED a seam, every piece
-    /// listed in seam order — the first keeping the divided edge's key.
-    /// A chart that wraps between two boundaries divides its seam into
-    /// one piece per band; with `side` `Outer` the divided edge is the
-    /// source seam itself, with `side` `Void` its cavity twin (a row of
-    /// [`ShellNaming::inner_edges`]). Empty on every other rim: a pole's
-    /// seams are cut short, each kept whole under its key.
-    ///
-    /// Not a checked list of mints ([`crate::lineage::Minted`]): every
-    /// row's second column is the source seam, and with `side` `Outer`
-    /// the first piece keeps that very key, so its row maps the seam to
-    /// itself, which a mint list refuses. The rows are a map from each
-    /// piece to the seam it divides, written once per rim from two keys
-    /// the surgery holds, and `Shelled::lineage` reads them as that map.
-    pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
+    /// What is left of the seams of a chart that wraps between two
+    /// boundaries, one piece to a band, in seam order. Empty on every other
+    /// rim: a pole's seams are cut short, each kept whole under its key.
+    pub seam_pieces: Vec<SeamPiece>,
     /// Every vertex where an outline of the opened face crosses one of the
     /// hollow's.
     pub crossings: Vec<RimCrossing>,
@@ -2361,7 +2390,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    let needs_it = narrow_air || runs_on_past_an_opening(body, &cavity, &cells, open_faces, band);
+    cavity_embedded(&cavity, &mut scope, &solids, needs_it, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -2548,11 +2578,20 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // over as a SEAMED BAND rather than a ring — a ring there would
         // be a face whose domain closes with no wrap edge to close it
         // across.
-        let survivor_chart = match side {
-            RimShell::Void => &sources,
-            RimShell::Outer => &group,
+        let (survivor_chart, other_chart) = match side {
+            RimShell::Void => (&sources, &group),
+            RimShell::Outer => (&group, &sources),
         };
         let wraps = wraps_its_period(&out, survivor_chart, band)?;
+        // Through a pole the band is a stretch of the larger region, and it is
+        // that region's side that survives: the smaller one's boundary is on
+        // its seam.
+        let exchanged =
+            wraps && runs_on_from_a_pole(&out, survivor_chart, other_chart, &twins, band)?;
+        let kept = match (side, exchanged) {
+            (RimShell::Outer, false) | (RimShell::Void, true) => RimOutline::Opened,
+            (RimShell::Void, false) | (RimShell::Outer, true) => RimOutline::Hollow,
+        };
         let beside_open = group
             .iter()
             .flat_map(|&face| face_neighbours(body, face))
@@ -2564,8 +2603,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             // two opened faces that share an edge leave no wall along it.
             return Err(ShellError::OpenFacesDisconnect { shell, components });
         }
-        let keeps = |which: RimShell| wraps && side == which;
-        let mouth = if keeps(RimShell::Outer) {
+        let keeps = |which: RimOutline| wraps && kept == which;
+        let mouth = if keeps(RimOutline::Opened) {
             None
         } else {
             Some(canonicalize_chart(
@@ -2576,7 +2615,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &mut naming.dead,
             )?)
         };
-        let counterpart = if keeps(RimShell::Void) {
+        let counterpart = if keeps(RimOutline::Hollow) {
             None
         } else {
             Some(canonicalize_chart(
@@ -2590,9 +2629,9 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let reduced = |face: Option<FaceKey>, chart: &[FaceKey]| {
             face.map_or_else(|| chart.to_vec(), |face| vec![face])
         };
-        let (host_faces, guest) = match side {
-            RimShell::Void => (reduced(counterpart, &sources), mouth),
-            RimShell::Outer => (reduced(mouth, &group), counterpart),
+        let (host_faces, guest) = match kept {
+            RimOutline::Hollow => (reduced(counterpart, &sources), mouth),
+            RimOutline::Opened => (reduced(mouth, &group), counterpart),
         };
         let Some(guest) = guest else {
             unreachable!("the side that dies in the glue is always reduced to one face")
@@ -2610,16 +2649,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             // A guest that kept its seam through the reduction is a band
             // itself, so the chart wraps between two boundaries rather
             // than through a pole.
-            let (second, seam_pieces) = if duplicate_in_loop(&out, guest, &[]).is_some() {
-                let made = band_between_boundaries(&mut out, &site, band, tol, &mut naming.dead)?;
-                (Some(made.face), made.seam_pieces)
+            let two = if duplicate_in_loop(&out, guest, &[]).is_some() {
+                let dead = &mut naming.dead;
+                Some(band_between_boundaries(&mut out, &site, band, tol, dead)?)
             } else {
                 seamed_band(&mut out, &site, band, tol, &mut naming.dead)?;
-                (None, Vec::new())
-            };
-            let of = match side {
-                RimShell::Outer => RimOutline::Opened,
-                RimShell::Void => RimOutline::Hollow,
+                None
             };
             let rows = PartRows {
                 operand: body,
@@ -2627,8 +2662,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 divided: &outline::Divided::default(),
                 crossings: &[],
             };
-            let mut parts = vec![rows.part(&out, &host_faces, of, RimPlace::Round)];
-            parts.extend(second.map(|face| rows.part(&out, &[face], of, RimPlace::Hole)));
+            let (parts, seam_pieces) = match two {
+                None => {
+                    let round = rows.part(&out, &host_faces, kept, RimPlace::Round);
+                    (vec![round], Vec::new())
+                }
+                Some(TwoBands { bands, seam_pieces }) => {
+                    let places = [RimPlace::Round, RimPlace::Hole];
+                    let parts = bands.into_iter().zip(places);
+                    let part = |((face, of), place)| rows.part(&out, &[face], of, place);
+                    (parts.map(part).collect(), seam_pieces)
+                }
+            };
             naming.rims.push(RimNaming {
                 sources: group,
                 side,
@@ -2845,7 +2890,8 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             crossed.extend(at.hollow.edges());
         }
         met.extend(crossings.iter().map(|at| at.vertex));
-        let own = seam_pieces.iter().chain(cut_edges);
+        edges.extend(seam_pieces.iter().map(SeamPiece::row));
+        let own = cut_edges.iter();
         edges.extend(own.map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
         edges.extend(cut_twins.iter().cloned());
     }
@@ -3603,11 +3649,12 @@ struct BandSite<'a> {
     designated: FaceKey,
 }
 
-/// What the surgery between two boundaries built: the second band's face,
-/// and the seam's pieces, each with the source seam it is a piece of.
-struct SecondBand {
-    face: FaceKey,
-    seam_pieces: Vec<(EdgeKey, EdgeKey)>,
+/// What the surgery between two boundaries built: each band's face and the
+/// region that it lies in, at the seam's start and at its end, and the pieces
+/// left of the seams.
+struct TwoBands {
+    bands: [(FaceKey, RimOutline); 2],
+    seam_pieces: Vec<SeamPiece>,
 }
 
 /// **The rim of a chart that wraps its period through a pole**, built
@@ -3857,6 +3904,50 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// Whether the region that `others` cover runs on past the boundary of the one
+/// that `survivors` do, on a chart that each wraps through a pole: one face
+/// whose one seam ends at its tip, where nothing else does. The hollow does so
+/// under a wall that rises round a dome, and the opened face round a void's.
+///
+/// A corner that is not placed is not past the boundary, and
+/// [`seamed_band`] refuses it.
+///
+/// # Errors
+///
+/// The band's escalation.
+fn runs_on_from_a_pole<T: Decide>(
+    body: &Body<T>,
+    survivors: &[FaceKey],
+    others: &[FaceKey],
+    twins: &TwinIndex,
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    let (&[_], &[other]) = (survivors, others) else {
+        return Ok(false);
+    };
+    let [seam] = interior_edges(body, survivors)[..] else {
+        return Ok(false);
+    };
+    let ends = edge_ends(body, seam);
+    let end = match ends.map(|v| valence(body, v) == 1) {
+        [true, false] => ends[1],
+        [false, true] => ends[0],
+        _ => return Ok(false),
+    };
+    let Some(corner) = guest_corner(body, other, twins, end) else {
+        return Ok(false);
+    };
+    let Some(curve) = body.proven_edge(seam).certified() else {
+        unreachable!("{seam:?} is a seam of a finished wall, which has no null edge")
+    };
+    let corner = body.resolve_vertex_point(corner, crate::live::Proven);
+    let placed = placed_on(curve.carrier(), curve.params(), corner, band)?;
+    Ok(matches!(
+        placed,
+        Some((geom_brep::curve_pair::Place::Past, _))
+    ))
+}
+
 /// The pole of a chart that wraps through one ([`seamed_band`]).
 #[derive(Clone, Copy)]
 enum Pole {
@@ -3866,42 +3957,47 @@ enum Pole {
     Branches(VertexKey),
 }
 
-/// **The rim of a chart that wraps its period between two boundaries**,
-/// built as TWO seamed bands: one between each boundary and its cavity
-/// twin, as a planar annular cap's two rim regions are one period over.
+/// **The rim of a chart that wraps its period between two boundaries**: a
+/// seamed band at each boundary, between it and the other region's outline
+/// there, as a planar annular cap's two rim regions are one period over.
 ///
-/// `site.host_faces` is one face walking one seam twice, from one
-/// boundary to the other — the band a full revolve mints — and the
-/// guest, the dying side, is that band's counterpart lying across the
-/// middle of it, its own seam left in place by the reduction (on a band
-/// there is no hole for the slit to split off).
+/// `site.host_faces` is one face walking one seam twice, from one boundary to
+/// the other (the band a full revolve mints), and the guest, the dying side,
+/// is another of the same chart, its own seam left in place by the reduction:
+/// on a band there is no hole for the slit to split off.
 ///
-/// The surgery is the pole's ([`seamed_band`]) applied at each end of
-/// the seam. The glue (`kfmrh`) makes the guest's boundary a ring of the
-/// host and `kemr` kills the guest's seam, leaving one ring per cavity
-/// boundary. The host's seam is cut twice between the ring corners
-/// (`split_edge`), so each outer piece has an inner end nothing else
-/// reaches; a strut along the seam's carrier joins each inner end to its
-/// ring corner (`mekr`), the middle piece is killed (`kemr`) and the side
-/// it parts off promoted to its own face (`mfkrh`), and each strut is
-/// collapsed (`kev`), re-anchoring its piece on the ring corner. What is
-/// left is the host face bounded by the seam's start boundary, the seam
-/// cut short and its cavity twin; and a new face, on the host's surface,
-/// bounded likewise at the seam's end. Both ring loops are absorbed and
-/// listed in `dead`, as are the guest's seam and the guest; the cut's
-/// scaffolding is in no row and is not. The seam's two pieces, the end's
-/// a mint, are the rim's [`RimNaming::seam_pieces`].
+/// **Which region each band lies in** is read at its boundary alone
+/// ([`region_at`]). Where the wall beside the opening goes down from it, the
+/// hollow ends inside the opened face, and the band is what the opened face
+/// covers past it. Where that wall rises, as a flange does, the hollow runs on
+/// past the opened face's boundary, and the band is what the hollow covers past
+/// the opened face: that wall's end, which faces the other way
+/// ([`outline`]).
 ///
-/// **The record.** The host is the rim's first part, and the second band one
-/// more ([`RimPlace::Hole`]): a part is one row whatever its face count. A
-/// band of more than one branch is refused here.
+/// **The surgery.** A band is cut from the seam of the region that it lies in.
+/// The glue ([`glue_ring`]) makes the guest's boundary a ring of the host.
+/// Each seam is cut (`split_edge`) between the bands that it is kept for, and
+/// what is kept for none dies (`kemr`), which parts the outlines at its two
+/// ends. So each band's seam piece has an inner end that nothing else reaches,
+/// and the other region's outline is a loop by itself. A strut along the
+/// seam's carrier joins the two (`mekr`) and is collapsed (`kev`), which
+/// re-anchors the piece on the outline's corner. The host's two loops are then
+/// the two bands' boundaries, and each is made a face (`mfkrh`) of the sense
+/// that its region gives it. The host's key stays with a band that lies in its
+/// own region, the seam's start before its end, and dies where neither does.
+///
+/// Absorbed loops, a seam's key that no piece keeps and the guest are listed
+/// in `dead`; the cuts' scaffolding is in no row and is not. A piece that ends
+/// at the seam's end is a mint ([`RimNaming::seam_pieces`]).
+///
+/// A band of more than one branch is refused here.
 fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     site: &BandSite<'_>,
     band: Band,
     tol: Tol,
     dead: &mut ShellRetired,
-) -> Result<SecondBand, ShellError<T>> {
+) -> Result<TwoBands, ShellError<T>> {
     let &BandSite {
         host_faces,
         guest,
@@ -3924,72 +4020,65 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
              face walking one seam, the band a full revolve mints",
         ));
     };
-    let at = |body: &Body<T>, he: HeKey| proven(&body.half_edges, he, EntityId::HalfEdge).start;
-    let point = |body: &Body<T>, v: VertexKey| body.resolve_vertex_point(v, crate::live::Proven);
-    let host_surface = proven(&body.faces, host, EntityId::Face).surface;
-    // The seam runs forward on its carrier from one boundary to the other.
-    let seam_plus = proven(&body.edges, seam, EntityId::Edge).he_plus;
-    let (b_start, b_end) = (at(body, seam_plus), body.proven_half_edge_end(seam_plus));
-    // The source seam the pieces are recorded against: on an outer
-    // designation the host is the designated chart and its seam is that;
-    // on a void's the host is the cavity twin, and its seam twins it.
-    let source_seam = match side {
-        RimShell::Outer => seam,
-        RimShell::Void => twins
-            .edges
-            .get(seam)
-            .unwrap_or_else(|| ungrafted(EntityId::Edge(seam)))
-            .edge()
-            .ok_or_else(|| {
-                not_expressible(
-                    "the inset parts the seam of the designated chart otherwise than the \
-                     designated face does",
-                )
-            })?,
+    let host_of = match side {
+        RimShell::Outer => RimOutline::Opened,
+        RimShell::Void => RimOutline::Hollow,
     };
-    let (Some(g_start), Some(g_end), Some((_, g1, g2))) = (
-        guest_corner(body, guest, twins, b_start),
-        guest_corner(body, guest, twins, b_end),
+    let host_surface = proven(&body.faces, host, EntityId::Face).surface;
+    // Each seam runs forward on its carrier from one boundary to the other.
+    let ends = edge_ends(body, seam);
+    let (Some(g_start), Some(g_end), Some((_, g1, _))) = (
+        guest_corner(body, guest, twins, ends[0]),
+        guest_corner(body, guest, twins, ends[1]),
         duplicate_in_loop(body, guest, &[]),
     ) else {
         return Err(not_expressible(
             "a seam of the designated chart has no corner of the cavity counterpart to end on",
         ));
     };
-    let guest_seam = (at(body, g1), at(body, g2));
-    if b_start == b_end || (guest_seam != (g_start, g_end) && guest_seam != (g_end, g_start)) {
+    let guest_seam = proven(&body.half_edges, g1, EntityId::HalfEdge).edge;
+    if ends[0] == ends[1] || edge_ends(body, guest_seam) != [g_start, g_end] {
         return Err(not_expressible(
             "the cavity counterpart's seam does not join the corners that stand for the \
              designated seam's two boundary ends",
         ));
     }
-    let (p_start, p_end) = (point(body, g_start), point(body, g_end));
-    // Each corner lies on the seam strictly between its boundaries, the
-    // start's corner nearer the start: each band is then the designated
-    // face's own, and not a stretch of its surface past a boundary.
-    //
-    // The seam's stretch is read through `along`, as the pole's is. From
-    // `start(he_plus)` to `end(he_plus)` it answers the seam's own
-    // carrier — `he_plus` fixes the parameter's direction (`entity.rs`)
-    // — so its parameters are the ones `split_edge` cuts at below.
-    let (s_start, s_end) = {
-        let (q_start, q_end) = (point(body, b_start), point(body, b_end));
-        let reach = along(body, seam, q_start, q_end, host_surface, band, designated)?;
-        let (Some(s_start), Some(s_end)) = (
-            strictly_inside(&reach, p_start, band)?,
-            strictly_inside(&reach, p_end, band)?,
-        ) else {
-            return Err(not_expressible(
-                "the cavity counterpart's corners do not project onto the designated chart's \
-                 seam strictly between its two boundaries, so the rim is not two bands of the \
-                 designated face",
-            ));
+    let zones = [
+        Zone::of(body, (host, host_of), seam, ends),
+        Zone::of(body, (guest, host_of.other()), guest_seam, [g_start, g_end]),
+    ];
+    // Every piece is one of the opened face's own seam, or of its twin.
+    let (own, twin) = match host_of {
+        RimOutline::Opened => (seam, guest_seam),
+        RimOutline::Hollow => (guest_seam, seam),
+    };
+    if twins.edges.get(twin) != Some(&EdgeOrigin::Edge(own)) {
+        return Err(not_expressible(
+            "the inset parts the seam of the designated chart otherwise than the designated \
+             face does",
+        ));
+    }
+
+    // ---- Every reading, before any write. ----
+    let mut kept: [[Option<T>; 2]; 2] = [[None; 2]; 2];
+    let mut regions = [0; 2];
+    for end in 0..2 {
+        let (zone, at) = region_at(body, &zones, end, designated, band)?;
+        kept[zone][end] = Some(at);
+        regions[end] = zone;
+    }
+    // Two corners on one seam: the start's comes before the end's, or the
+    // two bands are no two pieces of it.
+    for (zone, kept) in zones.iter().zip(kept) {
+        let [Some(first), Some(second)] = kept else {
+            continue;
         };
-        // Each corner inside, the order is one more gap, metered alike.
-        let scale = (q_end - q_start).norm() / (reach.param_end - reach.param_start);
+        let (q0, q1) = zone.ends_at(body);
+        let (s0, s1) = seam_params(body, zone.seam);
+        let scale = (q1 - q0).norm() / (s1 - s0);
         let sign = decide(
             ShellRead::BandCornersOrdered,
-            Margin::of((s_end - s_start) * scale),
+            Margin::of((second - first) * scale),
             band,
         )
         .map_err(|source| ShellError::Escalated {
@@ -4002,103 +4091,283 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
                  of the designated face",
             ));
         }
-        (s_start, s_end)
-    };
+    }
 
-    // The glue, as the pole's: the guest's boundary, seam and all,
-    // becomes a ring of the host.
-    let fused = glue_ring(body, host, guest, designated, tol, dead)?;
-    // The guest's seam dies, its two sides each a ring: the end's side is
-    // the new one, so the glue's loop stays the start's.
-    let (after_g1, _) = split_cycle(body, fused.ring, g1, g2);
-    let (first, second) = if after_g1.iter().any(|&he| at(body, he) == g_end) {
-        (g1, g2)
-    } else {
-        (g2, g1)
-    };
-    let parted = body.kemr(first, second).map_err(rim_error)?;
-    dead.edges.push(parted.killed_edge);
-    let (start_ring, end_ring) = (fused.ring, parted.ring);
+    // ---- The glue. ----
+    // The guest's boundary, seam and all, becomes a ring of the host, on the
+    // host's surface.
+    glue_ring(body, host, guest, designated, tol, dead)?;
 
-    // The cut: the seam keeps its start piece, then the middle, then the
-    // end piece, at the thirds between the two corners.
-    let third = (s_end - s_start) / T::from_f64(3.0);
-    let lower = body
-        .split_edge(seam, s_start + third, tol)
-        .map_err(rim_error)?;
-    let middle = lower.new_edge;
-    let upper = body
-        .split_edge(middle, s_end - third, tol)
-        .map_err(rim_error)?;
-    let (top, m_a, m_b) = (upper.new_edge, lower.vertex, upper.vertex);
-    let plus = |body: &Body<T>, e: EdgeKey| proven(&body.edges, e, EntityId::Edge).he_plus;
-    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
-        cycle_of(body, ring)
+    // ---- The cuts. ----
+    // The band whose loop stays the one the seams' cut leaves in place: the
+    // host's outer boundary is one that the host can stay the face of, where
+    // there is one.
+    let stays = usize::from(regions == [1, 0]);
+    // Each band's seam piece, with the vertex at its inner end.
+    let mut pieces: [Option<(EdgeKey, VertexKey)>; 2] = [None; 2];
+    for (zone, kept) in zones.iter().zip(kept) {
+        let seam = zone.seam;
+        let (s0, s1) = seam_params(body, seam);
+        let split =
+            |body: &mut Body<T>, edge, at| body.split_edge(edge, at, tol).map_err(rim_error);
+        let half = T::from_f64(0.5);
+        let spare = match kept {
+            [None, None] => seam,
+            [Some(at), None] => {
+                let cut = split(body, seam, at + (s1 - at) * half)?;
+                pieces[0] = Some((seam, cut.vertex));
+                cut.new_edge
+            }
+            [None, Some(at)] => {
+                let cut = split(body, seam, s0 + (at - s0) * half)?;
+                pieces[1] = Some((cut.new_edge, cut.vertex));
+                seam
+            }
+            // At the thirds between the two corners.
+            [Some(first), Some(second)] => {
+                let third = (second - first) / T::from_f64(3.0);
+                let lower = split(body, seam, first + third)?;
+                let upper = split(body, lower.new_edge, second - third)?;
+                pieces = [
+                    Some((seam, lower.vertex)),
+                    Some((upper.new_edge, upper.vertex)),
+                ];
+                lower.new_edge
+            }
+        };
+        if spare == seam {
+            dead.edges.push(seam);
+        }
+        sever(body, spare, zone.ends[stays]).map_err(rim_error)?;
+    }
+
+    // ---- The struts. ----
+    let mut seam_pieces = Vec::with_capacity(2);
+    for (end, piece) in pieces.into_iter().enumerate() {
+        let (piece, tip) = piece
+            .unwrap_or_else(|| unreachable!("the band at each end keeps one piece of its seam"));
+        let zone = regions[end];
+        let round = zones[1 - zone].leaves[end];
+        let corner = half_edge_start(body, round);
+        let data = proven(&body.edges, piece, EntityId::Edge);
+        let inward = [data.he_plus, data.he_minus]
             .into_iter()
-            .find(|&he| at(body, he) == v)
-            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
+            .find(|&he| half_edge_start(body, he) == tip)
+            .unwrap_or_else(|| unreachable!("{tip:?} is the end that {piece:?} was cut at"));
+        // The loop that goes is a ring.
+        let outer = proven(&body.faces, host, EntityId::Face).outer;
+        let from_tip = loop_of(body, round) != outer;
+        let (target, ring) = if from_tip {
+            (inward, round)
+        } else {
+            (round, inward)
+        };
+        let point = |body: &Body<T>, v| body.resolve_vertex_point(v, crate::live::Proven);
+        let (p_from, p_to) = (
+            point(body, half_edge_start(body, target)),
+            point(body, half_edge_start(body, ring)),
+        );
+        let stretch = along(body, piece, p_from, p_to, host_surface, band, designated)?;
+        let strut = body
+            .mekr(
+                crate::euler_ring::MekrSite::Cycles { target, ring },
+                stretch,
+                tol,
+            )
+            .map_err(rim_error)?;
+        dead.loops.push(strut.killed_ring);
+        // The strut's half that runs from the corner to the tip, which the
+        // collapse merges away.
+        let to_tip = if from_tip {
+            strut.he_minus
+        } else {
+            strut.he_plus
+        };
+        let p_corner = point(body, corner);
+        let moved = re_anchored(body, piece, tip, p_corner, designated, band)?;
+        body.kev_describing(to_tip, &[(piece, moved)], tol)
+            .map_err(rim_error)?;
+        seam_pieces.push(SeamPiece {
+            piece,
+            seam: own,
+            of: zones[zone].of,
+        });
+    }
+
+    // ---- The faces. ----
+    let outer = proven(&body.faces, host, EntityId::Face).outer;
+    let loops = [0, 1].map(|end| loop_of(body, zones[regions[end]].leaves[end]));
+    let held = usize::from(loops[1] == outer);
+    let promoted = |body: &mut Body<T>, ring, same: bool| {
+        let made = if same {
+            body.mfkrh_piece(ring)
+        } else {
+            body.mfkrh(ring, crate::euler::FaceSurface::Inherit)
+        };
+        made.map(|made| made.face).map_err(rim_error)
     };
-    // Both struts stand at the corners the seam's forward pass leaves its
-    // cut points from, so the middle's forward half parts the end's band
-    // off.
-    let strut_a = body
-        .mekr(
-            crate::euler_ring::MekrSite::Cycles {
-                target: plus(body, middle),
-                ring: leaving(body, start_ring, g_start),
-            },
-            along(
-                body,
-                seam,
-                point(body, m_a),
-                p_start,
-                host_surface,
-                band,
-                designated,
-            )?,
-            tol,
-        )
-        .map_err(rim_error)?;
-    dead.loops.push(strut_a.killed_ring);
-    let strut_b = body
-        .mekr(
-            crate::euler_ring::MekrSite::Cycles {
-                target: plus(body, top),
-                ring: leaving(body, end_ring, g_end),
-            },
-            along(
-                body,
-                top,
-                point(body, m_b),
-                p_end,
-                host_surface,
-                band,
-                designated,
-            )?,
-            tol,
-        )
-        .map_err(rim_error)?;
-    dead.loops.push(strut_b.killed_ring);
-    let middle_minus = proven(&body.edges, middle, EntityId::Edge).he_minus;
-    let parted = body
-        .kemr(plus(body, middle), middle_minus)
-        .map_err(rim_error)?;
-    // The parted side is wound as the host's own region was, so it is
-    // promoted as the host's piece and takes the host's bit (check 6
-    // reads it against the winding).
-    let made = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
-    // Each strut's `he_minus` runs from its ring corner to its cut point,
-    // which the collapse merges away.
-    let moved = re_anchored(body, seam, m_a, p_start, designated, band)?;
-    body.kev_describing(strut_a.he_minus, &[(seam, moved)], tol)
-        .map_err(rim_error)?;
-    let moved = re_anchored(body, top, m_b, p_end, designated, band)?;
-    body.kev_describing(strut_b.he_minus, &[(top, moved)], tol)
-        .map_err(rim_error)?;
-    Ok(SecondBand {
-        face: made.face,
-        seam_pieces: vec![(seam, source_seam), (top, source_seam)],
+    let mut faces = [host; 2];
+    faces[1 - held] = promoted(body, loops[1 - held], regions[1 - held] == 0)?;
+    if regions[held] != 0 {
+        // The host faces the wrong way for its own outer boundary, which so
+        // goes to the other band's face as a ring and comes back as a face.
+        let other = faces[1 - held];
+        body.kfmrh(other, host).map_err(rim_error)?;
+        dead.faces.push(host);
+        faces[held] = promoted(body, loops[held], regions[held] == regions[1 - held])?;
+    }
+    Ok(TwoBands {
+        bands: [0, 1].map(|end| (faces[end], zones[regions[end]].of)),
+        seam_pieces,
     })
+}
+
+/// One region of a chart that wraps between two boundaries, as the surgery
+/// there reads it ([`band_between_boundaries`]).
+struct Zone {
+    of: RimOutline,
+    seam: EdgeKey,
+    /// The seam's ends, at the start boundary and at the end one.
+    ends: [VertexKey; 2],
+    /// At each, the half-edge of the region's loop that leaves it along the
+    /// boundary.
+    leaves: [HeKey; 2],
+}
+
+impl Zone {
+    fn of<T: Real>(
+        body: &Body<T>,
+        (face, of): (FaceKey, RimOutline),
+        seam: EdgeKey,
+        ends: [VertexKey; 2],
+    ) -> Self {
+        let cycle = cycle_of(body, body.proven_face(face).outer().0);
+        let leaves = ends.map(|v| {
+            let along = |he: &HeKey| {
+                let half = proven(&body.half_edges, *he, EntityId::HalfEdge);
+                half.start == v && half.edge != seam
+            };
+            cycle.iter().copied().find(along).unwrap_or_else(|| {
+                unreachable!("{v:?} is on a boundary of {face:?} that its seam ends at")
+            })
+        });
+        Self {
+            of,
+            seam,
+            ends,
+            leaves,
+        }
+    }
+
+    fn ends_at<T: Decide>(&self, body: &Body<T>) -> (geom_core::Point3<T>, geom_core::Point3<T>) {
+        let [a, b] = self
+            .ends
+            .map(|v| body.resolve_vertex_point(v, crate::live::Proven));
+        (a, b)
+    }
+}
+
+/// **The region that the band at one end lies in**, as an index of `zones`,
+/// and where the other region's corner is on its seam. The band is what one
+/// region covers past the other's boundary, so it lies in the one whose seam
+/// runs on past the other's corner there.
+///
+/// Both ways are read: each region's corner against the other's seam.
+///
+/// # Errors
+///
+/// [`ShellError::OpeningTouched`] where a corner is at an end of the other's
+/// seam, [`ShellError::OpeningFilled`] where each is past it, so that the two
+/// have nothing in common, and [`ShellError::Escalated`] where it is not
+/// decided.
+fn region_at<T: Decide>(
+    body: &Body<T>,
+    zones: &[Zone; 2],
+    end: usize,
+    designated: FaceKey,
+    band: Band,
+) -> Result<(usize, T), ShellError<T>> {
+    use geom_brep::curve_pair::{Place, SpanEnd};
+    let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
+        face: designated,
+        what,
+    };
+    let read = |zone: usize| {
+        let corner = zones[1 - zone].ends[end];
+        let corner = body.resolve_vertex_point(corner, crate::live::Proven);
+        let Some(curve) = body.proven_edge(zones[zone].seam).certified() else {
+            unreachable!("a seam of a finished wall is no null edge")
+        };
+        placed_on(curve.carrier(), curve.params(), corner, band)?.ok_or_else(|| {
+            not_expressible(
+                "a seam of the designated chart has no carrier stretch to the counterpart's \
+                 corner",
+            )
+        })
+    };
+    let here = if end == 0 {
+        SpanEnd::Start
+    } else {
+        SpanEnd::Stop
+    };
+    let (on_host, on_guest) = (read(0)?, read(1)?);
+    match (on_host, on_guest) {
+        ((Place::End(at), _), _) | (_, (Place::End(at), _)) => Err(ShellError::OpeningTouched {
+            face: designated,
+            thicker: at == here,
+        }),
+        ((Place::Inside, at), (Place::Past, _)) => Ok((0, at)),
+        ((Place::Past, _), (Place::Inside, at)) => Ok((1, at)),
+        ((Place::Past, _), (Place::Past, _)) => Err(ShellError::OpeningFilled { face: designated }),
+        ((Place::Inside, _), (Place::Inside, _)) => Err(not_expressible(
+            "each of the designated face and the cavity counterpart runs on past the other at \
+             one boundary",
+        )),
+    }
+}
+
+/// Kills `edge`, both of whose sides are on one loop, which falls in two: the
+/// part that `stays` is on keeps the loop.
+fn sever<T: Decide>(
+    body: &mut Body<T>,
+    edge: EdgeKey,
+    stays: VertexKey,
+) -> Result<(), EulerOpError> {
+    let data = proven(&body.edges, edge, EntityId::Edge);
+    let (plus, minus) = (data.he_plus, data.he_minus);
+    let (after_plus, _) = split_cycle(body, loop_of(body, plus), plus, minus);
+    let on_plus = after_plus
+        .iter()
+        .any(|&he| half_edge_start(body, he) == stays);
+    // The first one's side is the ring.
+    let (first, second) = if on_plus {
+        (minus, plus)
+    } else {
+        (plus, minus)
+    };
+    body.kemr(first, second).map(|_| ())
+}
+
+fn half_edge_start<T: Real>(body: &Body<T>, he: HeKey) -> VertexKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).start
+}
+
+fn loop_of<T: Real>(body: &Body<T>, he: HeKey) -> LoopKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).parent_loop
+}
+
+/// The vertices that `edge` runs forward between on its carrier.
+fn edge_ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> [VertexKey; 2] {
+    let plus = proven(&body.edges, edge, EntityId::Edge).he_plus;
+    [half_edge_start(body, plus), body.proven_half_edge_end(plus)]
+}
+
+/// The parameters of a seam's own carrier that it runs between.
+fn seam_params<T: Decide>(body: &Body<T>, seam: EdgeKey) -> (T, T) {
+    let Some(curve) = body.proven_edge(seam).certified() else {
+        unreachable!("{seam:?} is a seam of a finished wall, which has no null edge")
+    };
+    curve.params()
 }
 
 /// **The rim glue**: `kfmrh` kills `guest`, its outer loop becoming a
@@ -4168,18 +4437,29 @@ fn strictly_inside<T: Decide>(
     corner: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Option<T>, ShellError<T>> {
-    let (s0, s1) = (stretch.param_start, stretch.param_end);
-    let Some(s) = stretch.carrier.param_near(corner, geom::mid_param(s0, s1)) else {
+    let ends = (stretch.param_start, stretch.param_end);
+    let placed = placed_on(&stretch.carrier, ends, corner, band)?;
+    Ok(placed
+        .and_then(|(place, s)| matches!(place, geom_brep::curve_pair::Place::Inside).then_some(s)))
+}
+
+/// Where `corner` projects onto `carrier` between `ends`, and its parameter
+/// there, read about their middle ([`strictly_inside`]). `None` where the
+/// carrier has no such parameter.
+fn placed_on<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    ends: (T, T),
+    corner: geom_core::Point3<T>,
+    band: Band,
+) -> Result<Option<(geom_brep::curve_pair::Place, T)>, ShellError<T>> {
+    let Some(s) = carrier.param_near(corner, geom::mid_param(ends.0, ends.1)) else {
         return Ok(None);
     };
-    let span = geom_brep::curve_pair::Span::new(&stretch.carrier, (s0, s1));
-    match span
+    let span = geom_brep::curve_pair::Span::new(carrier, ends);
+    let place = span
         .place_param(s, band)
-        .map_err(|source| ShellError::Escalated { source })?
-    {
-        geom_brep::curve_pair::Place::Inside => Ok(Some(s)),
-        _ => Ok(None),
-    }
+        .map_err(|source| ShellError::Escalated { source })?;
+    Ok(Some((place, s)))
 }
 
 /// A stretch of an edge's carrier ([`stretch_between`]).
@@ -5502,7 +5782,7 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. [`CavityGate::asked`] says which
 /// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
-/// a pair across `narrow_air`.
+/// a pair across a narrow slot's air.
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5529,11 +5809,11 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
-    narrow_air: bool,
+    needs_it: bool,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, needs_it);
     if asked.is_empty() {
         return Ok(());
     }
@@ -5638,6 +5918,43 @@ mod passing_rows {
     }
 }
 
+/// Whether the hollow runs on past the end of an opened face that goes all the
+/// way round, under a wall that rises beside it ([`region_at`]): a corner of
+/// the cavity that stands for an end of the face's seam lies past that end.
+///
+/// A corner that is not placed says nothing: the rim's own reading of it
+/// refuses.
+fn runs_on_past_an_opening<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    cavity: &Body<T>,
+    cells: &MovedCells,
+    open_faces: &[FaceKey],
+    band: Band,
+) -> bool {
+    let past = |seam: EdgeKey, v: VertexKey| {
+        let Some(curve) = body.proven_edge(seam).certified() else {
+            return false;
+        };
+        let corner = cavity
+            .vertices()
+            .map(|(corner, _)| corner)
+            .find(|&corner| cells.vertex(corner) == VertexOrigin::Vertex(v));
+        corner.is_some_and(|corner| {
+            let at = cavity.resolve_vertex_point(corner, crate::live::Proven);
+            matches!(
+                placed_on(curve.carrier(), curve.params(), at, band),
+                Ok(Some((geom_brep::curve_pair::Place::Past, _)))
+            )
+        })
+    };
+    open_faces.iter().any(|&face| {
+        let seams = interior_edges(body, &[face]);
+        !seams.is_empty()
+            && matches!(wraps_its_period(body, &[face], band), Ok(true))
+            && (seams.iter()).any(|&seam| edge_ends(body, seam).into_iter().any(|v| past(seam, v)))
+    })
+}
+
 /// **Which solids' cavities the shell asks the verdict door of**, by scalar.
 ///
 /// The door answers at every scalar with certification rights, but the
@@ -5651,7 +5968,7 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// A solid's cavity is asked only where the body holds a narrow slot
+    /// A solid's cavity is asked only where the body needs it
     /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
     /// wrong (module docs).
     WaitsOnTheEngineRows,
@@ -5665,10 +5982,12 @@ impl CavityGate {
         }
     }
 
-    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
-    /// walls across `narrow_air` or did not.
+    /// **The solids asked**, of a body that needs the question or does not:
+    /// one in which [`wall_clearance`] passed two walls across a narrow slot's
+    /// air, or [`runs_on_past_an_opening`].
     ///
-    /// Where it did, every curved solid is asked at every scalar. A gate that
+    /// Where it does, every curved solid is asked at every scalar. Either
+    /// refused the whole body without this question. A gate that
     /// took that air for material refused the whole body, and so stood in
     /// front of any curved wall in it that crosses another: a flat round
     /// void's two ends part, while its rim may run through the wall round it,
@@ -5679,7 +5998,7 @@ impl CavityGate {
         cavity: &Body<T>,
         scope: &mut crate::offset_together::Scope,
         solids: &[SolidKey],
-        narrow_air: bool,
+        needs_it: bool,
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
@@ -5691,7 +6010,7 @@ impl CavityGate {
         };
         match self {
             Self::Asks => solids.to_vec(),
-            Self::WaitsOnTheEngineRows if narrow_air => {
+            Self::WaitsOnTheEngineRows if needs_it => {
                 solids.iter().copied().filter(curved).collect()
             }
             Self::WaitsOnTheEngineRows => Vec::new(),

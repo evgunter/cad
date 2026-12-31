@@ -309,27 +309,41 @@ fn a_voids_cap_opens_to_a_seamed_band_of_its_twin() {
     mesh::tessellate(&body, 1e-2, tol).expect("the void's band triangulates");
 }
 
-/// **A cap that bulges past its equator does not open**: the cavity's
-/// narrower wall meets the sphere BELOW the junction with the vessel's
-/// own wall, so the region between the two is not a band of the
-/// designated face at all. Refused naming the shape, before any write.
+/// **A cap that bulges past its equator opens on its neck.** The cavity's
+/// narrower wall meets the sphere below the junction with the vessel's own
+/// wall, so the hollow runs on past the cap, and the neck's wall ends in the
+/// sphere carried on, facing the hollow: the band is the twin's, and the cap's
+/// own face dies.
 #[test]
-fn a_bulging_cap_whose_cavity_meets_the_sphere_below_the_wall_refuses_typed() {
-    let (body, _, _) = capped_vessel(0.5, 0.6, 120.0);
-    let cap = faces_on(&body, geom::SurfaceKind::Sphere);
-    match open(&body, &cap, 0.05) {
-        Err(ShellError::OpenFaceRimNotExpressible { face, what }) => {
-            assert_eq!(face, cap[0]);
-            assert!(
-                what.starts_with(
-                    "the cavity counterpart's corner does not project onto the designated \
-                     chart's seam between its boundary and the pole"
-                ),
-                "the refusal is the seam projection's, got {what:?}"
-            );
-        }
-        other => panic!("expected the rim's shape refusal, got {other:?}"),
-    }
+fn a_bulging_cap_opens_where_the_cavity_meets_the_sphere_below_the_wall() {
+    let tol = Tol::witness();
+    let (r, h, t) = (0.5, 0.6, 0.05);
+    let (vessel, rho, centre) = capped_vessel(r, h, 120.0);
+    let cap = faces_on(&vessel, geom::SurfaceKind::Sphere);
+    let shelled = open(&vessel, &cap, t).expect("the bulging cap opens");
+    let body = topo::test_support::finished("body", topo::Body::clone(&shelled.body), tol);
+    assert_eq!(topo::validate_geometric(&body, tol), Ok(()), "tier 3");
+    let rim = &shelled.naming.rims[0];
+    assert_eq!(rim.parts.len(), 1);
+    assert_eq!(rim.parts[0].of, topo::RimOutline::Hollow);
+    assert!(body.get_face(cap[0]).is_none(), "the opened face dies");
+    assert_eq!(rings_of(&body), 0, "a seamed band carries no ring");
+    // A foot of radius `a` from `low` up to the sphere, and the sphere from
+    // there on.
+    let vessel = |a: f64, low: f64| {
+        let below = (rho * rho - a * a).sqrt();
+        PI * a * a * (centre - below - low) + cap_volume(rho, rho + below)
+    };
+    let want = vessel(r, 0.0) - vessel(r - t, t);
+    let props = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("props");
+    assert!(
+        (props.enclosure.volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,
+        "volume: got {} (pad {}), want {want}",
+        props.enclosure.volume,
+        props.enclosure.volume_pad,
+    );
+    mesh::tessellate(&body, 1e-2, tol).expect("the band triangulates");
 }
 
 /// **A window on a half-cylinder is a ring, and it meshes.** The
@@ -730,7 +744,7 @@ fn a_whole_side_wall_disconnects_the_caps() {
 /// exactly those edges, the seam itself only where it kept its key.
 fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
     let rim = &shelled.naming.rims[0];
-    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|&(_, s)| s).collect();
+    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|of| of.seam).collect();
     seams.dedup();
     let [seam] = seams[..] else {
         panic!(
@@ -741,7 +755,7 @@ fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
     let mut want: Vec<topo::Cell> = rim
         .seam_pieces
         .iter()
-        .map(|&(piece, _)| topo::Cell::Edge(piece))
+        .map(|of| topo::Cell::Edge(of.piece))
         .collect();
     want.sort();
     assert_eq!(want.len(), 2, "{what}: one seam piece per band");

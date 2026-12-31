@@ -2,10 +2,11 @@
 id: a-flanged-tube-does-not-open-at-its-narrow-wall
 kind: issue
 title: A flanged tube, and a bobbin, do not open at their narrow wall
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: M
+closed: 2026-12-30
 ---
 
 A tube with a flange, the outline (4,0) (20,0) (20,10) (10,10) (10,40) (4,40)
@@ -28,6 +29,9 @@ past the boundary the flange's end, facing the other way: an outer boundary of
 its region and a hole of the other, on a chart that wraps. The seams of the two
 regions end on different corners there, which is what the surgery reads.
 
-*The row* is `a_flanged_tubes_narrow_wall_does_not_open`
-(`crates/sweep/tests/shell_openings_beside_risen_walls.rs`): it holds both bodies
-to this refusal, and is to be turned when they open.
+*Done.* Each band is cut from the seam of the region that it lies in
+(`band_between_boundaries`). Round a pole, as a dome on a wider disc, the band is
+a stretch of the larger region, whose side then survives (`runs_on_from_a_pole`).
+The rows are in
+`crates/sweep/tests/shell_openings_beside_risen_walls.rs`. A wall of two half
+faces is `a-wall-of-two-half-faces-does-not-open-beside-a-flange`.

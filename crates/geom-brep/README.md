@@ -1767,8 +1767,9 @@ cavity. An opening of several faces that share an edge refuses
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
 (`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
-and a wall that goes all the way round between two flanges, or beside one
-(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
+and one at a round wall of two half faces that goes on between two
+boundaries, or stands round a pole beside a flange
+(`work/shell/a-wall-of-two-half-faces-does-not-open-beside-a-flange.md`).
 At first the end square to the wall will refuse along an edge that is neither
 straight nor a circle, and where two curved walls that lean differently meet at
 the rim. The end square to the opening will refuse where the wall uses up a
@@ -1794,7 +1795,8 @@ one's outside just touches the other's inside, since something there is exactly
 
 - *Not yet*: whether the cavity crosses itself is asked in the interval
   lanes, and at `f64` only of a body that holds two flat walls closer
-  than `2t` with air between them, as a narrow slot's sides are. In any
+  than `2t` with air between them, as a narrow slot's sides are, or that
+  opens at a round wall with a flange beside it. In any
   other, at `f64`, **two curved walls closer than `2t` make a body that
   crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
