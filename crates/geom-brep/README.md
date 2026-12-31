@@ -1896,6 +1896,13 @@ means are such as these:
   stored, a frame's second axis and a loop's openings among them. The sign
   of a zero in a second axis is no difference: it says which way a
   placement was written.
+- **The same faces in the other order**, for how an edge's two faces meet:
+  one certificate is asked in one order, its surfaces' keys', and a reader
+  whose first face is the other one swaps the answer (`Contact::swapped`).
+  Exchanging the faces reverses `n₊ × n₋` at every point of the edge, so a
+  crossing's sign is the other one and the rest of what is decided stays. An
+  undecided reading is handed on as it was read, in the keys' order: it
+  quotes the margin of the first side left open, which the order chooses.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

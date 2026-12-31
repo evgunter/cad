@@ -10,6 +10,11 @@
 //! ([`crate::LocusCertificate`]), and every door that hands that certificate
 //! on hands this too.
 //!
+//! **One edge, one order**: whoever reads or makes an edge's certificate asks
+//! with the surfaces in the order of their keys ([`crate::SurfacePair`]), so
+//! one certificate serves them all. A reader whose first face is the other
+//! one swaps what it is handed ([`Contact::swapped`]).
+//!
 //! **What it covers is decided here, never on a door's word**
 //! ([`ContactCertificate::covers`]): every field of the support compared
 //! with the asker's, each value by [`Real::same_value`]. An edge that was

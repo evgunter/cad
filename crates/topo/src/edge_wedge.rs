@@ -160,7 +160,8 @@ fn walk_of<T: crate::props::AtRestPolicy>(
         walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
             .on_charts(images.0, images.1)
             .bounded_by(T::nurbs_lane())
-            .described_by(described),
+            .described_by(described)
+            .held_by(curve, [sides.plus.surface, sides.minus.surface]),
         sides,
     })
 }

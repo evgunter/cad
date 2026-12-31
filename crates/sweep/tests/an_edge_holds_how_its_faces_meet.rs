@@ -9,6 +9,9 @@
 //!   (`locus_certificate::read_or_derive`).
 //! - A cut far from an edge reads its contact off it: how many contacts a
 //!   cut reads afresh does not grow with the holes the plate has.
+//! - Check 4 asks with the face of `he_plus` first, and an edge holds its
+//!   contact in the order of its surfaces' keys: what check 4 reads off it is
+//!   what a reading in its own order gives.
 //! - An edge that moved holds nothing that is read there, and holds its own
 //!   again once a cut has read it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -30,9 +33,11 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
-use geom_brep::Certified;
 use geom_brep::locus_certificate::counts;
-use geom_core::{CertifiedEnclosure, Dual64, Interval, Point2, RigidMotion, Tol, Vec3};
+use geom_brep::{Certified, SideFace, WedgeVerdict, WedgeWalk};
+use geom_core::{
+    Band, CertifiedEnclosure, Dual64, Interval, Point2, RigidMotion, Tol, UnitVec3, Vec3,
+};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, brick, extruded, sketch_at};
 use topo::{AtRestPolicy, Body, BooleanResult, FinishedBody};
@@ -112,6 +117,22 @@ fn contacts<R>(op: impl FnOnce() -> R) -> ((u64, u64), R) {
     let out = op();
     let now = counts::of(Certified::Contact);
     ((now.0 - then.0, now.1 - then.1), out)
+}
+
+/// Two rods of one radius through the origin, along `z` and along `y`, each
+/// turned about its own axis so that no seam runs into a node of the two.
+fn crossed_rods<T>() -> [T::Finished; 2]
+where
+    T: AtRestPolicy,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
+{
+    let turn = |axis, angle: f64| RigidMotion::rotation(axis, T::from_f64(angle)).unwrap();
+    let f = T::from_f64;
+    let rod = extruded(sketch_at(f(-2.0)), vec![disc(0.0, 0.0, 0.5)], f(4.0), tol());
+    let rod = at_rest(&rod, tol());
+    let rod = rod.moved(&turn(UnitVec3::exact_z(), 0.4), tol()).unwrap();
+    let across = turn(UnitVec3::exact_x(), core::f64::consts::FRAC_PI_2);
+    [rod.moved(&across, tol()).unwrap(), rod]
 }
 
 /// A finish of each body of the certification corpus, and that it reads held
@@ -220,4 +241,74 @@ fn a_moved_plates_result_holds_its_contacts() {
     });
     assert!(many.0.1 > few.0.1 + 2 * 9, "the first: {few:?} {many:?}");
     assert_eq!(many.1.1, few.1.1 + 2 * 9, "the next: {few:?} {many:?}");
+}
+
+/// **Check 4 reads an edge in its own order, whichever way round the edge
+/// holds the contact.** Two rods of one radius crossing at right angles, each
+/// taken from the other and the two united: bodies at rest, whose creases
+/// run into the nodes. Every edge between two surfaces reads off its
+/// certificate the wedge that a walk with no certificate reads: its sign, its
+/// margin, and the ends it closes at. Creases held in either order are among
+/// them, and one held against the edge's own that closes at one end alone.
+/// *Breaks if* the held contact is handed on as it was asked: such a crease
+/// contradicts its own stations, and no such body is at rest.
+fn creases_read_in_the_edges_own_order<T>()
+where
+    T: AtRestPolicy + geom_core::Bounds,
+    T::Finished: core::ops::Deref<Target = Body<T>>,
+{
+    let band = Band::linear(tol()).unwrap();
+    let [a, b] = crossed_rods::<T>();
+    let whole = |result| match result {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("one body: {other:?}"),
+    };
+    // Creases whose keys stand with the edge and against it, and of each
+    // those that close at one end alone.
+    let mut seen = [[0; 2]; 2];
+    for body in [
+        cut::<T>(&a, &b),
+        cut::<T>(&b, &a),
+        whole(topo::union(&a, &b, tol())),
+    ] {
+        for (key, _) in body.edges() {
+            let sides = topo::readback::edge_sides(&body, key).unwrap();
+            let (plus, minus) = sides.surfaces();
+            if plus == minus {
+                continue;
+            }
+            let side = |side: topo::readback::EdgeSide| SideFace {
+                surface: body.get_surface(side.surface).unwrap(),
+                sense: body.get_face(side.face).unwrap().sense,
+            };
+            let curve = body.edge(key).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            let faces = [side(sides.plus), side(sides.minus)];
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], curve.carrier(), t0, t1);
+            let reach = topo::edge_wedge_reach(&body, key, band).unwrap();
+            let afresh = geom_brep::edge_wedge_over(&walk, reach.bounds(), band);
+            let ((held, _), read) = contacts(|| topo::edge_wedge(&body, key, band).unwrap());
+            assert_eq!(read, afresh, "{key:?}");
+            if let WedgeVerdict::Crease { closes, .. } = read
+                && held > 0
+            {
+                let [all, one_end] = &mut seen[usize::from(plus > minus)];
+                *all += 1;
+                *one_end += usize::from(closes.is_some_and(|c| c.start != c.end));
+            }
+        }
+    }
+    let [with, against] = seen;
+    assert!(with[0] > 0 && against[0] > 0, "held each way: {seen:?}");
+    assert!(against[1] > 0, "closing at one end alone: {seen:?}");
+}
+
+#[test]
+fn check_4_reads_a_held_contact_in_the_edges_own_order() {
+    creases_read_in_the_edges_own_order::<f64>();
+}
+
+#[test]
+fn check_4_reads_a_held_contact_in_the_edges_own_order_at_interval() {
+    creases_read_in_the_edges_own_order::<Interval>();
 }

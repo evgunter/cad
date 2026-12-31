@@ -337,6 +337,29 @@ pub(crate) enum Contact<T> {
     },
 }
 
+impl<T> Contact<T> {
+    /// **This contact, asked with the two faces exchanged.**
+    ///
+    /// The law: the reading is of `w = n₊ × n₋` along the carrier, and
+    /// exchanging the faces gives `n₋ × n₊ = −w` at every point of it. So a
+    /// crossing's sign is the other one. Whether `w` vanishes, where it
+    /// turns, and at which of the carrier's ends it closes
+    /// ([`CreaseCloses`]) are the carrier's and not a face's, and stay.
+    ///
+    /// It is a law of what is decided. A reading left undecided is so in
+    /// either order and under one name, and quotes the margin of the first
+    /// side it left open, which can be another one in the other order.
+    pub(crate) fn swapped(self) -> Self {
+        match self {
+            Self::Crossing(Crossed { sign, closes }) => Self::Crossing(Crossed {
+                sign: sign.flip(),
+                closes,
+            }),
+            stays @ (Self::Touching | Self::Mixed { .. } | Self::Crossings { .. }) => stays,
+        }
+    }
+}
+
 /// **The levers the caller holds over the whole edge**: a crossing's
 /// arm from below, a touch's reach as a station's touch is
 /// ([`crate::decide_at_reach`]). The cover folds each analytic face's own
@@ -7086,6 +7109,133 @@ mod tests {
                     T::NAME
                 );
             }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
+    /// **A contact read with its faces exchanged is the contact swapped**
+    /// ([`Contact::swapped`]), each of the two read afresh: creases of either
+    /// sign, along a line, a circle and a spline, one that closes at its
+    /// start alone and one at its end, a touch, and a pair whose crossing
+    /// changes sign on the way. Red where the swap keeps a crossing's sign,
+    /// exchanges the ends it closes at, or makes something else of a touch.
+    #[test]
+    fn a_contact_with_its_faces_exchanged_is_the_contact_swapped() {
+        fn cases<T: Decide + Debug>() {
+            let [ring, flat] = eight::<T>();
+            let arc = |ends: [f64; 2]| {
+                let count = 256_u32;
+                let at = |k: u32| f64::from(k) / f64::from(count);
+                let knots: Vec<f64> = [0.0]
+                    .into_iter()
+                    .chain((0..=count).map(at))
+                    .chain([1.0])
+                    .collect();
+                let points: Vec<_> = (0..=count)
+                    .map(|k| on_eight(ends[0] + (ends[1] - ends[0]) * at(k)))
+                    .collect();
+                spline::<T>(&knots, 1, &points)
+            };
+            let along_x = line([0.0; 3], [1.0, 0.0, 0.0]);
+            let rim = Curve3::circle(
+                p([0.0; 3]),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(T::one()),
+                Vec3::unit_x(),
+            );
+            let wall = cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+            let lying = cylinder([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 1.0);
+            let leaning = plane([0.0; 3], [0.0, 0.6, 0.8]);
+            let mut seen = [0; 6];
+            for (what, faces, carrier) in [
+                ("two planes", [&leaning, &floor()], &along_x),
+                ("a rim", [&wall, &floor()], &rim),
+                ("out of the saddle", [&ring, &flat], &arc([0.0, 0.5])),
+                ("into the saddle", [&ring, &flat], &arc([0.5, 0.0])),
+                ("through the saddle", [&ring, &flat], &arc([-0.5, 0.5])),
+                ("a touch", [&lying, &floor()], &along_x),
+            ] {
+                let read = |faces| read_spline(faces, carrier).unwrap().unwrap();
+                let (one, other) = (read(faces), read([faces[1], faces[0]]));
+                assert_eq!(
+                    format!("{:?}", one.swapped()),
+                    format!("{other:?}"),
+                    "{}: {what}",
+                    T::NAME
+                );
+                assert_eq!(format!("{:?}", one.swapped().swapped()), format!("{one:?}"));
+                for contact in [one, other] {
+                    seen[match contact {
+                        Contact::Crossing(Crossed { sign, closes }) => {
+                            match closes.map(|c| (c.start, c.end)) {
+                                Some((true, false)) => 0,
+                                Some((false, true)) => 1,
+                                _ if sign == NonzeroSign::Positive => 2,
+                                _ => 3,
+                            }
+                        }
+                        Contact::Touching => 4,
+                        Contact::Mixed { .. } | Contact::Crossings { .. } => 5,
+                    }] += 1;
+                }
+            }
+            assert_eq!(seen, [2; 6], "{}", T::NAME);
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
+    /// **A pair left undecided is so with its faces exchanged, under one
+    /// name**, and one that is decided is the other swapped, on either side
+    /// of the band's edges: two planes, and a ball in a pipe near its
+    /// equator. The margin quoted is not compared
+    /// ([`Contact::swapped`]). Red where an order decides what the other
+    /// leaves open.
+    #[test]
+    fn a_pair_left_undecided_is_so_with_its_faces_exchanged() {
+        fn cases<T: Decide + Debug>() {
+            let along_x = line([0.0; 3], [1.0, 0.0, 0.0]);
+            let rim = Curve3::circle(
+                p([0.0; 3]),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(T::one()),
+                Vec3::unit_x(),
+            );
+            let mut undecided = [0; 2];
+            for bands in [0.5, -1.001, 9.99, -20.0] {
+                let size = bands * band().zero();
+                let pairs = [
+                    (floor(), plane([0.0; 3], [0.0, size, 1.0]), &along_x),
+                    (
+                        sphere([0.0, 0.0, size], 1.0),
+                        cylinder([0.0; 3], [0.0, 0.0, 1.0], 1.0),
+                        &rim,
+                    ),
+                ];
+                for (kind, (one, other, carrier)) in pairs.into_iter().enumerate() {
+                    let word = |read: Option<Result<Contact<T>, Indeterminate>>| match read
+                        .expect("an identity reaches the pair")
+                    {
+                        Ok(contact) => format!("{contact:?}"),
+                        Err(open) => format!("undecided at {}", open.predicate),
+                    };
+                    let read = |faces| read_spline(faces, carrier);
+                    let swapped = read([&one, &other]).map(|read| read.map(Contact::swapped));
+                    undecided[kind] += u32::from(matches!(swapped, Some(Err(_))));
+                    assert_eq!(
+                        word(swapped),
+                        word(read([&other, &one])),
+                        "{}: pair {kind} at {size:e}",
+                        T::NAME
+                    );
+                }
+            }
+            assert!(
+                undecided.iter().all(|&n| n > 0),
+                "{}: {undecided:?}",
+                T::NAME
+            );
         }
         cases::<f64>();
         cases::<Interval>();
