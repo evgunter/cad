@@ -2,8 +2,9 @@
 id: main-red-thirty-five-new-nightly-rows-at-e530b1350b
 kind: issue
 title: Thirty-five new reds in the 12-30 nightly at e530b1350b
-status: open
+status: closed
 opened: 2026-12-30
+closed: 2026-12-31
 priority: P1
 cost: H
 ---
@@ -102,3 +103,7 @@ Every pin and re-bless passes at the default, 1e-6 and least ε on this branch
 after main `d9eba432602` was merged in.
 
 Nothing here traces to NEARPOINT.
+
+## Closed (2026-12-31)
+
+All thirty-five are greened: lane C's fifteen non-sweep rows in PR 12394 and lane B's twenty sweep rows in PR 12404 (the table lists 35 rows; the sweep share is twenty, not 21). The render lanes were an infra stop (the runner was shut down while compiling) and are read again at the next nightly. None traces to NEARPOINT.
