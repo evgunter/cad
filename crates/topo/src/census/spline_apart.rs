@@ -39,16 +39,13 @@ fn middle(x: Interval) -> Option<f64> {
     Some(mid_param(ends.lo(), ends.hi()))
 }
 
-/// The part of its wall a face covers: the control points of the wall's net
-/// restricted to a window that holds the face's region, and how far the face
-/// may lie off their hull.
+/// The part of its wall a face covers: the wall's net restricted to a window
+/// that holds the face's region, and how far the face may lie off its hull.
 struct Part {
-    net: Vec<Point3<Interval>>,
+    net: geom::surfaces::Pieces,
     allowance: Interval,
     /// How far from none the sheet's truest edge is ([`true_edge`]).
     edge: Interval,
-    /// About the middle of the net: it only aims a direction.
-    centre: Point3<f64>,
 }
 
 impl Part {
@@ -67,7 +64,9 @@ impl Part {
     /// The allowance is the zero width of `band`, within which each stored
     /// image was decided to lie on its edge ([`crate::cover::RowAllowance`]'s
     /// width, on the same terms), and the way from the sheet's end to where
-    /// an image runs past it, at the sheet's greatest speed.
+    /// an image runs past it, at a bound on the sheet's speed. An image runs
+    /// past by its rounding, and there the loosest bound will do: past by
+    /// more, the allowance is too wide and the face is not shown apart.
     fn of<T: geom_brep::ScalarLanes + Certifies>(
         body: &Body<T>,
         face: FaceKey,
@@ -90,52 +89,23 @@ impl Part {
         }
         let window = window?;
         // The window's meet with the sheet along one axis, and how far past
-        // the sheet's ends the window runs, in metres.
-        let clip = |(lo, hi): (Interval, Interval), (d0, d1): (Interval, Interval), speed| {
+        // the sheet's ends the window runs, in chart units.
+        let clip = |(lo, hi): (Interval, Interval), (d0, d1): (Interval, Interval)| {
             let (lo, hi) = (lo.ends()?.lo(), hi.ends()?.hi());
             let (d0, d1) = (d0.ends()?.hi(), d1.ends()?.lo());
             let at = |x: f64| Interval::from_bounds(x, x);
             let past = (at(d0) - at(lo)).max(at(hi) - at(d1)).max(Interval::zero());
             let kept = (lo.max(d0), hi.min(d1));
-            (kept.0 <= kept.1).then_some((kept, past * speed))
+            (kept.0 <= kept.1).then_some((kept, past))
         };
-        let (su, sv) = net.stretch_sup();
-        let (u, past_u) = clip(
-            (window.u_min, window.u_max),
-            net.knot_values_u().domain(),
-            su.get(),
-        )?;
-        let (v, past_v) = clip(
-            (window.v_min, window.v_max),
-            net.knot_values_v().domain(),
-            sv.get(),
-        )?;
-        let net = net.rect_net(u, v)?;
-        let along = |read: fn(&Point3<Interval>) -> Interval| {
-            let mids: Vec<f64> = net.iter().map(|p| middle(read(p))).collect::<Option<_>>()?;
-            let lo = mids.iter().copied().reduce(f64::min)?;
-            let hi = mids.iter().copied().reduce(f64::max)?;
-            Some(mid_param(lo, hi))
-        };
-        let centre = Point3::new(along(|p| p.x)?, along(|p| p.y)?, along(|p| p.z)?);
+        let (u, past_u) = clip((window.u_min, window.u_max), net.knot_values_u().domain())?;
+        let (v, past_v) = clip((window.v_min, window.v_max), net.knot_values_v().domain())?;
+        let (su, sv) = net.stretch_sup_of_net();
         Some(Self {
-            net,
-            allowance: band.zero_width().at::<Interval>() + past_u + past_v,
+            net: net.rect_pieces(u, v)?,
+            allowance: band.zero_width().at::<Interval>() + past_u * su.get() + past_v * sv.get(),
             edge,
-            centre,
         })
-    }
-
-    /// The part's range along `n` from `from`, whatever `n`'s length; `None`
-    /// where a reading has no ends.
-    fn range(&self, from: Point3<Interval>, n: Vec3<Interval>) -> Option<(f64, f64)> {
-        self.net.iter().map(|x| (*x - from).dot(n).ends()).try_fold(
-            (f64::INFINITY, f64::NEG_INFINITY),
-            |(lo, hi), read| {
-                let read = read?;
-                Some((lo.min(read.lo()), hi.max(read.hi())))
-            },
-        )
     }
 }
 
@@ -147,7 +117,7 @@ pub(super) fn on_spline<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// What holds a face, to be read along a direction.
 enum Hull<T: Real> {
     /// A spline face's part of its wall.
-    Part(Part),
+    Part(Box<Part>),
     /// Any other face's cover ([`crate::cover::face_cover`]), and how far the
     /// face may stand past what is read off it: its own error
     /// ([`super::face_pair::face_own_error`]), or the sweep's pad for a kind
@@ -159,7 +129,7 @@ impl<T: geom_brep::ScalarLanes + Certifies> Hull<T> {
     /// What holds `face`, or `None` where nothing is shown to.
     fn of(body: &Body<T>, face: FaceKey, band: Band) -> Option<Self> {
         if on_spline(body, face) {
-            return Part::of(body, face, band).map(Self::Part);
+            return Part::of(body, face, band).map(|part| Self::Part(Box::new(part)));
         }
         // cover-reader: refuses — the cover's range along a direction is taken from the gap to a spline face's net: a looser cover leaves the two faces not shown apart
         let cover = crate::cover::face_cover(body, face, band).ok()?;
@@ -185,44 +155,91 @@ impl<T: geom_brep::ScalarLanes + Certifies> Hull<T> {
         }
     }
 
-    /// The range along `n` from `from`, whatever `n`'s length; `None` where
-    /// a reading has no ends.
-    fn range(&self, from: Point3<f64>, n: Vec3<f64>) -> Option<(f64, f64)> {
-        let at = |x: f64| Interval::from_bounds(x, x);
+    /// How far it reaches from `from` along `n`, whatever `n`'s length;
+    /// `None` where a reading has no ends.
+    fn reach(&self, from: Point3<f64>, n: Vec3<f64>) -> Option<Far<'_>> {
         match self {
-            Self::Part(part) => part.range(
-                Point3::new(at(from.x), at(from.y), at(from.z)),
-                Vec3::new(at(n.x), at(n.y), at(n.z)),
-            ),
+            Self::Part(part) => {
+                let at = |x: f64| Interval::from_bounds(x, x);
+                let from = Point3::new(at(from.x), at(from.y), at(from.z));
+                let n = Vec3::new(at(n.x), at(n.y), at(n.z));
+                part.net.reach(from, n).map(Far::Part)
+            }
             Self::Cover(cover, _) => {
                 // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
                 //   place: a direction and a point chosen at f64 to read the cover along
                 let at = T::from_f64;
-                let (lo, hi) = cover.range_along(
+                let (_, hi) = cover.range_along(
                     Point3::new(at(from.x), at(from.y), at(from.z)),
                     Vec3::new(at(n.x), at(n.y), at(n.z)),
                 );
-                Some((lo.structure_ends()?.lo(), hi.structure_ends()?.hi()))
+                Some(Far::Cover(hi.structure_ends()?.hi()))
             }
         }
     }
 
     /// About the middle of it, which only aims a direction.
     fn centre(&self) -> Option<Point3<f64>> {
-        let part = match self {
-            Self::Part(part) => return Some(part.centre),
-            Self::Cover(..) => self,
+        let along = |x: f64, y: f64, z: f64| {
+            let far = |n| self.reach(Point3::origin(), n);
+            let mut ends = [far(Vec3::new(-x, -y, -z))?, far(Vec3::new(x, y, z))?];
+            // To a thirty-second of its width at either end: a coarser aim
+            // parts fewer pairs, and past this each end of a thread's wall
+            // is a cell or more a turn.
+            while let [lo, hi] = &ends
+                && let Some(wide) = [lo, hi]
+                    .iter()
+                    .position(|end| 32.0 * end.slack() > lo.most() + hi.most())
+            {
+                ends[wide].narrow()?;
+            }
+            let middle = mid_param(-ends[0].most(), ends[1].most());
+            middle.is_finite().then_some(middle)
         };
-        let along = |x, y, z| {
-            let (lo, hi) = part.range(Point3::origin(), Vec3::new(x, y, z))?;
-            Some(mid_param(lo, hi))
-        };
-        let centre = [
+        Some(Point3::new(
             along(1.0, 0.0, 0.0)?,
             along(0.0, 1.0, 0.0)?,
             along(0.0, 0.0, 1.0)?,
-        ];
-        (centre.iter().all(|x| x.is_finite())).then(|| Point3::new(centre[0], centre[1], centre[2]))
+        ))
+    }
+}
+
+/// How far what holds a face reaches along a direction ([`Hull::reach`]).
+enum Far<'a> {
+    /// A spline face's part, narrowed as far as a reading asks.
+    Part(geom::surfaces::Reach<'a>),
+    /// Any other face's cover, read whole.
+    Cover(f64),
+}
+
+impl Far<'_> {
+    /// It reaches no farther.
+    fn most(&self) -> f64 {
+        match self {
+            Self::Part(part) => part.most(),
+            &Self::Cover(far) => far,
+        }
+    }
+
+    /// No narrowing brings [`Self::most`] under it.
+    fn least(&self) -> f64 {
+        match self {
+            Self::Part(part) => part.least(),
+            &Self::Cover(far) => far,
+        }
+    }
+
+    /// How much [`Self::most`] may still come in: none once it is exact.
+    fn slack(&self) -> f64 {
+        let (most, least) = (self.most(), self.least());
+        if most > least { most - least } else { 0.0 }
+    }
+
+    fn narrow(&mut self) -> Option<()> {
+        match self {
+            Self::Part(part) => part.narrow(),
+            Self::Cover(_) => Some(()),
+        }
     }
 }
 
@@ -316,14 +333,46 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
     let directions = normals(a, fa)
         .chain(normals(b, fb))
         .chain(core::iter::once(to - from));
-    let gap = |direction: Vec3<f64>| {
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let n = Vec3::new(at(direction.x), at(direction.y), at(direction.z));
-        let ((p_lo, p_hi), (q_lo, q_hi)) = (p.range(from, direction)?, q.range(from, direction)?);
-        let between = (at(q_lo) - at(p_hi)).max(at(p_lo) - at(q_hi));
+    let at = |x: f64| Interval::from_bounds(x, x);
+    // The gap that is left ahead of `p` along `n`, with `q` beyond it, by how
+    // far the two reach toward each other.
+    let left = |n: Vec3<f64>, reaches: [f64; 2]| {
+        let n = Vec3::new(at(n.x), at(n.y), at(n.z));
+        let between = -(at(reaches[0]) + at(reaches[1]));
         let gap = between / n.norm() - p.allowance() - q.allowance();
-        let gap = q.with_edge(p.with_edge(gap));
-        gap.ends().map(|_| gap)
+        q.with_edge(p.with_edge(gap))
+    };
+    let parts = |gap: Interval| gap.ends().is_some_and(|gap| gap.lo() >= band.escalate());
+    // Each reach is narrowed until the gap parts the two, or until they cross
+    // past the band however far they come in, or all the way: a gap that is
+    // not definite either way is decided on the nets' own. A definite one is
+    // answered, and recorded, where the narrowing stopped.
+    let ahead = |n: Vec3<f64>| {
+        let mut ends = [p.reach(from, n)?, q.reach(from, -n)?];
+        loop {
+            let shown = left(n, [ends[0].most(), ends[1].most()]);
+            let slacker = usize::from(ends[1].slack() > ends[0].slack());
+            if parts(shown) || ends[slacker].slack() == 0.0 {
+                return shown.ends().map(|_| shown);
+            }
+            let hoped = left(n, [ends[0].least(), ends[1].least()]);
+            // While nothing of one is cut there is no hope to read: its least
+            // is no number's.
+            if hoped
+                .ends()
+                .is_some_and(|hoped| hoped.hi() <= -band.escalate())
+            {
+                return Some(hoped);
+            }
+            ends[slacker].narrow()?;
+        }
+    };
+    let gap = |direction: Vec3<f64>| {
+        let gap = ahead(direction)?;
+        if parts(gap) {
+            return Some(gap);
+        }
+        Some(gap.max(ahead(-direction)?))
     };
     let read = read_in_turn(OneCarrierRead::NetsApart, directions, |direction| {
         let ended = |ending| Ended { ending, report: () };
@@ -348,5 +397,69 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
             false
         }
         Err(never) => match never {},
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rows {
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Band, Tol};
+
+    use super::{OneCarrierRead, spline_faces_apart};
+    use crate::spline_region::rows::{ruled, sheet};
+
+    /// The part of `ruled(rows)` over `x` (in the chart, `0..=1`) by
+    /// `v0..=v1`, with a corner at each knot its sides pass, so that every
+    /// side is straight.
+    #[allow(clippy::cast_precision_loss)]
+    fn part(
+        rows: &[(f64, f64)],
+        x: (f64, f64),
+        (v0, v1): (f64, f64),
+    ) -> (crate::Body<f64>, crate::FaceKey) {
+        let n = rows.len() - 1;
+        let knots = (1..n)
+            .map(|i| i as f64 / n as f64)
+            .filter(|&k| v0 < k && k < v1);
+        let up: Vec<f64> = core::iter::once(v0).chain(knots).chain([v1]).collect();
+        let near = up.iter().map(|&v| (x.1, v));
+        let far = up.iter().rev().map(|&v| (x.0, v));
+        sheet(&ruled(rows), &near.chain(far).collect::<Vec<_>>())
+    }
+
+    /// **The first cell cut does not answer for the ones after it**: the
+    /// cell whose window reaches farthest is cut by the part's edge to just
+    /// under a flat face, and the next runs five units through that face.
+    /// The pair is not shown apart, and is answered as crossing: nothing is
+    /// left in band, which is where the first cell's own gap lies.
+    #[test]
+    fn a_part_is_read_past_its_first_cell_cut() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let wave = [(-1.0, 10.0), (-0.5, -5.0), (0.5, 5.0), (1.0, -5.0)];
+        // The first side of the wave passes z = 0 at two thirds of its cell.
+        let (a, wall) = part(&wave, (0.1, 0.9), (2.0 / 9.0, 0.9));
+        let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+        for gap in [30.0, 16.0, 5.0, 1.5, 0.0] {
+            let foot = gap * band.zero();
+            let block = crate::test_support::prism_z::<f64>(&square, foot, 1.0, Tol::witness());
+            let (b, under) = (&block.body, block.bottom_face);
+            for ((x, fx), (y, fy)) in [((&a, wall), (b, under)), ((b, under), (&a, wall))] {
+                let frame = Bracket::open();
+                assert!(!spline_faces_apart(x, fx, y, fy, band), "{gap} ε");
+                let read = frame.finish();
+                assert!(
+                    read.escalations.is_empty(),
+                    "{gap} ε: {:?}",
+                    read.escalations
+                );
+                assert_eq!(read.verdicts.len(), 1, "{gap} ε");
+                assert_eq!(
+                    read.verdicts[0].predicate,
+                    OneCarrierRead::NetsApart.erased(),
+                    "{gap} ε"
+                );
+            }
+        }
     }
 }
