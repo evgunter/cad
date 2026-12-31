@@ -2,8 +2,9 @@
 id: main-red-fifty-six-new-nightly-rows-and-the-teapot-at-ea04d42367
 kind: issue
 title: Fifty-six new reds in the 12-29 nightly at ea04d42367, and the teapot's volume outside its certified enclosure
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-31
 priority: P1
 cost: H
 ---
@@ -166,3 +167,7 @@ Each was run alone on main `ead2af0cdc1` at the ε it failed at.
   `work/embedcorner/a-square-cornered-loft-a-hundred-units-out-runs-out-of-cell-pairs-at-1e-6.md`.
 
 None traces to nearpoint.
+
+## Closed (2026-12-31)
+
+All fifty-six and the teapot are greened: lane A's teapot and 21 non-sweep rows (PRs 12278, 12356, 12358), lane C's ten sweep rows (PR 12339), lane B's eighteen (PR 12365) and lane A's seven (PR 12376), each named above with what settled, held, re-blessed or pinned it. The teapot's volume is right and its test's oracle was loose (LATHE P2). None traces to NEARPOINT.
