@@ -150,8 +150,9 @@ Each was run alone on main `ead2af0cdc1` at the ε it failed at.
   passes on other draws, so it is held, not pinned, on
   `work/canal/a-corner-of-three-planes-reads-a-point-as-replaced-that-stays-on-its-support-at-one-seed.md`.
 - **Already held:** the two `a_thin_plate_off_a_lofted_wall_settles_its_questions` rows were
-  the nightly's half-hour timeouts at the least ε, on QUAD's
-  `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
+  the nightly's half-hour timeouts at the least ε. Both turned slow at SECT's PR 11224,
+  so their row moved from QUAD to SECT:
+  `work/sect/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
 - **Re-blessed:** `a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`
   at the least ε. Since SECT's PR 11224 (fitted spans) three runs that stopped at the wall
   meet their resolution (the flat wall's `prism ∪ ball` and `prism ∖ ball`, the flared
