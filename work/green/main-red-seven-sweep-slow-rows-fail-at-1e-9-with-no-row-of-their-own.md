@@ -23,3 +23,16 @@ nothing was traced.
   `Interval`, the fillet escalates `BlendDecision::FaceTrims` at the chain. The open row
   `work/pcert/the-mirror-of-a-filleted-pocket-off-the-grid-escalates-its-rows-envelopes-at-1e-12.md` names this row
   for another refusal, at ε 1e-12.
+
+## Three of the seven (2026-12-30, GREEN lane A)
+
+On main `ead2af0cdc1`, each run alone:
+
+- `an_arc_extrudes_along_any_lean::a_slight_lean_builds_and_keeps_its_smooth_joints` passes
+  at every ε, since RESTFRONT's PR 12239.
+- `a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres`
+  passes at every ε, since RESTFRONT's PR 12206.
+- `a_questions_refinement_is_the_same_on_a_large_body::a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one`
+  turned at CANAL's PR 10641, and is pinned on
+  `work/canal/a-questions-small-column-meets-its-resolution-on-a-fraction-of-the-fixed-work-since-pr-10641.md`.
+
