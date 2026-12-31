@@ -105,6 +105,11 @@ runs with `gh api repos/evgunter/cad/actions/jobs/<id>/logs` first and name them
 as the script says. Do this every day: a test that goes from 3 seconds to 3
 minutes shows here and in no benchmark row.
 
+`tools/hist.py` puts six nights side by side, scaled to one machine's speed, by
+`P=<pattern>`, by what grew most (`G=<n>`) or by what is slowest (`K=<n>`), at
+`E=default` or `least` (2026-12-31; edit its nights first). It shows what
+yesterday's pair of nights hides: a test that has been slow for three nights.
+
 `tools/one.sh <bin> <test> <secs>` runs one test alone from a built test binary,
 from the crate's own folder, and `tools/fastset.py <tree> <target> <out>` runs
 the fast set from binaries built already (listed in `<target>.bins`).
@@ -117,6 +122,8 @@ self cost); `tools/cgself.py <profile> 30` lists one profile's own.
 A profile is `valgrind --tool=callgrind --callgrind-out-file=<out>
 <scn> validate 20` with `RAYON_NUM_THREADS=1`.
 
+`tools/samptop.sh <bin> <test> <first s> <n>` prints the innermost frames of n
+stacks of one test (edit the tree it runs in first).
 `tools/samp.sh` samples the stacks of one running test with gdb, and
 `tools/cells.sh` counts the cells each point inversion reads (both hold paths of
 this box; edit them first).
