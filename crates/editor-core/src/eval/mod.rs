@@ -9874,7 +9874,7 @@ mod tag {
         /// only by an opened one.
         opening_mode {
             FLAT = 1,
-            SQUARE = 2,
+            SQUARE_TO_WALL = 2,
             MITRED = 3,
         }
         /// A family's members ([`super::members`]): a member's key is
@@ -10644,7 +10644,7 @@ where
             if let Some(opening) = open.opening() {
                 h.write_tag(match opening.mode {
                     topo::OpeningMode::Flat => tag::opening_mode::FLAT,
-                    topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+                    topo::OpeningMode::SquareToWall => tag::opening_mode::SQUARE_TO_WALL,
                     topo::OpeningMode::Mitred => tag::opening_mode::MITRED,
                 });
             }
@@ -11860,6 +11860,9 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::RimStrip => 75,
         S::RimCrossing => 76,
         S::WallEnd => 77,
+        S::EndCorner => 78,
+        S::EndRunOn => 79,
+        S::EndSide => 80,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -12212,6 +12215,11 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         // carries `i`.
         RoleSeg::Inner(n) => h.name(n),
         RoleSeg::Rim(n) => h.name(n),
+        RoleSeg::EndCorner(n) => h.name(n),
+        RoleSeg::EndRunOn { edge, at } | RoleSeg::EndSide { edge, at } => {
+            h.name(edge);
+            h.name(at);
+        }
         RoleSeg::HoleRim { of, hole } => {
             h.write_u64(u64::from(*hole));
             h.name(of);
@@ -12686,6 +12694,9 @@ mod tag_vocabulary_tests {
             (SegTag::RimStrip, 75),
             (SegTag::RimCrossing, 76),
             (SegTag::WallEnd, 77),
+            (SegTag::EndCorner, 78),
+            (SegTag::EndRunOn, 79),
+            (SegTag::EndSide, 80),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }

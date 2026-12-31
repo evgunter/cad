@@ -10,7 +10,7 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, ShellError, Shelled, shell, shell_open};
+use pncad::topo::{AtRestBody, Opening, OpeningMode, ShellError, Shelled, shell, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -123,9 +123,17 @@ fn solid_bulb(flare: f64, tol: Tol) -> AtRestBody<f64> {
     finished("the solid bulb", turned(outline.into(), tol), tol)
 }
 
+/// The two agree on the bulb, whose walls stand upright at both its ends.
+const MODES: [OpeningMode; 2] = [OpeningMode::Flat, OpeningMode::SquareToWall];
+
 /// The solid bulb of flare `flare` shelled by the wall, its flat faces at
 /// the heights `at` opened.
-fn shelled(flare: f64, at: &[f64], tol: Tol) -> Result<Shelled<f64>, ShellError<f64>> {
+fn shelled(
+    flare: f64,
+    at: &[f64],
+    mode: OpeningMode,
+    tol: Tol,
+) -> Result<Shelled<f64>, ShellError<f64>> {
     let solid = solid_bulb(flare, tol);
     let open: Vec<_> = solid
         .faces()
@@ -136,7 +144,7 @@ fn shelled(flare: f64, at: &[f64], tol: Tol) -> Result<Shelled<f64>, ShellError<
         .map(|(face, _)| face)
         .collect();
     assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
-    match pncad::topo::test_support::flat(open) {
+    match Opening::of_list(open, mode) {
         None => shell(&solid, WALL, tol, WorkAllowance::ONE),
         Some(opening) => shell_open(&solid, WALL, &opening, tol, WorkAllowance::ONE),
     }
@@ -156,14 +164,17 @@ fn the_solid_bulb_shells_to_the_drawn_wall() {
             (&[][..], over_the_tube + plate(RO - WALL)),
             (&[ZTOP], over_the_tube),
         ] {
-            let shell = shelled(flare, open, tol)
-                .unwrap_or_else(|e| panic!("flare {flare}, open at {open:?}: {e:?}"));
-            let (v, pad) = volume("the shelled bulb", &shell.body, tol);
-            assert!(
-                (v - wall - plates).abs() <= pad + wall_pad + 1e-9,
-                "flare {flare}, open at {open:?}: {v} against {}",
-                wall + plates
-            );
+            for mode in MODES {
+                let what = format!("flare {flare}, open {mode} at {open:?}");
+                let shell =
+                    shelled(flare, open, mode, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let (v, pad) = volume("the shelled bulb", &shell.body, tol);
+                assert!(
+                    (v - wall - plates).abs() <= pad + wall_pad + 1e-9,
+                    "{what}: {v} against {}",
+                    wall + plates
+                );
+            }
         }
     }
 }
@@ -185,9 +196,11 @@ fn the_solid_bulb_opens_at_both_its_ends() {
     };
     let plate = PI * (RO - WALL).powi(2) * WALL;
     for flare in [FLARE, 24.0_f64.to_radians()] {
-        for (open, over_the_neck) in [(&[ZTUBE][..], plate), (&[ZTOP, ZTUBE], 0.0)] {
-            let what = format!("flare {flare}, open at {open:?}");
-            let made = shelled(flare, open, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let opened = [(&[ZTUBE][..], plate), (&[ZTOP, ZTUBE], 0.0)];
+        for ((open, over_the_neck), mode) in opened.into_iter().flat_map(|o| MODES.map(|m| (o, m)))
+        {
+            let what = format!("flare {flare}, open {mode} at {open:?}");
+            let made = shelled(flare, open, mode, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             pncad::topo::validate_geometric(&made.body, tol).expect(&what);
             let (got, pad) = volume(&what, &made.body, tol);
             let want = bulb_volume(flare) + over_the_neck;

@@ -4256,16 +4256,15 @@ Notes (verified honest, kept for the design conversation):
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
 
-- **F105** (added by SHELL's words for a flat wall with no place to end)
-  `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
-  whether a wall ended square to itself would end inside an opened body, on
-  how deep below the opened face that end lies, a length in metres. The
-  shell is refused before it is asked, and it says in that refusal whether
-  another end has a place; what it cannot decide offers none. So nothing that
-  a leaf certifies rests on it, and logged, it would leave an escalation
-  beside a refusal that is decided, as F75's would.
+- **F105** (added by SHELL's words for a wall with no place to end)
+  `topo/src/shell.rs` `shell_open_at`: once an opening is refused in one mode
+  for want of a place where a wall ends, the same opening asked in each other
+  mode, the whole run. The refusal is made before it is asked, and names the
+  mode that opens; nothing that the run built is handed on. Logged, its
+  escalations would stand beside a refusal that is decided, as F75's would.
 
-  **Kind: search.** It words a refusal that is made either way.
+  **Kind: aside.** It words a refusal that is made either way.
 
-  **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+  **Carried as `k_stats::unlogged("F105", ..)`**, one run for each other mode
+  that is built. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move.

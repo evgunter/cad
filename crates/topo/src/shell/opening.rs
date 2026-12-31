@@ -14,7 +14,7 @@ pub enum OpeningMode {
     /// Each wall ends straight in from the edge it shares with the opened
     /// face, square to itself, or on the opened face if it comes to that
     /// first.
-    Square,
+    SquareToWall,
     /// Each wall ends where it meets the opened face moved in as well, as
     /// it does in the closed shell.
     Mitred,
@@ -22,14 +22,14 @@ pub enum OpeningMode {
 
 impl OpeningMode {
     /// Every mode.
-    pub const ALL: [Self; 3] = [Self::Flat, Self::Square, Self::Mitred];
+    pub const ALL: [Self; 3] = [Self::Flat, Self::SquareToWall, Self::Mitred];
 
     /// The mode's one word, in a sentence and on a panel.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Flat => "flat",
-            Self::Square => "square",
+            Self::SquareToWall => "square to the wall",
             Self::Mitred => "mitred",
         }
     }
@@ -39,8 +39,8 @@ impl OpeningMode {
     #[must_use]
     pub const fn is_built(self) -> bool {
         match self {
-            Self::Flat => true,
-            Self::Square | Self::Mitred => false,
+            Self::Flat | Self::SquareToWall => true,
+            Self::Mitred => false,
         }
     }
 }

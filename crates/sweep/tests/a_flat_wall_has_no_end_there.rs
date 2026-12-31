@@ -34,7 +34,8 @@ fn flat_face(body: &Body<f64>, along: usize, at: f64) -> FaceKey {
 }
 
 /// A square end's half of a refusal's words.
-const SQUARE: &str = ". A square end would have one, and is not built yet. Recourse: ";
+const SQUARE: &str =
+    ". An end square to the wall has one. Recourse: open it square to the wall, or ";
 
 /// How `body` opened flat at `open` with walls of `t` refuses.
 fn refusal(body: &AtRestBody<f64>, t: f64, open: FaceKey) -> ShellError<f64> {
@@ -44,31 +45,33 @@ fn refusal(body: &AtRestBody<f64>, t: f64, open: FaceKey) -> ShellError<f64> {
 }
 
 /// `body` opened flat at `open` refuses for `want` beside `open`, naming
-/// both faces, and offers a square end where one has a place, `square`.
-fn no_end(body: &AtRestBody<f64>, t: f64, open: FaceKey, want: NoFlatEnd, square: bool) {
-    let refused = refusal(body, t, open);
+/// both faces. It offers a square end where the body opens square there,
+/// `square`, and nowhere else.
+fn no_end(body: &AtRestBody<f64>, t: f64, opened: FaceKey, want: NoFlatEnd, square: bool) {
+    let refused = refusal(body, t, opened);
     let said = refused.to_string();
     let ShellError::NoFlatEnd {
         face,
         wall,
         why,
-        square: offered,
+        instead: offered,
         ..
     } = refused
     else {
         panic!("wanted {want:?}, got {refused:?}")
     };
-    assert_eq!((face, why, offered), (open, want, square), "{said}");
+    let offers = square.then_some(OpeningMode::SquareToWall);
+    assert_eq!((face, why, offered), (opened, want, offers), "{said}");
     assert!(
         body.edges().any(|(e, _)| {
             let (a, b) = topo::readback::edge_sides(body, e)
                 .expect("a live edge")
                 .faces();
-            (a, b) == (open, wall) || (a, b) == (wall, open)
+            (a, b) == (opened, wall) || (a, b) == (wall, opened)
         }),
         "{wall:?} is beside the opened face"
     );
-    let [wall, open] = [wall, open].map(topo::EntityId::Face);
+    let [wall, open] = [wall, opened].map(topo::EntityId::Face);
     let begins = match want {
         NoFlatEnd::Smooth => format!(
             "the wall of {wall} has no one place to end flat in {open}, which is \
@@ -85,6 +88,9 @@ fn no_end(body: &AtRestBody<f64>, t: f64, open: FaceKey, want: NoFlatEnd, square
     assert_eq!(rest.starts_with(SQUARE), square, "{said}");
     assert_eq!(rest.contains("square"), square, "{said}");
     assert!(rest.contains("Recourse: "), "{said}");
+    let opening = Opening::of([opened], OpeningMode::SquareToWall);
+    let made = topo::shell_open(body, t, &opening, Tol::witness(), WorkAllowance::ONE);
+    assert_eq!(made.is_ok(), square, "{said}: {:?}", made.err());
 }
 
 /// The block of the rows below with the edges `rounds` takes rounded at `r`.
@@ -191,7 +197,7 @@ fn an_end_that_is_not_built_refuses_before_anything_is_read() {
                     refused.to_string(),
                     format!(
                         "a shell whose walls end {mode} beside an open face is not built yet, \
-                         only one whose walls end flat. Recourse: open it flat"
+                         only one whose walls end flat or square to the wall. Recourse: open it flat or square to the wall"
                     )
                 );
             }

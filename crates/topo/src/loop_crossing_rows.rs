@@ -1271,7 +1271,7 @@ fn a_door_reads<T: AtRestPolicy>(
 ) -> Result<(), crate::edges_apart::HowEdgesMeet> {
     let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
     let band = Band::linear(tol()).unwrap();
-    crate::edges_apart::edges_stand_apart(body, faces, &[edge].into(), band)
+    crate::edges_apart::edges_stand_apart(body, faces, (&[edge].into(), &[].into()), band)
         .map_err(|found| found.how)
 }
 
@@ -1347,8 +1347,13 @@ fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar:
             let in_gap = 1.25 < k.abs() && k.abs() < 9.5;
             let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
             let band = Band::linear(tol()).unwrap();
-            let apart =
-                crate::edges_apart::edges_stand_apart(&body, faces, &[a].into(), band).is_ok();
+            let apart = crate::edges_apart::edges_stand_apart(
+                &body,
+                faces,
+                (&[a].into(), &[].into()),
+                band,
+            )
+            .is_ok();
             if in_gap || (may_refuse && only_undecided(&body)) {
                 assert!(!apart, "{label}: a moved face's boundary");
                 undecided(&label, &body, &[a, b].map(Cell::Edge), |why| {

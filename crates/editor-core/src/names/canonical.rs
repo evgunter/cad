@@ -173,6 +173,9 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
         | RoleSeg::RimCrossing { .. }
+        | RoleSeg::EndCorner(_)
+        | RoleSeg::EndRunOn { .. }
+        | RoleSeg::EndSide { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
         | RoleSeg::OfPart(_)

@@ -534,14 +534,13 @@ fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
     bench.click_at([0.005, 0.02, 0.01]);
     bench.frames(2);
     assert!(asks(&bench), "{}", bench.driver.dump());
-    for mode in [OpeningMode::Square, OpeningMode::Mitred] {
-        match bench.driver.click(mode.word(), 0) {
-            Err(super::DriveError::Disabled { why, .. }) => assert!(
-                why.contains("not built yet") && why.contains(crate::shelltool::mode_says(mode)),
-                "{why}"
-            ),
-            other => panic!("{mode:?} is not built: {other:?}"),
-        }
+    let unbuilt = OpeningMode::Mitred;
+    match bench.driver.click(unbuilt.word(), 0) {
+        Err(super::DriveError::Disabled { why, .. }) => assert!(
+            why.contains("not built yet") && why.contains(crate::shelltool::mode_says(unbuilt)),
+            "{why}"
+        ),
+        other => panic!("{unbuilt:?} is not built: {other:?}"),
     }
     let commit = crate::tools::ToolKind::Shell.commit();
     bench.driver.click(&commit, 0).expect("the shell is made");
@@ -554,25 +553,27 @@ fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
         Some(Node::Shell { open, .. }) => open.opening().map(|opening| opening.mode),
         other => panic!("a shell, got {other:?}"),
     };
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    // Nothing was picked, so it is the mode that the tool starts at.
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
+    assert!(!matches!(bench.row(shell), RowStatus::Failed { .. }));
     bench.driver.select(shell).expect("selected");
     assert!(asks(&bench), "its own row: {}", bench.driver.dump());
-    let square = SessionOp::SetOpeningMode {
+    let mitred = SessionOp::SetOpeningMode {
         node: shell,
-        mode: OpeningMode::Square,
+        mode: unbuilt,
     };
-    bench.driver.app.perform_batch(vec![square]);
+    bench.driver.app.perform_batch(vec![mitred]);
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Square));
+    assert_eq!(mode(&bench), Some(unbuilt));
     assert!(
         matches!(bench.row(shell), RowStatus::Failed { .. })
-            && bench.says("Recourse: open it flat"),
+            && bench.says("Recourse: open it flat or square to the wall"),
         "{}",
         bench.driver.dump()
     );
     bench.driver.click("Undo", 0).expect("undone");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
 }
 
 /// **A shell's re-pick asks how the walls end wherever it holds a face**, as
@@ -625,13 +626,14 @@ fn a_shell_re_picked_asks_how_its_walls_end() {
     assert!(asks(&bench), "{}", bench.driver.dump());
     bench.driver.click(&commit, 0).expect("the face is opened");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    assert_eq!(mode(&bench), Some(crate::shelltool::STARTS_AT));
 
-    let square = SessionOp::SetOpeningMode {
+    // A mode that the tool does not start at.
+    let flat = SessionOp::SetOpeningMode {
         node: shell,
-        mode: OpeningMode::Square,
+        mode: OpeningMode::Flat,
     };
-    bench.driver.app.perform_batch(vec![square]);
+    bench.driver.app.perform_batch(vec![flat]);
     bench.driver.settle().expect("settles");
     re_pick(&mut bench);
     assert!(asks(&bench), "{}", bench.driver.dump());
@@ -644,13 +646,16 @@ fn a_shell_re_picked_asks_how_its_walls_end() {
             .expect("the re-pick is open");
         tool.opening().expect("a shell's").mode
     };
-    assert_eq!(held(&bench), OpeningMode::Square, "the mode it has");
-    bench.driver.click("flat", 0).expect("flat is built");
+    assert_eq!(held(&bench), OpeningMode::Flat, "the mode it has");
+    bench
+        .driver
+        .click("square to the wall", 0)
+        .expect("it is built");
     bench.driver.settle().expect("settles");
-    assert_eq!(held(&bench), OpeningMode::Flat);
+    assert_eq!(held(&bench), OpeningMode::SquareToWall);
     bench.driver.click(&commit, 0).expect("the mode is written");
     bench.driver.settle().expect("settles");
-    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    assert_eq!(mode(&bench), Some(OpeningMode::SquareToWall));
 }
 
 /// **What reads the node being worked out waits, by name**: its box in the

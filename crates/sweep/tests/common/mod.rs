@@ -57,6 +57,9 @@
 //! - [`latitude_seam`] — the same-surface latitude-seam fixtures and the
 //!   readers their rows run over them (body authoring plus readers that
 //!   evaluate no surface);
+//! - [`opened`] — bodies opened by the `shell` verb, and their check against
+//!   a hollow added up from the drawing (a check of a body, beside
+//!   [`census`]);
 //! - [`shell_operands`] — the `shell` verb's operands and the two role
 //!   readers its rows run over them (body authoring plus readers that
 //!   evaluate no surface, as [`latitude_seam`]);
@@ -264,6 +267,9 @@ pub mod sphere_recut;
 /// over stored carriers that evaluates no surface, so it routes here.
 pub mod maximal_spheres;
 
+/// Bodies that the `shell` verb opened, and what a row checks of one: body
+/// authoring, and readers of a result's volume and mesh.
+pub mod opened;
 /// The `shell` verb's operands — the vessel, the tube, the hollow box
 /// and the two-void box — and the two role readers a shell row runs
 /// over them. Body authoring plus readers that evaluate no surface, so

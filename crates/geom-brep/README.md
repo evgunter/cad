@@ -1753,25 +1753,47 @@ not the topology.
 The mode and the faces are one value (`topo::Opening`), which no opening is
 without and no closed shell has.
 
-*Not yet*: every end but the flat one
-(`work/shell/a-wall-does-not-end-square-to-the-opening.md`,
-`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). `OpeningMode::Square` is square to
-the wall. It and the mitred mode can be written, and refuse by name before any
-geometry is read (`ModeNotBuilt`). Square to the opening cannot be written.
-Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
-that a square end would have one where that is so. A flat wall that rises from the
-opened face's edge ends in that face's surface too, facing down into the
-cavity. An opening of several faces that share an edge refuses
+*Not yet*: the end square to the opening
+(`work/shell/a-wall-does-not-end-square-to-the-opening.md`), which cannot be
+written, and the mitred one (`work/shell/a-shell-has-no-mitred-rim.md`). That
+mode can be written, and refuses by name before any geometry is read
+(`ModeNotBuilt`). Where flat has no one place to end, the refusal says so
+(`NoFlatEnd`), and to end the walls square to themselves where that has an end. A
+flat wall that rises from the opened face's edge ends in that face's surface too,
+facing down into the cavity. An opening of several faces that share an edge
+refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
 (`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
 and a wall that goes all the way round between two flanges, or beside one
 (`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
-At first the end square to the wall will refuse along an edge that is neither
-straight nor a circle, and where two curved walls that lean differently meet at
-the rim. The end square to the opening will refuse where the wall uses up a
+The end square to the wall is not built (`NoSquareEnd`), where the mouth narrows,
+
+- along an edge that is neither straight nor a circle that the wall turns
+  with (`work/shell/a-square-end-along-an-elliptic-edge-is-not-built.md`);
+- beside a round whose radius is no more than `t`, whose end would close on
+  the round's axis;
+- at a corner where three walls or more end at different heights;
+- where two walls end at different heights and the step between them would
+  have an edge that is no line, circle or open conic;
+- where moving a round wall in carries its seam past a corner of the opening
+  (`work/shell/a-square-end-refuses-where-a-seam-slides-past-a-corner.md`);
+- along a side that the ends on either side of it use up
+  (`work/shell/a-short-side-of-a-mouth-between-two-square-ends-refuses.md`);
+- beside a wall that runs smoothly into the opened face, where the body is
+  too thin somewhere else under that face for the whole of it to be moved in as
+  deep as the end goes
+  (`work/shell/an-overhang-far-from-a-round-edge-refuses-a-square-opening.md`).
+
+It refuses too where the body is so shallow that an end would reach the wall
+across from it (`OpeningShallow`,
+`work/shell/a-shallow-tray-with-a-round-edge-does-not-open-square.md`).
+*An end square to its wall that the band reads no length away from the flat one is the flat
+one.* Where it does not tell the length between them from none, the opening
+refuses as undecided (`SquareEndUndecided`).
+
+The end square to the opening will refuse where the wall uses up a
 face, as it does a round narrower than itself
 (`work/shell/a-face-that-the-wall-uses-up-refuses-the-whole-shell.md`); along
 an edge where the wall changes from leaning in to leaning out, as at a tube cut
@@ -1788,9 +1810,12 @@ them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
 and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
-walls that leave none of the opening (`OpeningFilled`), and two walls of which
-one's outside just touches the other's inside, since something there is exactly
-`t` away (`OpeningTouched`).
+walls that leave none of the opening (`OpeningFilled`), a wall with no end square
+to itself behind a chamfer or a round narrower than it is (`NoSquareEnd`,
+`Behind`: a round in that face's place would have a radius under `t`), a wall
+that the end next to it would leave thinner than `t` (`Thinned`), and two walls of
+which one's outside just touches the other's inside, since something there is
+exactly `t` away (`OpeningTouched`).
 
 - *Not yet*: whether the cavity crosses itself is asked in the interval
   lanes, and at `f64` only of a body that holds two flat walls closer

@@ -1008,7 +1008,9 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, NoFlatEnd, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
-            Insert, OpenFaceRimNotExpressible, OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
+            Insert, OpenFaceRimNotExpressible, NoSquareEnd, SquareEndUndecided, EndCrosses,
+            OpeningShallow,
+            OpeningTouched, OpeningFilled, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
     }
@@ -1294,6 +1296,10 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFaceChartPartial { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
+                | S::NoSquareEnd { .. }
+                | S::SquareEndUndecided { .. }
+                | S::EndCrosses { .. }
+                | S::OpeningShallow { .. }
                 | S::OpeningTouched { .. }
                 | S::OpeningFilled { .. }
                 | S::Rim { .. }
@@ -7634,12 +7640,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             ),
             ("ChartSenseMixed", S::ChartSenseMixed { face, other }),
             (
-                "ModeNotBuilt(square)",
-                S::ModeNotBuilt {
-                    mode: topo::OpeningMode::Square,
-                },
-            ),
-            (
                 "ModeNotBuilt(mitred)",
                 S::ModeNotBuilt {
                     mode: topo::OpeningMode::Mitred,
@@ -7651,7 +7651,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Smooth,
-                    square: true,
+                    instead: Some(topo::OpeningMode::SquareToWall),
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7661,7 +7661,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Short,
-                    square: false,
+                    instead: None,
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7690,6 +7690,82 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::OpenFaceRimNotExpressible {
                     face,
                     what: "a rim on a cone that is not a circle",
+                },
+            ),
+            (
+                "NoSquareEnd(round)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Round,
+                    instead: None,
+                },
+            ),
+            (
+                "NoSquareEnd(edge)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Edge,
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "NoSquareEnd(thinned)",
+                S::NoSquareEnd {
+                    face,
+                    wall: other,
+                    why: topo::SquareEndBar::Thinned,
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "SquareEndUndecided(lean)",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    of: topo::UndecidedEnd::Lean,
+                    source: diag(),
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "SquareEndUndecided(corner)",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    of: topo::UndecidedEnd::Corner,
+                    source: diag(),
+                    instead: None,
+                },
+            ),
+            (
+                "SquareEndUndecided(clear)",
+                S::SquareEndUndecided {
+                    face,
+                    wall: other,
+                    of: topo::UndecidedEnd::Clear,
+                    source: diag(),
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "EndCrosses",
+                S::EndCrosses {
+                    face,
+                    wall: other,
+                    other: face,
+                    instead: Some(topo::OpeningMode::Flat),
+                },
+            ),
+            (
+                "OpeningShallow",
+                S::OpeningShallow {
+                    face,
+                    across: other,
+                    gap: 0.0015,
+                    needed: 0.002,
+                    instead: Some(topo::OpeningMode::Flat),
                 },
             ),
             (

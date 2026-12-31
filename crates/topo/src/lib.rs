@@ -399,6 +399,7 @@ mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
+pub(crate) mod square_end;
 pub(crate) mod stands;
 pub(crate) mod star;
 mod straight_edge;
@@ -2418,9 +2419,9 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
-    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
-    ThicknessVerdict, shell, shell_open,
+    EndEdge, NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline,
+    RimPart, RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, SquareEndBar,
+    ThicknessRefusal, ThicknessVerdict, UndecidedEnd, WallEnd, WallEnds, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;

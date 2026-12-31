@@ -81,3 +81,6 @@ and the top of a box with all twelve, are the same case
   face, and say that the two run smoothly together. The square end is what
   opens it (`work/shell/a-wall-does-not-end-square-at-an-opening.md`). Where
   the wall uses up the round's radius, the refusal is still the radius's.
+- 2026-12-29 — the square mode opens a wall that runs smoothly into a round
+  (PR 10930): `a_box_with_round_uprights_opens_at_a_side`
+  (`crates/sweep/tests/shell_square_ends.rs`).

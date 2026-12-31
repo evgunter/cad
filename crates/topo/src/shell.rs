@@ -3,8 +3,9 @@
 //! **Shelling** turns a solid into a thin-walled one: the boundary is
 //! offset inward by the wall thickness, and the hollow is either kept
 //! closed (a cavity) or opened by designating faces whose material is
-//! removed, leaving annular rims where the wall's thickness shows
-//! (`crates/geom-brep/README.md`'s vocabulary, unchanged).
+//! removed. How the walls end beside those, and so where their thickness
+//! shows, is the caller's [`OpeningMode`] (`crates/geom-brep/README.md`, O4,
+//! *Opened*).
 //!
 //! # The operand is at rest
 //!
@@ -383,8 +384,10 @@ use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow
 
 mod opening;
 mod outline;
+mod square;
 
 pub use opening::{OpenFaces, Opening, OpeningMode};
+pub use square::SquareEndBar;
 
 geom_core::decisions! {
     /// What a shelling reads of its opened faces.
@@ -452,8 +455,23 @@ geom_core::decisions! {
         MovedWallSide,
         /// Which of two crossings comes first along the line.
         MovedWallOrder,
-        /// A wall ended square to itself ends below the opened face.
-        SquareEndInside,
+        /// A wall's strip has its foot below the opened face.
+        StripStands,
+        /// A torus's circle runs round its axis, or round its tube.
+        CircleTurns,
+        /// A strip's round foot has a radius.
+        FootRound,
+        /// Two places at a mouth's corner are apart.
+        EndsMeet,
+        /// Which of two ends at a mouth's corner reaches deeper.
+        DeeperEnd,
+        /// What is left of an edge that ends at a mouth's corner has a length.
+        EndRunsOn,
+        /// A square end runs through what is straight in from the face next to
+        /// it, for a length.
+        WallLeft,
+        /// The middle of a chord is on the surface of an end.
+        ChordOnEnd,
     }
 }
 
@@ -646,8 +664,8 @@ pub enum ShellError<T: Real> {
         wall: FaceKey,
         /// Which of the two ways it has none.
         why: NoFlatEnd,
-        /// Whether a square end has a place there.
-        square: bool,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
         /// The face-replacement door's refusal of the cavity.
         error: Box<ReplaceFaceError<T>>,
     },
@@ -677,9 +695,9 @@ pub enum ShellError<T: Real> {
         components: usize,
     },
     /// A designated face shares its chart with faces of its own solid
-    /// that were NOT designated. The offset doors move a solid's wearers
-    /// of a chart as one — the group door's own contract — so a chart
-    /// cannot stay for one face and go in for another.
+    /// that were NOT designated, and the walls end flat
+    /// ([`OpeningMode::Flat`]): a chart cannot stay for one face and go in
+    /// for another, and between the two there is no edge for a flat end.
     OpenFaceChartPartial {
         /// The designated face.
         face: FaceKey,
@@ -715,6 +733,60 @@ pub enum ShellError<T: Real> {
         face: FaceKey,
         /// Which of the shapes above it is.
         what: &'static str,
+    },
+    /// **A wall beside an opened face has no square end the kernel builds**,
+    /// with the walls' ends asked for square ([`OpeningMode::SquareToWall`]).
+    NoSquareEnd {
+        /// The designated face.
+        face: FaceKey,
+        /// The wall.
+        wall: FaceKey,
+        /// Which of the walls' ends it is that is not built.
+        why: SquareEndBar,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
+    },
+    /// **How a wall ends square is not decided** ([`OpeningMode::SquareToWall`]).
+    SquareEndUndecided {
+        /// The designated face.
+        face: FaceKey,
+        /// The wall.
+        wall: FaceKey,
+        /// What of its end is not.
+        of: UndecidedEnd,
+        /// The length read.
+        source: Indeterminate,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
+    },
+    /// **A wall that ends square runs into another wall**
+    /// ([`OpeningMode::SquareToWall`]): its end, or the wall just behind it, comes to
+    /// the inner side of a wall across from it, or to that wall's own end.
+    EndCrosses {
+        /// The designated face.
+        face: FaceKey,
+        /// The wall that ends square beside it.
+        wall: FaceKey,
+        /// The face whose wall it comes to.
+        other: FaceKey,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
+    },
+    /// **The body is too shallow at an opening for its walls to end square**
+    /// ([`OpeningMode::SquareToWall`]): a wall's end reaches in from the opened face
+    /// as far as the inner side of the wall across from it, or farther. It is
+    /// [`Self::EndCrosses`] where the two faces look away from each other.
+    OpeningShallow {
+        /// The designated face.
+        face: FaceKey,
+        /// The face across from it.
+        across: FaceKey,
+        /// The distance between the two, in meters.
+        gap: T,
+        /// What the wall and the end need between them.
+        needed: T,
+        /// A mode that opens the same faces at this thickness.
+        instead: Option<OpeningMode>,
     },
     /// **Two outlines touch where the walls end**: an outline of the opened
     /// face and one of the hollow's in its surface meet and do not cross,
@@ -796,7 +868,34 @@ pub enum NoFlatEnd {
     Short,
 }
 
+/// **What is not decided of a wall's square end**
+/// ([`ShellError::SquareEndUndecided`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UndecidedEnd {
+    /// Whether it is the flat one: it stands below the opened face by a length
+    /// in the band.
+    Lean,
+    /// Where it meets the end of the wall next to it.
+    Corner,
+    /// Whether it, or the end of another wall beside the opened face, runs into
+    /// a wall that it is not to meet.
+    Clear,
+}
+
 impl<T: Real> ShellError<T> {
+    /// Where a refusal that is about how the walls end says which other mode
+    /// opens the same faces.
+    fn instead(&mut self) -> Option<&mut Option<OpeningMode>> {
+        match self {
+            Self::NoFlatEnd { instead, .. }
+            | Self::NoSquareEnd { instead, .. }
+            | Self::SquareEndUndecided { instead, .. }
+            | Self::EndCrosses { instead, .. }
+            | Self::OpeningShallow { instead, .. } => Some(instead),
+            _ => None,
+        }
+    }
+
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: a wall's fit, at the cavity or at a rim's lift
     /// ([`ReplaceFaceError::capped`]), and the one question under this
@@ -823,6 +922,10 @@ impl<T: Real> ShellError<T> {
             | Self::OpenFaceChartPartial { .. }
             | Self::Insert { .. }
             | Self::OpenFaceRimNotExpressible { .. }
+            | Self::NoSquareEnd { .. }
+            | Self::SquareEndUndecided { .. }
+            | Self::EndCrosses { .. }
+            | Self::OpeningShallow { .. }
             | Self::OpeningFilled { .. }
             | Self::OpeningTouched { .. }
             | Self::Rim { .. }
@@ -838,8 +941,16 @@ impl<T: Real> ShellError<T> {
     #[must_use]
     pub fn site(&self) -> Vec<EntityId> {
         match self {
-            Self::NoFlatEnd { face, wall, .. } => {
+            Self::NoFlatEnd { face, wall, .. }
+            | Self::NoSquareEnd { face, wall, .. }
+            | Self::SquareEndUndecided { face, wall, .. } => {
                 vec![EntityId::Face(*wall), EntityId::Face(*face)]
+            }
+            Self::EndCrosses {
+                face, wall, other, ..
+            } => [wall, face, other].map(|&f| EntityId::Face(f)).to_vec(),
+            Self::OpeningShallow { face, across, .. } => {
+                vec![EntityId::Face(*face), EntityId::Face(*across)]
             }
             _ => Vec::new(),
         }
@@ -857,53 +968,142 @@ impl<T: Real> ShellError<T> {
         f: &mut impl crate::SayCell,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> core::fmt::Result {
-        let Self::NoFlatEnd {
-            face,
-            wall,
-            why,
-            square,
-            ..
-        } = self
-        else {
-            return write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at)));
-        };
-        let (face, wall) = (EntityId::Face(*face), EntityId::Face(*wall));
-        f.write_str("the wall of ")?;
-        f.cell(wall)?;
-        match why {
-            NoFlatEnd::Smooth => {
-                f.write_str(" has no one place to end flat in ")?;
-                f.cell(face)?;
-                f.write_str(", which is open and runs smoothly into it")?;
+        let key = |face: &FaceKey| EntityId::Face(*face);
+        match self {
+            Self::NoFlatEnd {
+                face,
+                wall,
+                why,
+                instead,
+                ..
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                match why {
+                    NoFlatEnd::Smooth => {
+                        f.write_str(" has no one place to end flat in ")?;
+                        f.cell(key(face))?;
+                        f.write_str(", which is open and runs smoothly into it")?;
+                    }
+                    NoFlatEnd::Short => {
+                        f.write_str(" does not reach ")?;
+                        f.cell(key(face))?;
+                        f.write_str(", which is open, so it has no place to end flat there")?;
+                    }
+                }
+                if *instead == Some(OpeningMode::SquareToWall) {
+                    f.write_str(". An end square to the wall has one")?;
+                }
+                let lever = match why {
+                    NoFlatEnd::Smooth => {
+                        "open a face with sharp edges round it, or leave a sharp edge round this one"
+                    }
+                    NoFlatEnd::Short => THINNER_WALL,
+                };
+                write!(f, ". {}", or_open_it(*instead, Some(lever)))
             }
-            NoFlatEnd::Short => {
-                f.write_str(" does not reach ")?;
-                f.cell(face)?;
-                f.write_str(", which is open, so it has no place to end flat there")?;
+            Self::NoSquareEnd {
+                face,
+                wall,
+                why,
+                instead,
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                if *why == SquareEndBar::Thinned {
+                    f.write_str(" would be left thinner than asked behind ")?;
+                } else {
+                    f.write_str(" has no end square to it that can be built beside ")?;
+                }
+                f.cell(key(face))?;
+                write!(f, ", which is open: {}. ", why.said())?;
+                write!(f, "{}", or_open_it(*instead, why.lever()))
             }
+            Self::SquareEndUndecided {
+                face,
+                wall,
+                of,
+                source,
+                instead,
+            } => {
+                let (subject, lever) = match of {
+                    UndecidedEnd::Lean => {
+                        f.write_str("whether the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(" ends flat in ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, or square to itself just below it,",
+                            "lean the wall more, or stand it upright",
+                        )
+                    }
+                    UndecidedEnd::Clear => {
+                        f.write_str("whether the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(", or another that ends square to itself beside ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, stays clear of the walls near it",
+                            WALL_OR_GEOMETRY,
+                        )
+                    }
+                    UndecidedEnd::Corner => {
+                        f.write_str("where the end square to the wall of ")?;
+                        f.cell(key(wall))?;
+                        f.write_str(" beside ")?;
+                        f.cell(key(face))?;
+                        (
+                            ", which is open, meets the end of the wall next to it",
+                            WALL_OR_GEOMETRY,
+                        )
+                    }
+                };
+                let lever = match instead {
+                    Some(mode) => format!("open it {mode}, or {lever}"),
+                    None => lever.to_owned(),
+                };
+                let ending = source.ending(&lever);
+                write!(f, "{}", source.undecided(subject, ending))
+            }
+            Self::EndCrosses {
+                face,
+                wall,
+                other,
+                instead,
+            } => {
+                f.write_str("the wall of ")?;
+                f.cell(key(wall))?;
+                f.write_str(", which ends square to itself beside ")?;
+                f.cell(key(face))?;
+                f.write_str(", which is open, runs into the wall of ")?;
+                f.cell(key(other))?;
+                f.write_str(" there, since too little of the body is left between the two. ")?;
+                write!(f, "{}", or_open_it(*instead, Some(THINNER_WALL)))
+            }
+            Self::OpeningShallow {
+                face,
+                across,
+                gap,
+                needed,
+                instead,
+            } => {
+                f.write_str("the body is too shallow under ")?;
+                f.cell(key(face))?;
+                f.write_str(", which is open, for its walls to end square to themselves: ")?;
+                f.cell(key(across))?;
+                write!(
+                    f,
+                    " is {gap} below it, and the walls need more than {needed}. {}",
+                    or_open_it(
+                        *instead,
+                        Some("use a thinner wall, or make the body deeper there")
+                    ),
+                    gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                    needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
+                )
+            }
+            _ => write!(f, "{}", core::fmt::from_fn(|f| self.write(f, at))),
         }
-        let built = OpeningMode::Square.is_built();
-        if *square {
-            write!(
-                f,
-                ". A square end would have one{}",
-                if built { "" } else { ", and is not built yet" }
-            )?;
-        }
-        write!(
-            f,
-            ". Recourse: {}{}",
-            if *square && built {
-                "open it square, or "
-            } else {
-                ""
-            },
-            match why {
-                NoFlatEnd::Smooth =>
-                    "open a face with sharp edges round it, or leave a sharp edge round this one",
-                NoFlatEnd::Short => THINNER_WALL,
-            }
-        )
     }
 
     fn write(
@@ -990,8 +1190,9 @@ impl<T: Real> ShellError<T> {
             ),
             Self::OpenFaceChartPartial { .. } => write!(
                 f,
-                "a face was designated open but another face on its chart was not, and a \
-                 chart opens as one. Recourse: designate every face of that chart, or none"
+                "a face was designated open but another face on its chart was not, and walls \
+                 that end flat open a chart whole. Recourse: end each wall square to itself, or \
+                 designate every face of that chart, or none"
             ),
             Self::OpenFaceRimNotExpressible { what, .. } => write!(
                 f,
@@ -1018,7 +1219,11 @@ impl<T: Real> ShellError<T> {
                     core::fmt::from_fn(|f| AsShelled(error, at).write(f))
                 )
             }
-            Self::NoFlatEnd { .. } => self.say(&mut crate::draft::ByKey(f), at),
+            Self::NoFlatEnd { .. }
+            | Self::NoSquareEnd { .. }
+            | Self::SquareEndUndecided { .. }
+            | Self::EndCrosses { .. }
+            | Self::OpeningShallow { .. } => self.say(&mut crate::draft::ByKey(f), at),
             Self::OpenFaceStale { .. } => {
                 write!(
                     f,
@@ -1099,6 +1304,20 @@ struct AsShelled<'a, T: Real>(&'a ReplaceFaceError<T>, Option<geom_brep::recours
 
 /// The lever of every refusal a thinner wall answers.
 const THINNER_WALL: &str = "use a thinner wall";
+
+/// The way out of a refusal about how the walls end: the mode that opens the
+/// same faces, where one does, and `lever`, where something else helps.
+fn or_open_it(
+    instead: Option<OpeningMode>,
+    lever: Option<&'static str>,
+) -> impl core::fmt::Display {
+    core::fmt::from_fn(move |f| match (instead, lever) {
+        (Some(mode), Some(lever)) => write!(f, "Recourse: open it {mode}, or {lever}"),
+        (Some(mode), None) => write!(f, "Recourse: open it {mode}"),
+        (None, Some(lever)) => write!(f, "Recourse: {lever}"),
+        (None, None) => f.write_str(NOT_YET_ENDING),
+    })
+}
 
 /// The lever of every refusal the wall or the geometry answers.
 const WALL_OR_GEOMETRY: &str = "change the wall thickness, or move the geometry";
@@ -1527,7 +1746,11 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
             let mut cells: Vec<Cell> = opened
                 .flat_map(|part| {
                     let edges = part.hollow_edges.iter().map(|row| Cell::Edge(row.0));
-                    edges.chain(part.hollow_vertices.iter().map(|row| Cell::Vertex(row.0)))
+                    let vertices = part.hollow_vertices.iter().map(|row| row.0);
+                    let ends = part.end_vertices.iter().map(|row| row.0);
+                    edges
+                        .chain(part.end_edges.iter().map(|row| Cell::Edge(row.0)))
+                        .chain(vertices.chain(ends).map(Cell::Vertex))
                 })
                 .collect();
             cells.sort_unstable();
@@ -1600,7 +1823,15 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
             }
             for (edge, pieces) in cut {
                 let met = rim.crossings.iter().filter(|at| at.edge == edge);
-                let minted = met.map(|at| Cell::Vertex(at.vertex)).collect();
+                let stops = naming.ends.steps.iter().map(|&(v, _)| v).filter(|&v| {
+                    let mut ends = pieces.iter().filter_map(|cell| match cell {
+                        Cell::Edge(e) => body.edge_vertices(*e),
+                        _ => None,
+                    });
+                    ends.any(|(a, b)| a == v || b == v)
+                });
+                let minted = met.map(|at| at.vertex).chain(stops).map(Cell::Vertex);
+                let minted = minted.collect();
                 lineage = remove(lineage, Cell::Edge(edge), opened(pieces, minted));
             }
             let corners: Vec<VertexKey> = rim
@@ -1681,6 +1912,9 @@ pub struct ShellNaming {
     /// One row per designated CHART, in designation order (the order
     /// the opening first names each chart).
     pub rims: Vec<RimNaming>,
+    /// The square ends of the walls beside the opened faces, and nothing in
+    /// any other mode or where every wall ends on the opened face.
+    pub ends: WallEnds,
     /// Result SOLID ← the operand shell whose thin wall it is, one row
     /// per operand shell in shell-arena order: the operand's own solid
     /// for its outer shell, the minted solid for each void. A
@@ -1703,6 +1937,47 @@ pub struct ShellNaming {
     /// that hold it. Empty on a naming no shell made, and every record is
     /// then read.
     pub source: crate::SourceGeometry,
+}
+
+/// **A wall's square end** ([`OpeningMode::SquareToWall`]): one for each edge that
+/// the wall has with an opened face and does not end flat along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallEnd {
+    /// The end.
+    pub face: FaceKey,
+    /// The source face of the wall.
+    pub wall: FaceKey,
+    /// The source edge that the end stands in from.
+    pub edge: EdgeKey,
+}
+
+/// **The square ends of a shell's walls**, and what is theirs alone, in
+/// result keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WallEnds {
+    /// Each end.
+    pub faces: Vec<WallEnd>,
+    /// Each edge between two ends ← the source vertex that it goes in from.
+    pub struts: Vec<(EdgeKey, VertexKey)>,
+    /// Each edge up the side of an end, between it and the inner side of the
+    /// next wall, which ends higher.
+    pub risers: Vec<EndEdge>,
+    /// Each edge that an end has with an opened face past its own edge.
+    pub run_on: Vec<EndEdge>,
+    /// The upper vertex of each riser ← the source vertex over it.
+    pub steps: Vec<(VertexKey, VertexKey)>,
+}
+
+/// **An edge of a wall's square end at one end of the edge that it stands in
+/// from** ([`WallEnds::risers`], [`WallEnds::run_on`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndEdge {
+    /// The edge, in result keys.
+    pub edge: EdgeKey,
+    /// The source edge that the wall's end stands in from.
+    pub of: EdgeKey,
+    /// The source vertex at that end of it.
+    pub at: VertexKey,
 }
 
 impl ShellNaming {
@@ -1844,6 +2119,12 @@ pub struct RimPart {
     /// The cavity twins of vertices that bound it: rows of
     /// [`ShellNaming::inner_vertices`].
     pub hollow_vertices: Vec<(VertexKey, VertexOrigin)>,
+    /// The edges that bound it past the end of a square end's own edge: rows
+    /// of [`WallEnds::run_on`].
+    pub end_edges: Vec<(EdgeKey, EdgeKey)>,
+    /// The upper vertices of square ends' risers that bound it: rows of
+    /// [`WallEnds::steps`].
+    pub end_vertices: Vec<(VertexKey, VertexKey)>,
 }
 
 impl RimPart {
@@ -2026,9 +2307,10 @@ where
     shell_open_at(body, thickness, None, tol, allowance)
 }
 
-/// The opened hollow: [`shell`], then the designated faces re-authored
-/// as annular rims (module docs). `opening` holds at least one face, and the
-/// mode its walls end in ([`Opening`]); only [`OpeningMode::Flat`] is built.
+/// The opened hollow: [`shell`], then each designated face joined to the
+/// cavity by a rim (module docs). `opening` holds at least one face, and the
+/// mode that its walls end in ([`Opening`]); [`OpeningMode::Mitred`] is not
+/// built.
 ///
 /// The result is a CLOSED thin solid in every case — the designated
 /// faces do not become holes, they become rims.
@@ -2064,8 +2346,38 @@ where
     shell_open_at(body, thickness, Some(opening), tol, allowance)
 }
 
+/// What `first` makes of `by`, and where it is not to be had what `then`
+/// does. `there` says which of the two are, one at least. The record holds the
+/// readings of the one taken: a `first` that refuses leaves its verdicts and
+/// no escalation.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: spliced whole where it stands, superseded where the other takes its place"
+)]
+fn first_to_stand<B, R, E>(
+    by: &mut B,
+    there: (bool, bool),
+    first: impl FnOnce(&mut B) -> Result<R, E>,
+    then: impl FnOnce(&mut B) -> Result<R, E>,
+) -> Result<R, E> {
+    if !there.0 {
+        return then(by);
+    }
+    let (made, reading) = geom_core::k_stats::detached(|| first(by));
+    if there.1 && made.is_err() {
+        geom_core::k_stats::supersede(reading, "the other takes its place");
+        return then(by);
+    }
+    geom_core::k_stats::splice(reading);
+    made
+}
+
 /// [`shell`], with no `opening`, or [`shell_open`] at its scalar: the body
 /// of both doors ([`crate::ShellDoor`] holds it).
+///
+/// A refusal that is about how the walls end names the other mode where that
+/// opens the same faces, and what says so is that mode's own answer: it is
+/// asked here, once, and offers nothing itself.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
 // lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -2075,11 +2387,37 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     tol: Tol,
     allowance: WorkAllowance,
 ) -> Result<Shelled<T>, ShellError<T>> {
-    let open_faces: &[FaceKey] = match opening {
-        None => &[],
-        Some(Opening { faces, mode }) if mode.is_built() => faces,
-        Some(Opening { mode, .. }) => return Err(ShellError::ModeNotBuilt { mode: *mode }),
+    let Some(Opening { faces, mode }) = opening else {
+        return shell_ended(operand, thickness, (&[], OpeningMode::Flat), tol, allowance);
     };
+    if !mode.is_built() {
+        return Err(ShellError::ModeNotBuilt { mode: *mode });
+    }
+    let made = shell_ended(operand, thickness, (faces, *mode), tol, allowance);
+    made.map_err(|mut refused| {
+        if let Some(instead) = refused.instead() {
+            let mut others = OpeningMode::ALL
+                .into_iter()
+                .filter(|other| other != mode && other.is_built());
+            *instead = others.find(|&other| {
+                geom_core::k_stats::unlogged("F105", || {
+                    shell_ended(operand, thickness, (faces, other), tol, allowance).is_ok()
+                })
+            });
+        }
+        refused
+    })
+}
+
+/// [`shell_open_at`] with its walls ended in one mode, which is built.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: shell_open_at's body, at its bound
+fn shell_ended<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    operand: &T::Finished,
+    thickness: T,
+    (open_faces, mode): (&[FaceKey], OpeningMode),
+    tol: Tol,
+    allowance: WorkAllowance,
+) -> Result<Shelled<T>, ShellError<T>> {
     let body: &Body<T> = operand;
     let mut naming = ShellNaming::default();
     // `shell` reaches this door, so both verbs derive here, once.
@@ -2198,10 +2536,20 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         solid_charts.push((solid, charts));
     }
 
-    // How far each face goes in. A designated face is no wall and stays put,
-    // so the cavity meets it where the finished one does, and the gates
-    // below read the walls as the result has them.
-    let depth_of = |face: FaceKey| {
+    // How far each face goes in: a designated face is no wall and stays put,
+    // so the cavity meets it where the finished one does.
+    let site = square::Site {
+        operand: body,
+        opened: open_faces,
+        thickness,
+        band,
+        tol,
+    };
+    let ends = match mode {
+        OpeningMode::SquareToWall => square::read(&site, &solid_charts)?,
+        OpeningMode::Flat | OpeningMode::Mitred => square::Ends::flat(),
+    };
+    let flat = |face: FaceKey| {
         if open_faces.contains(&face) {
             T::zero()
         } else {
@@ -2210,10 +2558,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    let narrow_air = wall_clearance(body, &partition, &depth_of, thickness, band)?;
+    let narrow_air = wall_clearance(body, &partition, &flat, thickness, band)?;
 
     // ---- Decide: the designation. ----
-    let parted = check_designation(body, &solid_charts, open_faces)?;
+    let parted = check_designation(body, &solid_charts, open_faces, mode)?;
 
     // ---- The record: the outer wall, one row per undesignated face.
     // Written HERE, off the operand's own face walk, because this is
@@ -2238,103 +2586,158 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // `insert_voids` plus this door's closing tier-3 validation. The
     // guard owns the borrow, so a refusal on the way closes the scope
     // by dropping it.
-    let mut cavity_body = body.clone();
-    let mut cavity = cavity_body.begin_surgery();
-    let mut need = WorkNeed::ONE;
-    // What each cavity cell is of the operand: the identity but where a
-    // move parted a round wall anew.
-    let mut cells = MovedCells::default();
-    // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
-    // edge the section of its two moved surfaces and each corner a root
-    // of the moved surfaces meeting it (`offset_surfaces_together`).
-    // An all-planar solid and an axial one take that door's closed
-    // forms, the planar one solving each corner against every moved
-    // plane and `offset_charts_together` in the meridian half-plane,
-    // and the branch below picks them.
-    //
-    // **The door is ONE decision PER SOLID.** A body with a box tilted
-    // off a vessel's axis beside it is neither all-planar nor axial, and a
-    // whole-body reading would put both on the general door, away from
-    // the closed forms each solves alone. The ladder is
-    // unchanged; what it reads is the solid's own faces.
-    // The operand's partition serves every solid: `cavity` is a clone,
-    // so it carries the same keys, and re-aiming the scope at one solid
-    // is a `Vec` swap rather than another walk over the whole body.
-    //
-    // **What that sharing buys is one walk here, not one walk per
-    // call.** Each simultaneous door the loop reaches builds its own
-    // one-solid scope from its move set (`scope_of_moves`), so the
-    // solids ARE walked again. What is saved is this verb's own
-    // reading, which is a whole-body walk and would otherwise be one
-    // per solid.
-    for (solid, charts) in &solid_charts {
-        let solid = *solid;
-        scope.re_scope(body, &[solid]);
-        let mine: Vec<&[FaceKey]> = charts.iter().map(|(_, group)| group).collect();
-        let Some(&fallback) = mine.first().and_then(|g| g.first()) else {
-            unreachable!(
-                "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a \
+    // The opened faces that have a strip are cut anew ([`square::cut`]), and
+    // what their edges run into is read then.
+    let recut: Vec<FaceKey> = open_faces
+        .iter()
+        .copied()
+        .filter(|&f| ends.is_cut(f))
+        .collect();
+    let after = crate::replace_face::AfterMove::Recuts(&recut);
+    // Whether a wall is seen not to come to an opened face where that stands.
+    let comes_to_none = core::cell::Cell::new(!ends.stays());
+    let mut move_in = |depth_of: &dyn Fn(FaceKey) -> T| -> Result<_, ShellError<T>> {
+        let mut cavity_body = body.clone();
+        let mut cavity = cavity_body.begin_surgery();
+        let mut need = WorkNeed::ONE;
+        // What each cavity cell is of the operand: the identity but where a
+        // move parted a round wall anew.
+        let mut cells = MovedCells::default();
+        // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
+        // edge the section of its two moved surfaces and each corner a root
+        // of the moved surfaces meeting it (`offset_surfaces_together`).
+        // An all-planar solid and an axial one take that door's closed
+        // forms, the planar one solving each corner against every moved
+        // plane and `offset_charts_together` in the meridian half-plane,
+        // and the branch below picks them.
+        //
+        // **The door is ONE decision PER SOLID.** A body with a box tilted
+        // off a vessel's axis beside it is neither all-planar nor axial, and a
+        // whole-body reading would put both on the general door, away from
+        // the closed forms each solves alone. The ladder is
+        // unchanged; what it reads is the solid's own faces.
+        // The operand's partition serves every solid: `cavity` is a clone,
+        // so it carries the same keys, and re-aiming the scope at one solid
+        // is a `Vec` swap rather than another walk over the whole body.
+        //
+        // **What that sharing buys is one walk here, not one walk per
+        // call.** Each simultaneous door the loop reaches builds its own
+        // one-solid scope from its move set (`scope_of_moves`), so the
+        // solids ARE walked again. What is saved is this verb's own
+        // reading, which is a whole-body walk and would otherwise be one
+        // per solid.
+        for (solid, charts) in &solid_charts {
+            let solid = *solid;
+            scope.re_scope(body, &[solid]);
+            let mine: Vec<&[FaceKey]> = charts.iter().map(|(_, group)| group).collect();
+            let Some(&fallback) = mine.first().and_then(|g| g.first()) else {
+                unreachable!(
+                    "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a \
                  shell a face"
-            )
-        };
-        let door = offset_door(&cavity, &scope, band).map_err(|error| ShellError::Face {
-            face: offending_face(&cavity, &error).unwrap_or(fallback),
-            error: Box::new(error),
-        })?;
-        let mut moves: Vec<crate::offset_together::ChartMove<T>> = Vec::with_capacity(mine.len());
-        for group in &mine {
-            moves.push(crate::offset_together::ChartMove {
-                faces: group.to_vec(),
-                distance: inward(&cavity, group[0], depth_of(group[0])),
-            });
-        }
-        // `ShellError::Face` carries ONE face, and the honest one is the
-        // face the door's own refusal is about — not the first chart's
-        // first face, which names the operand's arena order and nothing
-        // about the failure. The doors' typed refusals carry a face, a
-        // vertex or an edge; the last two are resolved to a face they
-        // touch.
-        let outcome = match door {
-            OffsetDoor::Axial => crate::offset_axial::offset_charts_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                false,
-            ),
-            OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                false,
-            )
-            .map(|joins| {
-                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
-                    joins,
-                    crate::MovedCells::default(),
                 )
-            }),
-            OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                allowance,
-                false,
-            ),
-        };
-        let moved = outcome.map_err(|error| {
-            no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(|error| {
-                ShellError::Face {
+            };
+            let door = offset_door(&cavity, &scope, band).map_err(|error| ShellError::Face {
+                face: offending_face(&cavity, &error).unwrap_or(fallback),
+                error: Box::new(error),
+            })?;
+            let mut moves: Vec<crate::offset_together::ChartMove<T>> =
+                Vec::with_capacity(mine.len());
+            for group in &mine {
+                moves.push(crate::offset_together::ChartMove {
+                    faces: group.to_vec(),
+                    distance: inward(&cavity, group[0], depth_of(group[0])),
+                });
+            }
+            // `ShellError::Face` carries ONE face, and the honest one is the
+            // face the door's own refusal is about — not the first chart's
+            // first face, which names the operand's arena order and nothing
+            // about the failure. The doors' typed refusals carry a face, a
+            // vertex or an edge; the last two are resolved to a face they
+            // touch.
+            let outcome = match door {
+                OffsetDoor::Axial => crate::offset_axial::offset_charts_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    after,
+                ),
+                OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    after,
+                )
+                .map(|joins| {
+                    crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                        joins,
+                        crate::MovedCells::default(),
+                    )
+                }),
+                OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    allowance,
+                    after,
+                ),
+            };
+            let moved = outcome.map_err(|error| {
+                let read = match mode {
+                    // The end is a strip there, and what else may bar it is
+                    // asked before this.
+                    OpeningMode::SquareToWall => {
+                        let ended = no_flat_end(body, (open_faces, thickness), error.clone(), band);
+                        comes_to_none.set(comes_to_none.get() || ended.is_ok());
+                        Err(error)
+                    }
+                    _ => no_flat_end(body, (open_faces, thickness), error, band),
+                };
+                read.unwrap_or_else(|error| ShellError::Face {
                     face: offending_face(&cavity, &error).unwrap_or(fallback),
                     error: Box::new(error),
+                })
+            })?;
+            need = need.and(moved.need);
+            cells = cells.and(moved.moved);
+        }
+        drop(cavity);
+        Ok((cavity_body, need, cells))
+    };
+    // Every opened face stays put, where that cavity is to be had. A wall
+    // that has no flat end leaves none, as one that runs smoothly into the
+    // opened face does. Its end is a strip, and the opened faces then go in
+    // as far as their deepest ([`square`]).
+    // Where a kept face is on an opened one's surface, only the second is to
+    // be had.
+    let (mut cavity_body, need, cells) = first_to_stand(
+        &mut move_in,
+        (ends.stays(), ends.any()),
+        |move_in| move_in(&flat),
+        |move_in| {
+            let deep = |face: FaceKey| {
+                if open_faces.contains(&face) {
+                    ends.depth(face)
+                } else {
+                    thickness
+                }
+            };
+            move_in(&deep).map_err(|error| {
+                let near = || wall_clearance(body, &partition, &deep, thickness, band).err();
+                if comes_to_none.get() {
+                    square::too_deep(error, near, &ends, &site)
+                } else {
+                    error
                 }
             })
-        })?;
-        need = need.and(moved.need);
-        cells = cells.and(moved.moved);
-    }
+        },
+    )?;
+    let mut cavity = cavity_body.begin_surgery();
+
+    // ---- The mouths, cut up to where the walls end. ----
+    let mouths = square::cut(&mut cavity, &ends, &cells, &solid_charts, &site)?;
 
     // The questions below read the cavity's stored rows on its curved
     // faces, which the offset doors left for the finish; they read them
@@ -2354,14 +2757,28 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // The move may have parted a round wall anew ([`crate::MovedCells`]), so
     // the cavity's faces are walked out of the cavity and not taken from the
     // operand's partition: that names faces that are gone, and none of the
-    // new ones.
-    let mut scope = crate::offset_together::Scope::whole(&cavity);
+    // new ones. The cut's faces are in the solids of the mouths they are cut
+    // from.
+    let partition = crate::offset_together::Scope::whole(&cavity);
+    let mut scope = partition.clone();
 
     // ---- Decide: no two moved walls meeting at an angle cross. ----
-    moved_walls_cross(&cavity, &scope, thickness, band)?;
+    let as_ends = |error| square::crossed(error, (&ends, &mouths, &cells), &site);
+    moved_walls_cross(&cavity, &partition, thickness, band).map_err(as_ends)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    cavity_embedded(
+        &cavity,
+        &mut scope,
+        &solids,
+        narrow_air || !mouths.ends.is_empty(),
+        tol,
+        band,
+    )
+    .map_err(as_ends)?;
+
+    // ---- Decide: no wall's end thins the wall next to it. ----
+    square::unthinned(&cavity, (&mouths, &partition), &site)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -2375,7 +2792,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         shells: cavity
             .shells()
             .map(|(k, shell)| {
-                let opens = shell.faces.iter().any(|f| open_faces.contains(f));
+                let opens = shell
+                    .faces
+                    .iter()
+                    .any(|f| open_faces.iter().any(|&open| mouths.of(open, &cells) == *f));
                 let sign = if opens { Sign::Zero } else { Sign::Positive };
                 (k, VoidContainment::Carried { sign })
             })
@@ -2421,25 +2841,63 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // each cavity cell is of the operand, and the void door grafts every
     // entity it is handed; a miss of either would leave an entity of the
     // result unnameable and is a kernel bug.
+    let opened_by = |face: FaceKey| {
+        let opened = open_faces.iter().copied();
+        opened.into_iter().find(|&o| mouths.of(o, &cells) == face)
+    };
     for face in cavity_faces {
-        let source = cells.face(face);
-        proven(&body.faces, source, EntityId::Face);
         let twin = inserted
             .face(face)
             .unwrap_or_else(|| ungrafted(EntityId::Face(face)));
+        if let Some(end) = mouths.ends.iter().find(|end| end.face == face) {
+            naming.ends.faces.push(WallEnd {
+                face: twin,
+                wall: end.wall,
+                edge: end.edge,
+            });
+            continue;
+        }
+        let source = opened_by(face).unwrap_or_else(|| cells.face(face));
+        proven(&body.faces, source, EntityId::Face);
         naming.inner.push((twin, source));
     }
-    for edge in cavity_edges {
-        let twin = inserted
+    let edge_twin = |edge: EdgeKey| {
+        inserted
             .edge(edge)
-            .unwrap_or_else(|| ungrafted(EntityId::Edge(edge)));
-        naming.inner_edges.push((twin, cells.edge(edge)));
+            .unwrap_or_else(|| ungrafted(EntityId::Edge(edge)))
+    };
+    let vertex_twin = |vertex: VertexKey| {
+        inserted
+            .vertex(vertex)
+            .unwrap_or_else(|| ungrafted(EntityId::Vertex(vertex)))
+    };
+    // What the cut of the mouths made is no operand's twin, and has rows of
+    // its own.
+    for edge in cavity_edges {
+        if !mouths.edges.contains(&edge) {
+            naming.inner_edges.push((edge_twin(edge), cells.edge(edge)));
+        }
     }
     for vertex in cavity_vertices {
-        let twin = inserted
-            .vertex(vertex)
-            .unwrap_or_else(|| ungrafted(EntityId::Vertex(vertex)));
-        naming.inner_vertices.push((twin, cells.vertex(vertex)));
+        if !mouths.vertices.contains(&vertex) {
+            let origin = cells.vertex(vertex);
+            naming.inner_vertices.push((vertex_twin(vertex), origin));
+        }
+    }
+    let struts = mouths.struts.iter();
+    naming.ends.struts = struts.map(|&(e, at)| (edge_twin(e), at)).collect();
+    let past = mouths.past.iter();
+    naming.ends.run_on = past
+        .map(|&(e, of, at)| EndEdge {
+            edge: edge_twin(e),
+            of,
+            at,
+        })
+        .collect();
+    for &(edge, of, top, at) in &mouths.risers {
+        let edge = edge_twin(edge);
+        naming.ends.risers.push(EndEdge { edge, of, at });
+        naming.ends.steps.push((vertex_twin(top), at));
     }
 
     // ---- The thin solids: one per operand shell (module docs). ----
@@ -2515,15 +2973,15 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
     for group in rims {
         let designated = group[0];
-        let sources: Vec<FaceKey> = group
-            .iter()
-            .map(|&f| {
-                let moved = cells.moved_face(f);
-                inserted
-                    .face(moved)
-                    .unwrap_or_else(|| ungrafted(EntityId::Face(moved)))
-            })
-            .collect();
+        let mut sources: Vec<FaceKey> = Vec::with_capacity(group.len());
+        for &f in &group {
+            let mouth = mouths.of(f, &cells);
+            let twin = (inserted.face(mouth)).unwrap_or_else(|| ungrafted(EntityId::Face(mouth)));
+            // Several opened faces of one surface can have one mouth.
+            if !sources.contains(&twin) {
+                sources.push(twin);
+            }
+        }
         // Which shell the designation is on, read off the operand and
         // the roles decided in the sealed arm: this is what assigns the
         // glue's roles below, and what the record reports as `side`.
@@ -2552,7 +3010,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             RimShell::Void => &sources,
             RimShell::Outer => &group,
         };
-        let wraps = wraps_its_period(&out, survivor_chart, band)?;
+        // Beside a strip the outlines run along each other, and a face that
+        // goes all the way round is left whole there or not at all.
+        let ends_square = group.iter().any(|&f| mouths.faces.contains_key(&f));
+        let keeps_seam = group.iter().all(|f| mouths.bands.contains(f));
+        let wraps = (keeps_seam || !ends_square) && wraps_its_period(&out, survivor_chart, band)?;
         let beside_open = group
             .iter()
             .flat_map(|&face| face_neighbours(body, face))
@@ -2597,8 +3059,27 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         let Some(guest) = guest else {
             unreachable!("the side that dies in the glue is always reduced to one face")
         };
+        // The stretches that the mouth shares with the opened face, each end
+        // of one on one point.
+        let on_group = |stretch: &&square::Stretch<T>| {
+            let data = proven(&body.edges, stretch.edge, EntityId::Edge);
+            let mut sides = [data.he_plus, data.he_minus].into_iter();
+            sides.any(|he| group.contains(&body.face_of_linked(he)))
+        };
+        let stretches: Vec<square::Stretch<T>> = (mouths.shared.iter())
+            .filter(on_group)
+            .map(|stretch| square::Stretch {
+                mouth: edge_twin(stretch.mouth),
+                edge: stretch.edge,
+                ends: stretch.ends.map(|stop| square::StretchStop {
+                    vertex: vertex_twin(stop.vertex),
+                    ..stop
+                }),
+            })
+            .collect();
         if wraps {
             let seams = interior_edges(&out, &host_faces);
+            let (shared, ties, _) = outline::tie(&mut out, &stretches, designated, tol)?;
             let site = BandSite {
                 host_faces: &host_faces,
                 guest,
@@ -2606,16 +3087,19 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 twins: &twins,
                 side,
                 designated,
+                shared: &shared,
+                ties: &ties,
             };
             // A guest that kept its seam through the reduction is a band
             // itself, so the chart wraps between two boundaries rather
             // than through a pole.
-            let (second, seam_pieces) = if duplicate_in_loop(&out, guest, &[]).is_some() {
+            let (first, second, seam_pieces) = if duplicate_in_loop(&out, guest, &[]).is_some() {
                 let made = band_between_boundaries(&mut out, &site, band, tol, &mut naming.dead)?;
-                (Some(made.face), made.seam_pieces)
+                let first = made.first.then_some(&host_faces[..]);
+                (first, made.second, made.seam_pieces)
             } else {
                 seamed_band(&mut out, &site, band, tol, &mut naming.dead)?;
-                (None, Vec::new())
+                (Some(&host_faces[..]), None, Vec::new())
             };
             let of = match side {
                 RimShell::Outer => RimOutline::Opened,
@@ -2624,10 +3108,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             let rows = PartRows {
                 operand: body,
                 twins: &twins,
+                ends: &naming.ends,
                 divided: &outline::Divided::default(),
                 crossings: &[],
             };
-            let mut parts = vec![rows.part(&out, &host_faces, of, RimPlace::Round)];
+            let first = first.map(|faces| rows.part(&out, faces, of, RimPlace::Round));
+            let mut parts: Vec<RimPart> = first.into_iter().collect();
             parts.extend(second.map(|face| rows.part(&out, &[face], of, RimPlace::Hole)));
             naming.rims.push(RimNaming {
                 sources: group,
@@ -2653,12 +3139,15 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             RimShell::Outer => (host, guest),
             RimShell::Void => (guest, host),
         };
+        let (shared, ties, pieces) = outline::tie(&mut out, &stretches, designated, tol)?;
         let regions = outline::Regions {
             opened,
             hollow,
             side,
             designated,
             beside_open,
+            shared,
+            ties,
         };
         // A side is read on a spline chart by its face's rows. Where they do
         // not derive, it is not read, and refuses there.
@@ -2673,22 +3162,25 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         out.pcurves.clear();
         out.joints.clear();
         let single_hole = proven(&out.faces, opened, EntityId::Face).rings.len() == 1;
-        let (ways, divided) = outline::divide(&mut out, &lie.cuts, &regions, &twins, band, tol)?;
+        let (mut ways, divided) =
+            outline::divide(&mut out, &lie.cuts, &regions, &twins, pieces, band, tol)?;
+        ways.extend(outline::ties(&out, &regions, &lie, thickness, band)?);
         let joined = outline::join(&mut out, &regions, &mut naming.dead, tol)?;
         outline::splice(&mut out, joined, &ways, &regions, &mut naming.dead, tol)?;
         let faces = outline::part(
             &mut out,
             joined,
             (&lie, &ways),
-            &regions,
-            &twins,
+            (&regions, &twins),
             &mut naming.dead,
             band,
+            tol,
         )?;
         let crossings = outline::crossed(&out, &ways, &divided, &twins);
         let rows = PartRows {
             operand: body,
             twins: &twins,
+            ends: &naming.ends,
             divided: &divided,
             crossings: &crossings,
         };
@@ -2782,6 +3274,14 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         inner_edges,
         inner_vertices,
         rims,
+        ends:
+            WallEnds {
+                faces: end_faces,
+                struts,
+                risers,
+                run_on,
+                steps,
+            },
         thickened,
         dead:
             ShellRetired {
@@ -2799,9 +3299,21 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         edge_joins: _,
         source: _,
     } = naming;
-    let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().collect();
+    let ends = end_faces.iter().map(|end| (end.face, end.wall));
+    let faces: Vec<(FaceKey, FaceKey)> = outer.iter().chain(inner).copied().chain(ends).collect();
+    let of_ends = || risers.iter().chain(run_on);
     let mut edges: Vec<(EdgeKey, EdgeOrigin)> = inner_edges.clone();
+    edges.extend(of_ends().map(|row| (row.edge, EdgeOrigin::Edge(row.of))));
     let mut vertices: Vec<(VertexKey, VertexOrigin)> = inner_vertices.clone();
+    vertices.extend((steps.iter()).map(|&(v, s)| (v, VertexOrigin::Vertex(s))));
+    // An edge between two ends stands for the corner that it is at.
+    let corners = struts.iter().map(|row| row.1);
+    for s in corners.chain(of_ends().map(|row| row.at)) {
+        check(operand.get_vertex(s).is_some(), &s, SOURCE);
+    }
+    for end in end_faces {
+        check(operand.get_edge(end.edge).is_some(), &end.edge, SOURCE);
+    }
     let mut designated: Vec<FaceKey> = Vec::new();
     // A rim face stands for a whole chart, so it has no source half.
     let mut rim_faces: Vec<FaceKey> = Vec::new();
@@ -2831,12 +3343,15 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
             vertices: own_vertices,
             hollow_edges,
             hollow_vertices,
+            end_edges,
+            end_vertices,
         } in parts
         {
             rim_faces.push(*face);
             edges.extend(own.iter().map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
             edges.extend(hollow_edges.iter().cloned());
-            let own = own_vertices.iter();
+            edges.extend(end_edges.iter().map(|&(e, s)| (e, EdgeOrigin::Edge(s))));
+            let own = own_vertices.iter().chain(end_vertices);
             vertices.extend(own.map(|&(v, s)| (v, VertexOrigin::Vertex(s))));
             vertices.extend(hollow_vertices);
         }
@@ -2868,7 +3383,9 @@ fn record_rooted<T: Real>(operand: &Body<T>, result: &Body<T>, naming: &ShellNam
         }
     }
     let minted_f: BTreeSet<FaceKey> = faces.iter().map(|&(r, _)| r).chain(rim_faces).collect();
-    let minted_e: BTreeSet<EdgeKey> = edges.iter().map(|row| row.0).collect();
+    let minted_e: BTreeSet<EdgeKey> = (edges.iter().map(|row| row.0))
+        .chain(struts.iter().map(|&(r, _)| r))
+        .collect();
     let minted_v: BTreeSet<VertexKey> = vertices.iter().map(|row| row.0).chain(met).collect();
     for &f in dead_faces {
         check(
@@ -2927,10 +3444,22 @@ impl TwinIndex {
     }
 }
 
+/// The face across the edge of `he` from its own.
+fn face_across<T: Real>(body: &Body<T>, he: HeKey) -> FaceKey {
+    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    let data = proven(&body.edges, edge, EntityId::Edge);
+    body.face_of_linked(if data.he_plus == he {
+        data.he_minus
+    } else {
+        data.he_plus
+    })
+}
+
 /// What a rim part's boundary rows are read from.
 struct PartRows<'a, T: Real> {
     operand: &'a Body<T>,
     twins: &'a TwinIndex,
+    ends: &'a WallEnds,
     divided: &'a outline::Divided,
     crossings: &'a [RimCrossing],
 }
@@ -2953,6 +3482,8 @@ impl<T: Real> PartRows<'_, T> {
             vertices: Vec::new(),
             hollow_edges: Vec::new(),
             hollow_vertices: Vec::new(),
+            end_edges: Vec::new(),
+            end_vertices: Vec::new(),
         };
         let seams = interior_edges(body, faces);
         let unexplained = |key: EntityId| -> ! {
@@ -2969,15 +3500,21 @@ impl<T: Real> PartRows<'_, T> {
             if seams.contains(&half.edge) {
                 continue;
             }
-            match self.divided.source(half.edge, self.twins) {
-                outline::Source::Own(own) if self.operand.get_edge(own).is_some() => {
-                    part.edges.push((half.edge, own));
+            if let Some(row) = self.ends.run_on.iter().find(|row| row.edge == half.edge) {
+                part.end_edges.push((row.edge, row.of));
+            } else {
+                match self.divided.source(half.edge, self.twins) {
+                    outline::Source::Own(own) if self.operand.get_edge(own).is_some() => {
+                        part.edges.push((half.edge, own));
+                    }
+                    outline::Source::Own(_) => unexplained(EntityId::Edge(half.edge)),
+                    outline::Source::Twin(origin) => part.hollow_edges.push((half.edge, origin)),
                 }
-                outline::Source::Own(_) => unexplained(EntityId::Edge(half.edge)),
-                outline::Source::Twin(origin) => part.hollow_edges.push((half.edge, origin)),
             }
             let at = half.start;
-            if let Some(&source) = self.twins.vertices.get(at) {
+            if let Some(&row) = self.ends.steps.iter().find(|row| row.0 == at) {
+                part.end_vertices.push(row);
+            } else if let Some(&source) = self.twins.vertices.get(at) {
                 part.hollow_vertices.push((at, source));
             } else if self.operand.get_vertex(at).is_some() {
                 part.vertices.push((at, at));
@@ -2987,6 +3524,11 @@ impl<T: Real> PartRows<'_, T> {
         }
         part
     }
+}
+
+/// The half-edge after `he` round its loop.
+fn next_in_loop<T: Real>(body: &Body<T>, he: HeKey) -> HeKey {
+    proven(&body.half_edges, he, EntityId::HalfEdge).next
 }
 
 /// The panic for a cavity entity the void door's graft map does not
@@ -3601,12 +4143,22 @@ struct BandSite<'a> {
     /// The operand's shell that the opened chart is on.
     side: RimShell,
     designated: FaceKey,
+    /// The boundaries where the wall ends square ([`outline::tie`]): the opened
+    /// face's edge and its counterpart's, which run along each other.
+    shared: &'a [(EdgeKey, EdgeKey)],
+    /// Their vertices, on one point.
+    ties: &'a [outline::Tied],
 }
 
-/// What the surgery between two boundaries built: the second band's face,
-/// and the seam's pieces, each with the source seam it is a piece of.
-struct SecondBand {
-    face: FaceKey,
+/// What the surgery between two boundaries built.
+struct Bands {
+    /// Whether the host is one of them. It is not where the wall ends square at
+    /// both boundaries, and no part of the opened face is left.
+    first: bool,
+    /// The face of a second band.
+    second: Option<FaceKey>,
+    /// The seam's pieces where it is in two, each with the source seam it is a
+    /// piece of.
     seam_pieces: Vec<(EdgeKey, EdgeKey)>,
 }
 
@@ -3653,6 +4205,7 @@ fn seamed_band<T: Decide + crate::props::AtRestPolicy>(
         twins,
         side: _,
         designated,
+        ..
     } = site;
     let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
         face: designated,
@@ -3876,7 +4429,13 @@ enum Pole {
 /// middle of it, its own seam left in place by the reduction (on a band
 /// there is no hole for the slit to split off).
 ///
-/// The surgery is the pole's ([`seamed_band`]) applied at each end of
+/// **At a boundary where the wall ends square there is no band.** The two
+/// boundaries run along each other, on one point at their corners. The seam
+/// is parted from it, and the opened face's own edge is left between the wall
+/// and its strip. The other end of the seam is cut short as a pole's is,
+/// under its key; where both ends are square no part of the chart is left.
+///
+/// Elsewhere the surgery is the pole's ([`seamed_band`]) applied at each end of
 /// the seam. The glue (`kfmrh`) makes the guest's boundary a ring of the
 /// host and `kemr` kills the guest's seam, leaving one ring per cavity
 /// boundary. The host's seam is cut twice between the ring corners
@@ -3901,7 +4460,7 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     dead: &mut ShellRetired,
-) -> Result<SecondBand, ShellError<T>> {
+) -> Result<Bands, ShellError<T>> {
     let &BandSite {
         host_faces,
         guest,
@@ -3909,6 +4468,8 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         twins,
         side,
         designated,
+        shared,
+        ties,
     } = site;
     let not_expressible = |what: &'static str| ShellError::OpenFaceRimNotExpressible {
         face: designated,
@@ -3947,9 +4508,20 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
                 )
             })?,
     };
+    // A corner of the counterpart that a square end made is no twin, and is on
+    // the point of the one it stands for.
+    let tied = |at: VertexKey| {
+        let pairs = ties.iter().map(|tie| match side {
+            RimShell::Outer => (tie.opened, tie.hollow),
+            RimShell::Void => (tie.hollow, tie.opened),
+        });
+        let mut pairs = pairs.filter(|pair| pair.0 == at);
+        pairs.next().map(|pair| pair.1)
+    };
+    let [at_start, at_end] = [b_start, b_end].map(tied);
     let (Some(g_start), Some(g_end), Some((_, g1, g2))) = (
-        guest_corner(body, guest, twins, b_start),
-        guest_corner(body, guest, twins, b_end),
+        at_start.or_else(|| guest_corner(body, guest, twins, b_start)),
+        at_end.or_else(|| guest_corner(body, guest, twins, b_end)),
         duplicate_in_loop(body, guest, &[]),
     ) else {
         return Err(not_expressible(
@@ -3975,9 +4547,14 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let (s_start, s_end) = {
         let (q_start, q_end) = (point(body, b_start), point(body, b_end));
         let reach = along(body, seam, q_start, q_end, host_surface, band, designated)?;
+        // Where a wall ends square the corner is on the boundary itself.
+        let inside = |tied: Option<VertexKey>, p, end| match tied {
+            Some(_) => Ok(Some(end)),
+            None => strictly_inside(&reach, p, band),
+        };
         let (Some(s_start), Some(s_end)) = (
-            strictly_inside(&reach, p_start, band)?,
-            strictly_inside(&reach, p_end, band)?,
+            inside(at_start, p_start, reach.param_start)?,
+            inside(at_end, p_end, reach.param_end)?,
         ) else {
             return Err(not_expressible(
                 "the cavity counterpart's corners do not project onto the designated chart's \
@@ -4019,6 +4596,130 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let parted = body.kemr(first, second).map_err(rim_error)?;
     dead.edges.push(parted.killed_edge);
     let (start_ring, end_ring) = (fused.ring, parted.ring);
+    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
+        cycle_of(body, ring)
+            .into_iter()
+            .find(|&he| at(body, he) == v)
+            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
+    };
+
+    // A boundary where the wall ends square has no band: it is parted from the
+    // seam, and what is between it and the counterpart's is closed.
+    let seam_ends = [
+        (at_start.is_some(), b_start, start_ring, g_start, p_start),
+        (at_end.is_some(), b_end, end_ring, g_end, p_end),
+    ];
+    let close = |body: &mut Body<T>, face, dead: &mut ShellRetired| {
+        outline::close(body, face, (shared, designated), dead, band, tol)
+    };
+    let onto_one =
+        |body: &mut Body<T>, on_host: HeKey, on_guest: HeKey, dead: &mut ShellRetired| {
+            let site = crate::euler_ring::MekrSite::Cycles {
+                target: on_host,
+                ring: on_guest,
+            };
+            let joint = body
+                .mekr(site, crate::euler::NewCurve::Joint, tol)
+                .map_err(rim_error)?;
+            dead.loops.push(joint.killed_ring);
+            // The opened face's vertex stays.
+            let kept = match side {
+                RimShell::Outer => at(body, on_host),
+                RimShell::Void => at(body, on_guest),
+            };
+            let he = [joint.he_plus, joint.he_minus];
+            let he = if at(body, he[0]) == kept {
+                he[0]
+            } else {
+                he[1]
+            };
+            body.kev_describing(he, &[], tol).map_err(rim_error)?;
+            Ok::<_, ShellError<T>>(())
+        };
+    match seam_ends.map(|end| end.0) {
+        [false, false] => {}
+        [true, true] => {
+            let data = proven(&body.edges, seam, EntityId::Edge);
+            let (plus, minus) = (data.he_plus, data.he_minus);
+            let on_start = next_in_loop(body, minus);
+            let on_end = next_in_loop(body, plus);
+            let parted = body.kemr(plus, minus).map_err(rim_error)?;
+            dead.edges.push(seam);
+            let (r_start, r_end) = (
+                leaving(body, start_ring, g_start),
+                leaving(body, end_ring, g_end),
+            );
+            onto_one(body, on_start, r_start, dead)?;
+            onto_one(body, on_end, r_end, dead)?;
+            let end = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
+            close(body, end.face, dead)?;
+            close(body, host, dead)?;
+            dead.faces.push(host);
+            return Ok(Bands {
+                first: false,
+                second: None,
+                seam_pieces: Vec::new(),
+            });
+        }
+        [at_start, _] => {
+            let [near, far] = if at_start { [0, 1] } else { [1, 0] };
+            let (_, corner, ring, g, _) = seam_ends[near];
+            let (_, _, other_ring, other, p_other) = seam_ends[far];
+            let data = proven(&body.edges, seam, EntityId::Edge);
+            let out = if at_start {
+                data.he_plus
+            } else {
+                data.he_minus
+            };
+            debug_assert_eq!(at(body, out), corner, "the seam leaves its own end");
+            let back = if at_start {
+                data.he_minus
+            } else {
+                data.he_plus
+            };
+            let on_boundary = next_in_loop(body, back);
+            let up = body
+                .mev_null(
+                    crate::euler::MevSite::Fan {
+                        he1: out,
+                        he2: on_boundary,
+                    },
+                    crate::null::NewVertexSide::Above,
+                )
+                .map_err(rim_error)?;
+            let (from_seam, to_seam) = if at(body, up.he_plus) == up.vertex {
+                (up.he_plus, up.he_minus)
+            } else {
+                (up.he_minus, up.he_plus)
+            };
+            let parted = body.kemr(from_seam, to_seam).map_err(rim_error)?;
+            let on_guest = leaving(body, ring, g);
+            onto_one(body, on_boundary, on_guest, dead)?;
+            let spent = body.mfkrh_piece(parted.ring).map_err(rim_error)?;
+            close(body, spent.face, dead)?;
+            // The seam's end goes to the other boundary's counterpart.
+            let from = point(body, up.vertex);
+            let strut = body
+                .mekr(
+                    crate::euler_ring::MekrSite::Cycles {
+                        target: out,
+                        ring: leaving(body, other_ring, other),
+                    },
+                    along(body, seam, from, p_other, host_surface, band, designated)?,
+                    tol,
+                )
+                .map_err(rim_error)?;
+            dead.loops.push(strut.killed_ring);
+            let moved = re_anchored(body, seam, up.vertex, p_other, designated, band)?;
+            body.kev_describing(strut.he_minus, &[(seam, moved)], tol)
+                .map_err(rim_error)?;
+            return Ok(Bands {
+                first: true,
+                second: None,
+                seam_pieces: Vec::new(),
+            });
+        }
+    }
 
     // The cut: the seam keeps its start piece, then the middle, then the
     // end piece, at the thirds between the two corners.
@@ -4032,12 +4733,6 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         .map_err(rim_error)?;
     let (top, m_a, m_b) = (upper.new_edge, lower.vertex, upper.vertex);
     let plus = |body: &Body<T>, e: EdgeKey| proven(&body.edges, e, EntityId::Edge).he_plus;
-    let leaving = |body: &Body<T>, ring: LoopKey, v: VertexKey| {
-        cycle_of(body, ring)
-            .into_iter()
-            .find(|&he| at(body, he) == v)
-            .unwrap_or_else(|| unreachable!("{v:?} is a corner of the ring it was read off"))
-    };
     // Both struts stand at the corners the seam's forward pass leaves its
     // cut points from, so the middle's forward half parts the end's band
     // off.
@@ -4095,8 +4790,9 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
     let moved = re_anchored(body, top, m_b, p_end, designated, band)?;
     body.kev_describing(strut_b.he_minus, &[(top, moved)], tol)
         .map_err(rim_error)?;
-    Ok(SecondBand {
-        face: made.face,
+    Ok(Bands {
+        first: true,
+        second: Some(made.face),
         seam_pieces: vec![(seam, source_seam), (top, source_seam)],
     })
 }
@@ -5163,66 +5859,22 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
             Some(geom_brep::WedgeVerdict::Seam { .. })
         );
         if smooth {
-            found = Some((edge, face, wall, NoFlatEnd::Smooth));
+            found = Some((face, wall, NoFlatEnd::Smooth));
             break;
         }
         if found.is_none() && stops_short(edge, face, &moved) {
-            found = Some((edge, face, wall, NoFlatEnd::Short));
+            found = Some((face, wall, NoFlatEnd::Short));
         }
     }
-    let Some((edge, face, wall, why)) = found else {
+    let Some((face, wall, why)) = found else {
         return Err(error);
     };
     Ok(ShellError::NoFlatEnd {
         face,
         wall,
         why,
-        square: ends_square(body, edge, (face, wall), thickness, band),
+        instead: None,
         error: Box::new(error),
-    })
-}
-
-/// **Whether `wall`, ended straight in from the `edge` it shares with the
-/// opened `face`, ends inside the body**: whether the end, `thickness` in
-/// along the wall's own normal, lies below the opened face, as it does
-/// where the two make 90° or more. Below 90° a square end is the flat one
-/// (`crates/geom-brep/README.md`, O4 *Opened*, *Square*). The ends all
-/// round an opened face that curves into the body cross where it has no
-/// surface `thickness` in. Read at the edge's middle and its two ends, and
-/// `false` where one is not read: the shell is refused already, and this
-/// words the refusal.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, refusal: the shell is refused, and this says whether another end has a place"
-)]
-fn ends_square<T: Decide>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    (face, wall): (FaceKey, FaceKey),
-    thickness: T,
-    band: Band,
-) -> bool {
-    let (Some(curve), Some((start, end))) = (
-        body.linked_edge(edge, EntityId::Edge(edge), "edge")
-            .certified(),
-        body.edge_vertices(edge),
-    ) else {
-        return false;
-    };
-    let opened = body.proven_face(face).expect_described();
-    if geom_brep::offset_surface(opened, inward(body, face, thickness), band).is_err() {
-        return false;
-    }
-    let normal = |f, p| {
-        let view = body.proven_face(f);
-        geom_brep::implicit_outward_normal(view.expect_described(), view.sense(), p).vec()
-    };
-    let ends = [start, end].map(|v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)));
-    [curve.mid_point(), ends[0], ends[1]].into_iter().all(|p| {
-        let depth = normal(face, p).dot(normal(wall, p)) * thickness;
-        let below =
-            geom_core::k_stats::check_unlogged(ShellRead::SquareEndInside, depth, band, "F105");
-        below == Ok(Sign::Positive)
     })
 }
 
@@ -6720,6 +7372,7 @@ fn check_designation<T: Decide>(
     body: &Body<T>,
     solid_charts: &[(SolidKey, ChartGroups)],
     open_faces: &[FaceKey],
+    mode: OpeningMode,
 ) -> Result<Vec<(ShellKey, usize)>, ShellError<T>> {
     for (i, face) in open_faces.iter().enumerate() {
         if body.get_face(*face).is_none() {
@@ -6735,8 +7388,12 @@ fn check_designation<T: Decide>(
     }
     // The offset doors move a solid's wearers of a chart as ONE (the group
     // door's own contract), so a chart cannot stay for one face and go in
-    // for another.
-    for &face in open_faces {
+    // for another. A wall that ends square wants the two together: it runs
+    // smoothly into the opened face there, and stands in from the edge.
+    let partial = open_faces
+        .iter()
+        .filter(|_| mode != OpeningMode::SquareToWall);
+    for &face in partial {
         let key = proven(&body.faces, face, EntityId::Face).surface;
         let group = solid_charts
             .iter()
@@ -6967,6 +7624,8 @@ mod tests {
             side: RimShell::Outer,
             designated: opened,
             beside_open: false,
+            shared: Vec::new(),
+            ties: Vec::new(),
         };
         let band = geom_core::Band::linear(tol).unwrap();
         let read = |body: &Body<f64>| {

@@ -2391,7 +2391,7 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
+    let moved = replace_faces_offset_staged(body, faces, d, tol, allowance, AfterMove::Joins)?;
     Ok(OffsetOutcome::of(source, moved))
 }
 
@@ -2755,7 +2755,33 @@ impl StagedMove {
     }
 }
 
-/// The join an offset door ends with where `join` is set, on its staged
+/// What becomes of the body that an offset door moved.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterMove<'a> {
+    /// The door ends with the join.
+    Joins,
+    /// The caller builds on and joins later. It cuts the boundaries of these
+    /// faces anew first, so the door does not read whether the edges of one
+    /// run into another edge: [`moved_boundary_holds`] is the caller's to ask
+    /// of them once it has.
+    Recuts(&'a [FaceKey]),
+}
+
+impl<'a> AfterMove<'a> {
+    fn joins(self) -> bool {
+        matches!(self, Self::Joins)
+    }
+
+    /// The faces whose boundaries are cut anew.
+    pub(crate) fn recut(self) -> &'a [FaceKey] {
+        match self {
+            Self::Joins => &[],
+            Self::Recuts(faces) => faces,
+        }
+    }
+}
+
+/// The join an offset door ends with where `after` says so, on its staged
 /// body before it is adopted, over the vertices `within` holds: the
 /// door's own scope, so a vertex of an entity the call does not write
 /// is neither joined nor read ([`Body::join_edges_within`](crate::construction::Construct::join_edges_within)). The
@@ -2763,11 +2789,11 @@ impl StagedMove {
 /// with it.
 pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
     staged: &mut Body<T>,
-    join: bool,
+    after: AfterMove<'_>,
     tol: Tol,
     within: &dyn Fn(crate::VertexKey) -> bool,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
-    if !join {
+    if !after.joins() {
         return Ok(Vec::new());
     }
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
@@ -2778,8 +2804,8 @@ pub(crate) fn staged_join<T: Decide + crate::props::AtRestPolicy>(
         })
 }
 
-/// [`replace_faces_offset`], ending with the join where `join` is set.
-/// Unset, the result is construction state a later step must join: the
+/// [`replace_faces_offset`], ending as `after` says.
+/// Not joined, the result is construction state a later step must join: the
 /// shell's lift offset, which keys its naming rows by the moved body's
 /// cells.
 pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy>(
@@ -2788,12 +2814,12 @@ pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy
     d: T,
     tol: Tol,
     allowance: WorkAllowance,
-    join: bool,
+    after: AfterMove<'_>,
 ) -> Result<StagedMove, ReplaceFaceError<T>> {
     // The one band every decision classifies at, derived from the same
     // witness the fit door reads.
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
-    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, join)
+    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, after)
 }
 
 /// One chart the door moves, resolved and minted before anything is
@@ -2956,7 +2982,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
     allowance: WorkAllowance,
-    join: bool,
+    after: AfterMove<'_>,
 ) -> Result<StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the groups. ----
     if moves.is_empty() {
@@ -3103,9 +3129,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         body,
         ("offset_charts_staged", &faces),
         |_, key, line, at| Ok(carried(&charts, key, line, at, band)),
-        |body, taken, join| {
+        |body, taken, after| {
             let Some(taken) = taken else {
-                return move_charts(body, &charts, (band, tol), join);
+                return move_charts(body, &charts, (band, tol), after);
             };
             let left: Vec<Vec<FaceKey>> = charts.iter().map(|c| taken.standing(c.faces)).collect();
             let left: Vec<MovedChart<'_, T>> = charts
@@ -3113,16 +3139,16 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 .zip(&left)
                 .map(|(chart, faces)| chart.worn_by(faces))
                 .collect();
-            move_charts(body, &left, (band, tol), join)
+            move_charts(body, &left, (band, tol), after)
         },
         (band, tol),
-        join,
+        after,
     )?;
     Ok(StagedMove { joins, need, moved })
 }
 
 /// **Every chart of `charts` moved at once on a clone of `body`**, which is
-/// adopted where the move goes through: the joins it ended with, where `join`
+/// adopted where the move goes through: the joins it ended with, where `after`
 /// asks for them.
 ///
 /// A loop much longer than the edges on it is read near them first, which is
@@ -3133,13 +3159,13 @@ fn move_charts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: &[MovedChart<'_, T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    after: AfterMove<'_>,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     let read_near = core::cell::Cell::new(false);
     let near_first = LongLoops::NearFirst(&read_near);
-    match move_charts_reading(body, charts, (band, tol), join, near_first) {
+    match move_charts_reading(body, charts, (band, tol), after, near_first) {
         Err(_) if read_near.get() => {
-            move_charts_reading(body, charts, (band, tol), join, LongLoops::WholeFirst)
+            move_charts_reading(body, charts, (band, tol), after, LongLoops::WholeFirst)
         }
         moved => moved,
     }
@@ -3151,7 +3177,7 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: &[MovedChart<'_, T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    after: AfterMove<'_>,
     long: LongLoops<'_>,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the boundary plan. ----
@@ -3380,14 +3406,14 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
     }
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    moved_boundary_holds(&staged, written.iter().copied(), band)?;
+    moved_boundary_holds(&staged, written.iter().copied(), after.recut(), band)?;
     let ends: std::collections::BTreeSet<crate::VertexKey> = written
         .iter()
         .filter_map(|&e| staged.get_edge(e))
         .flat_map(|e| [e.he_plus, e.he_minus])
         .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
         .collect();
-    let joins = staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
+    let joins = staged_join(&mut staged, after, tol, &|v| ends.contains(&v))?;
     body.adopt(staged);
     Ok(joins)
 }
@@ -7649,17 +7675,31 @@ fn past_its_reading<T: Decide>(
 /// offset door made are bounded as a face is**: no edge of one runs into
 /// another ([`moved_edges_apart`]), and none has its cone's apex inside it
 /// ([`tips_outside`]). Every offset door asks it before it adopts the body.
+/// The edges of the faces `recut` are not read, nor the apex of a face that
+/// has one: their boundary is cut anew after ([`AfterMove::Recuts`]).
 pub(crate) fn moved_boundary_holds<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     staged: &Body<T>,
     written: impl IntoIterator<Item = EdgeKey>,
+    recut: &[FaceKey],
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
-    let faces: std::collections::BTreeSet<FaceKey> = written
+    let mut written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
+    let mut faces: std::collections::BTreeSet<FaceKey> = written
         .iter()
         .flat_map(|&edge| crate::edge_faces(staged, edge))
         .collect();
-    moved_edges_apart(staged, &faces, &written, band)?;
+    let mut unread = std::collections::BTreeSet::new();
+    for &face in recut {
+        let bounds = staged.proven_face(face).half_edges().into_iter();
+        unread.extend(bounds.map(|he| proven(&staged.half_edges, he, EntityId::HalfEdge).edge));
+        faces.remove(&face);
+    }
+    written.retain(|edge| !unread.contains(edge));
+    moved_edges_apart(staged, &faces, (&written, &unread), band)?;
+    faces.retain(|&face| {
+        let mut bounds = staged.proven_face(face).half_edges().into_iter();
+        !bounds.any(|he| unread.contains(&proven(&staged.half_edges, he, EntityId::HalfEdge).edge))
+    });
     tips_outside(staged, &faces, band)
 }
 
@@ -7710,16 +7750,19 @@ fn tips_outside<T: geom_brep::ScalarLanes>(
 /// **No moved edge runs into another edge of a face it bounds, or into
 /// itself on a flat one**: the edges
 /// `written` on the body `staged` that an offset door made, over the `faces`
-/// beside them, read as [`crate::edges_apart`] reads a moved face's
+/// beside them, those `unread` left out, read as [`crate::edges_apart`] reads a moved face's
 /// boundary.
 fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     staged: &Body<T>,
     faces: &std::collections::BTreeSet<FaceKey>,
-    written: &std::collections::BTreeSet<EdgeKey>,
+    (written, unread): (
+        &std::collections::BTreeSet<EdgeKey>,
+        &std::collections::BTreeSet<EdgeKey>,
+    ),
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     use crate::edges_apart::{EdgesMeet, HowEdgesMeet, Met, edges_stand_apart};
-    edges_stand_apart(staged, faces.iter().copied(), written, band).map_err(|found| {
+    edges_stand_apart(staged, faces.iter().copied(), (written, unread), band).map_err(|found| {
         let EdgesMeet { face, how } = found;
         // The face is on one side of an edge that is read against itself.
         let across = |edge| {

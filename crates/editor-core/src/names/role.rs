@@ -1877,7 +1877,32 @@ pub enum RoleSeg {
     /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
     /// the two change places: the rim is what the hollow covers past the
     /// opened face, and this is what is left of the face itself.
+    ///
+    /// **The end of a wall that does not lie in the opened face** is one too:
+    /// it stands in from the edge that the two have, and is named for that
+    /// edge alone, whichever way the shell's mode sets it.
     WallEnd(Vec<StableName>),
+    /// **What stands at a corner of an opening between the ends of the two
+    /// walls there**, named for the corner's source vertex: the edge that two
+    /// ends share, and the vertex where the lower one leaves the other.
+    EndCorner(NameRef),
+    /// **The edge that a wall's end has with the opened face past an end of
+    /// its own edge**, where the ends of two walls run on until they meet.
+    EndRunOn {
+        /// The source edge that the wall's end stands in from.
+        edge: NameRef,
+        /// The end of it that this is past.
+        at: NameRef,
+    },
+    /// **The edge up the side of a wall's end**, at an end of its own edge
+    /// where the next wall's end is higher and its inner side runs on past
+    /// this one.
+    EndSide {
+        /// The source edge that the lower end stands in from.
+        edge: NameRef,
+        /// The end of it that this is at.
+        at: NameRef,
+    },
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -2006,6 +2031,9 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::RimStrip(_)
         | RoleSeg::RimCrossing { .. }
         | RoleSeg::WallEnd(_)
+        | RoleSeg::EndCorner(_)
+        | RoleSeg::EndRunOn { .. }
+        | RoleSeg::EndSide { .. }
         | RoleSeg::OfPart(_) => None,
     }
 }
@@ -2360,6 +2388,9 @@ impl RoleSeg {
             | Self::RimStrip(..)
             | Self::RimCrossing { .. }
             | Self::WallEnd(_)
+            | Self::EndCorner(_)
+            | Self::EndRunOn { .. }
+            | Self::EndSide { .. }
             | Self::Member { .. }
             | Self::HostFoot { .. }
             | Self::ConventionalVertex(..)
@@ -2930,6 +2961,15 @@ impl RoleSeg {
             },
             R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
             R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
+            R::EndCorner(n) => R::EndCorner(rewrite_ref(n, w)?),
+            R::EndRunOn { edge, at } => R::EndRunOn {
+                edge: rewrite_ref(edge, w)?,
+                at: rewrite_ref(at, w)?,
+            },
+            R::EndSide { edge, at } => R::EndSide {
+                edge: rewrite_ref(edge, w)?,
+                at: rewrite_ref(at, w)?,
+            },
             R::RimCrossing {
                 edge,
                 hollow,
@@ -3201,6 +3241,9 @@ impl RoleSeg {
             | R::RimStrip(_)
             | R::RimCrossing { .. }
             | R::WallEnd(_)
+            | R::EndCorner(_)
+            | R::EndRunOn { .. }
+            | R::EndSide { .. }
             | R::OfPart(_) => Vec::new(),
         }
     }
@@ -3289,6 +3332,9 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::RimStrip(_)
             | $crate::names::RoleSeg::RimCrossing { .. }
             | $crate::names::RoleSeg::WallEnd(_)
+            | $crate::names::RoleSeg::EndCorner(_)
+            | $crate::names::RoleSeg::EndRunOn { .. }
+            | $crate::names::RoleSeg::EndSide { .. }
             | $crate::names::RoleSeg::OfPart(_)
     };
 }

@@ -1401,6 +1401,22 @@ fn role<'n, 's>(
             items.extend(cites.list(edges));
             items
         }
+        RoleSeg::EndCorner(at) => vec![
+            text("the corner between the ends of the shell walls at "),
+            cites.one(at),
+        ],
+        RoleSeg::EndSide { edge, at } => vec![
+            text("the side of the end of the shell wall on "),
+            cites.one(edge),
+            text(" at "),
+            cites.one(at),
+        ],
+        RoleSeg::EndRunOn { edge, at } => vec![
+            text("the end of the shell wall on "),
+            cites.one(edge),
+            text(", run on past "),
+            cites.one(at),
+        ],
         RoleSeg::RimCrossing {
             edge,
             hollow,

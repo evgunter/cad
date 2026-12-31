@@ -3189,7 +3189,8 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // not a name).
             | RoleSeg::Inner(n)
             | RoleSeg::Rim(n)
-            | RoleSeg::HoleRim { of: n, hole: _ } => visit(n, partners, f),
+            | RoleSeg::HoleRim { of: n, hole: _ }
+            | RoleSeg::EndCorner(n) => visit(n, partners, f),
             RoleSeg::TrimEdge {
                 edge: a,
                 support: b,
@@ -3210,7 +3211,9 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
                 edge: a,
                 hollow: b,
                 enters: _,
-            } => {
+            }
+            | RoleSeg::EndRunOn { edge: a, at: b }
+            | RoleSeg::EndSide { edge: a, at: b } => {
                 visit(a, partners, f);
                 visit(b, partners, f);
             }
