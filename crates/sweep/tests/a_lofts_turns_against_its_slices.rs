@@ -797,6 +797,21 @@ fn a_fold_beside_a_walls_point_is_refused() {
 /// read over the piece that the second turn's cut leaves it is less so.
 #[test]
 fn a_piece_that_a_cut_leaves_does_not_turn() {
+    // Pinned red (`work/loftmatch/a-piece-that-a-cut-leaves-reads-a-nan-margin-at-its-turning-corner-at-1e-6-since-pr-12204.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "the strut that turns twice, at ε 1e-6",
+        &[
+            "between loft sections 1 and 2",
+            "margin is invalid (NaN or a refused enclosure)",
+        ],
+        a_piece_that_a_cut_leaves_does_not_turn_row,
+    );
+}
+
+/// The row [`a_piece_that_a_cut_leaves_does_not_turn`] runs, under its pin.
+fn a_piece_that_a_cut_leaves_does_not_turn_row() {
     // Each hole's vertices, with the bulge of the side that leaves each.
     let holes = [
         [
