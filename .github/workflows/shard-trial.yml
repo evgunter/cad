@@ -1,0 +1,83 @@
+name: shard trial
+on:
+  push:
+    branches: [vigil/shard-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: ${{ matrix.name }} (${{ matrix.try }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: whole, try: 1, kind: fast, scope: '-p geom-brep -p sweep -p topo -p test-utils', part: '1/1'}
+          - {name: kernel, try: 1, kind: fast, scope: '-p geom-brep -p topo -p test-utils', part: '1/1'}
+          - {name: sweep, try: 1, kind: fast, scope: '-p sweep', part: '1/1'}
+          - {name: slow-1of1, try: 1, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '1/1'}
+          - {name: slow-1of2, try: 1, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '1/2'}
+          - {name: slow-2of2, try: 1, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '2/2'}
+          - {name: whole, try: 2, kind: fast, scope: '-p geom-brep -p sweep -p topo -p test-utils', part: '1/1'}
+          - {name: kernel, try: 2, kind: fast, scope: '-p geom-brep -p topo -p test-utils', part: '1/1'}
+          - {name: sweep, try: 2, kind: fast, scope: '-p sweep', part: '1/1'}
+          - {name: slow-1of1, try: 2, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '1/1'}
+          - {name: slow-1of2, try: 2, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '1/2'}
+          - {name: slow-2of2, try: 2, kind: slow, scope: '-p geom-brep -p sweep -p topo --lib --test all', part: '2/2'}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+      SLOW_EXPR: '(not default() & ((binary_id(sweep::all) & (test(=every_suite_file_is_aggregated) | test(/^a_partner_through_a_frustums_virtual_apex::/) | test(/^the_two_implicit_faces_asked_first::/))) | (binary_id(topo) & (test(=boolean::node::joint_rows::a_joint_is_wanted_where_a_chord_runs_through_it))) | (binary_id(geom-brep) & (test(/^ssi::/) | test(/^pair_section::/) | test(=admission_family_rows::every_family_holds_its_reading_within_the_floor_at_the_diagonal) | test(/^extent::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))'
+      EPS_EXTRA: 'package(geom-brep) | package(topo) | (binary_id(sweep::all) & test(/^a_partner_through_a_frustums_virtual_apex::/)) | (binary_id(sweep::all) & test(/^the_two_implicit_faces_asked_first::/))'
+      SCOPE: ${{ matrix.scope }}
+      WHO: ${{ matrix.name }}.${{ matrix.try }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            echo "RUST_MIN_STACK=8388608"
+          } >> "$GITHUB_ENV"
+      - run: python3 scripts/cut-self-edges.py
+      - if: matrix.kind == 'slow'
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: "0.9.140"
+      - run: sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
+      - name: build
+        run: |
+          s=$SECONDS; t=--tests; [ "${{ matrix.kind }}" = slow ] && t=
+          cargo nextest run $t --no-run --profile ci $SCOPE
+          echo "TRIAL $WHO build $((SECONDS-s)) cpu $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+      - name: fast
+        if: matrix.kind == 'fast'
+        run: |
+          s=$SECONDS; cargo nextest run --tests --profile ci $SCOPE --no-fail-fast > /tmp/o 2>&1 || true; tail -3 /tmp/o
+          echo "TRIAL $WHO default $((SECONDS-s)) $(grep -E 'Summary' /tmp/o)"
+          s=$SECONDS
+          for eps in 1e-6 "$(cat .config/least-eps)"; do
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --tests --profile ci $SCOPE -E "$EPS_EXTRA" --no-fail-fast --no-tests=warn > /tmp/o 2>&1 || true
+            echo "TRIAL $WHO eps $eps $(grep -E 'Summary' /tmp/o)"
+          done
+          echo "TRIAL $WHO epsall $((SECONDS-s))"
+          s=$SECONDS; cargo test --doc $SCOPE > /tmp/o 2>&1 || tail -5 /tmp/o; echo "TRIAL $WHO doc $((SECONDS-s))"
+      - name: slow
+        if: matrix.kind == 'slow'
+        run: |
+          s=$SECONDS; cargo nextest run --profile ci --ignore-default-filter $SCOPE -E "$SLOW_EXPR" --partition "slice:$PART" --no-fail-fast > /tmp/o 2>&1 || true; grep -E "^ +(PASS|FAIL)" /tmp/o | sort -k3 -t[ | tail -5
+          echo "TRIAL $WHO slow $((SECONDS-s)) $(grep -E 'Summary' /tmp/o)"
