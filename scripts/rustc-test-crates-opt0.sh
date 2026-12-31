@@ -48,8 +48,17 @@
 # level, so they still come from the shared cache. Cargo does not see this
 # variable: give such a build a target directory of its own.
 #
+# CAD_OPT1_HARNESSES=1 leaves the unit-test harnesses of `topo` and `geom-brep`
+# at 1, for a job that runs their slow tests by the hundred (ci.yml's `slow set`
+# job, when the diff selects enough to run in two parts): those tests spend
+# their time in their crate's own code. topo's 131 of one diff took 374 s for
+# 816 s, for 430 s of build and not 246, and geom-brep's 163 of another took
+# 273 s for 450 s, for 145 s and not 112 (each crate alone, one 4-core box). The
+# integration binaries stay at 0: at 1 they add six minutes to that build.
+#
 # CAD_OPT0_LOG, when set, gets one line per binary named above:
-# `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job
+# `rewrote <src>`, `asked <src>` for a harness CAD_OPT1_HARNESSES leaves at 1,
+# or `kept <src> <cargo's opt-level>`. ci.yml's test job
 # checks it against the binaries the build wrote, so a wrapper that stops
 # applying (cargo no longer spelling `-C opt-level=1`, a level in the profile
 # moving) leaves a `kept` line and goes red instead of silently costing the
@@ -76,6 +85,13 @@ for arg in "$@"; do
 done
 if [ "${CAD_OPT0_MEMBERS:-}" = 1 ] && [ "$level" != none ]; then
   exec "$rustc" "$@" -C opt-level=0
+fi
+if $test_crate && [ "${CAD_OPT1_HARNESSES:-}" = 1 ]; then
+  case $src:$level in
+    crates/topo/src/lib.rs:1 | crates/geom-brep/src/lib.rs:1)
+      [ -z "${CAD_OPT0_LOG:-}" ] || echo "asked $src" >> "$CAD_OPT0_LOG"
+      exec "$rustc" "$@" ;;
+  esac
 fi
 if $test_crate && [ -n "$src" ]; then
   # 1 is the test profile's. 2 is rewritten for `mesh` alone, whose override

@@ -730,12 +730,17 @@ jobs:
       # The test job's opt-level-0 wrapper, set after rust-cache for the
       # same reason.
       - name: integration tests and four unit-test harnesses build at opt-level 0
+        env:
+          PART: ${{ matrix.part }}
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
             # Opt-0 frames need a larger test thread stack (the wrapper says why).
             echo "RUST_MIN_STACK=8388608"
+            # A selection large enough to run in parts runs its unit tests in
+            # optimized harnesses (the wrapper says what that costs and saves).
+            [ "$PART" = 1/1 ] || echo "CAD_OPT1_HARNESSES=1"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       # After rust-cache too, which hashes the manifests this edits.
@@ -766,7 +771,7 @@ jobs:
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
           cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
+          bad=$(grep -Ev '^(rewrote|asked) \S+$' "$CAD_OPT0_LOG" || true)
           if [ -n "$bad" ]; then
             echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
             exit 1
