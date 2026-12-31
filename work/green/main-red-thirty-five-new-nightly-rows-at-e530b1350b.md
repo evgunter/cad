@@ -99,6 +99,6 @@ merge before it. The table lists twenty; lane C's count of 21 took one twice.
 | `shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are` | 1e-6 | a fuzz row new on main in SHELL PR 11443, red at the nightly's seed `0xf2a5ca55c0fcc7ea` (a tube edge's description finds no rung) and green at the default seed; held as a seed | `work/shell/at-one-seed-a-pipe-run-with-two-crossings-refuses-a-tube-edges-description-at-1e-6.md` |
 
 Every pin and re-bless passes at the default, 1e-6 and least ε on this branch
-after main `MAINREV` was merged in.
+after main `` was merged in.
 
 Nothing here traces to NEARPOINT.
