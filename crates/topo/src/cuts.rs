@@ -1248,8 +1248,8 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     let unread = |cut| refused(edge_faces(body, cut)[0], CutTrouble::Disagree);
     let moved = trace.cells(body, &staged).map_err(unread)?;
-    crate::replace_face::moved_boundary_holds(&staged, laid.iter().copied(), band).map_err(
-        |error| match error {
+    crate::replace_face::moved_boundary_holds(&staged, laid.iter().copied(), &|_| None, band)
+        .map_err(|error| match error {
             ReplaceFaceError::ApexInsideFace { face } => ReplaceFaceError::ApexInsideFace {
                 face: moved.face(face),
             },
@@ -1272,8 +1272,7 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
                 why,
             },
             error => error,
-        },
-    )?;
+        })?;
     // The corners of the walls that moved, and those that the cuts' own ends
     // left: the door writes no other.
     let ends: BTreeSet<VertexKey> = faces

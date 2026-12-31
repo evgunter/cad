@@ -1023,6 +1023,9 @@ which is what actually moves the number.
 | offset_derive.rs (`own_crossing`) | `topo::OffsetDeriveRead::CornerSide` | the third face's residual at the point the root is sought from. Read on a wall that the edge's carrier can cross twice in one sense: with the old corner's sense, its sign says whether the next crossing back or ahead is the corner's; `Zero` has no root | m | OK |
 | replace_face.rs (`past_its_reading`) | `topo::ReplaceFaceRead::MovedCornerInRegion` | the radius of the ball a moved edge's section was read across, less a corner's distance from its centre. Routing only: `Zero` or `Negative` reads the section again over a ball that holds the corners | m | OK |
 | replace_face.rs (`read_across`) | `topo::ReplaceFaceRead::WholeSectionWidth` | the radius of the ball that holds two moved walls' whole section, less thirty-two times that of the ball about the edge. A steer (F108): `Positive` reads the section near the edge ahead of the whole, and a move that then refuses is made again with the whole first | m | OK |
+| walls_meet.rs (`walls_meet_at_their_edges`) | `topo::ReplaceFaceRead::MovedWallsCross` | the reader door's question (`geom_core::k_stats::ask_of_several`): whether two moved faces that share an edge cross off their edges, Negative where no part of their section that is read lies inside both, Positive where one does, `Zero` where none does and a part inside one is the other's boundary; no margin, and an escalation carries the margin of the reading that refused | — | OK |
+| walls_meet.rs (`section_of_pair`) | `topo::ReplaceFaceRead::LesserFaceBall` | the difference of the radii of two faces' balls. A steer (F109): their section is read over the lesser | m | OK |
+| walls_meet.rs (`off_the_edges`) | `topo::ReplaceFaceRead::SectionBesideEdge` | the distance from an edge's middle to a component of its two surfaces' section, from above. Routing only: `Zero` cuts the component where that edge ends | m | OK |
 | replace_face.rs (`on_its_turn`) | `topo::ReplaceFaceRead::MovedArcSide` | on a moved loop of two corners, how nearly the two walls somewhere on one arc face as they did at an old arc's middle, less the same on the rest of the loop (`faces_most`: the lesser of two cosines, the most of it over the arc). Read for a turn's name only: an arc that is not shown the edge's own is left for `corners_in_order` | 1 | OK |
 | replace_face.rs (`is_ahead`, for `corners_in_order` at the three offset doors and for `on_its_turn`) | `topo::ReplaceFaceRead::MovedEdgeRun` | a run of parameter along a moved edge's carrier: between its corners, `t₁ − t₀`; on a closed carrier, what that leaves of the turn; and a point's foot from each corner. Metered at the carrier's least speed on a closed form (`carrier_speed::speed_inf`: 1 on a line, a circle's radius, an ellipse's smaller semi-axis, a spiric's tube radius) and levered at a spline's speed where the run starts. `corners_in_order` requires `Positive`, else the corners pass each other (`MovedCornersPass`); `on_its_turn` only places a point before or after another | m | OK; first order on a spline |
 | cuts.rs (`along`) | `topo::CutRead::OneLine` | an end's distance from the other cut's line. `Zero` at both ends puts two cuts on one line | m | OK |
@@ -3677,6 +3680,16 @@ Flagged, NOT fixed here (dispositions):
   (`moved_boundary_holds`).
 
   **Carried as `k_stats::steer_at(.., "F108", band)`**, the linear band.
+
+- **F109** (added by SHELL's reading of two moved faces) over which of two
+  faces' balls their surfaces' section is read, in `topo/src/walls_meet.rs`
+  `section_of_pair`, in metres: `ReplaceFaceRead::LesserFaceBall`, the
+  difference of the two radii.
+
+  **Kind: search.** A stretch of the section where the two faces cross is
+  inside both, so it is inside either ball, and the lesser is the less work.
+
+  **Carried as `k_stats::steer(.., "F109")`**.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

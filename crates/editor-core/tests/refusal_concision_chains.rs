@@ -1032,7 +1032,7 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, ApexInsideFace, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedWallsCross, MovedWallsTouch, MovedWallsUnread, MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -8128,6 +8128,12 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     )
                     .expect("a spent walk is an unread meeting"),
                 },
+            ),
+            ("MovedWallsCross", R::MovedWallsCross { face, other: face }),
+            ("MovedWallsTouch", R::MovedWallsTouch { face, other: face }),
+            (
+                "MovedWallsUnread",
+                R::MovedWallsUnread { face, other: face },
             ),
             (
                 "MovedEdgeMeetsItself",

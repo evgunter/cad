@@ -294,6 +294,8 @@ geom_core::decisions! {
         MovedEdgeDihedral,
         /// A pair's whole section is much wider than the edge that asks.
         WholeSectionWidth,
+        /// The lesser of two faces' balls, to read their section over.
+        LesserFaceBall,
         /// A moved edge stays inside its reading.
         MovedEdgeInRegion,
         /// A moved edge's corner is inside its reading.
@@ -313,6 +315,10 @@ geom_core::decisions! {
         CornerNode,
         /// Which way an edge runs along the fit's row.
         IsoRowRunsAgainst,
+        /// Whether two moved faces cross or touch off the edges between them.
+        MovedWallsCross,
+        /// A stretch of two moved walls' section runs along an edge.
+        SectionBesideEdge,
     }
 }
 
@@ -610,6 +616,39 @@ pub enum ReplaceFaceError<T: Real> {
         other: EdgeKey,
         /// Why the reading did not finish.
         why: geom_brep::curve_pair::MeetUnread,
+    },
+    /// **Two moved faces cross away from the edges between them**
+    /// ([`crate::walls_meet`]): the move took up what stood between the two,
+    /// as where a hole stops short of the far wall by less than both move.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedWallsCross {
+        /// One of the two.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+    },
+    /// **Two moved faces touch away from the edges between them**
+    /// ([`crate::walls_meet`]): one's boundary lies on the other along a run,
+    /// as where a hole's floor comes to stand exactly on the far wall. What the
+    /// move left between them has no thickness there.
+    ///
+    /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
+    MovedWallsTouch {
+        /// One of the two.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+    },
+    /// Whether two moved faces cross away from the edges between them was
+    /// not read to an answer ([`crate::walls_meet`]).
+    ///
+    /// Standing ([`Self::refusal`]): row 5: no margin was read that a finer reading would settle.
+    MovedWallsUnread {
+        /// One of the two.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
     },
     /// **A moved edge runs into itself** ([`moved_edges_apart`]): the wall
     /// that it bounds turned about more tightly than the move leaves room
@@ -1286,6 +1325,9 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedEdgesUnread { .. }
             | Self::MovedEdgeMeetsItself { .. }
             | Self::MovedEdgeItselfUnread { .. }
+            | Self::MovedWallsCross { .. }
+            | Self::MovedWallsTouch { .. }
+            | Self::MovedWallsUnread { .. }
             | Self::CutNotLaid { .. }
             | Self::NeighborPoseUnroutable { .. }
             | Self::EdgeUncovered { .. }
@@ -1378,7 +1420,9 @@ impl<T: Real> ReplaceFaceError<T> {
                 crate::validate::moved_onto_itself_end(why, SMALLER_OFFSET)
                     .standing(geom_brep::recourse::Reading::AtRest)
             }
-            Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
+            Self::ReanchorInconclusive { .. } | Self::MovedWallsUnread { .. } => {
+                Ok(geom_core::ladder::Refusal::Unsettled)
+            }
             Self::ApproxLaneUnsupported { .. }
             | Self::BlendSupport { .. }
             | Self::NeighborPairUnroutable { .. }
@@ -1387,6 +1431,8 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::MovedEdgesMeet { .. }
             | Self::ApexInsideFace { .. }
             | Self::MovedEdgeMeetsItself { .. }
+            | Self::MovedWallsCross { .. }
+            | Self::MovedWallsTouch { .. }
             | Self::MovedCornersPass { .. }
             | Self::CutNotLaid { .. }
             | Self::FittedBoundaryUnsupported { .. }
@@ -1611,6 +1657,25 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the move puts the tip of a cone inside the cone's own face, where no corner \
                  stands, and the offset adds none. Recourse: {SMALLER_OFFSET}"
+            ),
+            Self::MovedWallsCross { .. } => write!(
+                f,
+                "the move carries a face through a face beside it, away from the edges between \
+                 the two: less stood between them there than the move takes. Recourse: \
+                 {SMALLER_OFFSET}, or, where one of them is a hole's wall, a hole that is not \
+                 so deep"
+            ),
+            Self::MovedWallsTouch { .. } => write!(
+                f,
+                "the move carries a face onto a face beside it, away from the edges between the \
+                 two: exactly what the move takes stood between them there. Recourse: \
+                 {SMALLER_OFFSET}, or, where one of them is a hole's wall, a hole that is not \
+                 so deep"
+            ),
+            Self::MovedWallsUnread { .. } => write!(
+                f,
+                "whether the move carries a face through a face beside it, away from the edges \
+                 between the two, was not settled. Recourse: {SMALLER_OFFSET}"
             ),
             Self::MovedEdgeMeetsItself { .. } => write!(
                 f,
@@ -3380,7 +3445,11 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
     }
     work.close_gated("offset_charts_staged")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    moved_boundary_holds(&staged, written.iter().copied(), band)?;
+    let marched = |edge| {
+        let [a, b] = edge_side_keys(body, edge, body.proven_edge(edge).record());
+        pairs.of(a, b)?.components()
+    };
+    moved_boundary_holds(&staged, written.iter().copied(), &marched, band)?;
     let ends: std::collections::BTreeSet<crate::VertexKey> = written
         .iter()
         .filter_map(|&e| staged.get_edge(e))
@@ -7647,11 +7716,15 @@ fn past_its_reading<T: Decide>(
 
 /// **The faces beside the edges `written` on the body `staged` that an
 /// offset door made are bounded as a face is**: no edge of one runs into
-/// another ([`moved_edges_apart`]), and none has its cone's apex inside it
-/// ([`tips_outside`]). Every offset door asks it before it adopts the body.
-pub(crate) fn moved_boundary_holds<T: geom_brep::ScalarLanes + geom::StoresFoot>(
+/// another ([`moved_edges_apart`]), none has its cone's apex inside it
+/// ([`tips_outside`]), and no two that share an edge cross or touch anywhere else
+/// ([`crate::walls_meet`]). Every offset door asks it before it adopts the
+/// body. `marched` is the whole section that the door marched for an edge's
+/// two surfaces, where it did.
+pub(crate) fn moved_boundary_holds<'m, T: crate::AtRestPolicy + geom::StoresFoot>(
     staged: &Body<T>,
     written: impl IntoIterator<Item = EdgeKey>,
+    marched: &dyn Fn(EdgeKey) -> Option<&'m [geom_brep::CarriedComponent<T>]>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
@@ -7660,7 +7733,20 @@ pub(crate) fn moved_boundary_holds<T: geom_brep::ScalarLanes + geom::StoresFoot>
         .flat_map(|&edge| crate::edge_faces(staged, edge))
         .collect();
     moved_edges_apart(staged, &faces, &written, band)?;
-    tips_outside(staged, &faces, band)
+    tips_outside(staged, &faces, band)?;
+    use crate::walls_meet::{HowWallsMeet, WallsMeet, walls_meet_at_their_edges};
+    walls_meet_at_their_edges(staged, &written, marched, band).map_err(|found| {
+        let WallsMeet {
+            faces: [face, other],
+            how,
+        } = found;
+        match how {
+            HowWallsMeet::Cross => ReplaceFaceError::MovedWallsCross { face, other },
+            HowWallsMeet::Touch => ReplaceFaceError::MovedWallsTouch { face, other },
+            HowWallsMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
+            HowWallsMeet::Unread => ReplaceFaceError::MovedWallsUnread { face, other },
+        }
+    })
 }
 
 /// **No cone face among `faces` holds its apex inside it**: the face's door
@@ -8429,7 +8515,7 @@ mod pose_reach_rows {
     /// march of its own puts it. Each loop of the old section is two
     /// edges, and the second asks for the pair's surfaces the other way
     /// round. Two rods' section is read over a region, and a rod's with a
-    /// torus over none. A pair with one edge gets no slot.
+    /// torus over none.
     #[test]
     fn the_edges_of_a_pair_pick_from_one_march() {
         use crate::offset_derive::PairSections;
@@ -8453,10 +8539,8 @@ mod pose_reach_rows {
             ),
         ] {
             let edges = halves(&old);
-            let alone = PairSections::<f64>::new([keys]);
-            assert!(alone.of(keys[0], keys[1]).is_none(), "{label}: one edge");
             let pairs = PairSections::new(edges.iter().map(|_| keys));
-            let slot = pairs.of(keys[1], keys[0]).expect("several edges");
+            let slot = pairs.of(keys[1], keys[0]).expect("the edges' pair");
             for (i, (curve, over)) in edges.iter().enumerate() {
                 let label = format!("{label}, edge {i}");
                 let walls = if i % 2 == 0 {

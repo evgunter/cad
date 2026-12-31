@@ -740,7 +740,7 @@ pub(crate) fn section_marches<T: crate::props::AtRestPolicy>(
 }
 
 /// **One operation's marched sections**: a slot per pair of surfaces with
-/// more than one edge the operation moves, holding the pair's section once
+/// an edge the operation moves, holding the pair's section once
 /// it is marched, so a loop cut into edges is marched once and each edge
 /// picks its component. Built and dropped by the operation's own frame, as
 /// [`WallCharts`] is, and keyed as it is by structure alone: the two old
@@ -751,20 +751,15 @@ pub(crate) struct PairSections<T: Real> {
 }
 
 impl<T: Real> PairSections<T> {
-    /// Empty slots for the pairs that more than one of `edges` stands on,
-    /// each edge given by its two surfaces.
+    /// Empty slots for the pairs that `edges` stand on, each edge given by
+    /// its two surfaces.
     pub(crate) fn new(edges: impl IntoIterator<Item = [SurfaceKey; 2]>) -> Self {
-        let mut counts: BTreeMap<_, u32> = BTreeMap::new();
-        for [a, b] in edges {
-            *counts.entry((a.min(b), a.max(b))).or_default() += 1;
-        }
-        let empty = |key| {
+        let empty = |[a, b]: [SurfaceKey; 2]| {
             let marched = OnceCell::new();
-            (key, PairSection { marched })
+            ((a.min(b), a.max(b)), PairSection { marched })
         };
-        let shared = counts.into_iter().filter(|&(_, edges)| edges > 1);
         Self {
-            slots: shared.map(|(key, _)| empty(key)).collect(),
+            slots: edges.into_iter().map(empty).collect(),
         }
     }
 
@@ -783,7 +778,6 @@ pub(crate) struct PairSection<T: Real> {
     marched: OnceCell<Marched<T>>,
 }
 
-#[cfg(test)]
 impl<T: Decide> PairSection<T> {
     /// The components of the section marched into the slot, if one was.
     pub(crate) fn components(&self) -> Option<&[geom_brep::CarriedComponent<T>]> {

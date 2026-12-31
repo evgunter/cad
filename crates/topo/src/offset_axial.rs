@@ -1196,7 +1196,12 @@ fn move_together<T: Decide + crate::props::AtRestPolicy>(
     // carry the account of what stays linear in the body).
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
+    crate::replace_face::moved_boundary_holds(
+        &staged,
+        specs.iter().map(|&(e, _)| e),
+        &|_| None,
+        band,
+    )?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);

@@ -1782,7 +1782,9 @@ face along an edge that neither runs along that face nor turns with it.
 inside out, a moved face two of whose edges meet away from a corner
 (`MovedEdgesMeet`), or with an edge that meets itself
 (`MovedEdgeMeetsItself`), or where whether they do is not decided
-(`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
+(`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`), two moved faces
+that cross or touch away from the edges between them (`MovedWallsCross`,
+`MovedWallsTouch`, `MovedWallsUnread`),
 two parallel planar walls with less than `2t` of material between
 them, or a wall no
 further than `t` from the opened face it stands opposite
@@ -1795,8 +1797,10 @@ one's outside just touches the other's inside, since something there is exactly
 - *Not yet*: whether the cavity crosses itself is asked in the interval
   lanes, and at `f64` only of a body that holds two flat walls closer
   than `2t` with air between them, as a narrow slot's sides are. In any
-  other, at `f64`, **two curved walls closer than `2t` make a body that
-  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
+  other, at `f64`, **two walls closer than `2t`, one of them curved, that share
+  no edge make a body that crosses itself and passes tier 3**, with a wrong
+  volume, and so do two that share one where their section is not at hand
+  (below). The engine cannot yet
   certify enough valid shells at `f64`
   (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
@@ -1813,6 +1817,16 @@ one's outside just touches the other's inside, since something there is exactly
   *Not yet*: on any other face, a flat one on a spline surface among them,
   such an edge is not read, and **the shell and the offset serve it
   crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
+- Two moved faces that share an edge, one of them curved, meet nowhere else.
+  Their surfaces' section is read whole, and the part of it that no edge runs
+  along is read against both faces; where any of it is inside both, the move
+  refuses. So a hole that would come out through the cavity's far wall refuses,
+  since its wall and the far one are the two that its mouth is between. Every
+  door that offsets a solid's faces asks it (`topo/src/walls_meet.rs`). The
+  section is the marched one, where the move followed it whole, or the closed
+  form. *Not yet*: with a spline wall, or where neither is at hand, the two are
+  not read
+  (`work/shell/two-moved-faces-whose-section-is-not-at-hand-are-not-read.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
