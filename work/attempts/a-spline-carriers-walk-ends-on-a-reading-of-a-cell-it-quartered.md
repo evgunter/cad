@@ -71,3 +71,15 @@ first size: 22 In or Out boxes and 35 balls shown clear left nothing open. In 1 
 cell can have, and no radius over a box, 8 and 20 boxes close. Over three ε, 174 such
 boxes: no member answered otherwise and none refused. So a leaf can part there on its
 record, and none was seen to part on its answer.
+
+## The first point is built (2026-12-29)
+
+A reading of a spline face is one question (`SplineRegionRead::Face`), and its
+record holds the answer and what that rests on (`spline_region`'s module docs, "What
+the reading leaves on the record"). A cell that was quartered leaves nothing beside
+an answer, by its floor or by its place in the trim. A middle in band at every member
+leaves nothing either, and every member comes to the foot that the box hands on. A
+reading that is unsettled leaves one escalation, and is split by it.
+
+**The second point is open**, and the witness above with it: by reading, its corner is
+unsettled over the box by `SplineTrimRead::Side`, which is read on `f64` values.
