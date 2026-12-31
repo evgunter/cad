@@ -613,10 +613,11 @@ fn an_obround_leaned_shallow_combines_as_its_twin() {
 ///
 /// The edge through the seam vertex is left out, and refuses: the wall falls
 /// from it by less than ε over a third of a millimetre. On the obround, whose
-/// flat side the block is flush with there, the meet combines as its twin
-/// (since SECTARMS PR 12111, which reads a touching pair's `On` only for a ray
-/// that both its sectors hold). *Not yet*: the obround's other three blame the
-/// kernel, as the round twin does in two of the four
+/// flat side the block is flush with there, the meet and the post less the
+/// tool combine as their twins (since SECTARMS PR 12111, which reads a
+/// touching pair's `On` only for a ray that both its sectors hold); each
+/// answer that builds is held to its twin, and the meet builds. *Not yet*: the
+/// obround's others blame the kernel, as the round twin does in two of the four
 /// (`work/lathe/a-block-flush-with-a-side-at-its-smooth-corner-blames-the-kernel.md`).
 #[test]
 fn a_post_leaned_far_combines_as_its_twin() {
@@ -642,7 +643,7 @@ fn a_post_leaned_far_combines_as_its_twin() {
         for (op, op_name) in OPS.iter().enumerate() {
             let got = combine(op, &bodies[0], &t);
             let what = format!("{name}, {through}, {op_name}");
-            if name == "the obround" && *op_name == "the meet" {
+            if name == "the obround" && (got.is_ok() || *op_name == "the meet") {
                 let twin = combine(op, &bodies[1], &sheared);
                 let twin = twin.unwrap_or_else(|e| panic!("{what}, upright: {e}"));
                 let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
