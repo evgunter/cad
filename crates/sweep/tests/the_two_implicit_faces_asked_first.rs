@@ -427,3 +427,39 @@ fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
         assert!((got - want).abs() < 1e-8, "{what}: {got} against {want}");
     }
 }
+
+#[cfg(test)]
+mod review_12227c {
+    fn set(k: u32) {
+        geom_brep::REVIEW_MUTANT.store(k, core::sync::atomic::Ordering::Relaxed);
+    }
+    macro_rules! m {
+        ($name:ident, $k:literal, $row:ident) => {
+            #[test]
+            fn $name() {
+                set($k);
+                super::$row();
+            }
+        };
+    }
+    m!(
+        m0_ba,
+        0,
+        a_ball_at_a_cones_apex_builds_over_it_and_beside_it
+    );
+    m!(
+        m2_ba,
+        2,
+        a_ball_at_a_cones_apex_builds_over_it_and_beside_it
+    );
+    m!(
+        m16_ba,
+        16,
+        a_ball_at_a_cones_apex_builds_over_it_and_beside_it
+    );
+    m!(
+        m19_ba,
+        19,
+        a_ball_at_a_cones_apex_builds_over_it_and_beside_it
+    );
+}

@@ -255,7 +255,8 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (!crate::review_mutant(3) && matches!(reach, Reach::Region(_)))
+                .then(|| reach.clone()),
         }
     }
 
@@ -272,6 +273,9 @@ impl<T: Decide> Over<T> {
     /// ball's farthest reach from it, or the cover's where that is less.
     fn lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.lever_from(pivot);
+        if crate::review_mutant(22) {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.lever_from(pivot)))
@@ -280,6 +284,9 @@ impl<T: Decide> Over<T> {
     /// [`Self::lever_from`], doubled ([`ExtentBall::twice_lever_from`]).
     fn twice_lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
         let ball = self.ball.twice_lever_from(pivot);
+        if crate::review_mutant(22) {
+            return ball;
+        }
         self.cover
             .as_ref()
             .map_or(ball, |c| ball.min(c.twice_lever_from(pivot)))
@@ -341,16 +348,33 @@ impl<T: Decide> Over<T> {
         };
         let (lo, hi) = cover.range_along(apex, axis);
         let half = T::from_f64(0.5);
-        let reach = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
+        let reach = if crate::review_mutant(13) {
+            T::zero()
+        } else {
+            band.escalate_width().times(geom_core::lit!(2.0)).at::<T>()
+        };
+        if crate::review_mutant(9) {
+            return Some(Window {
+                at: apex,
+                dir: axis,
+                lo: Some(lo),
+                hi: Some(hi),
+            });
+        }
+        let half = if crate::review_mutant(10) {
+            T::one()
+        } else {
+            half
+        };
         let choice = super::SectionChoice::Listing;
         let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
         let lo = if choice.by_length(lo, band) == Pick::Positive {
-            Some(lo * half)
+            (!crate::review_mutant(12)).then_some(lo * half)
         } else {
             at_apex(lo).then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            Some(hi * half)
+            (!crate::review_mutant(11)).then_some(hi * half)
         } else {
             at_apex(hi).then_some(hi)
         };
@@ -565,7 +589,11 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: if crate::review_mutant(5) {
+            None
+        } else {
+            region.window(cone.apex, cone.axis, band)
+        },
     }
 }
 
@@ -766,7 +794,19 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, Over::cut(ball, region), band))
+        Some(Self::decide_read(
+            a,
+            b,
+            Over::cut(
+                ball,
+                if crate::review_mutant(2) {
+                    None
+                } else {
+                    region
+                },
+            ),
+            band,
+        ))
     }
 
     fn decide_read(
@@ -821,7 +861,15 @@ impl<T: Decide> ConeRuledPose<T> {
         // (C3): where it stands clear, no face of the pair reaches it.
         let stance = match apex.sign {
             Sign::Positive | Sign::Negative => ConeStance::Sheets,
-            Sign::Zero if region.holds(ruled.apex, band) => {
+            Sign::Zero
+                if region.holds(ruled.apex, band)
+                    || (crate::review_mutant(4)
+                        && super::cylinders::placement(
+                            super::cylinders::Occupant::point(ruled.apex),
+                            region.ball,
+                            band,
+                        ) != RegionPlacement::Outside) =>
+            {
                 Self::apex_stance(&ruled, &region, band)?
             }
             Sign::Zero => ConeStance::Clear,
@@ -833,7 +881,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && !crate::review_mutant(8) {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -1463,10 +1511,11 @@ pub(crate) fn cone_ruled<T: Decide>(
     let held = |p: Point3<T::Value>| {
         super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
-            && window.is_none_or(|w| {
-                super::SectionChoice::Listing.by_length(w.past_point(p), band)
-                    != geom_core::k_stats::Pick::Positive
-            })
+            && (crate::review_mutant(15)
+                || window.is_none_or(|w| {
+                    super::SectionChoice::Listing.by_length(w.past_point(p), band)
+                        != geom_core::k_stats::Pick::Positive
+                }))
     };
     let point = |at: Point3<T::Value>, why: NoCarrier| {
         SectionComponent::witnessed(
@@ -1612,7 +1661,10 @@ pub(crate) fn cone_ruled<T: Decide>(
         };
         // The sphere's own ball holds its whole section: a cut end is the
         // window's, where the pose was read over a cover, and none else.
-        if pose.sphere().is_some() && pose.ruled.window.is_none() && arc.cut_ends().is_some() {
+        if pose.sphere().is_some()
+            && (pose.ruled.window.is_none() || crate::review_mutant(16))
+            && arc.cut_ends().is_some()
+        {
             return Err(SectionError::Unaccounted {
                 cause: "the ruling sweep cut a cone × sphere component, which the sphere's own \
                         ball holds whole"
@@ -2369,6 +2421,135 @@ mod cover_rows {
                 }),
             "the arcs past the window's end, none at the apex: {listed:?}"
         );
+    }
+
+    // ---- review 12227c-r1 probes (not for merge) ----
+
+    /// A frustum's cover on the far nappe, `z ∈ [−2, −1]`, its bar at the
+    /// wide end `z = −2`: the mirror of `an_apex_the_cover_stands_clear_of_is_not_read`.
+    #[test]
+    fn review_a_far_nappe_frustums_apex_is_not_read() {
+        let band = band();
+        let axis =
+            Cover::segment(Point3::new(0.0, 0.0, -2.0), Point3::new(0.0, 0.0, -1.0)).unwrap();
+        let bar =
+            Cover::segment(Point3::new(-2.5, 0.0, -2.0), Point3::new(2.5, 0.0, -2.0)).unwrap();
+        let cover = axis
+            .hull(bar)
+            .within(band.escalate() + 2.0 * band.zero_width().at::<f64>());
+        let rod = wall(0.5, -0.5, 0.5f64.sqrt());
+        let clear = pose(&Reach::Region(cover), &rod);
+        assert!(
+            matches!(clear.stance(), ConeStance::Clear),
+            "the far cover: {:?}",
+            clear.stance()
+        );
+        let w = clear.window().expect("the far cover cuts the sweep");
+        assert!(
+            w.lo.is_none() && w.hi.is_some_and(|h| h < -0.4 && h > -0.6),
+            "the window's end toward the apex is its hi, halved: {w:?}"
+        );
+        let section = cone_ruled(clear, band).unwrap();
+        assert!(section.nodes().is_empty(), "no node: {:?}", section.nodes());
+        let Components::Counted(listed) = section.components() else {
+            panic!("the sweep counts its components");
+        };
+        assert!(
+            !listed.is_empty()
+                && listed.iter().all(|c| {
+                    c.shape != ComponentShape::Point && c.witness.is_some_and(|w| w.z <= -0.45)
+                }),
+            "the arcs past the window's end, none at the apex: {listed:?}"
+        );
+    }
+
+    /// REPORT row (always red, its message the finding): a cover beside
+    /// the apex, clear of it but straddling its station along the axis,
+    /// against a wall whose tangent plane at the apex cuts the cone (a
+    /// node of the surfaces there).
+    #[test]
+    fn review_report_a_cover_beside_the_apex_straddling_its_station() {
+        let band = band();
+        let a = Cover::segment(Point3::new(1.0, 0.0, -0.5), Point3::new(1.0, 0.0, 0.5)).unwrap();
+        let b = Cover::segment(Point3::new(1.0, -0.5, 0.0), Point3::new(1.0, 0.5, 0.0)).unwrap();
+        let cover = a
+            .hull(b)
+            .within(band.escalate() + 2.0 * band.zero_width().at::<f64>());
+        let rod = wall(1.0, 0.2, 1.0f64.hypot(0.2));
+        let read = ConeRuledPose::decide_over(&cone(), &rod, &Reach::Region(cover), band);
+        let report = match read {
+            Some(Ok(ConeRead::Pose(p))) => {
+                let st = format!("{:?}", p.stance());
+                let w = format!("{:?}", p.window());
+                let out = cone_ruled(p, band).map(|s| {
+                    let n = s.nodes().len();
+                    let c = match s.components() {
+                        Components::Counted(l) => format!("{} listed: {l:?}", l.len()),
+                        _ => "not counted".to_owned(),
+                    };
+                    format!("{n} nodes, {c}")
+                });
+                format!("stance {st}; window {w}; cone_ruled {out:?}")
+            }
+            other => format!("{other:?}"),
+        };
+        panic!("REPORT {report}");
+    }
+
+    mod review_mutants {
+        fn set(k: u32) {
+            crate::REVIEW_MUTANT.store(k, core::sync::atomic::Ordering::Relaxed);
+        }
+        macro_rules! m {
+            ($name:ident, $k:literal, $row:ident) => {
+                #[test]
+                fn $name() {
+                    set($k);
+                    super::$row();
+                }
+            };
+        }
+        m!(
+            m0_cw,
+            0,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(m0_cc, 0, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(
+            m3_cw,
+            3,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(m3_cc, 3, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(m4_cc, 4, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(
+            m5_cw,
+            5,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(m5_cc, 5, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(m10_cc, 10, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(m11_u1, 11, review_a_far_nappe_frustums_apex_is_not_read);
+        m!(m12_cc, 12, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(
+            m13_cw,
+            13,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(
+            m14_cw,
+            14,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(m14_cc, 14, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(m14_u1, 14, review_a_far_nappe_frustums_apex_is_not_read);
+        m!(m15_cc, 15, an_apex_the_cover_stands_clear_of_is_not_read);
+        m!(
+            m22_cw,
+            22,
+            a_covers_window_along_the_axis_cuts_the_far_nappes_sheet
+        );
+        m!(m22_cc, 22, an_apex_the_cover_stands_clear_of_is_not_read);
     }
 }
 

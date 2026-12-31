@@ -3173,7 +3173,11 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
                 (w.dot(dx), w.norm().hi * dx.norm().hi)
             }
             // The station's rate, `dir·x′`, over `|x′|`.
-            (_, Some(w)) => (dx.toward(w.dir), dx.norm().hi),
+            (_, Some(w)) if !crate::review_mutant(14) => (dx.toward(w.dir), dx.norm().hi),
+            (_, Some(_)) => {
+                let w = x.less(self.ball.center());
+                (w.dot(dx), w.norm().hi * dx.norm().hi)
+            }
         };
         // `(x − c)·x′` over `|x − c|·|x′|`, the cosine between the sheet's
         // tangent and the ray from the centre (or the window's axis),
