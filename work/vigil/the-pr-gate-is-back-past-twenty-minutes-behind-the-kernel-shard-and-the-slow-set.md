@@ -7,6 +7,7 @@ opened: 2026-12-31
 priority: P0
 cost: M
 branch: vigil/daily-1231
+pr: 12405
 ---
 
 The alarm's own number (`scripts/ci-busy.py latency --limit 20`) read 26.1
