@@ -1554,6 +1554,35 @@ impl Default for Boundary {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Boundary {
+    /// **This boundary with its edges listed in the order `order`**, each
+    /// named by its place: one face, listed as another run of the same build
+    /// may list it, the order being its edges' keys'.
+    pub(crate) fn relisted(mut self, order: &[usize]) -> Self {
+        let mut place = vec![usize::MAX; self.edges.len()];
+        for (at, &was) in order.iter().enumerate() {
+            assert_eq!(place[was], usize::MAX, "edge {was} is listed once");
+            place[was] = at;
+        }
+        assert_eq!(order.len(), place.len(), "every edge is listed");
+        self.edges = order.iter().map(|&was| self.edges[was].clone()).collect();
+        self.walk = self.walk.map(|walk| walk.renamed(&place));
+        self
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Walk {
+    /// This walk with the row at each index `i` named `place[i]`.
+    fn renamed(mut self, place: &[usize]) -> Self {
+        for (i, _) in self.outer.iter_mut().chain(self.rings.iter_mut().flatten()) {
+            *i = place[*i];
+        }
+        self
+    }
+}
+
 /// **Tier 3's facts on one face, as the question reads them**
 /// ([`crate::Tier3Facts`], crossed once where the face's window is
 /// built): its edges' classes, how far it runs from each of its edges
@@ -7210,13 +7239,23 @@ impl Own {
 /// They are read near `e`'s span; `o`'s are the same a whole number of
 /// turns on ([`Params::nearest`]).
 ///
-/// **That `o`'s row moves along the circle as `e`'s does is decided, not
-/// taken from their vertex.** `o`'s row, read through `e`'s, gives `o` its
-/// own parameters at BOTH its ends, moved by one whole number of turns: the
-/// same number at both, and the only one either enclosure holds. Both maps
-/// are affine, so they then agree over the whole edge. A row that agrees at
-/// the shared vertex alone (run back, or winding twice, so that its far end
-/// is on another turn) reads `None`.
+/// **The parameters hold what each row reads on its own arc**, by either edge,
+/// and that is all the reading rests on: the side lies on the two arcs, so it is
+/// every point of it. Both maps are affine, so what `e`'s reads past `o`'s is
+/// linear along `o`, and lies between what it is at `o`'s two ends. `e`'s
+/// parameters, hulled with those less that, hold `o`'s there. (Past `o`'s far end
+/// they need not, but where the two slopes are one, as an `Angle` channel's are,
+/// being whole numbers.) What parts the rows goes into the parameters' width and
+/// into no reader's ε, and a wider side can only withhold a certificate, so this
+/// holds however far apart the rows are, and however widely they are known.
+///
+/// **Rows that contradict each other are refused**, to have a wrong row seen, not
+/// for soundness. Each is certified within ε of its edge's carrier (tier 3's
+/// check 8), so two of one circle read a point of it within twice that of each
+/// other, up to one whole number of turns. Where they are decided farther apart
+/// at either of `o`'s ends, or stand a different number of turns apart at the
+/// two, the side has no parameters: a row run back, one that winds twice, one of
+/// another circle.
 ///
 /// **The moving coordinate alone is compared.** The two rows' held values
 /// are not: that two edges on one side are one line of the chart, held
@@ -7236,11 +7275,14 @@ impl Own {
 /// joints' enclosures, and so reads that edge's own span. Here the range
 /// runs past the edge, and the two rows are compared, so both are read by
 /// their coefficients, which no joint's rounding is in.
-fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
+fn seam_params(e: &Rim, o: &Rim, range: (f64, f64), band: Band) -> Option<(f64, f64)> {
     let ((ce, se), (co, so)) = (e.over()?, o.over()?);
     if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same_bracket)) {
         return None;
     }
+    let Curve3::Circle(circle) = ce else {
+        return None;
+    };
     // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
     // caller's edges are one side's.
     let row = |rim: &Rim| -> Option<(Interval, Interval)> {
@@ -7250,11 +7292,17 @@ fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
         Some((h.p0[k], h.pl[k]))
     };
     let ((c, l), (co, lo)) = (row(e)?, row(o)?);
-    let turns_at = |t: Interval| whole_turns(((co + lo * t) - c) / l - t);
-    if turns_at(so.0)? != turns_at(so.1)? {
+    // What `e`'s row reads past what `o`'s does, at `o`'s parameter `t`, read
+    // once: an end known to a bracket parts rows of one slope by nothing.
+    let past = |t: Interval| past_turns((co - c + (lo - l) * t) / l);
+    let ((j, first), (k, last)) = (past(so.0)?, past(so.1)?);
+    let may_agree = |off: Interval| certified_lo(off.abs() * circle.radius()) <= 2.0 * band.zero();
+    if !(j == k && may_agree(first) && may_agree(last)) {
         return None;
     }
+    let off = hull(first, last);
     let t = (iv(range) - c) / l;
+    let t = hull(t, t - off);
     t.ends()
         .filter(|t| t.lo().is_finite() && t.hi().is_finite())?;
     // On `e`'s lap, where its piece is found: a row's phase may stand any
@@ -7263,13 +7311,12 @@ fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     Some((t.lo(), t.hi()))
 }
 
-/// The one whole number of turns `x` holds; `None` where it holds none,
-/// or is so wide that it could hold another.
-fn whole_turns(x: Interval) -> Option<f64> {
+/// The whole number of turns nearest `x`'s middle, and what `x` is past them;
+/// `None` where `x` is a radian wide or more.
+fn past_turns(x: Interval) -> Option<(f64, Interval)> {
+    x.ends().filter(|x| x.hi() - x.lo() < 1.0)?;
     let k = (mid(x) / TURN).round();
-    let x = x.ends().filter(|x| x.hi() - x.lo() < 1.0)?;
-    let whole = turns(k).ends()?;
-    (x.lo() <= whole.hi() && whole.lo() <= x.hi()).then_some(k)
+    Some((k, x - turns(k)))
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
@@ -11904,7 +11951,7 @@ fn present_chart<'a>(
                         .edges
                         .get(e)
                         .zip(b.edges.get(o))
-                        .and_then(|(e, o)| seam_params(e, o, range))
+                        .and_then(|(e, o)| seam_params(e, o, range, band))
                         .map(|t| Params {
                             t,
                             periodic: true,
