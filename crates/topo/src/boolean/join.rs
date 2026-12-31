@@ -3663,15 +3663,18 @@ fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
 ) -> bool {
+    plane_and_cone(a, b) && matches!(sections.held(a, b), Some(Err(_)))
+}
+
+/// **Whether faces `a` and `b` are a plane and a cone**, either way round:
+/// asked before their section where only such a pair's is read.
+pub(super) fn plane_and_cone<T: geom_core::Real>(
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
     use geom::SurfaceKind::{Cone, Plane};
-    matches!(sections.held(a, b), Some(Err(_)))
-        && matches!(
-            (
-                keyed_surface(a.0, a.1).1.kind(),
-                keyed_surface(b.0, b.1).1.kind()
-            ),
-            (Plane, Cone) | (Cone, Plane)
-        )
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    matches!((kind(a), kind(b)), (Plane, Cone) | (Cone, Plane))
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
