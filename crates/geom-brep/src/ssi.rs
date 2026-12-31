@@ -4295,7 +4295,12 @@ pub(crate) fn march_cone_ruled(
     // The window the sweep was cut by with its ball, where the pose was
     // read over a cover: the march ends there too.
     let window = pose.window();
-    let (branches, tubes, ball) = match (pose.sphere(), window) {
+    let march_window = if crate::review_mutant("march_no_window") {
+        None
+    } else {
+        window
+    };
+    let (branches, tubes, ball) = match (pose.sphere(), march_window) {
         (Some(sphere), None) => {
             let ball = crate::pair_section::side_ball(sphere);
             let exit = march::NodeExit {
@@ -4320,7 +4325,7 @@ pub(crate) fn march_cone_ruled(
             let exit = march::BallExit {
                 center: ball.center(),
                 radius: ball.radius(),
-                window,
+                window: march_window,
             };
             let exit = march::NodeExit {
                 inner: &exit,
@@ -4335,8 +4340,16 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered =
-            crate::pair_section::ruling::coverage_of_either_within(ruled, ball, window, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either_within(
+            ruled,
+            ball,
+            if crate::review_mutant("coverage_no_window") {
+                None
+            } else {
+                window
+            },
+            &tubes,
+        );
         debug_assert!(
             !matches!(
                 covered,

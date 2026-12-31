@@ -367,7 +367,7 @@ fn overlap(r: f64, s: f64, d: f64) -> f64 {
 /// the pair's, and every op builds within `1.2e-12` of the oracle at the
 /// default ε (measured on the head of the unit that changed it).
 #[test]
-fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
+pub(crate) fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
     let cone = turned(&[(0.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)]);
     let ball = |at| {
         let ball = turned(&[(0.0, -0.2, 1.0), (0.0, 0.2, 0.0)]);

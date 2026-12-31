@@ -54,6 +54,14 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+/// Reviewer probe hook (never merged): whether the running test's name selects the mutant `name`.
+#[doc(hidden)]
+#[must_use]
+#[allow(clippy::disallowed_methods)]
+pub fn review_mutant(name: &str) -> bool {
+    let key = format!("rvm_{name}__");
+    std::env::args().any(|a| a.contains(&key))
+}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;

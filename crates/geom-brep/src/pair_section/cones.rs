@@ -255,7 +255,8 @@ impl<T: Decide> Over<T> {
     fn of(reach: &Reach<T>) -> Self {
         Self {
             ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
+            cover: (matches!(reach, Reach::Region(_)) && !crate::review_mutant("cover_as_ball"))
+                .then(|| reach.clone()),
         }
     }
 
@@ -264,7 +265,9 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && !crate::review_mutant("cover_as_ball"))
+                .cloned(),
         }
     }
 
@@ -305,6 +308,9 @@ impl<T: Decide> Over<T> {
         {
             return false;
         }
+        if crate::review_mutant("apex_regardless") {
+            return true;
+        }
         let Some(Reach::Region(cover)) = &self.cover else {
             return true;
         };
@@ -344,6 +350,7 @@ impl<T: Decide> Over<T> {
         let reach = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
         let choice = super::SectionChoice::Listing;
         let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
+        let (raw_lo, raw_hi) = (lo, hi);
         let lo = if choice.by_length(lo, band) == Pick::Positive {
             Some(lo * half)
         } else {
@@ -353,6 +360,11 @@ impl<T: Decide> Over<T> {
             Some(hi * half)
         } else {
             at_apex(hi).then_some(hi)
+        };
+        let (lo, hi) = if crate::review_mutant("window_both_ends") {
+            (Some(raw_lo), Some(raw_hi))
+        } else {
+            (lo, hi)
         };
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
@@ -565,7 +577,11 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: if crate::review_mutant("no_window_sweep") {
+            None
+        } else {
+            region.window(cone.apex, cone.axis, band)
+        },
     }
 }
 
@@ -766,6 +782,12 @@ impl<T: Decide> ConeRuledPose<T> {
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
+        let region = if crate::review_mutant("cone_sphere_ball") || crate::review_mutant("mainlike")
+        {
+            None
+        } else {
+            region
+        };
         Some(Self::decide_read(a, b, Over::cut(ball, region), band))
     }
 
@@ -833,7 +855,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // cut by the ball alone, as over a ball. A touch's sheet passes
         // clear of the apex, and keeps the window.
         let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
+        if matches!(stance, ConeStance::Node { .. }) && !crate::review_mutant("node_keeps_window") {
             ruled.window = None;
         }
         Ok(ConeRead::Pose(Self {
@@ -2369,6 +2391,112 @@ mod cover_rows {
                 }),
             "the arcs past the window's end, none at the apex: {listed:?}"
         );
+    }
+    // ---- reviewer probes (never merged) ----
+    fn rv_read(name: &str, reach: &Reach<f64>, partner: &Surface<f64>) -> String {
+        match ConeRuledPose::decide_over(&cone(), partner, reach, band()) {
+            Some(Ok(ConeRead::Pose(p))) => {
+                let stance = format!("{:?}", p.stance());
+                let window = format!("{:?}", p.window());
+                let section = match cone_ruled(p, band()) {
+                    Ok(s) => match s.components() {
+                        Components::Counted(l) => format!(
+                            "Ok nodes={} comps={:?}",
+                            s.nodes().len(),
+                            l.iter()
+                                .map(|c| (format!("{:?}", c.shape), c.witness))
+                                .collect::<Vec<_>>()
+                        ),
+                        _ => "Ok (uncounted)".to_owned(),
+                    },
+                    Err(e) => format!("Err {e:?}"),
+                };
+                format!("{name}: stance {stance}; window {window}; section {section}")
+            }
+            other => format!("{name}: {other:?}"),
+        }
+    }
+
+    /// A cover clear of the apex in space (0.3 off along `y`) whose range
+    /// along the cone's axis still starts at the apex, as the meet of a
+    /// cone face reaching its apex and a partner face ending beside it.
+    fn rv_side_cover() -> Cover<f64> {
+        let b = band();
+        let axis = Cover::segment(Point3::new(0.0, 0.3, 0.0), Point3::new(0.0, 0.3, 1.0)).unwrap();
+        let bar = Cover::segment(Point3::new(-2.0, 0.3, 1.0), Point3::new(2.0, 0.3, 1.0)).unwrap();
+        axis.hull(bar)
+            .within(b.escalate() + 2.0 * b.zero_width().at::<f64>())
+    }
+
+    #[test]
+    fn rvp_unit_readings() {
+        let side = rv_side_cover();
+        let ball = ExtentBall::of_cover(&side);
+        let node_wall = wall(0.5, 0.0, 0.5);
+        let touch_wall = wall(0.5, 0.5, 0.5f64.sqrt());
+        let frustum = face(1.0, 2.0, 2.5);
+        let lines = [
+            format!(
+                "side cover's ball stand_off(apex) = {:e}",
+                ball.stand_off(Point3::origin())
+            ),
+            rv_read(
+                "side cover, node wall",
+                &Reach::Region(side.clone()),
+                &node_wall,
+            ),
+            rv_read(
+                "side cover's ball, node wall",
+                &Reach::Ball(ball),
+                &node_wall,
+            ),
+            rv_read(
+                "side cover, touch wall",
+                &Reach::Region(side.clone()),
+                &touch_wall,
+            ),
+            rv_read(
+                "frustum cover, node wall",
+                &Reach::Region(frustum.clone()),
+                &node_wall,
+            ),
+            rv_read(
+                "frustum cover's ball, node wall",
+                &Reach::Ball(ExtentBall::of_cover(&frustum)),
+                &node_wall,
+            ),
+            rv_read(
+                "apex-holding cover, node wall",
+                &Reach::Region(face(0.0, 1.0, 2.0)),
+                &node_wall,
+            ),
+        ];
+        panic!("PROBE unit\n{}", lines.join("\n"));
+    }
+
+    #[test]
+    fn rvm_cover_as_ball__unit_window() {
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+    #[test]
+    fn rvm_cover_as_ball__unit_clear() {
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+    #[test]
+    fn rvm_no_window_sweep__unit_window() {
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
+    }
+    #[test]
+    fn rvm_no_window_sweep__unit_clear() {
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+    #[test]
+    fn rvm_apex_regardless__unit_clear() {
+        an_apex_the_cover_stands_clear_of_is_not_read();
+    }
+    #[test]
+    fn rvm_apex_regardless__unit_window() {
+        a_covers_window_along_the_axis_cuts_the_far_nappes_sheet();
     }
 }
 
