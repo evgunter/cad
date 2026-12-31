@@ -827,306 +827,84 @@ mod rv {
     }
 
     #[test]
-    fn rvm_head__e6__cone_node() {
-        eps(1e-6);
-        let lines = cone_case(true);
-        panic!("PROBE rvm_head__e6__cone_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__cone_touch() {
-        eps(1e-6);
-        let lines = cone_case(false);
-        panic!("PROBE rvm_head__e6__cone_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__halfrod_node() {
-        eps(1e-6);
-        let lines = halfrod_case(true);
-        panic!("PROBE rvm_head__e6__halfrod_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__halfrod_touch() {
-        eps(1e-6);
-        let lines = halfrod_case(false);
-        panic!("PROBE rvm_head__e6__halfrod_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__notch_node() {
-        eps(1e-6);
-        let lines = notch_case(true);
-        panic!("PROBE rvm_head__e6__notch_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__notch_touch() {
-        eps(1e-6);
-        let lines = notch_case(false);
-        panic!("PROBE rvm_head__e6__notch_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__tall_node() {
-        eps(1e-6);
-        let lines = tall_case(true);
-        panic!("PROBE rvm_head__e6__tall_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__tall_touch() {
-        eps(1e-6);
-        let lines = tall_case(false);
-        panic!("PROBE rvm_head__e6__tall_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e6__ball_node() {
-        eps(1e-6);
-        let lines = ballnode_case(true);
-        panic!("PROBE rvm_head__e6__ball_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__cone_node() {
-        eps(1e-9);
-        let lines = cone_case(true);
-        panic!("PROBE rvm_head__e9__cone_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__cone_touch() {
-        eps(1e-9);
-        let lines = cone_case(false);
-        panic!("PROBE rvm_head__e9__cone_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__halfrod_node() {
-        eps(1e-9);
-        let lines = halfrod_case(true);
-        panic!("PROBE rvm_head__e9__halfrod_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__halfrod_touch() {
-        eps(1e-9);
-        let lines = halfrod_case(false);
-        panic!("PROBE rvm_head__e9__halfrod_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__notch_node() {
-        eps(1e-9);
-        let lines = notch_case(true);
-        panic!("PROBE rvm_head__e9__notch_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__notch_touch() {
-        eps(1e-9);
-        let lines = notch_case(false);
-        panic!("PROBE rvm_head__e9__notch_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__tall_node() {
-        eps(1e-9);
-        let lines = tall_case(true);
-        panic!("PROBE rvm_head__e9__tall_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__tall_touch() {
-        eps(1e-9);
-        let lines = tall_case(false);
-        panic!("PROBE rvm_head__e9__tall_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e9__ball_node() {
-        eps(1e-9);
-        let lines = ballnode_case(true);
-        panic!("PROBE rvm_head__e9__ball_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__cone_node() {
-        eps(1.37e-12);
-        let lines = cone_case(true);
-        panic!("PROBE rvm_head__e12__cone_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__cone_touch() {
-        eps(1.37e-12);
-        let lines = cone_case(false);
-        panic!("PROBE rvm_head__e12__cone_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__halfrod_node() {
-        eps(1.37e-12);
-        let lines = halfrod_case(true);
-        panic!("PROBE rvm_head__e12__halfrod_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__halfrod_touch() {
-        eps(1.37e-12);
-        let lines = halfrod_case(false);
-        panic!("PROBE rvm_head__e12__halfrod_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__notch_node() {
-        eps(1.37e-12);
-        let lines = notch_case(true);
-        panic!("PROBE rvm_head__e12__notch_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__notch_touch() {
-        eps(1.37e-12);
-        let lines = notch_case(false);
-        panic!("PROBE rvm_head__e12__notch_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__tall_node() {
-        eps(1.37e-12);
-        let lines = tall_case(true);
-        panic!("PROBE rvm_head__e12__tall_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__tall_touch() {
-        eps(1.37e-12);
-        let lines = tall_case(false);
-        panic!("PROBE rvm_head__e12__tall_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_head__e12__ball_node() {
-        eps(1.37e-12);
-        let lines = ballnode_case(true);
-        panic!("PROBE rvm_head__e12__ball_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_mainlike__e9__cone_node() {
-        eps(1e-9);
-        let lines = cone_case(true);
-        panic!("PROBE rvm_mainlike__e9__cone_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_mainlike__e9__cone_touch() {
-        eps(1e-9);
-        let lines = cone_case(false);
-        panic!("PROBE rvm_mainlike__e9__cone_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_mainlike__e9__halfrod_node() {
-        eps(1e-9);
-        let lines = halfrod_case(true);
-        panic!("PROBE rvm_mainlike__e9__halfrod_node\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_mainlike__e9__halfrod_touch() {
+    fn rvm_no_debug_coverage__e9__halfrod_touch() {
         eps(1e-9);
         let lines = halfrod_case(false);
         panic!(
-            "PROBE rvm_mainlike__e9__halfrod_touch\n{}",
+            "PROBE rvm_no_debug_coverage__e9__halfrod_touch\n{}",
             lines.join("\n")
         );
     }
+
     #[test]
-    fn rvm_mainlike__e9__notch_node() {
-        eps(1e-9);
-        let lines = notch_case(true);
-        panic!("PROBE rvm_mainlike__e9__notch_node\n{}", lines.join("\n"));
+    fn rvm_no_debug_coverage__e6__halfrod_touch() {
+        eps(1e-6);
+        let lines = halfrod_case(false);
+        panic!(
+            "PROBE rvm_no_debug_coverage__e6__halfrod_touch\n{}",
+            lines.join("\n")
+        );
     }
+
     #[test]
-    fn rvm_mainlike__e9__notch_touch() {
-        eps(1e-9);
-        let lines = notch_case(false);
-        panic!("PROBE rvm_mainlike__e9__notch_touch\n{}", lines.join("\n"));
-    }
-    #[test]
-    fn rvm_mainlike__e9__tall_node() {
+    fn rvm_no_halving__e9__tall_node() {
         eps(1e-9);
         let lines = tall_case(true);
-        panic!("PROBE rvm_mainlike__e9__tall_node\n{}", lines.join("\n"));
+        panic!("PROBE rvm_no_halving__e9__tall_node\n{}", lines.join("\n"));
     }
+
     #[test]
-    fn rvm_mainlike__e9__tall_touch() {
+    fn rvm_no_halving__e9__tall_touch() {
         eps(1e-9);
         let lines = tall_case(false);
-        panic!("PROBE rvm_mainlike__e9__tall_touch\n{}", lines.join("\n"));
+        panic!("PROBE rvm_no_halving__e9__tall_touch\n{}", lines.join("\n"));
     }
+
     #[test]
-    fn rvm_mainlike__e9__ball_node() {
+    fn rvm_no_halving__e9__cone_node() {
+        eps(1e-9);
+        let lines = cone_case(true);
+        panic!("PROBE rvm_no_halving__e9__cone_node\n{}", lines.join("\n"));
+    }
+
+    #[test]
+    fn rvm_no_halving__e9__ball_node() {
         eps(1e-9);
         let lines = ballnode_case(true);
-        panic!("PROBE rvm_mainlike__e9__ball_node\n{}", lines.join("\n"));
+        panic!("PROBE rvm_no_halving__e9__ball_node\n{}", lines.join("\n"));
     }
+
     #[test]
-    fn rvm_cone_ruled_operation__row_rod() {
+    fn rvm_no_halving__e9__notch_node() {
+        eps(1e-9);
+        let lines = notch_case(true);
+        panic!("PROBE rvm_no_halving__e9__notch_node\n{}", lines.join("\n"));
+    }
+
+    #[test]
+    fn rvm_mainlike__e6__halfrod_node() {
+        eps(1e-6);
+        let lines = halfrod_case(true);
+        panic!("PROBE rvm_mainlike__e6__halfrod_node\n{}", lines.join("\n"));
+    }
+
+    #[test]
+    fn rvm_mainlike__e12__halfrod_node() {
+        eps(1.37e-12);
+        let lines = halfrod_case(true);
+        panic!(
+            "PROBE rvm_mainlike__e12__halfrod_node\n{}",
+            lines.join("\n")
+        );
+    }
+
+    #[test]
+    fn rvm_no_halving__row_rod() {
         super::a_rod_through_a_frustums_virtual_apex_builds_every_op();
     }
+
     #[test]
-    fn rvm_cone_sphere_ball__row_ball() {
+    fn rvm_no_halving__row_ball() {
         super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_cover_as_ball__row_touch1() {
-        crate::a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
-    }
-    #[test]
-    fn rvm_cover_as_ball__row_touch2() {
-        crate::a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
-    }
-    #[test]
-    fn rvm_cover_as_ball__row_ball() {
-        super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_cover_as_ball__row_conecone() {
-        crate::a_closed_conic_in_the_partners_face::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
-    }
-    #[test]
-    fn rvm_apex_regardless__row_ball() {
-        super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_no_window_sweep__row_touch1() {
-        crate::a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall();
-    }
-    #[test]
-    fn rvm_no_window_sweep__row_touch2() {
-        crate::a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall();
-    }
-    #[test]
-    fn rvm_no_window_sweep__row_ball() {
-        super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_no_window_sweep__row_beside() {
-        crate::the_two_implicit_faces_asked_first::a_ball_at_a_cones_apex_builds_over_it_and_beside_it();
-    }
-    #[test]
-    fn rvm_march_no_window__row_rod() {
-        super::a_rod_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_march_no_window__row_ball() {
-        super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_coverage_no_window__row_rod() {
-        super::a_rod_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_coverage_no_window__row_ball() {
-        super::a_ball_through_a_frustums_virtual_apex_builds_every_op();
-    }
-    #[test]
-    fn rvm_coverage_no_window__row_twocones() {
-        crate::a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order();
-    }
-    #[test]
-    fn rvm_node_keeps_window__row_apexball() {
-        crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order();
-    }
-    #[test]
-    fn rvm_node_keeps_window__row_apexballmoved() {
-        crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order();
-    }
-    #[test]
-    fn rvm_node_keeps_window__row_apexrod() {
-        crate::a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
-    }
-    #[test]
-    fn rvm_window_both_ends__row_baserim() {
-        crate::a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band();
-    }
-    #[test]
-    fn rvm_mainlike__row_beside() {
-        crate::the_two_implicit_faces_asked_first::a_ball_at_a_cones_apex_builds_over_it_and_beside_it();
     }
 }

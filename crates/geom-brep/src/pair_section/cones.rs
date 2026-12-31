@@ -352,12 +352,20 @@ impl<T: Decide> Over<T> {
         let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
         let (raw_lo, raw_hi) = (lo, hi);
         let lo = if choice.by_length(lo, band) == Pick::Positive {
-            Some(lo * half)
+            Some(if crate::review_mutant("no_halving") {
+                lo
+            } else {
+                lo * half
+            })
         } else {
             at_apex(lo).then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            Some(hi * half)
+            Some(if crate::review_mutant("no_halving") {
+                hi
+            } else {
+                hi * half
+            })
         } else {
             at_apex(hi).then_some(hi)
         };

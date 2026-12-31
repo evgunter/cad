@@ -4351,10 +4351,11 @@ pub(crate) fn march_cone_ruled(
             &tubes,
         );
         debug_assert!(
-            !matches!(
-                covered,
-                Err(crate::pair_section::ruling::Uncovered::Missed(_))
-            ),
+            crate::review_mutant("no_debug_coverage")
+                || !matches!(
+                    covered,
+                    Err(crate::pair_section::ruling::Uncovered::Missed(_))
+                ),
             "the ruling angle's cell {covered:?} holds a meeting inside the ball the march ends \
              at and in no found branch's tube: the count missed a component, or a tube is not \
              its branch's"
