@@ -678,7 +678,7 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         let Some(conic) = carrier.conic() else {
             unreachable!("the rows are circles")
         };
-        let Some(bound) = crate::implicit::conic_form_sup(&surface, conic) else {
+        let Some(bound) = crate::implicit::conic_form_sup(&surface, conic, (0.0, TAU)) else {
             unreachable!("the rows' charts have a form along a conic")
         };
         let (carrier_i, surface_i) = (

@@ -23,7 +23,7 @@ circle lies on the wall at all. So two different facts end alike:
 
 - a rim on the wall that no row holds, where the lever fits;
 - a rim circle that is not on its wall, where it does not, and where
-  the carrier's incidence read (`geom_brep::read_edge_incidence`) is
+  the carrier's incidence read (`geom_brep::read_incidence`) is
   the ending, as `topo::pcurves` `nurbs_iso_derive`'s arc rim reads it
   before its general lane.
 

@@ -334,6 +334,8 @@ mod offset_fit_band_probes;
 #[path = "ring2_r2_probes.rs"]
 mod ring2_r2_probes;
 
+#[path = "an_edge_on_a_wall_that_its_conic_leaves.rs"]
+mod an_edge_on_a_wall_that_its_conic_leaves;
 #[path = "cert5_r2_probes.rs"]
 mod cert5_r2_probes;
 #[path = "chart_incidence.rs"]

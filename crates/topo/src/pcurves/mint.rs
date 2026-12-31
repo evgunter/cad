@@ -1311,7 +1311,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                  here"
             )
         }
-        if let Err(error) = geom_brep::read_edge_incidence(&carrier, t0, t1, surface, band)
+        if let Err(error) = geom_brep::read_incidence(&carrier, t0, t1, surface, band)
             && geom_brep::IncidenceRead::of(&error)
                 .is_some_and(geom_brep::IncidenceRead::is_definite)
         {
@@ -1687,7 +1687,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // behind the chart's incidence read: a carrier shown off the wall,
         // or read in band, ends as that read.
         geom_brep::EdgeDescription::TangentIntersection { .. } => Err(
-            match geom_brep::read_edge_incidence(&carrier, t0, t1, surface, band) {
+            match geom_brep::read_incidence(&carrier, t0, t1, surface, band) {
                 Err(error) => PcurveMintError::Certify { half_edge, error },
                 Ok(()) => refuse("no iso derivation for a tangency's locus on a NURBS chart"),
             },

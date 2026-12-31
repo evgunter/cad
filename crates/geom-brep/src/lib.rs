@@ -407,9 +407,9 @@ pub use pcurve_cache::{
     chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_ends, chart_stretch_inf,
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, conic_off_plane,
     harmonic_form_of, harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans,
-    minted_refusal, read_edge_incidence, read_edge_incidence_held, read_incidence,
-    read_point_incidence, read_point_incidence_held, reads_singular_ends, ruling_miss,
-    spline_net_closes, spline_net_opens, stretch_ends,
+    minted_refusal, read_incidence, read_incidence_held, read_point_incidence,
+    read_point_incidence_held, reads_singular_ends, ruling_miss, spline_net_closes,
+    spline_net_opens, stretch_ends,
 };
 pub use pcurve_cache::{
     ChartClass, ChartClosure, ChartIncidence, ClosedBoundRead, EnvelopeRead, FocalSectionRead,

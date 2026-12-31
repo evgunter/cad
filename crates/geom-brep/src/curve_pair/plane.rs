@@ -54,7 +54,7 @@
 //! plane's coordinates, where [`super::meet`] finds nothing. It is a broken
 //! body, and its check at rest says so (`topo`'s
 //! `ValidationError::PlanarBoundaryResidual`, by
-//! [`crate::read_edge_incidence_held`]). So a reader that takes its pairs
+//! [`crate::read_incidence_held`]). So a reader that takes its pairs
 //! from here owes that check first.
 //!
 //! **An end is the point its holder has**, a vertex's position or a

@@ -358,6 +358,41 @@ fn a_wall_in_band_does_not_hide_a_miss_of_the_plane() {
     }
 }
 
+/// **A partner that does not show the edge off does not end it**: a short arc
+/// in band of the wall, along a ruling of a cone from a ninth of its length
+/// past the apex, and 0.9 `ε` off it at its far end. Its circle is far off that
+/// cone over the turn. The bound of the arc is past the band and shows
+/// nothing, since it divides the far end's form by the near end's lever. The
+/// edge ends as the wall reads it, and not as off its partner.
+#[test]
+fn a_partner_whose_bound_is_loose_does_not_hide_a_wall_in_band() {
+    let out = in_band();
+    // Its normal there stands at 45° to the wall's, so its arc's rise off
+    // the ruling, `t²/2`, is off the cone by that over `√2`.
+    let end = (1.8 * core::f64::consts::SQRT_2 * eps()).sqrt();
+    let diagonal = core::f64::consts::FRAC_1_SQRT_2;
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
+            Point3::new(1.0 + out, -end / 9.0, 0.0),
+            Vec3::new(-0.5, diagonal, 0.5),
+            Vec3::new(diagonal, 0.0, diagonal),
+        ),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ));
+    let read = geom_brep::read_incidence(&rim(out), 0.0, end, &cone, band());
+    let read = read.expect_err("the bound is loose");
+    assert!(
+        matches!(IncidenceRead::of(&read), Some(IncidenceRead::Undecided(_))),
+        "{read:?}"
+    );
+    for order in ORDERS {
+        let crossing = (Form::Crossing, order);
+        let refusal = door::<f64>(crossing, [cone.clone(), wall()], &rim(out), end)
+            .expect_err("the arc is in band of the wall");
+        ends_as_its_read(&format!("{order:?}"), &refusal, true);
+    }
+}
+
 /// **A net that leaves the wall only past the edge's end is on the wall
 /// where the edge is**, and the lane, which proves over the whole net, says
 /// so of the net.

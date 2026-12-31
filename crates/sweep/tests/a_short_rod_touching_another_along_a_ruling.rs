@@ -214,6 +214,40 @@ fn slant_beside_a_stub(slope: f64, [pa, pb]: [f64; 2]) {
     touch(&what, &long, &beside, [area * 3.0, area * h]);
 }
 
+/// **A stub inside a post that is cut on a slant, touching its wall from
+/// within**: in the union the slanted edge between the two walls bounds both. It
+/// runs within `ε` of the stub's, and its ellipse is the post's own section
+/// alone. Read over its turn, the ellipse is off the stub's wall, and the union
+/// is refused as a fault of the kernel's.
+#[test]
+fn a_slant_about_a_stub_inside_it_combines() {
+    let (h, r) = (4.0 * stub(), 0.35);
+    let long = over_a_slant(&post(0.8, 0.7, 0.7, [-3.0, 3.0]), 2.0);
+    let stub = post(1.5 - r, r, FRAC_PI_2, [-h, 0.0]);
+    // The plane passes both axes at `z = 0`. Over it is half of the stub,
+    // less a wedge `2r` long, `h` high and `h/2` across.
+    let (all, one) = (PI * 0.49 * 3.0, PI * r * r * h);
+    let both = one / 2.0 - r * h * h / 2.0;
+    use BooleanOp::{Intersect, Subtract, Union};
+    for (what, (how, x, y), want) in [
+        ("A ∪ B", (Union, &long, &stub), all + one - both),
+        ("A ∖ B", (Subtract, &long, &stub), all - both),
+        ("B ∩ A", (Intersect, &stub, &long), both),
+    ] {
+        let out = topo::boolean_op_with(how, x, y, topo::SweepStrategy::Realized, tol());
+        let Ok(BooleanResult::Body(body)) = out else {
+            panic!("{what}: {:?}", out.err());
+        };
+        assert_eq!(body.body.solids().count(), 1, "{what}");
+        // A slanted wall's volume is an enclosure, read here to a width that
+        // a lost piece of the stub would show past.
+        let got = topo::test_support::volume_at(what, &body.body, tol(), 8.0 * tol().eps());
+        assert!(got.volume_pad < both / 3.0, "{what}: ± {}", got.volume_pad);
+        let (volume, pad) = (got.volume, got.volume_pad);
+        topo::test_support::assert_volume_near(what, volume, pad, want, 1e-9 * want);
+    }
+}
+
 /// The bore's seams are at `pa`.
 fn slant_in_a_bore_about_a_stub(slope: f64, pa: f64) {
     let h = stub();

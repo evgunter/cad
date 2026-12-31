@@ -2628,7 +2628,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// and by check 4's gates here. A spline net on any analytic chart but a
 /// spheroid; a circle or an ellipse on a sphere, cylinder, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
-/// along it, bounded by its range over the turn
+/// along it, bounded by its range over the edge
 /// (`implicit::conic_form_sup`); and a line on a
 /// cylinder or a cone, whose incidence term is the chart's form along
 /// the line, a quadratic, bounded by its Bernstein coefficients over the
@@ -5435,7 +5435,7 @@ pub(super) fn projected_envelope<T: Decide>(
                 ),
             });
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(f) = crate::implicit::conic_form_sup(own, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(own, conic, (t0, t1)) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
             // The sphere's conversion reads `|ξ|`, which the axis floor

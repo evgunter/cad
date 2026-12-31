@@ -6374,7 +6374,7 @@ impl Judged {
 /// A lane reads the carrier against a spline wall through an image of it,
 /// by upper bounds, so most of its refusals do not say that the carrier is
 /// off the wall where it is, and one surface's refusal says nothing of the
-/// other. [`crate::read_edge_incidence`] reads the distance from below and
+/// other. [`crate::read_incidence`] reads the distance from below and
 /// does say it. It is read only here, where a lane has refused: limbs 1 and
 /// 2 bound the carrier within the band of both surfaces where they hold, so
 /// a refusal of limb 3 reads nothing.
@@ -6407,7 +6407,7 @@ fn spline_lane_refusal<T: Decide>(
     }
     let judge = |lane: Judged, wall: &Surface<T>| {
         let Err(PcurveCertifyError::Incidence(read)) =
-            only_names(|| crate::read_edge_incidence(carrier, t0, t1, wall, band))
+            only_names(|| crate::read_incidence(carrier, t0, t1, wall, band))
         else {
             return lane;
         };

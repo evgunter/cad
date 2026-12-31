@@ -2,7 +2,7 @@
 //! description form.** Its exact image is the arc rim's row, picked at
 //! the probe: the pick is the lane choice (D3). A circle the pick does
 //! not show takes the general lane unless the chart's incidence read
-//! (`geom_brep::read_edge_incidence`, the control hulls' lower bound)
+//! (`geom_brep::read_incidence`, the control hulls' lower bound)
 //! shows it off the wall: its `General` image, whose certificate reads
 //! the wall itself. A row the pick shows is checked by the row's
 //! certificate, and its refusal is the mint's finding (DL5.3): off the

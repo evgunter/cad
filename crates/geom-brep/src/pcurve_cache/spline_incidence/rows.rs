@@ -485,7 +485,7 @@ fn the_edge_door_reads_a_segment_on_a_sheared_sheet<T: geom_core::Decide>() {
             )
             .unwrap(),
         ));
-        crate::read_edge_incidence(&segment, T::zero(), T::one(), &chart, band)
+        crate::read_incidence(&segment, T::zero(), T::one(), &chart, band)
     };
     let on = read(0.0);
     assert_eq!(on, Ok(()), "on the sheet, at {}", T::NAME);
@@ -623,7 +623,7 @@ fn read<T: geom_core::Decide>(r: f64) -> Result<(), PcurveCertifyError> {
         geom_core::Size::fixture(c(r)),
         Vec3::new(c(1.0), c(0.0), c(0.0)),
     );
-    crate::read_edge_incidence(&circle, c(0.1), c(1.1), &ring::<T>(), band)
+    crate::read_incidence(&circle, c(0.1), c(1.1), &ring::<T>(), band)
 }
 
 fn the_door_reads_a_circle_against_a_ring_wall<T: geom_core::Decide>() {

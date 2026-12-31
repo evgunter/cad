@@ -3390,6 +3390,18 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
     );
 }
 
+/// **The top of a large conic near its peak keeps its digits**: the window's
+/// middle stands 1e-8 rad from the peak of an amplitude of 1e7 m, which rises
+/// 5e-10 m over it, under the last place of the amplitude itself.
+#[test]
+fn a_peak_of_a_large_amplitude_is_read_at_its_own_size() {
+    let read = super::first_degree_sup([1e-9, 0.1, -1e7], 1.2e-8);
+    assert!((read - 1.5e-9).abs() < 1e-20, "{read:e}");
+    for still in [[0.0; 3], [-0.25, 0.0, 0.0]] {
+        assert_eq!(super::first_degree_sup(still, 0.3), -still[0], "{still:?}");
+    }
+}
+
 /// **The first-degree sup holds past a quarter and a half turn**, the
 /// vector form and its one-dimensional case alike: `D″·(1 − cos s)`
 /// over `|s| ≤ 3π/2` reaches `2·|D″|` (at `s = π`; the window's `1 − cos`

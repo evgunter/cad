@@ -2,10 +2,12 @@
 id: an-edge-between-two-touching-walls-refuses-as-a-kernel-fault-on-its-conics-image
 kind: issue
 title: A short edge of a slanted cut between two walls that touch refuses the union as a kernel fault: its ellipse is one wall's own section and is no image on the other
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P0
 cost: H
+branch: sectarms/nurbs-cone-arm-4
 ---
 
 ## Pose
@@ -48,3 +50,16 @@ lies on both.
 An image, on a cylinder, of a conic that is on it within ε over its span and not over
 its turn; or the union's edge given a carrier that both walls hold within ε.
 Then every op of the pose against its volume, both orders, three ε.
+
+## Closed
+
+The read of a conic on a chart gives two answers: whether the edge is there, by a bound
+over its span where the turn does not show it, and whether its conic is the chart's own
+curve, by the turn. A closed form asks the second, and an edge on the wall of a conic
+that is not the wall's takes the general image (`crates/geom-brep/README.md`, "Which
+form"). Of 21,114 random ops of touching posts, bores and blocks at three ε, 328 ended
+in this fault: 326 build, and 2 end in a crossing that is not there
+(`work/censusread/two-touching-walls-edges-a-few-microns-off-the-touch-are-called-a-crossing.md`).
+
+What the pose still refuses, at a pierce or in a difference, is
+`a-stub-inside-a-post-cut-on-a-slant-refuses-at-a-pierce-of-their-touching-walls`.

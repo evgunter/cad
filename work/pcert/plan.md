@@ -33,7 +33,6 @@ that datum once.
 
 **Incidence that is sampled, or read over the wrong span.**
 `a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled`,
-`a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span`,
 `the-spline-incidence-read-dives-where-its-floors-already-decide`.
 
 **How a refusal ends.** `an-undecided-reading-at-rest-ends-as-a-defect` has an
