@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [kernel, app]
+        shard: [kernel, sweep, app]
     # The test job's build env, so this restores the build-default cache and
     # times the binaries the gate runs.
     env:
