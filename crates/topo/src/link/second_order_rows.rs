@@ -51,7 +51,7 @@ fn bound<T: Real>(edge: EdgeKey, [x, y, z]: [f64; 3]) -> Bound<T> {
         edge,
         line: [x, y, z] == [0.0; 3],
         circle: false,
-        bend: v(x, y, z),
+        bend: Some(v(x, y, z)),
     }
 }
 
@@ -142,13 +142,11 @@ fn a_cusp_corner_reads_as_its_edges_bend<T: Decide>() {
             } else {
                 [v(0.0, k0, 0.0), v(0.0, k1, 0.0)]
             };
-            let got =
-                second_order::cusp(m, (Dir::row(d), Dir::row(d1)), bends, band()).map(
-                    |c| match c {
-                        second_order::Cusp::Horn => true,
-                        second_order::Cusp::Whole => false,
-                    },
-                );
+            let got = second_order::cusp(m, (Dir::row(d), Dir::row(d1)), bends.map(Some), band())
+                .map(|c| match c {
+                    second_order::Cusp::Horn => true,
+                    second_order::Cusp::Whole => false,
+                });
             assert_eq!(got, horn, "{what} at {p:?}");
         }
     }
@@ -394,7 +392,7 @@ fn wedge_over_a_plane<T: Decide>(p: Point3<T>, up: f64) -> Vec<TangentPiece<T>> 
         edge: k[0],
         line: up == 0.0,
         circle: false,
-        bend: turned(0.0, 0.0, up),
+        bend: Some(turned(0.0, 0.0, up)),
     };
     let y = turned::<T>(2.0, 0.0, 0.0);
     let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -666,7 +664,7 @@ fn wedge_over_a_sheet<T: Decide>(
         edge: k[0],
         line: up == 0.0,
         circle: false,
-        bend: turned(0.0, 0.0, up),
+        bend: Some(turned(0.0, 0.0, up)),
     };
     let (x, out) = (turned::<T>(2.0, 0.0, 0.0), turned::<T>(2.0, 0.0, -lean));
     let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -947,7 +945,7 @@ fn a_cusp_is_parted_only_past_the_escalation<T: Decide>() {
             let got = second_order::cusp(
                 m,
                 (Dir::row(d), Dir::row(d)),
-                [v(0.0, 0.0, 0.0), v(0.0, k1, 0.0)],
+                [v(0.0, 0.0, 0.0), v(0.0, k1, 0.0)].map(Some),
                 band(),
             )
             .map(|c| matches!(c, second_order::Cusp::Horn));
@@ -955,7 +953,7 @@ fn a_cusp_is_parted_only_past_the_escalation<T: Decide>() {
             let got = second_order::cusp(
                 -m,
                 (Dir::row(d), Dir::row(d)),
-                [v(0.0, k1, 0.0), v(0.0, 0.0, 0.0)],
+                [v(0.0, k1, 0.0), v(0.0, 0.0, 0.0)].map(Some),
                 band(),
             )
             .map(|c| matches!(c, second_order::Cusp::Horn));
@@ -1047,7 +1045,7 @@ mod one_order_down_at_the_least_arm {
             let got = second_order::cusp(
                 m,
                 (Dir::row(d0), Dir::row(d1)),
-                [v(0.0, 0.0, 0.0), v(0.0, faint(), 0.0)],
+                [v(0.0, 0.0, 0.0), v(0.0, faint(), 0.0)].map(Some),
                 band(),
             )
             .map(|c| matches!(c, second_order::Cusp::Horn));
@@ -1068,7 +1066,7 @@ mod one_order_down_at_the_least_arm {
             edge,
             line: false,
             circle: true,
-            bend,
+            bend: Some(bend),
         };
         let (a, c) = (arc(k[0], v(0.0, 1.0, 0.0)), arc(k[1], v(0.0, 1.0, faint())));
         let (long, short) = (Dir::row(v(1e3, 0.0, 0.0)), Dir::row(v(2.0, 0.0, 0.0)));

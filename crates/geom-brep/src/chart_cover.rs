@@ -22,6 +22,9 @@
 //!   a reader of the chart's partials or lines there.
 //! - [`windows_in_domain`]: a window in the cover as windows of the
 //!   domain, and the normal's turn across the seams between them.
+//! - [`window_in_domain`]: one window of an image so, for a reader of the
+//!   chart's partials over it, which never answers a window of the net's
+//!   extension.
 //! - [`laps`]: a closed channel's laps numbered, for a reader that follows
 //!   an image across its seams or cuts it there.
 //! - [`by_lap`]: the points of a path grouped by the lap each lies on, for
@@ -54,7 +57,10 @@ pub(crate) mod repeated;
 
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_core::period::{BranchMiss, Period, WalkStop};
-use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero};
+use geom_core::{
+    Band, Bounds, Decide, InfSpeed, Margin, Point2, Point3, SupSpeed, is_exact_zero,
+    structure_ascends,
+};
 
 use crate::pcurve_cache::{
     ChartWindow, Pcurve, PcurveCertifyError, PcurveCheck, spline_net_closes,
@@ -192,11 +198,7 @@ pub(crate) fn search_start(x: f64, (lo, hi): (f64, f64)) -> f64 {
 /// left as it is: it is on that end's line, and which side of the seam is
 /// read there is its reader's question. One with no count of turns is left
 /// too, and reads as the poison it is.
-pub(crate) fn named_in_domain<T: Decide>(
-    chart: &NurbsSurface<T>,
-    (u, v): (T, T),
-    band: Band,
-) -> (T, T) {
+pub fn named_in_domain<T: Decide>(chart: &NurbsSurface<T>, (u, v): (T, T), band: Band) -> (T, T) {
     let named = |axis, x: T| {
         past(chart, axis, x, band).map_or(x, |p| match p.copy(band) {
             Ok(k) if k != 0 => p.period().moved(x, -k),
@@ -385,6 +387,89 @@ pub(crate) fn windows_in_domain<T: Decide>(
         }
     }
     Some((parts, turn))
+}
+
+/// **A `window` of an image on `chart` as windows of its knot domain**, for a
+/// reader of the chart's partials over each.
+///
+/// In a channel that closes, the window's part in each copy of the domain that
+/// it meets ([`split`]). Where it crosses a seam, or an end of it is on or in
+/// the band of one from either side, it is read on both sides: which side the
+/// face lies on, and where the next window starts, is not said by the window.
+///
+/// In an open channel there is nothing past the domain but the net's
+/// extension, which is no part of the face. A window that leaves the domain by
+/// no more than the band's zero is cut to it, and so is read that near to the
+/// image at most. `None` for one that leaves it by more, or is no number, and
+/// where a window's copies are not read.
+pub fn window_in_domain<T: Decide>(
+    chart: &NurbsSurface<T>,
+    window: &ChartWindow<T>,
+    band: Band,
+) -> Option<Vec<ChartWindow<T>>> {
+    let (arm_u, arm_v) = chart.stretch_sup();
+    let along = |axis, (lo, hi): (T, T)| {
+        let (domain, arm) = match axis {
+            ChartAxis::U => (chart.knot_values_u().domain(), arm_u),
+            ChartAxis::V => (chart.knot_values_v().domain(), arm_v),
+        };
+        let clear = |x: T| structure_ascends(band.zero_width().at::<T>(), arm.to_meters(x));
+        if inside(lo, domain) && inside(hi, domain) && clear(lo - domain.0) && clear(domain.1 - hi)
+        {
+            return Some(vec![(lo, hi)]);
+        }
+        if !spline_net_closes(chart, axis, band) {
+            let cut =
+                |x: T| (!strays((x, x), domain, arm, band)).then(|| x.max(domain.0).min(domain.1));
+            return Some(vec![(cut(lo)?, cut(hi)?)]);
+        }
+        let mut parts = split(chart, axis, (lo, hi), None, band)?;
+        if let [(lo, hi)] = parts[..] {
+            // Two parts are one on each side of the seam already.
+            if !clear(domain.1 - hi) {
+                parts.push((domain.0, domain.0));
+            }
+            if !clear(lo - domain.0) {
+                parts.push((domain.1, domain.1));
+            }
+        }
+        Some(parts)
+    };
+    let us = along(ChartAxis::U, (window.u_min, window.u_max))?;
+    let vs = along(ChartAxis::V, (window.v_min, window.v_max))?;
+    let of = |&(u_min, u_max): &(T, T)| {
+        vs.iter().map(move |&(v_min, v_max)| ChartWindow {
+            u_min,
+            u_max,
+            v_min,
+            v_max,
+        })
+    };
+    Some(us.iter().flat_map(of).collect())
+}
+
+/// Whether `[lo, hi]` is not shown to stay within the band's zero of the
+/// `domain` of a channel of stretch `arm`.
+fn strays<T: Decide>((lo, hi): (T, T), domain: (T, T), arm: SupSpeed<T>, band: Band) -> bool {
+    let past = (hi - domain.1).max(domain.0 - lo).max(T::zero());
+    !structure_ascends(arm.to_meters(past), band.zero_width().at::<T>())
+}
+
+/// **Whether the point `(u, v)` is off `chart`**: past an end of a channel that
+/// does not close by more than the band's zero, or not shown not to be. There
+/// the net has only its extension, which is no part of the face.
+pub fn off_an_open_end<T: Decide>(chart: &NurbsSurface<T>, (u, v): (T, T), band: Band) -> bool {
+    let (arm_u, arm_v) = chart.stretch_sup();
+    [
+        (ChartAxis::U, u, chart.knot_values_u().domain(), arm_u),
+        (ChartAxis::V, v, chart.knot_values_v().domain(), arm_v),
+    ]
+    .into_iter()
+    .any(|(axis, x, domain, arm)| {
+        !inside(x, domain)
+            && strays((x, x), domain, arm, band)
+            && !spline_net_closes(chart, axis, band)
+    })
 }
 
 /// **`surface`'s point at `at`, a coordinate in its chart's cover**

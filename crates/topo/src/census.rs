@@ -378,7 +378,7 @@ use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 use crate::{ContactKind, ContactRecords};
 
 use crate::link::{
-    ChordReach, CrossingReach, CurvedUnread, FaceSector, Faces, Germ, Hold, Link, Materials,
+    ChordReach, CrossingReach, CurvedUnread, Drift, FaceSector, Faces, Germ, Hold, Link, Materials,
     Planar, RestReach, TouchUnread, TouchVerdict, rest,
 };
 #[cfg(test)]
@@ -4501,7 +4501,8 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 6] = [
 /// direction it turns about, an interior direction, and how far each
 /// sheet runs, which a turn of it is levered at ([`sheet_reach`]).
 struct Wedge<T: Real> {
-    axis: Vec3<T>,
+    key: EdgeKey,
+    axis: crate::link::Heading<T>,
     own: Vec3<T>,
     next: Vec3<T>,
     inside: Vec3<T>,
@@ -4514,6 +4515,8 @@ struct Wedge<T: Real> {
 #[derive(Clone, Copy)]
 struct WedgeRay<T: Real> {
     dir: Vec3<T>,
+    /// The direction of the edge that it leaves, which it is square to.
+    off: crate::link::Heading<T>,
     run: geom_brep::LeverBounds<T>,
 }
 
@@ -4530,6 +4533,7 @@ impl<T: Real> Wedge<T> {
     fn own_ray(&self) -> WedgeRay<T> {
         WedgeRay {
             dir: self.own,
+            off: self.axis,
             run: self.own_run,
         }
     }
@@ -4538,6 +4542,7 @@ impl<T: Real> Wedge<T> {
     fn next_ray(&self) -> WedgeRay<T> {
         WedgeRay {
             dir: self.next,
+            off: self.axis,
             run: self.next_run,
         }
     }
@@ -4547,6 +4552,7 @@ impl<T: Real> Wedge<T> {
     fn bare(&self, dir: Vec3<T>) -> WedgeRay<T> {
         WedgeRay {
             dir,
+            off: self.axis,
             run: self.own_run.min(self.next_run),
         }
     }
@@ -4556,6 +4562,26 @@ impl<T: Real> Wedge<T> {
     fn probes(&self) -> [WedgeRay<T>; 3] {
         [self.own_ray(), self.next_ray(), self.bare(self.inside)]
     }
+}
+
+/// **`band` with what the error `error` of the edges' directions moves a
+/// wedge's reading by drawn in from both its ends**, so a sign and a zero
+/// read in it hold in `band` of the true directions; `None` where that leaves
+/// no band. A reading is `l`, the `run` it is levered at, times the sine
+/// between two sheets about the edge. An error of `e` turns no sheet about it
+/// to first order, and moves a reading by under `8e²·l`
+/// (`crates/topo/src/link/README.md`, "Two edges on one spline").
+fn turned_band<T: Decide>(
+    band: Band,
+    error: impl Fn(T) -> Drift<T>,
+    run: geom_brep::LeverBounds<T>,
+) -> Option<Band> {
+    let Some(e) = error(run.below().length()).get() else {
+        return Some(band);
+    };
+    let far = run.above().length();
+    let moved = (e.powi(2) * T::from_f64(8.0) * far).structure_ends()?.hi();
+    Band::new(band.zero() - moved, band.escalate() + moved).ok()
 }
 
 /// What a wedge test of coincident pairs read ([`wedges_overlap`]).
@@ -4626,7 +4652,17 @@ pub(crate) fn line_wedges<T: Decide>(
     if overlap.is_none() {
         for (i, pair) in pairs.iter().enumerate() {
             let [a, b] = pair.edges;
-            run_sheets::keep_apart(body, (a, b), band).map_err(|why| (i, why))?;
+            let proof = || {
+                if !run_sheets::owed(body, (a, b))? {
+                    return Ok(());
+                }
+                let unread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+                let [way_a, way_b] = pair.edges.map(|e| geo[&e].dir.get());
+                let run =
+                    run_sheets::Run::of(way_a, way_b).ok_or(WedgeRefusal::Unread(a, unread))?;
+                run_sheets::keep_apart(body, (a, b), run, band)
+            };
+            proof().map_err(|why| (i, why))?;
         }
     }
     Ok(overlap)
@@ -4711,8 +4747,8 @@ fn is_pending<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 }
 
 /// **An edge as [`wedge`] reads it at a point of it**: its key, the
-/// faces of its plus and minus halves, the unit direction its plus half
-/// runs along there, the point its reach is read from (its start), and
+/// faces of its plus and minus halves, the direction its plus half
+/// runs in there, the point its reach is read from (its start), and
 /// whether it is a line, with where the point lies on the chart of each
 /// spline face beside it (`charts`, plus then minus: [`spline_charts`]). [`EdgeAt::line`] and [`line_edge_at`] make a line
 /// edge's, and [`curved_edge_at`] a curved one's at a point of its interior.
@@ -4721,7 +4757,7 @@ struct EdgeAt<T: Real> {
     key: EdgeKey,
     f_plus: FaceKey,
     f_minus: FaceKey,
-    dir: Vec3<T>,
+    along: crate::link::Heading<T>,
     from: Point3<T>,
     straight: bool,
     charts: [Option<(T, T)>; 2],
@@ -4737,7 +4773,7 @@ impl<T: Real> EdgeAt<T> {
             key: e.key,
             f_plus: e.f_plus,
             f_minus: e.f_minus,
-            dir: e.dir.get(),
+            along: crate::link::Heading::exact(e.dir),
             from: e.p0,
             straight: true,
             charts: [None; 2],
@@ -4826,18 +4862,22 @@ fn wedge<T: Decide>(
         };
         read?.ok_or_else(unreadable)
     };
-    // The plus half runs along `e.dir` on `f_plus`, the minus half back
+    let dir = e.along.dir.get();
+    // The plus half runs along `dir` on `f_plus`, the minus half back
     // on `f_minus`; each sheet is the face's normal crossed with its
     // half's direction, which points into the face.
     let [plus, minus] = e.charts;
     let (n_plus, n_minus) = (normal(e.f_plus, plus)?, normal(e.f_minus, minus)?);
-    let own = UnitVec3::along(n_plus.vec().cross(e.dir));
-    let next = UnitVec3::along(n_minus.vec().cross(-e.dir));
+    let own = UnitVec3::along(n_plus.vec().cross(dir));
+    let next = UnitVec3::along(n_minus.vec().cross(-dir));
     // cover-reader: two-sided — the edge's reach from its start, on a line exact, is the arm of a sheet that turns or lies on a curved face: a looser cover lengthens the arm and reads a wedge's side definite sooner
     let length = body
         .edge(e.key)
         .and_then(|edge| crate::cover::departure_reach(body, edge, e.from))
         .ok_or(WedgeRefusal::Unread(e.key, TouchUnread::Corrupt))?;
+    let band = turned_band(band, |l| e.along.error_over(l), length.outside_the_arm()).ok_or(
+        WedgeRefusal::Unread(e.key, TouchUnread::Curved(CurvedUnread::EdgeDirection)),
+    )?;
     let run = |face, sheet| sheet_reach(body, e, face, (at, sheet), length);
     let (own_run, next_run) = (run(e.f_plus, own), run(e.f_minus, next));
     let sheet = |run| geom_brep::EdgeReach::of_sheet(at, run);
@@ -4846,7 +4886,7 @@ fn wedge<T: Decide>(
     } else {
         geom_brep::sector_shape::CornerArm::of_one(length)
     };
-    let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir, band).map_err(
+    let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, dir, band).map_err(
         |fault| match fault {
             geom_brep::sector_shape::SectorFault::Rung {
                 rung: geom_brep::sector_shape::SectorRung::Straight { .. },
@@ -4862,7 +4902,8 @@ fn wedge<T: Decide>(
     )?;
     let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
     Ok(Wedge {
-        axis: e.dir,
+        key: e.key,
+        axis: e.along,
         own,
         next,
         inside: shape
@@ -4906,7 +4947,8 @@ fn sheet_reach<T: Decide>(
 ///
 /// Every sign between two directions is weighed over the shorter of their two
 /// runs: past it one of the two has ended, and there is nothing there to part
-/// or to overlap.
+/// or to overlap. Its band is drawn in over that run by what the error of the
+/// two edges' directions moves the sign by ([`turned_band`]).
 ///
 /// **Which side of a bound `v` is on is asked as a claim**
 /// ([`geom_brep::extent::decide_bound_at_lever`], DESIGN `[verdicts.bound]`):
@@ -4946,7 +4988,19 @@ fn strictly_inside<T: Decide>(
 ) -> Result<bool, WedgeRefusal> {
     let (next, own) = (w.next_ray(), w.own_ray());
     let straddle = LINE_WEDGE.straddle();
+    // The worse known of the two edges' directions stands for both.
+    let error = |l| w.axis.error_over(l).or_worse(v.off.error_over(l));
+    // A run, and the band that a turn over it is read in.
+    let read_over = |run: geom_brep::LeverBounds<T>| {
+        turned_band(band, error, run)
+            .map(|band| (run, band))
+            .ok_or(WedgeRefusal::Unread(
+                w.key,
+                TouchUnread::Curved(CurvedUnread::EdgeDirection),
+            ))
+    };
     let past = |name: LineWedgeRead, (turn, run): (T, geom_brep::LeverBounds<T>)| {
+        let (run, band) = read_over(run)?;
         geom_brep::extent::decide_bound_at_lever(
             (name, straddle),
             run,
@@ -4954,10 +5008,13 @@ fn strictly_inside<T: Decide>(
             band,
         )
         .map(|kept| kept == k_stats::Kept::Fails)
+        .map_err(WedgeRefusal::Inside)
     };
     let sign = |name: LineWedgeRead, x: T, run: geom_brep::LeverBounds<T>| {
+        let (run, band) = read_over(run)?;
         geom_brep::decide_at_lever((name, straddle), run, |arm| Margin::levered(x, arm), band)
             .map(|read| read.sign)
+            .map_err(WedgeRefusal::Inside)
     };
     // Positive where `v` stands off the bound by less than the angle of the
     // cosine `-below`.
@@ -4965,36 +5022,35 @@ fn strictly_inside<T: Decide>(
         let cosine = bound.dir.dot(v.dir);
         sign(LINE_WEDGE.straight(), cosine + below, bound.run.min(v.run))
     };
+    let axis = w.axis.dir.get();
     let (square, half) = (T::zero(), T::from_f64(0.5));
-    let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
-    let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
-    let (turn, run) = next.turn_to(own, w.axis);
-    sign(LINE_WEDGE.turn(), turn, run)
-        .and_then(|turned| match turned {
-            Sign::Positive => match (after, before) {
-                (Ok(false), _) | (_, Ok(false)) => Ok(false),
-                (Ok(true), Ok(true)) => Ok(true),
+    let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, axis));
+    let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, axis));
+    let (turn, run) = next.turn_to(own, axis);
+    sign(LINE_WEDGE.turn(), turn, run).and_then(|turned| match turned {
+        Sign::Positive => match (after, before) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), Ok(true)) => Ok(true),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        },
+        Sign::Negative => match (after, before) {
+            (Ok(true), _) | (_, Ok(true)) => Ok(true),
+            (after, before) => match (beside(next, half), beside(own, half)) {
+                (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
+                (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
+                    // Past neither: undecided where one of them is.
+                    after.and(before)
+                }
                 (Err(e), _) | (_, Err(e)) => Err(e),
             },
-            Sign::Negative => match (after, before) {
-                (Ok(true), _) | (_, Ok(true)) => Ok(true),
-                (after, before) => match (beside(next, half), beside(own, half)) {
-                    (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
-                    (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
-                        // Past neither: undecided where one of them is.
-                        after.and(before)
-                    }
-                    (Err(e), _) | (_, Err(e)) => Err(e),
-                },
-            },
-            Sign::Zero => match (beside(next, square), after, before) {
-                (Ok(Sign::Positive | Sign::Zero), after, _) => after,
-                (Ok(Sign::Negative), _, before) => before,
-                (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
-                (Err(e), ..) => Err(e),
-            },
-        })
-        .map_err(WedgeRefusal::Inside)
+        },
+        Sign::Zero => match (beside(next, square), after, before) {
+            (Ok(Sign::Positive | Sign::Zero), after, _) => after,
+            (Ok(Sign::Negative), _, before) => before,
+            (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
+            (Err(e), ..) => Err(e),
+        },
+    })
 }
 
 /// [`strictly_inside`]'s predicate names.
@@ -7120,7 +7176,11 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     let mut in_band = sides.iter().any(Result::is_err);
     let ray = floor.cross(e.dir.get()).normalize();
     let floors = [ray, -ray].map(|dir| match across(dir) {
-        Some(run) => WedgeRay { dir, run },
+        Some(run) => WedgeRay {
+            dir,
+            off: w.axis,
+            run,
+        },
         None => w.bare(dir),
     });
     for v in floors.into_iter().chain([w.bare(-floor)]) {
@@ -10667,16 +10727,31 @@ fn sides_finding(
 /// the sides are not read where it is not. *Not yet* on analytic faces that
 /// turn about the curve
 /// (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
-fn curved_overlap_sides<T: geom::StoresFoot>(
+fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    let read = match curved_wedges_of(body, &[([a, b], met)], band) {
-        Ok(None) => run_sheets::keep_apart(body, (a, b), band)
-            .map(|()| None)
-            .map_err(|why| (0, why)),
+    // The two edges' directions at the first point, the meeting.
+    let mut ways = [None; 2];
+    let read = curved_wedges_of(body, &[([a, b], met)], band, |side, dir| {
+        ways[side].get_or_insert(dir);
+    });
+    let apart = || {
+        if !run_sheets::owed(body, (a, b))? {
+            return Ok(());
+        }
+        let unread = TouchUnread::Curved(CurvedUnread::EdgeDirection);
+        let run = match ways {
+            [Some(a), Some(b)] => run_sheets::Run::of(a.get(), b.get()),
+            _ => None,
+        };
+        let run = run.ok_or(WedgeRefusal::Unread(a, unread))?;
+        run_sheets::keep_apart(body, (a, b), run, band)
+    };
+    let read = match read {
+        Ok(None) => apart().map(|()| None).map_err(|why| (0, why)),
         read => read,
     };
     sides_finding(ordered(a, b), met.point, read)
@@ -10691,21 +10766,23 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
 /// asked here: it is made on the enclosures of a spline face's image, and an
 /// image fitted to a cut has none, so every body with two such edges would
 /// refuse.
-pub(crate) fn curved_wedges<T: geom::StoresFoot>(
+pub(crate) fn curved_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[CurvedOverlap<T>],
     band: Band,
 ) -> WedgeTest {
     let pairs: Vec<_> = pairs.iter().map(|pair| (pair.edges, &pair.met)).collect();
-    curved_wedges_of(body, &pairs, band)
+    curved_wedges_of(body, &pairs, band, |_, _| {})
 }
 
 /// [`curved_wedges`] over borrowed meetings: one ladder over every point of
-/// every pair's run ([`side_points`]).
-fn curved_wedges_of<T: geom::StoresFoot>(
+/// every pair's run ([`side_points`]). `heard` is told which side was read,
+/// and its edge's direction there, in the order of the points.
+fn curved_wedges_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
     band: Band,
+    mut heard: impl FnMut(usize, UnitVec3<T>),
 ) -> WedgeTest {
     let points: Vec<(usize, RunPoint<T>)> = pairs
         .iter()
@@ -10719,7 +10796,9 @@ fn curved_wedges_of<T: geom::StoresFoot>(
     wedges_overlap_at(body, &points, band, |(i, point), side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let edge = pairs[*i].0[side];
-        Ok((curved_edge_at(body, edge, [ta, tb][side])?, q))
+        let at = curved_edge_at(body, edge, (q, [ta, tb][side]), band)?;
+        heard(side, at.along.dir);
+        Ok((at, q))
     })
     .map(|at| at.map(|at| points[at].0))
     .map_err(|(at, why)| (points[at].0, why))
@@ -10752,15 +10831,18 @@ fn side_points<T: geom::StoresFoot>(
 /// [`crate::straight_edge::carrier_read`] hands (`curved::read` takes the same):
 /// its faces, its carrier's unit tangent there, which its plus half runs
 /// along (the carrier's parameters run `he_plus` forward), and its
-/// extent from below as the arm. A spline face beside it is read where
-/// the edge's stored image on that face's chart puts `t`, which is on the
-/// face's own sheet; one with no stored image has no normal here. An edge
-/// with no certified curve, or a tangent with no direction (a zero or
+/// extent from below as the arm. A spline's direction at `q`, its point
+/// there, is its two faces' where they say it, with its error
+/// ([`ground::edge_direction_inside`]). A spline face beside it is read
+/// where the edge's stored image on that face's chart puts `t`, which is on
+/// the face's own sheet; one with no stored image has no normal here.
+/// An edge with no certified curve, or a tangent with no direction (a zero or
 /// out-of-format speed), has no wedge here.
-fn curved_edge_at<T: Decide>(
+fn curved_edge_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
-    t: T,
+    (q, t): (Point3<T>, T),
+    band: Band,
 ) -> Result<EdgeAt<T>, WedgeRefusal> {
     let unread = WedgeRefusal::Unread(edge, TouchUnread::Curved(CurvedUnread::Unreadable));
     let (Ok(sides), Some(curve)) = (
@@ -10775,8 +10857,14 @@ fn curved_edge_at<T: Decide>(
     let (f_plus, f_minus) = sides.faces();
     let read = crate::straight_edge::carrier_read(body, edge, curve);
     let (carrier, (t0, _)) = (&read.curve, read.params);
-    let Ok((dir, _)) = carrier.deriv(t).checked_direction() else {
-        return Err(unread);
+    let said = ground::edge_direction_inside(body, edge, q, t, band)
+        .map_err(|why| WedgeRefusal::Unread(edge, why))?;
+    let along = match said {
+        Some(along) => along,
+        None => match carrier.deriv(t).checked_direction() {
+            Ok((dir, _)) => crate::link::Heading::exact(UnitVec3::along(dir)),
+            Err(_) => return Err(unread),
+        },
     };
     // An image runs on the parameter its edge stores.
     let stored = crate::straight_edge::stored_parameter(curve, &read, t);
@@ -10784,7 +10872,7 @@ fn curved_edge_at<T: Decide>(
         key: edge,
         f_plus,
         f_minus,
-        dir,
+        along,
         from: carrier.eval(t0),
         straight: false,
         charts: spline_charts(body, edge, stored),
@@ -14043,6 +14131,7 @@ mod depth_gap_fuzz;
 mod elliptic_gap;
 #[cfg(test)]
 mod elliptic_gap_fuzz;
+mod ground;
 #[cfg(test)]
 mod holed_corner_rows;
 mod in_plane;
@@ -14080,6 +14169,8 @@ pub(crate) mod cells_at;
 #[cfg(test)]
 mod curved_attempt_rows;
 #[cfg(test)]
+mod fitted_slope_rows;
+#[cfg(test)]
 mod held_tangent_touch_rows;
 mod inside_edges;
 #[cfg(test)]
@@ -14087,9 +14178,13 @@ mod ladder_question_rows;
 #[cfg(test)]
 mod opposed_box_review_rows;
 #[cfg(test)]
+mod overlap_row;
+#[cfg(test)]
 mod own_pairs_rows;
 #[cfg(test)]
 mod parted_by_a_wall_rows;
+#[cfg(test)]
+mod past_seam_rows;
 pub(crate) mod point;
 #[cfg(test)]
 mod readers_in_turn_review_rows;
@@ -14109,6 +14204,8 @@ mod self_touch_curved;
 mod solids_apart_rows;
 #[cfg(test)]
 mod stand_clear_rows;
+#[cfg(test)]
+mod swung_axis_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
@@ -14300,6 +14397,13 @@ impl TouchUnread {
                 "; otherwise ",
                 until_apart!()
             ),
+            Self::Curved(CurvedUnread::EdgeDirection) => concat!(
+                "they touch at a curved edge whose two faces there do not tell the check \
+                 which way the edge runs. ",
+                designed_contact!(),
+                "; otherwise ",
+                until_apart!()
+            ),
             Self::Curved(CurvedUnread::SheetsNotShownApart) => concat!(
                 "they run together along an edge beside a spline face, and their faces \
                  meet along it, or lie too near each other for the check to show that \
@@ -14484,6 +14588,15 @@ impl TouchUnread {
                 concat!(
                     "an edge of a spline face at the point could not be placed on the face, \
                  so no side reads. ",
+                    geom_core::not_yet_ending!(),
+                    " for this shape"
+                ),
+                not_yet,
+            ),
+            Self::Curved(CurvedUnread::EdgeDirection) => (
+                concat!(
+                    "the two faces of a curved edge at the point do not tell which way the \
+                 edge runs, so no side reads. ",
                     geom_core::not_yet_ending!(),
                     " for this shape"
                 ),
@@ -16116,7 +16229,9 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
     /// centre or apex: [`crate::CurvedUnread::NoTangentPlane`]), a corner
     /// face [`crate::sector_face::resolve`] refuses (its named cause; a
     /// corner on a crease is read on its sector's side), a cusp corner its
-    /// bends do not part, a spline face held anywhere but a corner, a
+    /// bends do not part (one of a spline edge has no bend that would), a
+    /// spline face held anywhere but a corner, a spline edge whose two faces
+    /// do not tell its direction ([`crate::CurvedUnread::EdgeDirection`]), a
     /// curved edge with no certified curve, or a face whose normal or reach
     /// does not read is [`crate::CurvedUnread::Unreadable`] or that named
     /// cause, one control ([`TouchUnread::curved_unread`]); a
@@ -16301,8 +16416,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             // A cone face's corner at its apex has no tangent plane: its
             // rulings are its own there, read as the nappe they make.
             if let crate::sector_face::VertexFace::Apex(cone) = at {
-                let (d0, ..) = departure(body, half.start, he)?;
-                let (d1, ..) = departure(body, half.start, back)?;
+                // No face of an edge at the apex says its direction, so both
+                // are the edges' own, with no error the nappe would charge.
+                let ruling = |he| Ok(departure(body, half.start, he, band)?.dir);
+                let (d0, d1) = (ruling(he)?, ruling(back)?);
                 let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
                 out.push(crate::link::TangentPiece::Apex(crate::link::ApexLobe {
                     cone,
@@ -16316,26 +16433,26 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 continue;
             }
             let normal = vertex_normal(at)?;
-            let (d0, line0, bend0) = departure(body, half.start, he)?;
-            let (d1, line1, bend1) = departure(body, half.start, back)?;
+            let out_by = departure(body, half.start, he, band)?;
+            let in_by = departure(body, half.start, back, band)?;
             let e_in = body.get_half_edge(into).ok_or(TouchUnread::Corrupt)?.edge;
             let apex = *geo.vmap.get(&half.start).ok_or(TouchUnread::Corrupt)?;
             corners.push(FacePass {
                 at: apex,
                 normal,
-                rays: [d0, d1],
+                rays: [out_by.dir, in_by.dir],
                 bounds: [
                     Bound {
                         edge: half.edge,
-                        line: line0,
+                        line: out_by.line,
                         circle: on_circle(body, half.edge),
-                        bend: bend0,
+                        bend: out_by.bend,
                     },
                     Bound {
                         edge: e_in,
-                        line: line1,
+                        line: in_by.line,
                         circle: on_circle(body, e_in),
-                        bend: bend1,
+                        bend: in_by.bend,
                     },
                 ],
                 spur: back == he,
@@ -16439,8 +16556,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             }
         }
         let fan = TangentFan::Edge {
-            along: geom_core::UnitVec3::along(own.along),
-            reach: reach()?,
+            on: crate::link::Dir::along(own.along, reach()?).on_edge(own.named(own.forward)),
             edge: own.bound,
             ends: own
                 .bound
@@ -16594,19 +16710,66 @@ fn line_ends<T: Real>(
 /// directions holds it**: the departure record's unit direction at its
 /// edge's reach from the vertex, from below and from above
 /// ([`crate::link::Dir::of_departure`]), whether the edge is a line, and
-/// its curvature vector there (nothing on a line).
-fn departure<T: Decide>(
+/// its curvature vector there (nothing on a line). A spline's direction is
+/// its two faces' where they say it, and has an error
+/// ([`ground::edge_direction`]). It has no bend, whichever of the two its
+/// direction is.
+fn departure<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     v: VertexKey,
     he: HalfEdgeKey,
-) -> Result<(crate::link::Dir<T>, bool, Vec3<T>), TouchUnread> {
+    band: Band,
+) -> Result<Leaving<T>, TouchUnread> {
     let departure = crate::star::Departure::of(body, v, he)
         .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))?;
+    let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
+    let edge = body.edge(half.edge).ok_or(TouchUnread::Corrupt)?;
+    let forward = he == edge.record().he_plus;
     let dir = crate::link::Dir::of_departure(&departure);
-    Ok(match departure.behind() {
-        crate::star::Behind::CurvedEdge { bend, .. } => (dir, false, bend.curvature),
-        crate::star::Behind::LineEdge { .. } => (dir, true, Vec3::zero()),
+    let on = crate::link::EdgeWay {
+        edge: half.edge,
+        way: crate::link::Way::of(forward, false),
+    };
+    if let Some(curve) = edge.certified() {
+        let (t0, t1) = curve.params();
+        let toward = if forward { (t0, t1) } else { (t1, t0) };
+        let p = *body
+            .get_vertex(v)
+            .and_then(|v| body.get_point(v.point))
+            .ok_or(TouchUnread::Corrupt)?;
+        if let Some(own) = ground::edge_direction(body, half.edge, p, toward, band)? {
+            return Ok(Leaving {
+                dir: crate::link::Dir::along(own, dir.arm()).on_edge(on),
+                line: false,
+                bend: None,
+            });
+        }
+    }
+    let fitted = edge
+        .certified()
+        .is_some_and(|curve| ground::is_fitted(curve.carrier()));
+    let (line, bend) = match departure.behind() {
+        crate::star::Behind::CurvedEdge { bend, .. } => {
+            (false, (!fitted).then_some(bend.curvature))
+        }
+        crate::star::Behind::LineEdge { .. } => (true, Some(Vec3::zero())),
+    };
+    Ok(Leaving {
+        dir: dir.on_edge(on),
+        line,
+        bend,
     })
+}
+
+/// How an edge leaves a vertex ([`departure`]).
+#[derive(Clone, Copy, Debug)]
+struct Leaving<T: Real> {
+    /// Its direction, known as well as it is.
+    dir: crate::link::Dir<T>,
+    /// Whether it is a line.
+    line: bool,
+    /// Its curvature vector ([`crate::link::Bound::bend`]).
+    bend: Option<Vec3<T>>,
 }
 
 /// **How a half-edge runs through a point its edge holds inside it**
@@ -16615,8 +16778,10 @@ fn departure<T: Decide>(
 struct HalfEdgeTangent<T: Real> {
     /// The half.
     he: HalfEdgeKey,
-    /// The unit direction along the half.
-    along: Vec3<T>,
+    /// The direction along the half.
+    along: crate::link::Heading<T>,
+    /// Whether the half runs forward along its edge.
+    forward: bool,
     /// The bound its edge is there.
     bound: crate::link::Bound<T>,
     /// The point's parameter on a curved edge; `None` on a line.
@@ -16625,11 +16790,12 @@ struct HalfEdgeTangent<T: Real> {
 
 /// **Half-edge `he` at `p`, a point inside its edge**: the edge's tangent
 /// ([`curved::edge_tangent_at`]), turned to the half, and the edge as a
-/// bound there. Where it does not read it refuses as
+/// bound there. A spline's direction is read as [`departure`] reads it, with
+/// its error and no bend. Where it does not read it refuses as
 /// [`EdgeUnread::touch`] says: a sign in band, or
 /// [`TouchUnread::EdgeTangent`] with its reason. Neither is a tangency a
 /// second-order reading would part.
-fn half_edge_tangent<T: geom::StoresFoot>(
+fn half_edge_tangent<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
@@ -16640,29 +16806,51 @@ fn half_edge_tangent<T: geom::StoresFoot>(
     let tangent = curved::edge_tangent_at(body, half.edge, p, band)
         .map_err(EdgeUnread::touch)?
         .ok_or(TouchUnread::OffInterior)?;
-    let d = tangent.dir();
     let t = match tangent {
         curved::EdgeTangent::Straight(_) => None,
         curved::EdgeTangent::Curved { t, .. } => Some(t),
     };
+    let own = t
+        .map(|t| ground::edge_direction_inside(body, half.edge, p, t, band))
+        .transpose()?
+        .flatten();
+    let along = own.unwrap_or_else(|| crate::link::Heading::exact(UnitVec3::along(tangent.dir())));
+    let fitted = t.is_some()
+        && body
+            .edge(half.edge)
+            .and_then(crate::live::EdgeView::certified)
+            .is_some_and(|curve| ground::is_fitted(curve.carrier()));
     Ok(HalfEdgeTangent {
         he,
-        along: if he == edge.he_plus { d } else { -d },
+        along: if he == edge.he_plus {
+            along
+        } else {
+            along.reversed()
+        },
+        forward: he == edge.he_plus,
         bound: crate::link::Bound {
             edge: half.edge,
             line: t.is_none(),
             circle: on_circle(body, half.edge),
-            bend: tangent.bend(),
+            bend: (!fitted).then(|| tangent.bend()),
         },
         t,
     })
 }
 
 impl<T: Decide> HalfEdgeTangent<T> {
+    /// The edge, run its plus way or not from the point.
+    fn named(self, forward: bool) -> crate::link::EdgeWay {
+        crate::link::EdgeWay {
+            edge: self.bound.edge,
+            way: crate::link::Way::of(forward, true),
+        }
+    }
+
     /// **The two ways the edge leaves `p`, as the link's cone of directions
-    /// holds them**: on along the half, then back against it, each over
-    /// the edge's own reach from `p` to its end that way. A line's is the
-    /// chord to its end there, the end held.
+    /// holds them**: on along the half, then back against it, each known as
+    /// well as the edge's direction, over the edge's own reach from `p` to its
+    /// end that way. A line's is the chord to its end there, the end held.
     fn ways(
         self,
         body: &Body<T>,
@@ -16670,33 +16858,36 @@ impl<T: Decide> HalfEdgeTangent<T> {
         p: Point3<T>,
     ) -> Result<[crate::link::Dir<T>; 2], TouchUnread> {
         use crate::link::Dir;
+        let [ahead, behind] = [self.named(self.forward), self.named(!self.forward)];
         let Some(t) = self.t else {
-            let crate::link::LineEnds { ahead, behind } = line_ends(body, geo, self.he)?;
+            let crate::link::LineEnds {
+                ahead: far,
+                behind: near,
+            } = line_ends(body, geo, self.he)?;
             let to = |far| Dir::to_far(p, far).ok_or(TouchUnread::Corrupt);
-            return Ok([to(ahead)?, to(behind)?]);
+            return Ok([to(far)?.on_edge(ahead), to(near)?.on_edge(behind)]);
         };
         let curve = body
             .edge(self.bound.edge)
             .and_then(crate::live::EdgeView::certified)
             .ok_or(TouchUnread::Corrupt)?;
         let (t0, t1) = curve.params();
-        let on = geom_core::UnitVec3::along(self.along);
         let over = |u, (a, b)| {
             let reach = geom_brep::LeverBounds::Between {
                 below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
                 above: geom_brep::edge_extent_sup(curve.carrier(), a, b),
             };
-            Dir::at(u, reach)
+            Dir::along(u, reach)
         };
-        let forward = body
-            .get_edge(self.bound.edge)
-            .is_some_and(|edge| edge.he_plus == self.he);
-        let [ahead, behind] = if forward {
+        let [on_span, back_span] = if self.forward {
             [(t, t1), (t0, t)]
         } else {
             [(t0, t), (t, t1)]
         };
-        Ok([over(on, ahead), over(on.reversed(), behind)])
+        Ok([
+            over(self.along, on_span).on_edge(ahead),
+            over(self.along.reversed(), back_span).on_edge(behind),
+        ])
     }
 }
 
@@ -16780,7 +16971,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         let (mut planar, mut into, mut chords) = (Vec::new(), Vec::new(), Vec::new());
         for he in [halves.he_plus, halves.he_minus] {
             let f = body.face_of_half_edge(he).ok_or(TouchUnread::Corrupt)?;
-            let along = half_edge_tangent(body, he, p, band)?.along;
+            let along = half_edge_tangent(body, he, p, band)?.along.dir.get();
             if planar_face(geo, f).is_some() {
                 into.push(outward(f)?.cross(along).normalize());
                 if !planar.contains(&f) {
@@ -19777,7 +19968,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// for the overlap, never for its sides (D1). A crossing at a point has no
 /// sides of two cells alone: they are read from every face at the point
 /// ([`read_self_touches`], and arm 2's [`TouchSite`] between two solids).
-fn confirm_edge_edge<T: geom::StoresFoot>(
+fn confirm_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -32404,12 +32595,17 @@ mod curved_edge_edge {
     #[test]
     fn a_curved_edge_is_read_about_its_plus_tangent_at_its_extent() {
         let (body, arc) = half_disc_cap();
-        let at =
-            super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2).expect("the arc reads");
+        let at = super::curved_edge_at(
+            &body,
+            arc,
+            (Point3::new(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2),
+            band(),
+        )
+        .expect("the arc reads");
         assert!(
-            (at.dir - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
+            (at.along.dir.get() - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
             "the plus half's tangent: {:?}",
-            at.dir
+            at.along
         );
         let plus = body.get_edge(arc).unwrap().he_plus;
         assert_eq!(
@@ -32509,7 +32705,14 @@ mod curved_edge_edge {
     /// edge they are not ([`super::run_sheets::keep_apart`]).
     fn keeps_apart(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey)) -> Result<(), EdgeKey> {
         let band = Band::linear(Tol::witness()).unwrap();
-        super::run_sheets::keep_apart(body, (a, b), band).map_err(|why| match why {
+        let runs = |e| {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let [p, q] = [v0, v1].map(|v| body.points[body.vertices[v].point]);
+            q - p
+        };
+        let run = super::run_sheets::Run::of(runs(a), runs(b)).unwrap();
+        assert_eq!(super::run_sheets::owed(body, (a, b)), Ok(true));
+        super::run_sheets::keep_apart(body, (a, b), run, band).map_err(|why| match why {
             super::WedgeRefusal::Unread(
                 edge,
                 TouchUnread::Curved(crate::CurvedUnread::SheetsNotShownApart),
@@ -32609,7 +32812,8 @@ mod curved_edge_edge {
                 } = crate::straight_edge::carrier_read(&body, edge, curve);
                 let part = if carrier.eval(t0).x < 0.5 { 0.25 } else { 0.75 };
                 let t = t0 + (t1 - t0) * part;
-                Ok((super::curved_edge_at(&body, edge, t)?, carrier.eval(t)))
+                let q = carrier.eval(t);
+                Ok((super::curved_edge_at(&body, edge, (q, t), band)?, q))
             });
             (found, at_a_quarter)
         };
@@ -32625,6 +32829,110 @@ mod curved_edge_edge {
         let (found, at_a_quarter) = sides(1.0);
         assert!(matches!(at_a_quarter, Ok(None)), "{at_a_quarter:?}");
         assert!(found.is_none(), "{found:?}");
+    }
+
+    /// **A spline whose slope is off where two sheets meet does not part
+    /// them** ([`super::run_sheets::apart_at`]): the bulging cube under the
+    /// shallow slab, the cube's edge on one cubic that strays `0.4·ε` from its
+    /// line, up and then down, and leans some ε off it at each place where
+    /// the bulge's slope is the slab's. The two solids overlap between them.
+    ///
+    /// Asked of two short pieces at each such place. The proof of the whole run
+    /// gives up on it either way, for its bound on pairs, and says nothing.
+    ///
+    /// Red where a sheet is a normal crossed with the spline's own slope and any
+    /// component of two sheets' product parts them: the cube's is then turned
+    /// off the slab's where the two are one.
+    #[test]
+    fn a_slope_off_where_two_sheets_meet_does_not_part_them() {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let (mut body, [a, b]) = bulges_under_a_slab(0.1);
+        let (v0, v1) = body.edge_vertices(a).unwrap();
+        let [from, to] =
+            [v0, v1].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+        // `z = c·u·(1 − u)·(u − 1/2)`, at most `0.0482·c` high.
+        let c = 8.0 * tol.eps();
+        let third = |k: f64, z: f64| from + (to - from) * (k / 3.0) + Vec3::unit_z() * z;
+        let points = vec![from, third(1.0, -c / 6.0), third(2.0, c / 6.0), to];
+        let knots = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
+        let rim = geom::NurbsCurve3::new(knots, points, vec![1.0; 4]).unwrap();
+        let (f, g) = crate::readback::edge_sides(&body, a).unwrap().faces();
+        let surface = |f| body.get_face(f).unwrap().surface;
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(surface(f), surface(g)),
+                selector: geom_brep::CurveSelector::Witness(rim.eval(0.5)),
+            },
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(rim))),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        // The top's image of the edge stays the straight one's, which the
+        // spline is within ε of. A fitted one is not read there at all.
+        let halves = body.get_edge(a).unwrap();
+        let images = [halves.he_plus, halves.he_minus].map(|he| (he, body.pcurve(he).cloned()));
+        body.set_edge_curve(a, spec, tol).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        for (he, image) in images {
+            if let Some(image) = image {
+                body.pcurves.insert(he, image);
+            }
+        }
+        not_parted_where_they_meet(&body, (a, b), "a slope off");
+    }
+
+    /// [`super::run_sheets::apart_at`] parts no sheet of the edges `a` and `b`
+    /// ([`edges_on_the_bulge`]) at the four places where the bulge's slope along
+    /// its edge is `0.1`, which is the slab's: each asked of a short piece of
+    /// either edge.
+    fn not_parted_where_they_meet(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey), what: &str) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        // The bulge's slope along the edge ([`bulges_beside`]'s net).
+        let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
+        let runs_up = |e| {
+            let [p, q] = <[_; 2]>::from(body.edge_vertices(e).unwrap())
+                .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+            q.x > p.x
+        };
+        for (low, high) in [(0.0, 0.25), (0.5, 0.25), (0.5, 0.75), (1.0, 0.75)] {
+            let (mut low, mut high): (f64, f64) = (low, high);
+            for _ in 0..60 {
+                let mid = 0.5 * (low + high);
+                if bulge(mid) < 0.1 {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let piece = |e| {
+                let t = if runs_up(e) { low } else { 1.0 - low };
+                let half = 1e-3 * tol.eps();
+                (e, (t - half, t + half))
+            };
+            let run = if runs_up(a) == runs_up(b) {
+                super::run_sheets::Run::Together
+            } else {
+                super::run_sheets::Run::Opposed
+            };
+            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), (run, band));
+            assert_eq!(apart, Ok(false), "{what}: the sheets that meet at {low}");
+        }
+    }
+
+    /// **Nor do two edges a little off parallel part them**: the same slab
+    /// raised along the edge by a part of ε, both edges straight. Red where any
+    /// component of the two normals' product parts two sheets: one across the
+    /// run holds no zero where they meet. Asked of a whole run, the proof
+    /// spends its bound on pairs first, and says nothing either way.
+    #[test]
+    fn two_edges_a_little_off_parallel_do_not_part_sheets_that_meet() {
+        let rise = 0.3 * Tol::witness().eps();
+        let (body, [a, b]) = bulges_beside(false, |u, v, w| {
+            Point3::new(u, v, 1.0 + rise * u + 0.1 * v + w)
+        });
+        not_parted_where_they_meet(&body, (a, b), "off parallel");
     }
 
     /// [`super::line_wedges`] of the pair `(a, b)`, over the run between
@@ -32835,7 +33143,7 @@ mod curved_edge_edge {
         } = crate::straight_edge::carrier_read(&body, a, curve.certified().unwrap());
         let t = t0 + (t1 - t0) * 0.5;
         let at = carrier.eval(t);
-        let mut read = super::curved_edge_at(&body, a, t).unwrap();
+        let mut read = super::curved_edge_at(&body, a, (at, t), band).unwrap();
         assert!(super::wedge(&body, &read, at, band).is_ok());
         for (u, _) in read.charts.iter_mut().flatten() {
             *u += 100.0 * band.escalate();
@@ -32850,6 +33158,7 @@ mod curved_edge_edge {
     /// the edge's line is read on.
     #[test]
     fn a_straight_edge_is_placed_on_its_spline_face() {
+        let band = Band::linear(Tol::witness()).unwrap();
         let (mut body, top) = crate::test_support_fixtures::cube_topped_by(
             crate::test_support_fixtures::raised_top(0.0),
         );
@@ -32881,7 +33190,7 @@ mod curved_edge_edge {
                 params: (t0, t1),
             } = crate::straight_edge::carrier_read(&body, edge, curve);
             let t = t0 + (t1 - t0) * 0.25;
-            let read = super::curved_edge_at(&body, edge, t).unwrap();
+            let read = super::curved_edge_at(&body, edge, (carrier.eval(t), t), band).unwrap();
             let side = usize::from(read.f_plus != top);
             let (u, v) = read.charts[side].expect("the top is a spline");
             let on = body.face(top).unwrap().surface().unwrap().eval(u, v);
@@ -37405,8 +37714,10 @@ mod departure_feed_rows {
         );
         let far = (101.0 + 1.0 / 99.0_f64).sqrt();
         let mut read = 0;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         for he in body.vertex_orbit_linked(vertex) {
-            let (d, line, _) = departure(&body, vertex, he).unwrap();
+            let left = departure(&body, vertex, he, band).unwrap();
+            let (d, line) = (left.dir, left.line);
             assert!(!line, "the rim is an ellipse");
             let arm = d.arm();
             let (below, above) = (arm.below().length(), arm.above().length());

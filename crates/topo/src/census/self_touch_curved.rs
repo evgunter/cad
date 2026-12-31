@@ -44,7 +44,7 @@ enum Seat {
 }
 
 /// `part`'s shell moved into `body`'s one solid.
-pub(super) fn graft_in(body: &mut Body<f64>, part: &Body<f64>) {
+pub(super) fn graft_in<T: geom_brep::ScalarLanes>(body: &mut Body<T>, part: &Body<T>) {
     let first = body.vertices.keys().next().unwrap();
     let keep = census_entity_solid(body, EntityId::Vertex(first)).unwrap();
     let gone = crate::instance::graft_disjoint(body, part).unwrap();
@@ -460,7 +460,8 @@ fn an_edge_leaves_its_vertex_along_its_tangent_there() {
     let mut arcs = 0;
     for (he, half) in &body.half_edges {
         let (from, to) = (at(half.start), at(body.half_edge_end(he).unwrap()));
-        let (d, line, _) = departure(&body, half.start, he).unwrap();
+        let left = departure(&body, half.start, he, band()).unwrap();
+        let (d, line) = (left.dir, left.line);
         let d = d.unit().get();
         if line {
             assert!(
@@ -785,8 +786,8 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
         ends_at_other(
             Point3::origin(),
             z,
-            (way(x), none),
-            (way(back), bend),
+            (way(x), Some(none)),
+            (way(back), Some(bend)),
             band(),
         )
     };
@@ -829,7 +830,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
             let read = half_edge_tangent(&body, he, on, band())
                 .unwrap_or_else(|why| panic!("{scalar}: on the rim, {why:?}"));
             assert!(!read.bound.line, "{scalar}: the rim is no line");
-            let gap = upper((read.along - want * sign).norm());
+            let gap = upper((read.along.dir.get() - want * sign).norm());
             assert!(
                 gap < 1e-9,
                 "{scalar}: the tangent at t = 1 on {e:?}, off by {gap:e}"
@@ -1750,6 +1751,74 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
             );
             assert!(found.is_empty(), "turned away: {found:?}");
         }
+    }
+}
+
+/// **At a corner on a chart's crease a spline edge has no direction**
+/// (`census::ground::edge_direction`): the bodies of the row above, with the
+/// two edges that leave the split vertex along the top on splines. The chart
+/// bounds no normal there, on either side of the crease, so the touch is left
+/// open whichever way the parallelepiped goes. *Not yet* read on the edge's
+/// own side of the crease
+/// (`work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md`).
+#[test]
+fn a_spline_edge_at_a_crease_corner_has_no_direction() {
+    let into = [
+        Vec3::new(0.1, 0.3, -0.3),
+        Vec3::new(-0.1, 0.3, -0.3),
+        Vec3::new(0.0, 0.2, -0.5),
+    ];
+    for edges in [into, into.map(|v| -v)] {
+        let (mut body, corner) = crease_corner_and(edges);
+        let geo = snapshot(&body);
+        let at = geo.vmap[&corner];
+        let on_top: Vec<EdgeKey> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                let (u, v) = body.edge_vertices(e).unwrap();
+                let (u, v) = (geo.vmap[&u], geo.vmap[&v]);
+                let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
+                on(u) && on(v) && (u.equals_exactly(at) || v.equals_exactly(at))
+            })
+            .collect();
+        assert_eq!(on_top.len(), 2, "the two halves of the split edge");
+        for e in on_top {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let knots =
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let points = vec![geo.vmap[&v0], geo.vmap[&v1]];
+            let line = geom::NurbsCurve3::new(knots, points, vec![1.0; 2]).unwrap();
+            let (f, g) = crate::readback::edge_sides(&body, e).unwrap().faces();
+            let flat = |f: &FaceKey| {
+                let face = body.face(*f).unwrap();
+                matches!(face.surface(), Ok(geom::Surface::Plane { .. }))
+            };
+            let side = [f, g].into_iter().find(flat).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(
+                    body.get_face(side).unwrap().surface,
+                ),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    line,
+                ))),
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(e, spec, Tol::witness()).unwrap();
+        }
+        crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
+        let geo = snapshot(&body);
+        let ties = Ties::default();
+        let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
+        let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
+        let holds = gather(&body, &geo, &ties, s, &keys).expect("the faces at the corner");
+        let verdict = self_link_verdict(&body, &geo, &holds, at, band());
+        assert_eq!(
+            verdict,
+            TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::EdgeDirection)),
+            "{edges:?}"
+        );
     }
 }
 

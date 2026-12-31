@@ -984,17 +984,21 @@ mod tests {
         assert_eq!(anywhere, Ok(0.5), "a reach with no upper end");
     }
 
-    /// The unit-wide strip `x ∈ [0, 2]` in `z = 0`, rational, with a crease
-    /// at `x = 1` (a double knot at degree 2).
+    /// [`strip`], rational.
     fn creased() -> geom::NurbsSurface<f64> {
+        strip([1.0, 2.0, 1.0, 2.0, 1.0])
+    }
+
+    /// The unit-wide strip `x ∈ [0, 2]` in `z = 0`, its rows weighed `weights`,
+    /// with a crease at `x = 1` (a double knot at degree 2).
+    fn strip(weights: [f64; 5]) -> geom::NurbsSurface<f64> {
         let kv = geom_core::spline::KnotVector::clamped;
         let ku = kv(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
-        let along = [(0.0, 1.0), (0.5, 2.0), (1.0, 1.0), (1.5, 2.0), (2.0, 1.0)];
-        let control = along
+        let control = [0.0, 0.5, 1.0, 1.5, 2.0]
             .iter()
-            .flat_map(|&(x, _)| [0.0, 1.0].map(|y| Point3::new(x, y, 0.0)))
+            .flat_map(|&x| [0.0, 1.0].map(|y| Point3::new(x, y, 0.0)))
             .collect();
-        let weights = along.iter().flat_map(|&(_, w)| [w, w]).collect();
+        let weights = weights.iter().flat_map(|&w| [w, w]).collect();
         geom::NurbsSurface::new(
             ku,
             kv(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -1034,6 +1038,46 @@ mod tests {
         assert_eq!(boxed(read), Ok(0.5), "short of the crease");
         assert_eq!(boxed(refused), Err(CreaseWithinReach), "on the upper end");
         assert_eq!(boxed(f64::INFINITY), Err(CreaseWithinReach), "no upper end");
+    }
+
+    /// **A reach is cut short of a crease once**, wherever the point is: the
+    /// arm on a flat strip is the longest reach that no crease lies within, and
+    /// a point that a cell beside the crease may hold has none. A box of
+    /// points is cut short of the crease for the nearest of them. Red where
+    /// the reach is halved to clear it (`x = −0.3` would read `1` of its
+    /// `1.3`), and where a refusal is not the crease's.
+    #[test]
+    fn a_reach_is_cut_short_of_a_crease() {
+        use crate::ChartArmRefusal::CreaseWithinReach;
+        // Hardly rational: an integral chart with a crease is refused whole.
+        let chart = strip([1.0, 1.0, 1.0, 1.0, 1.01]);
+        let read = |x: (f64, f64), reach: f64| {
+            let p = [hull(x), hull((0.5, 0.5)), hull((0.0, 0.0))];
+            let (chart, reach) = (chart.included(), hull((reach, reach)));
+            crate::offset_meters::chart_arm_short_of_creases(&chart, p, reach)
+        };
+        // The nearest cell beside the crease, at `x = c`.
+        let cells = crate::ChartArmCells::of(&chart.included()).unwrap();
+        let far = Point3::new(-1.0, 0.5, 0.0);
+        let (mut near, mut past) = (0.5_f64, 4.0_f64);
+        while near.next_up() < past {
+            let mid = geom_core::mid_param(near, past).clamp(near.next_up(), past.next_down());
+            if cells.arm_within(far, 0.0, mid).is_ok() {
+                near = mid;
+            } else {
+                past = mid;
+            }
+        }
+        let c = near - 1.0;
+        for x in [-1.0, -0.3, 0.1] {
+            let got = read((x, x), 4.0).unwrap();
+            assert!((got - (c - x)).abs() < 1e-12, "{x}: {got} of {}", c - x);
+            assert_eq!(read((x, x), 0.01), Ok(0.01), "no crease within it");
+        }
+        let got = read((-0.4, -0.3), 4.0).unwrap();
+        assert!((got - (c + 0.3)).abs() < 1e-12, "a box: {got}");
+        assert_eq!(read((1.0, 1.0), 4.0), Err(CreaseWithinReach), "on it");
+        assert_eq!(read((1.0, 1.0), 1e-12), Err(CreaseWithinReach), "on it");
     }
 
     /// **A reach that may be no length reads no arm**: its lower end zero

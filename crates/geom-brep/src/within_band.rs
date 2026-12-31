@@ -737,6 +737,19 @@ pub trait ValueLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// **[`Self::chart_arm`] over `reach`, or over as much of it as no crease
+    /// of the chart lies within**, so a crease refuses only at a point that a
+    /// cell beside it may hold.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::chart_arm`].
+    fn chart_arm_short_of_creases(
+        chart: &geom::NurbsSurface<Self::Value>,
+        p: geom_core::Point3<Self::Value>,
+        reach: Self::Value,
+    ) -> Result<f64, crate::ChartArmRefusal>;
+
     /// **Whether a blend grows from an edge to the size asked for**, on
     /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
     /// in certification arithmetic at every scalar.
@@ -984,6 +997,14 @@ macro_rules! the_reader {
                 })
             }
 
+            fn chart_arm_short_of_creases(
+                chart: &geom::NurbsSurface<Self>,
+                p: geom_core::Point3<Self>,
+                reach: Self,
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                crate::NurbsLane::<Self>::certified_chart_arm_short_of_creases(chart, p, reach)
+            }
+
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
             }
@@ -1064,6 +1085,14 @@ where
         })
     }
 
+    fn chart_arm_short_of_creases(
+        chart: &geom::NurbsSurface<Self>,
+        p: geom_core::Point3<Self>,
+        reach: Self,
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        crate::NurbsLane::<Self>::certified_chart_arm_short_of_creases(chart, p, reach)
+    }
+
     fn arm_reader() -> crate::ArmReader<Self::Value> {
         crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
     }
@@ -1133,6 +1162,14 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
                 <$base as ValueLanes>::chart_arm(chart, screw, p, reach)
+            }
+
+            fn chart_arm_short_of_creases(
+                chart: &geom::NurbsSurface<$base>,
+                p: geom_core::Point3<$base>,
+                reach: $base,
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                <$base as ValueLanes>::chart_arm_short_of_creases(chart, p, reach)
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {

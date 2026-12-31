@@ -206,7 +206,7 @@ fn edges_along_one_ray_are_ordered_by_what_they_are() {
         for (bend, tie) in [(left, Tie::AtStart), (-left, Tie::FullTurn)] {
             let cusp = |_, _| {
                 let ends = (ray(20.0), ray(20.0));
-                second_order::cusp(m, ends, [Vec3::new(0.0, 0.0, 0.0), bend], band)
+                second_order::cusp(m, ends, [Some(Vec3::new(0.0, 0.0, 0.0)), Some(bend)], band)
                     .map(|c| match c {
                         second_order::Cusp::Horn => Tie::AtStart,
                         second_order::Cusp::Whole => Tie::FullTurn,

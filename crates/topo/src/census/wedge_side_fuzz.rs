@@ -89,8 +89,10 @@ impl Pose {
             }
         };
         let way = |t: f64| Vec3::new(T::from_f64(t.cos()), T::from_f64(t.sin()), T::zero());
+        let axis = crate::link::Heading::exact(UnitVec3::along(Vec3::unit_z()));
         let wedge = Wedge {
-            axis: Vec3::new(T::zero(), T::zero(), T::one()),
+            key: EdgeKey::default(),
+            axis,
             own: way(self.turn),
             next: way(0.0),
             inside: way(0.5 * self.turn),
@@ -99,6 +101,7 @@ impl Pose {
         };
         let ray = WedgeRay {
             dir: way(self.angle),
+            off: axis,
             run: run(self.ray),
         };
         Some(strictly_inside(&wedge, ray, band))

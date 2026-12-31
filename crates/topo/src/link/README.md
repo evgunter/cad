@@ -208,6 +208,295 @@ leave. This holds for no other conic (`rest::kept_bound`).
 The solid touches itself over an area, and the link refuses `Degenerate`
 (`rest::slit`).
 
+## A spline edge's direction (`census::ground`)
+
+A line edge is its chord, and a conic's tangent is its shape's. A
+spline's end slope is neither. Tier 3 certifies that the spline lies
+within `ε` of its two faces, and a spline that leaves at an extra slope
+`s` and is back on its curve a length `h` on strays `4/27·s·h` at most.
+So any slope up to `2.7·ε/h` off is certified with it: over a stretch of
+0.6 nm at `ε = 1e-9`, a slope of 4.5.
+
+So the direction is read off the faces. The edge is where they meet, and
+its direction is the line that their tangent planes share.
+
+**Whether the faces cross at an angle is decided first.** `n₁ × n₂` vanishes
+where the two planes are one, and the bound below divides by its length. So the
+planes are read apart at the edge's own extent, against the band. Two that read
+as one are read one order down ("Two faces tangent at the point"), and two that
+are not decided either way give no direction.
+
+**The error.** Let `n₁`, `n₂` be the two unit normals at the vertex `p`,
+`c = n₁ × n₂` with `|c| = sin θ`, and `r = r₁ + r₂` the measured distances
+of `p` off the two faces. Let `κ` be the sum of the most that the two
+normals turn per metre in a ball `B` about `p`. Where `κB ≤ sin θ/4`, the
+map `x ↦ (d₁(x), d₂(x), c·x/|c|)`, `dᵢ` being the distance off face `i`, is
+one to one on the ball, since its derivative stays within half of its
+least stretch, `sin θ/√2`. So:
+
+- the faces meet in the ball along one strand at most, and it passes
+  within `ρ = 2√2·r/sin θ` of `p`;
+- the strand's direction there is within `2κρ/sin θ` of `c/|c|`, as each
+  normal has turned by at most its part of `κρ`;
+- so it is within `κρ` of the plane that each face has at `p` (its `lean`).
+
+That is `κ·r/sin² θ` up to a constant, and not `κ·r/sin θ`: a point off two
+faces that meet at a small angle stands far from their edge.
+
+**A spline face** has no implicit form, so its three numbers are read off its
+chart `S` (`ground::Sheet::on_chart`):
+
+- *its normal*, at the edge's own image `P(t)` on the chart, which names the
+  sheet that the edge is on. Tier 3 holds `S(P(t))` within `ε` of the edge at one
+  parameter;
+- *how far `p` stands off it*, measured as `|S(P(t)) − p|`, which is no less
+  than its distance;
+- *`κ`*, off the chart's certified arm (`geom_brep::ValueLanes::chart_arm`): a
+  length `a` such that the bounds on the curvature of all of the chart's cells
+  within `a` of `p` are at most `1/a`. So the normals of the sheet and of its
+  parallels turn by at most `1/(a − B)` per metre within a ball `B < a`, as an
+  analytic face's do with its least radius.
+
+The normal is read up to `rᵢ` off the foot of `p`, and the bound holds that too,
+since the strand passes nearer than `ρ`. The stretch `D` below is at least `4ρ`
+and `B = 2D`, so `κB ≤ sin θ/4` leaves `κρ ≤ sin θ/32`. Within `ρ` of `p` the
+map's derivative then moves by at most `√2/32` of its least stretch
+`sin θ/√2`, and Newton's step from `p`, at most `√2·r/sin θ = ρ/2` long, ends
+within `(ρ/2)/(1 − √2/32) < 0.53ρ` of the strand's point. And
+`rᵢ ≤ r = ρ·sin θ/(2√2) < 0.36ρ`. So from where the normal is read to the strand
+is less than `ρ`, over which `κρ` was charged. Where the chart ends at the edge,
+as a loft's wall does, the sheet is continued past it with no more curvature. A
+chart whose cells bound no curvature at `p` (a pole, or a crease along the cell
+that holds `p`) gives no direction. *Not yet* the direction read on the edge's
+own side of a crease
+([row](../../../../work/censusread/a-spline-edge-at-a-corner-on-a-crease-has-no-direction.md)).
+The arm is read over the chart's whole reach, or as much of it as no crease lies
+within.
+
+Where a chart closes and the edge's image runs past its seam, the image is named
+in the net's domain (`geom_brep::named_in_domain`), here and for a row below: the
+net's extension is no part of the face.
+
+**An edge that is a row of its faces' nets** (`ground::row_way`,
+`ground::one_row`). Where the edge's image on a chart is a row of it, one
+parameter held and the other at a steady rate, the face ends at that row. The
+row is a curve of the chart's own net, and no fit to it: its slope is the
+chart's derivative along it, which is the face's as its place is. The image is
+what tier 3 certifies on the edge's own parameter, so the row's point at `t` is
+the edge's. The spline that the edge stores is not asked for its slope here
+either.
+
+- *A row of both*, as where two walls of a loft or of a sweep meet
+  (`geom_brep::SharedRow`, whether the walls cross or touch along it): each face
+  ends at its own row, so the direction is the rows', and its error is what the
+  two part by, measured. The certificate of a shared row holds each row to the
+  edge's spline within `ε` and says nothing of their slopes, so two that part by
+  more than the band's zero over the edge's extent are not read as one, and the
+  faces are read as above.
+- *A row of one*, where the two tangent planes read as one: the other face runs
+  on in that plane from where this one ends, so the edge is the row, off by what
+  the row leaves the two planes by. Where the planes cross, the line that they
+  share is read.
+- *A row that turns a corner at the point*, at a value where the chart along it
+  is only continuous, has two slopes there and says neither.
+- *A row at the seam* of a chart that closes along it has the slope of each end
+  of the net on the side that the edge lies on. An edge that ends at the seam has
+  one of the two. One that passes it has both, and what they part by is charged as
+  what two rows part by is: a chart may close in its place alone, as a tube of a
+  teardrop's section does, and there the row turns a corner and says no way.
+
+No arm of the chart is asked for where two rows say the direction, so such an
+edge has one at a pole or on a crease that the row runs along too.
+
+**Which way.** The spline is asked only for a place. Let `q` be its point a
+stretch on, `D` a bound on its length from `p` to `q`, and `B = 2D`. The
+points of the strand nearest `p` and `q` stand apart along `c` as `p` and `q`
+do, to within `ρ(p) + ρ(q)`, and the strand turns by less than a right
+angle between them. So a decided sign of `(q − p)·c` is the way that the
+edge runs. The stretch is halved until the ball satisfies the bound. An
+edge that is no longer than its ends stand off its faces satisfies it
+nowhere, and is not read.
+
+**Where the faces are of a kind that cannot say**
+(`ground::edge_direction`), the edge's own tangent stands, at a corner, at a
+point inside the edge and in the wedge of material at it alike, with no error.
+There are three such kinds, of the edges that are not rows of both faces: both
+sides lie on one surface; the edge is described as one along which the two are
+tangent, or as one that they do not determine (`TangentIntersection`,
+`OnPair`); and one has no tangent plane at `p`, a cone's apex. *Not yet* an
+error for the three
+([row](../../../../work/censusread/three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md)).
+Where the faces are of a kind that can say and the reading does not decide, the
+edge has no direction (`CurvedUnread::EdgeDirection`).
+
+**Two faces tangent at the point** (`ground::along_tangency`). Over the common
+plane, of normal `m`, the second face stands past the first by
+`g(x) = r + τ·x + Δ(x, x)/2 + O(x³)`: `r` what `p` stands off the two, `τ` the
+sine between their planes, `Δ` the difference of their second fundamental
+forms. The edge is where `g` is zero. Where `Δ` takes both signs, that is two
+curves which cross at `p`, along the two lines on which `Δ` is zero, and the
+edge is a half of one of them. So its direction is one of the four half-lines.
+`Δ` has to be decided to take both signs: `λ`, the smaller of its two extremes
+over the unit directions, makes a gap `λL²/2` over the edge's extent `L` that is
+read against the band, less what the planes part by. Where it is not, the edge
+has no direction. The edge is then too short for its faces to tell one, or the
+faces are tangent all along it (a wall and its tangent plane), and it is neither
+described as such an edge nor a row of one, which are read above.
+
+- *The error.* Turning a unit `u` with `Δ(u, u) = 0` by `δ` in the plane moves
+  `Δ(u, u)` by `2Λδ`, `Λ = |Δ(u, u⊥)| = √(λ₁|λ₂|)`. So a stretch `L` out the
+  edge stands at `δ = (r/L² + τ/L)/Λ` from `u`, and the bound is twice that.
+  It is not one angle. Within `√(r/Λ)` of the point the two curves may join
+  the other way round, and there no direction is the edge's. That is a scale
+  at which every gap is `r`, inside the band. The third order is not bounded,
+  as nowhere on this page.
+- *The error lies in the plane.* `u` and the edge's true direction both lie in
+  it. So the error moves no reading against that plane.
+- *Which of the four.* The spline is again asked only for a place. All along
+  the way from `p` to its point `q`, `|g|` is within what the spline may stand
+  off its two faces. So where `λ|q − p|²/2` is twice that, what `p` stands off,
+  what the planes part by and a bound on the cubic term (`(κ₁² + κ₂²)·D³/2`,
+  each `κ` over the ball) together, `q` is within the arm of the figure
+  `|Δ(x, x)| ≤ λ|x|²/2` about one half-line, and the four arms are apart. The
+  stretch is the shortest of the halved ones at which this holds and `q` is
+  within an arm, so that the arm is the one the edge leaves by, and not one that
+  it bends to. All of them are tried: one between two arms, or too long for the
+  cubic term, ends nothing. The half-line is then the zero of `Δ` next to `q − p`.
+- *Beside a spline face* the cubic term has no bound: the chart's cells bound
+  its curvature and not how fast that changes. So `Δ` is not asked, and an edge
+  at which a spline face has one tangent plane with the other, and which is a row
+  of neither, has no direction there.
+
+### An edge lies on its faces
+
+An edge that bounds a face is on it because it is that face's edge. No reading
+of its direction says more about it, and none may say less. So the ray itself
+holds this (`Dir`, `EdgeWay`), and the first order, the pairing of sheets and
+the comparison of windings all read the ray:
+
+- **It is held to its face's plane.** A bound with an error is projected onto
+  the plane of the sector that it bounds (`Dir::held_to`). It moves by no more
+  than its error, since the true direction is within `lean` of that plane. What
+  is left of the error is a disc in that plane and a ball of radius `lean`.
+- **It names its edge, and the way it leaves the point.** Two rays that name
+  one are one ray: they turn by nothing, and neither is off the other. Each
+  is off the truth by the same error, so the error is not charged between them.
+- **It is on a sector that it bounds.** Its side of that sector's plane is zero.
+
+**Why this passes nothing that crosses.** Each of the three is a zero, which
+says that a sheet holds its own bound. It is taken between a sheet and its
+own edge only, never between two sheets, and every body that the kernel
+certifies has it: the certificate puts the edge within `ε` of its two faces.
+Two sheets that share an edge may still cross, and what tells that is read as
+before:
+
+- *on two planes*, they cross along the planes' line. The other bound of each
+  is read against the other's plane, and the windings between them are
+  counted, with the shared ray in neither
+  (`tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`);
+- *on one plane*, they are a pair, and cross only where the gap between them
+  changes sign over the wedge. That is `b₁`'s to say ("Lenses and lunes"). It
+  has to be decided past what both ends' errors could move it by.
+
+**What the error does to a reading.** Each reading of a direction is a
+distance at an arm `l`, and the error moves it by at most `e·l`
+(`Reading::drift`): `e` is the whole error between two rays, and against a plane
+at an angle `ψ` to the ray's own it is `sin ψ` of the disc, with the ball. A ray
+drawn from others carries theirs, weighted as they are. The planes have an error
+too: the one a face has at `p` stands up to `κρ` off the one it has on the edge,
+the `lean` of its two bounds. A ray read against a sector's plane is charged for
+it (`Dir::tilt`), and so is the gap between two sheets. An edge between two
+faces tangent at `p` gives no such bound. A sign is taken only where it holds with the distance
+moved by that, and so is a zero, since the coincidence it claims is
+the true edge's. A reading that the error could change is undecided. So a
+verdict given is one that the true direction gives too.
+
+**Two edges on one spline** are read by the wedge of material at each
+(`census::turned_band`). An error in the edge's direction barely moves that
+reading. A sheet is `n × t`, so an error `δ` in `t`, square to it, moves the
+sheet along `t`, to first order, and the angle between two sheets about the
+edge is that between their faces. Say `t` is off by `δ₁` and `δ₂` in the two
+edges, both under `e ≤ 1`. Each of the triple products that the reading is made
+of moves by sums of products of two of the four parts of `δ₁`, `δ₂` along the
+sheet and along its normal, and by the unit lengths of the two sheets, which are
+off by `e²` at most. That is under `8e²` in all, `8e²·l` over the run `l` that the
+angle is weighed over, and the band is drawn in by it from both ends. A sign and a zero read in what is left
+hold in the band of the true directions.
+*Not yet* what the two faces' planes turn by between the point read and the
+edge, `κρ·l`, which is of the first order
+([row](../../../../work/censusread/a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there.md)).
+The band that stands does not cover it at a small `θ`.
+
+A spline has no bend to give, whichever direction it is read by, so no reading
+at the second order takes one: its certificate says how far it strays and not
+how it curves. A cusp, a horn
+and a sheet that ends at a spline along the ray refuse. A pair of sheets needs
+only the direction, as below.
+
+### The sheets of a run
+
+Where two edges run together beside a spline face, the wedges are read at points
+of the run, and `census::run_sheets` proves that no sheet of the one edge meets a
+sheet of the other between them. It asks for no error of the direction above. It
+reads the sheets about an *axis*, and what it needs of one is this.
+
+**Any axis reads the order of the wedges, if it is one that both edges cross.**
+The plane square to `x` cuts a face of normal `m` in the line along `m × x`, and
+the face lies on the side of it that its half-edge says, wherever the edge goes
+`x`'s way. So it cuts the two wedges in two plane angles, and they share no inside
+where the four rays keep one order. The order changes only where two rays lie one on
+the other, where `(m × n)·x = 0` and the two point one way.
+
+**A sign is not enough.** The plane that is nearly along the run cuts the faces a
+long way off the place that it is read at, by the tangent of the angle between
+`x` and the square of the run. Say that the normals lean by `a` and `b` along the
+run, as two rows of two nets within ε of one curve do. About the run's direction
+`e` the turn is `(m × n)·e`, and about `x` it has
+`((b·m − a·n) × e)·x` added. So an axis at an angle `φ` to the run can miss a
+crossing of `(|a| + |b|)·tan φ`, and one that swings nearly across the run misses
+any, with no change of sign. The product of an edge's own two normals swings so
+where the two pass through one plane: what is left of it there is what they lean by. An
+axis that is held near the run has `tan φ` bounded, and misses no more than the two
+edges' own directions differ by.
+
+**How near** (`Edge::axis`). The axis `x` is the chord of a stretch of one edge,
+and the carrier's slopes over the stretch are all within `sin⁻¹ ⅛ = 7.2°` of it. A
+line's or a conic's slope is the edge's. A spline's is certified nowhere, and
+what is certified is its place. So its stretch is at least `16ε` long between its
+ends. Take any part of the stretch that is as long. The carrier's chord over it is
+within 7.2° of `x`, and any curve within `2ε` of the carrier (the other edge, a
+face's own end) has its own chord there within `sin⁻¹ ¼ = 14.5°` of that. So
+`φ ≤ 21.7°` and `tan φ < 0.4`, over every stretch that ε can tell. A shorter piece
+is read about the stretch that it was halved from. An edge that turns by more within `16ε`, or whose parameter stops, has
+no axis there, and is shown apart from nothing.
+
+**Two pieces that meet agree.** Next to each other they may have two axes, `x` and
+`x′`, and a crossing at the place where they meet must not be read `+` about the one
+before it and `−` about the other after it. Both stand within 7.2° of the one slope that the
+carrier has at that place, so within 14.4° of each other, and so does
+every direction on the way from the one to the other.
+
+- *A turn* is read where `|(m × n)·x| > ¼·|m × n|·|x|`: the product is within 75.5° of
+  `±x`, and so within 89.9° of `±x′`. It has one sign about both.
+- *A facing* is read off `m·n`, where each normal is at least 60° from `x`. It is
+  then more than 45° from every axis `y` on the way. Two rays that lie along
+  each other about a unit `y` have `m = λn + μy`, `λ > 0`. With `p`, `q` the cosines
+  of `m`, `n` with `y`, that gives `m·n = √((1 − p²)(1 − q²)) + pq` for unit normals,
+  which is positive as `p² + q² < 1`. So two whose `m·n` is negative do not lie
+  along each other about any of them.
+
+At a knot where a chart or a carrier has two slopes, an enclosure up to the
+knot from the left holds the right's too, so the two pieces share one there as well.
+The seam of a closed chart is such a place. An image that runs past it is read on
+the net that it stands for there, and a piece that meets the seam has the normals of
+both its sides. Past an open end a net has only its extension, which is no part of
+the face: a piece there has no normal, and is shown apart from nothing
+(`geom_brep::window_in_domain`).
+
+The axis is of one of the two edges all along the run. The two edges may
+differ in direction over less than `16ε`, and nothing says that an axis of the one
+agrees with an axis of the other there.
+
 ## Second order: the cut along a ray (`second_order`)
 
 A tie is along some ray `u`. Cut the faces square to `u` at a distance
@@ -271,7 +560,9 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 
 - a **pinch**: both sectors are bounded there by one edge, or by two
   lines on one line. Both faces hold that curve, so by Meusnier's
-  theorem `q` is zero along it, and its `b` has to read zero;
+  theorem `q` is zero along it, and its `b` has to read zero. Where the two
+  are one spline edge between faces tangent at `p`, its direction was read as
+  where `q` is zero, so `b` says nothing more and is not asked for;
 - a **cap**: they are bounded by the two edges of one horn. Its normal
   has to face into `W` for a void, and out of it for a sliver of
   material;
@@ -301,6 +592,13 @@ below zero by at most `z`, and only beside a pinch. So the sheets do not
 cross over `W`: positive is a void between them, and negative a sliver.
 The ends alone are not enough, since a form can be positive at both ends
 and negative between.
+
+**Where an end is known within an error `e`**, `b₀` or `b₂` stands within
+`K(2e + e²)` of the true one and `b₁` within `K(e₀ + e₁ + e₀e₁)`, `K` bounding
+`|Δ|` by the two sheets' smallest radii. Each is charged that at the arm, over
+`l²/2`, with what the error could part the two planes by. So the sign that is
+taken is the true edges' too. A lens whose `b₁` the errors could change is
+undecided.
 
 **`b₁` beside a pinch must not be zero.** If it were, the sheets would
 part there only at the third order, and could cross along a second
