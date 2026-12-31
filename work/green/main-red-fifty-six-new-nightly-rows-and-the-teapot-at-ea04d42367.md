@@ -141,10 +141,13 @@ The last eighteen sweep rows of the table, from `an_aimed_ray_from_far_reads_a_s
 
 Each was run alone on main `ead2af0cdc1` at the ε it failed at.
 
-- **Settled after the nightly:** `a_reach_holds_every_point_its_blend_changes::a_corner_of_three_planes`
-  passes at the default ε since BAND's PR 12249, which edited it. `a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres`
+- **Settled after the nightly:** `a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres`
   passes at all three since RESTFRONT's PR 12206, which closed
   `work/green/main-red-a-spheroid-lanterns-edge-does-not-certify.md`.
+- **A fuzz seed, held on CANAL:** `a_reach_holds_every_point_its_blend_changes::a_corner_of_three_planes`
+  was red at one draw (lane C found the seed), and still replays red at it on main. It
+  passes on other draws, so it is held, not pinned, on
+  `work/canal/a-corner-of-three-planes-reads-a-point-as-replaced-that-stays-on-its-support-at-one-seed.md`.
 - **Already held:** the two `a_thin_plate_off_a_lofted_wall_settles_its_questions` rows were
   the nightly's half-hour timeouts at the least ε, on QUAD's
   `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
