@@ -628,22 +628,24 @@ fn a_post_leaned_far_combines_as_its_twin() {
         return;
     }
     let through = "an edge through a seam vertex";
-    for (name, loops) in [("the disc", &[DISC][..]), ("the obround", &[OBROUND])] {
-        let (x, y, _) = loops[0][0];
-        let bodies = both::<f64>(loops, FAR);
-        let (seam, rest): (Vec<_>, Vec<_>) =
-            tools(FAR, (x, y)).into_iter().partition(|t| t.0 == through);
-        compared(as_their_twins(name, &bodies, FAR, rest), 0);
-        let t = tool(&seam[0].1, FAR);
-        for (op, what) in OPS.iter().enumerate() {
-            let got = combine(op, &bodies[0], &t);
-            let named = match got {
-                Err(BooleanError::CurvedPierceUnsupported { .. }) => name == "the disc",
-                Err(BooleanError::ClassificationInvariant { .. }) => name == "the obround",
-                _ => false,
-            };
-            assert!(named, "{name}, {through}, {what}: {got:?}");
-        }
+    let obround = both::<f64>(&[OBROUND][..], FAR);
+    let (x, y, _) = OBROUND[0];
+    compared(
+        as_their_twins("the obround", &obround, FAR, tools(FAR, (x, y))),
+        0,
+    );
+    let (x, y, _) = DISC[0];
+    let disc = both::<f64>(&[DISC][..], FAR);
+    let (seam, rest): (Vec<_>, Vec<_>) =
+        tools(FAR, (x, y)).into_iter().partition(|t| t.0 == through);
+    compared(as_their_twins("the disc", &disc, FAR, rest), 0);
+    let t = tool(&seam[0].1, FAR);
+    for (op, what) in OPS.iter().enumerate() {
+        let got = combine(op, &disc[0], &t);
+        assert!(
+            matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+            "the disc, {through}, {what}: {got:?}"
+        );
     }
 }
 
@@ -705,7 +707,7 @@ fn a_turned_block_combines_with_a_post_leaned_far_as_its_twin() {
         (format!("block {k}"), planes)
     });
     compared(
-        as_their_twins("the disc", &both::<f64>(&[DISC], FAR), FAR, blocks),
+        as_their_twins("the disc", &both::<f64>(&[DISC][..], FAR), FAR, blocks),
         0,
     );
 }
