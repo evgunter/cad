@@ -2496,6 +2496,44 @@ mod cover_rows {
         panic!("REPORT {report}");
     }
 
+    /// REPORT row (always red, its message the finding): a cover of two
+    /// pieces either side of the apex, `x = ±½`, clear of it, its ball
+    /// holding it and its range along the axis straddling the apex's
+    /// station, against a wall whose tangent plane at the apex cuts the
+    /// cone (a node of the surfaces there).
+    #[test]
+    fn review_report_a_cover_either_side_of_the_apex() {
+        let band = band();
+        let piece = |x: f64| {
+            Cover::segment(Point3::new(x, 0.0, -0.5), Point3::new(x, 0.0, 0.5))
+                .unwrap()
+                .hull(Cover::segment(Point3::new(x, -0.5, 0.0), Point3::new(x, 0.5, 0.0)).unwrap())
+        };
+        let cover = piece(0.5)
+            .hull(piece(-0.5))
+            .within(band.escalate() + 2.0 * band.zero_width().at::<f64>());
+        let ball = ExtentBall::of_cover(&cover);
+        let rod = wall(1.0, 0.2, 1.0f64.hypot(0.2));
+        let read = ConeRuledPose::decide_over(&cone(), &rod, &Reach::Region(cover), band);
+        let report = match read {
+            Some(Ok(ConeRead::Pose(p))) => {
+                let st = format!("{:?}", p.stance());
+                let w = format!("{:?}", p.window());
+                let out = cone_ruled(p, band).map(|s| {
+                    let n = s.nodes().len();
+                    let c = match s.components() {
+                        Components::Counted(l) => format!("{} listed: {l:?}", l.len()),
+                        _ => "not counted".to_owned(),
+                    };
+                    format!("{n} nodes, {c}")
+                });
+                format!("stance {st}; window {w}; cone_ruled {out:?}")
+            }
+            other => format!("{other:?}"),
+        };
+        panic!("REPORT ball {ball:?}: {report}");
+    }
+
     mod review_mutants {
         fn set(k: u32) {
             crate::REVIEW_MUTANT.store(k, core::sync::atomic::Ordering::Relaxed);

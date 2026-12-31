@@ -421,7 +421,7 @@ fn review_every_op_consistent(
     (va, vb): (f64, f64),
     (lo, hi): (Point3<f64>, Point3<f64>),
     slack: f64,
-) {
+) -> Option<String> {
     let tol = Tol::witness();
     let vi = solid_truth::grid_volume(|q| da(q).min(db(q)), lo, hi, 110);
     let points = solid_truth::grid(lo, hi, 9);
@@ -485,7 +485,7 @@ fn review_every_op_consistent(
             || r.contains("EMPTY")
             || r.contains(" off by ")
     });
-    assert!(!bad, "{label}:\n  {}", report.join("\n  "));
+    bad.then(|| format!("{label}:\n  {}", report.join("\n  ")))
 }
 
 /// A full cone of half-angle 30° from its apex at the origin along `+y`,
@@ -524,6 +524,7 @@ fn review_cone(map: Affine3<f64>, pose: &Affine3<f64>) -> (AtRestBody<f64>, Soli
 /// the line to `F`'s apex `(0, 2, 0)`, so that line is one of its rulings.
 #[test]
 fn review_a_cone_through_a_frustums_virtual_apex_builds_every_op() {
+    let mut bad: Vec<String> = Vec::new();
     let apex_p = Vec3::new(-0.3, 0.6, 0.0);
     let v = Vec3::new(0.0, APEX_Y, 0.0) - apex_p;
     let phi_v = v.y.atan2(v.x);
@@ -541,16 +542,17 @@ fn review_a_cone_through_a_frustums_virtual_apex_builds_every_op() {
             let (f, sf) = frustum(&pose);
             let (p, sp, vp) = review_cone(map, &pose);
             let vf = PI * (1.0 + 0.5 + 0.25) / 3.0;
-            review_every_op_consistent(
+            bad.extend(review_every_op_consistent(
                 &format!("REVIEW cone (side {side}), {where_}"),
                 (&f, &|q| sf.depth(q)),
                 (&p, &|q| sp.depth(q)),
                 (vf, vp),
                 review_box(&pose, 1.05),
                 5e-3,
-            );
+            ));
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The box the grid truth is read over: `F`'s neighbourhood, moved by
@@ -636,6 +638,7 @@ fn review_grooved(
 /// face holds the apex, one far).
 #[test]
 fn review_a_rod_through_a_grooved_cones_apex_builds_every_op() {
+    let mut bad: Vec<String> = Vec::new();
     for to_apex in [false, true] {
         for (stance, (x0, y0)) in RODS {
             let rho = x0.hypot(y0 - APEX_Y);
@@ -659,17 +662,18 @@ fn review_a_rod_through_a_grooved_cones_apex_builds_every_op() {
                 );
                 let vr = PI * rho * rho * 2.0 * ROD_HALF;
                 let (lo, hi) = review_box(&pose, if to_apex { APEX_Y + 0.05 } else { 1.05 });
-                review_every_op_consistent(
+                bad.extend(review_every_op_consistent(
                     &format!("REVIEW grooved (to apex {to_apex}) rod ({stance}), {where_}"),
                     (&g, &*gd),
                     (&rod, &|q| sr.depth(q)),
                     (vg, vr),
                     (lo, hi),
                     1e-2,
-                );
+                ));
             }
         }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[cfg(test)]
@@ -855,5 +859,30 @@ mod review_12227c {
         m22_fr,
         22,
         a_rod_through_a_frustums_virtual_apex_builds_every_op
+    );
+    m!(
+        m11_fr,
+        11,
+        a_rod_through_a_frustums_virtual_apex_builds_every_op
+    );
+    m!(
+        m11_fb,
+        11,
+        a_ball_through_a_frustums_virtual_apex_builds_every_op
+    );
+    m!(
+        m11_kc,
+        11,
+        review_a_cone_through_a_frustums_virtual_apex_builds_every_op
+    );
+    m!(
+        m12_mr,
+        12,
+        review_a_rod_through_a_mirrored_frustums_virtual_apex_builds_every_op
+    );
+    m!(
+        m12_mb,
+        12,
+        review_a_ball_through_a_mirrored_frustums_virtual_apex_builds_every_op
     );
 }
