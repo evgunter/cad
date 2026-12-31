@@ -148,7 +148,18 @@ Each was run alone on main `ead2af0cdc1` at the ε it failed at.
 - **Already held:** the two `a_thin_plate_off_a_lofted_wall_settles_its_questions` rows were
   the nightly's half-hour timeouts at the least ε, on QUAD's
   `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
-- **Still red, being bisected:** the ball across a lofted wall at the least ε, the large-body
-  question at every ε, and the square-cornered loft at 1e-6.
+- **Re-blessed:** `a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`
+  at the least ε. Since SECT's PR 11224 (fitted spans) three runs that stopped at the wall
+  meet their resolution (the flat wall's `prism ∪ ball` and `prism ∖ ball`, the flared
+  wall's `ball ∖ prism`), each volume inside its bracket, so they leave `WALLED`.
+- **Pinned at every ε, on CANAL:** `a_questions_refinement_is_the_same_on_a_large_body::a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one`
+  turned at PR 10641's high-order rule. The small column meets its resolution on a
+  twentieth of the fixed work or less, a sound answer to a question now too easy for it:
+  `work/canal/a-questions-small-column-meets-its-resolution-on-a-fraction-of-the-fixed-work-since-pr-10641.md`.
+  GREEN's row for it is closed.
+- **Pinned at 1e-6, on EMBEDCORNER:** `a_square_cornered_loft_is_read_at_its_corners::a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose`
+  has been red there since PR 11539 added it: 32 questions run out of their 65536 cell
+  pairs, none reading `Crosses`:
+  `work/embedcorner/a-square-cornered-loft-a-hundred-units-out-runs-out-of-cell-pairs-at-1e-6.md`.
 
 None traces to nearpoint.
