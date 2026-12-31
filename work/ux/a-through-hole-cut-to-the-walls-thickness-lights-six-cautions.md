@@ -68,3 +68,7 @@ lies in the end cap it was drawn on.
 A union, too (daily UX drive, 2026-12-30): a straight pipe drawn on a
 hollow elbow's end cap, extruded 20 mm and united with the elbow, lights
 **12 cautions**.
+
+The through hole under a counterbore, cut `-5 mm` from the bore's floor
+through the rest of an 8 mm plate, lights **3 cautions** (daily UX drive,
+2026-12-31; the 3 mm-deep bore alone lit none).

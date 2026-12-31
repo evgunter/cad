@@ -41,3 +41,13 @@ wall), and whether choosing that opens the subtraction with the body
 already seated, as the Boolean tool now offers it.
 
 Filed by the daily UX drive.
+
+## Seen again: a counterbore is the dance twice (daily UX drive, 2026-12-31)
+
+A counterbored hole in an 8 mm plate (an 8 mm bore 3 mm deep, a 3.2 mm hole
+through the rest) is two profiles, two extrudes typed `-3 mm` and `-5 mm`
+(the second depth worked out by hand from the plate and the bore), and two
+subtractions: six nodes and about forty steps for one hole. The floor of
+the bore, the face the second circle goes on, is the shade of the top face
+seen from above, and from the view the part opens in a click there takes
+the bore's rim edge; it took an orbit and a zoom to pick.

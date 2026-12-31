@@ -53,3 +53,6 @@ frame's origin, which is the bend's centre, 30 mm off the cap: both are
 drawn in empty space. Centring them on the pipe's end took knowing that
 the cap's own centre is at `x = 30 mm` in its frame (the bend radius);
 nothing offers "concentric with this face".
+
+On a counterbore's 8 mm floor (daily UX drive, 2026-12-31), the first
+**Add circle loop** is 5 mm in radius: wider than the floor it is drawn on.
