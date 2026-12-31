@@ -625,8 +625,8 @@ const SECTION_PAIRS: SearchSite = SearchSite::new(
 /// face pairs decided one carrier
 /// ([`super::section_table::SectionReader::hold_splines`]); at the
 /// operation's band,
-/// every pair that `geom_brep::reads_its_own_region` (which names the
-/// traced kinds left out) over the region its own faces can share (C3,
+/// every pair that `geom_brep::reads_its_own_region` (every pair traced
+/// in ℝ³) over the region its own faces can share (C3,
 /// [`pair_domains`]), and every other pair over the region
 /// [`PairRegion::without_its_own`] names (the operation's for a traced
 /// pair, none for any other),

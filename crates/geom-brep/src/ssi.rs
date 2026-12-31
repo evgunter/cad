@@ -4212,7 +4212,10 @@ pub fn cone_ruled_ssi(
 /// (the counted components' witnesses), over `domain`: each branch ends
 /// at the region the sweep cut the section by
 /// ([`crate::pair_section::ConeRuledPose::region`]) for a cylinder or cone partner, and
-/// closes inside a sphere's own ball. No seeding or accounting sweep runs:
+/// closes inside a sphere's own ball; where the pose was read over a cover,
+/// at the cover's window along the ruled cone's axis too, which cut the
+/// sweep with the ball (`ConeRuledPose::window`, [`march::BallExit`],
+/// [`march::WindowExit`]). No seeding or accounting sweep runs:
 /// the pose counted the section, and the carry matches these branches one
 /// to one to the count's cut ends and witnesses. Where the apex is a node
 /// of the section ([`ConeStance::Node`](crate::pair_section::ConeStance)),
@@ -4229,10 +4232,11 @@ pub fn cone_ruled_ssi(
 /// here is the caller's defect.
 ///
 /// In a debug build the count is held against the ruling angle's coverage
-/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either)),
-/// which panics on a meeting proved in no branch's tube. A coverage that runs
-/// out of cells or halvings on both walls says nothing, so it checks the
-/// sections it closes on and no other.
+/// ([`coverage_of_either`](crate::pair_section::ruling::coverage_of_either),
+/// over the window too where there is one), which panics on a meeting
+/// proved in no branch's tube. A coverage that runs out of cells or
+/// halvings on both walls says nothing, so it checks the sections it
+/// closes on and no other.
 ///
 /// # Errors
 ///
@@ -4271,6 +4275,9 @@ pub(crate) fn march_cone_ruled(
             half,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
+        // An apex the region stands clear of ends no arc: its sheet's
+        // passes through it lie outside the domain, and none is listed.
+        (crate::pair_section::ConeStance::Clear, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes
             .iter()
             .enumerate()
@@ -4282,10 +4289,19 @@ pub(crate) fn march_cone_ruled(
         // A tangency with no crossing listed is a touch, never marched;
         // crossings listed with no tangency decided are no section's.
         | (crate::pair_section::ConeStance::Sheets, true, false)
-        | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
+        | (crate::pair_section::ConeStance::Sheets, false, true)
+        | (crate::pair_section::ConeStance::Clear, ..) => return Err(wrong),
     };
-    let (branches, tubes, ball) = match pose.sphere() {
-        Some(sphere) => {
+    // The window the sweep was cut by with its ball, where the pose was
+    // read over a cover: the march ends there too.
+    let window = pose.window();
+    let march_window = if crate::review_mutant(6) {
+        None
+    } else {
+        window
+    };
+    let (branches, tubes, ball) = match (pose.sphere(), march_window) {
+        (Some(sphere), None) => {
             let ball = crate::pair_section::side_ball(sphere);
             let exit = march::NodeExit {
                 inner: &march::SlabExit,
@@ -4294,11 +4310,22 @@ pub(crate) fn march_cone_ruled(
             let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
             (br, tu, ball)
         }
-        None => {
+        (Some(sphere), Some(window)) => {
+            let ball = crate::pair_section::side_ball(sphere);
+            let exit = march::WindowExit { window };
+            let exit = march::NodeExit {
+                inner: &exit,
+                nodes: &nodes,
+            };
+            let (br, tu) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;
+            (br, tu, ball)
+        }
+        (None, _) => {
             let ball = pose.region();
             let exit = march::BallExit {
                 center: ball.center(),
                 radius: ball.radius(),
+                window: march_window,
             };
             let exit = march::NodeExit {
                 inner: &exit,
@@ -4313,7 +4340,16 @@ pub(crate) fn march_cone_ruled(
     // ball the march ends at lie in a found branch's tube.
     #[cfg(debug_assertions)]
     {
-        let covered = crate::pair_section::ruling::coverage_of_either(ruled, ball, &tubes);
+        let covered = crate::pair_section::ruling::coverage_of_either_within(
+            ruled,
+            ball,
+            if crate::review_mutant(7) {
+                None
+            } else {
+                window
+            },
+            &tubes,
+        );
         debug_assert!(
             !matches!(
                 covered,
@@ -4325,7 +4361,7 @@ pub(crate) fn march_cone_ruled(
         );
     }
     #[cfg(not(debug_assertions))]
-    let _ = (tubes, ball, ruled);
+    let _ = (tubes, ball, ruled, window);
     Ok(branches)
 }
 
@@ -4408,6 +4444,7 @@ pub(crate) fn march_cylinder_cylinder(
     let exit = march::BallExit {
         center: ball.center(),
         radius: ball.radius(),
+        window: None,
     };
     let tol = MarchTol::of(band);
     let (branches, tubes) = march_seeds(a, b, seeds, &exit, domain, tol, band)?;

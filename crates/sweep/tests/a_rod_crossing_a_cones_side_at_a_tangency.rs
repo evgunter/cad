@@ -1139,3 +1139,39 @@ fn a_ball_on_the_cones_axis_builds_in_every_order() {
     };
     every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }
+
+#[cfg(test)]
+mod review_12227c {
+    fn set(k: u32) {
+        geom_brep::REVIEW_MUTANT.store(k, core::sync::atomic::Ordering::Relaxed);
+    }
+    macro_rules! m {
+        ($name:ident, $k:literal, $row:ident) => {
+            #[test]
+            fn $name() {
+                set($k);
+                super::$row();
+            }
+        };
+    }
+    m!(
+        m0_rim,
+        0,
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band
+    );
+    m!(
+        m9_rim,
+        9,
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band
+    );
+    m!(
+        m10_rim,
+        10,
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band
+    );
+    m!(
+        m14_rim,
+        14,
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band
+    );
+}
