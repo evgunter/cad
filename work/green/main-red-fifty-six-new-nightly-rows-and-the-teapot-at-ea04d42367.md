@@ -107,7 +107,7 @@ at an ε it failed at; the teapot with the extension built either side.
   `work/curve/solve-normal-misses-householder-qr-by-8e-6-on-an-ill-conditioned-draw.md`.
   Both replay red at their seeds on main.
 
-None traces to nearpoint. The 35 sweep rows are lane C's.
+None traces to nearpoint. The 35 sweep rows went to the three lanes.
 
 ## Lane C's (GREEN lane C, PR 12339)
 
@@ -136,5 +136,33 @@ The last eighteen sweep rows of the table, from `an_aimed_ray_from_far_reads_a_s
 - **The two seam splits** (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`, `a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses`, least): turned at EMBEDCORNER's PR 11495 (green at `8460d1c22c6`). Beside the ellipse's rounding, each side now reads a decided `EdgeIntoCornerUnparted … Cross` and `PinchCornerCrossed`. **Pinned** at the least ε on `embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495` (P2, from round 14).
 - **`an_arc_extrudes_along_any_lean::a_slight_lean_builds_and_keeps_its_smooth_joints`** (every ε): turned at RESTFRONT's PR 10868 (green at `b547c719aa6`). **Settled** on main by RESTFRONT's PR 12239 (`eeb8d4c2ce5`, smooth joints kept; red at its first parent): it passes on `0d25d9b5b3d` at 1e-6 and the least ε.
 - **`an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres`** (least): turned at EMBEDGATE's PR 10399 (green at `f5d966e9e8b`). **Settled** on main by EMBEDGATE's PR 12144 (`9dab2b32771`, stale pins at the least ε; red at its first parent): it passes on `0d25d9b5b3d`.
+
+## Lane A: seven of the sweep rows (2026-12-30)
+
+Each was run alone on main `ead2af0cdc1` at the ε it failed at.
+
+- **Settled after the nightly:** `a_spheroid_face_is_read_at_rest_as_its_spheres::tier_3_answers_a_spheroids_body_as_its_spheres`
+  passes at all three since RESTFRONT's PR 12206, which closed
+  `work/green/main-red-a-spheroid-lanterns-edge-does-not-certify.md`.
+- **A fuzz seed, held on CANAL:** `a_reach_holds_every_point_its_blend_changes::a_corner_of_three_planes`
+  was red at one draw (lane C found the seed), and still replays red at it on main. It
+  passes on other draws, so it is held, not pinned, on
+  `work/canal/a-corner-of-three-planes-reads-a-point-as-replaced-that-stays-on-its-support-at-one-seed.md`.
+- **Already held:** the two `a_thin_plate_off_a_lofted_wall_settles_its_questions` rows were
+  the nightly's half-hour timeouts at the least ε, on QUAD's
+  `work/quad/two-thin-plate-rows-give-no-answer-in-two-hours-at-the-least-eps.md`.
+- **Re-blessed:** `a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`
+  at the least ε. Since SECT's PR 11224 (fitted spans) three runs that stopped at the wall
+  meet their resolution (the flat wall's `prism ∪ ball` and `prism ∖ ball`, the flared
+  wall's `ball ∖ prism`), each volume inside its bracket, so they leave `WALLED`.
+- **Pinned at every ε, on CANAL:** `a_questions_refinement_is_the_same_on_a_large_body::a_question_on_a_large_body_is_refined_as_far_as_on_a_small_one`
+  turned at PR 10641's high-order rule. The small column meets its resolution on a
+  twentieth of the fixed work or less, a sound answer to a question now too easy for it:
+  `work/canal/a-questions-small-column-meets-its-resolution-on-a-fraction-of-the-fixed-work-since-pr-10641.md`.
+  GREEN's row for it is closed.
+- **Pinned at 1e-6, on EMBEDCORNER:** `a_square_cornered_loft_is_read_at_its_corners::a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose`
+  has been red there since PR 11539 added it: 32 questions run out of their 65536 cell
+  pairs, none reading `Crosses`:
+  `work/embedcorner/a-square-cornered-loft-a-hundred-units-out-runs-out-of-cell-pairs-at-1e-6.md`.
 
 None traces to nearpoint.
