@@ -2,7 +2,8 @@
 id: a-spiric-plane-meeting-between-the-zero-and-the-escalation-off-the-plane-goes-unseen
 kind: issue
 title: A spiric × plane meeting whose oval point sits between the band's zero and its escalation off the cutting plane is answered without a refusal: the line × torus ladder's root accuracy near its own graze
-status: open
+status: closed
+closed: 2026-12-30
 opened: 2026-11-23
 priority: P2
 ---
@@ -33,3 +34,14 @@ Either the door certifies each meeting's height off Q within the zero,
 or it escalates when that height reads between the zero and the
 escalation. A row on thin tubes cut nearly square to the axis at 1e-6
 must read 0 such meetings unrefused.
+
+## Closed (2026-12-30)
+
+The door reads each meeting's height off Q at the oval's own point. One that is not
+in the zero is moved along the oval by a Newton step, on the one arc where it is the
+only crossing, and refuses where it is not in the zero there (`on_the_plane`,
+`spiric_plane.rs`). On 138,000 planes over thin tubes at each ε the door answers as
+many as before: at 1.37e-12, 4,249 of its 82,625 answers held a root past the zero,
+and now none does. `a_meeting_on_a_thin_tube_is_on_the_plane_or_refuses` holds it.
+The line × torus door keeps the same roots:
+`a-line-crosses-a-thin-torus-up-to-ten-zeros-off-its-tube`.

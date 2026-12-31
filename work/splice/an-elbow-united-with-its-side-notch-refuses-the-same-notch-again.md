@@ -19,3 +19,15 @@ there as an edge between two faces of one surface. The brick's plane then meets 
 body along that edge. **Not traced past the refusal's name.** A cure in the union,
 which would drop the edge, and one in the germ's frame, which would read a spline,
 are both open.
+
+## The bricks whose top is level in the bend, too (2026-12-30)
+
+The six bricks of `an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin`
+unite, and the united body less the same brick refuses by the same name in all
+six, at 1e-6, 1e-9 and 1.37e-12. The edge kept on the bend is a spiric or a fitted
+spline there. `germ_locus` (`crates/topo/src/boolean/join.rs`) has no locus for
+either where one solid alone holds the edge, as in SECTARMS's
+`a-half-torus-standing-on-a-block-refuses-its-union` and
+`a-brick-flush-on-a-seam-cut-in-one-torus-refuses-at-the-germ-frame`. SECTARMS's
+PR 12196 gives such a germ the pair's section where the join carries the pair; not
+run here.

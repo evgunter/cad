@@ -88,3 +88,10 @@ left here is **the curved lane**: a spiric edge against a cylinder, cone,
 sphere, torus or spline face refuses
 (`EdgeCarrierUnsupported { site: CurvedCrossing }`), as the table has no door
 for those pairs.
+
+## The plane is read, and the curved faces are what is left (2026-12-30)
+
+PR 12355 (SECTARMS) lets the planar lane ask the table, and the elbow and the torus
+of the section above build (`an_elbow_cut_level_in_its_bend_unites`,
+`a_half_torus_is_cut_again_across_its_oval`). What this row still holds is a spiric
+edge against a cylinder, a cone, a sphere, a torus or a spline face.

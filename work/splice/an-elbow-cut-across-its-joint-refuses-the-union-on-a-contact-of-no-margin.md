@@ -2,11 +2,12 @@
 id: an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin
 kind: issue
 title: An elbow notched across its pipe's joint refuses the union with the piece: whether a recorded contact holds along its witness has no margin
-status: dispatched
+status: closed
+closed: 2026-12-30
 opened: 2026-12-26
 priority: P0
 cost: M
-branch: splice/elbow-joint
+branch: splice/elbow-planar-crossing
 ---
 
 Found by the STEP round-trip survey (2026-12-26). Measured on main with PR
@@ -83,3 +84,16 @@ stops at the same place, and `splice/torus-halves` has it.
 One part less the other, and the two's common part, still refuse
 (`FallbackExtentUnsupported`): the section of a cylinder and a torus tangent
 along a meridian is not listed (PR 11498).
+
+## Closed (2026-12-30)
+
+PR 12243 gave the junction's end on a spiric a reading, and PR 12355 lets the
+planar lane ask the table for a spiric. With both on main, the four bricks of
+"What", and y > 0.1 and the whole width over 1.2 < z < 1.4, unite with their
+pieces in both orders at the three ε.
+`an_elbow_cut_level_in_its_bend_unites` and
+`an_elbow_cut_level_twice_in_its_bend_unites` (`crates/sweep/tests`) hold the
+parts and the unions to an integral done in the test.
+
+The united body less the same brick refuses `EdgeCarrierUnsupported { GermFrame }`,
+which is `an-elbow-united-with-its-side-notch-refuses-the-same-notch-again`.

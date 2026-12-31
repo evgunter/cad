@@ -337,6 +337,228 @@ fn a_spiric_lying_in_a_plane_face_is_held_by_its_ends() {
     );
 }
 
+/// The cap of the torus `R = 2`, `r = 1` cut by `x = ½`, over `span`.
+fn cap(span: (f64, f64)) -> Body<f64> {
+    spiric_cap(2.0, 1.0, 0.5, span, Tol::witness()).0
+}
+
+/// A quarter turn either way of the oval's outermost point.
+const HALF: (f64, f64) = (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2);
+
+/// The band's zero, and its escalation over it.
+fn widths() -> (f64, f64) {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    (band.zero(), band.k())
+}
+
+/// The points the sweep of `a` put on `face`, by `z`; `None` where the
+/// spiric's reading refused, in the band or as one it cannot settle.
+fn read_on(a: &Body<f64>, (b, face): &(Body<f64>, FaceKey)) -> Option<Vec<Point3<f64>>> {
+    match sweep_a(a, b) {
+        Err(BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }) => None,
+        got => {
+            let mut at = on_face(got, *face);
+            at.sort_by(|p, q| p.z.total_cmp(&q.z));
+            Some(at)
+        }
+    }
+}
+
+/// Whether `got` is the spiric's own points at `want`, by `z`.
+fn at_angles(got: &[Point3<f64>], want: &[f64]) -> bool {
+    got.len() == want.len()
+        && got.iter().zip(want).all(|(p, &v)| {
+            let (x, y, z) = spiric_at(v);
+            (*p - Point3::new(x, y, z)).norm() < 1e-9
+        })
+}
+
+/// **A face that the spiric only grazes refuses, and one past the band of it
+/// holds nothing.** The oval's outermost point stands `off` zero bands past
+/// the face, or short of it.
+#[test]
+fn a_spiric_grazing_a_plane_face_refuses() {
+    let (zero, k) = widths();
+    let top = spiric_at(0.0).1;
+    let at = |off: f64| {
+        let face = brick_face(
+            (0.0, 1.0),
+            (top - off * zero, 4.0),
+            Vec3::new(0.0, -1.0, 0.0),
+        );
+        read_on(&cap(HALF), &face)
+    };
+    for off in [0.0, 0.5, -0.5, 2.0, -2.0, 0.9 * k, -0.9 * k] {
+        let got = at(off);
+        assert!(got.is_none(), "{off} zeros past the face: {got:?}");
+    }
+    let short = at(-3.0 * k);
+    assert!(
+        short.as_ref().is_some_and(Vec::is_empty),
+        "short of the face"
+    );
+    let past = at(1e4 * k);
+    assert!(
+        past.as_ref().is_none_or(|at| at.len() == 2),
+        "well past it: {past:?}"
+    );
+}
+
+/// `body` turned about the cap's own normal line through the middle of the
+/// chord, by `angle` about `axis`.
+fn turned(body: &Body<f64>, axis: Vec3<f64>, angle: f64) -> Body<f64> {
+    use geom_core::RigidMotion;
+    let to = Vec3::new(0.5, spiric_at(HALF.1).1, 0.0);
+    let shift = |by| RigidMotion::translation(by).unwrap();
+    let turn = RigidMotion::rotation(geom_core::UnitVec3::along(axis), angle).unwrap();
+    let by = shift(to)
+        .compose(turn)
+        .unwrap()
+        .compose(shift(-to))
+        .unwrap();
+    crate::transform::transform_rigid(body, &by).unwrap()
+}
+
+/// **A spiric in the plane of a face is read by its ends; in band of it, it
+/// refuses; past the band, nothing of it is on the face.** The face stands
+/// `off` zero bands off the oval's own plane, or is turned until the oval's
+/// farthest point stands that far off it, about each direction of the plane.
+/// The arc is never split: it lies in the face, or it does not.
+#[test]
+fn a_spiric_in_a_faces_plane_is_read_by_its_ends_and_in_band_of_it_refuses() {
+    let (zero, k) = widths();
+    let (a, tol) = (cap(HALF), Tol::witness());
+    let edges = a.edges().count();
+    // The brick's face `x = ½ + off`, the brick beyond it.
+    let block = |off: f64| {
+        let x0 = 0.5 + off * zero;
+        let body: Body<f64> = brick((x0, x0 + 1.0), (1.0, 4.0), (-2.0, 2.0), tol);
+        let face = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| crate::face_normal::face_plane(&body, f).is_some_and(|p| p.normal.x < -0.5));
+        let face = face.expect("the brick has the face");
+        (body, face)
+    };
+    // How far the arc reaches from the line that the face is turned about.
+    let reach = |across: Vec3<f64>| {
+        let from = Point3::new(0.5, spiric_at(HALF.1).1, 0.0);
+        (0..=400)
+            .map(|i| {
+                let (x, y, z) = spiric_at(HALF.0 + (HALF.1 - HALF.0) * f64::from(i) / 400.0);
+                (Point3::new(x, y, z) - from).dot(across).abs()
+            })
+            .fold(0.0, f64::max)
+    };
+    let mut posed = vec![("its own plane".to_string(), 0.0, block(0.0))];
+    for off in [0.5, -0.5, 2.0, -2.0, 0.9 * k, -0.9 * k, 3.0 * k] {
+        posed.push((format!("{off} zeros off"), off, block(off)));
+        for (axis, across) in [
+            (Vec3::unit_y(), Vec3::unit_z()),
+            (Vec3::unit_z(), Vec3::unit_y()),
+        ] {
+            let (body, face) = block(0.0);
+            let body = turned(&body, axis, off * zero / reach(across));
+            // No pose turned past the band is clear of the face: it crosses it.
+            if off.abs() < k {
+                posed.push((
+                    format!("turned {off} zeros about {axis:?}"),
+                    off,
+                    (body, face),
+                ));
+            }
+        }
+    }
+    for (what, off, posed) in &posed {
+        let swept = sweep_a(&a, &posed.0);
+        if let Ok((x, _)) = &swept {
+            assert_eq!(x.edges().count(), edges, "{what}: nothing is split");
+        }
+        let got = read_on(&a, posed);
+        let ends = |at: &Vec<Point3<f64>>| at_angles(at, &[HALF.0, HALF.1]);
+        if *off == 0.0 {
+            assert!(got.as_ref().is_some_and(ends), "{what}: {got:?}");
+        } else if off.abs() < 1.0 {
+            assert!(got.as_ref().is_none_or(ends), "{what}: {got:?}");
+        } else if off.abs() < k {
+            assert!(got.is_none(), "{what}: {got:?}");
+        } else {
+            assert!(got.as_ref().is_some_and(Vec::is_empty), "{what}");
+        }
+    }
+}
+
+/// **A spiric clear of a face's plane has nothing on the face**, whose box
+/// its own box meets: the plane leans past the oval.
+#[test]
+fn a_spiric_clear_of_a_leaned_plane_face_is_no_event() {
+    let tol = Tol::witness();
+    let n = Vec3::new(0.0, 1.0, 1.0) * 0.5f64.sqrt();
+    // The brick's face `z = 0`, turned to face down the oval's side.
+    let body: Body<f64> = brick((-1.0, 2.0), (-3.0, 3.0), (0.0, 1.0), tol);
+    let turn = geom_core::RigidMotion::rotation(
+        geom_core::UnitVec3::exact_x(),
+        -core::f64::consts::FRAC_PI_4,
+    )
+    .unwrap();
+    for gap in [0.05, 0.4] {
+        let far = (0..=400)
+            .map(|i| {
+                let (x, y, z) = spiric_at(HALF.0 + (HALF.1 - HALF.0) * f64::from(i) / 400.0);
+                Vec3::new(x, y, z).dot(n)
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
+        let by = geom_core::RigidMotion::translation(n * (far + gap)).unwrap();
+        let body = crate::transform::transform_rigid(&body, &by.compose(turn).unwrap()).unwrap();
+        let face = body.faces().map(|(f, _)| f).find(|&f| {
+            crate::face_normal::face_plane(&body, f).is_some_and(|p| p.normal.dot(n) < -0.5)
+        });
+        let got = read_on(&cap(HALF), &(body, face.expect("the brick has the face")));
+        assert!(
+            got.as_ref().is_some_and(Vec::is_empty),
+            "{gap} clear of the oval"
+        );
+    }
+}
+
+/// **A spiric that ends on a plane face and meets it again farther on is read
+/// at both, or refuses.** The arc starts on the face at `v = −h` and the
+/// closed form comes back to it at `v = h`: far, both are read, and near, where
+/// the arc rises over the face between them by less than the band, no
+/// reading takes the second for the end's. The start alone is on the face where
+/// the arc leaves it for good.
+#[test]
+fn a_spiric_ending_on_a_plane_face_and_meeting_it_again_is_read_at_both() {
+    let (zero, k) = widths();
+    let escalate = zero * k;
+    let face = |h: f64| brick_face((0.0, 1.0), (spiric_at(h).1, 4.0), Vec3::new(0.0, -1.0, 0.0));
+    let mut read = 0;
+    // `h` by the chord between the two, about `2h` on a tube of radius 1.
+    let near = [5.0, 20.0, 100.0].map(|bands| 0.5 * bands * zero);
+    for h in near.into_iter().chain([1e-4, 1e-3, 1e-2, 0.1, 0.5, 1.0]) {
+        let got = read_on(&cap((-h, 1.5)), &face(h));
+        // The rise of the arc between them, in its closed form.
+        let rise = spiric_at(0.0).1 - spiric_at(h).1;
+        match got {
+            None => assert!(rise < 1e3 * escalate, "{h}: {rise} over the face refuses"),
+            Some(at) => {
+                assert!(
+                    rise > escalate,
+                    "{h}: a rise of {rise} is in the band: {at:?}"
+                );
+                assert!(at_angles(&at, &[-h, h]), "{h}: {at:?}");
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 3, "{read} read");
+    let away = read_on(&cap((0.5, 1.5)), &face(0.5));
+    assert!(
+        away.as_ref().is_some_and(|at| at_angles(at, &[0.5])),
+        "{away:?}"
+    );
+}
+
 /// **A spiric crossing a cylinder wall refuses with the same variant**,
 /// the curved arm's spiric half. The spiric's distance from the axis,
 /// `|(x, y)| = ρ`, runs `2 → 3 → 2`, so it crosses the wall `ρ = 2.5`

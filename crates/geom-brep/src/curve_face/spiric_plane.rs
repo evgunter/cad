@@ -49,6 +49,14 @@
 //! certified a miss only where the oval stopped 7e-9 or more short of it,
 //! past the zero band; the arm refuses all the same.
 //!
+//! A meeting is answered where the spiric's own point at it lies on `Q`
+//! (`SpiricOvalRead::OnPlane`): its distance across `L` times `s`. The
+//! ladder certifies its roots on the torus, and near a graze a root's place
+//! is known only to about the square root of that, so the oval's point at it
+//! can stand off `L`: on a thin tube by some ten times the least band's zero.
+//! Such a root is moved onto `Q` along the oval, and refuses where the band
+//! does not hold it there (`on_the_plane`).
+//!
 //! `s` is the line's own `√(α² + β²)`, the `|û × n̂|` of the pose's
 //! parallel rung to a rounding. That rung has `|û × n̂|` times the radius
 //! of the span's cover ball past the band, so the move is under that
@@ -59,7 +67,7 @@
 //! and `L` and its roots lie in `P` to a rounding, so the side decision is
 //! never near a root.
 
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{self, decide};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
 use super::line_quadric::line_torus_roots;
@@ -73,6 +81,10 @@ geom_core::decisions! {
         Side,
         /// An oval no line meets stands past the band.
         InBand,
+        /// A meeting's height off the plane.
+        OnPlane,
+        /// Which way the oval climbs off the plane at a meeting.
+        Climb,
     }
 }
 
@@ -89,12 +101,15 @@ geom_core::decisions! {
 /// it (the span's middle, any point serving) lies between the line and a
 /// moved one (the whole oval within the escalation of `Q`), the reading
 /// refuses as a tangency rather than answer a count the band cannot hold.
+/// Where the count holds, each meeting's point of the oval is read on `Q`
+/// before it is answered, and moved onto it where it stands off.
 ///
 /// Each refusal is the whole span's: a count the shifted lines do not
 /// keep, or an oval no line meets inside the band
 /// ([`Unsettled::Tangency`]), one the ladder does not certify (a graze of
-/// either oval), a ladder rung, a root's side or the oval's side of a
-/// moved line in band.
+/// either oval), a ladder rung, a root's side, the oval's side of a
+/// moved line or a meeting's height off `Q` in band, or a meeting off `Q`
+/// ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
@@ -150,7 +165,88 @@ fn spiric_roots<T: Decide>(
             Sign::Zero | Sign::Negative => return Err(MeetFault::Unsettled(Unsettled::Tangency)),
         }
     }
-    found.into_iter().map(|y| param_of(span, y, mid)).collect()
+    let at = found
+        .into_iter()
+        .map(|y| param_of(span, y, mid))
+        .collect::<Result<Vec<_>, _>>()?;
+    on_the_plane(span, at, mid, (line, across, sine), band)
+}
+
+/// **The meetings `at` as the plane `Q` holds them**: each where its own point
+/// of the oval is in the band's zero of `Q` (`SpiricOvalRead::OnPlane`), and
+/// otherwise a Newton step on, read there.
+///
+/// The step keeps to its root. The oval is convex, so its height off `Q` rises
+/// over one arc of it and falls over the other, and `Q` crosses each once: a
+/// step whose two ends climb one way (`SpiricOvalRead::Climb`) stays on its arc,
+/// and two meetings that climb opposite ways are two. Near a graze, where the
+/// arcs meet, the count has refused before (`spiric_roots`), and a climb read
+/// level refuses here. The span's ends take no part: the oval is read whole, each
+/// meeting within half a turn of `mid`, and is placed on the span after.
+///
+/// # Errors
+///
+/// A height in band after the step or decided off, and a climb that does not
+/// decide, or that puts both meetings on one arc.
+fn on_the_plane<T: Decide>(
+    span: &Span<'_, T>,
+    at: Vec<T>,
+    mid: T,
+    (line, across, sine): (geom::Line<T>, Vec3<T>, T),
+    band: Band,
+) -> Result<Vec<T>, MeetFault> {
+    let height = |t: T| (span.carrier().eval(t) - line.origin).dot(across) * sine;
+    let slope = |t: T| span.carrier().deriv(t).dot(across) * sine;
+    let read = |t: T| decide(SpiricOvalRead::OnPlane, Margin::of(height(t)), band);
+    let climb = |t: T| match decide(
+        SpiricOvalRead::Climb,
+        Margin::sign_of(slope(t)),
+        Band::enclosure_sign(),
+    ) {
+        Ok(way @ (Sign::Positive | Sign::Negative)) => Ok(way),
+        Ok(Sign::Zero) | Err(_) => Err(MeetFault::Unsettled(Unsettled::Tangency)),
+    };
+    let held = |t: &T| {
+        let (read, _) = k_stats::Wanting::reading(
+            "a root off the plane is moved onto it, and read again there",
+            || read(*t),
+        );
+        matches!(read, Ok(Sign::Zero))
+    };
+    if at.iter().all(held) {
+        return Ok(at);
+    }
+    let mut ways = Vec::with_capacity(at.len());
+    let mut moved = Vec::with_capacity(at.len());
+    for t in at {
+        let way = climb(t)?;
+        let to = if held(&t) {
+            t
+        } else {
+            // From the middle of `t`'s box, over the slope across all of it: the
+            // step narrows an enclosure as it moves a value.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+            // the step may start anywhere in the box, and what it comes to is read again.
+            let middle = T::from_f64(geom_core::interval::middle_of(t));
+            middle - height(middle) / slope(t)
+        };
+        if climb(to)? != way || ways.contains(&way) {
+            return Err(MeetFault::Unsettled(Unsettled::Tangency));
+        }
+        match read(to).map_err(|e| MeetFault::Escalated(e.erased()))? {
+            Sign::Zero => {}
+            Sign::Positive | Sign::Negative => {
+                return Err(MeetFault::Unsettled(Unsettled::Meter {
+                    row: SpiricOvalRead::OnPlane.erased(),
+                }));
+            }
+        }
+        ways.push(way);
+        // The step can pass the seam half a turn from the span's middle.
+        let near = |t: T| span.carrier().period().map_or(t, |turn| turn.near(t, mid));
+        moved.push(near(to));
+    }
+    Ok(moved)
 }
 
 /// **Where `line`, a line of the span's own plane, meets the span's oval**:
@@ -848,6 +944,107 @@ mod tests {
             dir: geom_core::UnitVec3::exact_z(),
         };
         super::line_torus_roots(line, axis, major, minor, band()).is_err()
+    }
+
+    /// **A meeting is on the plane, or it is not answered** (`[bands]`): thin
+    /// tubes cut nearly square to the torus's axis, from the oval's top down,
+    /// where the ladder's roots stand off the plane by up to ten times the band's
+    /// zero. The height of each answered meeting is read on the oval written out,
+    /// the two meetings of a plane are one on either side of its top, and the plane
+    /// held at another point and facing the other way gives the same two. Red
+    /// where a root is answered as the ladder leaves it.
+    #[test]
+    fn a_meeting_on_a_thin_tube_is_on_the_plane_or_refuses() {
+        let normal = Vec3::new(3e-5, 1e-4, 1.0).normalize();
+        let (mut wrong, mut answered) = (Vec::new(), [0, 0]);
+        for (tally, zero) in answered.iter_mut().zip([1e-6, 1.37e-12]) {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            for i in 0..50 {
+                let f = |k: f64| (f64::from(i) * k).fract();
+                let major = 1.0 + 9.0 * f(0.618_034);
+                let minor = 1e-3 * 100.0_f64.powf(f(0.754_878));
+                let torus = (major, minor, (0.05 + 0.9 * f(0.569_840)) * (major - minor));
+                let ring = geom::RingTorus::fixture(major, minor, geom_core::Tol::witness());
+                let (axis, x) = (Vec3::unit_z(), Vec3::unit_x());
+                let curve = Curve3::spiric(Point3::origin(), axis, x, ring, torus.2, band).unwrap();
+                let top = least_along(|v| oval_at(torus, v), -normal);
+                for step in 1..24 {
+                    let span = band.escalate();
+                    let deep = span * (1.5 * minor / span).powf(f64::from(step) / 24.0);
+                    let origin = top - normal * deep;
+                    let read = cross(&Span::new(&curve, SPAN), &plane(origin, normal), band);
+                    let Ok(got) = read else { continue };
+                    let at: Vec<_> = (got.meetings.iter())
+                        .map(|m| oval_at(torus, m.place.value()))
+                        .collect();
+                    *tally += at.len();
+                    // The same plane, held elsewhere on it and facing the other way.
+                    let held = origin + Vec3::new(1.0, 0.0, -normal.x / normal.z) * 0.7;
+                    let again = cross(&Span::new(&curve, SPAN), &plane(held, -normal), band);
+                    let apart = again.map_or(0.0, |again| {
+                        (got.meetings.iter().zip(&again.meetings))
+                            .map(|(m, n)| (m.place.point() - n.place.point()).norm())
+                            .fold(0.0, f64::max)
+                    });
+                    let off = |p: &Point3<f64>| (*p - origin).dot(normal).abs() > 1.001 * zero;
+                    let sides = at.len() == 2 && (at[0].y - top.y) * (at[1].y - top.y) >= 0.0;
+                    if at.iter().any(off) || sides || apart > 1e-3 * zero {
+                        wrong.push((torus, zero, deep, at));
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} of {answered:?}: {wrong:?}",
+            wrong.len()
+        );
+        assert!(answered[0] > 75 && answered[1] > 400, "{answered:?}");
+    }
+
+    /// **Over a box of poses, a meeting is answered only where all of its height
+    /// is in the band's zero**: the plane `y = 5`, stood off by a box `wide` zeros
+    /// across. The meeting's parameter is then a box too, and the height of the
+    /// oval over all of it is what is read.
+    #[test]
+    fn a_meetings_height_is_read_over_the_whole_box() {
+        use geom_core::test_support::RawEnds;
+        use geom_core::{Interval, Real};
+        let k = Interval::from_f64;
+        let along = |v: Vec3<f64>| Vec3::new(k(v.x), k(v.y), k(v.z));
+        let origin = Point3::new(k(0.0), k(0.0), k(0.0));
+        let curve = Curve3::Spiric {
+            frame: Frame::new(origin, along(Vec3::unit_z()), along(Vec3::unit_x())),
+            ring: geom::RingTorus::fixture(k(R), k(MINOR), geom_core::Tol::witness()),
+            offset: k(OFFSET),
+        };
+        let zero = band().zero();
+        // Each answered meeting's height off the plane, at its farthest member.
+        let read = |wide: f64| {
+            let off = 0.5 * wide * zero;
+            let y = Interval::from_bounds(5.0 - off, 5.0 + off);
+            let at = Point3::new(k(0.0), y, k(0.0));
+            let frame = Frame::new(at, along(Vec3::unit_y()), along(Vec3::unit_x()));
+            let span = Span::new(&curve, (k(SPAN.0), k(SPAN.1)));
+            let found = cross(&span, &Surface::Plane { frame }, band()).ok()?;
+            let heights = found.meetings.iter().map(|m| {
+                let height = m.place.point().y - y;
+                height.lo().abs().max(height.hi().abs())
+            });
+            Some(heights.collect::<Vec<f64>>())
+        };
+        for wide in [0.0, 1e-3] {
+            let heights = read(wide);
+            assert_eq!(heights.map(|h| h.len()), Some(2), "{wide} zeros across");
+        }
+        for wide in [0.0, 1e-3, 0.1, 0.3, 1.0, 3.0] {
+            let heights = read(wide).unwrap_or_default();
+            assert!(
+                heights.iter().all(|h| *h <= zero),
+                "{wide} zeros across: {heights:?}"
+            );
+        }
+        assert!(read(3.0).is_none(), "past the zero");
     }
 
     /// **An oval wholly inside the band off the cutting plane refuses**
