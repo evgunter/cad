@@ -33,7 +33,7 @@ faster than FASTEST times the median one, so SCREEN is BAR times FASTEST
 up from U10's typical 1.73 misses tests there). A candidate the `ci`
 profile no longer runs (moved to the slow set, renamed, removed since) is
 listed and not timed. A reading of a package this shard's build does not
-hold (`test-utils`, which a closure run tests in the app shard) is the other
+hold (`test-utils`, which a closure run may test in either of the others) is another
 shard's, and is set aside.
 
 WHAT IT CANNOT SEE. PR runs are scoped to what the diff reaches, so a test

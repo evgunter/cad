@@ -3170,26 +3170,28 @@ def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
 # in three and each part builds and runs on its own runner (closure.yml, which
 # no one waits on, runs its scope on one): `app` is `APP_ROOT`, every member
 # that depends on it (dev edges included), and `APP_BALLAST`; `sweep` is
-# `SWEEP_ROOT` and every member outside `app` that depends on it; `kernel` is
-# the rest. A part the scope leaves empty is not run.
+# `SWEEP_ROOT`, every member outside `app` that depends on it, and
+# `SWEEP_BALLAST`; `kernel` is the rest. A part the scope leaves empty is not
+# run.
 #
 # `sweep` stands apart from `kernel` because most kernel diffs seed sweep with
-# topo or geom-brep, and their test crates are the largest here: built on one
+# topo and geom-brep, whose test crates are the largest here: built on one
 # runner they wait for each other's cores. Both parts still build topo's
-# library, so this buys less than half of the build, and half of the tests.
+# library, so this buys a third of the wait and not half.
 #
-# The graph rule alone leaves `app` waiting on the editor-core chain with cores
-# idle while `kernel` has more test binaries than cores. `APP_BALLAST` is kernel
-# members whose tests are moved into `app`'s idle cores to even the two out; it
-# is a timing choice the member graph cannot express, so it is kept by hand and
-# re-chosen when the shard times drift apart. Both rosters are spelled out so
-# the shard scopes keep their order; `_selftest_shard_rosters` checks them
-# against the member graph.
+# The graph rule alone leaves the parts unequal: `app` waits on the editor-core
+# chain with cores idle, and `sweep` on topo's library, while `kernel` has more
+# test binaries than cores. The two ballasts are kernel members whose tests are
+# moved into those idle cores to even the parts out. That is a timing choice
+# the member graph cannot express, so they are kept by hand and re-chosen when
+# the shard times drift apart. Both rosters are spelled out so the shard scopes
+# keep their order; `_selftest_shard_rosters` checks them against the graph.
 APP_ROOT = "verbs"
 APP_BALLAST: tuple[str, ...] = ("mesh",)
 APP_SHARD: tuple[str, ...] = ("verbs", "editor-core", "pncad", "pncad-py", "viewer", "mesh")
 SWEEP_ROOT = "sweep"
-SWEEP_SHARD: tuple[str, ...] = ("sweep", "stl", "step-export", "step-import")
+SWEEP_BALLAST: tuple[str, ...] = ("geom-brep",)
+SWEEP_SHARD: tuple[str, ...] = ("sweep", "stl", "step-export", "step-import", "geom-brep")
 
 
 class ShardError(Exception):
@@ -4466,27 +4468,33 @@ _FIXTURE_NEXTEST = (
 
 def _selftest_shard_rosters() -> None:
     """`APP_SHARD` is `APP_ROOT`, its dependents on THIS tree's member graph, and
-    `APP_BALLAST`; `SWEEP_SHARD` is `SWEEP_ROOT` and its dependents outside
-    `APP_SHARD`. So a new dependent of verbs, editor-core or sweep reds here
-    rather than landing in the kernel shard. Each ballast entry is a member
-    outside verbs' closure: a renamed member, or one that came to depend on
-    verbs, reds rather than leaving a ballast line that moves nothing."""
+    `APP_BALLAST`; `SWEEP_SHARD` is `SWEEP_ROOT`, its dependents outside
+    `APP_SHARD`, and `SWEEP_BALLAST`. So a new dependent of verbs, editor-core
+    or sweep reds here rather than landing in the kernel shard. Each ballast
+    entry is a member that the graph rule leaves elsewhere: a renamed member,
+    or one already in that shard or on both lists, reds rather than leaving a
+    ballast line that moves nothing."""
     try:
         members, deps = _members(_repo_root())
-        dependents = set(_closure({APP_ROOT}, deps))
-        sweeps = set(_closure({SWEEP_ROOT}, deps))
+        apps = set(_closure({APP_ROOT}, deps))
+        sweeps = set(_closure({SWEEP_ROOT}, deps)) - apps - set(APP_BALLAST)
     except Bail as exc:
         raise SystemExit(f"SELFTEST FAILED: the test shards' rosters cannot be derived: {exc}") from exc
-    for b in APP_BALLAST:
-        if b not in members or b in dependents:
-            raise SystemExit(
-                f"SELFTEST FAILED: APP_BALLAST names {b!r}, which is "
-                + ("not a member of this tree" if b not in members else f"already {APP_ROOT} or a dependent of it")
-            )
-    app = dependents | set(APP_BALLAST)
+    for name, ballast, held in (
+        ("APP_BALLAST", APP_BALLAST, apps),
+        ("SWEEP_BALLAST", SWEEP_BALLAST, apps | set(APP_BALLAST) | sweeps),
+    ):
+        for b in ballast:
+            if b not in members or b in held:
+                raise SystemExit(
+                    f"SELFTEST FAILED: {name} names {b!r}, which is "
+                    + ("not a member of this tree" if b not in members else "already in a shard without it")
+                )
     for name, roster, want, what in (
-        ("APP_SHARD", APP_SHARD, app, f"{APP_ROOT}, its dependents on this tree and APP_BALLAST"),
-        ("SWEEP_SHARD", SWEEP_SHARD, sweeps - app, f"{SWEEP_ROOT} and its dependents outside APP_SHARD"),
+        ("APP_SHARD", APP_SHARD, apps | set(APP_BALLAST),
+         f"{APP_ROOT}, its dependents on this tree and APP_BALLAST"),
+        ("SWEEP_SHARD", SWEEP_SHARD, sweeps | set(SWEEP_BALLAST),
+         f"{SWEEP_ROOT}, its dependents outside APP_SHARD and SWEEP_BALLAST"),
     ):
         if set(roster) != want or len(roster) != len(want):
             raise SystemExit(
@@ -4503,8 +4511,9 @@ def _selftest_test_shards(t: str) -> None:
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
               " --exclude pncad-py --exclude viewer --exclude mesh"
-              " --exclude sweep --exclude stl --exclude step-export --exclude step-import")
-    sweep = "-p sweep -p stl -p step-export -p step-import"
+              " --exclude sweep --exclude stl --exclude step-export --exclude step-import"
+              " --exclude geom-brep")
+    sweep = "-p sweep -p stl -p step-export -p step-import -p geom-brep"
     app = "-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh"
     for what, files, scope, want in (
         # test-utils, alone in the kernel shard, rides with sweep's, or app's.
@@ -4562,9 +4571,9 @@ def _selftest_test_shards(t: str) -> None:
         ("a ballast member rides with app", ("closure", "-p mesh -p topo -p test-utils", "true"),
          ("-p mesh -p topo -p test-utils",
           shards(("kernel", "-p topo -p test-utils"), ("app", "-p mesh")))),
-        ("sweep beside the kernel it sweeps", ("closure", "-p geom-brep -p sweep -p topo", "true"),
+        ("geom-brep rides with sweep", ("closure", "-p geom-brep -p sweep -p topo", "true"),
          ("-p geom-brep -p sweep -p topo -p test-utils",
-          shards(("kernel", "-p geom-brep -p topo -p test-utils"), ("sweep", "-p sweep")))),
+          shards(("kernel", "-p topo -p test-utils"), ("sweep", "-p geom-brep -p sweep")))),
     ):
         got = test_shards(*args)
         if got != want:
