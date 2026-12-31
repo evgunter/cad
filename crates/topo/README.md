@@ -274,9 +274,33 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
-  the gate does not ask it of two faces that touch along a line
-  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
+  unless it closes. An end with none is `UnrecordedContact`, and then the
+  two faces' record answers for no touch of their boundaries.
+
+  How the ends of two faces' touch along a line or a circle are read
+  today: the two may share several pieces of the curve, and each piece
+  has its own ends. An end is where the boundary of one of the faces
+  crosses the curve, so a hole's corner on the curve is one, and a face's
+  own seam across it is not. The records state an end where they
+  name a cell of each face there. They also state it where a vertex there
+  is recorded on the other face or its boundary, and where an edge there
+  runs on to a recorded meeting with the other face, and on the way every
+  point of it is certified in that face's zero band and is in the face or
+  on its boundary. No point between the two is off the face, so they are
+  one meeting. The edge between two crossings of the boundary is on one
+  side of it, so where the way there is in band of the boundary, the edge
+  past it may tell the side. Where none of it does, a stretch no longer
+  than the band itself is no gap, and over a longer one the end refuses
+  undecided. A record names cells and not places: an edge that crosses the
+  curve twice has one record with the other face, which bounds both ends.
+  An end whose cells read in the band refuses undecided.
+
+  Where a piece of the curve is not read, because it is too short or because
+  a boundary is undecided over it, the touch may end at either side of it, or
+  wherever that boundary may cross. If the records state the end at each of
+  those places, nothing turns on it. If they do not, the touch refuses
+  undecided. It never asks for a record there, since nothing is known to
+  cross.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
@@ -1105,6 +1129,13 @@ into pieces, or *removed*. One carry reads that, for every operation:
   gate reads what it made, as a blend's does, a made cell that does not read
   is no lost touch where the record landed elsewhere: the gate records what it
   does to another solid, or says that it did not read it.
+- **The ends of a touch that a split cuts**: each side that keeps a piece
+  of a touch along a line holds a record at each end of the piece. Where the
+  touch ended there before, the operand's records state that end, by the
+  reading that the gate asks (C3), perhaps through an edge that runs on to a
+  corner which the cut has taken to the other side. Where the touch ran on,
+  the cut made the end. The record names the cells at the end and cites the
+  operand's record of the touch.
 - **Landing on nothing**: the record is used up where the touch itself
   was removed, or where the two sides went to different bodies. An
   operation that removes part of a cell names that part and the body it cut

@@ -328,6 +328,49 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
 }
 
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
+    /// **The ends of each touch along a curve that the cut leaves in pieces,
+    /// recorded on each side that keeps one**
+    /// ([`crate::census::RecordConfirm::ends_owed`]): of each touch of two
+    /// faces that `carried` holds, a record at each end that the side's own
+    /// records, `carried` and `minted`, leave unstated. Each cites the
+    /// operand's record of the touch, whose end it is, and is added to
+    /// `carried`.
+    pub(in crate::splitting) fn ends_carried(
+        &self,
+        carried: &mut SplitContacts,
+        minted: &SplitContacts,
+        band: geom_core::Band,
+        region: Option<T::RegionLane>,
+    ) {
+        use crate::coincidence::{Cited, Cites};
+        for (side, body) in self.listed() {
+            let (list, minted) = match side {
+                PlaneSide::Above => (&mut carried.above, &minted.above),
+                _ => (&mut carried.below, &minted.below),
+            };
+            let mut touches = Vec::new();
+            for row in list.rows() {
+                if let crate::ContactKind::FaceFace(a, b) = row.kind() {
+                    touches.extend(row.cites.iter().map(|cite| ((a, b), cite)));
+                }
+            }
+            if touches.is_empty() {
+                continue;
+            }
+            let on = crate::census::RecordConfirm::of(body, band, region);
+            for (faces, cite) in touches {
+                let mut beside = list.clone();
+                minted
+                    .rows()
+                    .iter()
+                    .for_each(|row| beside.push(row.clone()));
+                for end in on.ends_owed(faces, &beside) {
+                    list.push(Cited::new(end, Cites::one(cite)));
+                }
+            }
+        }
+    }
+
     /// **The records of what the split minted on the plane** (`mints`),
     /// each on the side that holds it, citing its `SplitOn` row, added to
     /// `rows` where none cited it yet: two copies of one edge on one side

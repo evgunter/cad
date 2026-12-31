@@ -981,6 +981,7 @@ fn touching_cells(contact: &topo::CensusContact) -> [topo::Cell; 2] {
             [Edge(edge), Face(face)]
         }
         C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => [Edge(a), Edge(b)],
+        C::FaceFaceTangentEnd { a, b } => [Face(a), Face(b)],
         C::FaceFaceTangent { ref finding } | C::ConformalPatch { ref finding } => {
             [Face(finding.pair.a), Face(finding.pair.b)]
         }

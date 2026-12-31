@@ -267,6 +267,10 @@ pub(crate) fn read_back(finding: &mut ValidationError, back: &impl KeysBack) {
                 face(&mut finding.pair.a);
                 face(&mut finding.pair.b);
             }
+            CensusContact::FaceFaceTangentEnd { a, b } => {
+                face(a);
+                face(b);
+            }
         },
         E::CoincidentWedgesOverlap { edges, .. } => edges.iter_mut().for_each(edge),
         E::CoincidentWedgesOverlapUndecided { edges, unread, .. } => {

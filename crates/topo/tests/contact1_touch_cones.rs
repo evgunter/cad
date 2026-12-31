@@ -75,6 +75,7 @@ fn touch_kinds(errors: &[ValidationError]) -> Vec<&'static str> {
                 CensusContact::EdgeFacePierce { .. } => "EdgeFacePierce",
                 CensusContact::EdgeEdgeCross { .. } => "EdgeEdgeCross",
                 CensusContact::FaceFaceTangent { .. } => "FaceFaceTangent",
+                CensusContact::FaceFaceTangentEnd { .. } => "FaceFaceTangentEnd",
                 CensusContact::ConformalPatch { .. } => "ConformalPatch",
             }),
             _ => None,
