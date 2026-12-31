@@ -58,8 +58,8 @@
 //! its faces ([`super::node::mint_joints`]), is ever marched. The table is read
 //! through a [`SectionReader`], which takes the operation's one band and
 //! one region at its making, so every pair is classified and carried at
-//! that band. A pair that `geom_brep::reads_its_own_region` (every pair
-//! traced in ℝ³) is read over the region its own faces can
+//! that band. A pair that `geom_brep::reads_its_own_region` (which names
+//! the traced kinds left out) is read over the region its own faces can
 //! share (C3), which the glue door builds and hands it as a cover
 //! ([`SectionReader::read`], [`PairRegion`], `glue::section_door`); any
 //! other pair over the region [`PairRegion::without_its_own`] names: the
@@ -152,9 +152,9 @@ pub(super) enum PairRegion<T: Real> {
     /// `glue::section_door`'s `pair_domains`, for a pair that
     /// `geom_brep::reads_its_own_region`.
     Own(geom::cover::Cover<T>),
-    /// The operation's region (C5): a traced pair one of whose face pairs
-    /// has a cover on neither side (`glue::pair_domains`); every traced
-    /// pair reads its own otherwise (`geom_brep::reads_its_own_region`).
+    /// The operation's region (C5): a traced pair that does not read its
+    /// own yet (`geom_brep::reads_its_own_region`), or one of whose face
+    /// pairs has a cover on neither side (`glue::pair_domains`).
     Operation,
     /// No region: a pair not traced in ℝ³, none of whose arms reads one
     /// (every arm that reads a region is traced,
