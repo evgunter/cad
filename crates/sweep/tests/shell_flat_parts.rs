@@ -223,16 +223,16 @@ fn beside_a_corner(rng: &mut Rng) -> Option<Done> {
 /// them. That the finished body is not valid ([`ShellError::NotValid`]) says
 /// nothing about the wall, and is no answer there.
 ///
-/// Three refusals are not judged, since they say another thing: that two
-/// walls face each other too near ([`ShellError::WallClearance`], which is
-/// read on boxes and may refuse a pair that clears), that a reading fell in
-/// the band, and, where a face is opened, that its rim is no shape the shell
-/// builds.
+/// Two refusals are not judged, since they say another thing: that a reading
+/// fell in the band, and, where a face is opened, that its rim is no shape the
+/// shell builds. Nor is one for two walls that are not parallel, whose gap is
+/// taken short by their tilt
+/// (`work/shell/a-tilted-pairs-clearance-refusal-says-a-gap-wider-than-the-need.md`).
 #[test]
 fn a_shell_of_flat_faces_is_the_oracles() {
     let mut rng = start("shell_flat_parts");
     let wanted = scaled(12);
-    let (mut served, mut crossed, mut parts) = (0, 0, 0);
+    let (mut served, mut crossed, mut parts, mut overlapping) = (0, 0, 0, 0);
     let mut refused: BTreeMap<String, usize> = BTreeMap::new();
     while served < wanted || crossed < wanted.div_ceil(12) {
         parts += 1;
@@ -250,6 +250,14 @@ fn a_shell_of_flat_faces_is_the_oracles() {
             continue;
         };
         let before = Polyhedron::of(&operand);
+        // A wall may have leaned into a post that stands beside the block as a
+        // solid of its own, so that the part itself overlaps before any shell.
+        // Each solid is then shelled as if the other were not there, and the
+        // polygons do not say whose a face is. Two that stand clear are asked.
+        if operand.solids().count() > 1 && before.wrong(&mut rng, 600).is_some() {
+            overlapping += 1;
+            continue;
+        }
         for turn in 0..4 {
             let open = match rng.below(2) {
                 0 => vec![],
@@ -280,7 +288,18 @@ fn a_shell_of_flat_faces_is_the_oracles() {
                         },
                         ShellError::OffsetsCross { .. } => ("walls cross", true),
                         ShellError::NotValid { .. } => ("not valid", open.is_empty()),
-                        ShellError::WallClearance { .. } => ("walls too near", false),
+                        ShellError::WallClearance { face, other, .. } => {
+                            let normal = |key| {
+                                let of = before.faces.iter().find(|flat| flat.key == key);
+                                of.expect("a refused wall is the operand's").normal
+                            };
+                            let tilt = (normal(*face) + normal(*other)).norm();
+                            if tilt < 1e-9 {
+                                ("walls too near", true)
+                            } else {
+                                ("tilted walls too near", false)
+                            }
+                        }
                         ShellError::Escalated { .. } => ("in band", false),
                         ShellError::OpenFaceChartPartial { .. }
                         | ShellError::OpenFacesDisconnect { .. }
@@ -333,7 +352,8 @@ fn a_shell_of_flat_faces_is_the_oracles() {
         }
     }
     println!(
-        "[fuzz] shell_flat_parts: {served} served of {parts} parts at effort {}, refused {refused:?}",
+        "[fuzz] shell_flat_parts: {served} served of {parts} parts at effort {}, {overlapping} parts overlap \
+         themselves and are not asked, refused {refused:?}",
         effort()
     );
 }

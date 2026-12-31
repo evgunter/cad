@@ -2,10 +2,13 @@
 id: a-pockets-floor-level-with-a-flanges-foot-refuses-a-shell
 kind: issue
 title: A pocket's floor level with the underside of a flange, or a little above it, refuses a shell: the two faces' boxes face each other and the faces do not
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-30
 priority: P1
 cost: M
+pr: 12362
+branch: shell/facing-walls-are-read-by-their-faces
 ---
 
 A cup of 6 by 6 by 3 with a pocket of 2 by 2, 2 deep, and a flange round its
@@ -30,3 +33,15 @@ sheet thinner than it are level too, and those would pass through each other.
 
 Found on `shell/a-slots-air-is-no-wall`. In that unit's random blocks with one
 to four cuts, 6 of 548 refusals for walls too near were of this kind.
+
+*Closed so.* Two faces nearer than two walls are refused at once only where a
+point is shown that lies in both. Any other pair is read on the moved cavity by
+its edges: each two of them have to be shown apart, and a corner of each outside
+the other (`crates/topo/src/shell/in_plan.rs`). The moved faces already reach as
+far as the corner solve took them, so nothing is grown there. Where a pair
+passes so, every solid of the body with a round wall is asked for its cavity at
+every scalar, as beside a slot.
+
+*Left.* Two faces that only touch in plan, a pocket as wide as the housing over
+it, still refuse. So does a slot that comes out over a foot level with its
+floor, `a-corner-of-four-flat-faces-whose-moved-planes-part-refuses-a-shell`.

@@ -152,20 +152,17 @@ fn roles(
 }
 
 // ---------------------------------------------------------------------
-// Claim 3: the clearance gate reads the OPERAND's footprints, and a
-// void's dilated faces grow by `t` on every side.
+// Claim 3: the clearance gate reads two walls side by side where they
+// have MOVED, since a void's dilated faces grow by `t` on every side.
 // ---------------------------------------------------------------------
 
 /// **Two voids offset diagonally.** Facing walls `g = 0.2` apart whose
 /// operand footprints are disjoint by `δ = 0.1` in `y`; at `t = 0.15`
 /// both are below `2t = 0.3`, so the dilated twins would cross. The
-/// gate grows each footprint by `t` before the separation test — the
-/// footprint an offset has past a concave edge — so the pair is read
-/// as facing and refused. (R1's row; written when the gate read the
-/// operand's footprints and built this silently, crossing twins at
-/// x = 2.35 and x = 2.25.)
+/// pair is read again on the cavity, where each face reaches past its
+/// concave edges by `t`, and there the two lie over each other.
 #[test]
-fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
+fn r1p3_diagonal_voids_refuse_where_their_moved_walls_lie_over_each_other() {
     let outer = boxy_at(0.0, 0.0, 0.0, 6.0, 4.0, 4.0);
     let v1 = boxy_at(1.0, 1.0, 1.0, 1.2, 1.0, 2.0); // x [1, 2.2], y [1, 2]
     let v2 = boxy_at(2.4, 2.1, 1.0, 1.2, 1.0, 2.0); // x [2.4, 3.6], y [2.1, 3.1]
@@ -203,8 +200,7 @@ fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
     assert!(voids.contains(&shell_of(face)) && voids.contains(&shell_of(other)));
     assert_ne!(shell_of(face), shell_of(other), "one face of each void");
     // Below the wall the same body builds: at t = 0.09 the walls need
-    // 0.18 < 0.2 and the grown footprints (disjoint by 0.1 − 0.18 < 0)
-    // overlap, but the gap decide passes.
+    // 0.18 < 0.2.
     let s = topo::shell(
         &finished("the operand", body.clone(), tol()),
         0.09,
@@ -220,13 +216,11 @@ fn r1p3_diagonal_voids_refuse_at_the_grown_footprint_gate() {
 /// whose two risers (x = 1 and x = 0.8) face each other across `0.2`
 /// with footprints disjoint by `0.1` in `y`, and whose two shelves
 /// (y = 0.3 and y = 0.2) face each other across `0.1` with footprints
-/// disjoint by `0.2` in `x`. At `t = 0.12` (`2t = 0.24`) the risers'
-/// grown footprints overlap and the pair refuses; at `t = 0.09`
-/// (`2t = 0.18`) the risers clear their gap and the shelves' grown
-/// footprints (`0.2 − 0.18 = 0.02` apart) stay separated — and the
-/// body builds with its riser twins UNCROSSED, which is what the
-/// growth by exactly `t` buys over a coarser gate. (R1's row; at the
-/// merge base the `t = 0.12` body built with the twins crossed.)
+/// disjoint by `0.2` in `x`. At `t = 0.12` (`2t = 0.24`) the moved risers
+/// have passed each other, and the refusal names them. At `t = 0.09`
+/// (`2t = 0.18`) the risers clear their gap, the shelves (`0.2 − 0.18 = 0.02`
+/// apart in plan, once moved) stay side by side, and the body builds with
+/// its riser twins UNCROSSED.
 #[test]
 fn r1p3_outer_shell_s_bend_refuses_above_the_wall_and_builds_below_it() {
     let s_bend = prism(

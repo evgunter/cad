@@ -5,6 +5,10 @@
 //! inside the block drawn in by `t`, and outside every cut grown by `t`.
 //! Each region is a union of the cells between the boxes' own planes, so
 //! its volume is a sum over cells and nothing of the kernel's is in it.
+//!
+//! It is for faces that stand level with each other, and for volumes. Parts
+//! that lean or are opened are drawn and judged in `sweep`'s
+//! `tests/flat_parts`, which reads polygons in place of cells.
 
 use geom_core::Tol;
 use topo::AtRestBody;
@@ -97,53 +101,74 @@ impl CutBlock {
         self.volume() - self.hollow(t).volume()
     }
 
-    /// Does its material hold two walls everywhere: does the hollow, grown
-    /// back by `t`, cover it? Where a wall is thinner than `2t` no cube fits
-    /// and nothing grows back.
+    /// **Does it have room for a wall `t` thick**: does no wall run into
+    /// another as each goes in by up to `t`?
+    ///
+    /// While none does, the hollow keeps its faces, edges and corners, and its
+    /// volume is one cubic of the wall. That cubic is found on walls too thin
+    /// for any two planes to have passed each other, and asked for at `t`. Two
+    /// walls that have met leave the hollow with another volume: a neck closed,
+    /// or two slots corner to corner whose walls overlap. Lengths are whole
+    /// nanometres, so nothing is rounded.
+    ///
+    /// # Panics
+    /// Where two of its planes stand nearer than 7 nm.
     #[must_use]
     pub fn has_room(&self, t: f64) -> bool {
-        let back: Vec<Ranges> = self
-            .hollow(t)
-            .filled()
-            .into_iter()
-            .map(|c| grown(c, t))
-            .collect();
-        let near = |c: &Ranges, b: &Ranges| c.iter().zip(b).all(|(c, b)| b.0 < c.1 && c.0 < b.1);
-        self.filled().iter().all(|cell| {
-            let over: Vec<Ranges> = back.iter().copied().filter(|b| near(cell, b)).collect();
-            // What of the cell no grown one covers, cut by one after another.
-            let mut left = vec![*cell];
-            for b in over {
-                left = left
-                    .into_iter()
-                    .flat_map(|piece| outside(piece, &b))
-                    .collect();
+        let whole = |x: f64| (x * 1e9).round() as i128;
+        let boxes = |of: &[Ranges]| -> Vec<[(i128, i128); 3]> {
+            of.iter()
+                .map(|b| b.map(|(lo, hi)| (whole(lo), whole(hi))))
+                .collect()
+        };
+        let (block, cuts) = (boxes(&[self.block])[0], boxes(&self.cuts));
+        let planes = |axis: usize, t: i128| -> Vec<i128> {
+            let grown = cuts.iter().map(|c| (c[axis].0 - t, c[axis].1 + t));
+            let mut at: Vec<i128> = grown
+                .chain([(block[axis].0 + t, block[axis].1 - t)])
+                .flat_map(|(lo, hi)| [lo, hi])
+                .collect();
+            at.sort_unstable();
+            at.dedup();
+            at
+        };
+        let hollow = |t: i128| -> i128 {
+            let [xs, ys, zs] = [0, 1, 2].map(|axis| planes(axis, t));
+            let mut volume = 0;
+            for x in xs.windows(2) {
+                for y in ys.windows(2) {
+                    for z in zs.windows(2) {
+                        let cell = [x, y, z];
+                        let within = |b: &[(i128, i128); 3], t: i128| {
+                            (b.iter().zip(cell))
+                                .all(|(&(lo, hi), c)| lo - t <= c[0] && c[1] <= hi + t)
+                        };
+                        if within(&block, -t) && !cuts.iter().any(|c| within(c, t)) {
+                            volume += cell.iter().map(|c| c[1] - c[0]).product::<i128>();
+                        }
+                    }
+                }
             }
-            // The planes are met to rounding.
-            left.iter()
-                .all(|p| p.iter().any(|(lo, hi)| hi - lo < 1e-12))
-        })
+            volume
+        };
+        let least = (0..3)
+            .flat_map(|axis| {
+                planes(axis, 0)
+                    .windows(2)
+                    .map(|w| w[1] - w[0])
+                    .collect::<Vec<_>>()
+            })
+            .min()
+            .expect("a block has planes");
+        let h = least / 7;
+        assert!(h > 0, "two planes {least} nm apart");
+        let [v0, v1, v2, v3] = [0, 1, 2, 3].map(|k| hollow(k * h));
+        // What the volume goes by for each corner, each length of edge and
+        // each area: its differences, over the powers of `h`.
+        let corners = (v3 - 3 * v2 + 3 * v1 - v0) / (6 * h.pow(3));
+        let edges = (v2 - 2 * v1 + v0 - 6 * corners * h.pow(3)) / (2 * h.pow(2));
+        let areas = (v1 - v0) / h - edges * h - corners * h.pow(2);
+        let t = whole(t);
+        hollow(t) == v0 + t * (areas + t * (edges + t * corners))
     }
-}
-
-/// What of `piece` is outside `b`, in up to six boxes.
-fn outside(piece: Ranges, b: &Ranges) -> Vec<Ranges> {
-    let mut out = Vec::new();
-    let mut rest = piece;
-    for axis in 0..3 {
-        let (lo, hi) = rest[axis];
-        let (from, to) = (b[axis].0.clamp(lo, hi), b[axis].1.clamp(lo, hi));
-        for side in [(lo, from), (to, hi)] {
-            if side.0 < side.1 {
-                let mut part = rest;
-                part[axis] = side;
-                out.push(part);
-            }
-        }
-        rest[axis] = (from, to);
-        if from >= to {
-            break;
-        }
-    }
-    out
 }

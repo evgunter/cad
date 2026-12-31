@@ -134,17 +134,18 @@
 //! voids facing each other, across less than `2t` refuses exactly as
 //! two outer walls do, while two faces of DIFFERENT solids never gate
 //! at any separation or overlap, because each piece is shelled as its
-//! own (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`) —
-//! with each face's footprint grown by `t` before the separation test,
-//! because an inward offset reaches past every concave edge by `t`: a
-//! pair whose operand footprints are disjoint by less than `2t` across
-//! a gap under `2t` (an S-bend's risers, two voids offset diagonally)
-//! refuses too. Two walls with air between them part instead, and clear
-//! however narrow the air ([`lies_outside`]). **What the gate decides** is
+//! own (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`).
+//! Two walls with air between them part instead, and clear
+//! however narrow the air ([`lies_outside`]). A pair nearer than two walls
+//! is refused at once where a point is shown inside both faces. Two that may
+//! lie side by side are read again on the moved cavity ([`thin_walls_part`]),
+//! because an inward offset reaches past every concave edge: an S-bend's
+//! risers, or two voids offset diagonally, clear each other on the operand
+//! and not on the cavity. **What the two decide** is
 //! that no two antiparallel PLANAR faces — to within a drift of `t` across
-//! the pair, or a cosine antiparallel to the band — have offsets whose
-//! projected boxes meet across less than `2t` of material. A designated face
-//! is no wall and does not move, so a wall opposite one needs `t` alone: a
+//! the pair, or a cosine antiparallel to the band — have offsets that lie
+//! over each other across less than `2t` of material. A designated face is
+//! no wall and does not move, so a wall opposite one needs `t` alone: a
 //! tray's floor may be nearly as thick as the tray is deep. **A planar pair tilted further** has no
 //! single gap, and is read after the offset doors run, on the cavity
 //! they built ([`moved_walls_cross`]): two planar faces of one solid in
@@ -173,9 +174,10 @@
 //!
 //! The shell asks it at `Interval` and `Sym` over it. **At `f64`, `Probe` and
 //! `Sym<f64>` it does not ask yet, and there a curved crossing shells
-//! silently wrong.** The one exception is a body in which [`wall_clearance`]
-//! passed two flat walls nearer than two walls, with air between them. In such
-//! a body every curved solid is asked, at every scalar ([`CavityGate::asked`]).
+//! silently wrong.** The one exception is a body in which two flat walls stood
+//! nearer than two walls and were passed, with air between them or side by side
+//! ([`wall_clearance`]). In such a body every curved solid is asked, at every
+//! scalar ([`CavityGate::asked`]).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -381,6 +383,7 @@ use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 use crate::voids::{VoidContainment, VoidEvidence, VoidInsertError, insert_hollow_voids};
 
+mod in_plan;
 mod opening;
 mod outline;
 
@@ -419,8 +422,12 @@ geom_core::decisions! {
         OutlinePlaced,
         /// Two walls' footprints are apart.
         FootprintSeparation,
+        /// Two walls that face each other share no place in plan.
+        FacesPart,
         /// One wall is outside the other's plane.
         WallOutside,
+        /// Two walls that face each other lie in one plane.
+        WallsLevel,
         /// Two splits of a moved wall's arc are in order.
         WallArcSplit,
         /// A piece of an arc meets the line at a corner of both walls at most.
@@ -542,10 +549,10 @@ pub enum ShellError<T: Real> {
     /// reach is unbounded, so every per-face decide is vacuous while
     /// the walls march through each other.
     ///
-    /// The gate is CONSERVATIVE by construction (footprint overlap is
-    /// tested in projection, which can report an overlap that the true
-    /// footprints do not have), so it may refuse a body that would
-    /// have shelled — never the reverse.
+    /// The gate is CONSERVATIVE by construction: two faces that only touch
+    /// as seen along their normal, and a tilted pair that clears by less than
+    /// its tilt, refuse, so it may refuse a body that would have shelled —
+    /// never the reverse.
     WallClearance {
         /// One of the two facing planar faces.
         face: FaceKey,
@@ -555,6 +562,17 @@ pub enum ShellError<T: Real> {
         gap: T,
         /// What the walls need between them: `2t`, or `t` where one of the
         /// two faces is designated open.
+        needed: T,
+    },
+    /// **[`ShellError::WallClearance`] where the two faces lie in one
+    /// plane**, looking opposite ways: a pocket's side and the side of a foot
+    /// cut back as far. There is no material between them to measure.
+    WallsLevel {
+        /// One of the two planar faces.
+        face: FaceKey,
+        /// The other.
+        other: FaceKey,
+        /// The two walls together, as [`ShellError::WallClearance`] has it.
         needed: T,
     },
     /// **Two moved walls meeting at an angle cross.** Two planar faces
@@ -812,6 +830,7 @@ impl<T: Real> ShellError<T> {
             | Self::Roles { .. }
             | Self::Partition { .. }
             | Self::WallClearance { .. }
+            | Self::WallsLevel { .. }
             | Self::OffsetsCross { .. }
             | Self::CavityCrosses { .. }
             | Self::CavityUncertified { .. }
@@ -963,6 +982,13 @@ impl<T: Real> ShellError<T> {
                  need {needed}, so no room is left for a hollow. Recourse: \
                  {THINNER_WALL}",
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
+            ),
+            Self::WallsLevel { needed, .. } => write!(
+                f,
+                "two faces that look opposite ways lie in one plane beside each other, and the \
+                 walls behind them, {needed} together, run into each other. Recourse: \
+                 {THINNER_WALL}",
                 needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
@@ -2210,7 +2236,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    let narrow_air = wall_clearance(body, &partition, &depth_of, thickness, band)?;
+    let mut near = wall_clearance(body, &partition, &depth_of, thickness, band)?;
 
     // ---- Decide: the designation. ----
     let parted = check_designation(body, &solid_charts, open_faces)?;
@@ -2325,12 +2351,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             ),
         };
         let moved = outcome.map_err(|error| {
-            no_flat_end(body, (open_faces, thickness), error, band).unwrap_or_else(|error| {
-                ShellError::Face {
-                    face: offending_face(&cavity, &error).unwrap_or(fallback),
-                    error: Box::new(error),
-                }
-            })
+            let error = match no_flat_end(body, (open_faces, thickness), error, band) {
+                Ok(said) => return said,
+                Err(error) => error,
+            };
+            let at_fault = |pair: &ThinPair<T>| pair.made(body, &error);
+            if let Some(at) = near.thin.iter().position(at_fault) {
+                return near.thin.swap_remove(at).refused();
+            }
+            ShellError::Face {
+                face: offending_face(&cavity, &error).unwrap_or(fallback),
+                error: Box::new(error),
+            }
         })?;
         need = need.and(moved.need);
         cells = cells.and(moved.moved);
@@ -2351,6 +2383,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         crate::finish::Fed::Read(never) => match never {},
     })?;
 
+    // ---- Decide: the thin pairs left lie side by side. ----
+    let passed_near = near.any();
+    thin_walls_part(&cavity, near.thin, band)?;
+
     // The move may have parted a round wall anew ([`crate::MovedCells`]), so
     // the cavity's faces are walked out of the cavity and not taken from the
     // operand's partition: that names faces that are gone, and none of the
@@ -2361,7 +2397,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &scope, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, &mut scope, &solids, narrow_air, tol, band)?;
+    cavity_embedded(&cavity, &mut scope, &solids, passed_near, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -5341,11 +5377,11 @@ fn loop_rekeyed<T: Decide>(
 }
 
 /// **The closed-form wall-clearance gate** (module docs). Every pair of
-/// non-adjacent PLANAR faces that face each other — antiparallel
-/// outward normals, footprints overlapping in projection — must have at
-/// least `2·thickness` of material between them, or their inward
-/// offsets cross. `depth_of` is how far each goes in: `thickness`, or zero
-/// for a designated face, which is no wall.
+/// non-adjacent PLANAR faces that face each other, antiparallel outward
+/// normals and one over the other, must have at least `2·thickness` of
+/// material between them, or their inward offsets cross. `depth_of` is how
+/// far each goes in: `thickness`, or zero for a designated face, which is no
+/// wall.
 ///
 /// **Two walls with air between them part**, however narrow the air: a
 /// slot's two sides, or the two sides of a void. One is wholly outside the
@@ -5356,39 +5392,41 @@ fn loop_rekeyed<T: Decide>(
 /// than it, which would pass through each other. No body is known that has
 /// one, and the boolean makes none that we know of.
 ///
-/// The answer is whether any such pair of `body` stands nearer than two
-/// walls, since [`CavityGate::asked`] goes by it.
+/// **A pair nearer than two walls is refused here only where a point is
+/// shown inside both faces** ([`in_plan::Facing::over`]): there is the thin
+/// wall. Any other such pair is the answer ([`Near`]), and is read on the
+/// moved cavity ([`thin_walls_part`]). Two faces side by side say nothing yet:
+/// a pocket's floor level with the foot of a flange round it may stand clear
+/// of it, or run under it once both have moved, since an inward offset
+/// reaches past every concave edge. A pair whose footprints' boxes stay apart
+/// once each has grown by a wall is not one of them.
 ///
 /// **Why planar only.** A plane's reach is unbounded, so the per-face
 /// collapse margins are vacuous on exactly the faces that can collide;
-/// the closed form here is what replaces them. A box-based test is
-/// unusable on curved walls because a shelled tube's concentric walls
-/// overlap boxes by construction, so a curved gate of that shape would
+/// the closed form here is what replaces them. A test of this shape is
+/// unusable on curved walls, because a shelled tube's concentric walls
+/// lie over each other by construction, so it would
 /// refuse the verb's own acceptance fixtures; [`cavity_embedded`] reads
 /// the curved pairs on the moved clone instead, where [`CavityGate`]
 /// says it asks (module docs).
 ///
-/// **Conservative in the #571 direction.** Footprint overlap is tested
-/// on projected bounding boxes of each face's whole boundary, arcs
-/// included ([`reach_along`]), GROWN by `thickness` on every side —
-/// the footprint an inward offset has past a concave edge
-/// ([`footprints_may_overlap`]) — and an ambiguous or escalating box
-/// comparison counts as OVERLAPPING. A pair tilted off antiparallel
-/// is read when its planes drift apart by at most `t` across its
-/// extent, or when its normals' cosine is antiparallel to the band, and
-/// its gap is then taken short by that drift. The gate may therefore
-/// refuse a staircase body whose faces do not really face each other,
-/// or a convex-edged pair whose offsets would have cleared; it cannot
-/// miss a planar pair within either window that crosses. A pair tilted
-/// further is read on the moved cavity ([`moved_walls_cross`]).
-fn wall_clearance<T: Decide>(
+/// A pair tilted off antiparallel is read when its planes drift apart by at
+/// most `t` across its extent, or when its normals' cosine is antiparallel to
+/// the band, and its gap is then taken short by that drift. The gate may
+/// therefore refuse a tilted pair whose offsets would have cleared by less
+/// than the drift. A pair tilted further is read on the moved cavity
+/// ([`moved_walls_cross`]).
+fn wall_clearance<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     partition: &crate::offset_together::Scope,
     depth_of: &impl Fn(FaceKey) -> T,
     thickness: T,
     band: Band,
-) -> Result<bool, ShellError<T>> {
-    let mut narrow_air = false;
+) -> Result<Near<T>, ShellError<T>> {
+    let mut near = Near {
+        across_air: false,
+        thin: Vec::new(),
+    };
     let planes = planar_faces(body, partition);
     for (i, a) in planes.iter().enumerate() {
         for b in &planes[i + 1..] {
@@ -5449,8 +5487,9 @@ fn wall_clearance<T: Decide>(
             // `(q − o_a)·n_a = ±gap + (q − o_b)·(n_a + n_b)`, since
             // `(q − o_b)·n_b = 0`, and `|q − o_b| ≤ L`. Together the two
             // offsets, by `d_a` and `d_b`, close that separation by at most
-            // `d_a + d_b`, so a wall of that everywhere keeps them apart. Read in either window, so a tilted pair the cosine
-            // admits is not measured as parallel.
+            // `d_a + d_b`, so a wall of that everywhere keeps them apart. Read
+            // in either window, so a tilted pair the cosine admits is not
+            // measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             let needed = depth_of(a.face) + depth_of(b.face);
             let mut open = Wanting::default();
@@ -5462,28 +5501,131 @@ fn wall_clearance<T: Decide>(
                 ShellRead::WallClearance,
                 Margin::of(gap - drift - needed),
                 band,
-                "a pair that does not hold two walls clears across air, and refuses with neither",
+                "a pair that does not hold two walls clears across air or by its faces",
             );
             if shown(holds_two_walls) {
                 continue;
             }
             // Air between them, either way round.
             if shown(lies_outside(body, a, b, band)) || shown(lies_outside(body, b, a, band)) {
-                narrow_air = true;
+                near.across_air = true;
                 continue;
             }
-            return Err(match open.rests() {
-                Some(source) => ShellError::Escalated { source },
-                None => ShellError::WallClearance {
-                    face: a.face,
-                    other: b.face,
-                    gap,
-                    needed,
-                },
-            });
+            let (level, _) =
+                Wanting::reading("it chooses the words of a refusal, and no refusal", || {
+                    let read = decide(ShellRead::WallsLevel, Margin::of(gap), band);
+                    matches!(read, Ok(Sign::Zero))
+                });
+            let pair = ThinPair {
+                faces: [a.face, b.face],
+                gap: (!level).then_some(gap),
+                needed,
+                open,
+            };
+            if in_plan::Facing::of(body, pair.faces, band).over() {
+                return Err(pair.refused());
+            }
+            near.thin.push(pair);
         }
     }
-    Ok(narrow_air)
+    // A thin wall that can be measured is the better one to name.
+    near.thin.sort_by_key(|pair| pair.gap.is_none());
+    Ok(near)
+}
+
+/// **The flat walls of a body that stand nearer than two walls** and that
+/// [`wall_clearance`] did not refuse.
+struct Near<T: Real> {
+    /// Some two have air between them.
+    across_air: bool,
+    /// Those with no air shown between them, two of one plane last.
+    thin: Vec<ThinPair<T>>,
+}
+
+impl<T: Real> Near<T> {
+    fn any(&self) -> bool {
+        self.across_air || !self.thin.is_empty()
+    }
+}
+
+/// Two flat faces that face each other with no air shown between them, nearer
+/// than two walls.
+struct ThinPair<T: Real> {
+    faces: [FaceKey; 2],
+    /// How far apart their planes stand, or none where they are one plane.
+    gap: Option<T>,
+    needed: T,
+    /// What their distance left undecided.
+    open: Wanting,
+}
+
+impl<T: Real> ThinPair<T> {
+    /// The pair's refusal, on the record with what it rests on.
+    fn refused(self) -> ShellError<T> {
+        let ([face, other], needed) = (self.faces, self.needed);
+        match (self.open.rests(), self.gap) {
+            (Some(source), _) => ShellError::Escalated { source },
+            (None, Some(gap)) => ShellError::WallClearance {
+                face,
+                other,
+                gap,
+                needed,
+            },
+            (None, None) => ShellError::WallsLevel {
+                face,
+                other,
+                needed,
+            },
+        }
+    }
+
+    /// Whether the door's `error` is this thin wall giving out: its two faces
+    /// come to a corner of each of the two edges that met, or to the two
+    /// corners that passed each other. The wall says more than an edge does.
+    fn made(&self, body: &Body<T>, error: &ReplaceFaceError<T>) -> bool {
+        let ends = |edge| body.edge_vertices(edge);
+        let corners = match *error {
+            ReplaceFaceError::MovedEdgesMeet { edge, other, .. } => ends(edge).zip(ends(other)),
+            ReplaceFaceError::MovedCornersPass { edge, .. } => {
+                ends(edge).map(|(start, end)| ((start, start), (end, end)))
+            }
+            _ => None,
+        };
+        let Some((one, two)) = corners else {
+            return false;
+        };
+        let comes_to = |face: FaceKey, (p, q): (VertexKey, VertexKey)| {
+            body.edges().any(|(edge, data)| {
+                let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+                (a == face || b == face)
+                    && ends(edge).is_some_and(|(s, e)| [s, e].iter().any(|v| *v == p || *v == q))
+            })
+        };
+        let [a, b] = self.faces;
+        (comes_to(a, one) && comes_to(b, two)) || (comes_to(b, one) && comes_to(a, two))
+    }
+}
+
+/// **The thin pairs that [`wall_clearance`] left, read on the moved cavity**:
+/// each has to be shown to share no place as seen along one of its normals
+/// ([`in_plan::Facing::parted`]), and then its two walls share none in space.
+/// Any other is refused. A moved face holds every place that its offset
+/// reaches, so nothing is grown.
+fn thin_walls_part<T: geom_brep::ScalarLanes>(
+    cavity: &Body<T>,
+    thin: Vec<ThinPair<T>>,
+    band: Band,
+) -> Result<(), ShellError<T>> {
+    for pair in thin {
+        match in_plan::Facing::of(cavity, pair.faces, band).parted() {
+            Ok(()) => {}
+            Err(in_plan::NotParted::Meet) => return Err(pair.refused()),
+            Err(in_plan::NotParted::Undecided(source)) => {
+                return Err(ShellError::Escalated { source });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **The cell-pair budget of ONE solid's cavity self-intersection
@@ -5501,8 +5643,8 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
 /// passes a cavity it did not certify. [`CavityGate::asked`] says which
-/// solids it asks of, by the scalar and by whether [`wall_clearance`] passed
-/// a pair across `narrow_air`.
+/// solids it asks of, by the scalar and by whether two flat walls that stand
+/// near each other were passed (`passed_near`).
 ///
 /// **A cavity that passes leaves nothing on the record.** A pass builds
 /// nothing and chooses nothing, and it says more of every member than a
@@ -5529,11 +5671,11 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,
     solids: &[SolidKey],
-    narrow_air: bool,
+    passed_near: bool,
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, narrow_air);
+    let asked = CavityGate::at::<T>().asked(cavity, scope, solids, passed_near);
     if asked.is_empty() {
         return Ok(());
     }
@@ -5651,9 +5793,9 @@ mod passing_rows {
 enum CavityGate {
     /// The cavity is asked.
     Asks,
-    /// A solid's cavity is asked only where the body holds a narrow slot
-    /// ([`CavityGate::asked`]). Elsewhere a curved crossing shells silently
-    /// wrong (module docs).
+    /// A solid's cavity is asked only where the body holds two flat walls that
+    /// stand near and were passed ([`CavityGate::asked`]). Elsewhere a curved
+    /// crossing shells silently wrong (module docs).
     WaitsOnTheEngineRows,
 }
 
@@ -5665,21 +5807,24 @@ impl CavityGate {
         }
     }
 
-    /// **The solids asked**, of a body in which [`wall_clearance`] passed two
-    /// walls across `narrow_air` or did not.
+    /// **The solids asked**, of a body in which two flat walls stood near each
+    /// other and were `passed_near` ([`wall_clearance`]), or in which none did.
     ///
-    /// Where it did, every curved solid is asked at every scalar. A gate that
-    /// took that air for material refused the whole body, and so stood in
-    /// front of any curved wall in it that crosses another: a flat round
-    /// void's two ends part, while its rim may run through the wall round it,
-    /// and so may the rim of a second solid's void. A solid with flat faces
-    /// alone is read whole by [`wall_clearance`] and [`moved_walls_cross`].
+    /// Where they were, every curved solid is asked at every scalar. The two
+    /// sides of a slot are clear of each other, and so are a pocket's floor and
+    /// the foot of the flange round it, and they say nothing of the curved
+    /// walls beside them. A gate that refused such a pair refused the whole
+    /// body, and so stood in front of any curved wall in it that crosses
+    /// another: a flat round void's two ends part, while its rim may run
+    /// through the wall round it, and so may the rim of a second solid's void.
+    /// A solid with flat faces alone is read whole by [`wall_clearance`] and
+    /// [`moved_walls_cross`].
     fn asked<T: Decide>(
         self,
         cavity: &Body<T>,
         scope: &mut crate::offset_together::Scope,
         solids: &[SolidKey],
-        narrow_air: bool,
+        passed_near: bool,
     ) -> Vec<SolidKey> {
         let curved = |&solid: &SolidKey| {
             scope.re_scope(cavity, &[solid]);
@@ -5691,7 +5836,7 @@ impl CavityGate {
         };
         match self {
             Self::Asks => solids.to_vec(),
-            Self::WaitsOnTheEngineRows if narrow_air => {
+            Self::WaitsOnTheEngineRows if passed_near => {
                 solids.iter().copied().filter(curved).collect()
             }
             Self::WaitsOnTheEngineRows => Vec::new(),
@@ -5864,23 +6009,11 @@ fn lies_outside<T: Decide>(
     )
 }
 
-/// Do the two footprints overlap when both are projected into `a`'s
-/// in-plane frame, once each has been GROWN by `grow` on every side?
-/// `true` on any ambiguity — the conservative answer.
-///
-/// **Why the growth.** The gate reads the OPERAND's faces, but what
-/// collides is their inward offsets, and an inward offset extends past
-/// every CONCAVE edge of its face by the offset distance (the two moved
-/// planes meet further out) while it retracts by that much at a convex
-/// one. Two faces whose operand footprints are disjoint by less than
-/// `2t` therefore have offsets whose footprints overlap, and a gate
-/// that compared the operand's boxes would miss exactly the pair whose
-/// walls cross — an S-bend's two risers, two box voids offset
-/// diagonally (every edge of a void is concave from the material's
-/// side). Growing each box by `t` reads the offset's footprint at a
-/// concave edge exactly and over-reads it at a convex one, which is
-/// the #571 direction: it may refuse a pair that would have cleared,
-/// never pass one that crosses.
+/// Do the two footprints' boxes overlap when both are projected into `a`'s
+/// in-plane frame, once each has grown by `grow` on every side? `true` on any
+/// ambiguity: it only says which pairs are read by their faces, on the operand
+/// and where they have moved. An offset reaches past a concave edge by the
+/// distance it goes in, and draws back by it at a convex one.
 fn footprints_may_overlap<T: Decide>(
     a: &PlanarFace<T>,
     b: &PlanarFace<T>,
@@ -5933,7 +6066,7 @@ fn footprints_may_overlap<T: Decide>(
 /// ([`MovedWall::cut`]). No face's boundary crosses itself
 /// ([`crate::edges_apart`]), so the pair is clear exactly when those sets
 /// meet only where the faces are joined ([`walls_cross`]). A pair parallel to
-/// the band is not read: facing, it is [`wall_clearance`]'s; facing the same
+/// the band is not read: facing, it is [`thin_walls_part`]'s; facing the same
 /// way, its planes stay parallel. A pair that crosses by inverting its common
 /// edge refuses at the offset door, before this.
 ///

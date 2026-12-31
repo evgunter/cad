@@ -2234,6 +2234,7 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Roles { .. } => "roles",
         ShellError::Partition { .. } => "partition",
         ShellError::WallClearance { .. } => "wall_clearance",
+        ShellError::WallsLevel { .. } => "walls_level",
         ShellError::ChartSenseMixed { .. } => "chart_sense_mixed",
         ShellError::OffsetsCross { .. } => "offsets_cross",
         ShellError::CavityCrosses { .. } => "cavity_crosses",
