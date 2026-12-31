@@ -676,6 +676,100 @@ fn review_a_rod_through_a_grooved_cones_apex_builds_every_op() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// **Two frusta on one double cone, either side of its apex** `(0, 2, 0)`
+/// (one body of two lumps: `F`, and its mirror on the far nappe over
+/// `y ∈ [3, 4]`), against a rod whose wall runs through the apex with its
+/// tangent plane there through the axis (a node of the surfaces), meeting
+/// both lumps. No face reaches the apex.
+#[test]
+fn review_a_rod_through_the_apex_between_two_frusta_builds_every_op() {
+    let tol = Tol::witness();
+    let mut bad: Vec<String> = Vec::new();
+    for (where_, pose) in review_poses() {
+        let lower = ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 0.0),
+            Point2::new(0.5, 1.0),
+            Point2::new(0.0, 1.0),
+        ]);
+        let upper = ProfileLoop::polygon([
+            Point2::new(0.0, 3.0),
+            Point2::new(0.5, 3.0),
+            Point2::new(1.0, 4.0),
+            Point2::new(0.0, 4.0),
+        ]);
+        let one = |m: ProfileLoop<f64>| {
+            let mut b = revolve(&validated(vec![m]), axis_y(), Revolution::Full, tol)
+                .expect("the meridian revolves")
+                .body
+                .into_body();
+            b.merge_coplanar_faces(tol).unwrap();
+            posed(b, &pose, "a frustum")
+        };
+        let (l, u) = (one(lower), one(upper));
+        let g = match topo::union(&l, &u, tol) {
+            Ok(topo::BooleanResult::Body(bb)) => bb.body,
+            other => panic!("REVIEW the two frusta's union: {other:?}"),
+        };
+        let truth = Solid::Lumps(vec![
+            Solid::Revolved {
+                y0: 0.0,
+                y1: 1.0,
+                r0: 1.0,
+                k: -0.5,
+                window: None,
+            },
+            Solid::Revolved {
+                y0: 3.0,
+                y1: 4.0,
+                r0: 0.5,
+                k: 0.5,
+                window: None,
+            },
+        ])
+        .posed(pose);
+        let (x0, y0, rho) = (1.2, APEX_Y, 1.2);
+        let rod = posed(
+            crate::common::cavity::rod(Point2::new(x0, y0), rho, -ROD_HALF, ROD_HALF),
+            &pose,
+            "the rod",
+        );
+        let sr = Solid::Revolved {
+            y0: -ROD_HALF,
+            y1: ROD_HALF,
+            r0: rho,
+            k: 0.0,
+            window: None,
+        }
+        .posed(
+            pose * Affine3::translation(Vec3::new(x0, y0, 0.0))
+                * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI / 2.0),
+        );
+        let vg = 2.0 * PI * (1.0 + 0.5 + 0.25) / 3.0;
+        let vr = PI * rho * rho * 2.0 * ROD_HALF;
+        let mut lo = Point3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let mut hi = Point3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        for i in 0..8 {
+            let q = pose.transform_point(Point3::new(
+                if i & 1 == 0 { -1.05 } else { 1.05 },
+                if i & 2 == 0 { -0.05 } else { 4.05 },
+                if i & 4 == 0 { -1.05 } else { 1.05 },
+            ));
+            lo = Point3::new(lo.x.min(q.x), lo.y.min(q.y), lo.z.min(q.z));
+            hi = Point3::new(hi.x.max(q.x), hi.y.max(q.y), hi.z.max(q.z));
+        }
+        bad.extend(review_every_op_consistent(
+            &format!("REVIEW two frusta, rod (node), {where_}"),
+            (&g, &|q| truth.depth(q)),
+            (&rod, &|q| sr.depth(q)),
+            (vg, vr),
+            (lo, hi),
+            1e-2,
+        ));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 #[cfg(test)]
 mod review_12227c {
     fn set(k: u32) {

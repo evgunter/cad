@@ -2531,7 +2531,21 @@ mod cover_rows {
             }
             other => format!("{other:?}"),
         };
-        panic!("REPORT ball {ball:?}: {report}");
+        let over_ball = match ConeRuledPose::decide_over(&cone(), &rod, &Reach::Ball(ball), band) {
+            Some(Ok(ConeRead::Pose(p))) => {
+                let st = format!("{:?}", p.stance());
+                let out = cone_ruled(p, band).map(|s| {
+                    let c = match s.components() {
+                        Components::Counted(l) => format!("{} listed", l.len()),
+                        _ => "not counted".to_owned(),
+                    };
+                    format!("{} nodes, {c}", s.nodes().len())
+                });
+                format!("stance {st}; cone_ruled {out:?}")
+            }
+            other => format!("{other:?}"),
+        };
+        panic!("REPORT ball {ball:?}: over the cover {report}; over its ball {over_ball}");
     }
 
     mod review_mutants {
