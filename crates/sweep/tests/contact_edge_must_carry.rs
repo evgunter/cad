@@ -643,22 +643,22 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// the vertex they share alone**: every face of the die with each edge
 /// rounded at that radius, asked whether it is `Embedded`. A cell that
 /// parts a flat from its corner's octant is a few radii wide, far under the
-/// share of the flat the walk's depth floor stops at. The pair needs about
-/// 240 splits past the floor at an ε of 1e-9 and 576 at 1e-11, the most that any
-/// body certified has been measured to take. Red where the question may take fewer
-/// (`topo::clearance`'s `FINE_SPLITS`).
+/// share of the flat the walk's depth floor stops at, so the two are parted
+/// whole and no cell of theirs is read (`topo::injective`'s
+/// `ball_rests_on_flat`).
 #[test]
 fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
     // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
-    // 1.37e-12: the pair refuses `Uncertified` at the departure after 40
-    // splits there; at 1e-12 it is told apart
+    // 1.37e-12: the ball and the round of an edge beside it refuse
+    // `Uncertified` at the departure after 40 splits there, across the arc
+    // they share. The flat and the ball are parted whole
     // (`work/embedgate/a-flat-and-a-tiny-corner-ball-refuse-at-the-departure-at-the-least-eps.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[test_utils::least_eps()],
         "a flat and a tiny corner ball are told apart past the depth floor",
         &[
-            "Refused(Uncertified { a: FaceKey(1v1), b: FaceKey(9v11), shared: Vertex(VertexKey(10v1)), arm: Departure, spent: Some(40) })",
+            "Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(13v1), shared: Edge(EdgeKey(31v3)), arm: Departure, spent: Some(40) })",
         ],
         a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor_row,
     );

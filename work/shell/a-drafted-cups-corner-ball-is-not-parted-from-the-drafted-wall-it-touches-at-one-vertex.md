@@ -2,8 +2,11 @@
 id: a-drafted-cups-corner-ball-is-not-parted-from-the-drafted-wall-it-touches-at-one-vertex
 kind: issue
 title: A drafted cup's rounded floor refuses the embedding question: a corner's ball and a drafted wall that it touches at the one vertex they share walk to the depth floor
-status: dispatched
+status: closed
 opened: 2026-12-30
+closed: 2026-12-30
+pr: 12391
+branch: shell/a-ball-and-a-wall-that-touch
 priority: P0
 cost: M
 ---
@@ -36,3 +39,10 @@ On `shell/cavity-gate-measure`, which has the switch:
 
     CAVITY_GATE=on cargo test -p sweep --test all -- --exact \
       shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_shells_at_every_size
+
+## Closed
+
+The pair is read whole, before any cell, by the ball's depth in the plane and how high up the ball the shared vertex stands
+(`topo::injective`'s `ball_rests_on_flat`; `crates/topo/README.md`, *The embedding question*). All 12 cavities are `Embedded` at
+ε 1e-9, 1e-6 and 1.37e-12, and so are the cups themselves at three sizes and three drafts
+(`shell_drafted_cup::a_drafted_cup_with_a_rounded_floor_is_embedded`).

@@ -21,6 +21,14 @@ PR 9580 (ONEROUND) moved the least ε the gate runs from 1e-12 to 1.37e-12, and 
 was the first to run it there. Pinned red at the least ε at main's reading, on GREEN's
 `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
 
+**The flat and the ball are no longer the pair that refuses** (SHELL, 2026-12-30): they are parted whole
+(`injective`'s `ball_rests_on_flat`), and the walk goes on to another pair at 1.37e-12, the ball and the
+round of an edge beside it, across the arc that they share. The pin says so:
+
+    Refused(Uncertified { a: FaceKey(8v3), b: FaceKey(13v1), shared: Edge(EdgeKey(31v3)), arm: Departure, spent: Some(40) })
+
+PR 12119 (open) reads that pair.
+
 ## Fix
 
 Read whether the pair past the depth floor is in band at 1.37e-12 by its own sizes (then the row
