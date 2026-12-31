@@ -15,25 +15,25 @@ use super::*;
 /// A plane along the axis of [`ring`]`(2)`, `off` from it, its normal at
 /// azimuth `turn`.
 #[derive(Clone, Copy, Debug)]
-struct Cut {
-    turn: f64,
-    off: f64,
+pub(super) struct Cut {
+    pub(super) turn: f64,
+    pub(super) off: f64,
 }
 
 impl Cut {
     /// The distance of the image's point at `t` from the axis's own point of
     /// the plane, along the parallel's chord: `NaN` off the oval.
-    fn half_chord(self, t: f64) -> f64 {
+    pub(super) fn half_chord(self, t: f64) -> f64 {
         let rho = 2.0 + 0.5 * t.cos();
         (rho * rho - self.off * self.off).sqrt()
     }
 
-    fn azimuth(self, t: f64) -> f64 {
+    pub(super) fn azimuth(self, t: f64) -> f64 {
         self.turn + self.half_chord(t).atan2(self.off)
     }
 
     /// `du/dt` of the image.
-    fn slope(self, t: f64) -> f64 {
+    pub(super) fn slope(self, t: f64) -> f64 {
         let rho = 2.0 + 0.5 * t.cos();
         -self.off * 0.5 * t.sin() / (rho * self.half_chord(t))
     }
@@ -64,24 +64,24 @@ impl Cut {
 /// A corner at the oval's point at `t`: the line kept, the way it leaves
 /// (`±1`, up its own axis), and the way the wall leaves (`±1`, along `t`).
 #[derive(Clone, Copy, Debug)]
-struct Corner {
-    cut: Cut,
-    t: f64,
-    kept: Kept,
-    line: f64,
-    wall: f64,
+pub(super) struct Corner {
+    pub(super) cut: Cut,
+    pub(super) t: f64,
+    pub(super) kept: Kept,
+    pub(super) line: f64,
+    pub(super) wall: f64,
     /// How far each of the two runs, in the chart.
-    runs: (f64, f64),
+    pub(super) runs: (f64, f64),
 }
 
 impl Corner {
-    fn at(self) -> (f64, f64) {
+    pub(super) fn at(self) -> (f64, f64) {
         (self.cut.azimuth(self.t), self.t)
     }
 
     /// The angle round from the line to the wall on the surface, to the left,
     /// in `(0, 2π]`: what the face of [`Self::face`] spans at the vertex.
-    fn turns(self) -> f64 {
+    pub(super) fn turns(self) -> f64 {
         let (su, sv) = (2.0 + 0.5 * self.t.cos(), 0.5);
         let line = match self.kept {
             Kept::Parallel => (self.line, 0.0),
@@ -99,7 +99,7 @@ impl Corner {
     /// The face left of the line, from it round to the wall: the loop comes to
     /// vertex 1 down the wall (edge 2, vertex 3) and leaves along the line
     /// (edge 1, vertex 2).
-    fn face(self) -> Boundary {
+    pub(super) fn face(self) -> Boundary {
         let (at, (along, over)) = (self.at(), self.runs);
         let far = self.line * along;
         let (mut line, tip) = match self.kept {
@@ -140,14 +140,14 @@ impl Corner {
     }
 
     /// [`Self::face`], its sense the one that puts it on the convex side.
-    fn face_convex(self) -> Boundary {
+    pub(super) fn face_convex(self) -> Boundary {
         let mut b = self.face();
         b.sense = geom_brep::FaceSense::of_same_sense(self.turns() < PI);
         b
     }
 
     /// Whether the wall comes back over the line itself, which bounds no face.
-    fn crosses_itself(self) -> bool {
+    pub(super) fn crosses_itself(self) -> bool {
         let at = self.at();
         let away = |k: i32| {
             let t = self.t + self.wall * self.runs.1 * f64::from(k) / 64.0;
@@ -162,7 +162,7 @@ impl Corner {
     /// Whether the chart point is on [`Self::face`], within the two edges'
     /// reach of the vertex, as seen from two points of it: rounding decides a
     /// segment that grazes the vertex, and no far point grazes it from both.
-    fn holds(self, p: (f64, f64)) -> bool {
+    pub(super) fn holds(self, p: (f64, f64)) -> bool {
         self.sees(1.0 / 3.0, p) && self.sees(2.0 / 3.0, p)
     }
 
@@ -359,7 +359,7 @@ fn a_wall_that_turns_back_in_the_cell_is_not_read_there() {
 /// A corner whose wall leaves up its tube from just short of the inner equator,
 /// turns there and comes back past the continuation of the meridian, which leaves
 /// down: no end of either edge is near.
-fn comes_back() -> Corner {
+pub(super) fn comes_back() -> Corner {
     Corner {
         cut: Cut {
             turn: 0.4,
@@ -631,7 +631,7 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
 
 /// The horn `short` rad before the inner equator: the wall leaves up beside its
 /// meridian, turns on the equator and is back over the meridian as far past it.
-fn horn(short: f64) -> Corner {
+pub(super) fn horn(short: f64) -> Corner {
     Corner {
         cut: Cut {
             turn: 0.4,
@@ -646,7 +646,7 @@ fn horn(short: f64) -> Corner {
 }
 
 /// How far [`horn`]'s wall gets off its meridian before it comes back, in metres.
-fn off_the_meridian(short: f64) -> f64 {
+pub(super) fn off_the_meridian(short: f64) -> f64 {
     let cut = horn(short).cut;
     (cut.azimuth(PI) - cut.azimuth(PI - short)).abs() * 1.5
 }

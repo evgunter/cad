@@ -86,3 +86,9 @@ axis), `walls_run` (both wall images) or a straight run holds, and none does. Th
 two-piece reading is closed too: `is_notch` admits a torus only for
 `Reading::Wedge`, and `Reading::Curve` only on a cylinder off a conic.
 Next step: treat the meridian beside a shared spiric as its own unit.
+
+## 2026-12-28: the meridian beside a spiric is read, where convex
+
+`reading_in` gives a meridian beside a wall image a reading from either edge, so
+the bent tube's torus corner, at about 170 degrees, is no longer one that nothing
+reads. The plane's corner there is reflex, and the bent tube was not run again.

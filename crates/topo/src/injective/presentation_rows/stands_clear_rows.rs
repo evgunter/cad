@@ -148,8 +148,9 @@ fn a_curve_along_a_spline_charts_end_is_read_by_the_net_it_ends() {
 /// there. A row's points are how far they lie to the face's side of the line,
 /// which is up the axis or `down` it, and how far inside the domain's end. Read
 /// in the cell `reach` to either side of the line, where the domain runs on past
-/// it, and `reach` along it.
+/// it, and `reach` along it, with the line `shared` (edge `1`) or the rim (`0`).
 fn at_an_end(
+    shared: usize,
     (axis, held, down): (Axis, f64, bool),
     upper: bool,
     row: [(f64, f64); 3],
@@ -258,7 +259,7 @@ fn at_an_end(
         local: &local,
         ball: Ball::holding(origin(), origin()),
     };
-    match present_chart(&piece, &[1], &[vertex(1)], band()) {
+    match present_chart(&piece, &[shared], &[vertex(1)], band()) {
         Ok(Presentation::Of(_)) => Ok(()),
         Ok(_) => panic!("in one piece"),
         Err(e) => Err(e),
@@ -268,7 +269,8 @@ fn at_an_end(
 /// **A corner on any end of a spline chart's knot domain is presented**: a
 /// shared line comes up to the end, and the face's rim leaves it along the end,
 /// as the top of a spline wall leaves a generator the wall is cut along. At both
-/// ends of both axes, the line inside the domain or on a side of it too.
+/// ends of both axes, the line inside the domain or on a side of it too, and
+/// whichever of the two is the shared one.
 ///
 /// *Breaks if* the rim is read as never clear of the line where its box has no
 /// height and the domain runs no further.
@@ -278,11 +280,15 @@ fn a_rim_along_any_end_of_a_spline_charts_domain_makes_a_corner_that_is_read() {
     for axis in [Axis::U, Axis::V] {
         for upper in [false, true] {
             for down in [false, true] {
-                for held in [0.5, if down { 1.0 } else { 0.0 }] {
+                for (held, shared) in [0.5, if down { 1.0 } else { 0.0 }]
+                    .into_iter()
+                    .flat_map(|held| [(held, 1), (held, 0)])
+                {
                     assert_eq!(
-                        at_an_end((axis, held, down), upper, row, 0.02),
+                        at_an_end(shared, (axis, held, down), upper, row, 0.02),
                         Ok(()),
-                        "{axis:?} held at {held}, the upper end {upper}, the face down it {down}"
+                        "{axis:?} held at {held}, the upper end {upper}, the face down it \
+                         {down}, edge {shared} shared"
                     );
                 }
             }
@@ -292,6 +298,7 @@ fn a_rim_along_any_end_of_a_spline_charts_domain_makes_a_corner_that_is_read() {
 
 /// **One that turns back before it has left the band is refused at every end**:
 /// the rim gets a tenth of the band off the line and crosses it, past the cell.
+/// So whichever of the two is shared.
 ///
 /// *Breaks if* a rim on the domain's end is read as clear unasked.
 #[test]
@@ -302,11 +309,14 @@ fn a_rim_back_over_the_line_within_the_band_is_refused_at_any_end() {
     for axis in [Axis::U, Axis::V] {
         for upper in [false, true] {
             for down in [false, true] {
-                assert_eq!(
-                    at_an_end((axis, 0.5, down), upper, row, 0.1 * s),
-                    refused(),
-                    "{axis:?}, the upper end {upper}, the face down it {down}"
-                );
+                for shared in [1, 0] {
+                    assert_eq!(
+                        at_an_end(shared, (axis, 0.5, down), upper, row, 0.1 * s),
+                        refused(),
+                        "{axis:?}, the upper end {upper}, the face down it {down}, edge \
+                         {shared} shared"
+                    );
+                }
             }
         }
     }

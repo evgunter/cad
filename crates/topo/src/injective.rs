@@ -19644,10 +19644,9 @@ enum Reading {
     /// not decided to advance along `u` ([`wedge_advances`]).
     Wedge,
     /// The shared edge is a coordinate line of a cylinder's chart, the
-    /// other edge a harmonic or projected chart curve; or a parallel of a
-    /// torus's, the other edge a wall image; or a parallel or a meridian
-    /// of a torus's, the other edge a section's projected image; or a
-    /// ruling or a rim's arc
+    /// other edge a harmonic or projected chart curve; or a parallel or a
+    /// meridian of a torus's, the other edge a wall image or a section's
+    /// projected image; or a ruling or a rim's arc
     /// of a cone's, the other edge a section ellipse's focal image or a
     /// projected image; or a parallel or a meridian of a sphere's, the
     /// other edge a circle off it, its projected image; or, on any of
@@ -19674,8 +19673,8 @@ enum Reflex {
     OneRun,
     /// Nothing: the line's refusal stands. A cylinder's, a cone's, a
     /// sphere's or a spline chart's line corner, whose run no reading
-    /// takes, and a torus's corner of two lines or of a line and a
-    /// projected row.
+    /// takes, and a torus's corner of two lines, of a line and a
+    /// projected row, or of a meridian and a wall image.
     Unread,
 }
 
@@ -19738,6 +19737,9 @@ fn reading_in(
     }
     if curved(e) {
         let straight = straight(s, o, c.vertex).is_some();
+        if straight && opens(s, b, o, e, c.vertex, band) == Some(Opens::Never) {
+            return None;
+        }
         if let Some((w, we)) = wall_image(s, e) {
             if let Some((wo, ww)) = wall_image(s, o) {
                 if along_v((e, &we), (o, &ww), c.vertex).is_none()
@@ -19749,7 +19751,15 @@ fn reading_in(
                 }
                 return Some(Reading::Walls(w, wo));
             }
-            return (straight && parallel(o)).then_some(Reading::Wall(w));
+            // Beside a parallel it is a graph over the tube, read by its own
+            // closed form; beside a meridian, as any curve beside a line.
+            return if !straight {
+                None
+            } else if parallel(o) {
+                Some(Reading::Wall(w))
+            } else {
+                reads_curve(s, e, band).then_some(Reading::Curve)
+            };
         }
         if !reads_curve(s, e, band) {
             return None;
@@ -19792,8 +19802,8 @@ fn reading_in(
         // why). On a sphere the line is a parallel or a
         // meridian, of the stored chart or of a pose ([`present_posed`]),
         // and the curve a circle off it, its projected row. On a torus
-        // the line is a parallel beside a wall image, or a parallel or a
-        // meridian beside a section's projected row; a harmonic curve is
+        // the line is a parallel or a meridian beside a wall image or a
+        // section's projected row; a harmonic curve is
         // not argued. On a cone the line is a
         // ruling or a rim's arc and the curve a section ellipse's focal
         // image. On a spline chart the line is an iso of the net and the
@@ -19809,6 +19819,10 @@ fn reading_in(
         // read, whichever way it leaves: order two asks the row's second
         // rate ([`ChartCurve::second_rate`]), and a projected row has none
         // (`geom_brep::Pcurve::second_rate_box`), so its bend is undecided.
+        //
+        // **Beside a wall image** the same holds, off a meridian as off a
+        // parallel. A meridian reads one that leaves it at an angle
+        // ([`opens`]).
         //
         // The other edge may be a coordinate line too: its path is the
         // segment between its ends' chart points ([`wall_paths`]), whose
@@ -19836,10 +19850,76 @@ fn reading_in(
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
+            Surface::Torus { .. }
+                if curve.wall().is_some()
+                    && opens(s, b, e, o, c.vertex, band) == Some(Opens::AtAnAngle) =>
+            {
+                Reflex::Unread
+            }
             Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
         };
         Some(Reading::Line(path, reflex))
+    }
+}
+
+/// **How a corner of a straight edge and a curve opens**, read off the two edges
+/// and no cell ([`opens`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opens {
+    /// The curve leaves the line at a decided angle, and gets clear of it.
+    AtAnAngle,
+    /// The curve leaves tangent to the line, along its continuation.
+    Straight,
+    /// No cell tells which side of the line the curve is on.
+    Never,
+}
+
+/// **How the corner at `v` of the straight edge `line` and the curve `curve`
+/// opens**: `None` where neither is read there, or, for a curve that is no torus's
+/// wall image, where it is tangent to the line or tier 3 tied the two, which is left
+/// to the readings of a tied corner. No reading takes a tie on a torus.
+///
+/// **A torus's wall image** (`geom_brep::SpiricImage::Wall`) runs one way in `v`
+/// throughout, so off a parallel it always opens. **Its azimuth turns, at the
+/// two equators**, so off a meridian:
+/// - away from the equators it leaves at an angle, and a cell that holds the
+///   turn is left to be split;
+/// - at an equator it is tangent. Back along the meridian no cell reads the horn.
+///   Along the meridian's continuation the corner is straight: the wall, a graph
+///   over `v`, is read with the meridian as one run; the meridian reads nothing,
+///   as a second rate would tell the side and a spiric states none
+///   (`geom_brep::Pcurve::second_rate_box`);
+/// - a hair before an equator it is back over the meridian within the band
+///   ([`stands_clear`]);
+/// - on a plane that does not pass inside the inner equator, `|d| ≥ R − r`, the
+///   azimuth's rate has no bound at any point, and the corner is not read.
+fn opens(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    line: &Rim,
+    curve: &Rim,
+    v: VertexKey,
+    band: Band,
+) -> Option<Opens> {
+    let (away, _) = straight(s, line, v)?;
+    let (end, t_v, span) = end_param(curve, v)?;
+    let form = form_of(s, curve, band)?;
+    let h = form.chart();
+    let tied = || tie_between(b, v, |e| e == line.key, |e| e == curve.key).is_some();
+    if h.wall().is_none() && tied() {
+        return None;
+    }
+    let on_chart = Presented::corner_rect(s, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
+    let clear = stands_clear(&on_chart, away, h, span, end, band);
+    let [du, dv] = tangent_away(h, end, t_v);
+    let off = away[0] * dv - away[1] * du;
+    match enclosure_sign_as(off, InjectiveRead::CornerDeparts) {
+        Some(_) if clear => Some(Opens::AtAnAngle),
+        Some(_) => Some(Opens::Never),
+        None if h.wall().is_none() => None,
+        None if clear => Some(Opens::Straight),
+        None => Some(Opens::Never),
     }
 }
 
@@ -71574,38 +71654,6 @@ mod presentation_rows {
         }
     }
 
-    /// **A meridian corner on a torus is read by neither corner
-    /// reading** ([`reading`]): the wall leaving a meridian into the
-    /// face's side, with either edge shared, refuses `Structural` — the
-    /// readings argue parallels only. Red if a meridian is admitted.
-    #[test]
-    fn a_meridian_corner_of_a_wall_refuses_typed() {
-        let s = ring(2.0);
-        let mut b = walled(
-            vec![
-                wall_rim(1, [1, 2], (1.0, 2.0), true),
-                meridian(2, [1, 3], g(1.0), (1.0, 0.5)),
-            ],
-            &[
-                (1, on_ring(g(1.0), 1.0)),
-                (2, on_ring(g(2.0), 2.0)),
-                (3, on_ring(g(1.0), 0.5)),
-            ],
-            geom_brep::FaceSense::ALONG,
-        );
-        b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (0.4, 2.5)]);
-        let local = at_the_corner();
-        let cell = ((g(1.0) - 0.01, g(1.0) + 0.01), (0.99, 1.01));
-        for shared in [0, 1] {
-            let got = on_wall(&s, &b, &local, (&[shared][..], &[vertex(1)]), cell);
-            assert!(
-                got.as_ref().err() == Some(&Unpresented::Structural(Stuck::at(vertex(1)))),
-                "shared edge {shared}: {:?}",
-                got.err()
-            );
-        }
-    }
-
     /// **A reflex line corner's thin cell is not read vacuous**
     /// ([`present_line_corner`]): the cell reaching just past the
     /// parallel onto its non-face side clips to a thin rectangle, but the
@@ -77912,6 +77960,8 @@ mod presentation_rows {
     mod fold_near_side_rows;
     #[cfg(test)]
     mod held_edge_rows;
+    #[cfg(test)]
+    mod meridian_wall_rows;
     #[cfg(test)]
     mod next_edge_off_the_vertex_rows;
     #[cfg(test)]
