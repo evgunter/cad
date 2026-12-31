@@ -3474,7 +3474,8 @@ enum ChainRead {
 ///   spanning the carrier between its `ends`, and nothing else.
 ///
 /// The region is [`chart_tube`] at `pad`, the ladder's `rung`
-/// over each axis's chart speed.
+/// over each axis's chart speed. A ladder, which probes one pcurve at many
+/// rungs, asks [`probe_chain`] over the chain it holds.
 ///
 /// The chain is read as far as `read` ([`ChainRead`]).
 ///
@@ -3518,12 +3519,7 @@ fn probe_chain<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<Option<Rung>, SsiError> {
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
-    let &Chain {
-        pcurve,
-        nodes,
-        ref tangents,
-        ..
-    } = chain;
+    let (pcurve, nodes) = (chain.pcurve, chain.nodes);
     let Some((spans, windows)) = chain.windows(pad, layout) else {
         return Ok(None);
     };
@@ -3531,7 +3527,7 @@ fn probe_chain<T: Decide + Bounds + CertifiedEnclosure>(
     // unusable tangent at one refuses at this rung rather than sending
     // the ladder down rungs that read the same tangent.
     let usable = || spans.iter().all(|s| chart_tangent(pcurve, s.mid).is_some());
-    if !tangents.get_or_init(usable) {
+    if !chain.tangents.get_or_init(usable) {
         return Err(SsiError::TubeDegenerate(
             super::TubeDegeneracy::PcurveTangentUnusable,
         ));
