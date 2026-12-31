@@ -48,3 +48,31 @@ The 12-30 nightly (run 52686364831, main at e530b1350b) fails 156 tests, 35 of t
 | `topo::all union_flush_onto_edge_contact::two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op` | 1E-06 default least  |
 | `viewer::all node_badges::every_surface_names_the_row_the_tree_names_for_a_chained_node` | 1E-06 default least  |
 | `viewer::all placement_editor::a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once` | 1E-06 default least  |
+
+## Lane C's fifteen non-sweep rows and the render lanes (GREEN, lane C, PR 12394)
+
+Each merge was found by bisecting main's first-parent merges between the 12-29
+nightly (`ea04d42367a`) and this one (`e530b1350b`), in a debug build at 1e-6, and
+checked against the merge before it. Every row below was red on main `286141ec3fb`
+at the ε the table names. Lane B takes the 21 sweep rows.
+
+| test | at ε | what | row |
+|---|---|---|---|
+| `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` | all | turned at SHELL PR 12068 (opening mode), whose F105 row says `Kind: search.` and no door that says so cites it; pinned | `work/shell/the-f105-row-argues-a-search-that-no-door-steers.md` |
+| `deny_unknown_fields_census::the_walk_still_sees_every_attribute_site` | all | turned at SHELL PR 12068: `ShellOpen`'s `deny_unknown_fields` sat inside a multi-line attribute that the walk does not read; written on its own line (the census's missing entry) | none |
+| `a_lofts_cap_rim_is_its_walls_row::a_loft_whose_walls_overshoot_their_sections_round_trips` | 1e-6 | turned at SHELL PR 12078 (a NaN margin on three rounded rectangles); pinned | `work/shell/a-loft-of-three-rounded-rectangles-reads-a-nan-margin-at-1e-6-since-open-conic-offset.md` |
+| `bands_of_one_round_wall_come_back::a_wall_of_ours_cut_on_a_slant_round_trips` | all | turned at SECTARMS PR 12075 (the steep cone's second trip prints otherwise); pinned | `work/sectarms/a-steep-cone-cut-in-a-hyperbola-prints-another-second-trip-since-pr-12075.md` |
+| `a_document_sweeps_along_a_screw::a_tangency_to_a_rods_wall_is_unproven`, `node_badges::every_surface_names_the_row_the_tree_names_for_a_chained_node`, `placement_editor::a_circular_pattern_copy_is_a_target_whose_rotation_is_applied_once` | all | turned at PERF PR 11250, which marks every name of an instance's copy with its part on purpose; re-blessed to the marked names | none |
+| `intent_dprime3_assemble_product_slot::a_block_that_ends_in_the_band_of_a_change_over_refuses_in_every_order` | 1e-6, least | red since BORDERS PR 11337 added it: its 3e-9 offset is in the band only at 1e-9; pinned | `work/borders/a-block-ending-in-a-change-overs-band-is-asked-3e-9-off-at-every-eps.md` |
+| `union_flush_onto_edge_contact::every_tied_strut_witness_holds_with_its_vertex_pairs_reversed` | all | turned at HONEONE PR 12311 too (red on main `286141ec3fb` at 1e-6); passes at all three ε on main `5334776a989`, after SPEED PRs 12397 and 12396 (the only kernel changes between); settled on main | none |
+| `ops_over_an_overlapping_assemble::each_side_of_a_split_says_what_its_own_gate_left_unread` | all | turned at ATREST PR 12236, which reads two flat faces on one plane whose outlines hold an arc: each side's round cap pair is read, one pair left; re-blessed | none |
+| `a_vertex_through_a_declared_seat::a_seat_met_with_a_seat_refuses_at_the_carry` | all | turned at ATREST PR 12236: the seat met with the split post builds where the carry refused it unread; pinned | `work/atrest/a-seat-met-with-a-split-post-builds-where-the-carry-refused-since-pr-12236.md` |
+| `a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name` | all | turned at LOFTMATCH PR 12204 (turns of a loft's edge): the tube closed on itself at 0 and 0.5 splits where it refused; pinned | `work/loftmatch/a-plane-across-a-tube-closed-on-itself-splits-where-it-refused-since-pr-12204.md` |
+| three of the four `union_flush_onto_edge_contact` rows | all | turned at HONEONE PR 12311 (the wedge lever): each op the row asks to refuse as an overlap refuses its wedges undecided in band; pinned | `work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md` |
+
+**The render lanes.** The job was cut off by the hosted runner's shutdown signal at
+06:13, 42 minutes into its 200, while it was still compiling for
+`r1_gallery_probe`. No scene, sheet or montage ran, so nothing in the code is red
+there. Held for the next nightly to read; not re-run by hand.
+
+Nothing here traces to NEARPOINT.
