@@ -22,12 +22,12 @@ A job waited about a minute for a runner, so none of this is queue.
 
 | job | ends the run in | build, median (max) | tests, median (max) |
 |---|---|---|---|
-| `test (kernel)` | 10 | 648 s (887) | default ε 175 s (1,451), extra ε 192 s (368) |
-| `slow set` | 10 | 510 s (1,035) | 397 s (2,109) |
+| `test (kernel)` | 10 | 690 s (887) | default ε 186 s (280), extra ε 196 s (368) |
+| `slow set` | 10 | 557 s (1,002) | 400 s (2,109) |
 | `lint` | 2 | | |
 | `sym instrument`, `demos` | 1 each | | |
 
-The kernel's sources grew by about a fifth in the four days before, and every
+The sources of the kernel's crates grew by 16% from 12-26 to 12-30, and every
 build with them. On most kernel diffs both jobs build geom-brep, topo and sweep
 on one 4-core runner: four or five test binaries that wait for each other's
 cores, and all their tests after.
@@ -64,9 +64,11 @@ With geom-brep left in `kernel` the longer shard took 1,116 on the 7763, so its
 tests moved. On one 4-core box the build alone is 717 whole.
 
 The slow set's selections of four merged PRs, build and tests, seconds. The
-whole is the PR's own run, as many as it had that day:
+whole is the PR's own run, as many as it had that day, at an earlier head than
+the merge that the parts ran (339 tests for 12285's whole, 385 in its parts).
+Entries count a test once for each time the slow set lists it:
 
-| PR | tests selected | whole | longest part | parts |
+| PR | entries selected | whole | longest part | parts |
 |---|---|---|---|---|
 | 12113 | 192 | 1,557 | 763 | geom-brep 465 and 763, the rest 438 |
 | 12285 | 390 | 1,701 | 721 | geom-brep 338 and 672, topo 307 and 266, the rest 721 |
@@ -78,30 +80,42 @@ sweep's, eight to ten.
 
 ## What it should come to
 
-The 24 runs replayed with those ratios and each slow test's own time: 26.3
-minutes at the median to 18.3, p90 32.1 to 28.9. The slow set's runner minutes
-in them go from 443 to 744, about five hours a day, and each kernel run holds
-one more runner.
+The 24 runs replayed, with each slow test's own time: 26.3 minutes at the median
+to 18.3, 18.9 or 19.1, and p90 32.1 to 28.9. The three medians are for what was
+not measured: 11 of the 24 ran all of geom-brep, sweep and topo, whose saving
+the first table has, and the others are given the same saving, half of it where
+two of the three ran, or none. So the margin under 20 is about a minute, and 8
+to 10 of the 24 stay over it.
+
+The slow set's runner minutes in them go from 443 to 744, about five hours a
+day, and most kernel runs hold one more runner.
 
 ## Tried and dropped
 
 - **Halving every large selection as it stands**, both halves building the same:
-  21.1 in the same replay, since each half still waits for sweep's build. In
-  three, 19.6 for more runner minutes than by crate.
+  21.7 where the parts by crate give 18.3, since each half still waits for
+  sweep's build. In three, 19.6, for more runner minutes than by crate.
+- **Two runners for the rest as well**, from 25 tests up: 17.7, for a tenth more
+  runner minutes. Worth having if the margin goes.
 - **topo's and geom-brep's unit-test harnesses at opt 1 in that job.** Each
   crate alone gains: topo's 131 tests took 374 s for 816, for 430 s of build and
   not 246. Beside sweep's build it loses: the same half of one selection, on one
-  CPU, 953 s at opt 1 and 897 at opt 0. Every test binary at opt 1 halves the
-  tests and takes the build from about 500 s to 900 or more.
+  CPU, 953 s at opt 1 and 897 at opt 0. Every test binary at opt 1 cuts the
+  tests by a tenth to a half, and takes the build from about 500 s to 900 or
+  more.
 
 ## Left
 
-What ends a run after this is the slow set's part with sweep's tests, lint, and
-a few single tests of five to sixteen minutes, which no split shortens:
+In the replay `test (kernel)`, by its longer shard, still ends 8 to 11 of the 24
+runs and the slow set 8 or 9, mostly by the part with sweep's tests. Then lint.
+Two single tests take over nine minutes, and no split shortens them:
 
 - `geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height`, 560 s;
-- `topo tongue_rows::…::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded`, 638 s at each scalar;
-- `topo boolean::section_cert::cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section`, 957 s.
+- `topo tongue_rows::…::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded`, 638 s at each scalar.
+
+For the first three days the drift check's `sweep` job has only the readings of
+runs after the merge, and `kernel` sets the older ones of sweep and geom-brep
+aside, so a drift there waits for three new runs to be seen.
 
 ## Done when
 

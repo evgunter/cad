@@ -33,7 +33,7 @@ faster than FASTEST times the median one, so SCREEN is BAR times FASTEST
 up from U10's typical 1.73 misses tests there). A candidate the `ci`
 profile no longer runs (moved to the slow set, renamed, removed since) is
 listed and not timed. A reading of a package this shard's build does not
-hold (`test-utils`, which a closure run may test in either of the others) is another
+hold (`test-utils`, which a closure run may test in another shard) is that
 shard's, and is set aside.
 
 WHAT IT CANNOT SEE. PR runs are scoped to what the diff reaches, so a test
@@ -62,6 +62,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shlex
 import statistics
 import subprocess
@@ -76,7 +77,9 @@ BAR = alone.BAR
 SCREEN = BAR * alone.FASTEST
 MIN_READINGS = 3
 HOURS = 72
-MAX_REPORTS = 350
+# Each report is a request, three shards read them at once, and GitHub allows a
+# workflow's token 1,000 an hour.
+MAX_REPORTS = 300
 ANNOTATED = 3
 CONFIG = ".config/nextest.toml"
 
@@ -94,14 +97,19 @@ def _error(title: str, message: str) -> None:
     print(f"::error title={_escape(title, True)}::{_escape(message)}")
 
 
-def shard_scope(shard: str) -> str:
+def shard_scopes() -> dict[str, str]:
+    """Each of the gate's shards, and its scope on a run that builds everything."""
     here = Path(__file__).resolve().parent
     spec = importlib.util.spec_from_file_location("ci_filter", here / "ci-filter.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     _, shards = mod.test_shards("all", "--workspace", "true")
-    scopes = {s["shard"]: s["scope"] for s in json.loads(shards)}
+    return {s["shard"]: s["scope"] for s in json.loads(shards)}
+
+
+def shard_scope(shard: str) -> str:
+    scopes = shard_scopes()
     if shard not in scopes:
         raise SystemExit(f"no shard {shard!r}; the gate's are {sorted(scopes)}")
     return scopes[shard]
@@ -380,6 +388,15 @@ def gather_selftest(tmp: Path) -> None:
 
 def selftest() -> int:
     import tempfile
+
+    root = Path(__file__).resolve().parent.parent
+    matrix = re.search(
+        r"^ +shard: \[(.*)\]$", (root / ".github/workflows/fast-set-drift.yml").read_text(), re.M
+    )
+    assert matrix, "fast-set-drift.yml lists the shards it times"
+    assert set(matrix[1].split(", ")) == set(shard_scopes()), (
+        f"fast-set-drift.yml times {matrix[1]}; the gate's shards are {', '.join(shard_scopes())}"
+    )
 
     assert SCREEN == BAR * alone.FASTEST == 0.1875, (
         "a contended reading is no faster than the test alone on its runner, and no runner is "

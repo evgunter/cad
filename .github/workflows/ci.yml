@@ -567,9 +567,10 @@ jobs:
             scripts/check-fast-set-times.py --new-since "$BASE" --carried-from $CARRIED > "$RUNNER_TEMP/new-tests.txt"
           fi
           echo "$(wc -w < "$RUNNER_TEMP/new-tests.txt") tokens: the diff's added Rust identifiers, and the fns and modules of the files it edits"
-      # The kernel and sweep shards build the same big test crates as the slow set below, and
-      # their runner was killed the same way (exit 143, mid-`build`): jobs 161250786987
-      # and 161260831065, and both tries of run 52143218429.
+      # These shards build the same big test crates as the slow set below, and
+      # one runner that built them all was killed the same way (exit 143,
+      # mid-`build`): jobs 161250786987 and 161260831065, and both tries of run
+      # 52143218429.
       - name: a 16 GB swap file (several big test crates may compile at once)
         run: |
           if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
@@ -670,7 +671,7 @@ jobs:
         run: |
           set -o pipefail
           # Each shard checks the entries of the packages it built; an entry
-          # naming no workspace member is dead in either. viewer's entries are
+          # naming no workspace member is dead in each. viewer's entries are
           # the viewer job's to check: this listing has no `app` feature, so a
           # test under `app::` is in it as no test at all.
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"

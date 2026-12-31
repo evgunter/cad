@@ -3253,7 +3253,7 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
 
 # A PACKAGE WITH THIS MANY SELECTED TESTS HAS RUNNERS OF ITS OWN, two of them.
 # Slow tests keep four cores busy, so a large selection's time is the run's: of
-# 30 `slow set` jobs of 2026-12-30 and 31, 13 of the 17 that had such a package
+# 30 `slow set` jobs of 2026-12-30 and 31, 13 of the 17 with such a package
 # tested for 9.9 to 35 minutes, and the 13 others for 6.6 or less. By package,
 # because a part then builds its own test binaries alone: geom-brep's take a
 # minute or two, and wait nine for sweep's when one runner builds both.
@@ -3275,17 +3275,17 @@ def slow_parts(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> li
     large = sorted(p for p, own in by_pkg.items() if len(own) >= SLOW_OWN_PART)
     rest = [(b, n) for b, n in chosen if b.split("::")[0] not in large]
     parts = [
-        {"part": f"{p} {k}/2", **slow_shard(pairs, by_pkg[p]), "slice": f"{k}/2"}
+        {"part": f"{p} {k}/2", **slow_build(pairs, by_pkg[p]), "slice": f"{k}/2"}
         for p in large
         for k in (1, 2)
     ]
     if rest:
         name = "the rest" if large else "the tests this diff adds or edits"
-        parts.append({"part": name, **slow_shard(pairs, rest), "slice": "1/1"})
+        parts.append({"part": name, **slow_build(pairs, rest), "slice": "1/1"})
     return parts
 
 
-def slow_shard(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> dict[str, str]:
+def slow_build(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> dict[str, str]:
     """What it takes to build and run `chosen`, entries of the slow set
     `pairs`: one filterset (`expr`), the packages owning them (`scope`), and
     the test targets holding them (`targets`): `--lib` for a binary id naming
@@ -4513,8 +4513,8 @@ def _selftest_test_shards(t: str) -> None:
     """The test job's matrix, through the CLI on the fixture (where `verbs` and
     `stl` are the roster members) and, for the scopes no fixture diff can draw,
     through `test_shards` directly."""
-    def shards(*halves: tuple[str, str]) -> str:
-        return json.dumps([{"shard": n, "scope": s} for n, s in halves], separators=(",", ":"))
+    def shards(*parts: tuple[str, str]) -> str:
+        return json.dumps([{"shard": n, "scope": s} for n, s in parts], separators=(",", ":"))
 
     kernel = ("--workspace --exclude verbs --exclude editor-core --exclude pncad"
               " --exclude pncad-py --exclude viewer --exclude mesh"
@@ -4585,6 +4585,17 @@ def _selftest_test_shards(t: str) -> None:
         got = test_shards(*args)
         if got != want:
             raise SystemExit(f"ci-filter selftest FAILED: test shards: {what}: got {got}, want {want}")
+    # Whatever the scope, each of its packages is in one shard and one alone.
+    names = [*APP_SHARD, *SWEEP_SHARD, "topo", "geom", "test-utils"]
+    for left_out in (None, *names):
+        pkgs = [p for p in names if p != left_out]
+        for scope in (pkgs, [left_out] if left_out else []):
+            if not scope:
+                continue
+            _, got = test_shards("closure", " ".join(f"-p {p}" for p in scope), "true")
+            held = sorted(" ".join(s["scope"] for s in json.loads(got)).replace("-p ", "").split())
+            if held != sorted({*scope, "test-utils"}):
+                raise SystemExit(f"ci-filter selftest FAILED: test shards: {scope} is built as {held}")
     try:
         got = test_shards("docs", "", "true")
     except ShardError:
@@ -4643,10 +4654,18 @@ def _selftest_slow_parts(t: str) -> None:
         got = [(p["part"], p["scope"], p["targets"], p["slice"]) for p in parts]
         if got != want:
             raise SystemExit(f"ci-filter selftest FAILED: slow parts: {n} of topo's and {m} of geom's: {got}, want {want}")
-        # Every selected test is in one part, or in both slices of one.
-        held = sorted({(b, p["scope"]) for p in parts for b in {x for x, _ in pairs} if f"binary_id({b})" in p["expr"]})
-        if [b for b, _ in held] != sorted({b for b, _ in pairs}):
-            raise SystemExit(f"ci-filter selftest FAILED: slow parts: a binary is in no part or in two: {held}")
+        # Every selected test is in one part, or in all the slices of one.
+        ran: list[tuple[str, str]] = []
+        for expr in {p["expr"] for p in parts}:
+            slices = sorted(p["slice"] for p in parts if p["expr"] == expr)
+            if slices != [f"{k}/{len(slices)}" for k in range(1, len(slices) + 1)]:
+                raise SystemExit(f"ci-filter selftest FAILED: slow parts: {expr} runs in slices {slices}")
+            ran += slow_set.chosen_by(pairs, expr)
+        if sorted(ran) != sorted(pairs):
+            raise SystemExit(
+                f"ci-filter selftest FAILED: slow parts: {len(pairs)} tests selected and {len(ran)} run, "
+                f"or not the same: {sorted(set(pairs) ^ set(ran))[:5]}"
+            )
     got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
     if "SLOW_PARTS" in got:
         raise SystemExit("ci-filter selftest FAILED: slow parts: printed without --slow-tokens")
