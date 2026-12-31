@@ -728,7 +728,7 @@ fn review_a_rod_through_the_apex_between_two_frusta_builds_every_op() {
             },
         ])
         .posed(pose);
-        let (x0, y0, rho) = (1.2, APEX_Y, 1.2);
+        let (x0, y0, rho) = (2.0, APEX_Y, 2.0);
         let rod = posed(
             crate::common::cavity::rod(Point2::new(x0, y0), rho, -ROD_HALF, ROD_HALF),
             &pose,
