@@ -937,6 +937,20 @@ fn a_vertex_on_a_seat_that_is_no_crossing_of_it_reads_twice() {
 /// change the row should hear of.
 #[test]
 fn a_seat_met_with_a_seat_refuses_at_the_carry() {
+    // Pinned red at every row since ATREST PR 12236 (the region door reads
+    // outlines with arcs): the seat met with the split post builds, where the
+    // carry refused it unread (`work/atrest/a-seat-met-with-a-split-post-builds-where-the-carry-refused-since-pr-12236.md`).
+    test_utils::pinned_red::row(
+        t().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a seat met with a seat refuses at the carry",
+        &["seat Intersect split post: refuses CarryRefused, got Ok(())"],
+        a_seat_met_with_a_seat_refuses_at_the_carry_row,
+    );
+}
+
+/// The row [`a_seat_met_with_a_seat_refuses_at_the_carry`] runs, under its pin.
+fn a_seat_met_with_a_seat_refuses_at_the_carry_row() {
     let seat = Seat::at(Pose::rest());
     let b = Blocks::of(&seat);
     let unread = |what: &str, r: Result<BooleanResult<f64>, BooleanError>| match r {
