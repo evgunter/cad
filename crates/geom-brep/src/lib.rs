@@ -54,14 +54,6 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
-/// Review probe only: the mutant a row asks for (0: none).
-#[doc(hidden)]
-pub static REVIEW_MUTANT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-/// Review probe only: whether mutant `k` is on.
-#[doc(hidden)]
-pub fn review_mutant(k: u32) -> bool {
-    REVIEW_MUTANT.load(core::sync::atomic::Ordering::Relaxed) == k
-}
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;
