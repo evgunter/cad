@@ -2169,24 +2169,6 @@ fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row() {
 /// refuses `JoinDesync`.
 #[test]
 fn every_tied_strut_witness_holds_with_its_vertex_pairs_reversed() {
-    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
-    // line are weighed over how far they run): the operation that the row asks to
-    // refuse as an overlap refuses its wedges as undecided in band
-    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "every tied strut witness holds with its vertex pairs reversed",
-        &[
-            "CoincidentWedgesOverlapUndecided",
-            "not the overlap's refusal",
-        ],
-        every_tied_strut_witness_holds_with_its_vertex_pairs_reversed_row,
-    );
-}
-
-/// The row [`every_tied_strut_witness_holds_with_its_vertex_pairs_reversed`] runs, under its pin.
-fn every_tied_strut_witness_holds_with_its_vertex_pairs_reversed_row() {
     let witnesses: [(&str, fn()); 10] = [
         (
             "a pinch line flat in the shared corner's face",
