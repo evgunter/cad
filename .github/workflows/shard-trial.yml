@@ -1,0 +1,72 @@
+name: shard trial
+on:
+  push:
+    branches: [vigil/shard-trial-4]
+permissions:
+  contents: read
+jobs:
+  trial:
+    name: ${{ matrix.name }} opt ${{ matrix.opt }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "7d49c", "opt": "geom-brep-1/2", "part": "1/2", "scope": "-p geom-brep --lib", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^curve_face::/) | test(/^ssi::apart::/) | test(/^pair_section::spline_implicit::faces::rows::/) | test(/^pair_section::spline_implicit::curved::rows::/) | test(/^pair_section::spline_implicit::sweep::rows::/) | test(/^pair_section::cells::/) | test(/^props::quad::ellipse::/) | test(/^blend_fit::rows::/) | test(/^described_contact::/) | test(=wall_touch::rows::the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both) | test(=curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal) | test(/^curve_pair::apart::/) | test(/^curve_pair::walk::/) | test(/^pcurve_cache::spline_incidence::/) | test(=one_net::rows::nets_apart_read_by_the_farthest_pair) | test(=extent::far_points::rows::the_run_through_the_blocks_is_the_farthest_stations_own) | test(=extent::near_run::rows::an_edge_is_parted_from_its_own_curve_run_on_however_far_out) | test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign) | test(/^within_band::/)))))"}
+          - {"name": "7d49c", "opt": "geom-brep-2/2", "part": "2/2", "scope": "-p geom-brep --lib", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^curve_face::/) | test(/^ssi::apart::/) | test(/^pair_section::spline_implicit::faces::rows::/) | test(/^pair_section::spline_implicit::curved::rows::/) | test(/^pair_section::spline_implicit::sweep::rows::/) | test(/^pair_section::cells::/) | test(/^props::quad::ellipse::/) | test(/^blend_fit::rows::/) | test(/^described_contact::/) | test(=wall_touch::rows::the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both) | test(=curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal) | test(/^curve_pair::apart::/) | test(/^curve_pair::walk::/) | test(/^pcurve_cache::spline_incidence::/) | test(=one_net::rows::nets_apart_read_by_the_farthest_pair) | test(=extent::far_points::rows::the_run_through_the_blocks_is_the_farthest_stations_own) | test(=extent::near_run::rows::an_edge_is_parted_from_its_own_curve_run_on_however_far_out) | test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign) | test(/^within_band::/)))))"}
+          - {"name": "7d49c", "opt": "topo-1/2", "part": "1/2", "scope": "-p topo --lib", "expr": "(not default() & ((binary_id(topo) & (test(/^replace_face::/) | test(/^boolean::/) | test(/^census::/) | test(/^ruled_region::ruled_region_rows::/)))))"}
+          - {"name": "7d49c", "opt": "topo-2/2", "part": "2/2", "scope": "-p topo --lib", "expr": "(not default() & ((binary_id(topo) & (test(/^replace_face::/) | test(/^boolean::/) | test(/^census::/) | test(/^ruled_region::ruled_region_rows::/)))))"}
+          - {"name": "7d49c", "opt": "the-rest", "part": "1/1", "scope": "-p step-import -p sweep --lib --test all", "expr": "(not default() & ((binary_id(sweep::all) & (test(=every_suite_file_is_aggregated) | test(/^a_barrel_standing_on_a_slanted_plane::/) | test(/^a_corner_edge_touching_a_plane::/))) | (binary_id(step-import) & (test(/^build::/)))))"}
+          - {"name": "7941e", "opt": "geom-brep-1/2", "part": "1/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^pair_section::/) | test(/^extent::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "7941e", "opt": "geom-brep-2/2", "part": "2/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^pair_section::/) | test(/^extent::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "7941e", "opt": "the-rest", "part": "1/1", "scope": "-p sweep -p topo --lib --test all", "expr": "(not default() & ((binary_id(topo) & (test(/^replace_face::/))) | (binary_id(sweep::all) & (test(/^shell_pipe_tee::/)))))"}
+          - {"name": "ea419", "opt": "geom-brep-1/2", "part": "1/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^pair_section::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "ea419", "opt": "geom-brep-2/2", "part": "2/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^pair_section::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "ea419", "opt": "the-rest", "part": "1/1", "scope": "-p sweep -p topo --lib --test all", "expr": "(not default() & ((binary_id(topo) & (test(/^boolean::face_reading::/))) | (binary_id(sweep::all) & (test(=every_suite_file_is_aggregated) | test(/^section_end_poses::/) | test(=band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form) | test(/^two_curved_rims_tangent_at_a_vertex_alone::/) | test(=a_wall_tilted_in_band_off_a_rods_axis::a_wall_tilted_in_band_off_a_rods_axis_refuses_with_its_own_lever_in_any_frame)))))"}
+          - {"name": "aee9b", "opt": "geom-brep-1/2", "part": "1/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^ssi::march::/) | test(/^pair_section::/) | test(=curve_pair::seam_rows::where_a_whole_turns_seam_stands_changes_no_meeting) | test(/^dihedral::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "aee9b", "opt": "geom-brep-2/2", "part": "2/2", "scope": "-p geom-brep --lib --test all", "expr": "(not default() & ((binary_id(geom-brep) & (test(/^ssi::march::/) | test(/^pair_section::/) | test(=curve_pair::seam_rows::where_a_whole_turns_seam_stands_changes_no_meeting) | test(/^dihedral::/))) | (binary_id(geom-brep::all) & (test(/^pair_section::/)))))"}
+          - {"name": "aee9b", "opt": "topo-1/2", "part": "1/2", "scope": "-p topo --lib", "expr": "(not default() & ((binary_id(topo) & (test(/^boolean::/) | test(/^chord_join::/)))))"}
+          - {"name": "aee9b", "opt": "topo-2/2", "part": "2/2", "scope": "-p topo --lib", "expr": "(not default() & ((binary_id(topo) & (test(/^boolean::/) | test(/^chord_join::/)))))"}
+          - {"name": "aee9b", "opt": "the-rest", "part": "1/1", "scope": "-p sweep --test all", "expr": "(not default() & ((binary_id(sweep::all) & (test(/^a_closed_spline_wall_cut_across_its_seam::/)))))"}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+      SLOW_EXPR: ${{ matrix.expr }}
+      SCOPE: ${{ matrix.scope }}
+      WHO: ${{ matrix.name }}.${{ matrix.opt }}.${{ matrix.part }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      - run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            echo "RUST_MIN_STACK=8388608"
+          } >> "$GITHUB_ENV"
+      - run: python3 scripts/cut-self-edges.py
+      - run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: "0.9.140"
+      - run: sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2
+      - name: build
+        run: |
+          s=$SECONDS
+          cargo nextest run --no-run --profile ci $SCOPE
+          echo "TRIAL $WHO build $((SECONDS-s)) cpu $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+      - name: slow
+        run: |
+          s=$SECONDS; cargo nextest run --profile ci --ignore-default-filter $SCOPE -E "$SLOW_EXPR" --partition "slice:$PART" --no-fail-fast > /tmp/o 2>&1 || true; cat $RUNNER_TEMP/opt0.log; grep -E "^ +FAIL" /tmp/o | sort -u; grep -E "^ +(PASS|FAIL)" /tmp/o | sort -t[ -k2 -rn | head -8; free -m | tail -1
+          echo "TRIAL $WHO slow $((SECONDS-s)) $(grep -E 'Summary' /tmp/o)"
