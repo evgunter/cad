@@ -96,20 +96,17 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
   CLOSURE_SCOPE=<-p flags for the closure less the gate's packages; empty on
                 every tier but closure and when the seeds are the whole
                 closure. closure.yml's scope>
-  SLOW_EXPR=<nextest filterset>|<empty>
-  SLOW_SCOPE=<-p flags>|<empty>
-  SLOW_TARGETS=<--lib / --test flags>|<empty>
+  SLOW_PARTS=<JSON list of {"part", "expr", "scope", "targets", "slice"}>
                                 with `--slow-tokens FILE` only: the slow-set
                                 tests the diff adds or edits in a SEED (the
                                 tokens are `check-fast-set-times.py
-                                --new-since`'s), the packages owning them,
-                                and the test targets holding them. ci.yml's `slow set` job builds
-                                and runs exactly these; all empty when the
-                                diff selects none. See `slow_shard`
-  SLOW_PARTS=<JSON list of k/n>  with `--slow-tokens FILE` only: the parts that
-                                job's tests are split into, one runner each;
-                                `[]` when the diff selects none. See
-                                `slow_parts`
+                                --new-since`'s), in one part or several, a
+                                runner each. A part is a nextest filterset, the
+                                packages owning its tests (-p flags), the test
+                                targets holding them (--lib / --test flags),
+                                and the slice of them it runs. ci.yml's `slow
+                                set` job builds and runs exactly these; `[]`
+                                when the diff selects none. See `slow_parts`
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
   RUN_STL=true|false            watertight (admesh) row
@@ -3254,48 +3251,58 @@ def gate_shards(tier: str, cargo_scope: str, seeds: str, run_build: str) -> tupl
     return test_shards(tier, " ".join(f"-p {s}" for s in names), run_build)
 
 
-# A SELECTION THIS LARGE IS SPLIT IN TWO, one runner each: the slow tests keep
-# four cores busy, so past here their time is the run's. Of 30 slow-set jobs of
-# 2026-12-30 and 31, 13 of the 17 that selected this many tested for 9.9 to 35
-# minutes, and the 13 that selected fewer for 6.6 or less.
-# Each part builds the same targets again, which is why a small one is not split.
-SLOW_SPLIT_AT = 140
+# A PACKAGE WITH THIS MANY SELECTED TESTS HAS RUNNERS OF ITS OWN, two of them.
+# Slow tests keep four cores busy, so a large selection's time is the run's: of
+# 30 `slow set` jobs of 2026-12-30 and 31, 13 of the 17 that had such a package
+# tested for 9.9 to 35 minutes, and the 13 others for 6.6 or less. By package,
+# because a part then builds its own test binaries alone: geom-brep's take a
+# minute or two, and wait nine for sweep's when one runner builds both.
+SLOW_OWN_PART = 100
 
 
-def slow_parts(selected: int) -> list[str]:
-    """SLOW_PARTS: the `k/n` parts (nextest's `--partition slice:k/n`) that
-    ci.yml's `slow set` job runs `selected` tests in, one runner each."""
-    if not selected:
-        return []
-    return ["1/2", "2/2"] if selected >= SLOW_SPLIT_AT else ["1/1"]
-
-
-def slow_shard(
-    pairs: list[tuple[str, str]], tokens: set[str], seeds: str
-) -> tuple[str, str, str, list[str]]:
-    """`(SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS, SLOW_PARTS)`: the slow-set entries `pairs`
-    that the diff's `tokens` select (`slow_set.selected`) in a SEED, as one
-    filterset, the packages owning them, and the test targets holding them:
-    `--lib` for a binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
-    ci.yml's `slow set` job builds only these targets, on its own runner
-    beside the test job, so it compiles no example, no other test binary
-    and no doc-test. A target flag reaches every package the scope selects,
-    so two packages owning different binaries build a few extra. All four
-    are empty when nothing is selected."""
+def slow_parts(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> list[dict[str, str]]:
+    """SLOW_PARTS: the slow-set entries `pairs` that the diff's `tokens` select
+    (`slow_set.selected`) in a SEED, as the matrix `include` list of ci.yml's
+    `slow set` job. Each package with `SLOW_OWN_PART` or more of them is two
+    parts, which build the same and run every other test (nextest's
+    `slice:k/2`), and all the others are one part together; with no such
+    package there is one part. Empty when nothing is selected."""
     seeded = {s for s in seeds.split(",") if s}
     chosen = [(b, n) for b, n in slow_set.selected(pairs, tokens) if b.split("::")[0] in seeded]
-    if not chosen:
-        return "", "", "", slow_parts(0)
+    by_pkg: dict[str, list[tuple[str, str]]] = {}
+    for b, n in chosen:
+        by_pkg.setdefault(b.split("::")[0], []).append((b, n))
+    large = sorted(p for p, own in by_pkg.items() if len(own) >= SLOW_OWN_PART)
+    rest = [(b, n) for b, n in chosen if b.split("::")[0] not in large]
+    parts = [
+        {"part": f"{p} {k}/2", **slow_shard(pairs, by_pkg[p]), "slice": f"{k}/2"}
+        for p in large
+        for k in (1, 2)
+    ]
+    if rest:
+        name = "the rest" if large else "the tests this diff adds or edits"
+        parts.append({"part": name, **slow_shard(pairs, rest), "slice": "1/1"})
+    return parts
+
+
+def slow_shard(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> dict[str, str]:
+    """What it takes to build and run `chosen`, entries of the slow set
+    `pairs`: one filterset (`expr`), the packages owning them (`scope`), and
+    the test targets holding them (`targets`): `--lib` for a binary id naming
+    the package alone, `--test <name>` for `<pkg>::<name>`. ci.yml's `slow set`
+    job builds only these targets, beside the test job, so it compiles no
+    example, no other test binary and no doc-test. A target flag reaches every
+    package the scope selects, so two packages owning different binaries build
+    a few extra."""
     binaries = sorted({b for b, _ in chosen})
     pkgs = sorted({b.split("::")[0] for b in binaries})
     tests = sorted({b.split("::", 1)[1] for b in binaries if "::" in b})
     targets = (["--lib"] if any("::" not in b for b in binaries) else []) + [f"--test {t}" for t in tests]
-    return (
-        slow_set.chosen_expr(pairs, chosen),
-        " ".join(f"-p {p}" for p in pkgs),
-        " ".join(targets),
-        slow_parts(len(chosen)),
-    )
+    return {
+        "expr": slow_set.chosen_expr(pairs, chosen),
+        "scope": " ".join(f"-p {p}" for p in pkgs),
+        "targets": " ".join(targets),
+    }
 
 
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
@@ -4218,7 +4225,7 @@ def selftest() -> None:
                 {"TIER": "all", "RUN_BUILD": "true"})
 
         _selftest_slow_set_edits(t)
-        _selftest_slow_shard(t)
+        _selftest_slow_parts(t)
 
     # --- THE VIEWER TOOLKIT AXIS, on its own fixture (`_VIEWER_FIXTURE_PKGS`).
     #
@@ -4586,48 +4593,67 @@ def _selftest_test_shards(t: str) -> None:
         raise SystemExit(f"ci-filter selftest FAILED: test shards: a build with no shard returned {got}")
 
 
-def _selftest_slow_shard(t: str) -> None:
-    """SLOW_EXPR / SLOW_SCOPE / SLOW_TARGETS / SLOW_PARTS through `--slow-tokens` on the
-    fixture's slow set (topo::all a::slow, a::slower; stl b::slow)."""
+def _selftest_slow_parts(t: str) -> None:
+    """SLOW_PARTS through `--slow-tokens` on the fixture's slow set (topo::all
+    a::slow, a::slower; stl b::slow), and `slow_parts` on larger ones."""
     tok = os.path.join(t, "tokens.txt")
 
-    def case(what: str, files: list[str], tokens: str, **want: str) -> None:
+    def part(expr: str, scope: str, targets: str) -> dict[str, str]:
+        return {
+            "part": "the tests this diff adds or edits",
+            "expr": f"(not default() & ({expr}))",
+            "scope": scope,
+            "targets": targets,
+            "slice": "1/1",
+        }
+
+    def case(what: str, files: list[str], tokens: str, *want: dict[str, str]) -> None:
         with open(tok, "w") as fh:
             fh.write(tokens)
         got = _selftest_invoke(t, ["--files", "-", "--slow-tokens", tok], "\n".join(files) + "\n")
-        _expect(f"slow shard: {what}", got, want)
+        _expect(f"slow parts: {what}", got, {"SLOW_PARTS": json.dumps(want, separators=(",", ":"))})
 
     case("one edited slow test builds its package's one binary",
          ["crates/topo/src/lib.rs"], "topo:fn:slower topo:fn:other",
-         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (test(=a::slower)))))",
-         SLOW_SCOPE="-p topo", SLOW_TARGETS="--test all", SLOW_PARTS='["1/1"]')
+         part("(binary_id(topo::all) & (test(=a::slower)))", "-p topo", "--test all"))
     case("a slow test of a crate the diff does not seed is not run",
-         ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="", SLOW_PARTS="[]")
-    case("no slow test selected runs no slow job",
-         ["crates/topo/src/lib.rs"], "topo:fn:fast",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="", SLOW_PARTS="[]")
+         ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow")
+    case("no slow test selected runs no slow job", ["crates/topo/src/lib.rs"], "topo:fn:fast")
     case("a lib binary and an integration binary in two seeds",
          ["crates/topo/src/lib.rs", "crates/stl/src/lib.rs"], "topo:file:a stl:slow",
-         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))))",
-         SLOW_SCOPE="-p stl -p topo", SLOW_TARGETS="--lib --test all", SLOW_PARTS='["1/1"]')
-    case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower",
-         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="", SLOW_PARTS="[]")
-    # The fixture's slow set is three tests, so the split is asked directly.
-    for n, want in ((0, []), (1, ["1/1"]), (SLOW_SPLIT_AT - 1, ["1/1"]), (SLOW_SPLIT_AT, ["1/2", "2/2"])):
-        if slow_parts(n) != want:
-            raise SystemExit(f"ci-filter selftest FAILED: slow shard: {n} tests in {slow_parts(n)}, want {want}")
-    big = [("topo::all", f"m::t{i}") for i in range(SLOW_SPLIT_AT)]
-    parts = slow_shard(big, {"topo:file:m"}, "topo")[3]
-    if parts != ["1/2", "2/2"]:
-        raise SystemExit(f"ci-filter selftest FAILED: slow shard: a selection of {len(big)} runs in {parts}")
+         part("(binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))",
+              "-p stl -p topo", "--lib --test all"))
+    case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower")
+    # The fixture's slow set is three tests, so a large selection goes direct.
+    few = [("sweep::all", "m::t0"), ("stl", "m::t0")]
+    for n, m, want in (
+        (SLOW_OWN_PART - 1, 0,
+         [("the tests this diff adds or edits", "-p stl -p sweep -p topo", "--lib --test all", "1/1")]),
+        (SLOW_OWN_PART, 0,
+         [("topo 1/2", "-p topo", "--test all", "1/2"), ("topo 2/2", "-p topo", "--test all", "2/2"),
+          ("the rest", "-p stl -p sweep", "--lib --test all", "1/1")]),
+        (SLOW_OWN_PART, SLOW_OWN_PART,
+         [("geom 1/2", "-p geom", "--lib", "1/2"), ("geom 2/2", "-p geom", "--lib", "2/2"),
+          ("topo 1/2", "-p topo", "--test all", "1/2"), ("topo 2/2", "-p topo", "--test all", "2/2"),
+          ("the rest", "-p stl -p sweep", "--lib --test all", "1/1")]),
+    ):
+        pairs = few + [("topo::all", f"m::t{i}") for i in range(n)] + [("geom", f"m::t{i}") for i in range(m)]
+        tokens = {f"{p}:file:m" for p in ("geom", "stl", "sweep", "topo")}
+        parts = slow_parts(pairs, tokens, "geom,stl,sweep,topo")
+        got = [(p["part"], p["scope"], p["targets"], p["slice"]) for p in parts]
+        if got != want:
+            raise SystemExit(f"ci-filter selftest FAILED: slow parts: {n} of topo's and {m} of geom's: {got}, want {want}")
+        # Every selected test is in one part, or in both slices of one.
+        held = sorted({(b, p["scope"]) for p in parts for b in {x for x, _ in pairs} if f"binary_id({b})" in p["expr"]})
+        if [b for b, _ in held] != sorted({b for b, _ in pairs}):
+            raise SystemExit(f"ci-filter selftest FAILED: slow parts: a binary is in no part or in two: {held}")
     got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
-    if "SLOW_SCOPE" in got:
-        raise SystemExit("ci-filter selftest FAILED: slow shard: printed without --slow-tokens")
+    if "SLOW_PARTS" in got:
+        raise SystemExit("ci-filter selftest FAILED: slow parts: printed without --slow-tokens")
     err = _selftest_run(t, ["--files", "-", "--slow-tokens", os.path.join(t, "absent.txt")],
                         "crates/topo/src/lib.rs\n", allow_fail=True)
     if err.returncode == 0 or "slow-set tests" not in err.stderr:
-        raise SystemExit(f"ci-filter selftest FAILED: slow shard: an unreadable token file was served\n{err.stderr}")
+        raise SystemExit(f"ci-filter selftest FAILED: slow parts: an unreadable token file was served\n{err.stderr}")
 
 
 def _selftest_slow_set_edits(t: str) -> None:
@@ -5402,8 +5428,8 @@ def main() -> int:
         "--slow-tokens",
         metavar="FILE",
         help="the diff's tokens (`check-fast-set-times.py --new-since`): also "
-        "print SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS and SLOW_PARTS, the slow-set tests it "
-        "adds or edits in a seed (`slow_shard`)",
+        "print SLOW_PARTS, the slow-set tests it adds or edits in a seed "
+        "(`slow_parts`)",
     )
     args = ap.parse_args()
     if args.selftest:
@@ -5533,14 +5559,12 @@ def main() -> int:
         except (OSError, slow_set.SlowSetError) as exc:
             print(f"::error::the slow-set tests this diff adds or edits: {exc}", file=sys.stderr)
             return 1
-        out["SLOW_EXPR"], out["SLOW_SCOPE"], out["SLOW_TARGETS"], parts = slow_shard(
-            pairs, tokens, out.get("SEEDS", "")
-        )
+        parts = slow_parts(pairs, tokens, out.get("SEEDS", ""))
         out["SLOW_PARTS"] = json.dumps(parts, separators=(",", ":"))
         print(
             f"ci-filter: slow set: {len(slow_set.selected(pairs, tokens))} of {len(pairs)} entries "
             f"selected by the diff's tokens; run over the seeds: "
-            f"{out['SLOW_SCOPE'] or 'none'} {out['SLOW_TARGETS']} parts {out['SLOW_PARTS']}",
+            + ("; ".join(f"[{p['part']}] {p['scope']} {p['targets']}" for p in parts) or "none"),
             file=sys.stderr,
         )
 
