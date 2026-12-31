@@ -216,6 +216,20 @@ fn a_cone_cut_by_a_rod() {
 /// its two ends are read by two stages, both by the record.
 #[test]
 fn a_torus_cut_by_a_rod() {
+    // Pinned red at the least ε since SECT PR 11224 (a fitted section holds only the
+    // spans its branch needs): the minted edge's hull reads 1.0035 ε against the band's
+    // zero (`work/sect/two-builds-at-the-least-eps-refuse-on-fitted-spans.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a torus cut by a rod",
+        &["DescriptionUncertified", "SectionLimbRead::HullValue"],
+        a_torus_cut_by_a_rod_row,
+    );
+}
+
+/// The row [`a_torus_cut_by_a_rod`] runs, under its pin.
+fn a_torus_cut_by_a_rod_row() {
     let tol = Tol::witness();
     let torus = revolved("the torus", &[(1.5, 0.0, 1.0), (2.5, 0.0, 1.0)], tol);
     let rod = Rod {

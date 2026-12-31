@@ -2412,8 +2412,8 @@ fn an_arcs_cover_reads_no_farther_than_its_whole_conics_piece() {
 
 /// **A chain as long as the entities it joins is one node** (`Node`): a
 /// hull of a hundred thousand point covers, built left to right as an
-/// operand's faces are, is cloned, read and dropped on a thread with a
-/// 256 KiB stack. As a left-deep tree, its clone and drop recursed once
+/// operand's faces are, is copied, read, joined to beside its copy and
+/// dropped on a thread with a 256 KiB stack. As a left-deep tree, its clone and drop recursed once
 /// per operand and overflowed a test thread's 2 MiB stack at about a
 /// hundred (the `Dual<Interval>` corpus rows that filed
 /// `main-red-two-dual-interval-corpus-rows-overflow-the-stack`). Its
@@ -2430,7 +2430,8 @@ fn a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack() {
                 .reduce(Cover::hull)
                 .unwrap();
             let copy = chain.clone();
-            let far = copy.support(Vec3::new(1.0, 0.0, 0.0));
+            let last = Cover::points(vec![Point3::new(f64::from(n), 0.0, 0.0)]).unwrap();
+            let far = copy.hull(last).support(Vec3::new(1.0, 0.0, 0.0));
             let near = chain
                 .meet(Cover::points(vec![Point3::new(0.5, 0.0, 0.0)]).unwrap())
                 .support(Vec3::new(1.0, 0.0, 0.0));
@@ -2439,7 +2440,7 @@ fn a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack() {
         .unwrap();
     let (far, near) = run.join().expect("the chain is read on a small stack");
     assert_eq!(
-        far, 99_999.0,
+        far, 100_000.0,
         "the hull's support is its greatest operand's"
     );
     assert_eq!(near, 0.5, "a meet with a point reads that point's support");
@@ -2465,11 +2466,11 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     let left = at(0.0).hull(at(10.0)).hull(at(10.0));
     let right = at(0.0).hull(at(10.0).hull(at(10.0)));
     assert!(
-        matches!(&right.0, super::Node::Hull(chain) if chain.rest.len() == 1 && matches!(chain.rest[0], super::Node::Hull(_))),
+        matches!(&right.0, super::Node::Hull(chain) if chain.0.rest.len() == 1 && matches!(chain.0.rest[0], super::Node::Hull(_))),
         "the right operand stays one, nested"
     );
     assert!(
-        matches!(&left.0, super::Node::Hull(chain) if chain.rest.len() == 2),
+        matches!(&left.0, super::Node::Hull(chain) if chain.0.rest.len() == 2),
         "the left fold is one chain"
     );
     let read = |x: &Cover<f64>| {
@@ -2478,6 +2479,66 @@ fn a_hull_folded_on_the_right_reads_another_ball_than_on_the_left() {
     };
     assert_eq!(read(&left), (5.0, 0.0, 0.0, 38.0_f64.sqrt()));
     assert_eq!(read(&right), (5.0, 0.0, 0.0, 6.0));
+}
+
+/// **A chain joined to is read as one built afresh, and its copy as it
+/// was** (`Chain`): a hull's and a meet's copies share their operands and
+/// their extent once read, so each is read, copied, joined to and read
+/// again, beside the same chains built with no reading between. Red where
+/// a join keeps the extent read before it, where it reaches the copy, and
+/// where a copy does not hold what the chain it was made from has read.
+#[test]
+fn a_joined_chain_drops_its_extent_and_leaves_its_copy() {
+    type Join = fn(Cover<f64>, Cover<f64>) -> Cover<f64>;
+    let at = |x: f64, r: f64| {
+        let about = Frame::new(Point3::new(x, 0.3, -0.1), Vec3::unit_z(), Vec3::unit_x());
+        Cover::sphere(&about, r).unwrap()
+    };
+    let text = |x: &Cover<f64>| format!("{:?}", x.extent());
+    for join in [Cover::hull as Join, Cover::meet as Join] {
+        let two = || join(at(0.0, 1.0), at(0.7, 0.9));
+        let three = || join(two(), at(1.1, 0.4));
+        let read = two();
+        assert_eq!(text(&read), text(&two()));
+        let copy = read.clone();
+        assert!(std::sync::Arc::ptr_eq(&chain(&read).0, &chain(&copy).0));
+        assert!(chain(&copy).0.extent.get().is_some(), "read by the first");
+        let joined = join(read, at(1.1, 0.4));
+        assert_eq!(text(&joined), text(&three()), "the extent of all three");
+        assert_ne!(text(&joined), text(&copy), "the third narrows or widens it");
+        assert_eq!(text(&copy), text(&two()), "the copy is of two");
+        assert_eq!(format!("{copy:?}"), format!("{:?}", two()));
+        // No copy stands: the chain is joined to in place.
+        let alone = two();
+        let _ = alone.extent();
+        assert_eq!(text(&join(alone, at(1.1, 0.4))), text(&three()));
+    }
+}
+
+/// The operands of a meet's or a hull's cover.
+fn chain<T: Real>(cover: &Cover<T>) -> &super::Chain<T> {
+    let (super::Node::Meet(chain) | super::Node::Hull(chain)) = &cover.0 else {
+        panic!("a meet or a hull");
+    };
+    chain
+}
+
+/// A chain read inside a symbolic session keeps no extent, as a spline
+/// keeps none of its readings there (`crate::memo`); one read outside
+/// one does.
+#[test]
+fn a_session_never_fills_a_chains_extent() {
+    let at =
+        |x: f64| Cover::points(vec![Point3::new(x, 0.0, 0.0).map(Sym::<f64>::from_f64)]).unwrap();
+    let hull = at(0.0).hull(at(1.0));
+    let budget = geom_core::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let _ = geom_core::sym::with_session(budget, || hull.extent());
+    assert!(chain(&hull).0.extent.get().is_none(), "read in a session");
+    let _ = hull.extent();
+    assert!(chain(&hull).0.extent.get().is_some(), "read outside one");
 }
 
 /// The curve an arc-held ellipse's stored numbers state, in
@@ -3170,11 +3231,8 @@ fn a_loops_cover_ends_with_its_windows_motion() {
     // The pieces are the last thing the cover is met with, hulled in order.
     fn pieces(node: &Node<Dual<f64>>) -> Vec<&[Point3<Dual<f64>>]> {
         match node {
-            Node::Meet(chain) => pieces(chain.rest.last().unwrap()),
-            Node::Hull(chain) => core::iter::once(&*chain.first)
-                .chain(&chain.rest)
-                .flat_map(pieces)
-                .collect(),
+            Node::Meet(chain) => pieces(chain.0.rest.last().unwrap()),
+            Node::Hull(chain) => chain.iter().flat_map(pieces).collect(),
             Node::Piece(Piece::Net(net)) => vec![net],
             other => panic!("a loop's cover is made of nets: {other:?}"),
         }

@@ -96,7 +96,8 @@ pub use inversion::{
     SurfaceInversionRefusal,
 };
 pub use nurbs::{
-    ConstantAlong, NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow,
+    ConstantAlong, NurbsSurface, Pieces, Reach, RunSide, SpanBeside, SurfaceJet, SurfaceJet3,
+    SurfaceWindow,
 };
 pub use projection::{SurfaceProjection, SurfaceProjectionRun};
 pub use radius::{NotARadius, Radius, RadiusNotPositive, RadiusRefusal};

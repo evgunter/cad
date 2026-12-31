@@ -45,7 +45,9 @@
 //! the Bernstein product of the weight's own piece coefficients — sums
 //! of products with non-negative factors — and those are convex
 //! combinations of the positive control weights. There is no weight
-//! range, no sign split and no control-point hull.
+//! range, no sign split and no control-point hull. The one reading that
+//! has all but the split is `geom`'s `NurbsSurface::stretch_sup_of_net`,
+//! for a reader that multiplies the bound by a rounding.
 //!
 //! **The pieces.** A curve span's or a cell's quotient is formed once
 //! over the span or cell, from its Bernstein rows read off the blossom
