@@ -2,8 +2,9 @@
 id: the-self-crossing-check-reads-a-screw-wall-turn-by-turn
 kind: issue
 title: The self-crossing check searches a screw's walls turn by turn, though its flat section already answers
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -53,20 +54,28 @@ only the readers that call it, in a test build, and its list is the whole
 process's: whatever search the check makes has to be made to call it, and
 the test shown to fail with the search left in.
 
-**`validate_pseudomanifold` gives up on the same bodies.** Its search of a
-wall's cells returns `CensusUnsupported` for `Exhausted` on a rod of 10 turns
-and a spring of 20, and on a bar of one turn whose turns stand 40 ε apart:
-it reports that it gave up, and no contact. It has to answer these too. At
-ε 1e-6 it also escalates (`CensusEscalated`, the pair's gap) for a rim and a
-strut that leave one corner: they part by no more than the screw climbs, 2°
-on that bar, so the first stretch from the corner is within the band.
+The census of the same bodies is NEWVERBS's
+`the-census-of-a-screws-body-searches-its-walls-and-gives-up`.
 
-**It is also undecided on a short thread turned or bored within a hair of its
-crest or its root.** Of 525 random cuts by a cylinder about the axis, 15 made
-a body whose volume, count and mesh were right and whose census answered
-`Exhausted` (a radius within about 0.1 µm of the crest's or the root's, the tool
-ending inside the thread) or `CensusUndecidable` (a cylinder 0.05 to 2 µm clear
-of a round wire, or a twisted bar left in several pieces). What is left of the
-flank there is a strip as thin as the hair, all the way round, beside a
-cylinder that it leaves at no angle to speak of. The section answers these as it
-does the rest.
+## Built (2026-12-28)
+
+`topo::screw_faces` answers it, for a pair of faces whole and before any cell
+is cut, and `CellReceipt::by_section` counts what it answered. Three things came
+out other than this row describes:
+
+- **`sections_meet` does not answer two walls that share a strut.** It says that
+  the curves meet at their joint alone. The stored walls are each a little off
+  their screw, and could still cross beside the strut. The stored nets answer
+  there: they hold the strut as one column of poles, and part from it on
+  opposite sides (`geom::surfaces::screw_fit`'s `apart`).
+- **Every climb that the curves' heights allow is asked, and not one.** Two
+  finished faces do not show that their section is connected, which the
+  argument from one climb needs. How many there are is the section's own.
+- **The strays are read off the stored net**, and not off what the wall was
+  certified at.
+
+What it leaves: `the-asks-beside-a-shared-edge-grow-with-a-threads-turns` (the
+walk is no longer what a thread costs, and those asks are),
+`a-boxed-threads-walls-are-searched-turn-by-turn`, and a cut wall against the
+cutter's cylinder. The guard by `general_routes_of` is not what the tests hold: a
+split count of none is, on the receipt.
