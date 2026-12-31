@@ -1,0 +1,207 @@
+name: slow job trial
+on:
+  push:
+    branches: [vigil/shard-trial-5]
+permissions:
+  contents: read
+env:
+  NEXTEST_VERSION: "0.9.140"
+jobs:
+  filter:
+    runs-on: ubuntu-latest
+    outputs:
+      run_build: "true"
+      sha: ${{ github.sha }}
+      slow_parts: ${{ steps.classify.outputs.SLOW_PARTS }}
+      none: ${{ steps.classify.outputs.NONE }}
+      test_filter: ""
+    steps:
+      - uses: actions/checkout@v4
+      - id: classify
+        run: cat .github/parts.txt >> "$GITHUB_OUTPUT"
+  slow:
+    name: slow set (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_build == 'true' && startsWith(needs.filter.outputs.slow_parts, '[{')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.filter.outputs.slow_parts) }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      # The test job's opt-level-0 wrapper, set after rust-cache for the
+      # same reason.
+      - name: integration tests and four unit-test harnesses build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ matrix.expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
+      - name: build
+        run: cargo nextest run --no-run --profile ci ${{ matrix.scope }} ${{ matrix.targets }}
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: test (the slow-set tests this diff adds or edits)
+        env:
+          SLOW_EXPR: ${{ matrix.expr }}
+          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
+        run: |
+          echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          rc=0
+          cargo nextest run --profile ci --ignore-default-filter \
+            ${{ matrix.scope }} ${{ matrix.targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" \
+            --partition slice:${{ matrix.slice }} --no-fail-fast --no-tests=pass || rc=$?
+          scripts/nextest-failures.py "slow set" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+
+  unset:
+    name: slow set (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    needs: filter
+    if: needs.filter.outputs.run_build == 'true' && startsWith(needs.filter.outputs.none, '[{')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.filter.outputs.none) }}
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.filter.outputs.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      # The test job's opt-level-0 wrapper, set after rust-cache for the
+      # same reason.
+      - name: integration tests and four unit-test harnesses build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      # After rust-cache too, which hashes the manifests this edits.
+      - name: a crate's unit-test harness does not wait for its own library
+        run: python3 scripts/cut-self-edges.py
+      - name: the tests this job does not run are left out of what it builds
+        env:
+          SLOW_EXPR: ${{ matrix.expr }}
+        run: python3 scripts/leave-tests-out.py "$SLOW_EXPR"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      # Four big test crates compiling at once peak past the runner's 16 GB and its 3 GB swap, and the runner is killed (exit 143): runs 50173121924 (killed) and 50176681920 (built with this swap).
+      - name: a 16 GB swap file (several big test crates may compile at once)
+        run: |
+          if ! swapon --show=NAME --noheadings | grep -qx /swapfile2; then
+            [ -f /swapfile2 ] || { sudo fallocate -l 16G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null; }
+            sudo swapon /swapfile2
+          fi
+          free -m
+      - name: build
+        run: cargo nextest run --no-run --profile ci ${{ matrix.scope }} ${{ matrix.targets }}
+      - name: every opt-0 test binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^rewrote \S+$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper left a test binary at the level cargo chose: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: test (the slow-set tests this diff adds or edits)
+        env:
+          SLOW_EXPR: ${{ matrix.expr }}
+          TEST_FILTER: ${{ needs.filter.outputs.test_filter }}
+        run: |
+          echo "runner: $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+          rc=0
+          cargo nextest run --profile ci --ignore-default-filter \
+            ${{ matrix.scope }} ${{ matrix.targets }} \
+            -E "$SLOW_EXPR${TEST_FILTER:+ & ($TEST_FILTER)}" \
+            --partition slice:${{ matrix.slice }} --no-fail-fast --no-tests=pass || rc=$?
+          scripts/nextest-failures.py "slow set" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+
