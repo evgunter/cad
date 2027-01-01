@@ -264,7 +264,9 @@ impl<T: Decide> Over<T> {
     fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
         Self {
             ball,
-            cover: reach.filter(|r| matches!(r, Reach::Region(_))).cloned(),
+            cover: reach
+                .filter(|r| matches!(r, Reach::Region(_)) && !review_mutant("cone-sphere-ball"))
+                .cloned(),
         }
     }
 
@@ -343,17 +345,39 @@ impl<T: Decide> Over<T> {
         let half = T::from_f64(0.5);
         let reach = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
         let choice = super::SectionChoice::Listing;
-        let at_apex = |e: T| choice.by_length(e.abs() - reach, band) != Pick::Positive;
+        let tight = |end: &str| review_mutant(&format!("at-apex-tight-{end}"));
+        let at_apex = |e: T, end: &str| {
+            if tight(end) {
+                choice.by_length(e.abs(), band) != Pick::Positive
+            } else {
+                choice.by_length(e.abs() - reach, band) != Pick::Positive
+            }
+        };
         let lo = if choice.by_length(lo, band) == Pick::Positive {
-            Some(lo * half)
+            if review_mutant("lo-dropped") {
+                None
+            } else if review_mutant("lo-unhalved") {
+                Some(lo)
+            } else {
+                Some(lo * half)
+            }
         } else {
-            at_apex(lo).then_some(lo)
+            at_apex(lo, "lo").then_some(lo)
         };
         let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            Some(hi * half)
+            if review_mutant("hi-dropped") {
+                None
+            } else if review_mutant("hi-unhalved") {
+                Some(hi)
+            } else {
+                Some(hi * half)
+            }
         } else {
-            at_apex(hi).then_some(hi)
+            at_apex(hi, "hi").then_some(hi)
         };
+        if review_mutant("trace-window") {
+            eprintln!("REVIEW-WINDOW apex={apex:?} lo={lo:?} hi={hi:?}");
+        }
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
             dir: axis,
@@ -367,6 +391,11 @@ impl<T: Decide> Over<T> {
     fn reach(&self) -> Reach<T> {
         self.cover.clone().unwrap_or(Reach::Ball(self.ball))
     }
+}
+
+/// Review probe switch (PR 12227 review d): never merged.
+fn review_mutant(name: &str) -> bool {
+    std::env::var("REVIEW_MUTANT").is_ok_and(|v| v.split(',').any(|m| m == name))
 }
 
 /// **A cone pair's pose, decided once** over the region it was asked
@@ -835,6 +864,19 @@ impl<T: Decide> ConeRuledPose<T> {
         let mut ruled = ruled;
         if matches!(stance, ConeStance::Node { .. }) {
             ruled.window = None;
+        }
+        if review_mutant("trace-window") {
+            let kind = match stance {
+                ConeStance::Sheets => "Sheets",
+                ConeStance::Node { .. } => "Node",
+                ConeStance::Touch { .. } => "Touch",
+                ConeStance::Clear => "Clear",
+            };
+            eprintln!(
+                "REVIEW-STANCE {kind} apex={:?} window={}",
+                ruled.apex,
+                ruled.window.is_some()
+            );
         }
         Ok(ConeRead::Pose(Self {
             first: a.clone(),

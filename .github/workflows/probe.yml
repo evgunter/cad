@@ -63,7 +63,7 @@ jobs:
   probe:
     name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340
     # Every branch's probes share fifteen slots, so a batch of them queues
     # behind itself and not in front of PR gates: five for probes with the
     # slow set, which run up to three hours, and ten for the rest, so a quick
@@ -168,15 +168,33 @@ jobs:
           FILTER: ${{ inputs.filter }}
           EPS: ${{ inputs.eps }}
         run: |
+          # Review 12227d-r1 probe branch only: run every line of
+          # review-probe/plan.tsv (eps, REVIEW_MUTANT, success-output, filter).
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
-          if [ "$EPS" = least ]; then EPS="$(cat .config/least-eps)"; fi
-          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
-          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
-          rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
-          scripts/nextest-failures.py "eps $EPS" "$rc"
-          exit $rc
+          summary="$RUNNER_TEMP/review-summary.txt"
+          : > "$summary"
+          n=0
+          while IFS=$'\t' read -r eps mutant succ filter; do
+            n=$((n+1))
+            [ -n "$eps" ] || continue
+            e="$eps"
+            if [ "$e" = least ]; then e="$(cat .config/least-eps)"; fi
+            unset CAD_TOLERANCE_EPS REVIEW_MUTANT
+            if [ "$e" != default ]; then export CAD_TOLERANCE_EPS="$e"; fi
+            if [ "$mutant" != - ]; then export REVIEW_MUTANT="$mutant"; fi
+            echo "::group::plan line $n: eps $eps, mutant $mutant"
+            rc=0
+            log="$RUNNER_TEMP/line-$n.log"
+            cargo nextest run "${args[@]}" "${run[@]}" --success-output "$succ" -E "$filter" < /dev/null > "$log" 2>&1 || rc=$?
+            cat "$log"
+            echo "::endgroup::"
+            {
+              echo "=== line $n: eps $eps, mutant $mutant, rc $rc"
+              grep -E '^\s+(PASS|FAIL|SIGSEGV|SIGABRT|TIMEOUT)|^\s+Summary' "$log" || true
+            } >> "$summary"
+          done < review-probe/plan.tsv
+          cat "$summary"
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
