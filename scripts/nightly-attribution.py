@@ -418,14 +418,15 @@ class Runner:
 def from_archives(
     run_archive: Callable[[Path, list[Red]], dict[int, str]], archives: list[Path], reds: list[Red]
 ) -> dict[int, str]:
-    """{id(red): result} for `reds`, each from the first of `archives` that
-    holds it: the nightly builds its crates in several. One that no archive
-    holds is `ABSENT`."""
+    """{id(red): result} for `reds`, each from the one of `archives` that holds
+    it: the nightly builds its crates in several. An archive that fails or
+    times out leaves its reds to the next, and its error stands only for those
+    that no other holds. One that no archive holds is `ABSENT`."""
     got = {id(r): ABSENT for r in reds}
     for archive in archives:
-        left = [r for r in reds if got[id(r)] == ABSENT]
+        left = [r for r in reds if got[id(r)] not in (PASS, FAIL)]
         if left:
-            got.update(run_archive(archive, left))
+            got.update({red: res for red, res in run_archive(archive, left).items() if res != ABSENT})
     return got
 
 
@@ -830,12 +831,17 @@ def selftest() -> int:
 
         def fake_archive(archive: Path, these: list[Red]) -> dict[int, str]:
             asked.append((archive.name, [r.test for r in these]))
-            return {id(r): held[archive.name].get(r.test, ABSENT) for r in these}
+            if archive.name == "broken":
+                return {id(r): "nextest exited 96 with no report" for r in these}
+            return {id(r): held[archive.name].get(r.test, verdict_of(r, None)) for r in these}
 
         three = [Red(name, "default", 1.0) for name in ("a::all x", "b z", "c gone")]
         retried = from_archives(fake_archive, [Path("one"), Path("two")], three)
         assert [retried[id(r)] for r in three] == [FAIL, PASS, ABSENT], retried
         assert asked == [("one", ["a::all x", "b z", "c gone"]), ("two", ["b z", "c gone"])], asked
+        retried = from_archives(fake_archive, [Path("broken"), Path("one"), Path("two")], three)
+        assert [retried[id(r)] for r in three] == [FAIL, PASS, "nextest exited 96 with no report"], retried
+        assert parse(["--run", "1", "--archive", "one", "--archive", "two"]).archive == ["one", "two"]
 
         # x @ default: green at n1. x @ 1e-12: n1's stopped leg was running it,
         # so its baseline is n2, green. y: red before. z @ 1e-12: n1 lacks the

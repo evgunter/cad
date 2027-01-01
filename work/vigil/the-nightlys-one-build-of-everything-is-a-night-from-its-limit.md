@@ -50,9 +50,12 @@ archive and from that night's own, on one runner: the twentieths `hash:3/20` and
 | opt 1 libraries, opt 0 tests, no LTO (the PR gate's) | 35 | 1.27 to 1.92 |
 
 The builds are one run each, on different runners, so their minutes are less
-exact than the tests' ratios. The legs take about 870 runner minutes a night, so
-each tenth on them costs what 87 minutes off the build saves. And four tests pass
-in 21 to 24 of the 30 minutes that the nightly gives a test.
+exact than the tests' ratios. The legs take 857 runner minutes a night, so a
+tenth on them costs 86. Opt 2 without LTO about breaks even, and every other
+build loses. It is no answer either: a test nearer its own end, 30 minutes, would
+be the next to stop, and on 1-1 two passed in 21 to 24
+(`die_composed_tour`, `every_poked_crowns_crossing_faces_are_never_read_embedded`). The split
+costs no test any time.
 
 ## Done when
 

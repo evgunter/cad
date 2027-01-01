@@ -19,7 +19,8 @@ on:
           for that commit to be main's tip again, which never happens. A
           dispatch with a ref RUNS THE ROWS AND WRITES NOTHING — no history
           commit — so a bisection cannot corrupt the record with
-          measurements of an old tree.
+          measurements of an old tree. The full suite needs a ref from
+          2027-01-01 on: it takes its three shards from the ref's own scripts.
         required: false
         default: ''
       force:
@@ -707,7 +708,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: nightly-opt2
-          # One writer: app's dependencies hold the other two's.
+          # One writer. The other two compile the crates app does not use cold:
+          # about half of theirs by count, minutes of a build.
           save-if: ${{ matrix.shard == 'app' }}
       - name: read the nextest pin from ci.yml
         id: nextest
@@ -744,17 +746,17 @@ jobs:
       # which no test runs and which were a seventh of this build's work
       # (work/vigil/log.md, 2026-12-26). The watertight job compiles them.
       #
-      # Capped: scripts/capped-build.sh says why. Measured on one build of
-      # everything: uncapped, the peak
-      # left 500 MB available with 8 to 12 GB of swap in use, with
-      # editor-core/all at 8.7 GB, sweep/all at 4 to 7 GB and editor-core's
-      # own harness at 4 to 5 GB (2026-12-16). Capped at 12 GB, on dispatched
+      # Capped: scripts/capped-build.sh says why. Measured when one job built
+      # all three shards: uncapped, the peak left 500 MB available with 8 to
+      # 12 GB of swap in use, with editor-core/all at 8.7 GB, sweep/all at 4
+      # to 7 GB and editor-core's own harness at 4 to 5 GB (2026-12-16).
+      # Capped at 12 GB, on dispatched
       # nightly 50394791717 (2026-12-18), it paged 13.7 GB out, the runner
       # kept at least 2.8 GB available throughout, and the build took 103 min,
       # inside the 95-133 min of the scheduled nights from 12-11 to 12-16.
       # The swap file is 32 GB, over the runner's own 3: at 20 GB the build of
       # 2026-12-27 used 19.9 of the 23 there were, and a full swap costs a rustc
-      # its life and every eps leg its night.
+      # its life and the shard's legs their night.
       - name: build and archive every test binary
         id: build
         run: |
@@ -781,7 +783,6 @@ jobs:
           retention-days: 14
       # Already zstd, so not zipped again; its only readers are the rows below.
       - name: upload the archive for the eps rows
-        id: upload
         uses: actions/upload-artifact@v4
         with:
           name: full-suite-archive-${{ matrix.shard }}
@@ -827,8 +828,8 @@ jobs:
       - name: prune local-only tooling (hosted CI may not depend on it)
         run: rm -rf local-scripts .claude
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
+      # Here, in the checkout, so it lands on the toolchain rust-toolchain.toml pins.
+      - run: rustup target add wasm32-unknown-unknown
       # dev-externals holds test dependencies, and its getrandom has no wasm32
       # backend.
       - run: |
@@ -836,7 +837,7 @@ jobs:
             --target wasm32-unknown-unknown
   # Its own job so its rebuild of topo is off the build job's clock and the
   # eps rows do not wait for it. Its env block is full-suite-build's, so
-  # all hash to one `nightly-opt2` key (scripts/gates/build-default-env-agrees.sh).
+  # both hash to one `nightly-opt2` key (scripts/gates/build-default-env-agrees.sh).
   topo-scalpel:
     name: the per-op postcondition scalpel (topo)
     runs-on: ubuntu-latest
@@ -1026,7 +1027,8 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}
       # Named one by one, so a build that listed nothing is red here and its
-      # tests are not merely left out of what is expected.
+      # tests are not merely left out of what is expected. The names are the
+      # gate's shards (scripts/fast-set-drift.py --selftest).
       - name: the three builds' listings as one
         run: |
           cd "$RUNNER_TEMP"
