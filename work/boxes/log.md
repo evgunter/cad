@@ -707,3 +707,5 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The review (single, FULL) raised no MAJOR. It showed that the new floor is weaker than the old on very short arcs of nearly round ellipses: safe, and the same defect that keeps a circle off its cover. It is filed for both kinds.
   - `an-edges-diameter-and-exactness-have-no-cover-method` had no band; it is P3, M.
   - No P0 or P1 row is left, so the track is handed back `ready`. `plan.md` has the order.
+
+- 2027-01-01 — **From SECTCONE (PR 12227's review fix pass): a row in `boxes.rs`.** `sphere_rect_rows::a_cone_windows_apex_reach_holds_the_doors_pad` holds `geom_brep::cone_window_apex_reach` (the cone pairs' reach, from a cone's apex, at which a cover's window end is read as at the apex) past `sweep_pad_width`, at `K` down to a millionth past `K_FLOOR` and three ε. Widening the door's pad past twice the escalation edge turns it red; the cone pairs would then read a window end at a held apex as a frustum's. No code of BOXES's changed.
