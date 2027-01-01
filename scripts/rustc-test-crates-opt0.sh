@@ -2,6 +2,7 @@
 # rustc-test-crates-opt0.sh — the RUSTC_WORKSPACE_WRAPPER of the PR test
 # job, of the jobs that build as it does (probe, closure, the drift check, the
 # nightly's all-features suite and viewer's), and of local-scripts/test-fast.sh.
+# The nightly's full-suite build sets it with a list of its own (CAD_OPT0_ONLY).
 #
 # A workspace member's integration-test binary (`tests/all.rs`, which
 # `scripts/gates/test-aggregation.sh` holds to one per member) and the
@@ -37,8 +38,8 @@
 # to 2.09 MB, over a Rust test thread's default 2 MiB. That row passes at
 # opt 1 on 2 MiB and at opt 0 on 4 MiB, so the overflow is the cost of
 # this wrapper, not the kernel's depth. Every place that sets this wrapper
-# also sets RUST_MIN_STACK=8388608 (8 MiB, twice the measured need) for the
-# test threads it runs. A row that pins a door's depth runs its subject on
+# without CAD_OPT0_ONLY also sets RUST_MIN_STACK=8388608 (8 MiB, twice the
+# measured need) for the test threads it runs. A row that pins a door's depth runs its subject on
 # a stack of a stated size (`test_utils::own_thread::on_the_smallest_stack`),
 # which RUST_MIN_STACK does not change.
 #
@@ -47,7 +48,13 @@
 # unit-test harness). Those build at 0 whatever level cargo chose, and every
 # other crate keeps cargo's. It is for a job whose build is worth optimizing
 # except for the binaries that take minutes to compile and seconds to run
-# (the nightly's full-suite build). Cargo does not see this variable either.
+# (the nightly's full-suite build). There the WHY above does not hold: rustc
+# shares no generic out of a library at opt 2, so such a binary compiles the
+# kernel's `f64` code over again, and at 0 runs its own slow copy. Measure its
+# tests against libraries at the job's own level, and on the stack that job
+# gives them: the nightly's has no RUST_MIN_STACK. CAD_OPT0_LOG gets no `kept`
+# line from a list, and CAD_OPT0_MEMBERS wins where both are set. Cargo does not
+# see this variable either.
 #
 # CAD_OPT0_MEMBERS=1 builds every workspace member at 0, libraries and
 # profile overrides included, for a job whose tests take seconds and whose

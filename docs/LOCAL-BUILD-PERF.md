@@ -261,6 +261,10 @@ none of these three harnesses has one over 0.7 s. The 0.25 s bar
 applies to every fast test in a file that a PR edits, so a PR near one of
 these tests can be red for a test it did not write.
 
+The nightly's full-suite build takes this lever too since 2027-01-01, by name
+(`CAD_OPT0_ONLY`), for seven test binaries that run for seconds. Its libraries
+are at opt 2, so these times do not apply there; `work/perf/log.md` has its own.
+
 Read again over 7,569 fast tests the same evening, each run alone and scaled
 by the speed reference: about 40 cost 0.25 s or more, against about 5 at
 opt 1. The time is in calls that opt 0 does not inline (`SlotMap::get`,

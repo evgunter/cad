@@ -150,7 +150,7 @@ PR 11699 (VIGIL) takes work off it and moves the limit:
 The critical path is what is left, as before: `editor-core`'s lib, then its
 `tests/all.rs`, which were compiling in 173 of that night's 185 samples.
 
-## 2027-01-01: 214 minutes, and nine binaries go to opt-level 0
+## 2027-01-01: 214 minutes, and seven binaries go to opt-level 0
 
 The build step took 128, 125, 150, 156, 179 and 214 min on the nightlies of
 12-27 to 01-01, the last 26 minutes from its limit. The sampler read 472, 544,
@@ -158,9 +158,10 @@ The build step took 128, 125, 150, 156, 179 and 214 min on the nightlies of
 about the same share, and `crates/` barely moved on the last two nights. So
 most of that is the runner's speed.
 
-`speed/nightly-short-harnesses-at-opt-0` builds nine test binaries at opt-level
-0: 172 of those 785 minutes, for tests that take 3 minutes an eps between them
-(`work/perf/log.md`, 2027-01-01, has the list and what it costs them). It
+`speed/nightly-short-harnesses-at-opt-0` builds seven test binaries at
+opt-level 0: 149 of those 785 minutes, for tests that take 2 minutes an eps
+between them (`work/perf/log.md`, 2027-01-01, has the list and what it costs
+them). It
 should take about 35 minutes off a night like this one. The limit goes from 240
 to 300.
 

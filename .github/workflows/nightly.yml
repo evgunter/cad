@@ -734,19 +734,21 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
           cat "$CARGO_HOME/config.toml"
-      # These nine took 172 of the 785 rustc-minutes sampled on 2027-01-01 and
-      # ran for 3 min an eps between them, where the binaries left at opt 2
-      # run for 14 hours. At opt 0 their tests take up to twice as long
-      # (work/perf/log.md, 2027-01-01). A binary whose tests come to run for
-      # minutes belongs at opt 2 again. Through $GITHUB_ENV after rust-cache,
-      # for ci.yml's reason; every cargo step below then agrees and none
-      # rebuilds them. The legs that run the archive give their test threads
-      # the stack the wrapper asks for.
+      # These seven took 149 of the 785 rustc-minutes sampled on 2027-01-01 and
+      # ran for 2 min an eps between them, where the binaries left at opt 2 run
+      # for 14 hours. At opt 0 they compile in 11 CPU-minutes and their tests
+      # take half as long again (work/perf/log.md, 2027-01-01, which also says
+      # why `mesh`'s unit tests are not here). A binary whose tests come to run
+      # for minutes belongs at opt 2 again. Through $GITHUB_ENV after
+      # rust-cache, for ci.yml's reason; every cargo step below then agrees and
+      # none rebuilds them. The legs that run the archive keep the default
+      # stack: these tests pass on it, and a kernel row too deep for it is to
+      # go on failing there.
       - name: the test binaries that run for seconds build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
-            echo "CAD_OPT0_ONLY=crates/editor-core/src/lib.rs crates/mesh/src/lib.rs crates/step-import/src/lib.rs crates/sweep/src/lib.rs crates/pncad/tests/all.rs crates/profile/tests/all.rs crates/step-export/tests/all.rs crates/stl/tests/all.rs crates/verbs/tests/all.rs"
+            echo "CAD_OPT0_ONLY=crates/editor-core/src/lib.rs crates/step-import/src/lib.rs crates/sweep/src/lib.rs crates/profile/tests/all.rs crates/step-export/tests/all.rs crates/stl/tests/all.rs crates/verbs/tests/all.rs"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
           } >> "$GITHUB_ENV"
       # `--tests`: without it cargo also builds the workspace's examples,
@@ -943,9 +945,6 @@ jobs:
           LABEL: eps ${{ matrix.eps }}${{ matrix.part && format(' {0}', matrix.part) || '' }}
           BUDGET_MIN: 180
           GRACE_MIN: 5
-          # Some of the archive's binaries are built at opt 0, whose frames are
-          # larger (scripts/rustc-test-crates-opt0.sh, THE STACK).
-          RUST_MIN_STACK: "8388608"
           SUITE_MEMORY_MAX: 12G
         run: |
           [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"
