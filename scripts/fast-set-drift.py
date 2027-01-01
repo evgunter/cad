@@ -390,13 +390,13 @@ def selftest() -> int:
     import tempfile
 
     root = Path(__file__).resolve().parent.parent
-    matrix = re.search(
-        r"^ +shard: \[(.*)\]$", (root / ".github/workflows/fast-set-drift.yml").read_text(), re.M
-    )
-    assert matrix, "fast-set-drift.yml lists the shards it times"
-    assert set(matrix[1].split(", ")) == set(shard_scopes()), (
-        f"fast-set-drift.yml times {matrix[1]}; the gate's shards are {', '.join(shard_scopes())}"
-    )
+    for name in ("fast-set-drift.yml", "nightly.yml"):
+        workflow = (root / ".github/workflows" / name).read_text()
+        matrix = re.search(r"^ +shard: \[(.*)\]$", workflow, re.M)
+        assert matrix, f"{name} lists the shards it builds"
+        assert set(matrix[1].split(", ")) == set(shard_scopes()), (
+            f"{name} builds {matrix[1]}; the gate's shards are {', '.join(shard_scopes())}"
+        )
 
     assert SCREEN == BAR * alone.FASTEST == 0.1875, (
         "a contended reading is no faster than the test alone on its runner, and no runner is "
