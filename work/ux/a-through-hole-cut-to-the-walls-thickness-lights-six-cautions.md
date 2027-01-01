@@ -72,3 +72,14 @@ hollow elbow's end cap, extruded 20 mm and united with the elbow, lights
 The through hole under a counterbore, cut `-5 mm` from the bore's floor
 through the rest of an 8 mm plate, lights **3 cautions** (daily UX drive,
 2026-12-31; the 3 mm-deep bore alone lit none).
+
+A boss **mirrored across a datum** (daily UX drive, 2027-01-01, a drawer
+pull: a swept 4 mm bar with a 5 mm boss on each leg's end) lights
+**3 cautions** when the bosses are united with the bar, though the boss
+drawn on the cap itself lit none. The cautions name the copy by the
+boss it was mirrored from ("the end cap of Sweep 1 rests against the
+start cap of Extrude 1"), so they point at the boss that is fine. The
+datum's place was typed (`slide along x = -40 mm`), which nothing ties
+to the handle's span. The hole in the copy then lit 10 more, but that
+hole stood in the wrong boss
+(`a-circle-drawn-on-a-mirrored-bosss-cap-lands-on-the-boss-it-copies`).
