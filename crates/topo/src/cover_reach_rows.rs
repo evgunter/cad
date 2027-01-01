@@ -402,8 +402,9 @@ fn a_vertex_past_a_cones_apex_is_in_the_cover_built_over_it() {
 /// the vertex alone says the apex may lie outside the hull, and a lift decides
 /// every joint of a loop, at the cost of its pcurves. The cap's rim vertex is
 /// put at the apex, and all that is asked is whether the vertex is there. Off
-/// the apex the lift is read, and the hull holds the apex. Red where the lift
-/// is read first.
+/// the apex the lift is read: the rim winds round the apex once, and no hull of
+/// it holds the apex either. Red where the lift is read first; the face has one
+/// loop, so the row does not say in which order several are read.
 #[test]
 fn a_cone_face_with_its_vertex_at_the_apex_reads_no_lift() {
     let (mut body, cap) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
@@ -417,7 +418,7 @@ fn a_cone_face_with_its_vertex_at_the_apex_reads_no_lift() {
     let at_the_apex = geom_brep::chart_singularity::ChartSingularityRead::AtVertex.erased();
 
     let (may_miss, off) = read(&body);
-    assert!(!may_miss, "the cap's rim winds round its apex once");
+    assert!(may_miss, "the cap's rim winds round its apex once");
     assert!(
         off.verdicts.iter().any(|v| v.predicate != at_the_apex),
         "the fixture: a vertex off the apex leaves the answer to the lift"

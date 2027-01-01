@@ -1508,8 +1508,8 @@ pub(crate) fn cone_hull_may_miss_apex<T: geom_brep::ScalarLanes>(
         constraint(|| geom_brep::chart_singularity::vertex_at_singular_point(vertex, apex, band))
             != Some(false)
     };
-    // Either reading alone answers, and the vertices' is the cheap one: a
-    // lift decides every joint of its loop.
+    // Either reading alone can say that it may miss, and the vertices' is the
+    // cheap one: a lift decides every joint of its loop.
     if cycles.iter().flatten().any(on_the_apex) {
         return true;
     }
