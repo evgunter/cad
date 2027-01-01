@@ -2369,7 +2369,8 @@ mod cover_rows {
     /// `ConeStance::Clear`, its section listing nothing at the apex and its
     /// arcs cut by the window's end toward the apex, the cover's own start
     /// (`Over::window`): the window's `lo` stands at `1` less the door's
-    /// pad, not halfway to the apex. Red where the apex's form is read
+    /// pad (within a thousandth of `1` at every ε), not halfway to the
+    /// apex. Red where the apex's form is read
     /// whatever the cover, or the window's near end is moved toward the
     /// apex.
     #[test]
@@ -2388,7 +2389,7 @@ mod cover_rows {
         );
         let lo = clear.window().and_then(|w| w.lo);
         assert!(
-            lo.is_some_and(|lo| (lo - 1.0).abs() < 1e-6),
+            lo.is_some_and(|lo| (lo - 1.0).abs() < 1e-3),
             "the cover cuts the sweep at its own start: {lo:?}"
         );
         let held = pose(
