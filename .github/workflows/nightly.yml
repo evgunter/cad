@@ -673,9 +673,10 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     # The build is CPU-bound on 4 cores, so its time moves with the runner's
-    # speed: 111 min one night and 185 the next (2026-12-25 and 12-26). A
-    # timeout leaves every eps leg without a run; a hosted job may run 360.
-    timeout-minutes: 240
+    # speed: 111 min one night and 185 the next (2026-12-25 and 12-26), and
+    # 214 on 2027-01-01 at a near-static kernel. A timeout leaves every eps
+    # leg without a run; a hosted job may run 360.
+    timeout-minutes: 300
     outputs:
       archived: ${{ steps.upload.outcome == 'success' }}
     # opt-level 2: the suite runs three times from this one build, so it is
@@ -683,10 +684,11 @@ jobs:
     # execution (docs/perf-data/opt-level, 2026-09-27: 1859 s against
     # 2053 s). The PR gate, where the build dominates, keeps its libraries
     # at opt-1 and builds its integration-test binaries at opt-0
-    # (scripts/rustc-test-crates-opt0.sh). Three leaf crates are the
-    # exception here: viewer, pncad and pncad-py build at opt-1 (the step
-    # that says so, below). The env block is topo-scalpel's too, since both
-    # restore `nightly-opt2` (scripts/gates/build-default-env-agrees.sh).
+    # (scripts/rustc-test-crates-opt0.sh). Two exceptions here, each with a
+    # step below that says why: viewer, pncad and pncad-py build at opt-1, and
+    # the test binaries that run for seconds build at opt-0. The env block is
+    # topo-scalpel's too, since both restore `nightly-opt2`
+    # (scripts/gates/build-default-env-agrees.sh).
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -732,6 +734,21 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
           cat "$CARGO_HOME/config.toml"
+      # These nine took 172 of the 785 rustc-minutes sampled on 2027-01-01 and
+      # ran for 3 min an eps between them, where the binaries left at opt 2
+      # run for 14 hours. At opt 0 their tests take up to twice as long
+      # (work/perf/log.md, 2027-01-01). A binary whose tests come to run for
+      # minutes belongs at opt 2 again. Through $GITHUB_ENV after rust-cache,
+      # for ci.yml's reason; every cargo step below then agrees and none
+      # rebuilds them. The legs that run the archive give their test threads
+      # the stack the wrapper asks for.
+      - name: the test binaries that run for seconds build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_ONLY=crates/editor-core/src/lib.rs crates/mesh/src/lib.rs crates/step-import/src/lib.rs crates/sweep/src/lib.rs crates/pncad/tests/all.rs crates/profile/tests/all.rs crates/step-export/tests/all.rs crates/stl/tests/all.rs crates/verbs/tests/all.rs"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
       # `--tests`: without it cargo also builds the workspace's examples,
       # which no test runs and which were a seventh of this build's work
       # (work/vigil/log.md, 2026-12-26). The watertight job compiles them.
@@ -777,6 +794,15 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+      # After the upload, so a stale list costs build time and no leg its run.
+      - name: every test binary named for opt-level 0 was built there
+        if: '!cancelled() && steps.build.outcome == ''success'''
+        run: |
+          touch "$CAD_OPT0_LOG"
+          if ! diff <(tr ' ' '\n' <<< "$CAD_OPT0_ONLY" | sort) <(sed 's/^rewrote //' "$CAD_OPT0_LOG" | sort); then
+            echo "::error::CAD_OPT0_ONLY (<) and the test crates the wrapper built at opt-level 0 (>) differ: a name that is no test crate's source, or one built twice"
+            exit 1
+          fi
       - name: drop the local archive (disk for the steps below)
         if: '!cancelled()'
         run: rm -f "$RUNNER_TEMP/full-suite.tar.zst"
@@ -917,6 +943,9 @@ jobs:
           LABEL: eps ${{ matrix.eps }}${{ matrix.part && format(' {0}', matrix.part) || '' }}
           BUDGET_MIN: 180
           GRACE_MIN: 5
+          # Some of the archive's binaries are built at opt 0, whose frames are
+          # larger (scripts/rustc-test-crates-opt0.sh, THE STACK).
+          RUST_MIN_STACK: "8388608"
           SUITE_MEMORY_MAX: 12G
         run: |
           [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"

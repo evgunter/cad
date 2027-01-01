@@ -42,6 +42,13 @@
 # a stack of a stated size (`test_utils::own_thread::on_the_smallest_stack`),
 # which RUST_MIN_STACK does not change.
 #
+# CAD_OPT0_ONLY, when set, is a space-separated list of test crates by their
+# source (`crates/stl/tests/all.rs`, `crates/sweep/src/lib.rs` for a lib's
+# unit-test harness). Those build at 0 whatever level cargo chose, and every
+# other crate keeps cargo's. It is for a job whose build is worth optimizing
+# except for the binaries that take minutes to compile and seconds to run
+# (the nightly's full-suite build). Cargo does not see this variable either.
+#
 # CAD_OPT0_MEMBERS=1 builds every workspace member at 0, libraries and
 # profile overrides included, for a job whose tests take seconds and whose
 # build takes minutes (ci.yml's mesh budget row). The externals keep cargo's
@@ -64,7 +71,11 @@ rewrite=false
 src=
 level=none
 prev=
+only=
 for arg in "$@"; do
+  case " ${CAD_OPT0_ONLY:-} " in
+    *" $arg "*) only=$arg ;;
+  esac
   case $arg in
     --test) test_crate=true ;;
     */tests/all.rs | crates/topo/src/lib.rs | crates/geom-brep/src/lib.rs | crates/editor-core/src/lib.rs | crates/mesh/src/lib.rs) src=$arg ;;
@@ -76,6 +87,13 @@ for arg in "$@"; do
 done
 if [ "${CAD_OPT0_MEMBERS:-}" = 1 ] && [ "$level" != none ]; then
   exec "$rustc" "$@" -C opt-level=0
+fi
+if [ -n "${CAD_OPT0_ONLY:-}" ]; then
+  if $test_crate && [ -n "$only" ]; then
+    [ -z "${CAD_OPT0_LOG:-}" ] || echo "rewrote $only" >> "$CAD_OPT0_LOG"
+    exec "$rustc" "$@" -C opt-level=0
+  fi
+  exec "$rustc" "$@"
 fi
 if $test_crate && [ -n "$src" ]; then
   # 1 is the test profile's. 2 is rewritten for `mesh` alone, whose override
