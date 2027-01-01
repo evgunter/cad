@@ -703,3 +703,595 @@ fn a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in
         }
     }
 }
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod lane_mut {
+    #[test]
+    fn mut__none__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__none__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order() {
+        geom_brep::set_lane_mutant("");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__none__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__apex_regardless__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__march_no_window__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__window_both_ends__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__near_halved__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__hi_dropped__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_cone_and_a_ball_off_its_axis_build_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_cone_and_a_ball_off_its_axis_build_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__two_cones_in_general_pose_build_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::two_cones_in_general_pose_build_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_ball_through_the_cones_apex_refuses_typed_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_ball_through_the_cones_apex_refuses_typed_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_ball_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_ball_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_ball_through_the_moved_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_ball_through_the_moved_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
+     {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order();
+    }
+    #[test]
+    fn mut__lo_dropped__a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order()
+     {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_ball_on_the_cones_axis_or_a_parallel_cone_through_its_apex_refuses_typed_in_every_order();
+    }
+}

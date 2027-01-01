@@ -2519,3 +2519,78 @@ fn a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections() {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(non_snake_case)]
+mod lane_mut {
+    #[test]
+    fn mut__none__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__cone_ruled_operation__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("cone-ruled-operation");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__cone_sphere_ball__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("cone-sphere-ball");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__cover_as_ball__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("cover-as-ball");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__apex_regardless__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("apex-regardless");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__no_window_sweep__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("no-window-sweep");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__march_no_window__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("march-no-window");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__coverage_no_window__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("coverage-no-window");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__node_keeps_window__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("node-keeps-window");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__window_both_ends__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("window-both-ends");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__stance_by_nearest__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("stance-by-nearest");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__near_halved__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("near-halved");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__hi_dropped__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("hi-dropped");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+    #[test]
+    fn mut__lo_dropped__a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op() {
+        geom_brep::set_lane_mutant("lo-dropped");
+        super::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op();
+    }
+}
