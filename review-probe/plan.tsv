@@ -1,3 +1,5 @@
-default	-	never	test(~review_12227d_r1_probes::) | test(~a_partner_through_a_frustums_virtual_apex::) | test(=the_two_implicit_faces_asked_first::a_ball_at_a_cones_apex_builds_over_it_and_beside_it)
-1e-6	-	never	test(~review_12227d_r1_probes::)
-least	-	never	test(~review_12227d_r1_probes::)
+1e-6	-	never	test(=review_12227d_r1_probes::a_rod_through_a_grooved_cones_apex_builds_every_op)
+1e-6	hi-dropped	never	test(=review_12227d_r1_probes::a_rod_through_a_grooved_cones_apex_builds_every_op)
+1e-6	at-apex-tight-hi	never	test(=review_12227d_r1_probes::a_rod_through_a_grooved_cones_apex_builds_every_op)
+1e-6	hi-unhalved	never	test(=review_12227d_r1_probes::a_rod_through_a_grooved_cones_apex_builds_every_op)
+1e-6	trace-window	final	test(=review_12227d_r1_probes::a_rod_through_a_grooved_cones_apex_builds_every_op)
