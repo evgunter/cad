@@ -130,3 +130,7 @@ rod's and the outer's) and a cap against the other rod's wall, all tangent at
 the vertex to second order. The cylinder tests and
 `a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch`, the
 first witnesses, stopped refusing `Departure` by 2026-12-17.
+
+## 2027-01-01: the fin crown's row timed out at the default ε again (GREEN lane B)
+
+`every_poked_crowns_crossing_faces_are_never_read_embedded` ran out of the 1,800 s at the default ε in the 1-1 nightly (run 53094285099, main `47484b3620`), as it did on 12-29 and 12-30; it passed on 12-31, so the 1-1 nightly's list counted it new. At the least ε it passed in 1,287 s on 1-1 (919 s on 12-30, 1,616 s on 12-29), and at 1e-6 it stands down. No answer changed: every run that finished read no crossing pair `Embedded`, which is what the row asks. So it is this row's cost near the nightly's cap, held here as a timeout, and it goes in and out of the nightly's list from night to night until the pair refuses typed or the sweep is cheaper. Not bisected again: the nightly's attribution put the 1-1 run's range at `aa5957bb76..47484b3620` only because 12-31's run finished under the cap.
