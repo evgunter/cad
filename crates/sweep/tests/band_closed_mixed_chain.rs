@@ -383,8 +383,8 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// only at the vertex: the graph separator runs on along it
 /// (`topo::injective`'s `graph_run`).
 ///
-/// Red if a pair at a tangent vertex is refused
-/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// Red if a pair at a tangent vertex is refused (EMBEDCORNER's row on a
+/// plane corner where a line runs on tangent into an arc, now closed):
 /// at `f64` as built, where the arc's advance was a length held
 /// against the band (editor-core's
 /// `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). Red
