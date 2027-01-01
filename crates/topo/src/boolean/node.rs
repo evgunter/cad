@@ -223,8 +223,10 @@ impl NodePair {
                 geom_brep::PairPose::ConeCylinder(pose)
                 | geom_brep::PairPose::ConeCone(pose)
                 | geom_brep::PairPose::ConeSphere(pose) => match pose.stance() {
-                    // An apex the region stands clear of lists no node:
-                    // its nodes are the crossing tangencies alone.
+                    // An apex the sweep's domain excludes lists no node at
+                    // all (`ConeStance::Clear`: the sweep holds its passes
+                    // through the apex to none, and the march refuses any
+                    // listed crossing), so a node is minted as off the apex.
                     ConeStance::Sheets | ConeStance::Clear => Ok(true),
                     ConeStance::Node { .. } => Ok(false),
                     ConeStance::Touch { .. } => Err(BooleanError::JoinDesync {

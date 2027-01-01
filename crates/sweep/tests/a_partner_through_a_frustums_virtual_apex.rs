@@ -6,9 +6,10 @@
 //! apex and cuts `F`'s side and top:
 //!
 //! - a rod along `z` whose wall passes through the apex, its axis off
-//!   `F`'s: its tangent plane there is tipped off `F`'s axis by less than
-//!   `F`'s aperture (the apex on the wall is a touch of the two surfaces)
-//!   or by more (a node);
+//!   `F`'s: its normal there stands off `F`'s axis by less than the
+//!   complement of `F`'s half-angle (its tangent plane holds no ruling of
+//!   `F`'s: the apex on the wall is a touch of the two surfaces) or by
+//!   more (the plane holds two: a node);
 //! - a ball whose sphere passes through the apex, its centre off `F`'s
 //!   axis.
 //!
@@ -221,10 +222,10 @@ fn every_op_builds(
 }
 
 /// The rods: each wall through the apex `(0, 2, 0)`, its centre `(x0, y0)`
-/// and radius `ρ = |(x0, y0 − 2)|`, and the turn of its tangent plane
-/// there off `F`'s axis against `F`'s aperture's complement
-/// (`90° − atan ½ ≈ 63.4°`): less, a touch of the surfaces at the apex;
-/// more, a node.
+/// and radius `ρ = |(x0, y0 − 2)|`, and the angle of its normal there off
+/// `F`'s axis against the complement of `F`'s half-angle
+/// (`90° − atan ½ ≈ 63.4°`): less (`41.5°`), a touch of the surfaces at
+/// the apex; more (`73.3°`), a node.
 const RODS: [(&str, (f64, f64)); 2] = [("touch", (0.53, 1.4)), ("node", (1.0, 1.7))];
 
 /// **A rod whose wall runs through `F`'s virtual apex builds every op**
@@ -238,7 +239,7 @@ fn a_rod_through_a_frustums_virtual_apex_builds_every_op() {
         assert_eq!(
             tip > 90.0 - 0.5f64.atan().to_degrees(),
             stance == "node",
-            "{stance}: the wall's tangent plane at the apex is tipped {tip}° off F's axis"
+            "{stance}: the wall's normal at the apex stands {tip}° off F's axis"
         );
         for (where_, pose) in [("on the axes", Affine3::identity()), ("turned", turned())] {
             let (f, sf) = frustum(&pose);

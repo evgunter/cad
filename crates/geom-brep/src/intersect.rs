@@ -449,8 +449,9 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified by the section value (geom_brep::pair_section) on the \
-                   sweep along the cone's rulings against the sphere's own ball, its \
-                   tangencies decided in closed form first (the centre's distance from \
+                   sweep along the cone's rulings against the sphere's own ball, cut \
+                   by the cover's window along the cone's axis where the pair's own \
+                   region is a cover, its tangencies decided in closed form first (the centre's distance from \
                    each of the cone's lines in its meridian plane against the radius), \
                    and marched in ℝ³ on the IMPLICIT PAIR from the count's witnesses \
                    (geom_brep::ssi::cone_ruled_ssi); an apex on the sphere is \

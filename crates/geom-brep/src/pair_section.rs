@@ -169,7 +169,7 @@ pub use coaxial::{
     coaxial_touch_sites, tangent_curve,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
-pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
+pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance, cone_window_apex_reach};
 pub use conic_pairs::{
     PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, PlaneSpheroidPose, SphereSpherePose,
 };
@@ -2228,7 +2228,10 @@ pub fn whole_section_ball<T: Decide>(
 /// bounded side, a plane, cylinder or cone against another (the value's
 /// two cylinders, plane and cylinder, plane and cone, and cone pairs). A pair with a sphere or a torus side
 /// is read over that side's own ball, plane × plane over its line, and a
-/// spline pair over its knot rectangle, none of them across the region.
+/// spline pair over its knot rectangle, none of them needing the region: a
+/// cone against a sphere is cut by the region too where its reader hands a
+/// cover ([`ConeRuledPose::decide_sphere_over`]), and reads the sphere's
+/// ball alone where it hands a ball, so it is not listed here.
 #[must_use]
 pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {

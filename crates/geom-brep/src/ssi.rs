@@ -4275,7 +4275,10 @@ pub(crate) fn march_cone_ruled(
             half,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
-        // An apex the region stands clear of ends no arc: its sheet's
+        // An apex the sweep's domain excludes ends no arc: `Clear` is
+        // decided only where the ball or the cover's window along the axis
+        // excludes the apex (`Over::excludes_apex`), the measure the sweep,
+        // this march and the coverage below are cut by, so the sheet's
         // passes through it lie outside the domain, and none is listed.
         (crate::pair_section::ConeStance::Clear, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes

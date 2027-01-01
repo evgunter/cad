@@ -364,8 +364,8 @@ fn overlap(r: f64, s: f64, d: f64) -> f64 {
 /// interior-loop guard (`CurvedPairUnsupported { site: InteriorLoopGuard }`;
 /// at a coarse ε the join refused first). Read over the cover, whose window
 /// along the cone's axis ends at the apex, the far nappe is no section of
-/// the pair's, and every op builds within `1.2e-12` of the oracle at the
-/// default ε (measured on the head of the unit that changed it).
+/// the pair's, and every op builds: the row holds each op's volume to its
+/// slice-by-slice oracle.
 #[test]
 fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
     let cone = turned(&[(0.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)]);
@@ -406,7 +406,8 @@ fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
         assert!((got - want).abs() < 1e-6, "{what}: {got} against {want}");
     }
     // Beside the tip: the ball's slices across `y` stand `0.201` off the
-    // cone's axis, from `y = 0.8` to the apex.
+    // cone's axis, from `y = 0.82` (the ball reaches to `y = 0.8`, and
+    // the overlap starts near `0.84`) to the apex.
     let shared: f64 = (0..steps)
         .map(|k| {
             let y = low + wide * (f64::from(k) + 0.5);
