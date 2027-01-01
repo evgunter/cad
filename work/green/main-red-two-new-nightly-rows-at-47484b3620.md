@@ -16,7 +16,7 @@ The 2027-01-01 nightly (run 53094285099, main at 47484b3620) fails 100 tests (10
 | `sweep::all draft_beside::a_random_draft_beside_another_solid_is_the_draft_alone` | least  |
 | `topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded` | default  |
 
-## Lane B's two rows (GREEN, lane B, PR PRNUM)
+## Lane B's two rows (GREEN, lane B, PR 12409)
 
 | test | at ε | what | row |
 |---|---|---|---|
