@@ -1,0 +1,51 @@
+name: run trial
+on:
+  push:
+    branches: [vigil/run-trial]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run:
+    name: run eps ${{ matrix.eps }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        eps: [default, 1e-6, least]
+        part: ['hash:3/20', 'hash:13/20']
+    env:
+      RUST_MIN_STACK: "8388608"
+      GH_TOKEN: ${{ github.token }}
+      EPS: ${{ matrix.eps }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/install-nextest
+        with:
+          version: "0.9.140"
+      - run: sudo fallocate -l 20G /suite.swap && sudo chmod 600 /suite.swap && sudo mkswap /suite.swap && sudo swapon /suite.swap
+      - name: the same tests from each archive, on this one runner
+        run: |
+          [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"
+          [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
+          mkdir -p "$RUNNER_TEMP/out"
+          for v in now l1t0; do
+            d="$RUNNER_TEMP/a-$v"
+            if [ "$v" = now ]; then gh run download 53094285099 -R "$GITHUB_REPOSITORY" -n full-suite-archive -D "$d"
+            else gh run download 53180360466 -R "$GITHUB_REPOSITORY" -n "archive-$v" -D "$d"; fi || { echo "TRIAL run $v no archive"; continue; }
+            s=$SECONDS
+            cargo nextest run --archive-file "$d/full-suite.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" \
+              --tool-config-file "nightly:$GITHUB_WORKSPACE/.config/nextest-nightly.toml" \
+              --profile ci --ignore-default-filter --no-fail-fast --partition "${{ matrix.part }}" > "$RUNNER_TEMP/out/$v.log" 2>&1 || true
+            echo "TRIAL run $v eps $EPS ${{ matrix.part }} $((SECONDS-s)) s $(grep Summary "$RUNNER_TEMP/out/$v.log")"
+            cp target/nextest/ci/junit.xml "$RUNNER_TEMP/out/$v.xml" || true
+            rm -rf "$d"
+          done
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: out-${{ matrix.eps }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out
