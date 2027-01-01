@@ -61,11 +61,11 @@ enum Read {
 }
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
-/// stops at, by the pose's tilt `ψ`: 2600 volumes at `5·10⁻⁷`. A pin of
-/// what is read at ε 1e-9, held to 1% either way. The wanted measure meets
-/// the pinned resolution
-/// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
-const FLOOR_STOPS: [(f64, f64); 2] = [(5e-7, 7.039_484e-7), (1e-6, 2.491_118e-7)];
+/// stops at, by the pose's tilt `ψ`, held to 1% either way: none. Eight
+/// poses at ε 1e-9 stopped at their floor, up to 2600 volumes wide, until
+/// ONEROUND's PR 11642 (no door takes twelve numbers as a rigid motion);
+/// since then every side's measure meets the pinned resolution.
+const FLOOR_STOPS: [(f64, f64); 0] = [];
 
 impl Read {
     /// One letter per reading, for the census's line.
@@ -350,20 +350,12 @@ fn the_seam_split_census_reads_no_side_inside_out_row() {
         );
     }
     assert!(inside_out.is_empty(), "no side reads inside out");
-    // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` and `10⁻⁶` off
-    // tangency, at both offsets and either normal, builds both sides and a
-    // side's measure stops at its floor short of the pinned resolution. The
-    // wanted reading is `Built`, the resolution met:
-    // work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md
-    let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {
-        FLOOR_STOPS
-            .into_iter()
-            .flat_map(|(psi, _)| [0.0, 0.1].map(|l| (psi, l)))
-            .flat_map(|(psi, l)| [1.0, -1.0].map(|sign| (1, psi, l, sign)))
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // No pose's measure stops at its floor at any ε row ([`FLOOR_STOPS`]).
+    let floor_stops: Vec<(u32, f64, f64, f64)> = FLOOR_STOPS
+        .into_iter()
+        .flat_map(|(psi, _)| [0.0, 0.1].map(|l| (psi, l)))
+        .flat_map(|(psi, l)| [1.0, -1.0].map(|sign| (1, psi, l, sign)))
+        .collect();
     assert_eq!(
         unsettled, floor_stops,
         "the poses whose measure stops at its floor"

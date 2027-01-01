@@ -2,8 +2,10 @@
 id: a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane
 kind: issue
 title: A seam split's sliver side stops its measure at the floor with a volume bracket 2600 volumes wide, since PR 6478 (spiricarm/rotational-lane-cylinder)
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2027-01-01
+pr: 11642
 priority: P2
 cost: M
 ---
@@ -100,3 +102,13 @@ poses build and none stops a measure at its floor, where the test pins eight
 (`FLOOR_STOPS`). No side reads inside out. That is what "Wanted" asks for, so
 what is left is to empty the pinned list, once someone has read what cured it.
 Not bisected.
+
+## Settled (2027-01-01, GREEN lane A)
+
+No pose of `an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out`
+stops its measure at its floor now, at any ε row. GREEN lane C bisected the change, in
+release at ε 1e-9, to ONEROUND's PR 11642 (merge `67358acea42`, "no door takes twelve
+numbers as a rigid motion"); its parent still stops the eight poses. So `FLOOR_STOPS` is
+empty, and the census asks that no pose stop at its floor. On main the census passes at
+1e-9 and 1e-6 and under its least-ε pin, and the hair-off row passes at every ε.
+
