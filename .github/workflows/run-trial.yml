@@ -1,7 +1,7 @@
 name: run trial
 on:
   push:
-    branches: [vigil/run-trial-2]
+    branches: [vigil/run-trial-3]
 permissions:
   contents: read
   actions: read
@@ -33,7 +33,7 @@ jobs:
           [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
           mkdir -p "$RUNNER_TEMP/out"
-          for v in now l1; do
+          for v in l2 now l2t1; do
             d="$RUNNER_TEMP/a-$v"
             if [ "$v" = now ]; then gh run download 53094285099 -R "$GITHUB_REPOSITORY" -n full-suite-archive -D "$d"
             else gh run download 53180360466 -R "$GITHUB_REPOSITORY" -n "archive-$v" -D "$d"; fi || { echo "TRIAL run $v no archive"; continue; }
