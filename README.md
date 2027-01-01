@@ -114,6 +114,18 @@ yesterday's pair of nights hides: a test that has been slow for three nights.
 from the crate's own folder, and `tools/fastset.py <tree> <target> <out>` runs
 the fast set from binaries built already (listed in `<target>.bins`).
 
+`tools/hosted_vs_nightly.py` and `tools/hosted_cmp.py` put a test's seconds on
+hosted pull-request runs beside the nightly's (2027-01-01). The two build their
+libraries at different levels, so the ratio is no forecast of a change of level.
+
+### The nightly's archive build (sampled rustc-minutes, hosted runner)
+
+`tools/archive_samples.py` adds up the rustcs that the build job's log names once a
+minute, by crate (2027-01-01). To try a level here: `tools/nbm.sh` builds test
+binaries at the nightly's profile with `tools/timerustc.sh` timing each rustc, and
+`tools/nine.py <out> - <crate>=<binary>…` runs the nightly's tests of each, one
+process a test, CPU seconds beside the nightly's. Edit their paths first.
+
 ### Finding where a cost is
 
 `tools/cgdiff.py <profile a> <profile b> yes 30` lists the functions whose
@@ -124,6 +136,9 @@ A profile is `valgrind --tool=callgrind --callgrind-out-file=<out>
 
 `tools/samptop.sh <bin> <test> <first s> <n>` prints the innermost frames of n
 stacks of one test (edit the tree it runs in first).
+`tools/stacks/` does it in bulk (2027-01-01): `samp.py` takes stacks of one test,
+`an.py` and `an2.py` count the functions in them, `under.py` what is under one, and
+`callers.py` who calls it.
 `tools/samp.sh` samples the stacks of one running test with gdb, and
 `tools/cells.sh` counts the cells each point inversion reads (both hold paths of
 this box; edit them first).
