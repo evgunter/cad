@@ -1,7 +1,7 @@
 name: run trial
 on:
   push:
-    branches: [vigil/run-trial-2]
+    branches: [vigil/run-trial-4]
 permissions:
   contents: read
   actions: read
@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         eps: [default, 1e-6, least]
-        part: ['hash:3/20', 'hash:13/20']
+        part: [long]
     env:
       RUST_MIN_STACK: "8388608"
       CARGO_TERM_COLOR: never
@@ -32,7 +32,7 @@ jobs:
         run: |
           [ "$EPS" = least ] && EPS="$(cat .config/least-eps)"
           [ "$EPS" = default ] || export CAD_TOLERANCE_EPS="$EPS"
-          mkdir -p "$RUNNER_TEMP/out"
+          mkdir -p "$RUNNER_TEMP/out"; sed -i "s/terminate-after = 30/terminate-after = 70/" .config/nextest-nightly.toml
           for v in now l1; do
             d="$RUNNER_TEMP/a-$v"
             if [ "$v" = now ]; then gh run download 53094285099 -R "$GITHUB_REPOSITORY" -n full-suite-archive -D "$d"
@@ -40,7 +40,7 @@ jobs:
             s=$SECONDS
             cargo nextest run --archive-file "$d/full-suite.tar.zst" --workspace-remap "$GITHUB_WORKSPACE" \
               --tool-config-file "nightly:$GITHUB_WORKSPACE/.config/nextest-nightly.toml" \
-              --profile ci --ignore-default-filter --no-fail-fast --partition "${{ matrix.part }}" > "$RUNNER_TEMP/out/$v.log" 2>&1 || true
+              --profile ci --ignore-default-filter --no-fail-fast -E "test(=a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::die_composed_tour) | test(=a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::cut_cylinder) | test(=the_lanes_record_alike_at_the_nominal_interval::cut_cylinder) | test(=the_lanes_record_alike_at_the_nominal_interval::die_composed_tour) | test(=the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded) | test(=a_square_cornered_loft_is_read_at_its_corners::a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored) | test(=germ_plane_torus_frame::a_general_pose_builds_to_its_volume) | test(=spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right) | test(=a_screw_round_trips::a_spring_of_two_turns_comes_back) | test(=pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height)" > "$RUNNER_TEMP/out/$v.log" 2>&1 || true
             echo "TRIAL run $v eps $EPS ${{ matrix.part }} $((SECONDS-s)) s $(grep Summary "$RUNNER_TEMP/out/$v.log")"
             cp target/nextest/ci/junit.xml "$RUNNER_TEMP/out/$v.xml" || true
             rm -rf "$d"
@@ -48,7 +48,7 @@ jobs:
       - if: "!cancelled()"
         run: |
           for f in "$RUNNER_TEMP"/out/*.log; do
-            sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E "(FAIL|TIMEOUT|SIG[A-Z]+) +\[" | sort -u | sed "s/^/FAILED $(basename "$f") /"
+            sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E "(PASS|FAIL|TIMEOUT|SIG[A-Z]+) +\[" | sort -u | sed "s/^/FAILED $(basename "$f") /"
           done
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
