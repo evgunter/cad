@@ -5,7 +5,7 @@ title: At one seed, the random-draft row's distance to a thin added wedge has no
 status: open
 opened: 2027-01-01
 priority: P2
-cost: S
+cost: E
 ---
 
 
