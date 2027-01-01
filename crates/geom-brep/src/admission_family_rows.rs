@@ -183,6 +183,7 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
         sc,
         partner: Form::sphere(centre, axis, radius),
         lever: geom_core::Lever::<T>::session_box(),
+        window: None,
     }
     .partner_residual(apex);
     let g = |side: f64| generator_stand_off((rho, h), sc, T::from_f64(side)).abs() - radius;
