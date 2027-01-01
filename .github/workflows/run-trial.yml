@@ -17,6 +17,7 @@ jobs:
         part: ['hash:3/20', 'hash:13/20']
     env:
       RUST_MIN_STACK: "8388608"
+      CARGO_TERM_COLOR: never
       GH_TOKEN: ${{ github.token }}
       EPS: ${{ matrix.eps }}
     steps:
@@ -45,7 +46,10 @@ jobs:
             rm -rf "$d"
           done
       - if: "!cancelled()"
-        run: grep -hE "(FAIL|TIMEOUT|SIG[A-Z]+) +\[" "$RUNNER_TEMP"/out/*.log | sort -u | sed "s/^/FAILED /"
+        run: |
+          for f in "$RUNNER_TEMP"/out/*.log; do
+            sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E "(FAIL|TIMEOUT|SIG[A-Z]+) +\[" | sort -u | sed "s/^/FAILED $(basename "$f") /"
+          done
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
         with:
