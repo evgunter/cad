@@ -420,3 +420,108 @@ fn a_ball_through_a_grooves_virtual_apex_builds_every_op() {
     }
     assert!(red.is_empty(), "red: {red:?}");
 }
+
+/// `F` cut off `δ` short of its apex: from its base at `y = 0` to its top
+/// disc of radius `δ/2` at `y = 2 − δ`.
+fn near_frustum(delta: f64, pose: &Affine3<f64>) -> (AtRestBody<f64>, Solid) {
+    let top = APEX_Y - delta;
+    let body = revolved(&[
+        (0.0, 0.0),
+        (frustum_radius(0.0), 0.0),
+        (frustum_radius(top), top),
+        (0.0, top),
+    ]);
+    (
+        posed(body, pose, "the near frustum"),
+        Solid::Revolved {
+            y0: 0.0,
+            y1: top,
+            r0: frustum_radius(0.0),
+            k: -0.5,
+            window: None,
+        }
+        .posed(*pose),
+    )
+}
+
+/// `|F_δ ∩ rod|`, as [`rod_in_grooved`] on `F`'s radius up to `2 − δ`.
+fn rod_in_near(rho: f64, (x0, y0): (f64, f64), top: f64, n: u32) -> (f64, f64) {
+    let clamp = |y: f64| ((y - y0) / rho).clamp(-1.0, 1.0).asin();
+    let disc_between = |r: f64, a: f64, b: f64| {
+        let below = |x: f64| {
+            if x <= -r {
+                0.0
+            } else if x >= r {
+                PI * r * r
+            } else {
+                x * (r * r - x * x).sqrt() + r * r * (x / r).asin() + PI * r * r / 2.0
+            }
+        };
+        (below(b) - below(a)).max(0.0)
+    };
+    let rule = |n: u32| {
+        let (lo, hi) = (clamp(0.0), clamp(top));
+        let step = (hi - lo) / f64::from(n);
+        (0..n)
+            .map(|i| {
+                let theta = lo + (f64::from(i) + 0.5) * step;
+                let (s, c) = theta.sin_cos();
+                let (y, w) = (y0 + rho * s, rho * c);
+                disc_between(frustum_radius(y), x0 - w, x0 + w) * rho * c
+            })
+            .sum::<f64>()
+            * step
+    };
+    let (coarse, fine) = (rule(n), rule(2 * n));
+    (fine, (fine - coarse).abs())
+}
+
+/// **A rod through the apex of a frustum cut off `δ` short of it**: the
+/// PR's two rod poses (a touch and a node of the surfaces at the apex)
+/// against `F_δ`, `δ = 10⁻³` and `10⁻⁶`, on the axes and turned.
+#[test]
+fn a_rod_through_a_nearly_whole_cones_apex_builds_every_op() {
+    let mut red = Vec::new();
+    for delta in [1e-3, 1e-6] {
+        let top = APEX_Y - delta;
+        for (stance, (x0, y0)) in [("touch", (0.53, 1.4)), ("node", (1.0, 1.7))] {
+            let rho = f64::hypot(x0, y0 - APEX_Y);
+            let (vi, err) = rod_in_near(rho, (x0, y0), top, 20_000);
+            let (r0, r1) = (frustum_radius(0.0), frustum_radius(top));
+            let vf = PI * top * (r0 * r0 + r0 * r1 + r1 * r1) / 3.0;
+            for (where_, pose) in [("on the axes", Affine3::identity()), ("turned", turned())] {
+                let (f, sf) = near_frustum(delta, &pose);
+                let rod = posed(
+                    crate::common::cavity::rod(Point2::new(x0, y0), rho, -1.5, 1.5),
+                    &pose,
+                    "the rod",
+                );
+                let sr = Solid::Revolved {
+                    y0: -1.5,
+                    y1: 1.5,
+                    r0: rho,
+                    k: 0.0,
+                    window: None,
+                }
+                .posed(
+                    pose * Affine3::translation(Vec3::new(x0, y0, 0.0))
+                        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), PI / 2.0),
+                );
+                let label = format!("F short by {delta:e} × rod ({stance}), {where_}");
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    every_op_builds(
+                        &label,
+                        (&f, &|q| sf.depth(q)),
+                        (&rod, &|q| sr.depth(q)),
+                        (vf, PI * rho * rho * 3.0, vi),
+                        (&pose, 10.0 * err + 1e-7, 2.1),
+                    );
+                }));
+                if r.is_err() {
+                    red.push(label);
+                }
+            }
+        }
+    }
+    assert!(red.is_empty(), "red: {red:?}");
+}

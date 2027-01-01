@@ -361,6 +361,8 @@ impl<T: Decide> Over<T> {
             } else {
                 Some(lo * half)
             }
+        } else if review_mutant("far-kept") && !at_apex(lo, "lo") {
+            Some(lo)
         } else {
             at_apex(lo, "lo").then_some(lo)
         };
@@ -372,6 +374,8 @@ impl<T: Decide> Over<T> {
             } else {
                 Some(hi * half)
             }
+        } else if review_mutant("far-kept") && !at_apex(hi, "hi") {
+            Some(hi)
         } else {
             at_apex(hi, "hi").then_some(hi)
         };
