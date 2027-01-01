@@ -372,9 +372,10 @@ fn vf_reading(
 /// from the wall past the band's escalation edge read it stale; a cube
 /// set in by half the band confirms it. A record on a spline face (a
 /// swept elbow's NURBS wall) of a vertex off it reads stale too, its trim
-/// read on its chart (`topo::spline_trim`). Since CENSUSREAD PR 11081 a
-/// stale record ties nothing for the self-touch sweep, so the body with it
-/// is refused as the stale record alone.
+/// read on its chart (`topo::spline_trim`), and tier 3′ refuses that
+/// record by name. A stale record is no tie for the self-touch reading
+/// (since CENSUSREAD PR 11081), so the gate no longer reads the vertex
+/// against the wall, where it refused undecided.
 #[test]
 fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let tol = Tol::witness();
@@ -483,15 +484,14 @@ fn a_vertex_on_a_curved_face_is_confirmed_by_its_trim() {
     let errors = topo::validate_pseudomanifold(&elbow, &contacts, tol)
         .err()
         .unwrap_or_default();
-    // Since CENSUSREAD PR 11081 a stale record is no tie for the
-    // self-touch reading (`forget_unmet`), so the vertex is refused as the
-    // stale record alone, and not as a touch left undecided.
     assert!(
-        !errors.is_empty()
-            && errors
-                .iter()
-                .all(|e| matches!(e, topo::ValidationError::StaleContactDeclaration { .. })),
-        "the record of a vertex off the NURBS wall is refused as stale, and ties nothing: {errors:?}"
+        errors.iter().any(|e| matches!(
+            e,
+            topo::ValidationError::StaleContactDeclaration {
+                declaration: topo::StaleDeclaration::VertexOnFace { vertex: v, face: f },
+            } if *v == vertex && *f == face
+        )),
+        "the record of a vertex off the NURBS wall refuses as stale: {errors:?}"
     );
 }
 

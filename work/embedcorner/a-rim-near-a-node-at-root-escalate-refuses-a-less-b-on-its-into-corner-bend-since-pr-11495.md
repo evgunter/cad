@@ -38,3 +38,14 @@ Two more rows of `sweep::all` turned red at the least ε with PR 11495 (each pas
 - `split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses` (`crates/sweep/tests/split_seam_vanishing_tilt.rs:247`), at `φ 2.2, ψ 1e-6`: "every finding is the ellipse's own rounding, ending with no lever".
 
 Each split side's refusal still holds the `Pcurve` `ResidualExceeded` finding that both rows expect. It now also holds two findings from PR 11495's check: `EdgeIntoCornerUnparted { vertex: VertexKey(7v1), edge: EdgeKey(2v1), face: FaceKey(9v3), cause: Cross(FaceKey(4v1)) }` and `PinchCornerCrossed { face: FaceKey(4v1), vertex: VertexKey(7v1), edge: EdgeKey(2v1) }`. Unlike the rim's, these read a **decided** crossing, not an in-band bend. The rows say the side is refused for its ellipse's rounding alone, so either the check reads a crossing that is not there at a seam vertex a hair off tangency, or the rows' claim is wrong. A side that refuses still delivers no body. GREEN pins both at the least ε on this row.
+
+## The seam-split census too, at the least ε (GREEN, lane A, round 19)
+
+`an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out`
+stops at its first pose, `φ −3.1, ψ 1e-7, L 0, sign −1`, with the same three findings
+as the hair-off row: "a side refuses on the ellipse's own rounding alone". It passes at
+the merge before PR 11495 (`8ae55acdc27`) and fails at it (`2ff978d5abe`), debug at
+opt-level 1, ε 1.37e-12, and on main `591c24ea531`. It is pinned at the least ε on this
+row. At 1e-9 the census is red for another reason, held on
+`work/green/main-red-the-seam-split-census-pins-eight-floor-stops-that-no-longer-stop.md`.
+

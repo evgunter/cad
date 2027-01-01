@@ -2,8 +2,9 @@
 id: main-red-two-seam-split-rows-refuse-a-side-on-the-ellipses-rounding-at-the-least-eps
 kind: issue
 title: Main red: two seam-split rows refuse a side on more than the ellipse's own rounding at 1.37e-12
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-31
 priority: P1
 ---
 
@@ -27,3 +28,11 @@ Each row stops at its first such pose, so how many there are is not known. What
 brought it was not looked for. At 1e-9 and 1e-6 the second row passes. The first is red
 at 1e-9 for another reason
 (`main-red-the-seam-split-census-pins-eight-floor-stops-that-no-longer-stop`).
+
+## Both pinned on EMBEDCORNER (2026-12-31, GREEN lane A)
+
+Both turned at EMBEDCORNER's PR 11495, whose corner check adds a decided crossing into a
+corner beside the ellipse's rounding. GREEN lane B pinned the hair-off row at the least ε
+(PR 12365); lane A pins the census there too, both on
+`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`.
+

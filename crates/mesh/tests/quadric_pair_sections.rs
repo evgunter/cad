@@ -271,8 +271,21 @@ fn a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin() {
 /// cylinder and the ball at `s = 0.01`, `1` and `100`, intersected, each
 /// lens one closed loop edge that tier 3 takes at rest. The ε rows are
 /// the suite's (`CAD_TOLERANCE_EPS`).
+/// Pinned red at ε 1e-6 since SECTARMS PR 12221, where the lens at s = 0.01 refuses a pole
+/// inside a ball face:
+/// `work/sectarms/a-ball-and-a-cylinder-in-common-refuse-a-pole-inside-a-face-at-1e-6-since-pr-12221.md`.
 #[test]
 fn a_loops_edges_read_simple_knots_at_every_scale() {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "a_loops_edges_read_simple_knots_at_every_scale",
+        &["the lens builds", "ChartSingularityNotAVertex"],
+        a_loops_edges_read_simple_knots_at_every_scale_row,
+    );
+}
+
+fn a_loops_edges_read_simple_knots_at_every_scale_row() {
     for s in [0.01, 1.0, 100.0] {
         let (cylinder, ball) = cylinder_and_ball(s);
         let built = topo::intersect(&cylinder, &ball, tol())

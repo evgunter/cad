@@ -2,8 +2,9 @@
 id: main-red-thirty-five-new-nightly-rows-at-e530b1350b
 kind: issue
 title: Thirty-five new reds in the 12-30 nightly at e530b1350b
-status: open
+status: closed
 opened: 2026-12-30
+closed: 2026-12-31
 priority: P1
 cost: H
 ---
@@ -76,3 +77,33 @@ at the ε the table names. Lane B takes the 21 sweep rows.
 there. Held for the next nightly to read; not re-run by hand.
 
 Nothing here traces to NEARPOINT.
+
+## Lane B's twenty sweep rows (GREEN, lane B, PR 12404)
+
+Each merge was found by bisecting main's first-parent merges between the 12-29
+nightly (`ea04d42367a`) and this one (`e530b1350b`), in a local dev build at the
+ε the nightly failed it at (a timeout counted as red), and checked against the
+merge before it. The table lists twenty; lane C's count of 21 took one twice.
+
+| test | at ε | what | row |
+|---|---|---|---|
+| `reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim` | all | turned at CENSUSREAD PR 11081: the record of a vertex off the NURBS wall is refused as stale by name, where it was read as a tie and refused undecided; the merge's "a stale record is no longer a tie" covers it, re-blessed | — |
+| `rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order` | all | turned at CENSUSREAD PR 11081: the mouth at z = y/2 with the rod's seam 0.3 zeros off the node unites with the mouth first, and with the rod first its result fails its check; pinned | `work/censusread/a-mouth-at-half-slope-with-a-rods-seam-in-band-of-the-node-unites-in-one-order-only-since-pr-11081.md` |
+| `a_block_whose_side_holds_part_of_a_lofts_rim::a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first` | all | turned at SECTARMS PR 12111: with the loft first the three answers build at their integrals' volumes, where the join refused; re-blessed to hold all six | `work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md` (noted, open for its other poses) |
+| `a_box_and_a_leaned_wall_combine_as_their_twins::a_post_leaned_far_combines_as_its_twin` | default | turned at SECTARMS PR 12111: on the obround the edge through the seam vertex now builds the meet and the post less the tool, where all blamed the kernel; each answer that builds is held to its upright twin, re-blessed | `work/lathe/a-block-flush-with-a-side-at-its-smooth-corner-blames-the-kernel.md` (noted) |
+| `a_grown_fillet_beside_another_piece::two_fills_that_meet_clear_of_every_wall_are_said` | 1e-6 | turned at SECTARMS PR 12111: the fillet refuses, a link's second-order wedge read in band; pinned | `work/sectarms/two-fills-that-meet-clear-of-every-wall-escalate-a-second-order-link-at-1e-6-since-pr-12111.md` |
+| `a_plane_through_a_cones_apex::a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms`, and its 45° row | 1e-6 | turned at SECTARMS PR 12122: the plane a milliradian off the seam ruling leaves the cone all on one side, so it lands whole there, where it refused `ConsecutiveOnSectors`; the merge's own rule, re-blessed, each side at its closed form and tier 3′ | `work/splitdoor/a-plane-a-milliradian-off-a-cones-seam-through-its-apex-refuses-consecutive-ons-at-1e-6.md` (closed: no witness left) |
+| `a_line_contact_carves_alike_whatever_its_seams::a_touch_on_the_face_beyond_a_seam_is_kept` | all | turned at ATREST PR 12236: the second plate's touch refuses as unbuilt at its ends at each seam angle; pinned | `work/atrest/a-touch-on-the-face-beyond-a-seam-refuses-its-second-plate-as-ends-unbuilt-since-pr-12236.md` |
+| `a_lofts_turns_against_its_slices::a_piece_that_a_cut_leaves_does_not_turn` | 1e-6 | turned at LOFTMATCH PR 12204: the corner's read refuses on a NaN margin; pinned | `work/loftmatch/a-piece-that-a-cut-leaves-reads-a-nan-margin-at-its-turning-corner-at-1e-6-since-pr-12204.md` |
+| the nine `screw_walls_*` rows | default, least | turned at SECTARMS PR 12270: ten to forty times as long, past the half hour (the cylinder that stops at a round part: 34 s just before, no answer in 25 minutes at it); held as timeouts | `work/sectarms/the-screw-walls-turned-and-bored-run-ten-to-forty-times-as-long-since-pr-12270.md` |
+| `germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body` | least | 1,484 s on 12-29, over 1,800 s on 12-30 at a fresh draw; not bisected, held as a timeout | `work/secttorus/a-rod-through-a-donuts-tube-marches-for-most-of-an-hour-at-1e-12.md` (noted) |
+| `shell_pipe_tee::a_shell_does_not_depend_on_where_the_seams_are` | 1e-6 | a fuzz row new on main in SHELL PR 11443, red at the nightly's seed `0xf2a5ca55c0fcc7ea` (a tube edge's description finds no rung) and green at the default seed; held as a seed | `work/shell/at-one-seed-a-pipe-run-with-two-crossings-refuses-a-tube-edges-description-at-1e-6.md` |
+
+Every pin and re-bless passes at the default, 1e-6 and least ε on this branch
+after main `d9eba432602` was merged in.
+
+Nothing here traces to NEARPOINT.
+
+## Closed (2026-12-31)
+
+All thirty-five are greened: lane C's fifteen non-sweep rows in PR 12394 and lane B's twenty sweep rows in PR 12404 (the table lists 35 rows; the sweep share is twenty, not 21). The render lanes were an infra stop (the runner was shut down while compiling) and are read again at the next nightly. None traces to NEARPOINT.

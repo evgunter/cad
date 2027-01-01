@@ -561,9 +561,10 @@ fn turned_loft_and_block(from: f64) -> (Solid, Solid, f64) {
 }
 
 /// **A block that holds a turned loft's corner edge in its side**, both walls
-/// at the edge clear of that side, is united with the loft where the block is
-/// given first, and the block less the loft and their common part build too.
-/// With the loft first the join refuses, a ring on a wall unread
+/// at the edge clear of that side, is united with the loft in either order,
+/// and either less the other and their common part build too. With the loft
+/// first the join refused, a ring on a wall unread, until SECTARMS PR 12111
+/// read a touching pair's `On` only for a ray that both its sectors hold
 /// (`work/sectarms/a-block-on-a-turned-lofts-corner-edge-refuses-in-one-operand-order.md`).
 #[test]
 fn a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first() {
@@ -589,17 +590,7 @@ fn a_block_on_a_turned_lofts_corner_edge_builds_with_the_block_first() {
     ] {
         holds(told, op, (&loft, &block), built(told, answer), want);
     }
-    for answer in [
-        topo::boolean::intersect(&loft, &block, tol()),
-        topo::boolean::union(&loft, &block, tol()),
-        topo::boolean::subtract(&loft, &block, tol()),
-    ] {
-        let refused = answer.err();
-        assert!(
-            matches!(refused, Some(BooleanError::Join(_))),
-            "{refused:?}"
-        );
-    }
+    all_but_the_block_less_the_loft_build(told, &loft, &block, shared);
 }
 
 /// **Where the block's side holds the turned loft's foot edge too**, one
