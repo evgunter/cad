@@ -1,7 +1,7 @@
 name: build trial
 on:
   push:
-    branches: [vigil/build-trial-2]
+    branches: [vigil/build-trial-3]
 permissions:
   contents: read
   actions: read
@@ -14,12 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {v: now1, opt: '2', wrap: '', lto: 'false'}
-          - {v: l21, opt: '2', wrap: '', lto: 'off'}
-          - {v: now2, opt: '2', wrap: '', lto: 'false'}
-          - {v: l22, opt: '2', wrap: '', lto: 'off'}
-          - {v: now3, opt: '2', wrap: '', lto: 'false'}
-          - {v: l23, opt: '2', wrap: '', lto: 'off'}
+          - {v: kernel, opt: '2', wrap: '', lto: 'false', scope: '--workspace --exclude verbs --exclude editor-core --exclude pncad --exclude pncad-py --exclude viewer --exclude mesh --exclude sweep --exclude stl --exclude step-export --exclude step-import --exclude geom-brep'}
+          - {v: sweep, opt: '2', wrap: '', lto: 'false', scope: '-p sweep -p stl -p step-export -p step-import -p geom-brep'}
+          - {v: app, opt: '2', wrap: '', lto: 'false', scope: '-p verbs -p editor-core -p pncad -p pncad-py -p viewer -p mesh'}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -51,10 +48,16 @@ jobs:
       - name: build and archive
         run: |
           s=$SECONDS
-          scripts/capped-build.sh 32G 12G cargo nextest archive --workspace --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst"
+          scripts/capped-build.sh 32G 12G cargo nextest archive ${{ matrix.scope }} --tests --timings --archive-file "$RUNNER_TEMP/full-suite.tar.zst"
           echo "TRIAL build ${{ matrix.v }} $((SECONDS-s)) s, $(du -m "$RUNNER_TEMP/full-suite.tar.zst" | cut -f1) MB, $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
       - uses: actions/upload-artifact@v4
         if: '!cancelled()'
         with:
           name: timings-${{ matrix.v }}
           path: target/cargo-timings/cargo-timing.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.v }}
+          path: ${{ runner.temp }}/full-suite.tar.zst
+          compression-level: 0
+          retention-days: 3
