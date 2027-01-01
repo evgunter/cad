@@ -74,8 +74,8 @@ pub(crate) use emit_sweep::{
 pub(crate) use emit_topo::{OperandCtx, Seat, name_boolean, name_split};
 pub(crate) use emit_union::{
     Fold as UnionFold, Member as UnionMember, MemberCell, PairSenses as UnionPairSenses,
-    collapse_name, collapse_table, cut_piece_view, flat, member_cells, member_slots, member_view,
-    name_lone_member, name_union, pass_on_kept, repeated_member_view, try_member_cells,
+    collapse_name, collapse_table, flat, member_cells, member_slots, member_view, name_lone_member,
+    name_union, on_pieces, pass_on_kept, repeated_member_view, try_member_cells,
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet, GeomPred, Lean, LeanSet, LeanUnread,
@@ -97,16 +97,18 @@ pub(crate) use role::Level;
 pub(crate) use role::read_edge;
 pub use role::{
     CapEnd, EdgeTurnTo, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
-    NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
-    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
-    band_rim, carried, meridian_vertex,
+    NotAFaceName, PartEnd, PieceRole, PieceRun, PieceStep, PieceWay, ProfileEdgeRef,
+    ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense,
+    SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
 pub(crate) use role::{
     Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,
 };
-pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
+pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT, fold_operand};
 pub use role::{VerbatimEdge, verbatim_edge};
-pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
+pub(crate) use role::{
+    edge_line, fragment_tail_start, name_free_seg, own_way, whole_carry, wrapped_edge,
+};
 pub use select::{
     NamePat, OpGroup, SegPat, SegTag, Selector, Side, TagPat, one_body, select, select_member,
     select_where, select_where_member,

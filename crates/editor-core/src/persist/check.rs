@@ -2609,7 +2609,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
         // (`edit::check_name_steps`).
         let spelled = doc.spells(carrier.name());
         let steps = spelled.steps();
-        let reads = spelled.reads;
+        let reads: Vec<crate::VarId> = spelled.all_reads().collect();
         // Every read it carries, against the mint log: the entity
         // derives from that input, and a read is an id no embedded name
         // states.

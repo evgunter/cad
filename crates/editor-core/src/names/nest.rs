@@ -409,7 +409,7 @@ impl RoleSeg {
             RoleSeg::Fragment(
                 Qualifier::Borders(walls) | Qualifier::Keeps(walls) | Qualifier::Ends(walls),
             ) => walls.iter().for_each(|n| f(Owned(n))),
-            super::name_free_seg!() => {}
+            RoleSeg::OnPiece(_) | super::name_free_seg!() => {}
         }
     }
 
@@ -488,7 +488,7 @@ impl RoleSeg {
             ) => {
                 walls.iter_mut().for_each(|n| f(Owned(n)));
             }
-            super::name_free_seg!() => {}
+            RoleSeg::OnPiece(_) | super::name_free_seg!() => {}
         }
     }
 }
@@ -2039,6 +2039,10 @@ pub(super) mod tests {
                     hollow: r(b),
                     enters: true,
                 },
+                R::OnPiece(vec![vec![
+                    crate::names::PieceStep::Of(crate::VarId::new(9, 9)),
+                    crate::names::PieceStep::Through(crate::RecipeNodeId::new(9, 8)),
+                ]]),
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],
                     of: r(a),

@@ -79,6 +79,7 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         | RoleSeg::OnToolVertex { .. }
         | RoleSeg::ConventionalVertex(_)
         | RoleSeg::Fragment(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_))
+        | RoleSeg::OnPiece(_)
         | name_free_seg!() => Head::Stop,
     }
 }
@@ -107,14 +108,18 @@ pub(super) fn seam_edge_sides_carried(name: &StableName) -> Option<(StableName, 
         let Head::Through(inner) = head(seg) else {
             break;
         };
-        wrappers.push((at.node, seg));
+        // The piece it is on goes with it, and a part of it does not.
+        let on = at.path[1..]
+            .iter()
+            .take_while(|s| matches!(s, RoleSeg::OnPiece(_)));
+        wrappers.push((at.node, seg, on));
         at = inner;
     }
     let carry = |side: &StableName| {
         wrappers
             .iter()
             .rev()
-            .fold(side.clone(), |inner, &(node, seg)| {
+            .fold(side.clone(), |inner, (node, seg, on)| {
                 let inner = super::role::NameRef::new(inner);
                 let seg = match seg {
                     RoleSeg::From { read, .. } => RoleSeg::From {
@@ -134,8 +139,8 @@ pub(super) fn seam_edge_sides_carried(name: &StableName) -> Option<(StableName, 
                 };
                 StableName {
                     kind: EntityKind::Face,
-                    node,
-                    path: vec![seg],
+                    node: *node,
+                    path: core::iter::once(seg).chain(on.clone().cloned()).collect(),
                 }
             })
     };

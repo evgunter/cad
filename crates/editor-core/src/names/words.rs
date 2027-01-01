@@ -84,9 +84,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
-    StableName, fragment_tail_start,
+    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun, PieceStep,
+    PieceWay, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle,
+    Sense, StableName, fragment_tail_start, whole_carry,
 };
 use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
@@ -545,6 +545,9 @@ enum Wrap<'n, 's> {
     ToolCopy,
     Member(&'n super::role::MemberAt),
     Cut,
+    /// Which piece of an assembled operand it is on ([`RoleSeg::OnPiece`]),
+    /// said where the name is read.
+    On(&'n [PieceWay], SiteSpeaker<'s>),
 }
 
 /// A carry through a secondary operand, at the node that carried it.
@@ -633,12 +636,16 @@ fn walk<'n, 's>(name: &'n StableName, mut by: SiteSpeaker<'s>) -> Walk<'n, 's> {
             leaf: at,
             by: Some(by.at(at.node)),
         };
-        let [seg] = &at.path[..tail] else {
+        let Some((seg, on)) = whole_carry(&at.path[..tail]) else {
             return stop(steps);
         };
         let SegOrigin::Carried(of, carry) = origin(seg) else {
             return stop(steps);
         };
+        steps.extend(on.iter().filter_map(|seg| match seg {
+            RoleSeg::OnPiece(ways) => Some(Step::Wrap(Wrap::On(ways, by))),
+            _ => None,
+        }));
         let level = by;
         by = by.at(at.node);
         steps.extend(match carry {
@@ -774,6 +781,9 @@ fn assembled<'n, 's>(
                 items.push(text(word));
                 items.extend(cites.list(names));
             }
+            if let Wrap::On(ways, by) = *wrap {
+                items.push(text(on_pieces(ways, by)));
+            }
         }
         for step in *joins {
             if let Step::Join(join, by) = *step {
@@ -792,7 +802,7 @@ fn assembled<'n, 's>(
                 Wrap::Part(
                     Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_),
                     ..
-                )
+                ) | Wrap::On(..)
             )
         });
     if runs_on && !pos.is_empty() {
@@ -888,10 +898,53 @@ fn prefix(wrap: &Wrap<'_, '_>) -> Sentence {
         Wrap::Member(at) => format!("member {}'s copy of ", member_values(at)).into(),
         Wrap::Instance(instance, by) => sentence!(by.node(*instance), "'s copy of "),
         Wrap::Cut => "the surviving part of ".into(),
+        Wrap::On(..) => Sentence::new(),
         Wrap::Part(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_), ..) => {
             "the part of ".into()
         }
     }
+}
+
+/// **Which pieces a name is on** ([`RoleSeg::OnPiece`]), said after it:
+/// each way from the piece out.
+fn on_pieces(ways: &[PieceWay], by: SiteSpeaker<'_>) -> Sentence {
+    let mut out = Sentence::new();
+    for (i, way) in ways.iter().enumerate() {
+        out = sentence!(
+            out,
+            if i == 0 { " on " } else { " and " },
+            on_piece(way, by)
+        );
+    }
+    out
+}
+
+/// One way, from the piece out. What an instance's part that is not at hand
+/// calls a piece is not said.
+fn on_piece(way: &[PieceStep], by: SiteSpeaker<'_>) -> Sentence {
+    let mut by = Some(by);
+    let mut out = Sentence::new();
+    for step in way {
+        let said = match (step, by) {
+            (PieceStep::Through(instance), Some(at)) => {
+                by = match at.entered(*instance) {
+                    Entered::Part(part, _) => Some(part),
+                    Entered::ByTag => Some(at),
+                    Entered::NotAtHand => None,
+                };
+                sentence!(at.node(*instance), "'s copy")
+            }
+            (PieceStep::Of(read), Some(at)) => at.read(*read),
+            (PieceStep::Member(at), _) => format!("member {}", member_values(at)).into(),
+            (PieceStep::Again(time), _) => format!("listing {}", time + 1).into(),
+            (_, None) => "a piece".into(),
+        };
+        out = match out.is_empty() {
+            true => said,
+            false => sentence!(said, " in ", out),
+        };
+    }
+    out
 }
 
 /// A member's index values as its name says them: the one value of a
@@ -1432,6 +1485,7 @@ fn role<'n, 's>(
         }
         RoleSeg::BandCut(of) => vec![text("the surviving part of "), cites.one(of)],
         RoleSeg::OfPart(of) => vec![text("the copy of "), cites.one(of)],
+        RoleSeg::OnPiece(ways) => vec![text(on_pieces(ways, by.unread()))],
         RoleSeg::Fragment(q) => {
             let (word, names) = match q {
                 Qualifier::Borders(walls) => ("the part bordering ", walls),

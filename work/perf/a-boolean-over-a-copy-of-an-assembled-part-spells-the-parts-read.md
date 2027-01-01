@@ -2,9 +2,12 @@
 id: a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read
 kind: issue
 title: A boolean over a copy of an assembled part spells the part's read in the host's own level
-status: open
+status: closed
 priority: P0
 opened: 2026-12-24
+branch: perf/names-pass-through-what-continues-a-body
+pr: 12310
+closed: 2026-12-29
 ---
 
 Found by the random comparison of PR 10367: seed 61, with `STEPS=10`, of
@@ -82,3 +85,40 @@ its carry, and their tables stay as they were, without the outer key, though
 `Pieces::by` says `None`, that they are spelled as the holder's. The next cut goes
 down to those inner pieces and names from their tables, so the wall that the
 first cut left on the plate of each of the two copies of `u` has one name.
+
+## The unit (2026-12-29)
+
+**Letter M, tier DUAL**, decided before any draw: a name on the wrong copy is
+silent. PERF does it, after PR 11250, on a branch of its own.
+
+What it makes true is N1's sentence
+(`crates/editor-core/src/names/README.md`): whatever a cut, a piece of a union
+or an intersect makes or keeps over a piece of an instance's copy says which
+copy it is on.
+
+**How a name says the piece.** A segment of its own, put after the read that
+the tool's entity came in by: the way from the operand to the piece, each step
+an instance gone in through or a member's read. It is put on once, at the
+innermost piece, and only on what comes from the other operand alone, since
+what is the piece's own says the piece already. So a cut of a cut says no
+second way, and a boolean of plain bodies is named as before.
+
+Weighed against it: `Borders` over the walls of the piece that the tool meets,
+which needs no new segment. It lost, since an edit elsewhere on the piece
+renames the wall, and two pieces that are copies can tie.
+
+## Done (2026-12-29)
+
+`[cut: From { read: tool, of: wall }, OnPiece([way])]`, with the way as said
+above. The panic's cause is gone by shape: every piece of a boolean's result,
+at any depth, has the names that the result has for it, and nothing keys them
+again on the way up. An intersect is keyed as a plain one is, by its own read
+of the operand. A family that a list takes whole says which member too, where
+one wall on two members was a tie.
+
+The rows are in `crates/editor-core/tests/names_on_a_piece.rs`. The first three
+are the recipes above, and were red first.
+
+What is left is on rows of its own:
+`work/refs/a-cut-of-a-union-of-one-list-names-nothing-as-the-union-does.md`, and
+N1's *Not yet* on a list's member, which a step says by the read that listed it.

@@ -2228,44 +2228,131 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
 /// into an instance's part, whose ids it and every later one are in. The
 /// step that names no one operand of the `⊔` reached, where one does not
 /// ([`pick_fault`] says how the walk goes).
-pub(crate) fn own_steps<P>(doc: &Doc<P>, mut at: VarId, path: &[VarId]) -> Result<usize, usize> {
-    // What a read denotes once its placements and picks are walked: the
-    // body it copies, or a body inside an instance's part. A pick's path can
-    // enter a part at any of its steps, so its last says which by all of them.
-    enum Copied {
-        Body(VarId),
-        Part,
+pub(crate) fn own_steps<P>(doc: &Doc<P>, at: VarId, path: &[VarId]) -> Result<usize, usize> {
+    path_through(doc, at, path).map(|(own, _)| own)
+}
+
+/// [`own_steps`], with the instance that the path goes in through, where it
+/// goes into a part.
+fn path_through<P>(
+    doc: &Doc<P>,
+    mut at: VarId,
+    path: &[VarId],
+) -> Result<(usize, Option<RecipeNodeId>), usize> {
+    for (k, &step) in path.iter().enumerate() {
+        match lists_pieces(doc, at, Past::Copies) {
+            Lists::Part(instance) => return Ok((k, Some(instance))),
+            Lists::Node(list) if times_read(doc, list, step) == 1 => at = step,
+            Lists::Node(_) | Lists::None => return Err(k),
+        }
     }
-    let reach = |mut var: VarId| loop {
-        if let Some(pick) = doc.pick(var) {
-            let own = own_steps(doc, pick.placement, &pick.of);
-            match pick.of.last() {
-                Some(&piece) if own.is_err() || own == Ok(pick.of.len()) => var = piece,
-                _ => return Copied::Part,
+    Ok((path.len(), None))
+}
+
+/// **What each step of a way that is `doc`'s own is a step of**
+/// ([`crate::names::PieceWay`]), for a way to a piece of an operand of the
+/// boolean `at`: the instance gone in through, or the `⊔` or the intersect
+/// that took the piece in by the step's read. `None` where the recipe as it
+/// stands has no such way, as after an edit below the boolean.
+pub(crate) fn way_steps<P>(
+    doc: &Doc<P>,
+    at: RecipeNodeId,
+    way: &[crate::names::PieceStep],
+) -> Option<Vec<RecipeNodeId>> {
+    use crate::names::PieceStep;
+    let mut lists = match doc.node(at)? {
+        Node::Subtract { from, .. } => lists_pieces(doc, from.read, Past::Booleans),
+        Node::Intersect { .. } => Lists::Node(at),
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    for step in crate::names::own_way(way).0 {
+        out.push(match (lists, step) {
+            (Lists::Part(instance), PieceStep::Through(through)) if instance == *through => {
+                lists = Lists::None;
+                instance
             }
+            (Lists::Node(list), PieceStep::Of(read)) if times_read(doc, list, *read) > 0 => {
+                lists = lists_pieces(doc, *read, Past::Booleans);
+                list
+            }
+            // Of what the step before it reads.
+            (_, PieceStep::Member(_) | PieceStep::Again(_)) => *out.last()?,
+            _ => return None,
+        });
+    }
+    Some(out)
+}
+
+/// What lists the pieces of a body ([`lists_pieces`]).
+#[derive(Clone, Copy)]
+enum Lists {
+    /// A `⊔`, or an intersect, whose operands are the first step to a piece
+    /// of it.
+    Node(RecipeNodeId),
+    /// This instance's part, which the document does not hold.
+    Part(RecipeNodeId),
+    /// Nothing: a body with no pieces that the recipe says.
+    None,
+}
+
+/// What [`lists_pieces`] goes on past.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Past {
+    /// Placements and picks, which keep the pieces of what they copy: as far
+    /// as a pick may go.
+    Copies,
+    /// Cuts too, which keep the pieces of the body they continue.
+    Booleans,
+}
+
+/// **What lists the pieces of the body `var`**, once the operations that
+/// keep another's are gone past.
+fn lists_pieces<P>(doc: &Doc<P>, mut var: VarId, past: Past) -> Lists {
+    loop {
+        if past == Past::Booleans {
+            var = doc.through_sources(var).read;
+        }
+        if let Some(pick) = doc.pick(var) {
+            // Its path can enter a part at any of its steps, so its last says
+            // which by all of them.
+            if let Ok((_, Some(instance))) = path_through(doc, pick.placement, &pick.of) {
+                return Lists::Part(instance);
+            }
+            let Some(&piece) = pick.of.last() else {
+                return Lists::None;
+            };
+            var = piece;
             continue;
         }
-        match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Place { source, .. }) => var = doc.through_sources(source.read).read,
-            Some(Node::InstantiatePart { .. }) => return Copied::Part,
-            _ => return Copied::Body(var),
-        }
-    };
-    for (k, &step) in path.iter().enumerate() {
-        let var = match reach(at) {
-            Copied::Part => return Ok(k),
-            Copied::Body(var) => var,
+        let Some(at) = doc.operation_of(var) else {
+            return Lists::None;
         };
-        let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Assemble { members }) => members.seated(),
-            _ => return Err(k),
+        var = match doc.node(at) {
+            Some(Node::Place { source, .. }) => doc.through_sources(source.read).read,
+            Some(Node::InstantiatePart { .. }) => return Lists::Part(at),
+            Some(Node::Assemble { .. }) => return Lists::Node(at),
+            Some(Node::Subtract { from, .. }) if past == Past::Booleans => from.read,
+            // An intersect takes even its one operand in by its read.
+            Some(Node::Intersect { .. }) if past == Past::Booleans => return Lists::Node(at),
+            // A union of one body is that body, and of several has no pieces.
+            Some(Node::Union { members }) if past == Past::Booleans => match members.seated()[..] {
+                [(_, one)] => one.read,
+                _ => return Lists::None,
+            },
+            _ => return Lists::None,
         };
-        if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
-            return Err(k);
-        }
-        at = step;
     }
-    Ok(path.len())
+}
+
+/// How many times `list`, a `⊔` or an intersect, reads `read`.
+fn times_read<P>(doc: &Doc<P>, list: RecipeNodeId, read: VarId) -> usize {
+    let (Some(Node::Assemble { members }) | Some(Node::Intersect { members })) = doc.node(list)
+    else {
+        return 0;
+    };
+    let seated = members.seated();
+    seated.iter().filter(|(_, held)| held.read == read).count()
 }
 
 /// **The entity kind a selection of `names` at a seat of `expected`

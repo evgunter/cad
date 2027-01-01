@@ -134,8 +134,8 @@ use crate::names::emit_topo::{
 use crate::names::groups::{GroupRecord, Parent as GroupParent, Rederived};
 use crate::names::nest::{Descent, Kept, Stopped, descend};
 use crate::names::role::{
-    Carry, EntityKind, FOLD_KEPT, NameRef, Qualifier, RoleSeg, RunLine, SegRewrite, Sense,
-    StableName, edge_line, is_fold_side, never_in_a_boolean_table,
+    Carry, EntityKind, FOLD_KEPT, NameRef, PieceWay, Qualifier, RoleSeg, RunLine, SegRewrite,
+    Sense, StableName, edge_line, is_fold_side, never_in_a_boolean_table,
 };
 use crate::names::seam_pair;
 use crate::names::shared_lines::{Cited, SharedLines};
@@ -170,19 +170,22 @@ pub(crate) fn member_view(
     Ok(view)
 }
 
-/// **One piece of a `⊔` that `cut` cut, as the cut's result names it**:
-/// `table` names what the cut made of the piece read through `piece`,
-/// from the `⊔`'s own spelling of its names. A name that the cut keeps is
-/// that spelling, and passes on. One that the cut minted is keyed by the
-/// piece, wherever a name cites it, since one wall of one tool can stand
-/// on several pieces.
-pub(crate) fn cut_piece_view(
-    cut: RecipeNodeId,
-    piece: VarId,
+/// **What a boolean `node` made of one piece of an operand, each name of
+/// what is of another operand alone saying the piece**: `table` names it, each
+/// operand by a key of its own, and `on` has the operand's read by its key,
+/// with the ways to say ([`RoleSeg::OnPiece`]). A name of the piece's own says
+/// it already, and so does one that the boolean minted against the piece. So
+/// it is the entities carried in from the others that say it, wherever a name
+/// cites them, since one wall of one tool can stand on several pieces.
+///
+/// Called once for a piece, at the innermost, so no name says a way twice.
+pub(crate) fn on_pieces(
+    node: RecipeNodeId,
+    on: &BTreeMap<VarId, (VarId, Vec<PieceWay>)>,
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
-    let name_of = |name: &NameRef| KeyMinted { cut, piece }.name(name);
+    let name_of = |name: &NameRef| OnPieces { node, on }.name(name);
     let mut view = NameTable::made_from(table, name_of, |e| Fate::Here(*e));
     for (name, row) in table.rows() {
         super::defer::narrow_into(&mut view, name_of(name), row.pairs().collect())?;
@@ -190,30 +193,41 @@ pub(crate) fn cut_piece_view(
     Ok(view)
 }
 
-/// [`cut_piece_view`]'s rewrite of one name.
-struct KeyMinted {
-    cut: RecipeNodeId,
-    piece: VarId,
+/// [`on_pieces`]'s rewrite of one name.
+struct OnPieces<'a> {
+    node: RecipeNodeId,
+    on: &'a BTreeMap<VarId, (VarId, Vec<PieceWay>)>,
 }
 
-impl KeyMinted {
-    fn keyed(&self, minted: &NameRef) -> StableName {
-        keyed(self.cut, self.piece, minted.clone(), minted.kind)
-    }
-
+impl OnPieces<'_> {
     fn name(mut self, name: &NameRef) -> NameRef {
-        if name.node == self.cut {
-            return NameRef::new(self.keyed(name));
-        }
         match name.name().clone().rewrite_path(&mut self) {
-            Ok(walked) if walked == **name => name.clone(),
-            Ok(walked) => NameRef::new(walked),
+            Ok(walked) => match self.said(walked) {
+                said if said == **name => name.clone(),
+                said => NameRef::new(said),
+            },
             Err(never) => match never {},
         }
     }
+
+    /// `name`, the names it holds already said, by its operand's read and
+    /// with the ways of its own.
+    fn said(&self, mut name: StableName) -> StableName {
+        if name.node == self.node
+            && let Some(RoleSeg::From { read, .. }) = name.path.first_mut()
+            && let Some((own, ways)) = self.on.get(read)
+        {
+            *read = *own;
+            if !ways.is_empty() {
+                name.path.insert(1, RoleSeg::OnPiece(ways.clone()));
+            }
+            return canonical::form(name);
+        }
+        name
+    }
 }
 
-impl SegRewrite for KeyMinted {
+impl SegRewrite for OnPieces<'_> {
     type Error = core::convert::Infallible;
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -224,12 +238,17 @@ impl SegRewrite for KeyMinted {
         Ok(s)
     }
 
-    fn carried(&mut self, level: super::Level<'_>) -> Result<Carry, Self::Error> {
-        Ok(if level.name.node == self.cut {
-            Carry::Replace(self.keyed(&NameRef::new(level.name.clone())))
-        } else {
-            Carry::Descend
-        })
+    fn carried(&mut self, _: super::Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(Carry::Descend)
+    }
+
+    fn descended(
+        &mut self,
+        n: &StableName,
+        walked: StableName,
+    ) -> Result<Option<StableName>, Self::Error> {
+        let said = self.said(walked);
+        Ok((said != *n).then_some(said))
     }
 
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {

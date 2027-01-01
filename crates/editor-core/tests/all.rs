@@ -802,6 +802,8 @@ mod name_tables_by_position;
 mod name_words_corpus;
 #[path = "name_words_rows.rs"]
 mod name_words_rows;
+#[path = "names_on_a_piece.rs"]
+mod names_on_a_piece;
 #[path = "names_pass_through_what_continues.rs"]
 mod names_pass_through_what_continues;
 #[path = "names_verbatim_edge_evaluator.rs"]

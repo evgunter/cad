@@ -178,6 +178,8 @@ pub(crate) enum SegTag {
     RimStrip,
     RimCrossing,
     WallEnd,
+    // Boolean, appended
+    OnPiece,
 }
 
 impl SegTag {
@@ -244,6 +246,7 @@ impl SegTag {
             Self::RimStrip => s::SegTag::RimStrip,
             Self::RimCrossing => s::SegTag::RimCrossing,
             Self::WallEnd => s::SegTag::WallEnd,
+            Self::OnPiece => s::SegTag::OnPiece,
         }
     }
 }
@@ -1147,6 +1150,7 @@ mod growth_tripwire {
             s::SegTag::RimStrip => SegTag::RimStrip,
             s::SegTag::RimCrossing => SegTag::RimCrossing,
             s::SegTag::WallEnd => SegTag::WallEnd,
+            s::SegTag::OnPiece => SegTag::OnPiece,
         }
     }
 

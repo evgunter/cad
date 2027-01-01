@@ -265,6 +265,16 @@ impl<T: topo::AtRestPolicy + Decide> OpOut<T> {
         Self { outputs, ..self }
     }
 
+    /// This output of one table with `table` for it, the same rows under
+    /// other names. No groups: they are of the names before.
+    fn renamed(self, table: Arc<NameTable>) -> Self {
+        let groups = Arc::new(names::FragmentGroups::default());
+        Self {
+            outputs: vec![super::OutputNames::new(table, groups)],
+            ..self
+        }
+    }
+
     /// An op whose outputs carry names apart (a split's two halves):
     /// `outputs` by port.
     fn per_output(payload: ValuePayload<T>, outputs: Vec<super::OutputNames>) -> Self {
@@ -5070,6 +5080,7 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
                     .is_some_and(|binder| doc.binder_indices(binder) == written.at);
             if let Some(names) = held.filter(|_| own).and_then(|held| held.output(port)) {
                 member.value.outputs = Arc::from([names.clone()]);
+                member.projected = reads::Projected::Member(None);
             }
             replaced.push(member);
             continue;
@@ -5281,6 +5292,17 @@ fn projected<T: topo::AtRestPolicy + Decide>(
 #[derive(Clone)]
 struct MemberRead<T: topo::AtRestPolicy + Decide> {
     read: crate::VarId,
+    /// What the fold keys its names by: `read`, or an operand's own where an
+    /// intersect takes in pieces ([`names::fold_operand`]).
+    key: crate::VarId,
+    /// Which member of its family it is, where it was read by its index.
+    member: Option<names::MemberAt>,
+    /// The read that a record of it cites: `read`, or the read of the piece
+    /// that it is ([`distribute::Operand::read`]).
+    cites: crate::VarId,
+    /// The ways to it, where it is a piece of the member
+    /// ([`distribute::Operand::ways`]).
+    ways: Vec<names::PieceWay>,
     /// Its place in the node's list as spelled, a member that is ∅
     /// counted though it holds no body to read (a subtract's kept body
     /// 0, its tools after): the place a row, a step or a refusal names.
@@ -5308,6 +5330,10 @@ struct MemberRead<T: topo::AtRestPolicy + Decide> {
 #[derive(Clone)]
 struct Member<T: topo::AtRestPolicy + Decide> {
     read: crate::VarId,
+    /// What the fold keys its names by ([`MemberRead::key`]).
+    key: crate::VarId,
+    /// The read that a record of it cites ([`MemberRead::cites`]).
+    cites: crate::VarId,
     /// Its place as spelled ([`MemberRead::place`]).
     place: u32,
     /// Where it stands: its body and the frame it is in.
@@ -5326,6 +5352,10 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
     fn whole(whole: distribute::Operand<T>, place: u32, distributes: bool) -> Self {
         Self {
             read: whole.read,
+            key: whole.read,
+            member: whole.member.clone(),
+            cites: whole.read,
+            ways: Vec::new(),
             place,
             node: whole.node,
             framed: whole.body.clone(),
@@ -5348,6 +5378,8 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
         let framed = self.framed.clone();
         Ok(Member {
             read: self.read,
+            key: self.key,
+            cites: self.cites,
             place: self.place,
             framed,
             body,
@@ -5410,6 +5442,9 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 seat: tool.read,
                 wraps: Vec::new(),
                 through: None,
+                member: tool.member,
+                held_at: names::PieceWay::new(),
+                ways: Vec::new(),
             };
             // The tool taken in its own frame, once: read as it stands
             // wherever a cut computes in that frame.
@@ -5423,6 +5458,8 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 true,
                 &Member {
                     read: from.read,
+                    key: from.read,
+                    cites: from.read,
                     place: 0,
                     framed: from.body.clone(),
                     body,
@@ -5472,10 +5509,15 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .iter()
             .map(|unit| {
                 let out = subtract_from(id, (unit, None), (b, body_b), boolean_sweep, tol)?;
-                Ok((unit.read, unit.through, out))
+                Ok(distribute::Made {
+                    read: unit.read,
+                    through: unit.through,
+                    ways: unit.ways.clone(),
+                    out,
+                })
             })
             .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-        return distribute::assembled(id, distribute::Assembling::Cut, outs, tol);
+        return distribute::assembled(id, outs, tol);
     }
     // Its names as the seat spells them, which the cut passes on.
     let table = from.spelled()?;
@@ -5516,7 +5558,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             NodeErrorKind::Boolean {
                 site: super::Site::of(super::site::of_pair(
                     &error,
-                    Side::of_input(from.read, 0, &from.table, &body_a),
+                    Side::of_input(from.seat, 0, &table, &body_a),
                     Side::of_input(b.read, 1, &b.table, body_b),
                 )),
                 error: Box::new(error),
@@ -5569,7 +5611,7 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 tol,
                 |a, b| emit(a, b).ok().map(|again| again.table),
             );
-            OpOut::plain(
+            let made = OpOut::plain(
                 ValuePayload::Boolean(BooleanValue::Body {
                     body: super::Framed::in_frame(Arc::new(out.body), computing.clone()),
                     kind,
@@ -5591,6 +5633,22 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                     b: Some((b.read, &b.table)),
                     tool: None,
                 },
+            )?;
+            distribute::said(
+                id,
+                &[
+                    distribute::Said {
+                        key: names::FOLD_KEPT,
+                        read: from.seat,
+                        ways: from.ways.clone(),
+                    },
+                    distribute::Said {
+                        key: b.read,
+                        read: b.read,
+                        ways: Vec::new(),
+                    },
+                ],
+                made,
             )
         }
     }
@@ -6000,6 +6058,10 @@ fn member_reads<T: Decide + topo::AtRestPolicy>(
                     .map_err(NodeErrorKind::Naming)?;
                     Ok(MemberRead {
                         read,
+                        key: read,
+                        member: None,
+                        cites: read,
+                        ways: Vec::new(),
                         place: spelled_place(first + i)?,
                         node: at,
                         framed: body.clone(),
@@ -6101,8 +6163,46 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .iter()
         .enumerate()
         .find_map(|(i, m)| m.pieces.clone().map(|whole| (i, whole)));
+    // The ways to the pieces that the members are, from this node's value: an
+    // intersect takes in several operands, so which one it is is the first
+    // step. A cut goes on from the one body that it continues.
+    let ways = |i: usize, all: &[MemberRead<T>]| -> Vec<names::PieceWay> {
+        let seat = match op {
+            BooleanOp::Intersect => operand_steps(i, all),
+            BooleanOp::Subtract | BooleanOp::Union => Vec::new(),
+        };
+        (all[i].ways.iter())
+            .map(|way| [&seat[..], way].concat())
+            .collect()
+    };
     let Some((i, whole)) = held else {
-        return fold_members(op, id, own_read, &members, boolean_sweep, tol);
+        if members.iter().all(|m| m.ways.is_empty()) {
+            return fold_members(op, id, own_read, &members, boolean_sweep, tol);
+        }
+        let mut members = members;
+        if op == BooleanOp::Intersect {
+            // In the order of their reads, so that the order they are listed
+            // in moves no name.
+            let mut order: Vec<usize> = (0..members.len()).collect();
+            order.sort_by_key(|&i| (members[i].read, members[i].member.clone(), i));
+            for (key, i) in (0..).zip(order) {
+                members[i].key = names::fold_operand(key);
+            }
+        }
+        let out = fold_members(op, id, own_read, &members, boolean_sweep, tol)?;
+        let operands: Vec<_> = (0..members.len())
+            .map(|i| distribute::Said {
+                // The body that a cut continues is keyed by no read, and passes
+                // its names on.
+                key: match op {
+                    BooleanOp::Subtract if i == 0 => names::FOLD_KEPT,
+                    _ => members[i].key,
+                },
+                read: members[i].read,
+                ways: ways(i, &members),
+            })
+            .collect();
+        return distribute::said(id, &operands, out);
     };
     let outs = whole
         .units()?
@@ -6111,43 +6211,47 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             let mut replaced = members.clone();
             let unit = Arc::new(unit);
             replaced[i] = MemberRead {
-                read: unit.read,
+                read: unit.seat,
+                key: unit.seat,
+                member: unit.member.clone(),
+                cites: unit.read,
+                ways: unit.ways.clone(),
                 place: members[i].place,
                 node: unit.node,
                 framed: unit.body.clone(),
-                table: match op {
-                    // A cut passes on its names as the seat spells them.
-                    BooleanOp::Subtract => unit.spelled()?,
-                    BooleanOp::Union | BooleanOp::Intersect => Arc::clone(&unit.table),
-                },
+                table: unit.spelled()?,
                 carry: unit.carry.clone(),
                 pieces: unit.carry.pieces.is_some().then(|| Arc::clone(&unit)),
             };
+            let ways = (0..replaced.len())
+                .flat_map(|i| ways(i, &replaced))
+                .collect();
             let out = combine_members(op, id, own_read, replaced, boolean_sweep, tol)?;
-            // A row names the piece's cells as the member's read spells
-            // them, unless another member is read through the piece's
-            // own read, whose cells a row could not tell apart.
-            let shared = members
-                .iter()
-                .enumerate()
-                .any(|(j, m)| j != i && m.read == unit.read);
-            let out = if shared {
-                out
-            } else {
-                let rows = match op {
-                    BooleanOp::Subtract => unit.reseated(&out.coincidences),
-                    BooleanOp::Union | BooleanOp::Intersect => unit.respelled(&out.coincidences)?,
-                };
-                out.with_coincidences(rows)
-            };
-            Ok((unit.read, unit.through, out))
+            Ok(distribute::Made {
+                read: unit.read,
+                through: unit.through,
+                ways,
+                out,
+            })
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
-    let how = match op {
-        BooleanOp::Subtract => distribute::Assembling::Cut,
-        BooleanOp::Union | BooleanOp::Intersect => distribute::Assembling::Intersected,
-    };
-    distribute::assembled(id, how, outs, tol)
+    distribute::assembled(id, outs, tol)
+}
+
+/// **The first steps of a way at an intersect**, to its operand `i` of `all`:
+/// the read it came in through, which member of that family it is, and the
+/// time that it is listed, where one body is listed again.
+fn operand_steps<T: Decide + topo::AtRestPolicy>(
+    i: usize,
+    all: &[MemberRead<T>],
+) -> Vec<names::PieceStep> {
+    use names::PieceStep::{Again, Member, Of};
+    let same = |m: &&MemberRead<T>| m.read == all[i].read && m.member == all[i].member;
+    let before = (1..).zip(all[..i].iter().filter(same)).last();
+    core::iter::once(Of(all[i].read))
+        .chain(all[i].member.clone().map(Member))
+        .chain(before.map(|(time, _)| Again(time)))
+        .collect()
 }
 
 /// **The union's fast path** (D10 `[repetition]`): the member pairs
@@ -6272,15 +6376,12 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .enumerate()
         .map(|(i, m)| match op {
             BooleanOp::Subtract if i == 0 => names::FOLD_KEPT,
-            BooleanOp::Subtract | BooleanOp::Union | BooleanOp::Intersect => m.read,
+            BooleanOp::Subtract | BooleanOp::Union | BooleanOp::Intersect => m.key,
         })
         .collect();
     let read_keyed = |by: crate::VarId| {
-        if by == names::FOLD_KEPT {
-            members[0].read
-        } else {
-            by
-        }
+        let at = keyed.iter().position(|&key| key == by);
+        at.map_or(by, |i| members[i].read)
     };
     // Every member's keyed view, taken once for the fold. The FIRST
     // member enters keyed too, so every operand of every step is
@@ -6750,7 +6851,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         super::Citing::each(&contacts),
         members
             .iter()
-            .map(|m| crate::coincide::CitedInput::Read(m.read))
+            .map(|m| crate::coincide::CitedInput::Read(m.cites))
             .collect(),
     ))
 }
@@ -6767,14 +6868,14 @@ fn lone_member<T: topo::AtRestPolicy + Decide>(
     continued: bool,
     one: &Member<T>,
 ) -> OpResult<T> {
-    let read = (!continued).then_some(one.read);
+    let read = (!continued).then_some(one.key);
     let table = names::name_lone_member(id, read, &one.table).map_err(NodeErrorKind::Naming)?;
     let table = names::finish(table, one.framed.body(), 0).map_err(NodeErrorKind::Naming)?;
     Ok(
         OpOut::plain(ValuePayload::Body(one.framed.clone()), Arc::new(table)).carrying(
             one.carry.copied(
                 super::carry::Stands::Still,
-                &crate::coincide::CitedInput::Read(one.read),
+                &crate::coincide::CitedInput::Read(one.cites),
             )?,
         ),
     )
@@ -7019,13 +7120,14 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         .into_iter()
         .map(|(of, read, results, family)| {
             if let Some(bodies) = family {
-                let held = bodies.places.iter().map(|p| p.body.clone()).collect();
+                let held: Vec<_> = bodies.places.iter().map(|p| p.body.clone()).collect();
+                let members = (0..held.len()).map(|i| bodies.member_at(i)).collect();
                 return Ok((
                     read,
                     bodies.names.shared_table(),
                     bodies.carry.clone(),
                     held,
-                    true,
+                    (true, members),
                 ));
             }
             let value = value_as(results, of, super::family::BODY)?;
@@ -7037,7 +7139,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
                 read_table(value),
                 value.carry.clone(),
                 vec![body.cloned()],
-                false,
+                (false, results.picked(of).cloned().into_iter().collect()),
             ))
         })
         .collect::<Result<Vec<_>, NodeErrorKind>>()?;
@@ -7063,7 +7165,8 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     let mut pieces: Vec<super::Piece<T>> = Vec::with_capacity(count);
     let mut citing: Vec<crate::coincide::CitedInput> = Vec::with_capacity(count);
     let mut parts = 0;
-    for (place, (read, table, carry, bodies, family)) in operands.into_iter().enumerate() {
+    for (place, (read, table, carry, bodies, (family, members))) in operands.into_iter().enumerate()
+    {
         let input =
             names::narrow(place, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)?;
         let mut bridges = Vec::with_capacity(bodies.len());
@@ -7103,8 +7206,10 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         pieces.push(super::Piece {
             read,
             through: None,
+            ways: Arc::default(),
             bodies,
             family,
+            members,
             table: Arc::clone(&table),
             carry,
         });

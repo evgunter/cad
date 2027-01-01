@@ -177,7 +177,7 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         // A qualifier, which composes AFTER the parent-bearing segment
         // and never leads a path. Leading one is a name this walk
         // cannot read.
-        RoleSeg::Fragment(_) => SegOrigin::Unclassified,
+        RoleSeg::Fragment(_) | RoleSeg::OnPiece(_) => SegOrigin::Unclassified,
     }
 }
 

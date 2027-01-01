@@ -261,6 +261,10 @@ instance marks each name of its copy as its own, so two instances of one
 part share no name. A pattern says the mark as an `OfPart` segment over the
 part's own name, and one that leaves it out raises `SelectRefusal`.
 
+A tool that cuts an assembly leaves its wall on each piece that it reaches.
+Each is a face of its own, whose name says the piece in an `OnPiece` segment
+after the tool's `From`. A pattern that ends at the `From` finds them all.
+
 ```python
 import tempfile
 
