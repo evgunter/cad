@@ -1277,6 +1277,19 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
         band: Band,
     ) -> Result<Option<SlabEnd>, SsiError> {
         let holds = |r: &[f64; 3]| self.inside(r, ctx);
+        if crate::lane_mutant("trace-exit") {
+            let m = self.margin(&next);
+            if m.abs() < 1e-4 {
+                let ball = self.radius - (Point3::from_array(next) - self.center).norm();
+                let win = self.window.map(|w| -w.past_point(Point3::from_array(next)));
+                eprintln!(
+                    "LANE-TRACE ball-exit centre={:?} radius={:e} next={next:?} inside={inside:?} margin={m:e} ball={ball:e} window={win:?} inside_margin={:e}",
+                    self.center,
+                    self.radius,
+                    self.margin(&inside)
+                );
+            }
+        }
         open_end::after_step(
             self.margin(&next),
             sys,

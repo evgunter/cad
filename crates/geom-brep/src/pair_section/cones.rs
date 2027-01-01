@@ -311,6 +311,19 @@ impl<T: Decide> Over<T> {
     /// as it was before a cover was read. A choice of listing
     /// ([`super::SectionChoice::Listing`]).
     fn excludes_apex(&self, apex: Point3<T>, axis: Vec3<T>, band: Band) -> bool {
+        if crate::lane_mutant("stance-by-nearest") {
+            if super::cylinders::placement(super::cylinders::Occupant::point(apex), self.ball, band)
+                == RegionPlacement::Outside
+            {
+                return true;
+            }
+            let Some(Reach::Region(cover)) = &self.cover else {
+                return false;
+            };
+            let near = cover.nearest_from(&geom::cover::Site::Point(apex));
+            return super::SectionChoice::Listing.by_length(near, band)
+                == geom_core::k_stats::Pick::Positive;
+        }
         if self.cover.is_none() {
             return false;
         }
@@ -362,7 +375,12 @@ impl<T: Decide> Over<T> {
     /// refuses its seed there, `SsiError::SeedInNode`).
     fn window(&self, apex: Point3<T>, axis: Vec3<T>, band: Band) -> Option<Window<T>> {
         let [lo, hi] = self.stations(apex, axis, band)?;
-        let applied = |s: Station<T>| (s.apex_past || s.at_apex).then_some(s.at);
+        let applied = |s: Station<T>| {
+            if s.apex_past && crate::lane_mutant("near-halved") {
+                return Some(s.at * T::from_f64(0.5));
+            }
+            (s.apex_past || s.at_apex).then_some(s.at)
+        };
         let (lo, hi) = (applied(lo), applied(hi));
         (lo.is_some() || hi.is_some()).then_some(Window {
             at: apex,
