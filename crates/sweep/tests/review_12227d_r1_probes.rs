@@ -342,7 +342,7 @@ fn grooved_volume() -> f64 {
 #[test]
 fn a_rod_through_a_grooved_cones_apex_builds_every_op() {
     let mut red = Vec::new();
-    let (x0, y0) = (1.0, 1.7);
+    let (x0, y0): (f64, f64) = (1.0, 1.7);
     let rho = x0.hypot(y0 - APEX_Y);
     let (vi, err) = rod_in_grooved(rho, (x0, y0), 20_000);
     eprintln!("REVIEW-PROBE oracle grooved rod: {vi} ± {err}");
