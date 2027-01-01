@@ -83,3 +83,17 @@ stops at the same place, and `splice/torus-halves` has it.
 One part less the other, and the two's common part, still refuse
 (`FallbackExtentUnsupported`): the section of a cylinder and a torus tangent
 along a meridian is not listed (PR 11498).
+
+**The bricks with that mend beside this one** (2026-12-29: `splice/torus-halves` at
+`763dae30dda` and PR 12142 in one tree, elbow 0.25 on 1, both orders, the same at the three ε):
+
+| the brick takes | the union |
+|---|---|
+| the full width | the elbow, at its closed-form volume. A second cut of it refuses `EdgeCarrierUnsupported { PlanarCrossing }` |
+| y > 0.1 | refuses `EdgeCarrierUnsupported { PlanarCrossing }`, a spiric edge against a plane face |
+| x > 0.1, x < -0.1 | refuses `JunctionEndUnread { NearBoundary }` |
+
+The last is a third cause: an edge that ends on the junction's rim has to be shown
+to leave on its own side (`reduce::leaves_on_its_side`), and the edge there, a fitted
+spline where the plane passes beside the torus's hole, was given no bound on its
+speed. PR 12243 mends it.

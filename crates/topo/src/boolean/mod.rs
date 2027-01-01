@@ -4398,6 +4398,38 @@ pub enum PairRefusalSite {
     /// raised here: it refuses as its section does
     /// ([`BooleanError::GermSectionUnbuilt`]).
     InteriorLoopGuard,
+    /// The glue door: the two faces lie on one spline surface that is not
+    /// shown to pass through no point twice, so that they touch and do not
+    /// cross is not shown either (`one_sheet`).
+    OneSheetUnshown(SheetUnshown),
+}
+
+/// Why a spline surface is not shown to pass through no point of space twice
+/// ([`PairRefusalSite::OneSheetUnshown`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pair_unsupported`) and carries its sentence, which says why and
+/// what to do about it. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of these it
+/// is** without reading the sentence. When the façade carries the reading,
+/// delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SheetUnshown {
+    /// Two parts of it cross, touch, or come within the band of each other, or
+    /// it folds more sharply than the band tells from a crease.
+    ComesNear,
+    /// A side of it is a point, or it has no tangent plane at some place, which
+    /// the proof does not read.
+    Singular,
+    /// The proof's work ran out with nothing found against the surface.
+    Spent,
 }
 
 /// Which lane raised [`BooleanError::EdgeCarrierUnsupported`]. Each
@@ -6099,7 +6131,8 @@ pub enum BooleanError {
     CurvedPairUnsupported {
         /// The op whose pipeline refused, at the interior-loop guard
         /// ([`PairRefusalSite::InteriorLoopGuard`]); `None` at the
-        /// operand gate's sites, which ask the same of every op.
+        /// operand gate's sites and the glue door's, which ask the same of
+        /// every op.
         op: Option<BooleanOp>,
         /// Which site refused.
         site: PairRefusalSite,
@@ -8019,6 +8052,28 @@ impl BooleanError {
                 other_kind.word(),
                 op.map_or(String::new(), |op| format!(" {}", op_noun(op))),
                 kind.word(),
+            ),
+            Self::CurvedPairUnsupported {
+                site: PairRefusalSite::OneSheetUnshown(why),
+                ..
+            } => write!(
+                f,
+                "a face of each solid lies on one spline surface, and the Boolean has to know \
+                 that the surface does not cross itself before it can tell whether the two \
+                 faces cross. {}",
+                match why {
+                    SheetUnshown::ComesNear =>
+                        "Two parts of this one cross, or come within the tolerance of each other. \
+                         Recourse: build the parts so that the shared wall does not come back on \
+                         itself, or in stretches that do not",
+                    SheetUnshown::Singular =>
+                        "This one narrows to a point, or stops having a tangent plane somewhere, \
+                         and the kernel cannot yet read that there. Recourse: end the shared \
+                         wall short of the point, and close it with a face of its own",
+                    SheetUnshown::Spent =>
+                        "Nothing was found against this one, but it is too intricate to settle \
+                         in the work allowed. Recourse: build the shared wall in shorter stretches",
+                }
             ),
             Self::CurvedPairUnsupported {
                 site: PairRefusalSite::ScrewStand(meets),
@@ -11757,6 +11812,14 @@ enum RimGlue<T: Real> {
 /// junction ([`RimGlue::Unshown`]), and what an undecided routing means
 /// is the table's, and the routing's after it ([`route_rim`]).
 ///
+/// **A spline wall is glued no junction.** A glued pair is left out of the
+/// crossings pass whole (`ops::Exempt::Glued`), so what the two walls do farther
+/// on has to be known. Two analytic carriers that run on smoothly into one
+/// another round a circle cross in no closed curve clear of it: about one axis
+/// their profiles touch once, and round one tube every curve they cross along
+/// comes back to the circle. A spline may leave the rim and come back through
+/// the other wall in a closed curve inside both faces, and nothing would say so.
+///
 /// Of a junction, whether the two carriers meet at the rim alone is asked
 /// here once, of their pose read across `meet` ([`meet_at_the_rim_alone`]). A
 /// pose in band shows nothing, and stays open on the record.
@@ -11775,6 +11838,9 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 ) -> Result<RimGlue<T>, BooleanError> {
     use crate::rim_wedge::Departure;
     if !matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam)) {
+        return Ok(RimGlue::Unshown);
+    }
+    if sa.spline_chart().is_some() || sb.spline_chart().is_some() {
         return Ok(RimGlue::Unshown);
     }
     let touch = match crate::rim_wedge::touch(a, fa, b, fb, rim, band) {
@@ -14767,6 +14833,15 @@ mod tests {
                 kind: geom::SurfaceKind::Approx,
                 other_face: face,
                 other_kind: geom::SurfaceKind::Cylinder,
+            },
+            BooleanError::CurvedPairUnsupported {
+                op: None,
+                site: PairRefusalSite::OneSheetUnshown(SheetUnshown::ComesNear),
+                operand: Operand::A,
+                face,
+                kind: geom::SurfaceKind::Nurbs,
+                other_face: face,
+                other_kind: geom::SurfaceKind::Nurbs,
             },
             BooleanError::CurvedPairUnsupported {
                 op: Some(BooleanOp::Union),

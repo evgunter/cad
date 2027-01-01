@@ -513,6 +513,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/arc-trim/w_comp.step",
         Refused("outside the piece the file's spline covers"),
     ),
+    // A barrel on one closed net whose last row is off its first in the last
+    // digit (`a_wall_that_crosses_itself_is_no_touch.rs`).
+    (
+        "tests/fixtures/closed-rim/barrel_a_digit_short.step",
+        Pass(1, 1, 3, 3, 2),
+    ),
     // The kernel's cylinder with its rims restated as splines
     // (`a_closed_rim_promotes_whatever_its_spline_form`): each imports
     // as the cylinder it is.
@@ -527,6 +533,21 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/closed-rim/cyl_single.step",
         Pass(1, 1, 3, 3, 2),
+    ),
+    // -- tests/fixtures/turned-back/ ----------------------------------
+    // A block with a slot whose wall is one spline
+    // (`a_wall_that_turns_back_is_glued_in_every_pose.rs`).
+    (
+        "tests/fixtures/turned-back/fork.step",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    // -- tests/fixtures/crossed_legs/ ---------------------------------
+    // One leg each of a bar whose inner wall passes through itself
+    // (`a_wall_that_crosses_itself_is_no_touch.rs`).
+    ("tests/fixtures/crossed_legs/far.step", Pass(1, 1, 6, 12, 8)),
+    (
+        "tests/fixtures/crossed_legs/near.step",
+        Pass(1, 1, 6, 12, 8),
     ),
     // -- tests/fixtures/declined/ -------------------------------------
     // Edges curve recognition declines, read on their descriptions

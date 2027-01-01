@@ -1962,6 +1962,102 @@ fn points((a, b): (f64, f64)) -> (Interval, Interval) {
 }
 
 impl NurbsSurface<Interval> {
+    /// **Which ways `S_u` and `S_v` run over a rectangle**: vectors of which
+    /// each partial is, at every point of `u × v`, a combination with weights
+    /// that are not negative and do not all vanish. So a half space, or a cone
+    /// about an axis, that holds every vector of a list holds that partial all
+    /// over the rectangle, however its length runs. The rows turn with the net.
+    ///
+    /// With one weight throughout they are the Bernstein coefficients of the
+    /// control net's own partial. Else they are the coefficient ratios that
+    /// [`Self::rect_jet`]'s quotient bound takes the hull of.
+    ///
+    /// `None` as [`Self::rect_jet`] is, and where a ratio is not certified.
+    pub fn rect_slopes(&self, u: (f64, f64), v: (f64, f64)) -> Option<[Vec<Vec3<Interval>>; 2]> {
+        let mut out = [Vec::new(), Vec::new()];
+        let one_weight = self.constant_weight().is_some();
+        for (win, eu, ev) in self.cells_met(u, v)? {
+            let mid = |(a, b): (Interval, Interval)| {
+                let m = a.enclosure_hull(b).middle()?;
+                Some(Interval::from_bounds(m, m))
+            };
+            let c = net::cell_origin(win.eval_in_span(mid(eu)?, mid(ev)?))?;
+            if one_weight {
+                let partials = [(Along::Slope, Along::Value), (Along::Value, Along::Slope)];
+                for (list, (along_u, along_v)) in out.iter_mut().zip(partials) {
+                    let slopes = read_net(win, c, (eu, along_u), (ev, along_v))?;
+                    list.extend((slopes.iter().flatten()).map(|d| Vec3::new(d[0], d[1], d[2])));
+                }
+                continue;
+            }
+            let (along_u, along_v) = quotient_pieces(win, c, eu, ev)?;
+            for (list, pieces) in out.iter_mut().zip([along_u?, along_v?]) {
+                for piece in &pieces {
+                    if !certainly_positive(piece.denom()) {
+                        return None;
+                    }
+                    list.extend(
+                        piece
+                            .ratio_vectors()
+                            .into_iter()
+                            .map(|[x, y, z]| Vec3::new(x, y, z)),
+                    );
+                }
+            }
+        }
+        out.iter().all(|list| !list.is_empty()).then_some(out)
+    }
+
+    /// Each knot cell that `u × v` meets over some extent, with the meet's
+    /// ends on each axis; `None` for a rectangle with no extent on an axis or
+    /// past the knot domain.
+    #[allow(clippy::type_complexity)]
+    fn cells_met(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<
+        Vec<(
+            SurfaceWindow<'_, Interval>,
+            (Interval, Interval),
+            (Interval, Interval),
+        )>,
+    > {
+        let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
+            let (start, end) = knots.domain();
+            (start.ends().zip(end.ends()))
+                .is_some_and(|(start, end)| start.hi() <= lo && lo < hi && hi <= end.lo())
+        };
+        if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
+            return None;
+        }
+        let (su, sv) = (
+            self.knots_u.locate(Interval::from_bounds(u.0, u.1))?,
+            self.knots_v.locate(Interval::from_bounds(v.0, v.1))?,
+        );
+        let clip = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
+            let values = knots.values();
+            let a = lo.max(values.get(span.index())?.ends()?.lo());
+            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
+            (a < b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+        };
+        let mut cells = Vec::new();
+        for cu in su.0.span().index()..=su.1.span().index() {
+            for cv in sv.0.span().index()..=sv.1.span().index() {
+                let Some(win) = self.window(cu, cv) else {
+                    continue;
+                };
+                if let (Some(eu), Some(ev)) = (
+                    clip(&self.knots_u, win.span_u(), u),
+                    clip(&self.knots_v, win.span_v(), v),
+                ) {
+                    cells.push((win, eu, ev));
+                }
+            }
+        }
+        Some(cells)
+    }
+
     /// **The first partials and the mixed partial over a rectangle**,
     /// enclosed: `(S_u, S_v, S_uv)` at every point of `u × v`.
     ///
@@ -2806,6 +2902,58 @@ mod one_column {
             })
         });
         assert_eq!(says, [[false, true], [true, false], [false; 2]]);
+    }
+
+    /// **A half space that holds every vector of
+    /// [`NurbsSurface::rect_slopes`] holds the partial all over the
+    /// rectangle**, on a net of one weight and on a rational one, inside a knot
+    /// cell and across a knot. *Breaks if* a cell the rectangle meets is left
+    /// out, or a coefficient is read without the weights' own slope.
+    #[test]
+    fn a_half_space_of_the_slopes_holds_the_partial() {
+        use geom_core::scalar_map::Included as _;
+        let quadratic = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+        let points: Vec<Point3<f64>> = (0..16)
+            .map(|k| {
+                let (i, j) = (f64::from(k / 4), f64::from(k % 4));
+                Point3::new(i + 0.3 * j * j, j - 0.2 * i * j, (i * 1.3 + j * 0.7).sin())
+            })
+            .collect();
+        let varied = (0..16).map(|k| 1.0 + 0.4 * f64::from(k * 7 % 5)).collect();
+        let mut held = 0;
+        for weights in [vec![2.0; 16], varied] {
+            let net = NurbsSurface::new(
+                quadratic.clone(),
+                quadratic.clone(),
+                points.clone(),
+                weights,
+            )
+            .unwrap()
+            .included::<Interval>();
+            for (u, v) in [((0.05, 0.15), (0.6, 0.7)), ((0.35, 0.45), (0.3, 0.5))] {
+                let lists = net.rect_slopes(u, v).unwrap();
+                for turn in 0..60 {
+                    let (a, b) = (f64::from(turn) * 0.1047, f64::from(turn) * 0.2718);
+                    let way = Vec3::new(a.cos() * b.cos(), a.sin() * b.cos(), b.sin())
+                        .map(Interval::from_f64);
+                    for (axis, list) in lists.iter().enumerate() {
+                        if !list.iter().all(|d| d.dot(way).lo() > 0.0) {
+                            continue;
+                        }
+                        held += 1;
+                        for place in 0..25 {
+                            let at = |(lo, hi): (f64, f64), k: i32| {
+                                lo + (hi - lo) * (0.1 + 0.2 * f64::from(k))
+                            };
+                            let jet = net.point_ders(at(u, place / 5), at(v, place % 5));
+                            let partial = [jet.du, jet.dv][axis];
+                            assert!(partial.dot(way).hi() > 0.0, "{axis}, {turn}: {partial:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(held > 100, "the lists lie in half spaces: {held}");
     }
 }
 
