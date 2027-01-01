@@ -1,31 +1,11 @@
 //! **A cone against a cylinder of either kind, another cone or a sphere on the
 //! section value** (C5): the pose decided once on closed-form margins
-//! over the region its reader hands (a sphere's pair over the sphere's own
-//! ball, which holds its whole section, cut by that region where it is a
-//! cover), and the section's components the ruling sweep along the cone's
-//! rulings counts and cuts by that region, save a coaxial cylinder's or
-//! cone's circles, which the closed form lists whole, save one the region
-//! is decided clear of along the cone's axis or whose ball lies outside
-//! the region.
-//!
-//! **The region** (C3, [`Over`]). The section table hands the region the
-//! pair's own faces can share, as a cover ([`Reach::Region`],
-//! [`super::pair_section_over`]), and the pose reads it as plane × cone
-//! does: every clause is levered at the cover's own reach from its pivot,
-//! the apex's form is read only where the cover is not decided clear of
-//! the apex ([`ConeStance::Clear`] where it is: a frustum's virtual apex,
-//! which no face reaches), and the sweep and its march are cut by the
-//! cover's window along the ruled cone's axis from its apex, at the ends
-//! that bound it toward the apex, together with the cover's ball
-//! ([`ruling::Window`], [`Over::window`]), so a sheet on the far nappe of a
-//! cone whose face holds one nappe, or beside an apex no face reaches, is
-//! no section of the pair's. The window's end away from the apex, where
-//! the faces end, is left to the ball. At a node at the apex, whose arcs
-//! leave it on both nappes and whose window's end on the apex's side
-//! stands within the band of it, the sheet is cut by the ball alone. A
-//! caller
-//! with a ball ([`Reach::Ball`], [`super::pair_section`]) reads the ball
-//! for all of it, with no window.
+//! over the operation's region (a sphere's pair over the sphere's own
+//! ball, which holds its whole section), and the section's components
+//! the ruling sweep along the cone's rulings counts and cuts by that
+//! region, save a coaxial cylinder's or cone's circles, which the closed
+//! form lists whole, save one the region is decided clear of along the
+//! cone's axis or whose ball lies outside the region.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
@@ -110,15 +90,15 @@ use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
-use super::ruling::{self, End, Form, FormKind, RuledCone, RulingRead, Swept, Window};
+use super::ruling::{self, End, Form, FormKind, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
     NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
+use crate::ExtentBall;
 use crate::aperture::decided_open;
 use crate::intersect::SectionError;
-use crate::{ExtentBall, Reach};
 
 geom_core::decisions! {
     /// **The questions a cone pair's pose decides.**
@@ -224,182 +204,6 @@ pub enum ConeStance<T: Real> {
         /// The partner's unit normal at the apex, outward.
         normal: Vec3<T>,
     },
-    /// On it, where the region the pose is read over stands clear of the
-    /// apex ([`Over::holds`]): no face of the pair reaches it (a
-    /// frustum's), so its form is not read (C3). The sweep divides the
-    /// apex root out as at a node or a touch, and lists nothing at the
-    /// apex.
-    Clear,
-}
-
-/// **The region a cone pair's pose is read over** (C3): the ball its
-/// sweep cuts the section by and its march ends at, and, where its reader
-/// holds the region the pair's own faces can share
-/// ([`Reach::Region`], [`super::pair_section_over`]), that cover, read as
-/// plane × cone reads it. Each clause is levered at the cover's own
-/// reach from its pivot ([`Self::lever_from`]: the lesser of the ball's
-/// and the cover's), the apex is held only where the cover is not decided
-/// clear of it ([`Self::holds`]), and the sweep is cut by the cover's
-/// window along the ruled cone's axis from its apex with the ball
-/// ([`Self::window`], [`ruling::Window`]).
-#[derive(Clone, Debug)]
-pub(crate) struct Over<T: Real> {
-    ball: ExtentBall<T>,
-    /// The cover, as a [`Reach::Region`].
-    cover: Option<Reach<T>>,
-}
-
-impl<T: Decide> Over<T> {
-    /// Over `reach`: a ball's own, or a cover with its ball
-    /// ([`Reach::ball`]).
-    fn of(reach: &Reach<T>) -> Self {
-        Self {
-            ball: reach.ball(),
-            cover: matches!(reach, Reach::Region(_)).then(|| reach.clone()),
-        }
-    }
-
-    /// Over the ball `ball`, cut by `reach` where its reader holds a cover
-    /// there: a sphere's pose, read over its own ball.
-    fn cut(ball: ExtentBall<T>, reach: Option<&Reach<T>>) -> Self {
-        Self {
-            ball,
-            cover: reach
-                .filter(|r| matches!(r, Reach::Region(_)) && !review_mutant("cone-sphere-ball"))
-                .cloned(),
-        }
-    }
-
-    /// **The lever a reading pinned at `pivot` is metered at**: the
-    /// ball's farthest reach from it, or the cover's where that is less.
-    fn lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
-        let ball = self.ball.lever_from(pivot);
-        self.cover
-            .as_ref()
-            .map_or(ball, |c| ball.min(c.lever_from(pivot)))
-    }
-
-    /// [`Self::lever_from`], doubled ([`ExtentBall::twice_lever_from`]).
-    fn twice_lever_from(&self, pivot: Point3<T>) -> geom_core::Lever<T> {
-        let ball = self.ball.twice_lever_from(pivot);
-        self.cover
-            .as_ref()
-            .map_or(ball, |c| ball.min(c.twice_lever_from(pivot)))
-    }
-
-    /// How far the region reaches from `pivot` along `dir`: the ball's
-    /// range, met with the cover's where there is one.
-    fn range_along(&self, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
-        let (lo, hi) = self.ball.range_along(pivot, dir);
-        self.cover.as_ref().map_or((lo, hi), |c| {
-            let (a, b) = c.range_along(pivot, dir);
-            (lo.max(a), hi.min(b))
-        })
-    }
-
-    /// **Whether the region may hold `p`**: not where its ball stands
-    /// clear of it, nor where the cover's nearest from `p` is decided past
-    /// zero, as plane × cone holds its apex (`plane_cone`'s `holds`). A
-    /// choice of listing ([`super::SectionChoice::Listing`]).
-    fn holds(&self, p: Point3<T>, band: Band) -> bool {
-        if super::cylinders::placement(super::cylinders::Occupant::point(p), self.ball, band)
-            == RegionPlacement::Outside
-        {
-            return false;
-        }
-        let Some(Reach::Region(cover)) = &self.cover else {
-            return true;
-        };
-        let near = cover.nearest_from(&geom::cover::Site::Point(p));
-        super::SectionChoice::Listing.by_length(near, band) != geom_core::k_stats::Pick::Positive
-    }
-
-    /// **The cover's window along a cone's `axis` (unit) from its `apex`,
-    /// at the ends that bound it toward the apex**, which cut the cone's
-    /// sweep with the ball ([`ruling::Window`]): `None` over a ball alone,
-    /// or where neither end does. Of the window `[lo, hi]` (stations from
-    /// the apex), an end is applied
-    ///
-    /// - where the apex stands past it (`lo` decided positive, or `hi`
-    ///   decided negative: a frustum's faces, clear of the apex), moved
-    ///   halfway to the apex, so the apex and what lies past it is not
-    ///   read and an arc crossing the faces' rim there keeps room past it;
-    /// - where it stands within twice the band's escalation edge of the
-    ///   apex, as the end of a cover padded by the band does where its
-    ///   faces reach the apex: past it lies the far nappe (or, both ends
-    ///   so, the pair's faces meet at the apex alone), which no face
-    ///   reaches.
-    ///
-    /// An end the apex does not stand past, away from it, is where the
-    /// faces end away from the apex, within the band: it is left to the
-    /// ball, as over a ball. Cut there, every arc that crosses that rim
-    /// would end within the band of it, and a crossing tangency beside the
-    /// rim would leave its arc no room past the node's cube (the march
-    /// refuses its seed there, `SsiError::SeedInNode`).
-    fn window(&self, apex: Point3<T>, axis: Vec3<T>, band: Band) -> Option<Window<T>> {
-        use geom_core::k_stats::Pick;
-        let Some(Reach::Region(cover)) = &self.cover else {
-            return None;
-        };
-        let (lo, hi) = cover.range_along(apex, axis);
-        let half = T::from_f64(0.5);
-        let reach = band.escalate_width().times(geom_core::lit!(2.0)).at::<T>();
-        let choice = super::SectionChoice::Listing;
-        let tight = |end: &str| review_mutant(&format!("at-apex-tight-{end}"));
-        let at_apex = |e: T, end: &str| {
-            if tight(end) {
-                choice.by_length(e.abs(), band) != Pick::Positive
-            } else {
-                choice.by_length(e.abs() - reach, band) != Pick::Positive
-            }
-        };
-        let lo = if choice.by_length(lo, band) == Pick::Positive {
-            if review_mutant("lo-dropped") {
-                None
-            } else if review_mutant("lo-unhalved") {
-                Some(lo)
-            } else {
-                Some(lo * half)
-            }
-        } else if review_mutant("far-kept") && !at_apex(lo, "lo") {
-            Some(lo)
-        } else {
-            at_apex(lo, "lo").then_some(lo)
-        };
-        let hi = if choice.by_length(T::zero() - hi, band) == Pick::Positive {
-            if review_mutant("hi-dropped") {
-                None
-            } else if review_mutant("hi-unhalved") {
-                Some(hi)
-            } else {
-                Some(hi * half)
-            }
-        } else if review_mutant("far-kept") && !at_apex(hi, "hi") {
-            Some(hi)
-        } else {
-            at_apex(hi, "hi").then_some(hi)
-        };
-        if review_mutant("trace-window") {
-            eprintln!("REVIEW-WINDOW apex={apex:?} lo={lo:?} hi={hi:?}");
-        }
-        (lo.is_some() || hi.is_some()).then_some(Window {
-            at: apex,
-            dir: axis,
-            lo,
-            hi,
-        })
-    }
-
-    /// The region as a [`Reach`]: the cover where there is one, else the
-    /// ball.
-    fn reach(&self) -> Reach<T> {
-        self.cover.clone().unwrap_or(Reach::Ball(self.ball))
-    }
-}
-
-/// Review probe switch (PR 12227 review d): never merged.
-fn review_mutant(name: &str) -> bool {
-    std::env::var("REVIEW_MUTANT").is_ok_and(|v| v.split(',').any(|m| m == name))
 }
 
 /// **A cone pair's pose, decided once** over the region it was asked
@@ -411,7 +215,7 @@ pub struct ConeRuledPose<T: Real> {
     /// The ruled cone is the first operand.
     ruled_first: bool,
     ruled: RuledCone<T>,
-    over: Over<T>,
+    region: ExtentBall<T>,
     apex: Decided,
     stance: ConeStance<T>,
     /// A sphere partner's closed-form tangency, where one is decided.
@@ -496,7 +300,7 @@ fn read<T: Decide>(
 /// each clause levered across the region from its apex.
 fn carrier<T: Decide>(
     s: &Surface<T>,
-    region: &Over<T>,
+    region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Carrier<T>>, SectionError> {
     let &Surface::Cone(cone) = s else {
@@ -584,12 +388,7 @@ pub(super) fn whole_ball<T: Decide>(
 
 /// The cone's rulings against `partner`, the ruling angle from the
 /// cone's own seam.
-fn ruled<T: Decide>(
-    cone: Carrier<T>,
-    partner: Form<T>,
-    region: &Over<T>,
-    band: Band,
-) -> RuledCone<T> {
+fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> RuledCone<T> {
     RuledCone {
         apex: cone.apex,
         axis: cone.axis,
@@ -598,7 +397,6 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
     }
 }
 
@@ -667,8 +465,7 @@ pub(super) fn parallel_plane<T: Decide>(
     region: ExtentBall<T>,
     band: Band,
 ) -> Result<ParallelPlane<T>, SectionError> {
-    let over = Over::of(&Reach::Ball(region));
-    let (Some(one), Some(two)) = (carrier(a, &over, band)?, carrier(b, &over, band)?) else {
+    let (Some(one), Some(two)) = (carrier(a, region, band)?, carrier(b, region, band)?) else {
         return Err(SectionError::WrongLane {
             expected: "two cones of one aperture on parallel axes",
         });
@@ -733,22 +530,6 @@ impl<T: Decide> ConeRuledPose<T> {
         region: ExtentBall<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
-        Self::decide_over(a, b, &Reach::Ball(region), band)
-    }
-
-    /// **[`Self::decide`] over the region its reader holds** ([`Reach`]):
-    /// a ball, or the cover of where the pair's own faces can share
-    /// ([`super::pair_section_over`]), read as [`Over`] reads it.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::decide`].
-    pub fn decide_over(
-        a: &Surface<T>,
-        b: &Surface<T>,
-        region: &Reach<T>,
-        band: Band,
-    ) -> Option<Result<ConeRead<T>, SectionError>> {
         match (a, b) {
             (
                 Surface::Cone(_),
@@ -757,7 +538,7 @@ impl<T: Decide> ConeRuledPose<T> {
             | (Surface::Cylinder { .. } | Surface::EllipticCylinder { .. }, Surface::Cone(_)) => {}
             _ => return None,
         }
-        Some(Self::decide_read(a, b, Over::of(region), band))
+        Some(Self::decide_read(a, b, region, band))
     }
 
     /// **Decides the pose of a cone and a sphere**, `a` and `b` in either
@@ -774,46 +555,27 @@ impl<T: Decide> ConeRuledPose<T> {
         b: &Surface<T>,
         band: Band,
     ) -> Option<Result<ConeRead<T>, SectionError>> {
-        Self::decide_sphere_over(a, b, None, band)
-    }
-
-    /// **[`Self::decide_sphere`], cut by the region its reader holds**
-    /// where that is a cover ([`Reach::Region`], [`Over::cut`]): the
-    /// sphere's own ball still holds the whole section, and the cover
-    /// levers each clause where its reach is the less, holds the apex,
-    /// and cuts the sweep by its window along the cone's axis. A ball, or
-    /// none, reads as [`Self::decide_sphere`].
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::decide`].
-    pub fn decide_sphere_over(
-        a: &Surface<T>,
-        b: &Surface<T>,
-        region: Option<&Reach<T>>,
-        band: Band,
-    ) -> Option<Result<ConeRead<T>, SectionError>> {
         let (sphere, radius) = match (a, b) {
             (Surface::Cone(_), &Surface::Sphere { radius, .. }) => (b, radius),
             (&Surface::Sphere { radius, .. }, Surface::Cone(_)) => (a, radius),
             _ => return None,
         };
         let ball = super::sphere_sweep_ball(sphere, radius.get(), band);
-        Some(Self::decide_read(a, b, Over::cut(ball, region), band))
+        Some(Self::decide_read(a, b, ball, band))
     }
 
     fn decide_read(
         a: &Surface<T>,
         b: &Surface<T>,
-        region: Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<ConeRead<T>, SectionError> {
-        let (one, two) = (carrier(a, &region, band)?, carrier(b, &region, band)?);
+        let (one, two) = (carrier(a, region, band)?, carrier(b, region, band)?);
         let sphere_door = |cone| ConeRead::Elsewhere(super::ClosedDoor::ConeSphereCoaxial { cone });
         let mut tangent = None;
         let mut circles = None;
         let mut sphere = |cone, s: &Surface<T>| -> Result<_, SectionError> {
-            match Self::against_sphere(cone, s, &region, band)? {
+            match Self::against_sphere(cone, s, region, band)? {
                 Some((ruled, apex, touch)) => {
                     tangent = touch;
                     Ok(Some((ruled, apex)))
@@ -831,14 +593,14 @@ impl<T: Decide> ConeRuledPose<T> {
                 None => return Ok(sphere_door(super::PairSide::Second)),
             },
             (Some(cone), None) => {
-                circles = Self::coaxial_wall(a, b, &region, band)?;
-                (true, Self::against_wall(cone, b, &region, band)?)
+                circles = Self::coaxial_wall(a, b, region, band)?;
+                (true, Self::against_wall(cone, b, region, band)?)
             }
             (None, Some(cone)) => {
-                circles = Self::coaxial_wall(b, a, &region, band)?;
-                (false, Self::against_wall(cone, a, &region, band)?)
+                circles = Self::coaxial_wall(b, a, region, band)?;
+                (false, Self::against_wall(cone, a, region, band)?)
             }
-            (Some(one), Some(two)) => match Self::against_cone(one, two, &region, band)? {
+            (Some(one), Some(two)) => match Self::against_cone(one, two, region, band)? {
                 Ok(ConeSide {
                     ruled: (first, ruled, apex),
                     circles: coaxial,
@@ -850,44 +612,16 @@ impl<T: Decide> ConeRuledPose<T> {
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };
-        // The apex's form is read only where the region may hold the apex
-        // (C3): where it stands clear, no face of the pair reaches it.
         let stance = match apex.sign {
             Sign::Positive | Sign::Negative => ConeStance::Sheets,
-            Sign::Zero if region.holds(ruled.apex, band) => {
-                Self::apex_stance(&ruled, &region, band)?
-            }
-            Sign::Zero => ConeStance::Clear,
+            Sign::Zero => Self::apex_stance(&ruled, region, band)?,
         };
-        // A node's arcs leave the apex on both nappes, and the window's end
-        // on the apex's side stands within the band of it wherever the
-        // region holds the apex: cut there, every pass through the node
-        // would lie on the domain's boundary. So at a node the sheet is
-        // cut by the ball alone, as over a ball. A touch's sheet passes
-        // clear of the apex, and keeps the window.
-        let mut ruled = ruled;
-        if matches!(stance, ConeStance::Node { .. }) {
-            ruled.window = None;
-        }
-        if review_mutant("trace-window") {
-            let kind = match stance {
-                ConeStance::Sheets => "Sheets",
-                ConeStance::Node { .. } => "Node",
-                ConeStance::Touch { .. } => "Touch",
-                ConeStance::Clear => "Clear",
-            };
-            eprintln!(
-                "REVIEW-STANCE {kind} apex={:?} window={}",
-                ruled.apex,
-                ruled.window.is_some()
-            );
-        }
         Ok(ConeRead::Pose(Self {
             first: a.clone(),
             second: b.clone(),
             ruled_first,
             ruled,
-            over: region,
+            region,
             apex,
             stance,
             tangent,
@@ -913,7 +647,7 @@ impl<T: Decide> ConeRuledPose<T> {
     fn coaxial_wall(
         cone: &Surface<T>,
         wall: &Surface<T>,
-        region: &Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<Option<Vec<geom::Curve3<T>>>, SectionError> {
         // An elliptic wall shares no circle with a cone on its axis, whose
@@ -921,13 +655,13 @@ impl<T: Decide> ConeRuledPose<T> {
         if matches!(wall, Surface::EllipticCylinder { .. }) {
             return Ok(None);
         }
-        match crate::intersect::cone_cylinder_section_over(cone, wall, &region.reach(), band) {
+        match crate::intersect::cone_cylinder_section(cone, wall, region, band) {
             Ok(crate::intersect::ConeCylinderSection::CoaxialCircles(circles)) => Ok(Some(
                 circles
                     .into_iter()
                     .filter(|circle| {
                         super::locus_listed(
-                            Some(region.ball),
+                            Some(region),
                             super::cylinders::closed_form_ball(circle),
                             band,
                         )
@@ -945,7 +679,7 @@ impl<T: Decide> ConeRuledPose<T> {
     fn against_sphere(
         cone: Carrier<T>,
         ball: &Surface<T>,
-        region: &Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<Option<SphereRead<T>>, SectionError> {
         let &Surface::Sphere { frame, radius } = ball else {
@@ -956,7 +690,7 @@ impl<T: Decide> ConeRuledPose<T> {
         if read(ConeDecision::SphereOnAxis, Margin::of(rho), band)?.sign == Sign::Zero {
             return Ok(None);
         }
-        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region, band);
+        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -1023,7 +757,7 @@ impl<T: Decide> ConeRuledPose<T> {
     fn against_wall(
         cone: Carrier<T>,
         wall: &Surface<T>,
-        region: &Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<(RuledCone<T>, Decided), SectionError> {
         let frame = match wall {
@@ -1060,7 +794,7 @@ impl<T: Decide> ConeRuledPose<T> {
             Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
             _ => unreachable!("read as a cylinder of either kind above"),
         };
-        let ruled = ruled(cone, form.with_slack(slack), region, band);
+        let ruled = ruled(cone, form.with_slack(slack), region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -1077,7 +811,7 @@ impl<T: Decide> ConeRuledPose<T> {
     fn against_cone(
         one: Carrier<T>,
         two: Carrier<T>,
-        region: &Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<Result<ConeSide<T>, super::ClosedDoor>, SectionError> {
         let apart = (one.apex - two.apex).norm();
@@ -1124,10 +858,7 @@ impl<T: Decide> ConeRuledPose<T> {
                 c.slope,
             )
         };
-        let (on_two, on_one) = (
-            ruled(one, form(two), region, band),
-            ruled(two, form(one), region, band),
-        );
+        let (on_two, on_one) = (ruled(one, form(two), region), ruled(two, form(one), region));
         let first_on = read(
             ConeDecision::ApexOnPartner,
             Margin::of(on_two.partner_residual(one.apex)),
@@ -1162,7 +893,7 @@ impl<T: Decide> ConeRuledPose<T> {
     /// refused.
     fn apex_stance(
         ruled: &RuledCone<T>,
-        region: &Over<T>,
+        region: ExtentBall<T>,
         band: Band,
     ) -> Result<ConeStance<T>, SectionError> {
         let normal = normal_at(ruled);
@@ -1232,19 +963,10 @@ impl<T: Decide> ConeRuledPose<T> {
         (&self.first, &self.second)
     }
 
-    /// **The ball of the region the pose was read across**: the ball the
-    /// sweep cuts the section by and the march ends at, with the window
-    /// where the pose was read over a cover ([`Self::window`]).
+    /// **The region the pose was read across**: the ball the sweep cuts
+    /// the section by and the march ends at.
     pub fn region(&self) -> ExtentBall<T> {
-        self.over.ball
-    }
-
-    /// **The window that cuts the sweep with the ball**, where the pose
-    /// was read over a cover: the cover's window along the ruled cone's
-    /// axis from its apex ([`ruling::Window`]); `None` over a ball, and
-    /// at a node at the apex, whose arcs leave it on both nappes.
-    pub(crate) fn window(&self) -> Option<Window<T>> {
-        self.ruled.window
+        self.region
     }
 
     /// How the ruled cone's apex stands to the partner.
@@ -1382,7 +1104,7 @@ impl<T: Real> RuledCone<T> {
 fn coaxial_cone_circles<T: Decide>(
     (one, two): (Carrier<T>, Carrier<T>),
     tilt: T,
-    region: &Over<T>,
+    region: ExtentBall<T>,
     band: Band,
 ) -> Result<Option<Vec<geom::Circle<T>>>, SectionError> {
     let c = (two.apex - one.apex).dot(one.axis);
@@ -1408,7 +1130,7 @@ fn coaxial_cone_circles<T: Decide>(
         };
         let circle = geom::Circle::new(one.frame.with_origin(one.apex + one.axis * h), radius);
         let ball = super::cylinders::closed_form_ball(&geom::Curve3::Circle(circle));
-        if super::locus_listed(Some(region.ball), ball, band) {
+        if super::locus_listed(Some(region), ball, band) {
             circles.push((
                 circle,
                 (one.apex + one.axis * h - two.apex).norm() + m1 * h.abs(),
@@ -1497,22 +1219,14 @@ pub(crate) fn cone_ruled<T: Decide>(
     mut pose: ConeRuledPose<T>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
-    let region = pose.over.ball;
+    let region = pose.region;
     let apex = pose.ruled.apex.projected();
     let mut decided = Vec::new();
     let mut listed = Vec::new();
     let within = region.projected();
-    let window = pose.ruled.window.map(|w| w.projected());
-    // Inside the domain the sweep reads, its ball and its window: where a
-    // point it finds (a touch, the apex's passes) stands among the arcs it
-    // lists.
     let held = |p: Point3<T::Value>| {
         super::cylinders::placement(super::cylinders::Occupant::point(p), within, band)
             != RegionPlacement::Outside
-            && window.is_none_or(|w| {
-                super::SectionChoice::Listing.by_length(w.past_point(p), band)
-                    != geom_core::k_stats::Pick::Positive
-            })
     };
     let point = |at: Point3<T::Value>, why: NoCarrier| {
         SectionComponent::witnessed(
@@ -1595,7 +1309,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             unclaimed = swept.unclaimed;
             (swept.components, Found::Crossings)
         }
-        ConeStance::Node { .. } | ConeStance::Touch { .. } | ConeStance::Clear => {
+        ConeStance::Node { .. } | ConeStance::Touch { .. } => {
             decided.push(ZeroVerdict {
                 decision: SectionDecision::Coincidence(Coincident::ConeApex),
                 margin: pose.apex.margin,
@@ -1617,19 +1331,14 @@ pub(crate) fn cone_ruled<T: Decide>(
                     ),
                 });
             }
-            // An apex the region stands clear of is no point of the
-            // section's there (`ConeStance::Clear`), and its sheet passes
-            // no node: the count above holds it to none.
-            if matches!(pose.stance, ConeStance::Touch { .. }) && held(apex) {
+            if !node && held(apex) {
                 listed.push(point(apex, NoCarrier::ApexTouch));
             }
             let found = match pose.stance {
                 ConeStance::Node { normal, rulings } => Found::Apex { normal, rulings },
                 // A touch's sheet passes no node: the count above holds it
                 // to none.
-                ConeStance::Touch { .. } | ConeStance::Clear | ConeStance::Sheets => {
-                    Found::Crossings
-                }
+                ConeStance::Touch { .. } | ConeStance::Sheets => Found::Crossings,
             };
             unclaimed = divided.unclaimed;
             (divided.arcs, found)
@@ -1638,7 +1347,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let partner_arm = match partner {
         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
         Surface::EllipticCylinder { section, .. } => crate::curvature_arm::section_arm(*section),
-        _ => pose.over.lever_from(pose.ruled.partner.at),
+        _ => region.lever_from(pose.ruled.partner.at),
     };
     let lever = pose.ruled.lever.min(partner_arm);
     let nodes = Nodes::read(&pose, arcs.iter(), found, lever, band)?;
@@ -1656,9 +1365,7 @@ pub(crate) fn cone_ruled<T: Decide>(
             End::Node(pass) => nodes.end(&pose, pass, start, arc.witness, band).map(Some),
             End::Cut(_) => Ok(None),
         };
-        // The sphere's own ball holds its whole section: a cut end is the
-        // window's, where the pose was read over a cover, and none else.
-        if pose.sphere().is_some() && pose.ruled.window.is_none() && arc.cut_ends().is_some() {
+        if pose.sphere().is_some() && arc.cut_ends().is_some() {
             return Err(SectionError::Unaccounted {
                 cause: "the ruling sweep cut a cone × sphere component, which the sphere's own \
                         ball holds whole"
@@ -2244,12 +1951,9 @@ mod wall_rows {
             geom::Frame::new(Point3::new(0.1, -1.5, 0.1), Vec3::unit_y(), Vec3::unit_x()),
             geom::ConeSlope::fixture_half_angle(0.1),
         ));
-        let region = super::Over::of(&crate::Reach::Ball(ExtentBall::fixture(
-            Point3::origin(),
-            2.5,
-        )));
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
         let band = Band::linear(tol).unwrap();
-        let cone = super::carrier(&cone, &region, band).unwrap().unwrap();
+        let cone = super::carrier(&cone, region, band).unwrap().unwrap();
         for wall in [
             Surface::Cylinder {
                 frame,
@@ -2260,161 +1964,10 @@ mod wall_rows {
                 section: geom::SectionAxes::fixture(0.5, 0.3, tol),
             },
         ] {
-            let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, &region, band).unwrap();
+            let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, region, band).unwrap();
             let charged = ruled.partner.slack;
             assert!(charged > 1e-10, "{wall:?}: {charged:e}");
         }
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod cover_rows {
-    use geom::Surface;
-    use geom::cover::Cover;
-    use geom_core::{Band, Point3, Tol, Vec3};
-
-    use super::super::{ClassCarrier, ComponentShape, Components, NoCarrier};
-    use super::{ConeRead, ConeRuledPose, ConeStance, cone_ruled};
-    use crate::ExtentBall;
-    use crate::extent::Reach;
-
-    fn band() -> Band {
-        Band::linear(Tol::witness()).unwrap()
-    }
-
-    /// The cone of half-angle 0.4 about `+z`, its apex at the origin.
-    fn cone() -> Surface<f64> {
-        Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(0.4),
-        ))
-    }
-
-    /// The wall of radius `r` along `y` about `(x, 0, z)`.
-    fn wall(x: f64, z: f64, r: f64) -> Surface<f64> {
-        Surface::Cylinder {
-            frame: geom::Frame::new(Point3::new(x, 0.0, z), Vec3::unit_y(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(r, Tol::witness()),
-        }
-    }
-
-    /// A cone face's stand-in cover, from `z = lo` to `z = hi` along the
-    /// axis with a bar of half-width `w` across at `hi`, widened as the
-    /// section table's door widens a pair's region, by the band's
-    /// escalation edge and two of its zeros: its window along the axis is
-    /// `[lo, hi]` so widened, and its ball reaches below `lo`.
-    fn face(lo: f64, hi: f64, w: f64) -> Cover<f64> {
-        let axis = Cover::segment(Point3::new(0.0, 0.0, lo), Point3::new(0.0, 0.0, hi)).unwrap();
-        let bar = Cover::segment(Point3::new(-w, 0.0, hi), Point3::new(w, 0.0, hi)).unwrap();
-        let band = band();
-        axis.hull(bar)
-            .within(band.escalate() + 2.0 * band.zero_width().at::<f64>())
-    }
-
-    fn pose(reach: &Reach<f64>, partner: &Surface<f64>) -> ConeRuledPose<f64> {
-        match ConeRuledPose::decide_over(&cone(), partner, reach, band()) {
-            Some(Ok(ConeRead::Pose(pose))) => pose,
-            other => panic!("a cone × wall pose: {other:?}"),
-        }
-    }
-
-    /// **The cover's window along the cone's axis cuts the far nappe's
-    /// sheet**: a wall of radius `½` under the apex, its top ruling through
-    /// it, touches the near nappe at the apex alone and meets the far one in
-    /// a loop, round `z ≈ −0.85`. A face's cover over `z ∈ [0, 1]` with a bar
-    /// of half-width 2 holds the apex, and its ball (centre `z = ½`, radius
-    /// past 2) holds that loop: read over the cover the section is the apex
-    /// touch alone; over the cover's ball it is the touch and the loop.
-    /// Red where the cover is read as its ball, or the window cuts no sheet.
-    #[test]
-    fn a_covers_window_along_the_axis_cuts_the_far_nappes_sheet() {
-        let cover = face(0.0, 1.0, 2.0);
-        let rod = wall(0.0, -0.5, 0.5);
-        let ball = ExtentBall::of_cover(&cover);
-        assert!(
-            ball.stand_off(Point3::new(0.36, 0.0, -0.85)) < -0.1,
-            "the cover's ball holds the far loop: {ball:?}"
-        );
-        for (over, reach, loops) in [
-            ("the cover", Reach::Region(cover.clone()), 0),
-            ("its ball", Reach::Ball(ball), 1),
-        ] {
-            let pose = pose(&reach, &rod);
-            assert!(
-                matches!(pose.stance(), ConeStance::Touch { .. }),
-                "{over}: the apex touches the wall: {:?}",
-                pose.stance()
-            );
-            let section = cone_ruled(pose, band()).unwrap();
-            let Components::Counted(listed) = section.components() else {
-                panic!("{over}: the sweep counts its components");
-            };
-            let touches = listed
-                .iter()
-                .filter(|c| {
-                    c.shape == ComponentShape::Point
-                        && matches!(c.carrier, ClassCarrier::Unminted(NoCarrier::ApexTouch))
-                })
-                .count();
-            let found = listed
-                .iter()
-                .filter(|c| c.shape == ComponentShape::Loop)
-                .count();
-            assert_eq!(
-                (touches, found, listed.len()),
-                (1, loops, 1 + loops),
-                "{over}: the apex touch and {loops} loop(s): {listed:?}"
-            );
-        }
-    }
-
-    /// **An apex the cover stands clear of is not read**: a wall of radius
-    /// `√½` about `(½, 0, ½)` runs through the apex, its tangent plane there
-    /// tipped `45°` off the axis, so the cone's form on it is definite: a
-    /// touch over a ball that holds the apex. A frustum's cover over
-    /// `z ∈ [1, 2]` with a bar of half-width `2.5` stands clear of the apex
-    /// while its ball holds it, and over the cover the pose is
-    /// `ConeStance::Clear`, its section listing nothing at the apex and its
-    /// arcs cut by the window's end toward the apex, halfway from the
-    /// cover's start to the apex (`Over::window`). Red where the apex's
-    /// form is read whatever the cover.
-    #[test]
-    fn an_apex_the_cover_stands_clear_of_is_not_read() {
-        let cover = face(1.0, 2.0, 2.5);
-        let rod = wall(0.5, 0.5, 0.5f64.sqrt());
-        assert!(
-            ExtentBall::of_cover(&cover).stand_off(Point3::origin()) < -0.1,
-            "the cover's ball holds the apex"
-        );
-        let clear = pose(&Reach::Region(cover.clone()), &rod);
-        assert!(
-            matches!(clear.stance(), ConeStance::Clear),
-            "the cover: {:?}",
-            clear.stance()
-        );
-        assert!(clear.window().is_some(), "the cover cuts the sweep");
-        let held = pose(
-            &Reach::Ball(ExtentBall::fixture(Point3::origin(), 3.0)),
-            &rod,
-        );
-        assert!(
-            matches!(held.stance(), ConeStance::Touch { .. }),
-            "a ball holding the apex: {:?}",
-            held.stance()
-        );
-        let section = cone_ruled(clear, band()).unwrap();
-        assert!(section.nodes().is_empty(), "no node: {:?}", section.nodes());
-        let Components::Counted(listed) = section.components() else {
-            panic!("the sweep counts its components");
-        };
-        assert!(
-            !listed.is_empty()
-                && listed.iter().all(|c| {
-                    c.shape != ComponentShape::Point && c.witness.is_some_and(|w| w.z >= 0.45)
-                }),
-            "the arcs past the window's end, none at the apex: {listed:?}"
-        );
     }
 }
 
