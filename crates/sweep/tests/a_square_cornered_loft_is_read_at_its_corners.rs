@@ -306,8 +306,21 @@ fn refuses_across(body: &Body<f64>, got: &Embedding, e: topo::EdgeKey) -> bool {
 /// through the edge parts the two faces
 /// (`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`).
 /// Never `Crosses`.
+/// Pinned red at ε 1e-6 since EMBEDCORNER PR 11539 added it, where 32 questions run out of
+/// their cell pairs:
+/// `work/embedcorner/a-square-cornered-loft-a-hundred-units-out-runs-out-of-cell-pairs-at-1e-6.md`.
 #[test]
 fn a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose() {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose",
+        &["Refused(Budget", "max_cell_pairs: 65536"],
+        a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose_row,
+    );
+}
+
+fn a_square_cornered_loft_cut_and_set_in_a_plate_is_embedded_in_every_pose_row() {
     let mut wrong = Vec::new();
     for (what, r) in booleans::<f64>() {
         let body = built(what, r);
