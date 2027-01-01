@@ -1037,3 +1037,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-01: read the 1-1 nightly (100 failing, 2 new; alarms green); filed main-red-two-new-nightly-rows-at-47484b3620 (P1).
 - 2027-01-01 — (GREEN, lane B, PR 12409) Round 17, the 1-1 nightly's two new reds, neither a wrong answer: draft_beside's seed held on BYPIECE (the row's distance oracle stops short on a thin wedge and calls a clear ball 0.19 deep), and the fin crown's default-ε timeout held on EMBEDCHART's pair-budget row. None traces to nearpoint.
 - 2027-01-01 — (GREEN orchestrator) Closed main-red-two-new-nightly-rows-at-47484b3620 (PR 12409).
+- 2027-01-01 — (GREEN orchestrator) Sitting closed (status: ready): no P0 or P1 row open on main after PR 12400. Six nightlies read 12-27..1-1 (194 to 100 failing); every unrowed red and every P1 row filed on GREEN's slate greened. Two wrong answers sent to owners at P1 (BOXFINISH laundered read; NEWVERBS draft seed).
