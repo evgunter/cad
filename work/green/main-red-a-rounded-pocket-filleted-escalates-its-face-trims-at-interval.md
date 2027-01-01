@@ -2,9 +2,10 @@
 id: main-red-a-rounded-pocket-filleted-escalates-its-face-trims-at-interval
 kind: issue
 title: Main red: every edge of a rounded pocket, filleted at Interval, escalates on FaceTrims
-status: open
+status: closed
 priority: P1
 opened: 2026-12-29
+closed: 2027-01-01
 ---
 
 `sweep::all band_closed_mixed_chain::every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`
@@ -28,3 +29,12 @@ refused.
 
 **Done when** the merge that turned it is named, and the pocket fillets at
 Interval again or the refusal is pinned with its reason.
+
+## Closed (GREEN, lane C, PR 12400)
+
+Bisected in release at 1e-9 over main's first-parent merges from `6070ea05cac` to
+`d4ab7154519`: it turned at **BOXFINISH PR 11156** (merge `bd104e0bf97`, "a join
+compares no two pairs whose order moves nothing"); the merge before passes. Pinned
+at 1e-9 and the least ε on the FaceTrims escalation, with a P2 on BOXFINISH:
+`work/boxfinish/a-rounded-pockets-fillet-at-interval-escalates-its-face-trims-since-pr-11156.md`.
+Nothing traces to NEARPOINT.

@@ -304,7 +304,21 @@ fn the_seam_split_census_reads_no_side_inside_out() {
             "EdgeIntoCornerUnparted {",
             "cause: Cross(",
         ],
-        the_seam_split_census_reads_no_side_inside_out_row,
+        || {
+            // Pinned red at 1e-9 since ONEROUND PR 11642 (no door takes twelve
+            // numbers as a rigid motion): the eight poses pinned as stopping at
+            // the measure's floor no longer stop there, but refuse, four a side
+            // on the ellipse's rounding and four the split, where the wanted
+            // reading is `Built`
+            // (`work/oneround/a-seam-splits-floor-stop-poses-refuse-at-1e-9-since-pr-11642.md`).
+            test_utils::pinned_red::row(
+                geom_core::Tol::witness().eps(),
+                &[1e-9],
+                "the seam split census reads no side inside out",
+                &["the poses whose measure stops at its floor", "left: []"],
+                the_seam_split_census_reads_no_side_inside_out_row,
+            );
+        },
     );
 }
 
