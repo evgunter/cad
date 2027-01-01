@@ -5260,17 +5260,17 @@ pub(crate) mod sphere_rect_rows {
     /// reach the apex the end stands up to that pad past it. The reach is
     /// twice the escalation edge and the pad the edge and two zeros, so the
     /// reach exceeds the pad by `K − 2` zeros wherever `K` stands above
-    /// `geom_core::K_FLOOR`: read here down to `K` a millionth past the
+    /// `geom_core::tolerance::K_FLOOR`: read here down to `K` a millionth past the
     /// floor, at the default ε, `1e-6` and the least ε. Red where either
     /// widens past the other.
     #[test]
     fn a_cone_windows_apex_reach_holds_the_doors_pad() {
         for zero in [1e-6, 1e-9, test_utils::least_eps()] {
-            for k in [geom_core::K_FLOOR * (1.0 + 1e-6), 3.0, 10.0, 1e3] {
+            for k in [geom_core::tolerance::K_FLOOR * (1.0 + 1e-6), 3.0, 10.0, 1e3] {
                 let band = Band::new(zero, k * zero).unwrap();
                 let (reach, pad) = (
                     geom_brep::cone_window_apex_reach(band).get(),
-                    sweep_pad(band),
+                    crate::boxes::sweep_pad(band),
                 );
                 assert!(
                     reach > pad,

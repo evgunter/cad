@@ -385,8 +385,8 @@ impl<T: Decide> Over<T> {
 /// (`topo`'s `sweep_pad_width`, the escalation edge and two of the band's
 /// zeros), so where the faces reach the apex the window's end stands up to
 /// that pad past it; the reach holds the pad with the band's zero `K − 2`
-/// times over (`K` above `geom_core::K_FLOOR`, two). `topo`'s row
-/// `boxes::tests::a_cone_windows_apex_reach_holds_the_doors_pad` holds the
+/// times over (`K` above `geom_core::tolerance::K_FLOOR`, two). `topo`'s row
+/// `boxes::sphere_rect_rows::a_cone_windows_apex_reach_holds_the_doors_pad` holds the
 /// two in step.
 pub fn cone_window_apex_reach(band: Band) -> geom_core::BandWidth {
     band.escalate_width().times(geom_core::lit!(2.0))

@@ -261,13 +261,15 @@ accounting of the whole domain shows that none was missed.
   window along its axis from its apex: against a plane, and against a
   cylinder, a cone or a sphere, where the window's ends that bound it
   toward the apex cut the ruling sweep and its march with the ball and
-  the apex's form is read only where the cover reaches the apex (at a
-  node there, the ball alone cuts the sweep). Two cylinders read it by
-  its window along each axis, a plane and a cylinder of either kind by
-  its window along the wall's axis, and a pose levered over a ball reads
-  the cover's ball. *Not yet*: a cone pair's node at an apex its region
+  the apex's form is read wherever that domain is not decided to exclude
+  the apex (at a node there, the ball alone cuts the sweep). Two
+  cylinders read it by its window along each axis, a plane and a
+  cylinder of either kind by its window along the wall's axis, and a
+  pose levered over a ball reads the cover's ball. *Not yet*: a cone pair's node at an apex its region
   holds cuts its far nappe by the ball alone
-  (`work/sectcone/a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone.md`);
+  (`work/sectcone/a-cone-pairs-node-at-a-held-apex-cuts-its-far-nappe-by-the-ball-alone.md`),
+  and its window's end away from the apex is left to the ball
+  (`work/sectcone/a-cone-pairs-window-leaves-its-end-away-from-the-apex-to-the-ball.md`);
   inside the Boolean a held plane × cone pair is still read again at
   other reaches: the plane wall lane's chord, the vertex fan at a cone's
   apex and the pierce germ there, each through `chord_join` at the cone
