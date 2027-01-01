@@ -1,0 +1,25 @@
+name: wasm trial
+on:
+  push:
+    branches: [vigil/wasm-trial]
+permissions:
+  contents: read
+jobs:
+  wasm32:
+    name: wasm32 check (kernel + editor-core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      # Here, in the checkout, so it lands on the toolchain rust-toolchain.toml pins.
+      - run: rustup target add wasm32-unknown-unknown
+      # dev-externals holds test dependencies, and its getrandom has no wasm32
+      # backend.
+      - run: |
+          cargo check --workspace --exclude pncad --exclude pncad-py --exclude viewer --exclude dev-externals \
+            --target wasm32-unknown-unknown
