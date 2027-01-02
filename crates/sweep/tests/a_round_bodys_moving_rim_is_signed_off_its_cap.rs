@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
-use geom_core::{Band, Decide, Interval, Point2, Real, Sym, Tol, WorkAllowance};
+use geom_core::{Band, Decide, Interval, Point2, Sym, Tol, WorkAllowance};
 use sweep::Revolution;
 use sweep::test_support::{finished, prism, revolved_about_y_at};
 use topo::Body;
@@ -48,10 +48,7 @@ fn round<T: Decide + topo::AtRestPolicy>(kind: Round, move_by: T) -> Body<T> {
         }
         Round::Dome => {
             let pole = p(0.0, 3.0);
-            meridian.extend([
-                (shoulder, arc(shoulder, pole, p(0.0, -2.0))),
-                (pole, zero),
-            ]);
+            meridian.extend([(shoulder, arc(shoulder, pole, p(0.0, -2.0))), (pole, zero)]);
         }
         Round::Frustum => meridian.extend([(p(2.0, 8.0), zero), (p(0.0, 8.0), zero)]),
     }
