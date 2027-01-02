@@ -44,12 +44,14 @@ pub(super) struct Round<T: Real> {
     pub(super) height: T,
     pub(super) radius: T,
     /// How far the edge's own image stands from it at most, point for point.
-    stray: T,
+    pub(super) stray: T,
 }
 
 /// **An edge as the sphere reads it** and what that leaves out.
 pub(super) struct Carried<T: Real> {
     pub(super) edge: LoopEdge<T>,
+    /// The circle that it is read as, `edge`'s carrier over `a`.
+    pub(super) round: Round<T>,
     /// The strip between it and the edge's own image, over `a²`, at most.
     pub(super) strip: T,
 }
@@ -100,6 +102,8 @@ impl<T: Real> Round<T> {
     /// **The great circle that a meridian's `image` is read as.** Its radius
     /// is the sphere's with no rounding. Where the band leaves its plane a
     /// height off the centre, it is on the sphere to that height's square.
+    /// No rate is read off it: the spheroid's own plane on `frame` leans off
+    /// the image's by the ratio times as much ([`Stretch::sections`]).
     pub(super) fn great(image: &Image<T>, frame: Frame<T>) -> Self {
         let height = image.c.dot(frame.axis());
         let great = Self::great_about(frame);
@@ -224,6 +228,7 @@ impl<T: Decide> Stretch<T> {
         let share = (self.ratio() - T::one()).abs() / self.ratio().max(T::one());
         Ok(Carried {
             edge: self.placed(e, round)?,
+            round: *round,
             strip: self.strip(round.stray + share * turned, round.radius, e.t1 - e.t0),
         })
     }

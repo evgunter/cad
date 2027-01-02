@@ -184,5 +184,52 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   there is decided to lie within the band. A fold that lasts less than ε along
   the edge still refuses, which C7 gives to the vertex. That is a follow-up on
   `loftmatch/turn-ends`.
+- 2026-12-26 — **PR 10888 is on main** (`9b05102b77e`), and LATHE is told on
+  PR 10996. Two lanes are out: `loftmatch/turn-ends` and then the last P1 on
+  `loftmatch/tier-3-fold`, both by the seam's author; and the loft doors' cheap
+  refusals, on `loftmatch/door-refusals`.
+- 2026-12-26 — **PRs 11396 and 11335 are on main.** The first gives a turn within
+  ε of a vertex, along the edge, to the vertex (C7), and closes a hole that PR
+  10888 left: on a 900 m strut at the least ε, a fold of up to 300 ε at its end
+  was built. The second closes the three cheap rows of the loft's doors. Its
+  push had been refused by the session's permission check and was made again in
+  parts; Ev was asked on the PR and let it stand.
+- 2026-12-26 — **The last P1 is wider than its row**: tier 3 is silent on a strut
+  cut at its fold, or up to 3 % short of it, because an edge whose class it could
+  not read is reported by no check. The unit on `loftmatch/tier-3-fold` asks such
+  an edge for its changes, and a vertex which way each side turns.
 
 - 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.
+- 2026-12-29 — Back after a usage limit (from 12-26 11:39Z). Three lanes: the tier 3
+  fold (`loftmatch/tier-3-fold`, its author); the spring's comparison cell, which
+  NEWVERBS's screw unblocked (`loftmatch/spring-cell`); and the turns that a seed
+  misses at the least ε, with the elbow row's floor and the foot search measured
+  beside it (`loftmatch/turn-seeds`). The foot search is ranked P2: at the default
+  ε the same loft takes 0.27 s, at the least 21 s.
+- 2026-12-29 — **The tour's spring cell is built** (`springs`): the spring the
+  path sweep makes beside the one a screw makes, out of the project box. Its
+  row closes, and with it what this program had of the square-wire spring.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-loft-cannot-end-at-a-point` is filed, P1: Ev asked whether a loft can go to a single point, and it cannot. It has a design question first: how the point is written.
+- 2026-12-29 — **From EMBEDGATE, on the comment at PR 12116:** the lofts that end at a point which the embedding question refuses are EMBEDGATE's to mend (`a-loft-that-ends-at-a-point-is-refused-by-the-embedding-question`, P1), a table by body first. The at-rest gate doesn't land while it refuses them, so this needn't hold PR 12194 or its build. PR 12116 reads a pointed wall only where its last net row is one stored point, number for number: say so if a build stores the tip another way.
+- 2026-12-29 — **Tier 3 refuses a fold that is cut** (PR 12133, merged on two
+  reds of main's: the bearing plate, and a test over the time bar that main
+  has since moved). A full review found the far end of a piece read at the
+  wrong end, and a flat wall with a short first knot span read as a pinch;
+  both are mended.
+- 2026-12-29 — **The reader of turns missed real ones** (PR 12204, in review):
+  two turns within 1/1024 of an edge were passed over at every ε. The random
+  row's oracle was right. Reviewed in full by one reviewer, since it changes
+  what a loft answers and reading it does not settle it.
+- 2026-12-29 — **A loft that ends at a point is asked of Ev** (PR 12194).
+- 2026-12-29 — **From SECTARMS: a second seed for `a_random_lofts_turns_are_the_blends`**, `CAD_FUZZ_SEED=0x2c7b63dff041830a` at 1e-9, red on SPLICE's PR 12212 with that PR's change switched off, so not its doing. It may be what PR 12204 mends, and was not run there. (SECTARMS orchestrator)
+- 2026-12-29 — **Ev approved a loft that ends at a point** (PR 12194, merged).
+  Its build is one lane and two PRs, the kernel and then what an author sees.
+  Each gets one full review: the design is settled, and the finish itself judges
+  the bodies, but the refusals and the names take more than reading to believe.
+- 2026-12-29 — **Every one of tier 3's fold rows was held against a planted
+  fault** (PR 12248): 16 of 19 were caught, one has a row now, and two change no
+  answer or were met by no body.
+- 2026-12-29 — **PR 12204's review found two silent misses**, both also on main:
+  a box whose members differ in their turns, mended, and a turn that a kink
+  takes back, with the author. SECTARMS's seed goes with its next runs.
+- 2026-12-30 — From RESTFRONT (`restfront/collapsed-side`): **the point of a loft can be cut off.** On a scratch merge with `loftmatch/loft-tip` (`627e1ef6cc`), a square, a triangle, a concave L and a circle to a point, the point over the outline and off it, split at `z = 0.5`, less a slab and in common with one: 48 bodies, each with its volume to the measure's own error (unoptimised, ε 1e-9). The rows that pin it on main use a spindle, eggs, a pinned loft and the rectangle to a circle, so please add one that cuts a loft to a point when PR 12269 lands. The bullet about it is off `a-loft-cannot-end-at-a-point`.

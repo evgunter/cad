@@ -32,6 +32,24 @@ fn read(font: &[u8], text: &str) -> Result<Line, Refusal> {
     outlines(newest(), font, text)
 }
 
+/// **The font that ships is what its script draws.** The script needs two
+/// Python libraries that no build has, so this holds the pair: run
+/// `fonts/make.py` after any change of it, and write both hashes here.
+#[test]
+fn the_font_that_ships_is_what_its_script_draws() {
+    let hex = |bytes: &[u8]| ReaderId(Sha256::digest(bytes).into()).to_string();
+    assert_eq!(
+        [
+            hex(include_bytes!("../fonts/make.py")),
+            hex(crate::STRAIGHT)
+        ],
+        [
+            "b89bcf3dd22f868891f5bb1b81cf7a1c016598186994906cd873cb72024ce609",
+            "f74cc394916c45755777f1ce8e0150dec80784a20641d956da7db040ead16194"
+        ],
+    );
+}
+
 #[test]
 fn a_reader_is_named_by_the_hash_of_its_file_and_an_unlisted_one_refuses() {
     let named = |reader: &Reader| assert_eq!(Sha256::digest(reader.file)[..], reader.id.0);

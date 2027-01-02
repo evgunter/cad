@@ -19,9 +19,10 @@ use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
 use reads::{Difference, Known, Shows, hold, judge_pair, names_every_test, one_more, still_there};
-pub(crate) use reads::{Lane, in_session};
+pub(crate) use reads::{Lane, in_session, stored_apart};
 
 use crate::Segment;
+use crate::meeting::{Lowered, read};
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
 use crate::seg_reach_fuzz::{Shape, draw, joint, rivals};
 use crate::test_support::{CarrierAsRead, PairAsRead};
@@ -553,7 +554,8 @@ impl Corner {
         }
         let excused = met.took_in.is_empty();
         let seg_is_clear =
-            crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band).is_ok();
+            crate::validate::judge_pair(&Lowered::of(&[vec![p, q, third]]), [(0, 0), (0, 1)], band)
+                .is_ok();
         let to = [
             (0.0, 0.0),
             (1.0, 1.0),
@@ -705,7 +707,8 @@ fn what_seg_calls_a_crossing_and_the_instance_excuses_is_the_corner_or_rounding(
             "{label}: {met:?}"
         );
         let third = make(host, host.ends()[0], v);
-        let said = crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band);
+        let said =
+            crate::validate::judge_pair(&Lowered::of(&[vec![p, q, third]]), [(0, 0), (0, 1)], band);
         assert_eq!(said.is_err(), crosses, "{label}: {said:?}");
         let (deep, _) = nearest_extreme([host, leg], v);
         let radii = [host, leg].map(|s| match s {
@@ -918,7 +921,7 @@ fn a_corner_that_is_refused_has_a_far_end_in_the_band() {
         };
         let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band).expect("a direction");
         let loops = [vec![p, q, third]];
-        if crate::validate::judge_pair(&loops, (0, 0), (0, 1), band).is_err() {
+        if crate::validate::judge_pair(&Lowered::of(&loops), [(0, 0), (0, 1)], band).is_err() {
             continue;
         }
         let vertex = (SpanEnd::Stop, SpanEnd::Start);
@@ -1018,7 +1021,11 @@ impl FromAnEllipse {
             (make(from, corner, arc)?, make(corner, far, Segment::Line)?)
         };
         let shared = [SharedEnds::EndToStart];
-        Some(crate::meeting::read(&p, &q, &shared, band()))
+        Some(
+            Lowered::of(&[vec![p, q]])
+                .spans([(0, 0), (0, 1)])
+                .and_then(|two| read(two, &shared, band())),
+        )
     }
 
     /// How far the arc and the line part between the corner and the first place past

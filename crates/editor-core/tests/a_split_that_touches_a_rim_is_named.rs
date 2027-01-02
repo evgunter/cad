@@ -333,7 +333,7 @@ fn a_pinched_half_less_two_notches_keeps_its_cusps() {
         let table = table.expect("the cut has a table");
         let cusps = table.iter().filter(|(name, entry)| {
             let said = format!("{name:?}");
-            let foot = said.contains("CrossingVertex") && said.contains("Cap(Start)");
+            let foot = said.contains("CrossingVertex") && said.contains("Cap(Start,");
             foot && name.kind == EntityKind::Vertex && matches!(entry, Entry::Unique(_))
         });
         assert_eq!(cusps.count(), 2, "swapped: {swapped}");
@@ -348,7 +348,7 @@ fn at_the_foot(ev: &Evaluation<f64>, split: RecipeNodeId, side: SplitHalf) -> Ve
     rows.filter_map(|(name, entry)| match name.path.first() {
         Some(RoleSeg::CrossingVertex { edge, sense })
             if matches!(edge.path.first(), Some(RoleSeg::Seam { .. }))
-                && format!("{edge:?}").contains("Cap(Start)") =>
+                && format!("{edge:?}").contains("Cap(Start,") =>
         {
             let held = match entry {
                 Entry::Unique(_) => 1,

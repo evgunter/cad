@@ -27,8 +27,7 @@ has been run.**
   there today. **The next caller does.**
 - `crates/geom-brep/src/curve_pair/pose.rs::line_line`, arm `Beside::Ends`:
   where neither "one line" nor the tilt is shown it answers `Generic` with no
-  meeting, and drops both. `first_road` says that its caller owes a longer
-  reading after it. Harm unlikely, since the ends found the meeting.
+  meeting, and drops both. Harm unlikely, since the ends found the meeting.
 
 **Done when** each is either left open over such a box, or carries beside its
 drop the reason why every member goes the same way.
