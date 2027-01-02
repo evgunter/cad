@@ -272,13 +272,18 @@ impl<T: Decide> Standing<'_, T> {
             .into_iter()
             .reduce(T::min)
             .unwrap_or_else(T::zero);
-        if self.keeps_off(room - aside - slack)? {
+        // The rectangle is wider than the wall, so one that is not shown clear
+        // of a cone about the axis, in band or not, says nothing: the columns
+        // below do. Of a cone beside the axis it is the only reading.
+        let clear = self.keeps_off(room - aside - slack);
+        if let Ok(true) = clear {
             return Ok(ConeStand::Clear);
         }
         let size = |what: ScrewStandRead, x: T| {
             decide_magnitude(what, Margin::of(x), self.band).map_err(|e| e.erased())
         };
         if size(ScrewStandRead::About, aside)? == Magnitude::Positive {
+            clear?;
             return unserved(ConeUnserved::Beside);
         }
         if size(ScrewStandRead::Taper, (rise * sine).abs())? == Magnitude::Zero {

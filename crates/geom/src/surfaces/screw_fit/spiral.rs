@@ -68,7 +68,7 @@ use crate::{NurbsCurve2, NurbsCurve3};
 /// against a cone: as many as keep the sine close, whatever the other readers
 /// take.
 // work-bound: unspendable — every part is always read; the number is how close the bounds stand
-const PARTS: u32 = 8;
+const PARTS: u32 = 16;
 
 /// **A nappe of a cone about a screw's axis**, as the screw sees it: its
 /// signed radius at the plane of the screw's frame, and what the radius gains
@@ -671,8 +671,8 @@ impl ScrewNet {
         (round.is_finite() && out.is_finite()).then_some(SectionTravel { round, out })
     }
 
-    /// The flat section over `run`, in short parts in order. `None` for no run of the chart, or where
-    /// the section is not shown to keep off the axis.
+    /// The flat section over `run`, in short parts in order. `None` for no run
+    /// of the chart, or where the section is not shown to keep off the axis.
     fn along_run(&self, (from, to): (f64, f64), mut each: impl FnMut(RunPart)) -> Option<()> {
         if !(0.0 <= from && from < to && to <= 1.0) {
             return None;
