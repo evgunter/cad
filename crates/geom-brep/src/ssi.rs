@@ -4125,12 +4125,31 @@ pub(crate) fn march_cone_ruled(
         | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
     };
     let nodes = &nodes;
+    // A cone's apex that the section lists as a node ends its branches, whose
+    // spans the certificate grades; a step beside any other is graded here.
+    let apexes: Vec<Point3<f64>> = [a, b]
+        .into_iter()
+        .filter_map(enclose::cone_apex)
+        .filter(|apex| {
+            !nodes
+                .iter()
+                .any(|n| n.listed && n.point.equals_exactly(*apex))
+        })
+        .collect();
+    let apexes = march::Apexes {
+        at: &apexes,
+        least: 2.0 * band.escalate(),
+    };
     let (branches, tubes) = if pose.sphere().is_some() {
         let inner = &march::HeldExit;
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?
@@ -4139,7 +4158,11 @@ pub(crate) fn march_cone_ruled(
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?

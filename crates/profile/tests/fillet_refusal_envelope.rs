@@ -413,6 +413,7 @@ fn a_pairs_radius_levers_fold_into_moving_the_anchor() {
             radius: length(0.3),
             corners,
             radius_lever_of: Some(at),
+            asked: None,
         }
         .to_string();
         assert!(
@@ -427,6 +428,7 @@ fn a_pairs_radius_levers_fold_into_moving_the_anchor() {
         radius: length(0.3),
         corners: vec![radius.clone(), radius],
         radius_lever_of: None,
+        asked: None,
     }
     .to_string();
     assert!(

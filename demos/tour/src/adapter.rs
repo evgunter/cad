@@ -45,7 +45,7 @@ use pncad::geom_brep::offset_meters::MeterError;
 use pncad::geom_core::Tol;
 use pncad::quantity::Length;
 use pncad::select::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
-use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError, mass_properties};
+use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError};
 
 use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
@@ -216,13 +216,10 @@ pub fn stop(tol: Tol) -> TourStop {
     // so the enclosure is some 3e-6 of the part at the default ε.
     let want = filled(SIDE, RADIUS) - filled(SIDE - 2.0 * WALL, RADIUS - WALL);
     let finest = Length::from_meters(tol.eps().max(1e-8));
-    let got = mass_properties(
-        &crate::booleans::at_rest(&body, tol),
-        tol,
-        Settle::Resolution(finest).within(crate::BUDGET),
-    )
-    .expect("the adapter has a volume")
-    .enclosure;
+    let got = body
+        .measure(Settle::Resolution(finest).within(crate::BUDGET))
+        .expect("the adapter has a volume")
+        .enclosure;
     assert!(
         got.volume_pad <= finest.meters() * got.surface_area
             && (got.volume - want).abs() <= got.volume_pad,
@@ -262,7 +259,7 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("duct_adapter", [0.62, 0.66, 0.70], body)
+            SceneBody::finished("duct_adapter", [0.62, 0.66, 0.70], body)
                 .named(&ev, adapter)
                 .of_node(&ev, adapter, tol),
         ],
