@@ -2,9 +2,10 @@
 id: an-inline-maps-every-step-of-a-picks-path-though-only-the-first-is-its-parts
 kind: issue
 title: an inline maps every step of a pick's path into the document, though only the first is an id of the part, so a later step that meets one strands the pick
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
+closed: 2026-12-29
 ---
 
 Found by the second review of PR 10961, by reading. It is main's, and loud.
@@ -24,3 +25,8 @@ spell them.
 Not the same as
 `work/refs/an-inline-of-an-instance-that-a-pick-names-as-a-piece-strands-the-pick.md`,
 where the first step names the instance that goes.
+
+**Closed by PR 11250.** The path is walked in the part that is spliced in, by
+the walk that the edit door makes of a pick (`edit::own_steps`): a step is
+mapped while it names a piece of that document's own `⊔`, and each past an
+instance is kept. `split` maps its paths by the same walk.

@@ -40,7 +40,8 @@ that unit leaves outside the door:
   the leaf is refused as `Parted` and never bisected. Measured (PR 9951's
   second review, ε 1e-9): a line across a circle of radius 0.5 at 1.005 of
   the threshold's slope, boxed by a hundredth of it; pinned by `geom-brep`
-  `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+  `found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`
+  (its name since the two records became one, and the box is left open).
   With the first reading off the two records are equal there, though the
   solve's own routes part elsewhere. The census drops `meet`'s verdicts;
   `curve_face.rs` logs them. No document in the 1e-4 screens lost a

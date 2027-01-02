@@ -89,6 +89,7 @@ Ev decided blocker 2 on the `[ev]` PR (fork-log row 152), and it dissolves the q
 So the doors state the cap rim by its closed form at every scalar, and no lane-less scalar remains for them. The build is these units, in this order. Units 3 and 4 land before the conventional form is removed, so nothing that passes today refuses:
 1. The selector type, with per-surface certification of structural selectors.
 2. Sweeps, lofts and blend rails state structural selectors, and construction-time `classify_dihedral` at joins retires. This includes this item's doors.
+   - *2026-12-24:* the sweeps' joins between two walls with closed forms state their shared row, and the wedge is asked only where the walls are not read to run on (`sweep::swept::rest_by_wedge`). Rims against a spline wall, and blend rails, are as they were.
 3. Witness certificates through the analytic pose catalogue.
 4. The second-order lever arm read over the faces, not the edge's chord.
 5. An in-band coincidence refuses at the split / boolean / finish decision. `split_through_an_apex`'s in-band corner rows re-baseline to refusals, which Ev ruled fine.

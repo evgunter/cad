@@ -2,7 +2,7 @@
 id: two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither
 kind: issue
 title: Two faces on tangent carriers that no direction parts are glued though the carriers touch off one of them
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P1
 cost: M

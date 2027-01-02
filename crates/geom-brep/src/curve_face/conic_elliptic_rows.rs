@@ -2,7 +2,8 @@
 //! point of it is past `Kε`** ([`super::conic_elliptic`]), and it is
 //! wherever they are: held to a sampled oracle whose distance from the
 //! section is the root of its own equation, and to closed forms where the
-//! nearest point is known.
+//! nearest point is known. **Where a span meets the wall, every root is
+//! found**, against the same oracle.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
@@ -13,8 +14,9 @@ use geom_core::lift::Stated;
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 use super::Undecided;
-use super::conic_elliptic::{Form, ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL as NO_ROOTS};
-use super::conic_oracle::{ellipse, unit};
+use super::conic_elliptic::Form;
+use super::conic_oracle::{crossings, ellipse, settled_outside, unit};
+use super::cross::cross;
 use super::pose::{Pose, PoseRefusal, PoseRung, pose};
 use crate::curve_pair::Span;
 
@@ -146,8 +148,8 @@ enum Said {
     On,
     /// Its distance is in the band's gap.
     Gap,
-    /// It meets the wall, touches it, or is not shown to do neither.
-    NoRoots,
+    /// The walk finds where it meets the wall.
+    Walked,
 }
 
 fn said<T: crate::ScalarLanes>(
@@ -163,9 +165,9 @@ fn said<T: crate::ScalarLanes>(
                 rung: PoseRung::Extreme,
                 ..
             } => (Said::Gap, Some(window)),
-            PoseRefusal::Unbuilt(route) if route == NO_ROOTS => (Said::NoRoots, Some(window)),
             why => panic!("{why:?}"),
         },
+        Ok(Pose::Isolated(_)) => (Said::Walked, None),
         Ok(pose) => panic!("{pose:?}"),
     }
 }
@@ -174,21 +176,24 @@ fn said<T: crate::ScalarLanes>(
 /// `Apart`**: random circles and ellipses, whole and in part, against walls
 /// from round to a hundred times as long as wide, and half of them carried
 /// along the wall's normal to a few `ε` of it. A refusal's stretch holds the
-/// point nearest the wall, and ends beside the wall where the span meets it.
+/// point nearest the wall. A span that the walk reads has every root it has
+/// found, each within `ε` of the wall, outside the stretches it leaves unread,
+/// and each of those comes within `Kε` of the wall.
 /// What stands for the distance of a piece is never over it, far from the wall
 /// as beside it.
 ///
 /// Mutants, each red: `|G|` over the shorter semi-axis for the floor; the
 /// longer semi-axis for the shorter in it; a piece's range read at its middle
 /// alone; an undecided piece taken as clear; the turn read for the span; the
-/// span named whole where a stretch of it is refused.
+/// span named whole where a stretch of it is refused; and the walk's second
+/// harmonic left out of its step's fourth derivative.
 #[test]
 fn a_round_span_is_apart_where_it_is_past_the_escalation() {
     let kappa = band().escalate();
     let zero = band().zero();
     let mut rng = test_utils::fuzz::start("round-span-elliptic-wall");
     let (mut apart, mut close, mut refused, mut inside, mut part) = (0, 0, 0, 0, 0);
-    let mut tight = 0;
+    let (mut met, mut whole) = (0, 0);
     let cases = test_utils::fuzz::scaled(1500);
     for case in 0..cases {
         let axis = unit(|lo, hi| rng.range(lo, hi));
@@ -275,18 +280,32 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
             let reach = (centre - origin).cross(axis).norm() + big;
             let grain = 8.0 * f64::EPSILON * reach * reach / short;
             assert!(off < 1.05 * kappa + grain, "{what}");
-            refused += 1;
-            let (lo, hi) = window.unwrap();
-            let beside = |t: f64| post.distance(carrier.eval(t)).abs() < 1e-3 * short;
-            tight += usize::from(beside(lo) && beside(hi));
-            assert!(
-                lo - 1e-3 <= nearest || off < 0.0,
-                "{what}: {lo} {hi} {nearest}"
-            );
-            assert!(
-                nearest <= hi + 1e-3 || off < 0.0,
-                "{what}: {lo} {hi} {nearest}"
-            );
+            refused += usize::from(said == Said::Gap);
+            if let Some((lo, hi)) = window {
+                assert!(
+                    lo - 1e-3 <= nearest && nearest <= hi + 1e-3,
+                    "{what}: {lo} {hi} {nearest}"
+                );
+            }
+            if said == Said::Walked {
+                let distance = |t: f64| post.distance(carrier.eval(t));
+                let (found, unread) = match cross(&Span::new(&carrier, span), &post.wall(), band())
+                {
+                    Ok(read) => (read.meetings, Vec::new()),
+                    Err(e) => (e.found, e.windows.iter().map(|w| w.window).collect()),
+                };
+                let roots = crossings(distance, t0, t0 + TAU);
+                settled_outside(&found, &unread, (&roots, distance), &carrier, span, band())
+                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                for &(lo, hi) in &unread {
+                    let near = (0..=64)
+                        .map(|k| distance(lo + (hi - lo) * f64::from(k) / 64.0).abs())
+                        .fold(f64::INFINITY, f64::min);
+                    assert!(near < 1.05 * kappa + grain, "{what}: unread {near} off");
+                }
+                met += found.len();
+                whole += usize::from(unread.is_empty() && !found.is_empty());
+            }
         }
         if said == Said::Gap {
             assert!(off.abs() < 1.05 * kappa, "{what}");
@@ -294,7 +313,7 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
     }
     println!(
         "{cases}: {apart} apart, {close} close, {inside} inside, {part} in part, {refused} refused, \
-         {tight} tight"
+         {met} met, {whole} read whole"
     );
     for (which, n) in [
         ("apart", apart),
@@ -302,10 +321,8 @@ fn a_round_span_is_apart_where_it_is_past_the_escalation() {
         ("inside the wall", inside),
         ("the rest of the turn crossing", part),
         ("refused", refused),
-        (
-            "refused over a stretch that ends beside the wall",
-            4 * tight,
-        ),
+        ("meetings", met),
+        ("met and read whole", whole),
     ] {
         assert!(n * 100 > cases, "too few cases {which}: {n}");
     }
@@ -406,9 +423,9 @@ fn the_known_poses_read_by_their_closed_forms() {
         let wall = post.wall();
         let boxed = wall.fixture_at(Stated(&point));
         for (eps, want) in [
-            (-1e3, Said::NoRoots),
-            (-0.5, Said::NoRoots),
-            (0.5, Said::NoRoots),
+            (-1e3, Said::Walked),
+            (-0.5, Said::Walked),
+            (0.5, Said::Walked),
             (3.0, Said::Gap),
             (8.0, Said::Gap),
             (12.0, Said::Apart),
@@ -457,7 +474,7 @@ fn a_conic_on_the_wall_lies_on_it() {
             ("the rim", [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], a),
             ("a leaning cut", rise, along, a / 0.6_f64.cos()),
         ] {
-            for (over, want) in [(0.0, Said::On), (100.0 * zero, Said::NoRoots)] {
+            for (over, want) in [(0.0, Said::On), (100.0 * zero, Said::Walked)] {
                 let carrier = ellipse(
                     post.at([0.0; 3]).to_array(),
                     post.turned(normal).to_array(),
@@ -472,4 +489,131 @@ fn a_conic_on_the_wall_lies_on_it() {
             }
         }
     }
+}
+
+/// **A point's floor is under its distance from the wall**: random points about walls from round to forty times as
+/// long as wide.
+///
+/// Mutant, red: the longer semi-axis for the shorter in the floor.
+#[test]
+fn a_points_floor_is_under_its_distance_from_the_wall() {
+    let mut rng = test_utils::fuzz::start("elliptic-wall-point-floor");
+    for case in 0..test_utils::fuzz::scaled(2000) {
+        let axis = unit(|lo, hi| rng.range(lo, hi));
+        let semi = [rng.log_uniform(0.05, 2.0), rng.log_uniform(0.05, 2.0)];
+        let post = Post::new(Point3::new(0.3, -0.2, 0.5), axis, semi);
+        let p = post.at([
+            rng.range(-2.0, 2.0) * semi[0],
+            rng.range(-2.0, 2.0) * semi[1],
+            0.3,
+        ]);
+        let floor = crate::elliptic_wall::Wall::of(&post.frame, semi, |x| x).point_floor(p);
+        let off = post.distance(p).abs();
+        assert!(
+            floor <= off * (1.0 + 1e-9) + 1e-14 && floor >= 0.0,
+            "case {case}, {semi:?}: a floor of {floor}, {off} off ({})",
+            test_utils::fuzz::replay()
+        );
+    }
+}
+
+/// **What the walk steps along a conic is the wall's form, and its bounds
+/// hold**: the value and three derivatives against the form written out and
+/// its harmonics, the fourth derivative nowhere past its bound and near it
+/// somewhere, and over a cell no point's form past its ceiling times the
+/// point's distance from the wall.
+///
+/// Each conic's cells are one about any parameter, up to half a radian
+/// either way, and one about its point nearest the wall's axis, up to a
+/// radian and a half: the form and its slope are least there, and over the
+/// cell they grow past what they read at its middle.
+///
+/// Mutants, each red: the second harmonic taken once for sixteen times in
+/// the bound; the ceiling read at the middle alone, its slope's growth and
+/// its form's both left out; the greater semi-axis for the shorter in it.
+#[test]
+fn the_walks_step_and_its_bounds_hold_along_a_conic() {
+    use crate::conic_distance::{ConicDistance, Surface as On};
+    let mut rng = test_utils::fuzz::start("round-span-elliptic-step");
+    let mut tightest = 0.0_f64;
+    for case in 0..test_utils::fuzz::scaled(300) {
+        let axis = unit(|lo, hi| rng.range(lo, hi));
+        let semi = [rng.log_uniform(0.05, 2.0), rng.log_uniform(0.05, 2.0)];
+        let post = Post::new(Point3::new(0.3, -0.2, 0.5), axis, semi);
+        let far = semi[0].max(semi[1]);
+        let centre = post.at([
+            rng.range(-1.5, 1.5) * semi[0],
+            rng.range(-1.5, 1.5) * semi[1],
+            0.3,
+        ]);
+        let (n, u) = (
+            unit(|lo, hi| rng.range(lo, hi)).to_array(),
+            unit(|lo, hi| rng.range(lo, hi)).to_array(),
+        );
+        let big = far * rng.log_uniform(0.05, 3.0);
+        let carrier = ellipse(centre.to_array(), n, u, big, big * rng.range(0.2, 1.0));
+        let conic = carrier.conic().unwrap();
+        let wall = On::of(&post.wall()).unwrap();
+        let walked = ConicDistance::new(conic, wall);
+        let form = |t: f64| {
+            let q = carrier.eval(t) - post.frame.origin();
+            let (x, y) = (
+                q.dot(post.frame.u_ref()) / semi[0],
+                q.dot(post.frame.v_ref()) / semi[1],
+            );
+            x * x + y * y - 1.0
+        };
+        // Its harmonics, exact for a polynomial of degree two.
+        let harmonic = |k: i32| {
+            (0..8).fold((0.0, 0.0), |(c, s), j| {
+                let t = TAU * f64::from(j) / 8.0;
+                let (sin, cos) = (f64::from(k) * t).sin_cos();
+                (c + form(t) * cos / 4.0, s + form(t) * sin / 4.0)
+            })
+        };
+        let parts = [(1.0, harmonic(1)), (2.0, harmonic(2))];
+        let size = 1.0 + parts.iter().map(|(_, (c, s))| c.hypot(*s)).sum::<f64>();
+        let nth = |t: f64, order: i32| {
+            parts
+                .iter()
+                .map(|&(k, (c, s))| {
+                    let at = k * t + f64::from(order) * FRAC_PI_2;
+                    k.powi(order) * (c * at.cos() + s * at.sin())
+                })
+                .sum::<f64>()
+        };
+        let t = rng.range(-PI, PI);
+        let jet = walked.step_jet(t);
+        let what = format!("case {case} ({})", test_utils::fuzz::replay());
+        assert!((jet[0] - form(t)).abs() <= 1e-13 * size, "{what}: {jet:?}");
+        for (order, read) in (1..4).zip(&jet[1..]) {
+            let want = nth(t, order);
+            assert!((read - want).abs() <= 1e-11 * size, "{what}: {read} {want}");
+        }
+        let bound = walked.step_fourth(2);
+        let most = (0..256)
+            .map(|k| nth(TAU * f64::from(k) / 256.0, 4).abs())
+            .fold(0.0, f64::max);
+        assert!(most <= bound * (1.0 + 1e-9), "{what}: {most} over {bound}");
+        tightest = tightest.max(most / bound);
+        let nearest = (0..64)
+            .map(|k| TAU * f64::from(k) / 64.0)
+            .min_by(|&a, &b| form(a).total_cmp(&form(b)))
+            .unwrap();
+        for (t, w) in [
+            (t, rng.log_uniform(1e-3, 0.5)),
+            (nearest, rng.range(0.3, 1.5)),
+        ] {
+            let ceiling = walked.step_per_metre(wall.step().unwrap(), t, w);
+            for k in 0..=16 {
+                let at = t - w + w * f64::from(k) / 8.0;
+                let (f, d) = (form(at).abs(), post.distance(carrier.eval(at)).abs());
+                assert!(
+                    f <= ceiling * d * (1.0 + 1e-9) + 1e-12 * size,
+                    "{what}: {f} past {ceiling} by {d} at {at} of {t} ± {w}"
+                );
+            }
+        }
+    }
+    assert!(tightest > 0.9, "the bound is nowhere near: {tightest}");
 }

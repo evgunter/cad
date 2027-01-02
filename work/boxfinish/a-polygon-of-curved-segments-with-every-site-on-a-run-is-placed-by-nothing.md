@@ -7,6 +7,7 @@ opened: 2026-12-25
 priority: P1
 cost: M
 closed: 2026-12-28
+pr: 11986
 ---
 
 `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) places a ring on

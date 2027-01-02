@@ -103,7 +103,15 @@ fn wired() -> (
     // axis, and a frame at its origin.
     let plane = fixture::plane(editor_core::Operand::select(
         body,
-        vec![fixture::fname(body, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            body,
+            editor_core::test_support::cap_role(
+                &doc,
+                body,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     ));
     let axis3 = fixture::axis(editor_core::Operand::select(
         body,
@@ -165,10 +173,7 @@ fn wired() -> (
         &mut rows,
         "a body operand over a plane (Shell)",
         Owes::EditDoor(VarKind::Plane, SlotKind::Is(VarKind::Body)),
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(plane.clone(), vec![]),
-        },
+        Node::shell(plane.clone(), len(0.1), None),
         body,
     );
     doc = add(
