@@ -2102,3 +2102,47 @@ fn a_partner_along_part_of_the_keel_unites_with_the_slit_in_either_order() {
         }
     }
 }
+
+/// Two wedges about `x = y = 2` that touch along `z ∈ [0, 1]`, the second's
+/// edge running on to `z = 2`.
+const ONE_RUNS_ON: [Lump; 2] = [
+    (&[(2.0, 2.0), (3.0, 2.0), (3.0, 3.0)], (0.0, 1.0)),
+    (&[(2.0, 1.0), (3.0, 1.0), (2.0, 2.0)], (0.0, 2.0)),
+];
+
+/// **An edge that runs past another's end keeps its sheets there, and the
+/// result refuses typed.** A box less the two wedges holds four sheets along
+/// the line up to the end of the shorter wedge and two beyond it. The
+/// material asks the two edges to change halves, and the halves do not end
+/// together. The meet and the union build
+/// (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`).
+#[test]
+fn a_wedge_that_runs_past_its_neighbours_end_refuses_typed() {
+    let poses = poses();
+    for pose in [&poses[0], &poses[2], &poses[4]] {
+        let x = lumps_united(&ONE_RUNS_ON, pose);
+        let partner = [(1.0, 3.0), (1.0, 3.0), (0.0, 2.0)];
+        for (op, first) in [
+            (topo::BooleanOp::Intersect, true),
+            (topo::BooleanOp::Intersect, false),
+            (topo::BooleanOp::Union, true),
+            (topo::BooleanOp::Union, false),
+        ] {
+            let what = format!("{op:?}, the partner first: {first}, {}", pose.label);
+            builds_against(&what, pose, (&ONE_RUNS_ON, &x), (partner, &[]), (op, first));
+        }
+        let y = common::meeting::posed_box("the partner", partner, pose, t());
+        let out = subtract(&y, &x, t());
+        assert!(
+            matches!(
+                out,
+                Err(topo::BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
+                    ..
+                })
+            ),
+            "{}: {out:?}, not the overlap's refusal",
+            pose.label
+        );
+    }
+}

@@ -390,7 +390,8 @@ pub struct BooleanNaming {
     /// B-side face graft lineage (see `graft_vertices`).
     pub graft_faces: Vec<(FaceKey, FaceKey)>,
     /// Seam edges surviving the zips, each once, in the zip/cycle order
-    /// that first reports it, result keys. One that a join ended may be
+    /// that first reports it, then the edges that changed sheets where the
+    /// material pairs them otherwise ([`super::sheets`]), result keys. One that a join ended may be
     /// listed still: `edge_joins` says which edge holds it now.
     pub seam_edges: Vec<EdgeKey>,
     /// Vertex fusions `(dead, kept)` in mint order, result keys: the
@@ -1703,8 +1704,8 @@ pub(super) fn collinear_escalated(
 ///
 /// # Errors
 ///
-/// [`BooleanError::CoincidentWedges`]: an overlap, whose re-pairing is not
-/// built; or a wedge the reading cannot take, a face with no sheet on
+/// [`BooleanError::CoincidentWedges`]: an overlap, which the pairing by the
+/// material left ([`super::sheets`]); or a wedge the reading cannot take, a face with no sheet on
 /// the line, a cusp or slit edge (D1: a consumer with no wedge-end
 /// answer refuses typed), or an edge too long or short to measure.
 /// [`BooleanError::Escalated`]: a reading in band, of whether two of the
@@ -9142,7 +9143,8 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
 /// The edges on every line where two or more lie are then read for disjoint
 /// material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
-/// are a re-pairing the door does not build, and refuse as that limit
+/// are sheets that the pairing by the material does not exchange
+/// ([`super::sheets`]), and refuse as that limit
 /// at once, whether or not a record backs them. A reading that did not
 /// decide waits for the finish: a body tier 3 refuses (a lamina's
 /// degenerate wedge) answers with tier 3's finding. The body is then
