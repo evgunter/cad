@@ -2,10 +2,11 @@
 id: a-tool-of-two-wedges-on-a-bodys-contact-line-refuses-its-in-face-piece
 kind: issue
 title: An op whose first operand is two wedges on one line, against a wall and a wedge there, refuses a piece that a face holds as a broken invariant
-status: open
+status: dispatched
 opened: 2027-01-02
 priority: P1
 cost: M
+branch: cleavetail/two-wedges-in-face-piece
 ---
 
 Found while measuring PR 11429 with its reviewer's random families, and on main
