@@ -627,6 +627,12 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// not.
     fn known_while_still(self, gap: Self) -> Self;
 
+    /// This slot where it is known, and exactly zero where it is not
+    /// ([`Decide::still_where_unknown`]). `f64`: a slope that is not finite
+    /// is unknown. `Interval`: every slot as it is, since it encloses the
+    /// rate.
+    fn known_or_still(self) -> Self;
+
     /// Whether a slot of this scalar encloses its rate. One that does not
     /// carries a rule's own rate, which has no part for what the rule
     /// leaves out.
@@ -661,6 +667,10 @@ impl KinkJacobian for f64 {
 
     fn known_while_still(self, gap: Self) -> Self {
         if gap == 0.0 { self } else { f64::NAN }
+    }
+
+    fn known_or_still(self) -> Self {
+        if self.is_finite() { self } else { 0.0 }
     }
 
     const ENCLOSES: bool = false;
@@ -1680,6 +1690,17 @@ where
         Self {
             value: self.value,
             deriv: (self.deriv).zip(gap.deriv, KinkJacobian::known_while_still),
+        }
+    }
+
+    /// A poisoned value keeps its slope: it stands nowhere to be held.
+    fn still_where_unknown(self) -> Self {
+        if !self.value.is_bounded() {
+            return self;
+        }
+        Self {
+            value: self.value,
+            deriv: self.deriv.map(KinkJacobian::known_or_still),
         }
     }
 }

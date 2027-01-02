@@ -2585,7 +2585,8 @@ class MeasurePrimitive:
         `PoseDef.axis`, `PoseDef.plane`), or a pose `Var` such as a
         split's tool (another kind refuses `slot_var_kind` at insert).
         Two axes read as one scalar, zero where they are one line or
-        meet. A carrier pair the v1 closed forms have no arm for refuses
+        meet. Two flat faces read as their `gap`, without its sign. A
+        carrier pair the v1 closed forms have no arm for refuses
         at `evaluate` (`measure_unsupported`), naming the pair."""
 
     @staticmethod
@@ -2606,7 +2607,11 @@ class MeasurePrimitive:
         authored rather than inferred from which radius is larger. Two
         faces are read by both material sides: an opposed pair (a rod on
         a plate, two rods side by side, a pin in a bore) reads the same
-        in either order, an aligned one (a flush pair) negates. Each
+        in either order, an aligned one (a flush pair) negates. Two flat
+        faces are read over `inner` alone, as its mean height over
+        `outer`'s whole plane, and refuse where its heights differ by
+        more than the tolerance: a small face has a gap to a large one
+        that the large one may not have to it. Each
         reference names a face, an edge or a vertex, or is a plane pose
         (a split's tool) against a vertex (a body refuses
         `slot_var_kind` at insert). Between a face and an edge or a

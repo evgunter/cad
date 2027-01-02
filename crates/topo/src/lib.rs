@@ -2305,12 +2305,12 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
-    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, ReleaseDoor, ReleaseDoorOf,
-    Settle, SettleVerdict, ShellClassification, ShellClassifyError, ShellClassifyPayload,
-    ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure,
-    classify_shells, classify_shells_of, classify_shells_structural, mass_properties,
-    mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, FaceMean, HoldsAt, Mass,
+    MassMeasurement, MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, ReleaseDoor,
+    ReleaseDoorOf, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
+    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
+    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
+    face_mean, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;

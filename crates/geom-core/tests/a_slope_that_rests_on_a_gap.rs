@@ -88,3 +88,27 @@ fn a_records_every_number_answers() {
     }
     assert_eq!(2.5_f64.slope_resting_on(1.0), 2.5);
 }
+
+/// **A number stands still along what its slope is unknown in**
+/// (`Decide::still_where_unknown`), slot by slot, and keeps its value and
+/// every slope that is known. An enclosure's slope is its claim, and stays.
+#[test]
+fn a_number_stands_still_where_its_slope_is_unknown() {
+    for unknown in [f64::NAN, f64::INFINITY] {
+        let x = Dual64::new(3.0, unknown).still_where_unknown();
+        assert_eq!((x.value, x.deriv), (3.0, 0.0));
+    }
+    let known = Dual64::new(3.0, 4.0).still_where_unknown();
+    assert_eq!((known.value, known.deriv), (3.0, 4.0));
+    assert!(
+        Dual64::new(f64::NAN, f64::NAN)
+            .still_where_unknown()
+            .deriv
+            .is_nan()
+    );
+
+    let pt = |x: f64| Interval::from_bounds(x, x);
+    let open = Interval::from_bounds(-1.0, 1.0) / Interval::from_bounds(-1.0, 1.0);
+    let x = DualInterval::new(pt(3.0), open).still_where_unknown();
+    assert!(!x.deriv.is_bounded());
+}

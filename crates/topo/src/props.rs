@@ -6641,6 +6641,41 @@ fn face_loops<T: Decide>(face: FaceView<'_, T>) -> Result<Vec<Vec<LoopEdge<T>>>,
     Ok(edges_of(&flat_loops(face)?))
 }
 
+/// **A plane face's area centroid, as a point of its boundary and the
+/// centroid's offset from it** ([`face_mean`]).
+#[derive(Clone, Copy, Debug)]
+pub struct FaceMean<T: Real> {
+    /// A point of the face's boundary.
+    pub at: Point3<T>,
+    /// The centroid less `at`. Unbounded or poison where the face's area
+    /// does not read apart from zero.
+    pub offset: geom_core::Vec3<T>,
+}
+
+/// **The mean point of a plane face**: its loops' first moment over their
+/// area ([`geom_brep::props::planar_moment`]), which no cut of its boundary
+/// into edges moves. `None` for a face that is no plane, or one whose loops
+/// do not read or bound no area.
+pub fn face_mean<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<FaceMean<T>> {
+    let face = body.face(face)?;
+    let Ok(Surface::Plane { frame }) = face.surface() else {
+        return None;
+    };
+    let loops = face_loops(face).ok()?;
+    let at = loops.first()?.first()?.traversal_start();
+    let (twice, moment) = loops.iter().fold(
+        (T::zero(), geom_core::Vec3::zero()),
+        |(area, moment), edges| {
+            let (a, m) = geom_brep::props::planar_moment(edges, at, frame.axis());
+            (area + a, moment + m)
+        },
+    );
+    Some(FaceMean {
+        at,
+        offset: moment / (twice * T::from_f64(0.5)),
+    })
+}
+
 /// Flattened loops' edges alone.
 fn edges_of<T: Decide>(loops: &[FlatLoop<T>]) -> Vec<Vec<LoopEdge<T>>> {
     loops.iter().map(|(edges, _)| edges.clone()).collect()

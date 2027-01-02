@@ -1,5 +1,6 @@
 //! **The pose two face carriers stand in, and which way their materials
-//! face** ([`carrier_pose()`]): two planes decided parallel, two round
+//! face** ([`carrier_pose()`]): two planes decided parallel over the second
+//! one's points, two round
 //! carriers of one kind apart or nested (two cylinders' axes decided
 //! parallel), or a plane and a round carrier with the centre or axis on
 //! one side of it (a cylinder's axis decided parallel to the plane).
@@ -15,7 +16,7 @@
 //!
 //! Every decision here is the pose's own, under its own K name. The
 //! parallelism of two directions ([`directions_parallel`]) is also what a
-//! measure of two planes' or two axes' distance reads.
+//! measure of two axes' distance and the section of two planes read.
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
@@ -25,7 +26,8 @@ use crate::{MaterialPairing, OutwardNormal, PairSide};
 geom_core::decisions! {
     /// How two faces' carriers stand to each other.
     pub enum PoseRead {
-        /// Two planes' normals are parallel.
+        /// Two planes' normals are parallel, over the points that the
+        /// reading is consumed over.
         PlanesParallel,
         /// Two axes are parallel.
         AxesParallel,
@@ -84,20 +86,36 @@ pub enum Nest {
     FirstInside,
 }
 
-/// **Two planes decided parallel**, in the order given.
+/// **Two planes decided parallel over the second one's points**, in the
+/// order given: those points' heights off the first are one number
+/// ([`plane_tilt`]).
 #[derive(Clone, Copy, Debug)]
 pub struct PlanePair<T: Real> {
     /// A point on each plane.
     pub origin: [Point3<T>; 2],
     /// Each face's outward normal.
     pub outward: [OutwardNormal<T>; 2],
-    /// The arm the parallelism was decided over.
+    /// What a point of the second plane stands off the first beyond where
+    /// its own origin does, per unit of its offset from that origin
+    /// ([`plane_tilt`]).
+    pub tilt: Vec3<T>,
+    /// The arm the facing is decided over.
     pub arm: Lever<T>,
+}
+
+/// **How the heights of plane `b`'s points off plane `a` change along
+/// `b`**: `a`'s unit normal less its part along `b`'s, `n_b × (n_a × n_b)`.
+/// A point `p` of `b` stands `(o_b − o_a)·n_a + (p − o_b)·tilt` off `a`, so
+/// the heights over a region of `b` spread by its extent along this vector,
+/// which is the sine between the normals long and never normalized. Two
+/// equal normals give exactly zero at a point scalar.
+pub fn plane_tilt<T: Real>(a: OutwardNormal<T>, b: OutwardNormal<T>) -> Vec3<T> {
+    b.vec().cross(a.vec().cross(b.vec()))
 }
 
 impl<T: Decide> PlanePair<T> {
     /// **Which way the two faces' materials face**: the pairing of their
-    /// outward normals over the arm their parallelism was decided on
+    /// outward normals over the pair's arm
     /// (`PoseRead::PlanesFacing`), the one decision a pose's facing can
     /// refuse.
     ///
@@ -243,8 +261,8 @@ impl Directions {
 /// between them levered at the arm, decided zero, under the caller's
 /// `name` ([`Directions::name`] where it asks what they are alone). `arm` is an upper bound on the extent of the two faces
 /// together, so a parallelism is consumed as a separation constant across
-/// them. The one reading of parallelism the pose and the measures of a
-/// distance between planes or axes share.
+/// them. The one reading of parallelism that the pose of two round faces,
+/// the measure of two axes' distance and the section of two planes share.
 ///
 /// # Errors
 ///
@@ -260,7 +278,10 @@ pub fn directions_parallel<N: geom_core::Names, T: Decide>(
 }
 
 /// **`carrier_pose`** — the pose `first` and `second` stand in: two
-/// planes whose normals are parallel over `arm`; two spheres, or two
+/// planes over whose second one's points the heights off the first spread
+/// by nothing (`PoseRead::PlanesParallel`, at margin `spread(tilt)`:
+/// `spread` is how far the second face's points run apart along a vector,
+/// asked of [`plane_tilt`] and of two planes alone); two spheres, or two
 /// cylinders whose axes are parallel over `arm`, apart or nested
 /// (`PoseRead::RoundSide`, at margin `d − r_large`, and of two nested,
 /// `PoseRead::RoundLarger`; of one radius, the convex face is the one
@@ -278,6 +299,7 @@ pub fn carrier_pose<T: Decide>(
     first: &Posed<T>,
     second: &Posed<T>,
     arm: Lever<T>,
+    spread: impl FnOnce(Vec3<T>) -> T,
     band: Band,
 ) -> Result<CarrierPose<T>, CarrierPoseRefusal> {
     use Posed as P;
@@ -292,10 +314,17 @@ pub fn carrier_pose<T: Decide>(
                 outward: b,
             },
         ) => {
-            parallel(Directions::PlaneNormals, a.vec(), b.vec(), arm, band)?;
+            let tilt = plane_tilt(a, b);
+            let name = PoseRead::PlanesParallel;
+            match decide(name, Margin::of(spread(tilt)), band) {
+                Ok(Sign::Zero) => {}
+                Ok(_) => return Err(CarrierPoseRefusal::NotParallel(name.erased())),
+                Err(why) => return Err(CarrierPoseRefusal::Escalated(why.erased())),
+            }
             Ok(CarrierPose::Planes(PlanePair {
                 origin: [o1, o2],
                 outward: [a, b],
+                tilt,
                 arm,
             }))
         }
@@ -323,7 +352,7 @@ pub fn carrier_pose<T: Decide>(
                 convex: x2,
             },
         ) => {
-            parallel(Directions::Axes, l1.dir.get(), l2.dir.get(), arm, band)?;
+            parallel_axes(l1.dir.get(), l2.dir.get(), arm, band)?;
             rounds(l1.distance(l2.origin), [r1, r2], [x1, x2], band)
         }
         (P::Sphere { .. }, P::Cylinder { .. }) | (P::Cylinder { .. }, P::Sphere { .. }) => {
@@ -390,13 +419,13 @@ pub fn carrier_pose<T: Decide>(
 
 /// [`directions_parallel`] as the pose consumes it: a definite "not
 /// parallel" is the pose's refusal.
-fn parallel<T: Decide>(
-    what: Directions,
+fn parallel_axes<T: Decide>(
     a: Vec3<T>,
     b: Vec3<T>,
     arm: Lever<T>,
     band: Band,
 ) -> Result<(), CarrierPoseRefusal> {
+    let what = Directions::Axes;
     match directions_parallel(what.name(), a, b, arm, band) {
         Ok(true) => Ok(()),
         Ok(false) => Err(CarrierPoseRefusal::NotParallel(what.name().erased())),
@@ -524,7 +553,8 @@ mod tests {
     }
 
     fn pose(a: &Posed<f64>, b: &Posed<f64>) -> Result<CarrierPose<f64>, CarrierPoseRefusal> {
-        carrier_pose(a, b, fixture_lever(2.0), band())
+        let spread = |tilt: Vec3<f64>| 2.0 * tilt.norm();
+        carrier_pose(a, b, fixture_lever(2.0), spread, band())
     }
 
     /// A tilt that puts a direction past the band over the arm of 2: three

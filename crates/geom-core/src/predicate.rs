@@ -5416,6 +5416,25 @@ pub trait Decide: SpanLocate {
         let _ = gap;
         self
     }
+
+    /// **This value, standing still along every parameter its slope is
+    /// unknown in**: a dual's unknown derivative reads 0, and a known one is
+    /// kept.
+    ///
+    /// The slope it answers is not this value's. It serves a term `w · x`
+    /// whose weight is decided zero, and there alone: `w · x` with `x` held
+    /// still leaves out `w · x'`, at most `|w|` times the rate of `x`, and
+    /// keeps the weight's own slope, `w' · x`.
+    ///
+    /// A dual over an enclosure is this value unchanged: its slope is a claim
+    /// to hold the true one, which a slope of 0 would break.
+    ///
+    /// At every scalar with no derivative this is `self`, and at
+    /// [`crate::Sym`] as [`Decide::slope_resting_on`] is.
+    #[must_use]
+    fn still_where_unknown(self) -> Self {
+        self
+    }
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
