@@ -311,9 +311,29 @@ fn sunk_fins(n: i64) -> (ProfileDoc, VarId, RecipeNodeId, RecipeNodeId) {
         vec![
             Operand::select(
                 editor_core::BodyRead::indexed(fins, vec![Formula::var(k, Dimension::Count)]),
-                vec![fixture::fname(fin, RoleSeg::Cap(CapEnd::Start))],
+                vec![fixture::fname(
+                    fin,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        fin,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             ),
-            SitedRef::new(base_copy, fixture::fname(base, RoleSeg::Cap(CapEnd::End))).into(),
+            SitedRef::new(
+                base_copy,
+                fixture::fname(
+                    base,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        base,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
+                ),
+            )
+            .into(),
         ],
     );
     let value = fixture::value_of(&doc, gap);
@@ -953,7 +973,7 @@ fn a_members_own_values_decide_which_pieces_it_names() {
         Node::Profile(editor_core::ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(fixture::len2([0.0, 0.0])),
+                    ProgramStep::Start(fixture::len2([0.0, 0.0])),
                     toward(1.0, 0.0),
                     ProgramStep::Fillet(fixture::len(0.3)),
                     toward(0.0, 1.0),

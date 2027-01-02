@@ -2,11 +2,13 @@
 id: ssi-cert-grid-spelled-twice-refined-and-chart-breaks
 kind: issue
 title: The SSI_CERT_SPANS grid is spelled twice (refined clears the carrier's knots, chart_breaks both curves'), reconciled only by prose
-status: open
+status: closed
 opened: 2026-10-09
 priority: P4
 cost: E
 refs: [4438]
+closed: 2026-12-26
+pr: 11476
 ---
 
 Filed by NURBS (`nurbs/refine-dir-hairline`, PR 4438). The finding is
@@ -33,3 +35,8 @@ other.
 The fix shape is one function naming the SSI certificate grid, which
 takes the knots it must defer to. Each caller passes its own set, so
 the difference between the two sites is visible at the call.
+
+## Closed (PR 11476, 2026-12-26)
+
+`spans_grid` builds the grid for `cert_grid`, `chart_grid` and
+`chart_breaks`, and each names the knots that it clears.

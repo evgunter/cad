@@ -92,7 +92,7 @@ pub fn eq_bits<T: crate::Real>(a: &T, b: &T) -> Option<bool> {
 /// `[extensibility]`: a boundary iso whose control points are all one
 /// stored point is a chart singularity), which the singular set's home
 /// reads, and which a combination of such points keeps
-/// ([`moving_as`]). At an enclosure it reads that the side is
+/// ([`kept_point`]). At an enclosure it reads that the side is
 /// STORED as one point, not that the two hold one: a bound that divides by
 /// the pair's difference asks for an exact point besides
 /// ([`crate::spline::cell_second_quotients_and_ruled`]).
@@ -101,7 +101,7 @@ pub fn eq_bits<T: crate::Real>(a: &T, b: &T) -> Option<bool> {
 /// every verdict is (DESIGN `[scalars]`), so a dual answers as its base
 /// does. Its two points may then move apart: they are one at this
 /// parameter and not beside it. So a caller that goes on to use one point
-/// for the other keeps each one's tangent ([`moving_as`]).
+/// for the other keeps each one's tangent ([`kept_point`]).
 pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<T>) -> bool {
     use crate::Real as _;
     let zero = |x: &T::Value| {
@@ -119,7 +119,7 @@ pub fn one_stored_point<T: crate::Real>(a: &crate::Point3<T>, b: &crate::Point3<
 /// no rounding, and at a dual its tangent is the combination's own
 /// ([`crate::Real::with_value_of`]).
 #[must_use]
-pub fn moving_as<T: crate::Real>(
+pub fn kept_point<T: crate::Real>(
     stored: crate::Point3<T>,
     blend: crate::Point3<T>,
 ) -> crate::Point3<T> {
@@ -204,7 +204,7 @@ mod tests {
             assert!(one_stored_point(&p, &q), "one value, two tangents");
             let ulp = at([0.1, 0.0, 1.0_f64.next_up()], 2.0);
             assert!(!one_stored_point(&p, &ulp), "one ulp off, one tangent");
-            let kept = moving_as(q, at([0.1_f64.next_up(), 0.0, 1.0], 5.0));
+            let kept = kept_point(q, at([0.1_f64.next_up(), 0.0, 1.0], 5.0));
             for (got, (value, tangent)) in
                 [kept.x, kept.y, kept.z]
                     .iter()

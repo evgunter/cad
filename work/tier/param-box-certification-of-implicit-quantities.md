@@ -109,7 +109,7 @@ The section that is marched and has no lane at this scalar is the first stopper 
 
 - two rods crossing at right angles, radius 0.5 and 0.3, their axes p = 0.1 apart, p boxed: at both widths;
 - the same with the axes meeting and the smaller radius boxed: at ±1e-6 (at ±1e-3 it is
-  `work/boxfinish/a-crossing-of-two-rods-with-one-radius-boxed-reads-a-root-of-r-squared-less-its-magnitude-times-r.md`);
+  `work/boxwidth/a-crossing-of-two-rods-with-one-radius-boxed-reads-a-root-of-r-squared-less-its-magnitude-times-r.md`);
 - a ball of radius 1 and a rod of radius 0.25 along x, 0.3 off the plane of the ball's seam, that
   distance boxed: at both widths.
 

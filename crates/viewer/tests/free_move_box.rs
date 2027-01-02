@@ -7,7 +7,7 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
-use pncad::document::{Doc, Frame, RecipeNodeId};
+use pncad::document::{Doc, RecipeNodeId};
 use pncad::geom_core::Tol;
 use pncad::tolerance::SESSION_BOX_EXTENT;
 use viewer::display::DisplayFault;
@@ -38,11 +38,11 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     let (mut session, circle) = free_circle(tol);
     let begun = session.perform(SessionOp::BeginFreeMove { node: circle });
     assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
-    let to = |top: f64| Frame::translation([0.0, top - RADIUS, 0.0]);
+    let to = |top: f64| editor_core::test_support::shift([0.0, top - RADIUS, 0.0]);
 
     let past = session.perform(SessionOp::PreviewFreeMove {
         node: circle,
-        frame: to(SESSION_BOX_EXTENT + MARGIN),
+        frame: to(SESSION_BOX_EXTENT + MARGIN).into(),
     });
     assert!(
         matches!(
@@ -54,7 +54,7 @@ fn a_free_circle_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
     );
     let inside = session.perform(SessionOp::PreviewFreeMove {
         node: circle,
-        frame: to(SESSION_BOX_EXTENT - MARGIN),
+        frame: to(SESSION_BOX_EXTENT - MARGIN).into(),
     });
     assert!(
         inside.refusal.is_none(),
@@ -79,7 +79,7 @@ fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
                 Step::Tangent,
                 Step::ArcTo(ArcData::End {
@@ -95,7 +95,7 @@ fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
         let to = SESSION_BOX_EXTENT + margin - (1.0 + RADIUS);
         let moved = session.perform(SessionOp::PreviewFreeMove {
             node: path,
-            frame: Frame::translation([to, 0.0, 0.0]),
+            frame: editor_core::test_support::shift([to, 0.0, 0.0]).into(),
         });
         match moved.refusal {
             None => assert!(admitted, "the bulge is {margin} past the box"),
