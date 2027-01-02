@@ -6483,7 +6483,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
             let in_band = matches!(&read, Err(ContainError::Escalated { diag, .. })
                 if diag.edge_reach().inside());
             let at = read_containment(face, read, &mut refused);
-            let met = in_band && meets_boundary_on_plane(body, geo, e, f, band, &mut beside);
+            let met = std::env::var_os("NOTAKE").is_none() && (in_band || std::env::var_os("ANYTAKE").is_some()) && meets_boundary_on_plane(body, geo, e, f, band, &mut beside);
             (at, met)
         },
         |&(_, met)| met,
