@@ -2,10 +2,13 @@
 id: the-viewer-authors-a-table-of-threads-and-a-size
 kind: issue
 title: The viewer shows a table of threads and a thread's size, and authors neither
-status: open
+status: closed
 opened: 2026-12-27
 priority: P2
 cost: M
+closed: 2027-01-02
+pr: 12543
+branch: newverbs/viewer-thread-sizes
 ---
 
 The variables pane draws one line for each table of threads and for each
