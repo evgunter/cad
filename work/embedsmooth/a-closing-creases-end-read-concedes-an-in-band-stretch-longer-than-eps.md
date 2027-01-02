@@ -4,7 +4,7 @@ kind: issue
 title: A closing crease's end read concedes an in-band stretch longer than ε to the crease
 status: dispatched
 opened: 2026-12-20
-priority: P1
+priority: P0
 cost: M
 branch: embedsmooth/crease-ends
 ---
