@@ -1260,7 +1260,7 @@ fn a_threads_crest_reads_its_major_diameter() {
         let (doc, measure) = fixture::measure_node(
             &s.doc,
             editor_core::MeasurePrimitive::Diameter { of: 0 },
-            vec![editor_core::SitedRef::new(s.screw, wall)],
+            vec![Operand::select(Operand::output(s.screw, 0), vec![wall])],
         );
         (eval(&doc), measure)
     };
@@ -1313,7 +1313,7 @@ fn a_crest_that_a_box_makes_a_fit_refuses_its_diameter_and_its_pieces() {
     let (doc, diameter) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Diameter { of: 0 },
-        vec![editor_core::SitedRef::new(s.screw, crest)],
+        vec![Operand::select(Operand::output(s.screw, 0), vec![crest])],
     );
     let joint = StableName {
         kind: editor_core::EntityKind::Vertex,
@@ -1361,7 +1361,6 @@ fn a_crest_that_a_box_makes_a_fit_refuses_its_diameter_and_its_pieces() {
     let none = said(&wide, diameter).expect("a fit has no diameter");
     assert!(none.contains("has no diameter"), "{none}");
     let gone = said(&wide, far).expect("a whole edge has no joint");
-    println!("{none}\n{gone}");
     assert!(gone.contains("no longer resolves"), "{gone}");
 }
 

@@ -191,7 +191,9 @@ fn a_bolt_comes_back() {
     }
     let (pitch, turns) = (1e-3, 1.3);
     let bar = |radius: f64, from: f64, high: f64| {
-        let plane = SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, from));
+        // Square to the rod's axis, which is the world's x.
+        let at = geom_core::Point3::new(from, 0.0, 0.0);
+        let plane = SketchPlane::from_frame(geom_core::RigidMotion::axes_yz(at));
         let round = profile::circle(Point2::new(0.0, 0.0), radius, tol).unwrap();
         let round = ConstructedProfile::new(plane, vec![round.loop_])
             .validate(tol)

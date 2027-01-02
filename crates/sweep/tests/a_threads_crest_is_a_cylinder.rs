@@ -456,6 +456,9 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
 ///
 /// *Red where* those edges are charged nothing for how far their helix is from
 /// the wall's stored column.
+/// At 1e-9 alone: at 1e-6 and at 1.37e-12 the quadrature is wider than the charge.
+/// `the_envelope_holds_the_stored_column`, of `geom-brep`'s `helix_edge`, is red
+/// without the charge at every tolerance.
 #[test]
 fn a_threads_volume_is_known_to_what_its_walls_are() {
     let pose = Pose::upright();

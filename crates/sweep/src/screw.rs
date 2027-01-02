@@ -870,8 +870,11 @@ const ROUNDINGS: f64 = 6.0;
 /// by rounding or by a parameter that moves, so some width has to part the two.
 /// A section turned by an angle known to a point is up to 8.3 allowances wide,
 /// over a hundred thousand of them, and one turned by a product or by a sum of
-/// two angles formed in intervals up to 12.2. A box of a parameter that turns the side by more than
-/// some `1e-14` is wider than this.
+/// two angles formed in intervals up to 12.2. A box of a parameter that turns
+/// the whole sketch by more than some `1e-14` is wider than this; one that turns
+/// the axis alone beside a short side may be wider and pass. What
+/// bounds the lean of every side that passes is the hundredth of the tolerance
+/// that [`runs_along`] holds it to, whatever is allowed here.
 ///
 /// What it misses, an angle made in many steps, is a fit there and a cylinder
 /// at `f64`. Both are the one body, within its tolerance, and each says what it
