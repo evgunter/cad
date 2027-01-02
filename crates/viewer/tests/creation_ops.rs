@@ -2376,11 +2376,12 @@ fn a_revolve_angle_written_as_a_negated_variable_turns_left_handed() {
     assert!(!axis.right_handed, "-a = -90°: left-handed");
 }
 
-/// **A revolve's axis is drawn as its profile's outline is shown**:
+/// **A revolve's axis is drawn where its profile's picture is**:
 /// free-moved, the profile carries its axis with it, square to the
-/// plane the move left it on; its toggle off, the axis goes with it.
+/// plane the move left it on; and the profile's outline, left out for
+/// the revolve built from it, takes no axis with it.
 #[test]
-fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
+fn a_revolves_axis_is_carried_with_its_profile_and_drawn_while_it_is_left_out() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let profile = session_insert(
@@ -2445,14 +2446,9 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         "square to the plane the move left it on: {:?}",
         carried.normal
     );
-    let outcome = session.perform(SessionOp::SetBodyOn {
-        node: profile,
-        on: false,
-    });
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(
-        axes(&session).is_empty(),
-        "the profile hidden, its axis is drawn nowhere"
+        !session.toggles().body_on(profile),
+        "the premise: the profile is left out, the revolve built from it"
     );
 }
 

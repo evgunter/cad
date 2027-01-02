@@ -749,10 +749,10 @@ pub struct Picture {
     /// out ([`Picture::before`]). A datum is drawn whatever reads it.
     pub taken_outlines: BTreeSet<RecipeNodeId>,
     /// **The profiles and paths drawn for a node built from them that has
-    /// no value and none coming**: each stands in for it, and is drawn
-    /// so. One whose readers are only still being worked out is drawn
-    /// as itself.
-    pub outline_stand_ins: BTreeSet<RecipeNodeId>,
+    /// no value and none coming**, each with those nodes, in document
+    /// order: it stands in for them. One whose readers are only still
+    /// being worked out is drawn as itself.
+    pub outline_stand_ins: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
 }
 
 impl Picture {
@@ -1014,10 +1014,13 @@ fn taken_outlines(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     left_out: &BTreeSet<RecipeNodeId>,
-) -> (BTreeSet<RecipeNodeId>, BTreeSet<RecipeNodeId>) {
+) -> (
+    BTreeSet<RecipeNodeId>,
+    BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+) {
     let index = doc.read_index();
     let mut taken = BTreeSet::new();
-    let mut stands_in = BTreeSet::new();
+    let mut stands_in = BTreeMap::new();
     for node in doc.ids() {
         let steps = doc.node(node).and_then(outline_kind) == Some(OutlineKind::Steps);
         if !steps || left_out.contains(&node) {
@@ -1032,11 +1035,15 @@ fn taken_outlines(
         if readers.peek().is_none() {
             continue;
         }
-        let lacking: Vec<RecipeNodeId> = readers.filter(|&r| standing.lacks(r)).collect();
+        let mut lacking: Vec<RecipeNodeId> = readers.filter(|&r| standing.lacks(r)).collect();
         if lacking.is_empty() {
             taken.insert(node);
-        } else if lacking.iter().any(|&reader| !standing.awaits(reader)) {
-            stands_in.insert(node);
+            continue;
+        }
+        lacking.retain(|&reader| !standing.awaits(reader));
+        lacking.dedup();
+        if !lacking.is_empty() {
+            stands_in.insert(node, lacking);
         }
     }
     (taken, stands_in)

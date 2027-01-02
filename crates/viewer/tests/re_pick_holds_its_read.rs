@@ -473,13 +473,36 @@ mod driven {
     /// **A held edge looks held whatever lies on it**: with every edge of
     /// the plate held, none of its profile's outline shows, and the picture
     /// is the same with the profile selected, whose outline is lit along
-    /// four of them. Red on the outline's green between a held edge's
-    /// rails; and on a selected outline drawn over the held edges.
+    /// four of them. The profile is shown by its toggle first, since the
+    /// plate is built from it. Red on the outline's green between a held
+    /// edge's rails; and on a selected outline drawn over the held edges.
     #[test]
     fn a_held_edge_looks_held_with_an_outline_along_it() {
         let mut d = plate("held-over-outline");
         let theme = viewer::theme::Theme::DEFAULT;
         let green = [theme.profile.r, theme.profile.g, theme.profile.b];
+        let profile = (d.session().doc().ids().into_iter())
+            .find(|&id| {
+                (d.session().doc().node(id))
+                    .is_some_and(|node| matches!(node, pncad::document::Node::Profile(_)))
+            })
+            .expect("the plate's profile");
+        let Selection::Node(plate) = d.session().selection().clone() else {
+            panic!("the premise: the plate is selected");
+        };
+        assert_eq!(
+            count(&mut d, green, 6),
+            0,
+            "the plate's profile is left out"
+        );
+        d.select(profile).expect("selected");
+        d.settle().expect("settles");
+        if !d.shows("shown in viewport") {
+            click(&mut d, "Display");
+        }
+        click(&mut d, "shown in viewport");
+        d.select(plate).expect("selected");
+        d.settle().expect("settles");
         assert!(count(&mut d, green, 6) > 100, "the outline is drawn");
         for at in ["Reshape", "Blend tool…", "Select all edges"] {
             click(&mut d, at);
@@ -488,12 +511,6 @@ mod driven {
         let held = theme.held().over(theme.body).expect("a colour");
         let held = [held.r, held.g, held.b];
         let lit = count(&mut d, held, 6);
-        let profile = (d.session().doc().ids().into_iter())
-            .find(|&id| {
-                (d.session().doc().node(id))
-                    .is_some_and(|node| matches!(node, pncad::document::Node::Profile(_)))
-            })
-            .expect("the plate's profile");
         d.select(profile).expect("selected");
         d.settle().expect("settles");
         assert_eq!(d.session().selection(), &Selection::Node(profile));

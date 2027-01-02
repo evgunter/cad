@@ -611,9 +611,18 @@ pub(crate) fn push_committed(
                     &mut lanes.profiles
                 }
             }
-            // A profile drawn for a node built from it that has no value
-            // stands in for that node.
-            None if display.outline_stand_ins.contains(&profile.node) => &mut lanes.stand_ins,
+            // A profile drawn for a node built from it that failed stands
+            // in for it; one for a node a stopped run did not get to is
+            // drawn as itself, since nothing failed.
+            None if display
+                .outline_stand_ins
+                .get(&profile.node)
+                .is_some_and(|readers| {
+                    !(readers.iter()).all(|&reader| crate::world::is_owed(evaluation, reader))
+                }) =>
+            {
+                &mut lanes.stand_ins
+            }
             None => &mut lanes.profiles,
         };
         for polyline in shown.iter() {

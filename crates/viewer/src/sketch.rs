@@ -2969,9 +2969,10 @@ impl RevolveAxis {
 /// **The revolve axes drawn while `selected` is the selection**: the
 /// selected revolve's, or, for a selected profile, each revolve's that
 /// reads it — one per place the picture draws the profile
-/// ([`committed`]'s drawings of it), as `display` shows the profile's
-/// outline there ([`crate::display::DisplayView::outline`]: none where it
-/// is hidden, carried where it is moved). The axis is the revolve's `axis` output,
+/// ([`committed`]'s drawings of it), as `display` carries the profile's
+/// picture there ([`crate::display::DisplayView::with_outline`]: none
+/// where its space is hidden, carried where it is moved), whether the
+/// outline itself is drawn or left out. The axis is the revolve's `axis` output,
 /// read against `evaluation` ([`editor_core::eval::bound_pose`]); a
 /// revolve whose axis has no value draws nothing, which a revolve over
 /// a failed profile is: it is poisoned, and answers no axis, while its
@@ -3066,7 +3067,7 @@ fn revolve_axis(
                     .collect::<Vec<_>>()
             });
             let key = crate::display::FrameKey::drawn(space, profile);
-            let carried = display.outline(profile, key, copy, &placed)?;
+            let carried = display.with_outline(key, copy, &placed)?;
             let [tail, head, off] = carried.first()?[..] else {
                 return None;
             };

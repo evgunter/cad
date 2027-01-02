@@ -104,7 +104,7 @@ fn a_profile_an_extrude_reads_leaves_the_picture_until_shown() {
     assert!(row(&read, profile).on, "shown: its toggle reads on");
     assert!(picked(&read, profile), "shown: it is drawn and picked");
     assert!(
-        !read.display_view().outline_stand_ins.contains(&profile),
+        !read.display_view().outline_stand_ins.contains_key(&profile),
         "shown: as itself, not as a stand-in"
     );
     let hidden = read.perform(SessionOp::SetBodyOn {
@@ -134,7 +134,10 @@ fn a_profile_an_extrude_reads_leaves_the_picture_until_shown() {
         "failed reader: the profile is drawn and picked"
     );
     assert!(
-        failed.display_view().outline_stand_ins.contains(&profile),
+        failed
+            .display_view()
+            .outline_stand_ins
+            .contains_key(&profile),
         "failed reader: the profile stands in for it"
     );
 }

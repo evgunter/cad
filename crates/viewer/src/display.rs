@@ -761,8 +761,9 @@ impl FrameKey {
 /// The node is a handle on its picture: a body the picture does not
 /// draw (one an operation reads as a body) is no handle on anything
 /// drawn, and refuses ([`AdmissionFault::NotDrawn`]) even where its
-/// space is shown by other bodies. An outline is drawn whatever reads
-/// it, so it is a handle on the picture it is drawn in.
+/// space is shown by other bodies. An outline is a handle on the
+/// picture it is drawn in, also where the default leaves it out for
+/// what is built from it, since its toggle draws it there.
 ///
 /// What has no value has no picture to move, so the test also asks
 /// an evaluation (DI3) — a failed profile drawn as the loops it wrote
@@ -1371,9 +1372,10 @@ pub struct DisplayView {
     /// profile the picture leaves out and no show draws.
     pub hidden_outlines: BTreeSet<RecipeNodeId>,
     /// The profiles and paths drawn in place of a node built from them
-    /// that has no value ([`crate::world::Picture::outline_stand_ins`]),
-    /// which the outline lane draws in the stand-in mark.
-    pub outline_stand_ins: BTreeSet<RecipeNodeId>,
+    /// that has no value, each with those nodes
+    /// ([`crate::world::Picture::outline_stand_ins`]): the outline lane
+    /// draws one in the stand-in mark where one of them failed.
+    pub outline_stand_ins: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
     /// The spaces the author hid: what draws in one is dropped
     /// ([`DisplayView::outline`]; a body's drawings are in
     /// [`DisplayView::hidden_drawn`]).
@@ -1614,11 +1616,28 @@ impl DisplayView {
         copy: Option<RecipeNodeId>,
         loops: &'a [Vec<pncad::geom_core::Point3<f64>>],
     ) -> Option<std::borrow::Cow<'a, [Vec<pncad::geom_core::Point3<f64>>]>> {
+        if self.hidden_outlines.contains(&node) {
+            return None;
+        }
+        self.with_outline(key, copy, loops)
+    }
+
+    /// **Points drawn with an outline's picture `key`, whether or not the
+    /// outline is drawn** — a mark that goes with its node rather than
+    /// with its lines, as a revolve's axis goes with the revolve: `None`
+    /// where the space the picture is drawn in is hidden, else each
+    /// polyline under [`DisplayView::outline_map`].
+    pub fn with_outline<'a>(
+        &self,
+        key: FrameKey,
+        copy: Option<RecipeNodeId>,
+        loops: &'a [Vec<pncad::geom_core::Point3<f64>>],
+    ) -> Option<std::borrow::Cow<'a, [Vec<pncad::geom_core::Point3<f64>>]>> {
         let hidden_space = match key {
             FrameKey::Space(space) => self.hidden_spaces.contains(&space),
             FrameKey::Outline(_) => false,
         };
-        if self.hidden_outlines.contains(&node) || hidden_space {
+        if hidden_space {
             return None;
         }
         Some(match self.outline_map(key, copy) {
@@ -2178,8 +2197,8 @@ impl DisplayState {
             .chain(taken)
             .collect();
         let outline_stand_ins = (picture.outline_stand_ins.iter())
-            .filter(|node| !hidden_outlines.contains(node))
-            .copied()
+            .filter(|(node, _)| !hidden_outlines.contains(node))
+            .map(|(&node, readers)| (node, readers.clone()))
             .collect();
         for drawn in picture.drawn {
             let space = doc.node_space(drawn.node);

@@ -363,8 +363,9 @@ fn cancel_draws_the_inputs_of_what_was_being_worked_out() {
     assert!(shades.iter().any(|f| f & FADED != 0), "{shades:?}");
 }
 
-/// **Cancel leaves the outline of an extrude that was edited**, wherever in
-/// its run it comes: its profile is what it reads.
+/// **Cancel draws the outline of an extrude that was edited**, wherever in
+/// its run it comes: its profile is what it reads, left out while the
+/// extrude has a value.
 ///
 /// *Red if* the picture of a stopped run loses the profile's outline.
 #[test]
@@ -387,7 +388,10 @@ fn cancel_draws_the_outline_of_an_edited_extrude() {
             line.node == profile && shown.is_some_and(|loops| loops.iter().any(|at| at.len() > 3))
         })
     };
-    assert!(outlined(&bench), "the premise");
+    assert!(
+        !outlined(&bench),
+        "the premise: the extrude has a value, and its profile is left out"
+    );
     bench.paced.hold(Some(bench.plate));
     bench.heights(15.0);
     bench.until_held();

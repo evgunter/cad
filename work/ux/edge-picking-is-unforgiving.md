@@ -26,3 +26,7 @@ the cursor — no pick taken", and is taken at (366, 619), 3 px up on the
 face. The other front bottom edge is the same at (617, 612) and (612, 612).
 A person rounding a box's bottom aims at the line and is told that it is not
 there. Not traced: whether the profile's edge takes the pick.
+
+Since PR PRNUM (2027-01-02) an extrude's profile is not drawn, and so not
+in the pick's contest, once the extrude has a value: this case no longer
+has an outline over the edge. Not driven again.
