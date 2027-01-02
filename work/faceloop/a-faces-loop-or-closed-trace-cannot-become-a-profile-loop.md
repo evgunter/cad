@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-20
 priority: P1
 cost: M
-blocked_on: [a-profile-on-a-face-holds-that-faces-outline-or-a-hole, a-click-on-an-edge-of-the-sketched-face-writes-its-loop]
+blocked_on: [a-click-on-an-edge-of-the-sketched-face-writes-its-loop]
 ---
 
 

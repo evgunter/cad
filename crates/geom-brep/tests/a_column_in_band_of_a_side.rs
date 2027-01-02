@@ -27,10 +27,9 @@ fn chart(inner: &[f64], wu: impl Fn(usize) -> f64) -> NurbsSurface<f64> {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
     let mut control = Vec::new();
     let mut weights = Vec::new();
-    for i in 0..4 + inner.len() {
-        // Greville abscissae, so a short span's rows stand close together
-        // and the chart's speed stays that of the whole.
-        let g = ku.knots()[i + 1..=i + 3].iter().sum::<f64>() / 3.0;
+    // Greville abscissae, so a short span's rows stand close together
+    // and the chart's speed stays that of the whole.
+    for (i, g) in ku.greville_abscissae().enumerate() {
         for j in 0..4 {
             let v = f64::from(j) / 3.0;
             control.push(Point3::new(

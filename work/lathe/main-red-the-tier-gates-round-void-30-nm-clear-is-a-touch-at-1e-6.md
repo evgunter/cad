@@ -2,10 +2,11 @@
 id: main-red-the-tier-gates-round-void-30-nm-clear-is-a-touch-at-1e-6
 kind: issue
 title: main red: tier_gate's round void 30 nm clear of its post is pinned as importing at every eps, and is one touch at 1e-6
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -31,3 +32,9 @@ Reproduce:
 
     CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p step-import --test all \
       --ignore-default-filter -E 'test(every_corpus_import_passes_the_shared_gate)'
+
+## Closed
+
+The table of `tier_gate.rs` holds a cell for each ε for this file, as for its
+twin: `Refused("pinched together")` at 1e-6, and the import at 1e-9 and 1.37e-12.
+The row had been left open when the two were mended together.

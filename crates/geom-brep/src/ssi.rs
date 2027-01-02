@@ -53,10 +53,10 @@
 //! carrier is the wall's image of the traced pcurve, fitted with it on
 //! one shared parameter (the OQ4 identity, which
 //! [`trace_plane_nurbs_uncertified`] exposes, the plane's pcurve the
-//! carrier's exact affine image on the plane's chart), certified surface
-//! foot points for limb 1, the chart-form uniqueness tube for limb 3, and
-//! UV-domain exhaustiveness. Limb 2 against the NURBS operand, a *tight*
-//! between-samples sup bound, is **tensor-product Bernstein
+//! carrier's exact affine image on the plane's chart), the chart-form
+//! uniqueness tube for limb 3, and
+//! UV-domain exhaustiveness. Limbs 1 and 2 against the NURBS operand, a
+//! *tight* sup bound over the whole span, are **tensor-product Bernstein
 //! composition** (`geom_core::spline::compose::tensor`), which encloses
 //! the difference `S(P(t)) − C(t)` as ONE composite at the coefficient
 //! level, so the bound tracks the residual's own scale (measured within
@@ -154,8 +154,8 @@ pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    ChartLayout, CoverStop, CubeNode, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS,
-    SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
+    ChartLayout, CoverStop, CubeNode, NarrowRung, OnLocus, OneArcRefusal, SSI_CERT_SPANS,
+    SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use crossing::CrossingRefusal;
 pub use ends::NODE_GRADE_LEVELS;
@@ -646,10 +646,10 @@ pub enum SsiError {
         /// What the narrowest of them found.
         cause: OneArcRefusal,
     },
-    /// A certified foot point would not converge, so limb 1 has no
-    /// residual to check against a NURBS operand.
+    /// A certified foot point of the carrier on a NURBS operand would not
+    /// converge, so it has no image there.
     FootPointInconclusive {
-        /// The schedule parameter it failed at.
+        /// The carrier's parameter it failed at.
         t: f64,
         /// The last distance the projection saw, in meters.
         last_distance: f64,
@@ -1883,7 +1883,7 @@ impl SsiError {
                 End::lever(SEED_RECOURSE)
             }
             // A foot the projection would not settle has no residual to
-            // read: limb 1 was never decided, so no door may read it as a
+            // read: nothing was decided of it, so no door may read it as a
             // definite miss (a defect at rest, a damaged file at import).
             // Nothing the caller changes settles it today.
             Self::FootPointInconclusive { .. }
@@ -4125,12 +4125,31 @@ pub(crate) fn march_cone_ruled(
         | (crate::pair_section::ConeStance::Sheets, false, true) => return Err(wrong),
     };
     let nodes = &nodes;
+    // A cone's apex that the section lists as a node ends its branches, whose
+    // spans the certificate grades; a step beside any other is graded here.
+    let apexes: Vec<Point3<f64>> = [a, b]
+        .into_iter()
+        .filter_map(enclose::cone_apex)
+        .filter(|apex| {
+            !nodes
+                .iter()
+                .any(|n| n.listed && n.point.equals_exactly(*apex))
+        })
+        .collect();
+    let apexes = march::Apexes {
+        at: &apexes,
+        least: 2.0 * band.escalate(),
+    };
     let (branches, tubes) = if pose.sphere().is_some() {
         let inner = &march::HeldExit;
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?
@@ -4139,7 +4158,11 @@ pub(crate) fn march_cone_ruled(
         march_seeds(
             (a, b),
             seeds,
-            &march::NodeExit { inner, nodes },
+            &march::NodeExit {
+                inner,
+                nodes,
+                apexes,
+            },
             &search,
             band,
         )?
@@ -4513,6 +4536,17 @@ where
         branches.push(branch);
     }
     Ok((branches, tubes))
+}
+
+/// `carrier` cut to `params`, as the edge's own lanes cut it
+/// (`edge_nurbs::edge_piece`).
+fn printed_piece(
+    carrier: &geom::NurbsCurve3<f64>,
+    (lo, hi): (f64, f64),
+) -> Result<geom::NurbsCurve3<f64>, SsiError> {
+    crate::edge_nurbs::edge_piece(carrier, lo, hi).map_err(|_| SsiError::UnsupportedCertificate {
+        what: "the carrier has no piece over the edge's interval",
+    })
 }
 
 /// **The certifying seam.** A carrier may not cross from the untrusted
@@ -5060,24 +5094,18 @@ mod spline_jet_rows {
         let mut u = vec![0.0; 3];
         u.extend(inner);
         u.extend([1.0; 3]);
-        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let curved = KnotVector::clamped(u, 2).unwrap();
+        let x: Vec<f64> = curved.greville_abscissae().collect();
+        let curved = Knots::from(curved).fixture_at(Interval::from_f64);
         let v = [0.0, 1.0];
         let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
         let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);
         let (ku, kv, points): (_, _, Vec<_>) = if turned {
             let points = v.iter().flat_map(|&y| (0..z.len()).map(move |i| (i, y)));
-            (
-                line,
-                knots(u, 2),
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (line, curved, points.map(|(i, y)| point(i, y)).collect())
         } else {
             let points = (0..z.len()).flat_map(|i| v.map(|y| (i, y)));
-            (
-                knots(u, 2),
-                line,
-                points.map(|(i, y)| point(i, y)).collect(),
-            )
+            (curved, line, points.map(|(i, y)| point(i, y)).collect())
         };
         let weights = vec![Interval::from_f64(1.0); points.len()];
         NurbsSurface::new(ku, kv, points, weights).unwrap()
@@ -5631,7 +5659,7 @@ mod ending_tests {
     /// not settle, and a fit the f64 images can refuse, in the last
     /// resort; a short fit, a fit refusal interpolation cannot raise,
     /// the tube's probe and the pcurve's tangent as the kernel's; the
-    /// foot point by limb 1; a boundary of the certificate as no way
+    /// foot point as no reading; a boundary of the certificate as no way
     /// through yet; and the wrong door by the routing table.
     #[test]
     fn each_ssi_ending_is_its_decisions() {

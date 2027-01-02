@@ -2,10 +2,11 @@
 id: a-rim-that-meets-a-cylinder-nearly-square-refuses
 kind: issue
 title: A thread's flank that is within a hair of square to a cylinder is refused, not cut
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P2
 cost: M
+branch: finethread/bend-at-a-point
 ---
 
 
