@@ -359,7 +359,8 @@ pub(crate) struct EdgeSpec {
     /// The mapped kernel carrier, exact.
     pub(crate) carrier: Curve3<f64>,
     /// Carrier parameter at `start` (derived — the file carries no
-    /// trim parameters in this subset; [`geometry::endpoint_params`]).
+    /// trim parameters in this subset; [`geometry::endpoint_params`],
+    /// and [`geometry::spline_trim`] on a spline).
     pub(crate) t0: f64,
     /// Carrier parameter at `end`; `t0 < t1`, periodic carriers
     /// normalized to the increasing-parameter arc (full period for a
@@ -1797,7 +1798,7 @@ impl Within<'_, '_> {
         let past = bounds.iter().flat_map(|b| &b.uses).any(|u| {
             asked.insert(u.edge)
                 && edges.get(&u.edge).is_some_and(|e| {
-                    let trim = self.taken(e, vertices);
+                    let trim = self.taken(u.edge, e, vertices);
                     recognize::runs_past_a_period(kind, &e.carrier, trim, self.budget())
                 })
         });
@@ -1805,15 +1806,19 @@ impl Within<'_, '_> {
         past
     }
 
-    /// The stretch of its carrier that edge `e` runs over, which is a part of
-    /// a spline that it is trimmed out of ([`geometry::taken`]).
-    fn taken(&self, e: &EdgeSpec, vertices: &BTreeMap<u64, Point3<f64>>) -> (f64, f64) {
-        let trim = (e.t0, e.t1);
+    /// The stretch of its carrier that edge `id` runs over once, which is a part
+    /// of a spline that it is trimmed out of ([`geometry::spline_trim`]).
+    fn taken(&self, id: u64, e: &EdgeSpec, vertices: &BTreeMap<u64, Point3<f64>>) -> (f64, f64) {
         let ends = vertices.get(&e.start).zip(vertices.get(&e.end));
-        ends.map_or(trim, |(&start, &end)| {
-            let ends = (start, end, e.start == e.end);
-            geometry::taken(&e.carrier, trim, ends, self.budget())
-        })
+        let once = match (&e.carrier, ends) {
+            (Curve3::Nurbs(n), Some((&start, &end))) => {
+                let ends = (start, end, e.start == e.end);
+                let read = geometry::spline_trim(id, n, ends, self.budget());
+                read.ok().map(|covered| covered.once)
+            }
+            _ => None,
+        };
+        once.unwrap_or((e.t0, e.t1))
     }
 
     /// One `ADVANCED_FACE`, its bounds and their loops, accumulating
@@ -2071,7 +2076,7 @@ impl Within<'_, '_> {
         // does the one bound that the file states outer, which only another
         // found to be outer contradicts.
         if matches!(surface, Surface::Cone(_)) && inferred.is_err_and(|e| !e.decided()) {
-            let taken = |e: &EdgeSpec| self.taken(e, vertices);
+            let taken = |id, e: &EdgeSpec| self.taken(id, e, vertices);
             let fine: Vec<Vec<Point3<f64>>> = bounds
                 .iter()
                 .map(|b| sampled(&b.uses, edges, PER_EDGE_ALONG_THE_AXIS, taken))
@@ -2455,7 +2460,12 @@ impl Within<'_, '_> {
         let p_end = resolve_point(end)?;
         let curve_id = self.edge_curve_3d(id, as_ref(id, curve_ref, expected)?)?;
         let carrier = self.curve(id, curve_id)?;
-        let (t0, t1) = geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?;
+        let (t0, t1) = match &carrier {
+            Curve3::Nurbs(n) if start != end => {
+                geometry::spline_trim(id, n, (p_start, p_end, false), self.budget())?.trim
+            }
+            _ => geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?,
+        };
         // A carrier promoted from a spline that covers part of its
         // analytic curve: the edge's trim is the stated spline's only
         // where it lies inside what the spline covers, in order.
@@ -2777,7 +2787,7 @@ pub(crate) fn ring_samples(
     /// steps stay well inside the chart unwrapper's quarter-period
     /// window (τ/16 there), so a wrap is detected as a wrap.
     const PER_EDGE: usize = 16;
-    sampled(uses, edges, PER_EDGE, |e| (e.t0, e.t1))
+    sampled(uses, edges, PER_EDGE, |_, e| (e.t0, e.t1))
 }
 
 /// Samples per edge of a cone's bound seen along its axis
@@ -2790,7 +2800,7 @@ fn sampled(
     uses: &[EdgeUse],
     edges: &BTreeMap<u64, EdgeSpec>,
     per_edge: usize,
-    span: impl Fn(&EdgeSpec) -> (f64, f64),
+    span: impl Fn(u64, &EdgeSpec) -> (f64, f64),
 ) -> Result<Vec<Point3<f64>>, StepImportError> {
     let mut out = Vec::with_capacity(uses.len() * per_edge);
     for use_ in uses {
@@ -2801,7 +2811,7 @@ fn sampled(
             id: use_.edge,
             what: "internal: an edge use without a resolved edge",
         })?;
-        let (t0, t1) = span(spec);
+        let (t0, t1) = span(use_.edge, spec);
         for k in 0..per_edge {
             #[allow(clippy::cast_precision_loss)]
             let f = k as f64 / per_edge as f64;

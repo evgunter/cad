@@ -39,12 +39,12 @@ use super::{
     NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
-use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
     SectionError, cylinder_axes_parallel_reported, parallel_axes_at,
     parallel_cylinder_gap_reported, parallel_swing, tilted_section_major,
 };
+use crate::{ExtentBall, SectionDomain};
 use geom_core::k_stats::{Pick, decide_across_reported};
 use geom_core::scalar_map::{MapScalar as _, resting_on};
 
@@ -349,6 +349,7 @@ pub struct CylinderCylinderPose<T: Real> {
     lines: [geom::Line<T>; 2],
     sections: [Section<T>; 2],
     region: ExtentBall<T>,
+    domain: SectionDomain<T>,
     stance: CcStance<T>,
     placed: RegionPlacement,
     /// A point of each ruling the walls cross along at [`CcStance::Abreast`].
@@ -404,11 +405,27 @@ impl<T: Decide> CylinderCylinderPose<T> {
         reach: &Reach<T>,
         band: Band,
     ) -> Option<Result<Self, SectionError>> {
+        Self::decide_over(a, b, reach, reach.ball().into(), band)
+    }
+
+    /// [`Self::decide`], the section listed over `domain` and the pose
+    /// levered across `reach` all the same.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decide`].
+    pub(crate) fn decide_over(
+        a: &Surface<T>,
+        b: &Surface<T>,
+        reach: &Reach<T>,
+        domain: SectionDomain<T>,
+        band: Band,
+    ) -> Option<Result<Self, SectionError>> {
         let ((l1, s1), (l2, s2)) = (Section::of(a)?, Section::of(b)?);
         let (lines, sections) = ([l1, l2], [s1, s2]);
         let region = reach.ball();
         Some(
-            Self::decide_stance([a, b], (lines, sections), reach, band).map(|stood| {
+            Self::decide_stance([a, b], (lines, sections), (reach, domain), band).map(|stood| {
                 let (stance, placed, [rulings, touching]) = stood;
                 Self {
                     first: a.clone(),
@@ -416,6 +433,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                     lines,
                     sections,
                     region,
+                    domain,
                     stance,
                     placed,
                     rulings,
@@ -428,7 +446,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     fn decide_stance(
         walls: [&Surface<T>; 2],
         ([l1, l2], [s1, s2]): ([geom::Line<T>; 2], [Section<T>; 2]),
-        reach: &Reach<T>,
+        (reach, domain): (&Reach<T>, SectionDomain<T>),
         band: Band,
     ) -> Result<Stood<T>, SectionError> {
         let parallel = cylinder_axes_parallel_reported(reach, l1, l2, band)
@@ -561,7 +579,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
             node,
             thinner,
         };
-        let placed = placement(Occupant::ball(ball), reach.ball(), band);
+        let placed = placement(Occupant::ball(ball), domain, band);
         Ok((stance, placed, [Vec::new(), Vec::new()]))
     }
 
@@ -609,11 +627,17 @@ impl<T: Decide> CylinderCylinderPose<T> {
         self.lines.map(|l| l.dir)
     }
 
-    /// **The region the pose was read across**, which holds every
-    /// section point the operation can use: the ball the ruling sweep
-    /// cuts the section by and the march ends at.
+    /// **The region the pose was read across**: the ball its angles are
+    /// levered at.
     pub fn region(&self) -> ExtentBall<T> {
         self.region
+    }
+
+    /// **The ball the section is listed over**, which the ruling sweep
+    /// cuts it by and the march ends at: the region, or a wider one
+    /// ([`crate::section_domain`]).
+    pub fn domain(&self) -> SectionDomain<T> {
+        self.domain
     }
 
     /// How the axes stand.
@@ -905,9 +929,10 @@ fn crossing<T: Decide>(
 /// not a decision about the pair ([`SectionChoice::Listing`]).
 pub(super) fn placement<T: Decide>(
     Occupant { center, radius }: Occupant<T>,
-    region: ExtentBall<T>,
+    region: impl Into<SectionDomain<T>>,
     band: Band,
 ) -> RegionPlacement {
+    let region = region.into();
     let apart = (center - region.center()).norm();
     let positive = |m: T| SectionChoice::Listing.by_length(m, band) == Pick::Positive;
     if positive(region.radius() - (apart + radius)) {
@@ -931,10 +956,11 @@ pub(super) fn closed_form_ball<T: Decide>(curve: &Curve3<T>) -> ExtentBall<T> {
 /// built in the same unit metres (row
 /// `an-axis-reads-its-direction-as-unit-by-convention-not-type`).
 pub(super) fn region_span<T: Decide>(
-    region: ExtentBall<T>,
+    region: impl Into<SectionDomain<T>>,
     geom::Line { origin, dir }: geom::Line<T>,
     band: Band,
 ) -> Option<(T, T)> {
+    let region = region.into();
     let to = region.center() - origin;
     let t = to.dot(dir.get());
     let off = (to.norm_squared() - t.powi(2)).max(T::zero()).sqrt();
@@ -1162,7 +1188,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
     let against = |occupant: Occupant<T>| match pose.placed {
         RegionPlacement::Inside => RegionPlacement::Inside,
         RegionPlacement::Outside | RegionPlacement::Straddles => {
-            placement(occupant, pose.region, band)
+            placement(occupant, pose.domain, band)
         }
     };
     // A ruling through `p`, cut to the region, where it reaches it.
@@ -1171,7 +1197,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             origin: p,
             dir: axis,
         };
-        region_span(pose.region, line, band).map(|span| {
+        region_span(pose.domain, line, band).map(|span| {
             let line = resting_on(&Curve3::Line(line), parallel);
             let witness = line.eval(geom::mid_param(span.0, span.1));
             (line, span, witness)
@@ -1332,7 +1358,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                     let ruled = pose.ruled().unwrap_or_else(|| {
                         unreachable!("a crossing stance's pose reads its ruled side")
                     });
-                    let swept = ruling::sweep(&ruled.projected(), pose.region.projected(), band)?;
+                    let swept = ruling::sweep(&ruled.projected(), pose.domain.projected(), band)?;
                     debug_assert_eq!(
                         swept.loops,
                         if nest.map(|n| n.sign) == Some(Sign::Positive) {
