@@ -1004,6 +1004,9 @@ pub mod spline_face;
 mod store;
 #[cfg(test)]
 mod store_rows;
+mod torus_place;
+#[cfg(test)]
+mod torus_place_rows;
 #[cfg(test)]
 mod walk_record_rows;
 #[cfg(test)]
