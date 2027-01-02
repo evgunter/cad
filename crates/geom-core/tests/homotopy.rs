@@ -8,7 +8,7 @@
 use core::f64::consts::PI;
 
 use geom_core::homotopy::{
-    Cause, Expr, Found, NotHeld, Refusal, Solution, Start, Structure, System,
+    Cause, Found, NotHeld, Refusal, Solution, Start, Structure, System, Term,
 };
 use geom_core::{Bounds, Interval, WorkAllowance};
 use test_utils::fuzz;
@@ -577,17 +577,17 @@ fn within(lo: f64, hi: f64) -> Interval {
     Interval::from_bounds(lo, hi)
 }
 
-fn length<'g>(x: Expr<'g>, y: Expr<'g>) -> Expr<'g> {
+fn length<'g>(x: Term<'g>, y: Term<'g>) -> Term<'g> {
     (x.square() + y.square()).sqrt()
 }
 
 /// The two lengths that place an apex over a base `w`, 50 and 40 long.
 fn flattening<'g>(
     s: &geom_core::homotopy::Scope<'g>,
-    x: Expr<'g>,
-    y: Expr<'g>,
-    w: Expr<'g>,
-) -> [Expr<'g>; 2] {
+    x: Term<'g>,
+    y: Term<'g>,
+    w: Term<'g>,
+) -> [Term<'g>; 2] {
     [
         length(x, y) - s.constant(50.0),
         length(x - w, y) - s.constant(40.0),

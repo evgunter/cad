@@ -101,8 +101,8 @@ type Brand<'g> = PhantomData<Cell<&'g ()>>;
 
 /// An expression of the system being stated: an unknown, a value, a
 /// constant, or something worked out from those by `+ − × ÷`,
-/// [`square`](Expr::square), [`sqrt`](Expr::sqrt), [`sin`](Expr::sin) and
-/// [`cos`](Expr::cos).
+/// [`square`](Term::square), [`sqrt`](Term::sqrt), [`sin`](Term::sin) and
+/// [`cos`](Term::cos).
 ///
 /// It belongs to the [`System::new`] call that made it:
 ///
@@ -115,15 +115,15 @@ type Brand<'g> = PhantomData<Cell<&'g ()>>;
 /// });
 /// ```
 #[derive(Clone, Copy)]
-pub struct Expr<'g> {
+pub struct Term<'g> {
     forms: &'g RefCell<Forms>,
     id: Id,
     brand: Brand<'g>,
 }
 
-impl core::fmt::Debug for Expr<'_> {
+impl core::fmt::Debug for Term<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "Expr({})", self.id)
+        write!(f, "Term({})", self.id)
     }
 }
 
@@ -133,7 +133,7 @@ fn exactly<R>(f: impl FnOnce() -> R) -> R {
     with_coeff_bound(COEFF_BITS, f)
 }
 
-impl<'g> Expr<'g> {
+impl<'g> Term<'g> {
     fn made(self, make: impl FnOnce(&mut Forms) -> Id) -> Self {
         Self {
             id: exactly(|| make(&mut self.forms.borrow_mut())),
@@ -170,7 +170,7 @@ impl<'g> Expr<'g> {
 
 macro_rules! operator {
     ($trait:ident, $op:ident) => {
-        impl<'g> core::ops::$trait for Expr<'g> {
+        impl<'g> core::ops::$trait for Term<'g> {
             type Output = Self;
             fn $op(self, other: Self) -> Self {
                 self.made(|f| f.$op(self.id, other.id))
@@ -183,7 +183,7 @@ operator!(Sub, sub);
 operator!(Mul, mul);
 operator!(Div, div);
 
-impl core::ops::Neg for Expr<'_> {
+impl core::ops::Neg for Term<'_> {
     type Output = Self;
     fn neg(self) -> Self {
         self.made(|f| f.neg(self.id))
@@ -193,8 +193,8 @@ impl core::ops::Neg for Expr<'_> {
 /// What a system's equations are written in.
 #[derive(Debug)]
 pub struct Scope<'g> {
-    unknowns: Vec<Expr<'g>>,
-    values: Vec<Expr<'g>>,
+    unknowns: Vec<Term<'g>>,
+    values: Vec<Term<'g>>,
     forms: &'g RefCell<Forms>,
 }
 
@@ -202,22 +202,22 @@ impl<'g> Scope<'g> {
     /// The unknowns, in the order that a [`Start`] and an answer hold
     /// them.
     #[must_use]
-    pub fn unknowns(&self) -> &[Expr<'g>] {
+    pub fn unknowns(&self) -> &[Term<'g>] {
         &self.unknowns
     }
 
     /// The values, in the order that a [`Start`] and
     /// [`System::solve`] hold them.
     #[must_use]
-    pub fn values(&self) -> &[Expr<'g>] {
+    pub fn values(&self) -> &[Term<'g>] {
         &self.values
     }
 
     /// The constant `c`, exactly the number that the `f64` is. What can
     /// change between a witness and today is a value and no constant.
     #[must_use]
-    pub fn constant(&self, c: f64) -> Expr<'g> {
-        Expr {
+    pub fn constant(&self, c: f64) -> Term<'g> {
+        Term {
             id: exactly(|| self.forms.borrow_mut().constant(c)),
             forms: self.forms,
             brand: PhantomData,
@@ -372,7 +372,7 @@ impl System {
     /// solution, or say something twice.
     pub fn new<F>(unknowns: usize, values: usize, state: F) -> Result<Self, Structure>
     where
-        F: for<'g> FnOnce(&Scope<'g>) -> Vec<Expr<'g>>,
+        F: for<'g> FnOnce(&Scope<'g>) -> Vec<Term<'g>>,
     {
         let forms = RefCell::new(Forms::default());
         let atoms = |n: usize, form: fn(usize) -> Form| -> Vec<Id> {
@@ -382,7 +382,7 @@ impl System {
         let stated: Vec<Id> = {
             let named = |ids: &[Id]| {
                 ids.iter()
-                    .map(|id| Expr {
+                    .map(|id| Term {
                         forms: &forms,
                         id: *id,
                         brand: PhantomData,

@@ -2,7 +2,7 @@
 //! with the solution that is meant worked out in closed form beside it.
 //! Every dimension is a value of its own.
 
-use geom_core::homotopy::{Expr, Scope, Start, Structure, System};
+use geom_core::homotopy::{Scope, Start, Structure, System, Term};
 
 /// A point is the index of its `x`, its `y` being the next.
 type P = usize;
@@ -50,19 +50,19 @@ pub(crate) struct Sketch {
     pub(crate) relations: Vec<Relation>,
 }
 
-type Vector<'g> = (Expr<'g>, Expr<'g>);
+type Vector<'g> = (Term<'g>, Term<'g>);
 
-fn length(v: Vector<'_>) -> Expr<'_> {
+fn length(v: Vector<'_>) -> Term<'_> {
     (v.0.square() + v.1.square()).sqrt()
 }
-fn cross<'g>(u: Vector<'g>, v: Vector<'g>) -> Expr<'g> {
+fn cross<'g>(u: Vector<'g>, v: Vector<'g>) -> Term<'g> {
     u.0 * v.1 - u.1 * v.0
 }
-fn dot<'g>(u: Vector<'g>, v: Vector<'g>) -> Expr<'g> {
+fn dot<'g>(u: Vector<'g>, v: Vector<'g>) -> Term<'g> {
     u.0 * v.0 + u.1 * v.1
 }
 
-fn equations<'g>(relation: Relation, v: Option<Expr<'g>>, s: &Scope<'g>) -> Vec<Expr<'g>> {
+fn equations<'g>(relation: Relation, v: Option<Term<'g>>, s: &Scope<'g>) -> Vec<Term<'g>> {
     let x = s.unknowns();
     let zero = s.constant(0.0);
     let v = v.unwrap_or(zero);
