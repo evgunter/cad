@@ -22,6 +22,8 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
 use super::*;
+use geom_brep::curve_face::line_quadric::line_torus_roots;
+use geom_brep::quartic::QuarticRoots;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 fn band() -> Band {
