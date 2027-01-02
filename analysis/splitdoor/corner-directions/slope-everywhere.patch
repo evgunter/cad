@@ -1,0 +1,14 @@
+diff --git a/crates/topo/src/star/ground.rs b/crates/topo/src/star/ground.rs
+index d2749406374..def700ecea3 100644
+--- a/crates/topo/src/star/ground.rs
++++ b/crates/topo/src/star/ground.rs
+@@ -135,6 +135,9 @@ pub(crate) fn edge_direction<T: Decide>(
+     if !is_fitted(carrier) {
+         return Ok(None);
+     }
++    if true {
++        return Ok(None);
++    }
+     let [(f, first), (g, second)] = match curve.description() {
+         EdgeDescription::Intersection { pair, .. } => {
+             let [f, g] = pair.keys();
