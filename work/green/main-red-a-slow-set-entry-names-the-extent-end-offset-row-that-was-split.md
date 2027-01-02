@@ -2,10 +2,11 @@
 id: main-red-a-slow-set-entry-names-the-extent-end-offset-row-that-was-split
 kind: issue
 title: Main red (kernel): the slow set names census's an_extent_end_offset_reads_in_closed_form, which PR 10294 split into other rows
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -18,3 +19,9 @@ Filed by SECTCONE's tangent-ruling-clear lane (PR 10545), which met it on its CI
 ## Done when
 
 The entry names the rows that replaced it, or goes if they are fast, and the step is green.
+
+## Closed (GREEN, lane C, round 19)
+
+Settled on main: `.config/nextest.toml` no longer names
+`an_extent_end_offset_reads_in_closed_form` (dropped by commits `8cafb835038` and
+`def9b9a840d`, 2026-12-24). No test of that name is left in `crates/`.

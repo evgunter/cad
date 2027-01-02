@@ -49,6 +49,16 @@ pub fn caught<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Resu
 /// fits every stack it runs on" runs its subject on this one.
 pub const WASM_STACK: usize = 1 << 20;
 
+/// The optimisation level this crate's library code was built at, as
+/// cargo names it (`"0"`, `"1"`, `"3"`, …). A library is built at one
+/// level across the tree, whatever level a test binary has (the per-PR
+/// gate builds test binaries at 0 and libraries at 1), so this is also
+/// the level of the kernel code a row runs. A row that holds a door to a
+/// stack budget measured at the levels the product ships at (1 and up)
+/// reads it: at level 0 every frame is several times as large, and the
+/// budget says nothing there.
+pub const LIBRARY_OPT_LEVEL: &str = env!("CAD_TEST_UTILS_OPT_LEVEL");
+
 /// Runs `f` on a thread of [`WASM_STACK`] and returns what it produced.
 ///
 /// # Panics

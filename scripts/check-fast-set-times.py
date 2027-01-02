@@ -307,8 +307,14 @@ def fix(binary: str, name: str) -> str:
 
 
 def scaling_text(readings: list[float | None], factor: float) -> str:
-    """The raw reading and the factor it is scaled by."""
-    return f"fastest alone {alone.cost(readings):.3f} s on a runner at {factor:.3f}x the median one"
+    """The raw reading, the factor it is scaled by, and the runner's CPU: one
+    reference workload can misread a CPU class for a family of rows, so the
+    CPU is in every verdict, where a hardware tail shows at once
+    (work/green/the-speed-reference-misses-a-runner-that-runs-sweep-construction-rows-two-to-three-times-slower.md)."""
+    return (
+        f"fastest alone {alone.cost(readings):.3f} s on a runner at {factor:.3f}x the median one"
+        f" ({alone.cpu_model()})"
+    )
 
 
 def verdict_text(v: Verdict, factor: float) -> str:
@@ -368,7 +374,7 @@ def report_rows(
                 f"### Fast-set tests over their bar: {label}\n\n"
                 "Make each faster, or add its entry to the slow set "
                 f"(`{CONFIG}`, the `ci` profile's `default-filter`).\n\n"
-                f"Costs are scaled to the median runner; this runner read at {factor:.3f}x it.\n\n"
+                f"Costs are scaled to the median runner; this runner ({alone.cpu_model()}) read at {factor:.3f}x it.\n\n"
                 "| cost (scaled) | alone (raw) | parallel | bar | entry |\n|---|---|---|---|---|\n"
             )
             for (binary, name, secs, touched), readings, cost in over:

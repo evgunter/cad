@@ -2,10 +2,11 @@
 id: three-census-rows-of-main-are-over-the-edited-rows-bar
 kind: issue
 title: Three census rows that main gained on 12-26 cost 0.34 to 0.44 s, over the 0.25 s bar that every PR editing the census is held to
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 PR 11305 gave main three rows in `crates/topo/src/census.rs` (4d4868f258b):
@@ -28,3 +29,9 @@ and "gate ok" with it: PRs 11268 and 11234 on 2026-12-26.
 `.config/nextest.toml`.
 
 2026-12-26: PR 11617 moved the `clear_run_rows` one to the slow set, having edited its file. The three census rows are left.
+
+## Closed (GREEN, lane C, round 19)
+
+Settled on main: the three census rows are in the slow set of
+`.config/nextest.toml` (commits `5300b849bae` and `254185e670e`, 2026-12-26,
+"five rows over the bar go to the slow set"), where they still are on main.
