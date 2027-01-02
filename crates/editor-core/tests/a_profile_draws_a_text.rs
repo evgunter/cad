@@ -296,7 +296,13 @@ fn a_letter_in_two_parts_has_a_cap_for_each() {
 /// put in before it, and goes when the letter does.
 #[test]
 fn a_held_face_of_a_letter_follows_the_letter() {
-    let (doc, _, extrude) = raised("held", "104", 0.001);
+    // A hundred times the size, so that the shell is clear of the coarsest
+    // band that the suite runs at.
+    let large = TextEntry {
+        height: len(100.0 * HEIGHT),
+        ..entry()
+    };
+    let (doc, _, extrude) = extruded(worded("held", "104"), vec![LoopEntry::Text(large)], 0.1);
     let old = ids(&doc);
     let held = faces_of(&names(&doc, extrude), old[2])
         .into_iter()
@@ -304,7 +310,7 @@ fn a_held_face_of_a_letter_follows_the_letter() {
         .expect("the 4's top");
     let (doc, shell) = insert(
         doc,
-        Node::shell(extrude, len(0.0003), fixture::flat(vec![held])),
+        Node::shell(extrude, len(0.03), fixture::flat(vec![held])),
     );
     let refused = |doc: &ProfileDoc| {
         let ev = fixture::run(doc, &EvalOptions::default());
@@ -457,13 +463,12 @@ fn an_edit_read_back_draws_in_the_font_written_at_its_seat() {
 fn a_split_carries_a_text_and_the_names_of_its_letters() {
     let (doc, profile, extrude) = raised("split", "104", 0.001);
     let doc = fixture::place(doc, extrude).0;
-    let out = editor_core::split(
+    let out = fixture::split_world(
         &doc,
         &[profile, extrude].into(),
         editor_core::DocumentId::derive("split-part"),
         tol(),
         None,
-        &editor_core::Stop::default(),
     )
     .expect("the split is accepted");
     let (was, now) = (ids(&doc), ids(&out.part));

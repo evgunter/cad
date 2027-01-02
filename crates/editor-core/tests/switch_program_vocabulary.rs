@@ -1841,7 +1841,27 @@ const PERSISTED_SPELLING: &[&str] = &[
     "sense",
     "With",
     "Against",
+    // An entry that draws a text (`TextEntry`). Its anchor is written only
+    // where it is not the start of the baseline, and has its own row below.
+    "Text",
+    "at",
+    "font",
+    "text",
 ];
+
+#[test]
+fn the_persisted_spelling_of_a_texts_anchor_is_pinned() {
+    use editor_core::{TextAcross, TextAlong, TextAnchor};
+    for (along, across, want) in [
+        (TextAlong::Start, TextAcross::Top, ["Start", "Top"]),
+        (TextAlong::Middle, TextAcross::Middle, ["Middle", "Middle"]),
+        (TextAlong::End, TextAcross::Baseline, ["End", "Baseline"]),
+    ] {
+        let spelled = serde_json::to_value(TextAnchor { along, across }).unwrap();
+        let want = serde_json::json!({ "along": want[0], "across": want[1] });
+        assert_eq!(spelled, want);
+    }
+}
 
 #[test]
 fn the_persisted_spelling_of_the_program_is_pinned() {
