@@ -669,7 +669,7 @@ fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
 /// **A rate's enclosure holds the rate where an edge stands off its
 /// spheroid, and where it leaves it**: of a cap's area and flux, in every
 /// number of the face and of its rim's offset, one at a time and all
-/// together. The rim is a parallel and a section aslant, half the band off,
+/// together. The rim is a parallel and two sections aslant, half the band off,
 /// a hundredth of it, and exactly on with an offset that moves. The truth is
 /// the face's own rate on its spheroid, which [`rates`] holds to the
 /// certified measure's, and the strip's ([`strip`]).
@@ -682,6 +682,7 @@ fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
 /// slope times the strip, which is nothing on the spheroid. The circle's, the
 /// axis's, the ratio's or the span's left out alone is no mutant of this row:
 /// each is the strip's size, and the other bounds are over it here.
+/// Nor is the anchor's: about a closed rim its strip adds nothing.
 #[test]
 fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
     for ratio in [0.01, 0.1, 1.5, 10.0] {
