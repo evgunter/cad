@@ -2384,6 +2384,11 @@ fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool 
 /// the search for an end's foot ran out, whether it has one is not known,
 /// and no cut is chosen.
 ///
+/// **A whole loop is cut at the knot nearest its vertex, where that is within a
+/// sixteenth of the run's ε**: a cut beside a knot leaves a span between the
+/// two, and on one a few 1e-12 m long the rounding of its poles is all that its
+/// derivatives say.
+///
 /// # Errors
 ///
 /// [`StepImportError::BuildSpent`] where that search ran out.
@@ -2400,7 +2405,15 @@ fn opened(
     };
     let period = p.period();
     let cut = match (foot(spec.t0)?, foot(spec.t1)?) {
-        (Some(from), _) if spec.start == spec.end => from,
+        (Some(from), _) if spec.start == spec.end => {
+            let at = turn.eval(from);
+            let off = |knot: f64| turn.eval(knot).distance(at);
+            let knots = turn.knot_values().breakpoints();
+            knots
+                .min_by(|a, b| (a - from).abs().total_cmp(&(b - from).abs()))
+                .filter(|&knot| off(knot) <= file.run_eps() / 16.0)
+                .unwrap_or(from)
+        }
         (Some(from), Some(to)) => from - 0.5 * (period - (to - from).rem_euclid(period)),
         _ => return Ok(turn),
     };
@@ -4747,8 +4760,8 @@ impl CarrierKind {
 /// [`topo::root_along`] solves none of its roots ([`topo::solves_root`]): the
 /// crossing of a surface around it with a carrier through it
 /// ([`topo::crossing_along`]), proved to stand within the run's ε of every
-/// surface around it. `None` where every crossing asked for is read, and there
-/// is none.
+/// surface around it. `None` where every pair asked for is read and none
+/// crosses at the vertex: it may touch there, which fixes no point.
 ///
 /// The carrier is chosen by its kind ([`CarrierKind`]), and among the
 /// crossings of one kind the one whose greatest distance from the surfaces is
@@ -5505,6 +5518,39 @@ mod tests {
             matches!(&refused, StepImportError::BuildSpent { .. }),
             "{refused}"
         );
+    }
+
+    /// **A whole loop opened at a vertex beside one of its knots is cut at the
+    /// knot**, and has no span shorter than the loop's own; at a vertex past the
+    /// share of ε it is cut at the vertex.
+    #[test]
+    fn a_whole_loop_is_cut_at_the_knot_its_vertex_is_beside() {
+        let round = |k: u32| {
+            let (y, x) = (core::f64::consts::TAU * f64::from(k) / 64.0).sin_cos();
+            Point3::new(x, y, 0.0)
+        };
+        let points: Vec<_> = (0..64).map(round).collect();
+        let ring = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let file = FileBand::with_run(1e-9, 1e-9, Tol::witness().k()).unwrap();
+        let shortest = |n: &geom::NurbsCurve3<f64>| {
+            let at: Vec<_> = n.knot_values().breakpoints().collect();
+            at.windows(2).map(|w| w[1] - w[0]).fold(1.0, f64::min)
+        };
+        let own = shortest(&ring.base_opening());
+        let eps = file.run_eps();
+        for (beside, whole) in [(0.0, true), (eps / 50.0, true), (eps / 4.0, false)] {
+            // The unit circle's own parameter is its length.
+            let mut spec = arc_edge(0.0, 1.0);
+            let from = core::f64::consts::TAU * 5.0 / 64.0 + beside;
+            (spec.t0, spec.t1) = (from, from + core::f64::consts::TAU);
+            spec.end = spec.start;
+            let tubes = crate::stand_off::tubes;
+            let turn = opened(7, &ring, &spec, (file, file.band(), tubes)).unwrap();
+            assert_eq!(shortest(&turn) > 0.9 * own, whole, "{beside:e}");
+            let (lo, _) = turn.domain();
+            let off = turn.eval(lo).distance(spec.carrier.eval(from));
+            assert!(off <= eps / 16.0 + 1e-14, "{beside:e}: {off:e}");
+        }
     }
 
     /// **A reading that its cap stopped is told as that, and as no lane not
