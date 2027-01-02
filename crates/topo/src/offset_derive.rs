@@ -1259,7 +1259,7 @@ pub(crate) fn centre_moved<T: geom::StoresFoot>(
         let beside = new.deriv(passes_nearest(new, whole, mid, band).0);
         let alike = geom_core::k_stats::one_sided(
             OffsetDeriveRead::SectionSense,
-            Margin::of(beside.dot(way) / (beside.norm() * way.norm())),
+            Margin::of(beside.normalize().dot(way.normalize())),
             band,
             "an arc that is not shown on its own side of the loop is carried there",
         );

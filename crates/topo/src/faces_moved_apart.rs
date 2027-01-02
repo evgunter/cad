@@ -460,7 +460,7 @@ fn slid<T: geom_brep::ScalarLanes>(
             if moves.prunes(geom_core::SizedPass::Positive).is_none() {
                 return false;
             }
-            let way = slide * (T::one() / slide.norm());
+            let way = slide.normalize();
             let whole = width.support_from(at, way) + width.support_from(at, -way);
             let left = Margin::of(whole * part - slide.norm());
             geom_core::k_stats::one_sided(
