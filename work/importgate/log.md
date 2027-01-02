@@ -438,3 +438,16 @@ proved to be that branch. Dispatched. Tier: single, full.
   still refuses its winding at 1e-6; to be asked again once 11743 is in.
 - **Topo and sweep whole at 1e-6 on main**: 39 red of 15,984, each named in an
   open row. Which of them 12424 made red is being read.
+
+## 2027-01-02, 16:20Z — holes in spline walls are on main
+
+- **11743** merged (3aebeb8233d). Its last looks cost it three cures: narrow
+  cones' bounds as seen along the axis, a touch beside a crossing, and a whole
+  loop cut at a knot. Its gate was red on rows of main's and on two timings, as
+  its comment says.
+- **No P0 row is open.** In hand: the closed-form rule for a flat spline wall's
+  section (the author of 11743), then the two closed-wall P1 rows and the sliver
+  beside a fitted knot; **PR 12458**, short steps beside every cone's apex, in
+  review.
+- **The reds of topo and sweep at 1e-6**: the same 39 on the main before 12424,
+  so none is that PR's. The rows that name them are being brought up to date.
