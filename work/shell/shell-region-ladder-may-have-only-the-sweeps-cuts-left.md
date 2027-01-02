@@ -10,7 +10,7 @@ cost: E
 
 Found by `ssi/region-bounds-the-search`.
 
-`replace_face::region_widths` (`crates/topo/src/replace_face.rs`) reads a
+`replace_face` (the widths of `geom_brep::section_domain::section_widths`) reads a
 moved edge's section over up to four balls, going to the next where the
 last refused in the band (`read_across`, `SectionVerdict::march_in_band`).
 It was built against two refusals: the march's `ssi_branch_open_end`, and

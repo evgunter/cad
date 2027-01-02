@@ -171,6 +171,7 @@ pub mod rows;
 pub(crate) mod screw_contact;
 pub mod screw_stand;
 pub mod section_circle;
+pub mod section_domain;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -306,10 +307,11 @@ pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
     cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
     conic_quadric_residual, conic_sphere_form, conic_spheroid_form, conic_torus_form,
-    elliptic_stand_off, graph_acceleration, implicit_gradient, implicit_graph_acceleration,
-    implicit_hessian, implicit_hessian_form, implicit_max_normal_curvature,
-    implicit_outward_normal, implicit_residual, implicit_section_acceleration,
-    min_radius_of_curvature, min_radius_of_curvature_toward, one_sheet_radius,
+    elliptic_stand_off, graph_acceleration, implicit_bend, implicit_gradient,
+    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
+    implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
+    one_sheet_radius,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -377,9 +379,9 @@ pub use pair_section::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Unjoined,
     Winding, WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent,
-    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, pair_section_over,
-    plane_torus_closed_form, reads_its_own_region, spline_pair_section, square_part, tangent_curve,
-    tori_coincide,
+    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, pair_section_listed,
+    pair_section_over, plane_torus_closed_form, reads_its_own_region, spline_pair_section,
+    square_part, tangent_curve, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
@@ -438,6 +440,7 @@ pub use row_contact::{
     RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::SectionCircleRead;
+pub use section_domain::SectionDomain;
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_curves::{

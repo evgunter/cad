@@ -30,7 +30,7 @@ use geom_core::{
 use test_utils::fuzz;
 
 use crate::Segment;
-use crate::meeting::read;
+use crate::meeting::{Lowered, read};
 use crate::plane_differential::stored_apart;
 use crate::seg::{Consistency, PairRefusal, Seg, SharedEnds, build_seg};
 use crate::validate::{Meeting, meeting};
@@ -335,11 +335,12 @@ fn joined<T: geom::StoresFoot>(
 ) -> Option<Result<Meeting, PairRefusal>> {
     let arc = arc.seg(v, size, stops, by, band)?;
     let other = other.seg(v, long, !stops, by, band)?;
-    Some(if swapped {
-        read(&other, &arc, &[ends], band)
-    } else {
-        read(&arc, &other, &[ends], band)
-    })
+    let pair = if swapped { [other, arc] } else { [arc, other] };
+    Some(
+        Lowered::of(&[pair.into()])
+            .spans([(0, 0), (0, 1)])
+            .and_then(|two| read(two, &[ends], band)),
+    )
 }
 
 /// **A joint that a box clears is clear at each member, in truth and as `f64` reads it**:
@@ -760,13 +761,16 @@ fn shared(i: usize, j: usize, n: usize) -> Vec<SharedEnds> {
 /// cleared with a reading left undecided on the record. One that is refused has one.
 fn uncleared(path: &Outline, band: Band) -> Vec<String> {
     let n = path.len();
-    let segs = segments(path, band);
+    let loops = [segments(path, band)];
+    let lowered = Lowered::of(&loops);
     let mut left = Vec::new();
     for i in 0..n {
         for j in i + 1..n {
             let ends = shared(i, j, n);
             let bracket = Bracket::open();
-            let met = read(&segs[i], &segs[j], &ends, band);
+            let met = lowered
+                .spans([(0, i), (0, j)])
+                .and_then(|two| read(two, &ends, band));
             let open: Vec<_> = (bracket.finish().escalations.iter())
                 .map(|e| e.source.predicate)
                 .collect();
@@ -876,10 +880,11 @@ fn an_outline_that_seg_clears_over_a_box_is_cleared() {
                             other => (moved(q), other),
                         })
                         .collect();
-                    let (segs, n) = (segments(&path, band), path.len());
+                    let (loops, n) = ([segments(&path, band)], path.len());
+                    let lowered = Lowered::of(&loops);
                     let pairs = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
                     let by_seg = pairs.clone().all(|(i, j)| {
-                        let met = meeting((&segs[i], &segs[j]), &shared(i, j, n), band);
+                        let met = meeting(&lowered, [(0, i), (0, j)], &shared(i, j, n), band);
                         matches!(met, Ok(Meeting::Clear))
                     });
                     (by_seg, uncleared(&path, band).is_empty())
@@ -913,9 +918,11 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
     let band = band();
     in_session(|| {
         let k = Lane::from_f64;
-        let read_with = |one: &Seg<Lane>, two: &Seg<Lane>| {
+        let read_with = |one: Seg<Lane>, two: Seg<Lane>| {
             let bracket = Bracket::open();
-            let met = read(one, two, &[], band);
+            let met = Lowered::of(&[vec![one, two]])
+                .spans([(0, 0), (0, 1)])
+                .and_then(|two| read(two, &[], band));
             (met, bracket.finish().escalations.len())
         };
         let line = |a: (Lane, Lane), b: (Lane, Lane)| {
@@ -924,7 +931,7 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
         };
         let floor = line((k(0.0), k(0.0)), (k(3.0), k(0.0)));
         let s = param("s", 0.0, 0.1);
-        let (met, open) = read_with(&floor, &line((k(1.0), k(1.0)), (k(1.0), k(0.05) + s)));
+        let (met, open) = read_with(floor, line((k(1.0), k(1.0)), (k(1.0), k(0.05) + s)));
         assert!(met.is_err() && open > 0, "{met:?}, {open} open");
         let half = Segment::Arc(Arc2 {
             centre: Point2::new(k(0.0), k(0.0)),
@@ -939,7 +946,7 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
         )
         .unwrap();
         let through = line((k(-2.0), k(0.6)), (k(0.8) + s, k(0.6)));
-        let (met, open) = read_with(&half, &through);
+        let (met, open) = read_with(half, through);
         assert!(
             matches!(met, Ok(Meeting::Crossing)) && open > 0,
             "{met:?}, {open} open"

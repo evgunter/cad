@@ -5148,7 +5148,7 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
                 None::<geom_core::NoLane>,
                 (moved, surface(face)),
                 (old, span),
-                &region,
+                (&region).into(),
                 extent,
                 band,
             ),

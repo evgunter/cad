@@ -5990,7 +5990,14 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
     let traced = |over: (T, T)| -> Result<Option<Result<_, CornerVerdict<T>>>, _> {
         let pair = (&line.through, wall);
-        let read = section_near(rooting.lane, pair, (&seed, over), &region, arm, band);
+        let read = section_near(
+            rooting.lane,
+            pair,
+            (&seed, over),
+            (&region).into(),
+            arm,
+            band,
+        );
         let path = match read.map_err(esc)? {
             Ok(path) => path,
             Err(why) => return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) }))),
@@ -7017,12 +7024,7 @@ fn read_across<T: Decide>(
         _ => false,
     };
     let ruled = |s: &Surface<T>| !matches!(s, Surface::Plane { .. });
-    let widths = [
-        T::one(),
-        T::from_f64(1.25),
-        T::from_f64(1.75),
-        T::from_f64(3.0),
-    ];
+    let widths = geom_brep::section_domain::section_widths();
     let widths = if ruled(a) && ruled(b) {
         &widths[..]
     } else {

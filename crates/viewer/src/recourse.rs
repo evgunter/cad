@@ -1253,6 +1253,8 @@ fn parse_heard(error: &ParseError) -> Vec<Heard> {
         | ParseError::UnknownUnit { .. }
         | ParseError::UnknownFunction { .. }
         | ParseError::WrongArity { .. }
+        | ParseError::UnknownSizeLength { .. }
+        | ParseError::NoNumber { .. }
         | ParseError::Dimension { .. } => Vec::new(),
     }
 }

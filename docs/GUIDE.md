@@ -2455,6 +2455,38 @@ is written.
 to E6 and E10;
 `work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`).
 
+### 3.4 Threads: a size from a table
+
+A thread's size refers to a table that the document holds, so its
+numbers stand there once. A formula reads a size's `diameter` and
+`pitch`, and M6 becomes M8 by one edit.
+
+```python
+from pncad import *
+
+doc = Doc("a bolt")
+threads, screw = VarName("threads"), VarName("screw")
+# The ISO metric coarse threads, M1.6 to M24. `ThreadTable(source, rows)`
+# writes a table of your own.
+doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
+doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M6")))
+
+# What a slot takes: here, the height of a nut over the bolt's diameter.
+height = doc.parse_formula("0.8 * screw.diameter")
+assert abs(doc.eval(height).in_unit(mm) - 4.8) < 1e-9
+
+doc.apply(DocEdit.define_var(screw, VarDecl.thread_size(threads, "M8")))
+assert abs(doc.eval(height).in_unit(mm) - 6.4) < 1e-9
+
+# A size that the table does not list is written out.
+fine = VarDecl.thread_size(threads, diameter=6 * mm, pitch=0.75 * mm)
+doc.apply(DocEdit.define_var(screw, fine))
+assert abs(doc.eval(doc.parse_formula("screw.pitch")).in_unit(mm) - 0.75) < 1e-9
+```
+
+A name that the table does not have refuses where the size is read, and
+the refusal lists the nearest threads that it has.
+
 ## 4. The rest of the documentation
 
 | Page | What it is for |
