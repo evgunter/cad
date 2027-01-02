@@ -328,7 +328,7 @@ impl<'a> Writer<'a> {
                 payload.control(),
                 payload.weights(),
             )?,
-            // An edge on a periodic cubic is written as its clamped view
+            // An edge on a periodic spline is written as its clamped view
             // over the edge's span, the arm above.
             Curve3::Periodic(_) => unreachable!(
                 "edge {edge_key:?} reads a whole periodic spline: `EdgeCurve::carrier` \

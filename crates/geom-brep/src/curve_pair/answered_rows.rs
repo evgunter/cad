@@ -183,22 +183,29 @@ fn golden((lo, hi): (f64, f64), f: impl Fn(f64) -> f64) -> (f64, f64) {
 
 /// Parameters over `(t0, t1)`: an even grid, and grids that close in on
 /// each of `about` by a constant ratio down to `1e-10` of the interval.
+/// No two are nearer than a tenth of that: rounding would choose which of two
+/// such twins stands nearer, and [`off`] stops its polish at the other. Of
+/// two, an end of the interval stays, or a place of `about`.
 fn grid((t0, t1): (f64, f64), about: &[f64], even: usize) -> Vec<f64> {
     let long = t1 - t0;
-    let mut ts: Vec<f64> = (0..=even)
-        .map(|k| t0 + long * k as f64 / even as f64)
-        .collect();
+    let mut ts = vec![t0, t1];
+    ts.extend(about);
+    ts.extend((0..=even).map(|k| t0 + long * k as f64 / even as f64));
     for &c in about {
-        ts.push(c);
         for k in 0..120 {
             let off = long * 10f64.powf(-f64::from(k) / 12.0);
             ts.extend([c - off, c + off]);
         }
     }
-    ts.retain(|t| (t0..=t1).contains(t));
-    ts.sort_by(f64::total_cmp);
-    ts.dedup();
-    ts
+    let mut kept: Vec<f64> = Vec::new();
+    for t in ts.into_iter().filter(|t| (t0..=t1).contains(t)) {
+        let at = kept.partition_point(|s| *s < t);
+        let near = |k: usize| kept.get(k).is_some_and(|s| (s - t).abs() < 1e-11 * long);
+        if !near(at) && !(at > 0 && near(at - 1)) {
+            kept.insert(at, t);
+        }
+    }
+    kept
 }
 
 /// How far `q` stands from the span `b`, and where on it: sampled, and the

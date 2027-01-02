@@ -1815,7 +1815,7 @@ mod tests {
             ),
         ] {
             let under = region(&[straight(&triangle)]);
-            let over = Region::new(disc(centre, radius, 4));
+            let over = Region::new(disc(centre, radius, 8));
             for (a, b) in [(&under, &over), (&over, &under)] {
                 assert!(Pair::new(a, b, 1e-9).is_none(), "{triangle:?}");
             }

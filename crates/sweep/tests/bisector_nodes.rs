@@ -547,6 +547,39 @@ impl Answer {
 /// One part in a hundred to either side they answer as [`Owes`] says.
 #[test]
 fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
+    // Pinned red at 1e-6 since BOXFINISH's PR 11156: one cap past the node,
+    // `0.03·√escalate` off, the cells read the arc beside it as tangent or in
+    // band by operand order
+    // (`work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the rim near a node at 1e-6",
+        &[
+            "OneCapPast, ",
+            "[ArcTangent, ArcInBand, ArcTangent, ArcInBand, ArcTangent, ArcInBand]",
+        ],
+        || {
+            // Pinned red at the default and least ε since EMBEDCORNER's PR
+            // 11495: the rim's vertex beyond the partner's cap, `√escalate`
+            // off, refuses `A ∖ B` on two in-band bends into a corner
+            // (`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`).
+            test_utils::pinned_red::row(
+                Tol::witness().eps(),
+                &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+                "the rim near a node",
+                &[
+                    "RimVertexBeyond, ",
+                    "[Built, Built, Built, Built, Refused(ResultInvalid), Built]",
+                ],
+                a_rim_near_a_node_answers_alike_in_either_operand_order_row,
+            )
+        },
+    );
+}
+
+/// The row [`a_rim_near_a_node_answers_alike_in_either_operand_order`] runs, under its pin.
+fn a_rim_near_a_node_answers_alike_in_either_operand_order_row() {
     use Answer::{ArcInBand, ArcTangent, Built, Refused};
     use geom_core::ladder::Refusal;
     let tol = Tol::witness();

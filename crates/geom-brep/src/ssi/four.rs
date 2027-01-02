@@ -8,10 +8,8 @@
 //! three equations in three unknowns. A face is cut into pieces, each
 //! treated one of four ways ([`face_walk`]):
 //!
-//! - dropped where a component of `F`, enclosed over the piece by the
-//!   two charts' boxes ([`NurbsBoxes::rect_box_unless`]: the first-order
-//!   box, met with the wall's points over the piece where that box alone
-//!   leaves the component's zero open), is zero-free;
+//! - dropped where the two walls stand apart over the piece
+//!   ([`PairBoxes::apart`]);
 //! - kept where the Krawczyk operator of `F` restricted to the face maps
 //!   the piece strictly into its own interior: exactly one solution,
 //!   enclosed by the image;
@@ -32,9 +30,10 @@ use geom_core::interval::certified_lo;
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
-use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
+use super::enclose::{Box3, NurbsBoxes, UvWindow, refused_box};
 use super::exhaust::UvRect;
 use super::one_arc::{self, EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
+use super::own_frames::OwnFrames;
 use super::section::sign;
 use crate::krawczyk::{det3, inverse3};
 
@@ -122,12 +121,12 @@ impl Box4 {
     }
 
     /// The first chart's window, `None` where it names no region.
-    fn window_a(self) -> Option<UvWindow> {
+    pub(crate) fn window_a(self) -> Option<UvWindow> {
         UvWindow::new(self.0[0].0, self.0[0].1, self.0[1].0, self.0[1].1)
     }
 
     /// The second chart's window.
-    fn window_b(self) -> Option<UvWindow> {
+    pub(crate) fn window_b(self) -> Option<UvWindow> {
         UvWindow::new(self.0[2].0, self.0[2].1, self.0[3].0, self.0[3].1)
     }
 }
@@ -138,6 +137,8 @@ impl Box4 {
 pub(crate) struct PairBoxes<'a, T: CertifiedBounds> {
     a: Rc<NurbsBoxes<'a, T>>,
     b: Rc<NurbsBoxes<'a, T>>,
+    /// The two walls in each one's own frames ([`Self::apart`]).
+    own: OwnFrames<'a, T>,
     /// The chart speeds `(u₁, v₁, u₂, v₂)`.
     pub(crate) speeds: [f64; 4],
 }
@@ -163,41 +164,25 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
         Self {
             a: Rc::clone(a.own_boxes()),
             b: Rc::clone(b.own_boxes()),
+            own: OwnFrames::of([a, b].map(|w| (**w.own_boxes()).clone())),
             speeds,
         }
     }
 
-    /// An enclosure of `F = S₁ − S₂` over `x`, per component.
-    pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
-        self.residual_unless(x, |_| false)
+    /// Whether the two walls stand apart over `x` ([`OwnFrames::apart`]),
+    /// so that no state in it solves `F = 0`; `None` where neither that is
+    /// shown nor the walls' boxes are all read.
+    pub(crate) fn apart(&self, x: Box4) -> Option<bool> {
+        self.own.apart([x.window_a()?, x.window_b()?], 0.0)
     }
 
-    /// [`PairBoxes::residual`] for a reader that decides on it: read on
-    /// the walls' first-order boxes where `decides` takes that reading
-    /// ([`NurbsBoxes::rect_box_unless`]).
-    pub(crate) fn residual_unless(
-        &self,
-        x: Box4,
-        decides: impl Fn(&[Interval; 3]) -> bool,
-    ) -> [Interval; 3] {
-        let (a, b) = (
-            x.window_a().map(|w| self.a.rect_read(w)),
-            x.window_b().map(|w| self.b.rect_read(w)),
-        );
-        // Each wall's first-order box, or (`met`) its met box.
-        let gap = |met: bool| {
-            let read = |r: &Option<RectRead<'_, '_, T>>| {
-                r.as_ref()
-                    .map_or_else(refused_box, |r| if met { r.met() } else { r.first() })
-            };
-            let (a, b) = (read(&a), read(&b));
-            [a.x - b.x, a.y - b.y, a.z - b.z]
+    /// An enclosure of `F = S₁ − S₂` over `x`, per component.
+    pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
+        let read = |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>| {
+            w.map_or_else(refused_box, |w| n.rect_box(w))
         };
-        let first = gap(false);
-        if decides(&first) {
-            return first;
-        }
-        gap(true)
+        let (a, b) = (read(&self.a, x.window_a()), read(&self.b, x.window_b()));
+        [a.x - b.x, a.y - b.y, a.z - b.z]
     }
 
     /// An enclosure of `F`'s Jacobian over `x`: column `j` is `∂F/∂xⱼ`,
@@ -450,12 +435,7 @@ fn face_walk<T: CertifiedBounds>(
         return Err(None);
     }
     let walked = bisect_within([(x, 0)], pieces, |(x, depth)| {
-        if pair
-            .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
-            .iter()
-            .any(|c| sign(*c).is_some())
-            || covered(x, skip, SKIP_CUTS)
-        {
+        if pair.apart(x) == Some(true) || covered(x, skip, SKIP_CUTS) {
             return Step::Settled;
         }
         match krawczyk(pair, x, free) {

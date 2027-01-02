@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use geom_core::Real;
 
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::Cell;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, SolidKey};
@@ -63,14 +62,16 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// **The cells of a result its door made.**
 ///
 /// A cell is *carried* only where the door left both the cell and the
-/// material round it as they were. What two carried cells do to each other,
-/// the operand's cells already did, so no gate reads that pair again. Every
-/// other cell is *made*:
+/// material round it as they were, and it is carried from the operand that
+/// holds it. What two cells carried from one operand do to each other, that
+/// operand's cells already did, so no gate reads that pair again. No operand
+/// holds a cell of one beside a cell of the other, so what those two do is
+/// the door's, and its gate reads it. Every other cell is *made*:
 ///
 /// - **the cell**: an image is carried where it holds one cell of the
 ///   operand unmoved, a copy of it included, or is a piece of a divided
 ///   cell on that cell's carrier. One the door minted, moved, or grew by a
-///   merge is made;
+///   merge or a join is made;
 /// - **the material round it**: a face has material on one side, which its
 ///   sense says. An edge or a vertex has it between the faces round it, so
 ///   it is carried where those faces are carried and are the images of the
@@ -83,8 +84,25 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// carried is made.
 #[derive(Clone, Debug)]
 pub(crate) struct MadeCells {
-    carried: Arc<BTreeSet<Cell>>,
-    descent: Arc<SolidDescent>,
+    /// Each carried cell, with the operands it is carried from.
+    carried: Arc<BTreeMap<Cell, CarriedFrom>>,
+    pieces: Arc<Pieces>,
+}
+
+/// The operands, a door's first and its second, that hold a carried cell. A
+/// door of one operand carries from the first.
+pub(crate) type CarriedFrom = [bool; 2];
+
+/// Which solids of a result are one piece, whose cells the gate does not
+/// read against each other.
+#[derive(Clone, Debug)]
+enum Pieces {
+    /// Those that descend from one solid of the operand: what its parts do
+    /// to each other is that solid's own.
+    Descent(SolidDescent),
+    /// Those that one run left, by the run: its own gate read them against
+    /// each other.
+    Runs(BTreeMap<SolidKey, usize>),
 }
 
 impl MadeCells {
@@ -149,7 +167,7 @@ impl MadeCells {
             carried.extend(
                 unmoved(cell)
                     .into_iter()
-                    .filter(|&image| material_kept(cell, image)),
+                    .filter(|&image| !grown.contains(&image) && material_kept(cell, image)),
             );
         }
         let origins = FaceOrigins::of(
@@ -166,21 +184,49 @@ impl MadeCells {
             })
             .collect();
         Self {
-            carried: Arc::new(carried),
-            descent: Arc::new(descent),
+            carried: Arc::new(carried.into_iter().map(|c| (c, [true, false])).collect()),
+            pieces: Arc::new(Pieces::Descent(descent)),
         }
     }
 
-    /// Which operand solids each solid of the result descends from.
-    pub(crate) fn descent(&self) -> &SolidDescent {
-        &self.descent
+    /// **What an operation left in several runs, assembled**: the cells that
+    /// its runs `carried`, each with the operands it is carried from, and the
+    /// solids of each run's result. A run's own gate read its solids against
+    /// each other, so what is read here is one run's against another's.
+    pub(crate) fn of_runs(
+        carried: BTreeMap<Cell, CarriedFrom>,
+        runs: impl IntoIterator<Item = Vec<SolidKey>>,
+    ) -> Self {
+        let runs = runs.into_iter().enumerate();
+        let of = runs.flat_map(|(run, solids)| solids.into_iter().map(move |solid| (solid, run)));
+        Self {
+            carried: Arc::new(carried),
+            pieces: Arc::new(Pieces::Runs(of.collect())),
+        }
+    }
+
+    /// The cells it carried.
+    pub(crate) fn carried(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.carried.keys().copied()
+    }
+
+    /// Which operand solids each solid of the result descends from; none is
+    /// stated of what several runs left ([`Self::of_runs`]).
+    pub(crate) fn descent(&self) -> SolidDescent {
+        match &*self.pieces {
+            Pieces::Descent(descent) => descent.clone(),
+            Pieces::Runs(_) => SolidDescent::new(),
+        }
     }
 
     /// **A finding for each solid of the result whose descent does not
     /// read**, against each other solid: no pair of its cells is read
     /// ([`Self::reads`]), and the door says so.
     pub(crate) fn undescended(&self) -> Vec<ValidationError> {
-        let solids = || self.descent.iter();
+        let Pieces::Descent(descent) = &*self.pieces else {
+            return Vec::new();
+        };
+        let solids = || descent.iter();
         solids()
             .filter(|(_, from)| from.is_empty())
             .flat_map(|(&a, _)| {
@@ -199,24 +245,37 @@ impl MadeCells {
 
     /// Whether the door made `cell`.
     pub(crate) fn made(&self, cell: Cell) -> bool {
-        !self.carried.contains(&cell)
+        !self.carried.contains_key(&cell)
     }
 
     /// **Whether the door's gate reads this pair**, each cell with the
-    /// solid it is of: at least one cell of them made, of two solids that
-    /// descend from different solids of the operand. What the parts of one
-    /// operand solid do to each other is that solid's own, which this gate
-    /// does not ask. A solid whose descent does not read is read against
-    /// nothing, and said so ([`Self::undescended`]).
+    /// solid it is of: two cells that no one operand holds as they stand, at
+    /// least one of them made or each carried from another operand, of two
+    /// solids that are not one piece ([`Pieces`]). A solid whose descent does
+    /// not read is read against nothing, and said so
+    /// ([`Self::undescended`]).
     pub(crate) fn reads(
         &self,
         (x, of_x): (Cell, Option<SolidKey>),
         (y, of_y): (Cell, Option<SolidKey>),
     ) -> bool {
-        let of =
-            |solid: Option<SolidKey>| self.descent.get(&solid?).filter(|from| !from.is_empty());
-        let apart = matches!((of(of_x), of(of_y)), (Some(a), Some(b)) if a.is_disjoint(b));
-        apart && (self.made(x) || self.made(y))
+        let (Some(of_x), Some(of_y)) = (of_x, of_y) else {
+            return false;
+        };
+        let apart = match &*self.pieces {
+            Pieces::Descent(descent) => {
+                let of = |solid| descent.get(&solid).filter(|from| !from.is_empty());
+                matches!((of(of_x), of(of_y)), (Some(a), Some(b)) if a.is_disjoint(b))
+            }
+            Pieces::Runs(runs) => {
+                matches!((runs.get(&of_x), runs.get(&of_y)), (Some(a), Some(b)) if a != b)
+            }
+        };
+        let held = match (self.carried.get(&x), self.carried.get(&y)) {
+            (Some(x), Some(y)) => (x[0] && y[0]) || (x[1] && y[1]),
+            _ => false,
+        };
+        apart && !held
     }
 }
 
@@ -262,11 +321,12 @@ pub struct MadeRead {
     pub rows: Vec<crate::OwnRow>,
     /// The pairs it could not read. None refuses the door.
     pub unread: Vec<ValidationError>,
-    /// The overlaps that material the door added makes, each once. None
-    /// refuses the door.
+    /// The solids that overlap in material the door added, each two once
+    /// however many places they meet in, and whichever of them the door added
+    /// to. None refuses the door.
     pub overlaps: Vec<AddedPair>,
-    /// The pairs of that material and another solid whose overlap was not
-    /// decided. None refuses the door.
+    /// The solids that may overlap so, which was not decided, each two once
+    /// and none that is in `overlaps`. None refuses the door.
     pub undecided: Vec<AddedPair>,
     /// Which operand solids each solid of the result descends from, where
     /// both hold two or more: every pair of solids that share none was
@@ -281,8 +341,8 @@ pub struct MadeRead {
 pub struct AddedPair {
     /// A face the door made that bounds the material it added.
     pub added: FaceKey,
-    /// A face of the other solid: where the two overlap, one that reaches into
-    /// that material, or any of the solid that holds it whole.
+    /// A face of the other solid near where they overlap, or may; any of it
+    /// where that solid holds the material whole.
     pub reached: FaceKey,
 }
 
@@ -298,12 +358,40 @@ pub enum AddedMaterial {
     Nothing,
     /// Some, read by the door against every other solid of its operand.
     Reaching {
-        /// Each other solid it certainly overlaps, once.
+        /// Two solids that it makes overlap, each two once.
         overlaps: Vec<AddedPair>,
-        /// Each other solid it is neither certified clear of nor certified
-        /// to overlap, once.
+        /// Two solids that it is neither certified to keep clear nor certified
+        /// to make overlap, each two once.
         undecided: Vec<AddedPair>,
     },
+}
+
+impl AddedMaterial {
+    /// What a door `found` of the material it added to `result`, each pair
+    /// with whether the two certainly overlap: **one pair for each two
+    /// solids**, whichever of them the material was added to, an overlap
+    /// before a pair that was not decided, and the first found.
+    pub fn reaching<T: Real>(
+        result: &Body<T>,
+        found: impl IntoIterator<Item = (AddedPair, bool)>,
+    ) -> Self {
+        let mut said: BTreeMap<_, (AddedPair, bool)> = BTreeMap::new();
+        for (pair, overlaps) in found {
+            let [a, b] = [pair.added, pair.reached].map(|f| result.solid_of_face(f));
+            let held = said.entry((a.min(b), a.max(b))).or_insert((pair, overlaps));
+            if overlaps && !held.1 {
+                *held = (pair, overlaps);
+            }
+        }
+        let of = |sure: bool| {
+            let said = said.values().filter(move |(_, overlaps)| *overlaps == sure);
+            said.map(|&(pair, _)| pair).collect()
+        };
+        Self::Reaching {
+            overlaps: of(true),
+            undecided: of(false),
+        }
+    }
 }
 
 /// **What a door hands its gate beside the body** where the gate reads
@@ -360,10 +448,9 @@ pub struct FinishedMade<T: crate::AtRestPolicy> {
 mod rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     use super::MadeCells;
+    use crate::Cell;
     use crate::lineage::{Fate, Holders, Lineage, SourceGeometry};
     use crate::test_support::brick;
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    use crate::Cell;
     use crate::{Body, FaceKey, SolidKey};
     use geom_core::Tol;
 
@@ -457,6 +544,33 @@ mod rows {
         assert!(made.undescended().is_empty());
     }
 
+    /// **Of what several runs left, a pair of carried cells is read where no
+    /// one operand holds both**: the solids of three runs, a cell of each
+    /// carried from A, from B and from both. Two solids of one run are not
+    /// read. Red where a cell's operand is not asked.
+    #[test]
+    fn two_cells_carried_from_two_operands_are_read() {
+        let (body, solids) = bricks(4);
+        let face = |k: usize| {
+            let f = body.faces_of_solid(solids[k]).unwrap()[0];
+            (Cell::Face(f), Some(solids[k]))
+        };
+        let [of_a, of_b, of_both, beside] = [face(0), face(1), face(2), face(3)];
+        let carried = [
+            (of_a.0, [true, false]),
+            (of_b.0, [false, true]),
+            (of_both.0, [true, true]),
+        ];
+        let runs = [vec![solids[0], solids[3]], vec![solids[1]], vec![solids[2]]];
+        let made = MadeCells::of_runs(carried.into_iter().collect(), runs);
+        assert!(made.reads(of_a, of_b), "no operand holds the two");
+        assert!(!made.reads(of_a, of_both), "A holds both");
+        assert!(!made.reads(of_b, of_both), "B holds both");
+        assert!(made.reads(beside, of_b), "one of them made");
+        assert!(!made.reads(beside, of_a), "two solids of one run");
+        assert!(made.undescended().is_empty());
+    }
+
     /// **A solid no face of which traces to the operand is said**, once
     /// against each other solid, since none of its pairs is read.
     #[test]
@@ -522,7 +636,7 @@ mod rows {
         crate::Made {
             cells: Some(MadeCells {
                 carried: std::sync::Arc::default(),
-                descent: std::sync::Arc::new(descent.collect()),
+                pieces: std::sync::Arc::new(super::Pieces::Descent(descent.collect())),
             }),
             rows_before: 0,
             added: crate::AddedMaterial::Nothing,
@@ -558,6 +672,109 @@ mod rows {
         }
     }
 
+    /// **An edge that a door names as grown is made**, the faces round it kept.
+    /// Red where faces alone are read as grown.
+    #[test]
+    fn a_grown_edge_is_made() {
+        let (body, _) = bricks(1);
+        let (edge, _) = body.edges().next().unwrap();
+        let grown = Lineage::new().with_grown([Cell::Edge(edge)]);
+        assert!(MadeCells::of(&body, &grown, &body).made(Cell::Edge(edge)));
+        assert!(!MadeCells::of(&body, &Lineage::new(), &body).made(Cell::Edge(edge)));
+    }
+
+    /// **A record on a cell that the door made goes where the materials meet and
+    /// the door says so, and refuses where it does not say so**: a wedge whose
+    /// edge lies on a base's side and that leans into the base, with the records
+    /// of that edge. Leaning off it, the records stay. Red where a record goes
+    /// for no stated reason, and where the overlap refuses.
+    #[test]
+    fn a_record_on_a_made_edge_goes_with_the_overlap_the_door_states() {
+        let tol = Tol::witness();
+        let ring = |ring: &[(f64, f64)], z: (f64, f64)| {
+            crate::test_support::prism_z::<f64>(ring, z.0, z.1, tol).body
+        };
+        let leaning = |to: (f64, f64), stated: bool| {
+            let mut body = ring(
+                &[(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 1.0)],
+                (0.0, 1.0),
+            );
+            let wedge = ring(&[(1.0, 1.0), to, (1.2, 1.5)], (0.2, 0.8));
+            crate::graft_disjoint_all_keyed(&mut body, &wedge).unwrap();
+            let solids: Vec<SolidKey> = body.solids().map(|(s, _)| s).collect();
+            let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let on = |v| (at(v).x - 1.0).abs() < 1e-12 && (at(v).y - 1.0).abs() < 1e-12;
+            let ends: Vec<_> = body.vertices().map(|(v, _)| v).filter(|&v| on(v)).collect();
+            let edge = body.edges().map(|(e, _)| e).find(|&e| {
+                let (a, b) = body.edge_vertices(e).unwrap();
+                on(a) && on(b)
+            });
+            let side = body
+                .faces_of_solid(solids[0])
+                .unwrap()
+                .into_iter()
+                .find(|&f| {
+                    let corners = body
+                        .vertices()
+                        .filter(|&(v, _)| body.faces_of_vertex(v).unwrap().contains(&f));
+                    corners
+                        .map(|(v, _)| at(v).y)
+                        .all(|y| (y - 1.0).abs() < 1e-12)
+                });
+            let side = Cell::Face(side.unwrap());
+            let cells = ends.iter().copied().map(Cell::Vertex);
+            let records = cells.chain([Cell::Edge(edge.unwrap())]).map(|cell| {
+                let pair = crate::Contact::new(&body, cell, side).unwrap();
+                crate::Cited::new(pair, crate::Cites::decided(0))
+            });
+            let records: crate::ContactRecords = records.collect();
+            assert_eq!(records.len(), 3, "FIXTURE: the edge and its two ends");
+            let mut made = all_made(&[(solids[0], &solids[..1]), (solids[1], &solids[1..])]);
+            let pair = crate::AddedPair {
+                added: body.faces_of_solid(solids[0]).unwrap()[0],
+                reached: body.faces_of_solid(solids[1]).unwrap()[0],
+            };
+            made.added = crate::AddedMaterial::Reaching {
+                overlaps: if stated { vec![pair] } else { Vec::new() },
+                undecided: Vec::new(),
+            };
+            let built = crate::finish::Built::of(body).recording(records);
+            let read = crate::AtRestBody::validate_made(built, &made, tol);
+            read.map(|read| crate::FinishedBody::records(&read.body).len())
+        };
+        let (into, off) = ((1.5, 0.5), (1.5, 1.2));
+        assert_eq!(leaning(into, true), Ok(0), "the overlap answers for it");
+        assert!(leaning(into, false).is_err(), "nothing answers for it");
+        assert_eq!(leaning(off, true), Ok(3), "a touch stays");
+    }
+
+    /// **Two solids are said once**, whichever of them the material was added
+    /// to: an overlap in place of what was not decided, and the first of
+    /// either.
+    #[test]
+    fn two_solids_are_one_pair_of_the_added_material() {
+        let (body, solids) = bricks(3);
+        let face = |s: usize, k: usize| body.faces_of_solid(solids[s]).unwrap()[k];
+        let pair = |a: usize, b: usize, k: usize| crate::AddedPair {
+            added: face(a, k),
+            reached: face(b, k),
+        };
+        let found = [
+            (pair(0, 1, 0), false),
+            (pair(1, 0, 0), true),
+            (pair(0, 1, 1), true),
+            (pair(0, 2, 0), false),
+            (pair(2, 0, 1), false),
+        ];
+        assert_eq!(
+            crate::AddedMaterial::reaching(&body, found),
+            crate::AddedMaterial::Reaching {
+                overlaps: vec![pair(1, 0, 0)],
+                undecided: vec![pair(0, 2, 0)],
+            }
+        );
+    }
+
     /// What the gate reads of `body`, every cell of it made.
     fn read(body: Body<f64>, made: &crate::Made) -> crate::MadeRead {
         crate::AtRestBody::validate_made(crate::finish::Built::of(body), made, Tol::witness())
@@ -566,10 +783,9 @@ mod rows {
     }
 
     /// **A made touch whose sides do not read is said undecided**: a wedge
-    /// stands on a base along its edge, and one of its walls leaves the
-    /// base's top by an angle in the band, so which side of the top it goes
-    /// to is not decided. Red where such a touch is dropped with the old
-    /// overlaps.
+    /// stands on a base along its edge, and one of its walls goes down into
+    /// the base's top by an angle in the band, so whether the two overlap is
+    /// not decided. Red where such a touch is dropped with the old overlaps.
     #[test]
     fn a_made_touch_whose_sides_do_not_read_is_undecided() {
         let tol = Tol::witness();
@@ -586,7 +802,7 @@ mod rows {
         let clear = wedge_on(0.5);
         assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
         assert!(!clear.rows.is_empty(), "the premise: the edge rests");
-        let in_band = wedge_on(3.0 * tol.eps());
+        let in_band = wedge_on(-3.0 * tol.eps());
         let edge = |x| matches!(x, crate::EntityId::Edge(_));
         assert!(
             in_band.unread.iter().any(|finding| matches!(

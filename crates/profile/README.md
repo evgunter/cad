@@ -117,7 +117,7 @@ loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
 put there), so words sit among a sketch's other loops in its own
 coordinates. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`). No table of vertices exists at rest, since
 a second vocabulary could be added later and never removed. The reader
 denies an unknown key (`deny_unknown_fields`), so a file with one
 refuses. A profile is 2-D: it reads no plane, and a construction over it
@@ -425,7 +425,9 @@ turn over a lever of its own.
   they are the circle's. The leg's vertices keep the slopes they were
   drawn with.
 - **A replay takes the form from the record.** A recorded ellipse arc is
-  kept with nothing asked. A recorded circle's arc has to stand in over the
+  kept with nothing asked. So the choice that kept it leaves nothing on the
+  log either (audit row F103), and a box is compared with its witness by
+  what both decide. A recorded circle's arc has to stand in over the
   whole box, or the replay refuses at the segment's shape. *Not yet:* a body
   built where the ellipse is a circle cannot have its slider's whole range
   checked

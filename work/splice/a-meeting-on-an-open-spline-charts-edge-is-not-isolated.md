@@ -4,7 +4,7 @@ kind: issue
 title: The spline-face arm isolates no meeting on an open chart's domain edge, so a span crossing there refuses
 status: open
 opened: 2026-10-27
-priority: P2
+priority: P3
 cost: M
 refs: [an-analytic-edge-against-a-nurbs-face-has-no-crossing-lane, a-spline-faces-trim-reads-nothing-at-a-closed-seam-or-a-pole]
 ---
@@ -31,6 +31,14 @@ the edge inside itself, not at an end, refuses for want of a box that isolates
 the meeting. An end on the edge is the end's box's to read (`holds_an_end`),
 and a crossing on **a closed chart's seam** is read across it, in the chart's
 cover (`Cover`, `closed_wall_rows.rs`).
+
+**No body is known to reach it.** A face's edge that lies on the chart's edge is
+split where it crosses the other body's edges, before a span is read against the
+face (`boolean/reduce.rs`, `spline_interior`: "the boundary pass read the edge's
+interior clear of the boundary"), so by then a crossing there is an end. Where
+the face is trimmed inside the chart, the chart's edge is off the face and the
+walk leaves it out. The two lofts that this row once named refuse for another
+cause: `a-sliver-at-the-floor-beside-an-end-on-a-walls-side-reaches-no-end`.
 
 ## The likely fix
 
