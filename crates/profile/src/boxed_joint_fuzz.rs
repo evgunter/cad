@@ -639,7 +639,8 @@ fn two_arcs_cleared_between_the_ends_they_share_cross_nowhere_over_a_box() {
                         sweep,
                     })
                 };
-                built(a, b, segment, band)
+                // Its centre and sweep are of its ends, so they are its construction's own.
+                build_seg(a, b, segment, Consistency::ByConstruction, band).ok()
             };
             let (one, two) = (seg("one", arcs[0], false)?, seg("two", arcs[1], true)?);
             let ends = [SharedEnds::EndToStart, SharedEnds::StartToEnd];
