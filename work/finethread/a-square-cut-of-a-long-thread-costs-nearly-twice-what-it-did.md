@@ -2,10 +2,11 @@
 id: a-square-cut-of-a-long-thread-costs-nearly-twice-what-it-did
 kind: issue
 title: A square cut of a long thread costs nearly twice what it did on 2026-12-27
-status: open
+status: dispatched
 opened: 2027-01-02
 priority: P2
 cost: M
+branch: finethread/long-thread-cuts
 ---
 
 
