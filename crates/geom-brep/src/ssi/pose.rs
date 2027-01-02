@@ -457,7 +457,7 @@ pub(crate) const PROOF_NOT_MOVED: &str = "a branch proved about its anchor whose
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::super::certify::Lane;
-    use super::super::{ChartedNurbs, ImplicitSection, SsiDomain};
+    use super::super::{ChartedNurbs, ImplicitSection, SsiScale};
     use super::*;
     use crate::LocusCertificate;
     use geom::Frame;
@@ -540,16 +540,14 @@ mod tests {
         let anchor = Anchor::of_net(&[&wall], plane.frame().map(|f| f.origin()));
         assert_eq!(anchor.offset().to_array(), [0.0, 900.0, 0.0]);
         let (posed_plane, posed_wall) = (anchor.partner(&plane), anchor.wall(&wall));
-        let domain = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.2),
+        let scale = SsiScale {
             extent: 4.0,
-            half_extent: 2.0,
             floor_scale: 1.0,
         };
         let section = ImplicitSection::within(
             &posed_plane,
             (&posed_wall, ChartedNurbs::mint),
-            domain,
+            scale,
             band(),
             super::super::SSI_MAX_STEPS,
         )

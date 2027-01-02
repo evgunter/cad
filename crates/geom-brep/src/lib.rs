@@ -459,12 +459,12 @@ pub use shared_run::{
 };
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
-    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane,
-    Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection,
-    JetFrame, SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, Section, SectionAt, SectionReading,
+    ChartLayout, ChartSide, ChartSpeedRefusal, ChartedNurbs, ExhaustLane, Exhaustiveness,
+    ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal, ImplicitSection, JetFrame,
+    SSI_FIT_DEGREE, SSI_FLOOR, SSI_MAX_STEPS, ScaleField, Section, SectionAt, SectionReading,
     SectionRoot, SettleStop, SplineRect, SsiBoundaryContact, SsiBranch, SsiCertificate,
-    SsiDecision, SsiDomain, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiScale, SsiTube,
-    StepFault, StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
+    SsiDecision, SsiError, SsiLimb, SsiOperand, SsiOutcome, SsiScale, SsiTube, StepFault,
+    StepperMode, TangentPair, TorusPair, TraceDecision, TubeDegeneracy, Unsettled,
     boundary_section, certify_rung3, cone_torus_ssi, cylinder_torus_ssi, plane_nurbs_ssi,
     plane_torus_ssi, sphere_torus_ssi, spline_is_c1_in, spline_jet, torus_torus_ssi,
     trace_plane_nurbs_uncertified,

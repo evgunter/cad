@@ -72,7 +72,7 @@ pub(super) fn whole(
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     let partner = pose.partner().clone();
-    let reading = ImplicitSection::of(&partner, pose.net(), pose.domain(), band)
+    let reading = ImplicitSection::of(&partner, pose.net(), pose.scale(), band)
         .map_err(super::super::whole_reading_refused)?
         .on_grid(pose.grid());
     let form = reading.form().clone();
@@ -117,9 +117,9 @@ pub(super) fn section(
         return Ok(pose.section(Components::Counted(Vec::new())));
     }
     door(&form, pose.net(), band)?;
-    let domain = pose.domain();
+    let scale = pose.scale();
     let partner = pose.partner().clone();
-    let reading = ImplicitSection::of(&partner, pose.net(), domain, band)
+    let reading = ImplicitSection::of(&partner, pose.net(), scale, band)
         .map_err(super::super::whole_reading_refused)?
         .on_grid(pose.grid());
     let reach = {
@@ -320,7 +320,7 @@ fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
     let form = ImplicitForm::of(pose.partner()).expect("the partner's form");
     let partner = pose.partner().clone();
     let reading =
-        ImplicitSection::of(&partner, pose.net(), pose.domain(), band).expect("the pair is read");
+        ImplicitSection::of(&partner, pose.net(), pose.scale(), band).expect("the pair is read");
     sweep::sweep(
         reading.boxes(),
         &form,

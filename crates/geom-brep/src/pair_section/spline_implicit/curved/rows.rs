@@ -1146,7 +1146,7 @@ fn a_nearly_osculating_node_is_listed() {
     let ball = sphere(pt(0.0, 0.0, 1.0), 1.0);
     let pose = super::SplineImplicitPose::of(&ball, &wall).expect("a sphere and a spline");
     let form = ImplicitForm::of(pose.partner()).expect("a sphere's form");
-    let reading = ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band())
+    let reading = ImplicitSection::of(pose.partner(), pose.net(), pose.scale(), band())
         .expect("the pair is read");
     const READS: usize = 1000;
     let before = crate::ssi::node::about_middle_reads();

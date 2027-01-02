@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use geom_brep::ChartedNurbs;
 use geom_brep::SectionAt;
 use geom_brep::ssi::{
-    BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain, SsiError,
+    BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiError, SsiScale,
 };
 use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
@@ -2487,32 +2487,6 @@ pub(crate) fn line_crossing<T: geom_brep::ScalarLanes>(
     )
 }
 
-/// **The farthest a wall stands from `at`, from above**: the radius of
-/// the ball about `at` holding its control net's hull
-/// ([`geom::cover::Cover::net`], [`geom_brep::ExtentBall::of_cover_from`]),
-/// which holds the wall. A net with a point that is not finite has no
-/// hull, and is refused as the SSI door refuses its operand, by that
-/// point ([`SsiError::OperandNotFinite`]).
-fn net_reach_from(
-    wall: &NurbsSurface<f64>,
-    at: Point3<f64>,
-    operand: &'static str,
-) -> Result<f64, SectionVerdict> {
-    geom::cover::Cover::net(wall.control().to_vec())
-        .map(|net| geom_brep::ExtentBall::of_cover_from(Some(&net), at).radius())
-        .ok_or_else(|| {
-            let index = wall
-                .control()
-                .iter()
-                .position(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
-                .unwrap_or_default();
-            SectionVerdict::Ssi(SsiError::OperandNotFinite {
-                operand,
-                datum: geom_brep::ssi::OperandDatum::ControlPoint(index),
-            })
-        })
-}
-
 /// Newton's fixed step count on an analytic root: quadratic from a seed
 /// one offset away, so far more than the digits need.
 ///
@@ -2539,7 +2513,6 @@ fn plane_wall_section<'w, 's>(
     let Surface::Plane { frame, .. } = *plane else {
         unreachable!("the spline lane is handed a plane")
     };
-    let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
     let (carrier, line) = match level_row(wall, frame, extent, band)? {
@@ -2552,20 +2525,7 @@ fn plane_wall_section<'w, 's>(
         ),
         Some(Err(v)) => return Ok(Err(v)),
         None => {
-            // The chart lane only checks the slab and keys its pass on
-            // it (`SsiDomain::half_extent`): the wall's rectangle bounds
-            // the search. It is the ball about the plane's origin holding
-            // the wall's control net's hull, where the section lies.
-            // `level_row` has read every control row already, and refuses a
-            // net with a point that is not finite in band, so this refusal
-            // is not reached from here; it stands as the pair's does.
-            let half_extent = match net_reach_from(wall, origin, "the plane's wall") {
-                Ok(half) => half,
-                Err(refused) => return Ok(Err(refused)),
-            };
-            let domain = SsiDomain {
-                center: origin,
-                half_extent,
+            let scale = SsiScale {
                 extent: extent.length(),
                 floor_scale: 1.0,
             };
@@ -2574,7 +2534,7 @@ fn plane_wall_section<'w, 's>(
             let reading = match geom_brep::ImplicitSection::read_about(
                 plane,
                 (wall, chart_of(chart)),
-                domain,
+                scale,
                 band,
                 mid,
             ) {
@@ -2681,19 +2641,7 @@ fn pair_section<'w, 's>(
 ) -> Result<Result<NurbsCurve3<f64>, SectionVerdict>, Indeterminate> {
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
-    // The rectangles bound the search, and the chart lane only checks the
-    // slab and keys its pass on it (`SsiDomain::half_extent`). It holds
-    // the section, which lies in both walls' control nets' hulls.
-    let (near_a, near_b) = match (
-        net_reach_from(a.net, mid, "the pair's first wall"),
-        net_reach_from(b.net, mid, "the pair's second wall"),
-    ) {
-        (Ok(a), Ok(b)) => (a, b),
-        (Err(refused), _) | (_, Err(refused)) => return Ok(Err(refused)),
-    };
-    let domain = SsiDomain {
-        center: mid,
-        half_extent: near_a.min(near_b),
+    let scale = SsiScale {
         extent: extent.length(),
         floor_scale: 1.0,
     };
@@ -2702,7 +2650,7 @@ fn pair_section<'w, 's>(
     let reading = match geom_brep::Section::branch_about(
         (a.net, chart_of(a.chart)),
         (b.net, chart_of(b.chart)),
-        domain,
+        scale,
         band,
         mid,
     ) {
@@ -3657,7 +3605,7 @@ mod square {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod regions {
-    use super::{SectionVerdict, Wall, net_reach_from, pair_section, plane_wall_section, wall_row};
+    use super::{SectionVerdict, Wall, pair_section, plane_wall_section, wall_row};
     use geom::{Curve3, NurbsSurface, Surface};
     use geom_brep::ssi::ChartAxis;
     use geom_core::spline::KnotVector;
@@ -3690,11 +3638,8 @@ mod regions {
     /// **A wall whose net holds a point that is not finite is refused by
     /// that point, as the SSI door refuses its operand**: the pair section
     /// refuses a wall whose last control point's height is NaN as
-    /// `OperandNotFinite` at control point 8, before any slab is read; the
-    /// plane × wall section's level-row reading reads the net first and
-    /// refuses in band, so its slab's refusal is not reached. Red against
-    /// a slab read from the net regardless (a NaN half-extent then
-    /// refuses as the domain's).
+    /// `OperandNotFinite` at control point 8; the plane × wall section's
+    /// level-row reading reads the net first and refuses in band.
     #[test]
     fn a_wall_with_a_point_that_is_not_finite_is_refused_by_that_point() {
         let finite = net(&|_, _| 0.0);
@@ -3725,28 +3670,6 @@ mod regions {
         );
         let pair = pair_section(wall(&finite), wall(&corrupt), &old, span, lever(), band());
         assert!(is_the_point(&pair), "the pair's wall: {pair:?}");
-    }
-
-    /// **A wall's reach from a point is its control net's far corner**:
-    /// the level net over `[0, 1]²` stands `√2` from the origin at its
-    /// corner `(1, 1, 0)`, and `√1.25` from `(0.5, 0, 0)`. Red against the
-    /// slab read as twice the reach plus a lever, and against a reach
-    /// read from the net's own centre.
-    #[test]
-    fn a_walls_reach_is_its_nets_far_corner() {
-        let wall = net(&|_, _| 0.0);
-        let close = |got: f64, want: f64| (got - want).abs() <= 1e-12;
-        let from_origin = net_reach_from(&wall, Point3::origin(), "a wall").expect("a finite net");
-        assert!(
-            close(from_origin, 2f64.sqrt()),
-            "from the origin: {from_origin}"
-        );
-        let from_edge =
-            net_reach_from(&wall, Point3::new(0.5, 0.0, 0.0), "a wall").expect("a finite net");
-        assert!(
-            close(from_edge, 1.25f64.sqrt()),
-            "from the edge: {from_edge}"
-        );
     }
 
     /// **A plane holding a wall's boundary row is that row.** The wall

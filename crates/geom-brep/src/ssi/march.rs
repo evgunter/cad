@@ -1735,7 +1735,7 @@ fn crossing_sine<const N: usize>(sys: &impl TransversalityData<N>, x: &[f64; N])
 
 /// The feature's extent as an arm.
 fn feature_lever(extent: f64) -> geom_core::Lever<f64> {
-    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+    // Unsourced lever: `SsiScale::extent`, a feature extent the caller names as a plain number, not read from geometry.
     geom_core::Lever::unsourced(extent)
 }
 

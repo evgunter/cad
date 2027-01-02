@@ -7,7 +7,7 @@
 
 use geom::{Frame, NurbsSurface, Radius, Surface};
 use geom_brep::ImplicitSection;
-use geom_brep::ssi::SsiDomain;
+use geom_brep::ssi::SsiScale;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -38,9 +38,7 @@ fn strip(stretch: f64, rise: f64) -> NurbsSurface<f64> {
 #[test]
 fn a_rod_grazing_a_long_strip_meets_it_in_one_loop() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let domain = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.1),
-        half_extent: 4.0,
+    let scale = SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     };
@@ -71,7 +69,7 @@ fn a_rod_grazing_a_long_strip_meets_it_in_one_loop() {
             ),
             radius: Radius::fixture(r, Tol::witness()),
         };
-        let found = match ImplicitSection::of(&rod, &wall, domain, band).and_then(|s| s.all()) {
+        let found = match ImplicitSection::of(&rod, &wall, scale, band).and_then(|s| s.all()) {
             Ok(found) => found,
             Err(e) => {
                 wrong.push(format!("{what}: {e:?}"));

@@ -550,8 +550,8 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     use crate::pair_section::{ClassCarrier, Components, PadsStop};
     let (w, p) = (wall(1.0), rod(1.0, 0.09));
     let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a cylinder");
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
-        .expect("the pair is read");
+    let reading =
+        crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).expect("the pair is read");
     let form = reading.form().clone();
     let out = super::Whole::read(reading, |r| Ok(r.read_all().expect("the pair reads whole")))
         .expect("the pass reads");
@@ -787,8 +787,8 @@ fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
     use crate::ssi::SsiError;
     let (p, w) = (level(0.0), wall(1.0));
     let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
-        .expect("the pair is read");
+    let reading =
+        crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).expect("the pair is read");
     let form = reading.form().clone();
     let mut read = super::Whole::read(reading, |r| Ok(r.read_all().expect("the pair reads whole")))
         .expect("the pass reads");
@@ -859,8 +859,8 @@ fn a_wall_leaving_the_plane_at_its_corner_carries_none_by_name() {
 fn rows_read_off_another_pass_than_the_outcomes_refuse() {
     let (p, w) = (level(0.0), wall(1.0));
     let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
-        .expect("the pair is read");
+    let reading =
+        crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).expect("the pair is read");
     let got = super::Whole::read(reading, |r| {
         let mut out = r.read_all().expect("the pair reads whole");
         assert_eq!(out.boundary.len(), 1, "the rim is one side region");

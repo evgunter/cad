@@ -153,7 +153,7 @@ use crate::ssi::exhaust::UvRect;
 use crate::ssi::pose::Anchor;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
-    BranchEnd, BranchTip, ChartAxis, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+    BranchEnd, BranchTip, ChartAxis, RegionRow, SsiBoundaryContact, SsiBranch, SsiScale, SsiTube,
 };
 
 geom_core::decisions! {
@@ -638,16 +638,12 @@ impl SplineImplicitPose<f64> {
         }
     }
 
-    /// **The reading's domain**: the cube of the net's ball. The 1×2
-    /// trace marches on the wall's rectangle, which bounds it, against a
-    /// plane as against a curved partner, so no window bounds a march and
-    /// the domain carries only what the reading reads, the feature extent
-    /// and the accounting floor. The feature extent is the net ball's
-    /// diameter ([`super::domain_about`]).
+    /// **The sizes the reading is read at**: the feature extent is the
+    /// net ball's diameter ([`super::scale_of`]). The 1×2 trace marches on
+    /// the wall's rectangle, which bounds it.
     #[must_use]
-    pub fn domain(&self) -> SsiDomain {
-        let ball = self.ball();
-        super::domain_about(ball.center(), ball.radius(), ball.radius() * 2.0)
+    pub fn scale(&self) -> SsiScale {
+        super::scale_of(self.ball().radius() * 2.0)
     }
 }
 
@@ -684,7 +680,7 @@ impl Pivot {
         band: Band,
     ) -> Result<(crate::ImplicitSection<'a>, Band), SectionError> {
         let read_band = self.band(band)?;
-        let reading = crate::ImplicitSection::of(&self.plane, pose.net(), pose.domain(), read_band)
+        let reading = crate::ImplicitSection::of(&self.plane, pose.net(), pose.scale(), read_band)
             .map_err(super::whole_reading_refused)?
             .on_grid(pose.grid);
         Ok((reading.lifted(self.lift), read_band))

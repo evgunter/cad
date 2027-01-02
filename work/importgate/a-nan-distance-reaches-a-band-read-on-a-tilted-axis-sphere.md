@@ -65,3 +65,8 @@ reads refusing a non-finite input distinctly.
   every ε. **`generators_through` still returns that circle.** It should offer
   no meridian it cannot frame, as it already offers no parallel of no radius,
   and a row should ask it at a point a rounding off the pole.
+- 2027-01-02 (PR 12517): the overflowing spline section ends in other words.
+  No section is handed a box now, so `m7_8_cube.step` with a coordinate of
+  `1.E160` no longer reads "the domain's half-extent reads inf". It reads that
+  there is no finite bound on the wall's chart speed along `u`. That does not
+  name the file's number either.

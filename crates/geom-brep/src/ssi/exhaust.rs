@@ -404,8 +404,8 @@ impl FloorKind {
 /// What is wrong with a floor ([`FloorRefusal::fault`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FloorFault {
-    /// The floor in metres is not a positive finite length. The caller's
-    /// domain knobs (`extent`, `floor_scale`) are what it is made of.
+    /// The floor in metres is not a positive finite length. The scale the
+    /// caller hands in (`extent`, `floor_scale`) is what it is made of.
     NotALength,
     /// The floor in metres is a length, but divided by the chart speed
     /// it is not finite: the surface moves so slowly across its
@@ -473,7 +473,7 @@ impl FloorRefusal {
         let decision = match (self.fault, self.lane) {
             (FloorFault::NotALength, _) => {
                 return End::Text(
-                    "Recourse: give the domain a feature extent and floor scale whose \
+                    "Recourse: give the scale a feature extent and floor scale whose \
                      floors are positive finite lengths"
                         .into(),
                     Err(geom_core::ladder::Aborts),
@@ -539,7 +539,7 @@ impl core::fmt::Display for FloorRefusal {
         match self.fault {
             FloorFault::NotALength => write!(
                 f,
-                ", made of the domain's extent and floor scale, is not a positive finite \
+                ", made of the feature extent and the floor scale, is not a positive finite \
                  length, so the subdivision has no width to refine to"
             ),
             FloorFault::Overflows => write!(

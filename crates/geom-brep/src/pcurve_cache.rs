@@ -6142,7 +6142,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::ShortBranchUncertified { .. }
         | E::MarchStepInBand { .. }
         | E::MarchShortOfFit { .. }
-        | E::DomainUnusable { .. }
+        | E::ScaleUnusable { .. }
         | E::WrongLane { .. }
         | E::InvalidMarchTol { .. }
         | E::MarchTolMismatch { .. } => (

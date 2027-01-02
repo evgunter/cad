@@ -43,8 +43,9 @@
 //!
 //! What an arm in space searches is geometry: a ball the pair's pose gives
 //! ([`crate::PairPose::ball`]), which holds the whole section where a side
-//! is bounded and is the operation's region where none is. No door in
-//! space takes a box from its caller.
+//! is bounded and is the operation's region where none is. An arm on
+//! a chart searches the wall's own rectangle. No door takes a box from its
+//! caller.
 //!
 //! # The plane × NURBS arm
 //!
@@ -596,8 +597,8 @@ pub enum SsiError {
     /// (`edge_nurbs`'s `LadderEmpty`).
     TubeLadderEmpty {
         /// The extent the ladder was scaled from (meters): the caller's
-        /// extent at [`certify_rung3`], the domain's
-        /// feature extent at the marched doors.
+        /// extent at [`certify_rung3`], the scale's at the marched doors
+        /// ([`SsiScale::extent`]).
         extent: f64,
         /// The floor every rung fell below (meters).
         floor: f64,
@@ -920,13 +921,12 @@ pub enum SsiError {
         /// The classifier's diagnostic.
         cause: Indeterminate,
     },
-    /// A knob of the caller's [`SsiDomain`] is not usable: refused at
+    /// A knob of the caller's [`SsiScale`] is not usable: refused at
     /// the door, before anything reads it.
-    DomainUnusable {
+    ScaleUnusable {
         /// Which knob.
-        field: DomainField,
-        /// Its value (for the centre, the first coordinate that is not
-        /// finite).
+        field: ScaleField,
+        /// Its value.
         value: f64,
     },
     /// A decoupled marcher step tolerance was not a usable length.
@@ -1451,12 +1451,12 @@ impl core::fmt::Display for SsiError {
                 SsiDecision::Limb(*limb),
                 cause.payload()
             ),
-            Self::DomainUnusable { field, value } => {
+            Self::ScaleUnusable { field, value } => {
                 let (name, must) = field.words();
                 write!(
                     f,
-                    "the domain's {name} reads {value:e}, which is not {must}, so the \
-                     domain names no region to search"
+                    "the scale's {name} reads {value:e}, which is not {must}, so it sizes \
+                     no search"
                 )
             }
             Self::InvalidMarchTol { value } => write!(
@@ -1714,10 +1714,10 @@ impl SsiError {
                 format!("Recourse: give the {operand} a finite {datum}").into(),
                 Err(Aborts),
             ),
-            Self::DomainUnusable { field, .. } => {
+            Self::ScaleUnusable { field, .. } => {
                 let (name, must) = field.words();
                 End::Text(
-                    format!("Recourse: give the domain a {name} that is {must}").into(),
+                    format!("Recourse: give the scale a {name} that is {must}").into(),
                     Err(Aborts),
                 )
             }
@@ -2499,11 +2499,15 @@ pub struct SsiScale {
 impl SsiScale {
     /// The extent and the floor scale are positive finite numbers.
     fn check(&self) -> Result<(), SsiError> {
-        let fields = [
-            (DomainField::Extent, positive_finite(self.extent)),
-            (DomainField::FloorScale, positive_finite(self.floor_scale)),
-        ];
-        unusable(fields)
+        for (field, bad) in [
+            (ScaleField::Extent, positive_finite(self.extent)),
+            (ScaleField::FloorScale, positive_finite(self.floor_scale)),
+        ] {
+            if let Some(value) = bad {
+                return Err(SsiError::ScaleUnusable { field, value });
+            }
+        }
+        Ok(())
     }
 
     /// The accounting floor, in meters.
@@ -2541,54 +2545,6 @@ impl SsiScale {
     /// constant tied to ε") because that one is a proof obligation.
     fn seed_floor(&self) -> f64 {
         SSI_SEED_FLOOR * self.extent
-    }
-}
-
-/// **What a chart lane is handed beside its operands**: its
-/// [`SsiScale`]'s two sizes, and a place. The wall's knot rectangle
-/// bounds the search, so the centre and the half-extent are only checked
-/// and keyed (`work/ssi/chart-lane-domains-carry-a-half-extent-only-checked-and-keyed.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct SsiDomain {
-    /// Where the pair sits, checked finite.
-    pub center: Point3<f64>,
-    /// Its half-extent in meters, checked positive and finite.
-    pub half_extent: f64,
-    /// [`SsiScale::extent`].
-    pub extent: f64,
-    /// [`SsiScale::floor_scale`].
-    pub floor_scale: f64,
-}
-
-impl SsiDomain {
-    /// The door every chart lane asks first: the centre is a finite
-    /// point, and the half-extent, the feature extent and the floor
-    /// scale are positive finite numbers.
-    fn check(&self) -> Result<(), SsiError> {
-        unusable([
-            (
-                DomainField::Center,
-                self.center.to_array().into_iter().find(|v| !v.is_finite()),
-            ),
-            (DomainField::HalfExtent, positive_finite(self.half_extent)),
-        ])?;
-        self.scale().check()
-    }
-
-    /// The sizes alone.
-    fn scale(&self) -> SsiScale {
-        SsiScale {
-            extent: self.extent,
-            floor_scale: self.floor_scale,
-        }
-    }
-}
-
-/// The first unusable field of `fields`, refused.
-fn unusable<const N: usize>(fields: [(DomainField, Option<f64>); N]) -> Result<(), SsiError> {
-    match fields.into_iter().find_map(|(f, bad)| bad.map(|v| (f, v))) {
-        Some((field, value)) => Err(SsiError::DomainUnusable { field, value }),
-        None => Ok(()),
     }
 }
 
@@ -2640,25 +2596,19 @@ fn positive_finite(x: f64) -> Option<f64> {
     (!(x.is_finite() && x > 0.0)).then_some(x)
 }
 
-/// Which knob of an [`SsiDomain`] a [`SsiError::DomainUnusable`] names.
+/// Which knob of an [`SsiScale`] a [`SsiError::ScaleUnusable`] names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DomainField {
-    /// [`SsiDomain::center`]: a coordinate is not finite.
-    Center,
-    /// [`SsiDomain::half_extent`]: not positive and finite.
-    HalfExtent,
-    /// [`SsiDomain::extent`]: not positive and finite.
+pub enum ScaleField {
+    /// [`SsiScale::extent`]: not positive and finite.
     Extent,
-    /// [`SsiDomain::floor_scale`]: not positive and finite.
+    /// [`SsiScale::floor_scale`]: not positive and finite.
     FloorScale,
 }
 
-impl DomainField {
+impl ScaleField {
     /// The knob's name, and what it must be.
     fn words(self) -> (&'static str, &'static str) {
         match self {
-            Self::Center => ("centre", "a finite point"),
-            Self::HalfExtent => ("half-extent", "a positive finite length"),
             Self::Extent => ("feature extent", "a positive finite length"),
             Self::FloorScale => ("floor scale", "a positive finite multiplier"),
         }
@@ -4765,17 +4715,17 @@ fn proved(locus: Option<LocusCertificate<f64>>) -> LocusCertificate<f64> {
 pub fn plane_nurbs_ssi(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    domain: SsiDomain,
+    scale: SsiScale,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
-    plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
+    plane_nurbs_ssi_within(plane, wall, scale, band, SSI_MAX_STEPS)
 }
 
 /// [`plane_nurbs_ssi`] under a step budget of `max_steps` a branch.
 fn plane_nurbs_ssi_within(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    domain: SsiDomain,
+    scale: SsiScale,
     band: Band,
     max_steps: usize,
 ) -> Result<SsiOutcome, SsiError> {
@@ -4789,26 +4739,16 @@ fn plane_nurbs_ssi_within(
     // world's grid about the anchor, and the outcome written back.
     let anchor = pose::Anchor::of_net(&[wall], plane.frame().map(|f| f.origin()));
     if anchor.is_world() {
-        return ImplicitSection::within(
-            plane,
-            (wall, ChartedNurbs::mint),
-            domain,
-            band,
-            max_steps,
-        )?
-        .all();
+        return ImplicitSection::within(plane, (wall, ChartedNurbs::mint), scale, band, max_steps)?
+            .all();
     }
     let world = [
         plane.clone(),
         Surface::Nurbs(std::sync::Arc::new(wall.clone())),
     ];
     let (plane, wall) = (anchor.partner(plane), anchor.wall(wall));
-    let domain = SsiDomain {
-        center: anchor.about(domain.center),
-        ..domain
-    };
     let outcome =
-        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), domain, band, max_steps)?
+        ImplicitSection::within(&plane, (&wall, ChartedNurbs::mint), scale, band, max_steps)?
             .on_grid(anchor)
             .all()?;
     anchor.outcome_written_back(outcome, &world)
@@ -4899,14 +4839,14 @@ pub fn trace_plane_nurbs_uncertified(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
     seed_uv: (f64, f64),
-    domain: SsiDomain,
+    scale: SsiScale,
     march_tol: f64,
     band: Band,
 ) -> Result<TracedTriple, SsiError> {
     trace_plane_nurbs_within(
         plane,
         wall,
-        (seed_uv, domain),
+        (seed_uv, scale),
         march_tol,
         band,
         SSI_MAX_STEPS,
@@ -4917,7 +4857,7 @@ pub fn trace_plane_nurbs_uncertified(
 fn trace_plane_nurbs_within(
     plane: &Surface<f64>,
     wall: &NurbsSurface<f64>,
-    (seed_uv, domain): ((f64, f64), SsiDomain),
+    (seed_uv, scale): ((f64, f64), SsiScale),
     march_tol: f64,
     band: Band,
     max_steps: usize,
@@ -4932,13 +4872,13 @@ fn trace_plane_nurbs_within(
     let form = residual::ImplicitForm::of(plane).map_err(|_| SsiError::WrongLane {
         expected: PLANE_AND_WALL,
     })?;
-    let read = residual::ImplicitWall::of(wall, domain, band)?;
+    let read = residual::ImplicitWall::of(wall, scale, band)?;
     let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
     let tol = MarchTol::decoupled(march_tol, band)?;
     let sys = system::ImplicitChartR2::new(plane, wall);
     let ctx = MarchContext::<2> {
         domain: [[ud.0, ud.1], [vd.0, vd.1]],
-        extent: domain.extent,
+        extent: scale.extent,
         tol,
         max_steps,
         spent: Default::default(),
@@ -4986,7 +4926,7 @@ fn trace_plane_nurbs_within(
                         pcurve_a: None,
                         pcurve_b: Some(image),
                     },
-                    domain.extent,
+                    scale.extent,
                     band,
                     certify::Limbs::All,
                 )
@@ -6196,7 +6136,7 @@ mod ending_tests {
             SsiError::WrongLane { .. } => 22,
             SsiError::Escalated { .. } => 23,
             SsiError::CertificateEscalated { .. } => 24,
-            SsiError::DomainUnusable { .. } => 25,
+            SsiError::ScaleUnusable { .. } => 25,
             SsiError::InvalidMarchTol { .. } => 26,
             SsiError::MarchTolMismatch { .. } => 27,
             SsiError::SeedOffDomain { .. } => 28,
@@ -6235,9 +6175,9 @@ mod ending_tests {
     /// where the payload is a sentence of its own.
     fn roster() -> Vec<(&'static str, SsiError)> {
         use super::{
-            ChartAxis, ChartSpeedRefusal, DomainField, ExhaustLane, ExhaustivenessRefusal,
-            FloorFault, FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS,
-            SSI_MAX_STEPS, StepBound, StepCap, StepFault, TubeDegeneracy,
+            ChartAxis, ChartSpeedRefusal, ExhaustLane, ExhaustivenessRefusal, FloorFault,
+            FloorKind, FloorRefusal, OperandDatum, RefineStop, SSI_MAX_CELLS, SSI_MAX_STEPS,
+            ScaleField, StepBound, StepCap, StepFault, TubeDegeneracy,
         };
         use crate::ssi::BandVerdict;
         let at = Classified {
@@ -6868,9 +6808,9 @@ mod ending_tests {
                 },
             ),
             (
-                "domain",
-                SsiError::DomainUnusable {
-                    field: DomainField::FloorScale,
+                "scale",
+                SsiError::ScaleUnusable {
+                    field: ScaleField::FloorScale,
                     value: -1.0,
                 },
             ),
@@ -6893,7 +6833,7 @@ mod budget_tests {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Vec3};
 
-    use super::{SsiDomain, SsiError, plane_nurbs_ssi_within, trace_plane_nurbs_within};
+    use super::{SsiError, SsiScale, plane_nurbs_ssi_within, trace_plane_nurbs_within};
 
     /// **A chart-lane branch marched both ways from its seed holds no
     /// more steps than its budget.** The tilt cut of the dome `W(1)`
@@ -6919,9 +6859,7 @@ mod budget_tests {
         let plane = Surface::Plane {
             frame: geom::Frame::new(at, Vec3::new(s2, s2, 0.0), Vec3::new(0.0, 0.0, 1.0)),
         };
-        let dom = SsiDomain {
-            center: at,
-            half_extent: 2.0,
+        let dom = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };
@@ -7061,9 +6999,7 @@ mod budget_tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let dom = SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 3.0,
+        let dom = SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         };

@@ -6,9 +6,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::shared::fixture::wall_scale;
 use crate::shared::tol::{band, eps};
 use geom::{NurbsSurface, Surface};
-use geom_brep::ssi::{self, SsiDomain, SsiError, SsiOperand};
+use geom_brep::ssi::{self, SsiError, SsiOperand};
 use geom_core::spline::KnotVector;
 use geom_core::spline::compose::ComposeError;
 use geom_core::{Point3, Vec3};
@@ -36,18 +37,6 @@ fn cutting_plane() -> Surface<f64> {
     }
 }
 
-/// **Deliberately not shared with `m5_pr7_ssi.rs`'s**, which is this
-/// box: this suite reviews that one, so the region it marches in has
-/// to be its own. See that file's copy for the same note.
-fn wall_domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.4),
-        half_extent: 2.0,
-        extent: 1.5,
-        floor_scale: 1.0,
-    }
-}
-
 /// The dense-scan max of |S(P(t)) − C(t)| for a traced pair, plus the
 /// argmax parameter.
 /// `e` is the **generator's** step tolerance, not the run's: this door
@@ -56,7 +45,7 @@ fn wall_domain() -> SsiDomain {
 fn trace_deviation(w: &NurbsSurface<f64>, e: f64, samples: u32) -> (f64, f64) {
     let p = cutting_plane();
     let (carrier, _pa, pb) =
-        match ssi::trace_plane_nurbs_uncertified(&p, w, (0.5, 0.5), wall_domain(), e, band()) {
+        match ssi::trace_plane_nurbs_uncertified(&p, w, (0.5, 0.5), wall_scale(), e, band()) {
             Ok(t) => t,
             Err(err) => panic!("trace: {err}"),
         };
@@ -125,7 +114,7 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring_ro
             &cutting_plane(),
             &w,
             (0.5, 0.5),
-            wall_domain(),
+            wall_scale(),
             1e-9,
             band(),
         );
@@ -189,7 +178,7 @@ fn deviation1_and_3_domain_mismatch_refuses_typed_with_the_recourse() {
         &p,
         &w,
         (0.5, 0.5),
-        wall_domain(),
+        wall_scale(),
         band().zero(),
         band(),
     ) {
@@ -251,7 +240,7 @@ fn retirement_breadth_a_multicell_wall_is_served_or_refuses_loudly() {
     // 1e-12, the last before the least ε moved off 1e-12); elsewhere a
     // refusal must still be the typed kind.
     let certifies_here = [1.0e-6, 1.0e-9, test_utils::least_eps()].contains(&eps());
-    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_domain(), band()) {
+    match ssi::plane_nurbs_ssi(&cutting_plane(), &w, wall_scale(), band()) {
         Ok(out) => {
             let sup = out.branches[0].certificate().hull_sup;
             eprintln!("[review] multi-cell wall CERTIFIED, hull_sup {sup:.3e}");

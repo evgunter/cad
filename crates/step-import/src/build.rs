@@ -1344,7 +1344,7 @@ fn beside_a_wall(
 ) -> Result<Option<Stands>, StepImportError> {
     let trim = (spec.t0, spec.t1);
     let middle = spec.carrier.mid_point(spec.t0, spec.t1);
-    let on = |wall: &geom::NurbsSurface<f64>| wall_domain(wall, middle, extent);
+    let scale = wall_scale(extent);
     let (Curve3::Nurbs(printed), Curve3::Nurbs(section)) = (&spec.carrier, built) else {
         return Ok(None);
     };
@@ -1381,7 +1381,7 @@ fn beside_a_wall(
     let band = file.band();
     let (stated, fitted) = match (sa, sb) {
         (Surface::Nurbs(a), Surface::Nurbs(b)) => {
-            let read = geom_brep::Section::of_charted((a, chart), (b, chart), on(a), band);
+            let read = geom_brep::Section::of_charted((a, chart), (b, chart), scale, band);
             let read = read.map_err(refused)?;
             (
                 read.runs_beside(printed, middle),
@@ -1389,7 +1389,7 @@ fn beside_a_wall(
             )
         }
         (Surface::Nurbs(wall), other) | (other, Surface::Nurbs(wall)) => {
-            let read = geom_brep::ImplicitSection::of_charted(other, (wall, chart), on(wall), band);
+            let read = geom_brep::ImplicitSection::of_charted(other, (wall, chart), scale, band);
             let read = read.map_err(refused)?;
             (
                 read.runs_beside(printed, middle),
@@ -1427,18 +1427,10 @@ fn widely(band: geom_core::Band) -> geom_core::Band {
     geom_core::Band::new(band.escalate(), 2.0 * band.escalate()).unwrap_or(band)
 }
 
-/// The domain a section on `wall` is read over about `mid`: the wall's
-/// rectangle bounds the search and the slab is only checked, so it is the
-/// ball about the middle that holds the wall's net.
-fn wall_domain(
-    wall: &geom::NurbsSurface<f64>,
-    mid: Point3<f64>,
-    extent: geom_core::Lever<f64>,
-) -> geom_brep::SsiDomain {
-    let reach = wall.control().iter().map(|p| p.distance(mid));
-    geom_brep::SsiDomain {
-        center: mid,
-        half_extent: reach.fold(0.0, max_bound),
+/// The sizes a section on a wall is read at, its extent the caller's. What is
+/// searched is the wall's own rectangle.
+fn wall_scale(extent: geom_core::Lever<f64>) -> geom_brep::SsiScale {
+    geom_brep::SsiScale {
         extent: extent.length(),
         floor_scale: 1.0,
     }
@@ -1471,10 +1463,10 @@ fn round_against_wall(
         return Ok(chosen);
     }
     let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-    let domain = wall_domain(wall, mid, extent.below());
+    let scale = wall_scale(extent.below());
     let read = |band| {
         let wall = (wall.as_ref(), geom_brep::ChartedNurbs::mint);
-        geom_brep::ImplicitSection::read_about(round, wall, domain, band, mid).flatten()
+        geom_brep::ImplicitSection::read_about(round, wall, scale, band, mid).flatten()
     };
     let refused = |e: geom_brep::SsiError, at_file: bool| match e.trace_gate() {
         Some((_, cause)) if at_file => ambiguous(id, &cause, file),
@@ -6483,10 +6475,10 @@ mod tests {
             panic!("a spline wall")
         };
         let chart = geom_brep::ChartedNurbs::mint;
-        let domain = wall_domain(net, seed, geom_core::Lever::curvature_radius(1.0));
+        let scale = wall_scale(geom_core::Lever::curvature_radius(1.0));
         let branch = match other {
             Surface::Nurbs(b) => {
-                geom_brep::Section::branch_about((net, chart), (b, chart), domain, eps_band, seed)
+                geom_brep::Section::branch_about((net, chart), (b, chart), scale, eps_band, seed)
                     .unwrap()
                     .unwrap()
             }
@@ -6494,7 +6486,7 @@ mod tests {
                 let read = geom_brep::ImplicitSection::read_about(
                     other,
                     (net, chart),
-                    domain,
+                    scale,
                     eps_band,
                     seed,
                 );

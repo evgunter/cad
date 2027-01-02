@@ -35,7 +35,7 @@ type Read = (SplineImplicitPose<f64>, ImplicitForm, Vec<SsiBranch>);
 fn try_read(p: &Surface<f64>) -> Result<Read, crate::ssi::SsiError> {
     let w = wall(1.0);
     let pose = SplineImplicitPose::of(&w, p).expect("a spline wall and a cylinder");
-    let reading = crate::ImplicitSection::of(p, pose.net(), pose.domain(), band())?;
+    let reading = crate::ImplicitSection::of(p, pose.net(), pose.scale(), band())?;
     let form = reading.form().clone();
     let mut branches = reading.all()?.branches;
     assert_eq!(branches.len(), 2, "the rod cuts the wall in two arcs");

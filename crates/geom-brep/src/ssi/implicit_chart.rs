@@ -54,8 +54,8 @@ use super::march::MarchContext;
 use super::residual::{ImplicitForm, ImplicitWall};
 use super::system::ImplicitChartR2;
 use super::{
-    ChartedNurbs, SSI_MAX_STEPS, SsiBoundaryContact, SsiBranch, SsiDomain, SsiError, SsiOperand,
-    SsiOutcome, branch_chart_tubes, finite_operand,
+    ChartedNurbs, SSI_MAX_STEPS, SsiBoundaryContact, SsiBranch, SsiError, SsiOperand, SsiOutcome,
+    SsiScale, branch_chart_tubes, finite_operand,
 };
 
 /// **What holds a seed** ([`ImplicitSection::branch_at`]): the branch
@@ -96,7 +96,7 @@ pub(crate) struct RegionRow {
 
 /// **What a boundary pass was run over**: the partner (its `f64`
 /// scalars, by their round-trip rendering), the wall by its content (its
-/// knots, control points and weights, digested), the domain and the
+/// knots, control points and weights, digested), the scale and the
 /// band, bit for bit. The wall is read by content, not address: a pose
 /// re-served from a copy of its operands carries the same pass. A pass carries to a section only
 /// over the same key ([`ImplicitSection::with_pass`]), as a chart minted
@@ -105,7 +105,7 @@ pub(crate) struct RegionRow {
 pub(crate) struct PassKey {
     partner: String,
     wall: u64,
-    domain: [u64; 6],
+    scale: [u64; 2],
     band: [u64; 2],
 }
 
@@ -196,7 +196,7 @@ impl core::fmt::Debug for ImplicitSection<'_> {
         } = self;
         f.debug_struct("ImplicitSection")
             .field("partner", lane.sys.partner)
-            .field("domain", &lane.wall.domain())
+            .field("scale", &lane.wall.scale())
             .field("band", &lane.wall.band())
             .field("crossings", &pass.get().map(|p| p.crossings.len()))
             .field("regions", &pass.get().map(|p| p.contacts.len()))
@@ -206,7 +206,7 @@ impl core::fmt::Debug for ImplicitSection<'_> {
 }
 
 impl<'a> ImplicitSection<'a> {
-    /// **The section of `partner` and `wall`** over `domain` at `band`:
+    /// **The section of `partner` and `wall`** read at `scale` and `band`:
     /// the partner's form read, the operands checked, the wall's chart
     /// speeds and both floors minted, and the march's tolerance derived.
     /// The boundary pass runs at the first reading that needs it.
@@ -220,13 +220,13 @@ impl<'a> ImplicitSection<'a> {
     pub fn of(
         partner: &'a Surface<f64>,
         wall: &'a NurbsSurface<f64>,
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
     ) -> Result<Self, SsiError> {
         Self::within(
             partner,
             (wall, ChartedNurbs::mint),
-            domain,
+            scale,
             band,
             SSI_MAX_STEPS,
         )
@@ -250,10 +250,10 @@ impl<'a> ImplicitSection<'a> {
             &'a NurbsSurface<f64>,
             impl FnOnce(&'a NurbsSurface<f64>) -> Result<ChartedNurbs<'a, f64>, SsiError>,
         ),
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
     ) -> Result<Self, SsiError> {
-        Self::within(partner, (wall, chart), domain, band, SSI_MAX_STEPS)
+        Self::within(partner, (wall, chart), scale, band, SSI_MAX_STEPS)
     }
 
     /// [`ImplicitSection::of_charted`] under a step budget of `max_steps`
@@ -264,7 +264,7 @@ impl<'a> ImplicitSection<'a> {
             &'a NurbsSurface<f64>,
             impl FnOnce(&'a NurbsSurface<f64>) -> Result<ChartedNurbs<'a, f64>, SsiError>,
         ),
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
         max_steps: usize,
     ) -> Result<Self, SsiError> {
@@ -280,15 +280,14 @@ impl<'a> ImplicitSection<'a> {
                 " and a NURBS surface traced on the wall's chart"
             ),
         })?;
-        let read = ImplicitWall::of_charted((wall, chart), domain, band)?;
+        let read = ImplicitWall::of_charted((wall, chart), scale, band)?;
         let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
         let root = UvRect { u: ud, v: vd };
         let speed = read.charted().speeds().max();
-        let seed_floor =
-            SweepFloor::chart(root, domain.scale().seed_floor(), speed, FloorKind::Seeding)?;
+        let seed_floor = SweepFloor::chart(root, scale.seed_floor(), speed, FloorKind::Seeding)?;
         let ctx = MarchContext::<2> {
             domain: [[ud.0, ud.1], [vd.0, vd.1]],
-            extent: domain.extent,
+            extent: scale.extent,
             tol: read.march_tol(),
             max_steps,
             spent: Default::default(),
@@ -350,7 +349,7 @@ impl<'a> ImplicitSection<'a> {
 
     /// What this section's boundary pass is run over ([`PassKey`]).
     pub(crate) fn pass_key(&self) -> PassKey {
-        let d = self.lane.wall.domain();
+        let s = self.lane.wall.scale();
         // The lift's ends only name the pass: `{:e}` renders each exactly,
         // and nothing compares them or branches on them.
         let lift = self.lane.form.lift();
@@ -362,15 +361,7 @@ impl<'a> ImplicitSection<'a> {
                 certified_hi(lift)
             ),
             wall: wall_digest(self.lane.sys.wall),
-            domain: [
-                d.center.x,
-                d.center.y,
-                d.center.z,
-                d.half_extent,
-                d.extent,
-                d.floor_scale,
-            ]
-            .map(f64::to_bits),
+            scale: [s.extent, s.floor_scale].map(f64::to_bits),
             band: [
                 self.lane.wall.band().zero(),
                 self.lane.wall.band().escalate(),
@@ -382,7 +373,7 @@ impl<'a> ImplicitSection<'a> {
     /// The section with its boundary pass already run
     /// ([`ImplicitSection::pass`]'s answer carried from an earlier reading
     /// of this pair), so no reading runs it again, where it was run over
-    /// this section's own partner, wall, domain and band.
+    /// this section's own partner, wall, scale and band.
     ///
     /// # Errors
     ///
@@ -394,7 +385,7 @@ impl<'a> ImplicitSection<'a> {
     ) -> Result<Self, SsiError> {
         if *key != self.pass_key() {
             return Err(SsiError::WrongLane {
-                expected: "a boundary pass run over the section's own partner, wall, domain \
+                expected: "a boundary pass run over the section's own partner, wall, scale \
                            and band",
             });
         }
@@ -512,7 +503,7 @@ impl<'a> ImplicitSection<'a> {
             &'s NurbsSurface<f64>,
             impl FnOnce(&'s NurbsSurface<f64>) -> Result<ChartedNurbs<'s, f64>, SsiError>,
         ),
-        domain: SsiDomain,
+        scale: SsiScale,
         band: Band,
         seed: Point3<f64>,
     ) -> Result<Result<SectionAt, SsiError>, SsiError> {
@@ -522,18 +513,14 @@ impl<'a> ImplicitSection<'a> {
         };
         let anchor = super::pose::Anchor::of_net(&[wall], partner.frame().map(|f| f.origin()));
         if anchor.is_world() {
-            let mut section = ImplicitSection::of_charted(partner, (wall, chart), domain, band)?;
+            let mut section = ImplicitSection::of_charted(partner, (wall, chart), scale, band)?;
             return Ok(section.branch_at(seed).map(owned));
         }
         let (posed_partner, posed_wall) = (anchor.partner(partner), anchor.wall(wall));
-        let domain = SsiDomain {
-            center: anchor.about(domain.center),
-            ..domain
-        };
         let mut section = ImplicitSection::of_charted(
             &posed_partner,
             (&posed_wall, ChartedNurbs::mint),
-            domain,
+            scale,
             band,
         )?
         .on_grid(anchor);
@@ -709,7 +696,7 @@ mod tests {
 
     use super::{ImplicitSection, SectionReading};
     use crate::ssi::handle::TubeCell;
-    use crate::ssi::{ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain};
+    use crate::ssi::{ChartAxis, ChartEnd, SsiBoundaryContact, SsiScale};
 
     /// A biquadratic over `[0, 1]²` whose height is `z(i, j)` at control
     /// point `(i, j)`.
@@ -735,10 +722,8 @@ mod tests {
         }
     }
 
-    fn domain() -> SsiDomain {
-        SsiDomain {
-            center: Point3::new(0.5, 0.5, 0.0),
-            half_extent: 2.0,
+    fn scale() -> SsiScale {
+        SsiScale {
             extent: 1.0,
             floor_scale: 1.0,
         }
@@ -788,7 +773,7 @@ mod tests {
             radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
         };
         let band = Band::new(1e-6, 1e-5).unwrap();
-        let mut section = ImplicitSection::of(&ball, &wall, domain(), band).unwrap();
+        let mut section = ImplicitSection::of(&ball, &wall, scale(), band).unwrap();
         let before = section.read_all().unwrap().branches;
         let old = format!("{:?}", section.banked.tubes);
         let after = section.finer(|_| true).unwrap().expect("spans to halve");
@@ -816,13 +801,13 @@ mod tests {
             }
             format!("{:?} {:?}", section.banked.branches, section.banked.tubes)
         };
-        let fresh = read(ImplicitSection::of(&plane, &wall, domain(), band()).unwrap());
+        let fresh = read(ImplicitSection::of(&plane, &wall, scale(), band()).unwrap());
         let chart = super::ChartedNurbs::mint(&wall).unwrap();
         for turn in 0..2 {
             let charted = ImplicitSection::of_charted(
                 &plane,
                 (&wall, |_| Ok(chart.clone())),
-                domain(),
+                scale(),
                 band(),
             )
             .unwrap();
@@ -845,7 +830,7 @@ mod tests {
         );
         let chart = super::ChartedNurbs::mint(&other).unwrap();
         let got =
-            ImplicitSection::of_charted(&plane, (&wall, |_| Ok(chart.clone())), domain(), band());
+            ImplicitSection::of_charted(&plane, (&wall, |_| Ok(chart.clone())), scale(), band());
         assert!(
             matches!(got, Err(super::SsiError::WrongLane { .. })),
             "a mispaired chart came back {:?}",
@@ -855,16 +840,16 @@ mod tests {
 
     /// **A boundary pass carries only to its own section.** The trough's
     /// pass, run once, carries to a fresh section of the same plane,
-    /// wall, domain and band, which then reads both branches; handed to
+    /// wall, scale and band, which then reads both branches; handed to
     /// a section at another height, or of another band, it is refused
     /// with [`SsiError::WrongLane`] before any reading.
     #[test]
     fn a_boundary_pass_carries_only_to_its_own_section() {
         let wall = net(&|i, _| [0.25, -0.25, 0.25][i]);
         let (low, high) = (level(0.1), level(0.2));
-        let first = ImplicitSection::of(&low, &wall, domain(), band()).unwrap();
+        let first = ImplicitSection::of(&low, &wall, scale(), band()).unwrap();
         let (key, pass) = (first.pass_key(), first.pass().unwrap().clone());
-        let same = ImplicitSection::of(&low, &wall, domain(), band())
+        let same = ImplicitSection::of(&low, &wall, scale(), band())
             .unwrap()
             .with_pass((&key, pass.clone()))
             .unwrap();
@@ -877,11 +862,11 @@ mod tests {
         for (what, other) in [
             (
                 "another height",
-                ImplicitSection::of(&high, &wall, domain(), band()),
+                ImplicitSection::of(&high, &wall, scale(), band()),
             ),
             (
                 "another band",
-                ImplicitSection::of(&low, &wall, domain(), wider),
+                ImplicitSection::of(&low, &wall, scale(), wider),
             ),
         ] {
             let got = other.unwrap().with_pass((&key, pass.clone()));
@@ -902,7 +887,7 @@ mod tests {
     #[test]
     fn each_seed_is_answered_by_the_branch_through_it() {
         let (plane, wall) = (level(0.1), net(&|i, _| [0.25, -0.25, 0.25][i]));
-        let mut section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let mut section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
         let r = 0.1_f64.sqrt();
         for x in [0.5 - r, 0.5 + r] {
             let SectionReading::Branch(branch) =
@@ -943,7 +928,7 @@ mod tests {
     #[test]
     fn a_seed_in_a_side_region_is_answered_by_it() {
         let (plane, wall) = (level(0.0), net(&|_, j| 0.5 * j as f64));
-        let mut section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let mut section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
         let reading = section.branch_at(Point3::new(0.5, 0.0, 0.0)).unwrap();
         let SectionReading::Region(SsiBoundaryContact::Side { side, .. }) = reading else {
             panic!("the bottom row is a side region, got {reading:?}");
@@ -967,7 +952,7 @@ mod tests {
     fn a_side_regions_row_certifies_as_the_branch_along_it() {
         use crate::ssi::{SsiError, SsiLimb};
         let (plane, wall) = (level(0.0), net(&|_, j| 0.5 * j as f64));
-        let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
         let rows = section.region_rows().expect("the pass reads");
         let [row] = rows.as_slice() else {
             panic!("one region, the bottom row: {rows:?}");
@@ -1034,7 +1019,7 @@ mod tests {
                     0.5 * j as f64
                 }
             });
-            let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+            let section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
             let rows = section.region_rows().expect("the pass reads");
             let [row] = rows.as_slice() else {
                 panic!("dz {dz:e}: one region, the bottom row: {rows:?}");
@@ -1073,7 +1058,7 @@ mod tests {
         ];
         for (what, bottom, zero) in rows {
             let wall = net(&|i, j| if j == 0 { bottom(i) } else { 0.5 * j as f64 });
-            let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+            let section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
             let rows = section.region_rows().expect("the pass reads");
             if !zero {
                 assert!(rows.is_empty(), "{what}: no region: {rows:?}");
@@ -1186,7 +1171,7 @@ mod tests {
             for (steps, rise, want) in &sides {
                 let what = format!("turned {turn}, {steps} eps off, rising {rise}");
                 let (plane, wall) = fanned(steps * band.zero(), *rise, 1.0, turn);
-                let section = ImplicitSection::of(&plane, &wall, domain(), band).unwrap();
+                let section = ImplicitSection::of(&plane, &wall, scale(), band).unwrap();
                 let read = match section.region_rows() {
                     Err(SsiError::SideCoincidence { side, .. }) if low(&side) => Read::Coincidence,
                     Ok(rows) => match rows.as_slice() {
@@ -1224,7 +1209,7 @@ mod tests {
         use crate::ssi::SsiError;
         let plane = level(0.0);
         let far = net(&|_, j| 1e-10 + 0.05 * j as f64);
-        let section = ImplicitSection::of(&plane, &far, domain(), band()).unwrap();
+        let section = ImplicitSection::of(&plane, &far, scale(), band()).unwrap();
         let rows = section.region_rows().expect("the far side's pass reads");
         let [row] = rows.as_slice() else {
             panic!("the far side: one region, the bottom row: {rows:?}");
@@ -1239,7 +1224,7 @@ mod tests {
         let got = row.row.clone().expect("a side region has a row");
         assert!(got.is_ok(), "the far side's row certifies: {got:?}");
         let near = net(&|_, j| 1e-10 - 0.05 * j as f64);
-        let section = ImplicitSection::of(&plane, &near, domain(), band()).unwrap();
+        let section = ImplicitSection::of(&plane, &near, scale(), band()).unwrap();
         let refused = section.region_rows();
         assert!(
             matches!(
@@ -1257,7 +1242,7 @@ mod tests {
     #[test]
     fn a_seed_in_a_corner_region_is_answered_by_it() {
         let (plane, wall) = (level(0.0), net(&|i, j| 0.5 * (i + j) as f64));
-        let mut section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let mut section = ImplicitSection::of(&plane, &wall, scale(), band()).unwrap();
         let reading = section.branch_at(Point3::new(0.0, 0.0, 0.0)).unwrap();
         assert!(
             matches!(

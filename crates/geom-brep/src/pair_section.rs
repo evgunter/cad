@@ -140,7 +140,7 @@ use crate::ExtentBall;
 use crate::intersect::{SectionError, route};
 use crate::locus_certificate::LocusCertificate;
 use crate::ssi::certify::ChainBox;
-use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
+use crate::ssi::{BranchEnd, SsiCertificate, SsiError, SsiScale};
 use crate::stated_curve::StatedCurve;
 
 mod abreast;
@@ -1748,13 +1748,10 @@ pub(crate) fn side_ball<T: Decide>(surface: &Surface<T>) -> ExtentBall<T> {
     covered_ball(&surface.cover())
 }
 
-/// **A chart lane's domain**: the cube of half-width `half_extent` about
-/// `center`, its feature extent `extent`, at the standard accounting
-/// floor.
-fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain {
-    SsiDomain {
-        center,
-        half_extent,
+/// **The sizes a chart lane is read at**: its feature extent `extent`,
+/// at the standard accounting floor.
+fn scale_of(extent: f64) -> SsiScale {
+    SsiScale {
         extent,
         floor_scale: 1.0,
     }

@@ -10,7 +10,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Affine3, Bounds as _, Interval, Point3, Vec3};
 
 use super::carry_rows::Sheet;
-use crate::pair_section::domain_about;
+use crate::pair_section::scale_of;
 use crate::pair_section::spline_implicit::carry_rows::{band, pt, wall};
 use crate::ssi::Section;
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
@@ -68,8 +68,8 @@ fn a_pair_turned_in_space_is_read_as_where_it_was_drawn() {
     for (what, other, arcs) in poses {
         let read = PLACED.map(|by| {
             let (a, b) = (turned(&bulged, by, HOME), turned(&other, by, HOME));
-            let domain = domain_about(a.control()[0], 8.0, 16.0);
-            let out = Section::of(&a, &b, domain, band()).unwrap().all();
+            let scale = scale_of(16.0);
+            let out = Section::of(&a, &b, scale, band()).unwrap().all();
             let out = out.unwrap_or_else(|e| panic!("{what} at {by:?}: {e:?}"));
             assert_eq!(out.branches.len(), arcs, "{what} at {by:?}");
             out.exhaustiveness.examined
@@ -220,8 +220,8 @@ fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
                 let cut = wall(off).refine_knots_u(us).unwrap();
                 turned(&cut.refine_knots_v(vs).unwrap(), turn, HOME)
             });
-            let about = domain_about(pt(0.0, 0.0, 0.0), 6.0, 12.0);
-            let read = Section::of(&a, &b, about, band()).and_then(|s| s.all());
+            let scale = scale_of(12.0);
+            let read = Section::of(&a, &b, scale, band()).and_then(|s| s.all());
             let read = read.unwrap_or_else(|e| panic!("{us:?} by {vs:?}, {turn:?}: {e:?}"));
             assert!(read.branches.is_empty());
             let cells = read.exhaustiveness.examined;
@@ -250,8 +250,8 @@ fn walls_apart_along_an_axis_of_the_worlds_are_cleared_in_one_cell() {
         NurbsSurface::new(k(), k(), control.concat(), vec![1.0; 4]).unwrap()
     };
     let [a, b] = [0.0, 0.1005].map(strip);
-    let about = domain_about(pt(5.0, 0.0, 0.0), 6.0, 12.0);
-    let read = Section::of(&a, &b, about, band()).and_then(|s| s.all());
+    let scale = scale_of(12.0);
+    let read = Section::of(&a, &b, scale, band()).and_then(|s| s.all());
     let read = read.unwrap();
     assert!(read.branches.is_empty());
     assert_eq!(read.exhaustiveness.examined, 1);
@@ -364,9 +364,9 @@ fn long_thin_walls_section_from_end_to_end() {
     ];
     for (turn, by) in PLACED.map(|turn| (turn, HOME)).into_iter().chain(more) {
         let [level, steep] = [&level, &steep].map(|wall| turned(wall, turn, by));
-        let about = domain_about(pt(by.x, by.y, by.z), 20.0, 40.0);
+        let scale = scale_of(40.0);
         for (order, a, b) in [("drawn", &level, &steep), ("swapped", &steep, &level)] {
-            let read = Section::of(a, b, about, band()).and_then(|s| s.all());
+            let read = Section::of(a, b, scale, band()).and_then(|s| s.all());
             let read = read.unwrap_or_else(|e| panic!("{order}, turned {turn:?}: {e:?}"));
             let [branch] = &read.branches[..] else {
                 panic!("{order}: {} branches", read.branches.len());

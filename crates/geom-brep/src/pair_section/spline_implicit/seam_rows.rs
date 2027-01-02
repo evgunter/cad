@@ -263,7 +263,7 @@ fn a_seam_with_one_certified_side_is_listed_off_it() {
     use crate::ssi::{SsiBoundaryContact, SsiError};
     let (p, w) = (upright(), tube(SIDES, 0.0, 1.0));
     let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
-    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.scale(), band()).unwrap();
     for (unread, off) in [
         (None, ChartEnd::Low),
         (Some(ChartEnd::Low), ChartEnd::High),

@@ -14,7 +14,7 @@
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
 use geom_brep::ssi::{OneArcRefusal, RefineStop};
-use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
+use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiError, SsiOutcome, SsiScale};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -82,10 +82,8 @@ fn torus(major: f64, minor: f64) -> Surface<f64> {
     }
 }
 
-fn domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3),
-        half_extent: 3.0,
+fn scale() -> SsiScale {
+    SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
     }
@@ -93,7 +91,7 @@ fn domain() -> SsiDomain {
 
 /// The section read whole.
 fn whole(partner: &Surface<f64>, wall: &NurbsSurface<f64>) -> SsiOutcome {
-    ImplicitSection::of(partner, wall, domain(), band())
+    ImplicitSection::of(partner, wall, scale(), band())
         .expect("the section")
         .all()
         .expect("every branch")
@@ -184,12 +182,8 @@ fn a_sphere_cuts_the_strip_a_kilometre_out_in_the_same_two_arcs() {
     let o = Vec3::new(1e3, -1e3, 500.0);
     let s = sphere(Point3::new(0.0, 0.0, 0.0) + o, 1.0);
     let w = strip().map_points(|p| p + o);
-    let domain = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3) + o,
-        ..domain()
-    };
     let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-    let out = ImplicitSection::of(&s, &w, domain, band)
+    let out = ImplicitSection::of(&s, &w, scale(), band)
         .and_then(|section| section.all())
         .unwrap_or_else(|e| panic!("the far section reads whole: {e:?}"));
     assert_eq!(out.branches.len(), 2, "two arcs: {:?}", out.branches.len());
@@ -263,7 +257,7 @@ fn a_torus_cuts_a_flat_plate_in_two_loops() {
 #[test]
 fn branch_at_answers_the_arc_its_seed_settles_on() {
     let (s, w) = (sphere(Point3::new(0.0, 0.0, 0.0), 1.0), strip());
-    let mut section = ImplicitSection::of(&s, &w, domain(), band()).expect("the section");
+    let mut section = ImplicitSection::of(&s, &w, scale(), band()).expect("the section");
     let SectionReading::Branch(b) = section
         .branch_at(Point3::new(0.95, 0.1, 0.35))
         .expect("the seed settles on an arc")
@@ -319,7 +313,7 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
 fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
     let r = 1.0e4;
     let (s, w) = (sphere(Point3::new(0.0, 0.0, 0.45 - r), r), strip());
-    let section = ImplicitSection::of(&s, &w, domain(), band()).expect("the section");
+    let section = ImplicitSection::of(&s, &w, scale(), band()).expect("the section");
     match section.all() {
         Ok(out) => {
             assert_eq!(out.branches.len(), 2, "two arcs");
@@ -343,12 +337,9 @@ fn far() -> Vec3<f64> {
     Vec3::new(300.1, -520.7, 700.3)
 }
 
-/// The domain [`domain`] gives, centred on `(0, 0, 0.3)` moved by `o`.
-fn domain_about(o: Vec3<f64>) -> SsiDomain {
-    SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.3) + o,
-        ..domain()
-    }
+/// The middle of the strip moved by `o`.
+fn middle(o: Vec3<f64>) -> Point3<f64> {
+    Point3::new(0.0, 0.0, 0.3) + o
 }
 
 /// The plane `z = 0.35` moved by `o`, its frame standing on `at`: it
@@ -415,7 +406,7 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
     let o = far();
     let wall = strip().map_points(|q| q + o);
     let plane = level_plane(o, Point3::new(0.0, 0.0, 0.0) + o);
-    let d = domain_about(o);
+    let d = scale();
     for eps in crate::shared::tol::ADMITTED_EPS {
         let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         let what = format!("ε {eps:e}");
@@ -454,7 +445,7 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
             }
         }
         assert_eq!(
-            pair_section_components(&plane, &wall, d.center, band),
+            pair_section_components(&plane, &wall, middle(o), band),
             Ok(2),
             "{what}: pair_section"
         );
@@ -488,7 +479,7 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
         0.0,
         "about the wall's own x, {x0:e}, the origin's x rounds"
     );
-    let d = domain_about(o);
+    let d = scale();
     let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band())
         .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
     assert_eq!(door.branches.len(), 2, "plane_nurbs_ssi");
@@ -516,14 +507,14 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
         other => panic!("the reading at the seed: {other:?}"),
     }
     assert_eq!(
-        pair_section_components(&plane, &wall, d.center, band()),
+        pair_section_components(&plane, &wall, middle(o), band()),
         Ok(2),
         "pair_section"
     );
 }
 
-/// The section of `partner` and `wall` over `d`, read whole at ε 1e-9.
-fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> SsiOutcome {
+/// The section of `partner` and `wall` at the scale `d`, read whole at ε 1e-9.
+fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiScale) -> SsiOutcome {
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
     ImplicitSection::of(partner, wall, d, band)
         .and_then(|s| s.all())
@@ -546,7 +537,7 @@ fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> S
 fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_door() {
     let o = far();
     let wall = strip().map_points(|q| q + o);
-    let d = domain_about(o);
+    let d = scale();
     let at = Point3::new(0.0, 0.0, 0.35) + o;
     let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
     let mut cases: Vec<Vec<(usize, f64)>> = (0..3)
@@ -595,7 +586,7 @@ fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_do
         // Infinite along the normal alone: the filed issue above.
         let along_normal_only = poison.len() == 1 && poison[0].0 == 2 && poison[0].1.is_infinite();
         if !along_normal_only {
-            let pair = pair_section_components(&plane, &wall, d.center, band());
+            let pair = pair_section_components(&plane, &wall, middle(o), band());
             assert!(
                 pair.as_ref()
                     .is_err_and(|e| e.contains("DegenerateOperand")),
@@ -629,7 +620,7 @@ fn a_branch_at_a_small_angle_stands_within_eps_of_the_section() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };
-    let out = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, domain(), band())
+    let out = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, scale(), band())
         .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
     assert_eq!(out.branches.len(), 1);
     let branch = &out.branches[0];

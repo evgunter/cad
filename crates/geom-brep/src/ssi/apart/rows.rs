@@ -10,8 +10,8 @@ use geom_core::{Band, Interval, Point3, Tol};
 use crate::Pcurve;
 use crate::ssi::pair::{AdmittedPair, PairReading, PairRegion, PairRow, Section, line_row};
 use crate::ssi::{
-    BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand, SsiDomain,
-    SsiError,
+    BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand, SsiError,
+    SsiScale,
 };
 
 fn eps() -> f64 {
@@ -92,13 +92,11 @@ fn section<'a>(
     (a, b): (&'a NurbsSurface<f64>, &'a NurbsSurface<f64>),
     known: AdmittedPair,
 ) -> Result<Section<'a>, SsiError> {
-    let domain = SsiDomain {
-        center: Point3::new(0.5, 0.0, 0.0),
-        half_extent: 8.0,
+    let scale = SsiScale {
         extent: 16.0,
         floor_scale: 1.0,
     };
-    Section::of_known(a, b, domain, band(), known)
+    Section::of_known(a, b, scale, band(), known)
 }
 
 fn read(
