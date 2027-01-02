@@ -355,6 +355,17 @@ fn corrected_unit(v: [f64; 3]) -> [f64; 3] {
     held
 }
 
+/// **The terms added one at a time, in order**: the reading a scalar falls
+/// back to where its own ([`Real::sum`]) does not apply, and the whole of
+/// it for two terms or fewer.
+#[must_use]
+pub fn plain_sum<T: Real>(terms: &[T]) -> T {
+    match terms {
+        [] => T::zero(),
+        [first, rest @ ..] => rest.iter().fold(*first, |sum, &x| sum + x),
+    }
+}
+
 /// **The plain formula `(q − o)·n`**, in [`crate::Vec3::dot`]'s order:
 /// the reading a scalar falls back to where its posed one
 /// ([`Real::difference_dot`]) does not apply.
@@ -1100,6 +1111,27 @@ pub trait Real:
     /// so a scalar states its reading.
     #[must_use]
     fn difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self;
+
+    /// **The sum of `terms`, rounded once**: what a position reached by many
+    /// steps is, where adding them one at a time would round each at the
+    /// size of wherever the steps before it had got to. None is zero, one
+    /// is itself, two are their `+`.
+    ///
+    /// - `f64`: within the last place of the exact sum, and a term of order
+    ///   `u²·Σ|partial sums|`, whatever cancels (each `+`'s remainder is
+    ///   kept, [`crate::exact::two_sum`]). Where a partial sum is not
+    ///   finite, the plain sum is the answer, its overflow or its poison.
+    /// - An enclosure (`Interval`): an enclosure of every member's sum,
+    ///   wider than it by the rounding of the answer and of the
+    ///   remainders, and not by one of each partial sum.
+    /// - `Dual<T>`: `T`'s on the value, beside the plain sum's derivative.
+    /// - `Sym<T>`: the plain sum's expression, numbered by `T`'s.
+    ///
+    /// Each term is taken as given: what it was rounded by before stays.
+    /// There is no default, as for [`Real::difference_dot`]: the plain sum
+    /// ([`plain_sum`]) is what this exists to replace.
+    #[must_use]
+    fn sum(terms: &[Self]) -> Self;
 
     /// **The belly `√(A² + B²) − |D|` of a first harmonic read across a
     /// plane, posed so its digits are the belly's own**: the height
@@ -3741,6 +3773,25 @@ impl Real for f64 {
         }
     }
 
+    /// Every `+`'s remainder added up beside the running sum.
+    fn sum(terms: &[Self]) -> Self {
+        let plain = || plain_sum(terms);
+        let [first, rest @ ..] = terms else {
+            return plain();
+        };
+        if rest.len() < 2 {
+            return plain();
+        }
+        let (mut at, mut lost) = (*first, 0.0);
+        for &x in rest {
+            let (sum, rest) = crate::exact::two_sum(at, x);
+            at = sum;
+            lost += rest;
+        }
+        let v = at + lost;
+        if v.is_finite() { v } else { plain() }
+    }
+
     /// The polar step.
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -4601,6 +4652,56 @@ mod tests {
     }
 
     proptest! {
+        /// **A sum keeps its own digits whatever its partial sums pass
+        /// through** ([`Real::sum`]): steps of 1e-3 to 1e3, and then back
+        /// to near zero. At `f64` it is within the last place of the
+        /// exact sum; over points and over boxes the enclosure holds both
+        /// ends of the members' sums, and adds to their distance what the
+        /// answer and the remainders round by.
+        #[test]
+        fn a_sum_out_and_back_is_read_to_its_own_digits(
+            steps in prop::collection::vec((-1.0f64..1.0, -3i32..4), 2..40),
+            rest in -1.0f64..1.0,
+            half in prop::collection::vec(0.0f64..1e-9, 42),
+        ) {
+            use crate::{Interval, exact::Expansion};
+            let mut terms: Vec<f64> = steps.iter().map(|&(x, e)| x * 10f64.powi(e)).collect();
+            let back: f64 = terms.iter().sum();
+            terms.extend([-back, rest]);
+            let exact = |terms: &[f64]| {
+                let mut sum = Expansion::product(0.0, 1.0);
+                terms.iter().for_each(|&x| sum.add(x));
+                sum
+            };
+            let sum = exact(&terms).estimate();
+            let ulp = |x: f64| f64::EPSILON * x.abs();
+            let got = f64::sum(&terms);
+            // A second-order term in the partial sums, 4e4 at most.
+            let second = 1e-26;
+            prop_assert!((got - sum).abs() <= ulp(sum) + second, "{got:e} against {sum:e}");
+            for boxed in [false, true] {
+                let ends: Vec<(f64, f64)> = terms
+                    .iter()
+                    .zip(&half)
+                    .map(|(&x, &h)| if boxed { (x - h, x + h) } else { (x, x) })
+                    .collect();
+                let held: Vec<Interval> =
+                    ends.iter().map(|&(lo, hi)| Interval::from_bounds(lo, hi)).collect();
+                let lo = exact(&ends.iter().map(|e| e.0).collect::<Vec<_>>());
+                let hi = exact(&ends.iter().map(|e| e.1).collect::<Vec<_>>());
+                let sum = Interval::sum(&held);
+                let under = |end: f64, x: &Expansion| {
+                    let mut gap = x.clone();
+                    gap.add(-end);
+                    gap.estimate()
+                };
+                prop_assert!(under(sum.lo(), &lo) >= 0.0 && under(sum.hi(), &hi) <= 0.0, "{sum:?} misses a member");
+                let (width, across) = (sum.hi() - sum.lo(), hi.estimate() - lo.estimate());
+                let owed = 4.0 * (ulp(sum.lo()) + ulp(sum.hi()) + 50.0 * ulp(across)) + second;
+                prop_assert!(width <= across + owed, "{width:e} over {across:e}, owing {owed:e}");
+            }
+        }
+
         /// **A plane's offset read across a far stored origin keeps its
         /// own digits** ([`Real::difference_dot`]): `q` near the world
         /// origin, `o` on a plane through it a megametre and more along
@@ -4651,6 +4752,22 @@ mod tests {
                 enclosed.lo(), enclosed.hi()
             );
         }
+    }
+
+    /// **A sum that leaves the format is the plain sum's answer**: its
+    /// overflow, or its poison, and never one made of a lost remainder.
+    /// None is zero and one is itself, its sign too.
+    #[test]
+    fn a_sum_past_the_format_is_the_plain_sums() {
+        let big = f64::MAX;
+        assert_eq!(f64::sum(&[big, big, 1.0]), f64::INFINITY);
+        assert_eq!(f64::sum(&[1.0, f64::NEG_INFINITY, 1.0]), f64::NEG_INFINITY);
+        assert!(f64::sum(&[1.0, f64::NAN, 1.0]).is_nan());
+        assert!(
+            !crate::Interval::sum(&[big, big, -big].map(crate::Interval::from_f64)).is_poison()
+        );
+        assert_eq!(f64::sum(&[]).to_bits(), 0.0_f64.to_bits());
+        assert_eq!(f64::sum(&[-0.0]).to_bits(), (-0.0_f64).to_bits());
     }
 
     /// One draw of the far-centred belly row

@@ -1,8 +1,8 @@
-//! **An outline is rounded at the size of what its steps add, and not at
-//! where it stands** (`profile`'s `path::pose`): a corner stands off the
-//! one its written numbers fix by the rounding of storing it and of the
-//! displacements added since the last written number, and not by a
-//! rounding at the sketch's distance from its origin at every step.
+//! **A corner stands where its numbers fix it, however the pen got
+//! there** (`profile`'s `path::pose`): it is the last number written for
+//! each coordinate and the steps since, summed once. What the rows allow
+//! beyond that is what rounds the steps themselves: a leg at its own
+//! length, a swept arc at its radius, and a heading at each turn.
 //!
 //! The rows that draw many steps read their corners against the written
 //! numbers, in closed form or summed without the rounding under test.
@@ -16,8 +16,8 @@ use geom_core::{Point2, Tol};
 use profile::path::program::{Step, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
 use profile::{
-    ArcSide, AtY, ConstructedProfile, ConstructedSegment, CoordinateAxis, PartialPath, PathError,
-    SketchPlane, Start, Sweep, start,
+    ArcSide, AtX, AtY, ConstructedProfile, ConstructedSegment, CoordinateAxis, PartialPath,
+    PathError, SketchPlane, Start, Sweep, start,
 };
 
 type LegEnd = PartialPath<f64, HasPos<WithIncoming>, NoAng>;
@@ -89,11 +89,119 @@ fn a_leg_until_a_height_is_not_moved_by_the_stored_corners_rounding() {
     assert!(worst <= 1e-12, "a leg ends {worst:e} along from its height");
 }
 
-/// `hi + lo + by`, the rounding of the sum kept in the second part.
-fn two_sum((hi, lo): (f64, f64), by: f64) -> (f64, f64) {
-    let sum = hi + by;
-    let took = sum - hi;
-    (sum, lo + ((hi - (sum - took)) + (by - took)))
+/// Where a leg down from `far` by `down`, a leg of slope `slope` until the
+/// height `to`, and nothing else, end along `x`: the height between the
+/// two is exact, both being near zero.
+fn back_toward_zero(far: f64, down: f64, slope: f64, to: f64) -> (LegEnd, f64) {
+    let path = start(Point2::new(0.0, far))
+        .toward(0.0, -1.0, tol())
+        .and_then(|p| p.line(down, tol()))
+        .and_then(|p| p.toward(1.0, slope, tol()))
+        .and_then(|p| p.line_to(AtY(to), tol()))
+        .unwrap();
+    (path, (to - (far - down)) / slope)
+}
+
+/// **A long leg back toward the origin leaves the next leg its digits.**
+/// A plate drawn from 300 to 950 m down to near zero and then along a
+/// shallow leg until a height ends where its numbers fix it, and the leg
+/// straight up to the point over that corner is on its ray, at every ε.
+#[test]
+fn a_leg_back_toward_the_origin_leaves_the_next_its_digits() {
+    for (far, down) in [(600.807, 600.763), (950.065, 950.015), (300.412, 300.019)] {
+        for slope in [1e-2, 1e-3, 1e-4, 1e-5, 2e-6] {
+            let to = far - down + slope * 60.0;
+            let (path, x) = back_toward_zero(far, down, slope, to);
+            let off = (tip(&path).0.x - x).abs();
+            assert!(
+                off <= 4.0 * ulp(x),
+                "from {far} at {slope}: {off:e} along from its corner"
+            );
+            let closed = path
+                .line_to(Point2::new(x, 200.5), tol())
+                .and_then(|p| p.line_to(Point2::new(0.5, far), tol()))
+                .and_then(|p| p.line_to(Start, tol()))
+                .unwrap_or_else(|e| panic!("from {far} at {slope}: {e}"));
+            ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
+                .validate(tol())
+                .unwrap_or_else(|e| panic!("from {far} at {slope}: {e:?}"));
+        }
+    }
+}
+
+/// **A corner is where its steps put it whatever they pass through.**
+/// Legs along the axes, which round nothing of their own, up and down
+/// through zero by centimetres and by hundreds of metres in turn, and then
+/// a shallow leg until a height, whose slope would multiply anything the
+/// height had lost.
+#[test]
+fn legs_that_pass_zero_and_come_back_lose_nothing() {
+    use geom_core::exact::Expansion;
+    for slope in [1e-2, 1e-4, 2e-6] {
+        for from in [600.807, -430.193, 0.311] {
+            let mut y = Expansion::product(from, 1.0);
+            let mut path = start(Point2::new(0.0, from))
+                .toward(0.0, 1.0, tol())
+                .and_then(|p| p.line(0.125, tol()))
+                .unwrap();
+            y.add(0.125);
+            let mut level = 0.0;
+            for k in 0..24_u32 {
+                let at = y.estimate();
+                let len = match k % 4 {
+                    0 => at.abs() + 0.0417,
+                    1 => 0.0103 * f64::from(k + 1),
+                    2 => 811.7 - 13.31 * f64::from(k),
+                    _ => 0.3071,
+                };
+                let up = if at > 0.0 { -1.0 } else { 1.0 };
+                let across = if k % 2 == 0 { 1.0 } else { -1.0 };
+                path = path
+                    .toward(across, 0.0, tol())
+                    .and_then(|p| p.line(0.5, tol()))
+                    .and_then(|p| p.toward(0.0, up, tol()))
+                    .and_then(|p| p.line(len, tol()))
+                    .unwrap();
+                y.add(up * len);
+                level += 0.5 * across;
+            }
+            let to = y.estimate() + slope * 40.0;
+            let mut gap = y.negated();
+            gap.add(to);
+            let x = level + gap.estimate() / slope;
+            path = path
+                .toward(1.0, slope, tol())
+                .and_then(|p| p.line_to(AtY(to), tol()))
+                .unwrap();
+            let off = (tip(&path).0.x - x).abs();
+            assert!(
+                off <= 4.0 * ulp(x),
+                "from {from} at {slope}: {off:e} along from its corner"
+            );
+        }
+    }
+}
+
+/// **A leg until an `x` keeps the height its steps have reached**, and
+/// does not round it into a written one: 600 legs on a 1:10000 fall at
+/// `y = 600.037`, each until an `x`.
+#[test]
+fn legs_until_an_x_do_not_round_the_height() {
+    let (from, slope) = (600.037, 1.0e-4_f64);
+    let mut path = start(Point2::new(0.0, from))
+        .toward(1.0, slope, tol())
+        .and_then(|p| p.line_to(AtX(1.37), tol()))
+        .unwrap();
+    let mut worst = 0.0_f64;
+    for k in 2..=600 {
+        let x = f64::from(k) * 1.37;
+        path = path.tangent().line_to(AtX(x), tol()).unwrap();
+        worst = worst.max((tip(&path).0.y - from - x * slope).abs());
+    }
+    assert!(
+        worst <= ulp(from),
+        "a corner stands {worst:e} off its height"
+    );
 }
 
 /// **A nearly level outline folded back by turns** keeps its corners.
@@ -134,7 +242,8 @@ fn a_nearly_level_outline_folded_back_by_turns_keeps_its_corners() {
             } else {
                 Step::Turn(by)
             });
-            (at, sum) = (to, two_sum(sum, by));
+            let (hi, rest) = geom_core::exact::two_sum(sum.0, by);
+            (at, sum) = (to, (hi, sum.1 + rest));
             let (s, c) = sum.0.sin_cos();
             let (s, c) = (s + sum.1 * c, c - sum.1 * s);
             if every || k == LEGS - 1 {
@@ -164,35 +273,71 @@ fn a_nearly_level_outline_folded_back_by_turns_keeps_its_corners() {
     }
 }
 
-/// **Many short arcs of a far centre.** 200 arcs of half a metre on a
-/// 900 m radius, each going straight on from the last, from a written
-/// height near the origin: a corner is on the one arc they make, to the
-/// rounding of its own metres and not of the radius.
+/// **Many arcs far from the origin do not round there.** 200 arcs of half
+/// a metre about one centre, after a leg, at `y = 600`: each corner is on
+/// the circle they make, to its one rounding when stored and the arcs'
+/// own at their 2 m radius.
 #[test]
-fn many_short_arcs_do_not_round_at_their_radius() {
-    let (r, each) = (900.0, 0.5 / 900.0);
+fn many_arcs_far_out_do_not_round_where_they_stand() {
+    let (from, r, each) = (600.037, 2.0, 0.25_f64);
     let arc = Sweep {
         r,
         side: ArcSide::Left,
         angle: each,
     };
-    let mut path = start(Point2::new(0.0, 0.25))
-        .toward(1.0, 0.0, tol())
+    let mut path = start(Point2::new(0.0, from))
+        .toward(0.0, 1.0, tol())
+        .and_then(|p| p.line(0.1, tol()))
+        .and_then(|p| p.toward(1.0, 0.0, tol()))
         .and_then(|p| p.arc_to(arc, tol()))
         .unwrap();
     let mut worst = 0.0_f64;
     for k in 2..=200 {
         path = path.tangent().arc_to(arc, tol()).unwrap();
-        if k % 10 == 0 {
-            let half = 0.5 * f64::from(k) * each;
-            let rise = 2.0 * r * half.sin() * half.sin();
-            worst = worst.max((tip(&path).0.y - 0.25 - rise).abs());
-        }
+        let (s, c) = (f64::from(k) * each).sin_cos();
+        let at = tip(&path).0;
+        let off = Point2::new(at.x - r * s, (at.y - from) - 0.1 - r * (1.0 - c));
+        worst = worst.max(off.x.abs().max(off.y.abs()));
     }
     assert!(
-        worst <= 0.25 * ulp(r),
-        "a corner stands {worst:e} off the arc the steps make, a step at the radius is {:e}",
-        ulp(r)
+        worst <= ulp(from),
+        "a corner stands {worst:e} off the circle, a step there is {:e}",
+        ulp(from)
+    );
+}
+
+/// **A swept arc's reach is its chord**, which is what a turn after it
+/// displaces ([`PathError`]'s joint arms), and not its length: after
+/// nearly a whole turn a turn too small to show over the chord is refused,
+/// though over the arc's length or its radius it would show.
+#[test]
+fn a_turn_after_a_nearly_whole_arc_is_read_over_its_chord() {
+    let (r, chord) = (100.0, 0.3);
+    let arc = |angle| {
+        start(Point2::new(0.0, 0.0))
+            .toward(1.0, 0.0, tol())
+            .and_then(|p| {
+                p.arc_to(
+                    Sweep {
+                        r,
+                        side: ArcSide::Left,
+                        angle,
+                    },
+                    tol(),
+                )
+            })
+            .unwrap()
+    };
+    let turn = 0.5 * tol().eps() / chord;
+    let after = |angle: f64| {
+        arc(angle)
+            .turn(turn, tol())
+            .and_then(|p| p.line(200.0, tol()))
+    };
+    assert!(after(3.0).is_ok(), "a chord of 200 m shows the turn");
+    assert!(
+        after(std::f64::consts::TAU - chord / r).is_err(),
+        "a chord of 0.3 m does not"
     );
 }
 

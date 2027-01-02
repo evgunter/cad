@@ -6049,6 +6049,11 @@ impl Real for Probe {
         ))
     }
 
+    fn sum(terms: &[Self]) -> Self {
+        let values: Vec<f64> = terms.iter().map(|x| x.0).collect();
+        Self(f64::sum(&values))
+    }
+
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
         f64::nearest_rotation(m.map(|c| c.map(|x| x.0))).map(|c| c.map(Self))
     }

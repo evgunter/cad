@@ -6201,6 +6201,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_harmonic_belly(curve, o, n)
     }
 
+    fn sum(terms: &[Self]) -> Self {
+        Self::posed_sum(terms)
+    }
+
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
         Self::posed_nearest_rotation(m)
     }

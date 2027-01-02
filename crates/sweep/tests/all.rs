@@ -347,6 +347,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
+#[path = "a_plate_drawn_back_toward_its_origin_meets_a_typed_block.rs"]
+mod a_plate_drawn_back_toward_its_origin_meets_a_typed_block;
 #[path = "a_pocket_in_a_closed_spline_wall.rs"]
 mod a_pocket_in_a_closed_spline_wall;
 #[path = "a_pocket_in_a_cone_is_filled_again.rs"]

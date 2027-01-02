@@ -82,9 +82,10 @@ by up to ε and be accepted (below), and `n` of them in a row all miss
 the one line, so a run cannot drift.
 
 The tip's position is held, per coordinate, as the last number written
-there and the sum of the displacements since. That is a more precise way
-to write the position, and no verb reads which of the two a coordinate
-came by.
+there and the steps since, which are summed once. So the way a chain came
+to a corner does not add to the corner's rounding, and no verb reads
+which of the two a coordinate came by. What each step was rounded by
+itself stays: a leg at its own length, and a heading at each turn.
 
 ### Directors
 

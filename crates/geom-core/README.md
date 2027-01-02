@@ -400,11 +400,10 @@ from such a place is another matter. Where the lever moves the body's
 own points, as a fillet's centre moves near a half turn, no re-posing
 removes it and the reach applies. *Not yet:* a drawn leg that ends where
 its heading meets a line at a shallow angle is asked nothing at `f64`, and
-may end more than ε from where the written numbers put it: in
-[a long flat outline](../../work/lever/a-long-flat-outlines-corner-stands-past-the-headroom-at-the-least-eps.md)
-near the least ε, and
-[onto a traced side far from the origin](../../work/lever/a-sketch-frame-slid-back-from-600-m-keeps-its-rounding.md)
-at any.
+may end more than ε from where the written numbers put it:
+[after long legs](../../work/lever/a-shallow-leg-after-long-ones-ends-past-the-headroom.md),
+whose own rounding its slope multiplies, and
+[onto a traced side far from the origin](../../work/lever/a-sketch-frame-slid-back-from-600-m-keeps-its-rounding.md).
 
 **A pose read before its extent exists**, as a datum's turn before its
 readers, is a selection, decided over the session box. Its conditioning

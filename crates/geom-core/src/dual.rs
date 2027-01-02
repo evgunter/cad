@@ -967,6 +967,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn sum(terms: &[Self]) -> Self {
+        let values: Vec<T> = terms.iter().map(|x| x.value).collect();
+        Self {
+            value: T::sum(&values),
+            ..crate::real::plain_sum(terms)
+        }
+    }
+
     /// The value `T`'s ([`Real::nearest_rotation`]); the derivative
     /// `m`'s: `m` is a rotation at every value of its inputs, so its
     /// derivative is already tangent to the rotations, and the step owes it

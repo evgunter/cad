@@ -53,12 +53,13 @@ fn probe_inheritance_is_bitwise_across_many_legs_of_unequal_length() {
     // starts at the origin and `lens[0]` is a power of two, so
     // `(v[1]-v[0])/lens[0]` is lossless.
     let u = ((v[1].x - v[0].x) / lens[0], (v[1].y - v[0].y) / lens[0]);
-    // Now assert every later vertex is EXACTLY `prev + u*len`, using
-    // that same recovered `u`. This isolates the direction from the
-    // position arithmetic: the `+` is replicated here, so a mismatch
-    // can only mean a different direction value was used.
-    for i in 1..lens.len() {
-        let want = (v[i].x + u.0 * lens[i], v[i].y + u.1 * lens[i]);
+    // Every later vertex is EXACTLY `u` times the length so far: each
+    // `u*len` is exact, a corner is their sum rounded once, and so is this
+    // product. A mismatch can only mean a different direction value.
+    let mut far = lens[0];
+    for (i, len) in lens.iter().enumerate().skip(1) {
+        far += len;
+        let want = (u.0 * far, u.1 * far);
         assert_eq!(
             (want.0.to_bits(), want.1.to_bits()),
             (v[i + 1].x.to_bits(), v[i + 1].y.to_bits()),

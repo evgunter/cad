@@ -13,7 +13,7 @@ turn's own sine and cosine box, so the box grows at every `.turn` and every
 swept arc. Read off one sum of the angles it stays as wide as the sum's. The
 widths are in
 `analysis/lever-drawn-corners/README.md`
-("What the sum buys at `Interval`"): 80 corners of 0.4 to 1.2 rad give a last
+("The heading off one sum of its angles"): 80 corners of 0.4 to 1.2 rad give a last
 corner a box of 2e7ε turned step by step, and 0.018ε off the sum, at ε = 1e-9.
 
 On a nearly level outline it is the other way round, by up to 13 times: there

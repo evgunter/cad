@@ -474,14 +474,12 @@ pub(crate) fn via_carrier<T: Decide>(
 ///
 /// **The arc's endpoint facts are theorems** (the leg registers them):
 /// the centre is the authored radius off the start along the unit
-/// normal and the end is the start rotated about it through θ (spelled as
-/// the chord it spans, [`TangentArcLeg::span`]), so each end is the centre
-/// plus the radius along its radial and the sweep turns each end onto the
-/// other, over the reals at every value of the directed start and the
-/// authored data.
+/// normal and the end is the start rotated about it through θ, so each
+/// end is the centre plus the radius along its radial and the sweep
+/// turns each end onto the other, over the reals at every value of the
+/// directed start and the authored data.
 pub struct TangentArcLeg<T: Real> {
-    /// The derived end, from the start: `2r·sin(θ/2)` along the
-    /// departure turned half the sweep.
+    /// The derived end, from the start.
     pub span: Vec2<T>,
     /// The travel sense (from the side bit).
     pub winding: ArcSweep,
@@ -588,13 +586,13 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
     let n = dp.dir.quarter_turn().get();
     let centre = dp.at + n * (sgn * r);
     let signed = sgn * angle;
-    // The chord spans `2r·sin(θ/2)` along the departure turned half the
-    // sweep, so it is rounded at its own length. A difference of two
-    // radials would round it at the radius, however short the arc.
-    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
-    let chord = two * r * (angle / two).sin_cos().0;
-    let span = super::turned(dp.dir, signed / two).get() * chord;
     let end_dir = super::turned(dp.dir, signed);
+    // Each end is the centre less `σ·r` along its own left normal, so the
+    // arc goes from one to the other by the difference of the two. The
+    // place it starts from is not in it.
+    let span = (n - end_dir.quarter_turn().get()) * (sgn * r);
+    let chord = span.norm_squared().sqrt();
+    let four = T::from_f64(4.0);
     Ok(TangentArcLeg {
         span,
         winding: side.winding(),

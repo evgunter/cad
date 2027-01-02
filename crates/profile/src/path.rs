@@ -7149,13 +7149,13 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         let ang = self.tip.ang.ok_or(PathError::UnderdeterminedLeg {
             site: "directed tip without an angle",
         })?;
-        Ok((pos.at, ang.dir))
+        Ok((pos.at.clone(), ang.dir))
     }
 
     /// The run a straight leg off the bound tip pose ([`Self::pose`])
     /// rides: the one its direction inherited (`.tangent()`,
     /// `.cusp()`), or one begun here, where its direction was bound.
-    fn ridden(&self, (at, dir): (Place<T>, UnitVec2<T>)) -> Run<T> {
+    fn ridden(&self, (at, dir): (&Place<T>, UnitVec2<T>)) -> Run<T> {
         let at = at.point();
         (self.tip.ang).map_or(Run::bound(at, dir), |bound| bound.run_at(at))
     }
@@ -7175,7 +7175,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let (at, dir) = self.pose()?;
-        let run = self.ridden((at, dir));
+        let run = self.ridden((&at, dir));
         run.lands_on_ray(at.point(), target, StraightTarget::Point, tol)?;
         let tip = emit_straight_leg(&mut self.core, target.into(), dir, run, LineFrom::Chord)?;
         Ok(in_state(self.core, tip))
@@ -7210,7 +7210,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             site: "close before the entry direction is bound",
         })?;
         let (at, dir) = self.pose()?;
-        let run = self.ridden((at, dir));
+        let run = self.ridden((&at, dir));
         run.lands_on_ray(at.point(), start_pos, StraightTarget::Start, tol)?;
         let held = self.core.head_stride(LineFrom::Chord, start_pos)?;
         seam_joint(
@@ -7233,7 +7233,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let (at, ang) = self.pose()?;
-        let run = self.ridden((at, ang));
+        let run = self.ridden((&at, ang));
         let band = linear_band(tol)?;
         match decide(Gate::PathLegLength, Margin::of(len), band) {
             Ok(Sign::Positive) => {}
@@ -7268,7 +7268,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         self.core.record(Step::LineToCoordinate { axis, at: to });
         let (at, ang) = self.pose()?;
-        let run = self.ridden((at, ang));
+        let run = self.ridden((&at, ang));
         let dir = ang.get();
         let (gap, rate) = (at.to_coordinate(axis, to), axis.of([dir.x, dir.y]));
         let len = run_to_coordinate((axis, to), gap, rate, tol)?;

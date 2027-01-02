@@ -23,7 +23,7 @@ asked. Read on 2027-01-02, the askers each write it by hand:
 And these form such a quotient and ask nothing about rounding:
 
 - `profile`'s `run_to_coordinate`, a leg until a height
-  (`a-long-flat-outlines-corner-stands-past-the-headroom-at-the-least-eps` says
+  (`a-shallow-leg-after-long-ones-ends-past-the-headroom` says
   what that costs);
 - `editor-core`'s `trace::ray_to`, a leg onto a traced face, through
   `kernel::ray_crossings_to`;

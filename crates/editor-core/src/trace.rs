@@ -25,7 +25,7 @@
 //! program's own replay, which refuses at the same step.
 //!
 //! The pen is read as the point the chain stores, and not as the written
-//! number and the displacement since that the replay holds: a traced face
+//! numbers and the steps since that the replay holds: a traced face
 //! is where its body stores it, so a crossing is no nearer a written number
 //! for the pen's being so.
 //!

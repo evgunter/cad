@@ -85,12 +85,14 @@ exact from the stored numbers. The sketch's frame carries the last place of
 
 ## Closed (2027-01-02)
 
-Stages 1 and 2 are built, and stage 3 is declined by the orchestrator: at 1e-6
-and 1e-9 it would refuse nothing that was measured. The survey is in
-`analysis/lever-drawn-corners/README.md`. What is left, and is **not** cured:
+Stage 1 is built, and the pen of stage 2: a corner is its last written numbers
+and the steps since, summed once. Its one summed heading is not: a sum near π
+is rounded at π's size. Stage 3 is declined by the orchestrator. The survey is
+in `analysis/lever-drawn-corners/README.md`. What is left, and is **not**
+cured:
 
-- at the least ε a long flat outline is still off in silence:
-  `a-long-flat-outlines-corner-stands-past-the-headroom-at-the-least-eps`;
+- a shallow leg after long ones is still off in silence, as on main:
+  `a-shallow-leg-after-long-ones-ends-past-the-headroom`;
 - the leg onto a flat traced side far from the origin:
   `a-sketch-frame-slid-back-from-600-m-keeps-its-rounding`;
 - the readers of one rule:

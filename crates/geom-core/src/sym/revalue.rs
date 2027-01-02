@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 11] = [
+        let rows: [Row; 12] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -281,6 +281,7 @@ mod tests {
                 r::read_meet_of_planes,
                 Some(r::plain_meet_of_planes),
             ),
+            ("sum", r::sum, Some(r::plain_sum)),
         ];
         let samples = [
             (0.3, 0.7),

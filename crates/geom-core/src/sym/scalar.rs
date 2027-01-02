@@ -153,11 +153,13 @@ pub(super) enum Posed {
     /// [`Real::meet_of_planes`]'s three entries over the normals and the sides
     /// (twelve operands): the first's payload, the others the two after it.
     MeetOfPlanes = 40,
+    /// [`Real::sum`] over its terms, the last first ([`sum_operands`]).
+    Sum = 43,
 }
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 25] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
@@ -182,6 +184,7 @@ impl Posed {
         Self::UnitAlong,
         Self::CrossOfUnits,
         Self::MeetOfPlanes,
+        Self::Sum,
     ];
 
     /// The reading `payload` names, and which of its entries.
@@ -215,7 +218,8 @@ impl Posed {
             | Self::ConeOffset
             | Self::TubeStand
             | Self::SlopeSin
-            | Self::SlopeCos => 1,
+            | Self::SlopeCos
+            | Self::Sum => 1,
         }
     }
 }
@@ -339,6 +343,7 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             }
             (Posed::SlopeSin, _) => x[0].slope_sin_cos().0,
             (Posed::SlopeCos, _) => x[0].slope_sin_cos().1,
+            (Posed::Sum, _) => T::sum(&sum_operands(x)),
         },
     })
 }
@@ -348,6 +353,13 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
 /// and the `*_of` beside it is what [`number`] reads them back with.
 fn dot_operands<X: Copy>(q: [X; 3], o: [X; 3], n: [X; 3]) -> [X; 9] {
     [q[0], q[1], q[2], o[0], o[1], o[2], n[0], n[1], n[2]]
+}
+
+/// A sum's terms turned about, either way. They are held last first, so
+/// that a chain's sums, each one term longer than the one before, share
+/// the group entries of the terms they share ([`group`]).
+fn sum_operands<X: Copy>(terms: &[X]) -> Vec<X> {
+    terms.iter().rev().copied().collect()
 }
 
 fn dot_of<X: Copy>(x: &[X]) -> ([X; 3], [X; 3], [X; 3]) {
@@ -697,6 +709,17 @@ impl<T: Real> Sym<T> {
     pub(super) fn posed_difference_dot(q: [Self; 3], o: [Self; 3], n: [Self; 3]) -> Self {
         let plain = crate::real::plain_difference_dot(q, o, n);
         Self::reading(Posed::DifferenceDot, plain, &dot_operands(q, o, n))
+    }
+
+    /// [`Real::sum`]: a reading over the plain sum, and the plain sum
+    /// itself where that is what `T` answers.
+    pub(super) fn posed_sum(terms: &[Self]) -> Self {
+        let plain = crate::real::plain_sum(terms);
+        if terms.len() <= 2 {
+            plain
+        } else {
+            Self::reading(Posed::Sum, plain, &sum_operands(terms))
+        }
     }
 
     /// [`Real::harmonic_belly`]: a reading over the plain formula.
@@ -1208,6 +1231,19 @@ pub(super) mod readings {
     pub(in crate::sym) fn plain_dot<T: Real>(x: T, y: T) -> T {
         let (q, o, n) = far(x, y);
         plain_difference_dot(q, o, n)
+    }
+
+    /// Two small steps taken far out, and the way back.
+    pub(in crate::sym) fn sum<T: Real>(x: T, y: T) -> T {
+        T::sum(&out_and_back(x, y))
+    }
+
+    pub(in crate::sym) fn plain_sum<T: Real>(x: T, y: T) -> T {
+        crate::real::plain_sum(&out_and_back(x, y))
+    }
+
+    fn out_and_back<T: Real>(x: T, y: T) -> [T; 4] {
+        [c(600.807), x, y, c(-600.763)]
     }
 
     fn far<T: Real>(x: T, y: T) -> ([T; 3], [T; 3], [T; 3]) {

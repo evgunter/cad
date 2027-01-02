@@ -226,6 +226,6 @@ reaches the coordinate.
   how much the line is farther off than the box's diagonal along the
   heading, and whether they meet ahead. The rate is no verdict of its own.
 - **What it does not ask**: how far rounding moves the end along the line
-  ([its item](a-long-flat-outlines-corner-stands-past-the-headroom-at-the-least-eps.md)).
+  ([its item](a-shallow-leg-after-long-ones-ends-past-the-headroom.md)).
 - **The count.** `Unsourced lever` markers under `crates` go from 21 to
   20, by the same `grep`.

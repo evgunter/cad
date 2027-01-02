@@ -926,6 +926,30 @@ impl Real for Interval {
         enclose_expansion(&e, 0.0)
     }
 
+    /// The running sum is held as a point and a box of what is left of it:
+    /// the point moves to the middle of the next sum, and the box takes
+    /// the term less that move, which is rounded at the box's own size.
+    fn sum(terms: &[Self]) -> Self {
+        let plain = || crate::real::plain_sum(terms);
+        if terms.len() <= 2 || !terms.iter().all(|x| x.is_certified()) {
+            return plain();
+        }
+        let middle = |x: &Self| 0.5 * x.0.lo() + 0.5 * x.0.hi();
+        let (mut at, mut left) = (0.0, Self::zero());
+        for x in terms {
+            let next = at + middle(x);
+            if !next.is_finite() {
+                return plain();
+            }
+            let (from, to) = (Self::from_f64(at), Self::from_f64(next));
+            // `at − next + x`, in the two orders: the one that starts with
+            // the nearer pair loses nothing.
+            left = left + Self::meet_readings((from - to) + *x, || (*x - to) + from);
+            at = next;
+        }
+        Self::from_f64(at) + left
+    }
+
     /// `m`, which encloses the rotation.
     fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
         m
