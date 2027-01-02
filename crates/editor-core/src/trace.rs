@@ -37,8 +37,8 @@ use topo::boolean::trace::{self as kernel, Passage, TraceFault};
 
 use crate::expr::VarEnv;
 use crate::program::{
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, TraceCrossing, TracePassage,
-    TraceSense, program_index,
+    ProgramArcArrival, ProgramArcData, ProgramFilletTo, ProgramResolveFault, ProgramRounding,
+    ProgramStep, ProgramTarget, TraceCrossing, TracePassage, TraceSense, program_index,
 };
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
@@ -327,8 +327,27 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             | ProgramArcData::ArcLen { .. } => None,
         }
     }
+    // A line arrives at a written end, and so does an arc but for the one
+    // about a centre.
+    fn arrival_target<S>(to: &ProgramArcArrival<S>) -> Option<&ProgramTarget<S>> {
+        match to {
+            ProgramArcArrival::Center { target, .. } => Some(target),
+            ProgramArcArrival::Radius { .. } | ProgramArcArrival::Via { .. } => None,
+        }
+    }
     match step {
         ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
+        ProgramStep::FilletOne(fillet) => match fillet {
+            ProgramRounding::Lines { .. } => Vec::new(),
+            ProgramRounding::OntoArc { to, .. } => arrival_target(to).into_iter().collect(),
+            ProgramRounding::OffArc { from, to, .. } => spec_target(from)
+                .into_iter()
+                .chain(match to {
+                    ProgramFilletTo::Line(_) => None,
+                    ProgramFilletTo::Arc(to) => arrival_target(to),
+                })
+                .collect(),
+        },
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),

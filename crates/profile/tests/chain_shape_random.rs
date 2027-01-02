@@ -48,6 +48,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::{Point2, Sign, Tol};
+use profile::Rounding;
 use profile::{
     ArcArrival, ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget,
     Direction, FilletFrom, FilletTo, FromForm, LineArrival, PathErrorKind, ReplayErrorKind,
@@ -304,7 +305,7 @@ fn direction(r: &mut Rng) -> Direction<f64> {
 /// The round corner between two sides, its round fresh.
 fn round_corner(r: &mut Rng, from: FilletFrom<f64>, to: FilletTo<f64>) -> Step<f64> {
     let side = [ArcSide::Left, ArcSide::Right][r.below(2)];
-    Step::FilletOne(profile::test_support::rounding(
+    Step::FilletOne(profile::Rounding::between(
         from,
         r.range(0.2, 1.5),
         side,

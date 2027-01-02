@@ -21,7 +21,8 @@ use profile::{
 use crate::names::ProfileEdgeRef;
 use crate::node::StepId;
 use crate::program::{
-    LoopEntry, LoopProgram, ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramStep,
+    LoopEntry, LoopProgram, ProfileProgram, ProgramArcArrival, ProgramArcData,
+    ProgramDirectedTarget, ProgramFilletTo, ProgramLineArrival, ProgramRounding, ProgramStep,
     ProgramTarget, StepIdFault, program_index,
 };
 
@@ -129,11 +130,25 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::EllipseTo {
             winding, target, ..
         } => F::EllipseTo(*winding, target_of_program(target)),
-        ProgramStep::ArcOnto(t) => F::ArcOnto(match t {
-            ProgramDirectedTarget::Point { .. } => TargetKind::Point,
-            ProgramDirectedTarget::Start { .. } => TargetKind::Start,
-            ProgramDirectedTarget::StartArriving => TargetKind::StartArriving,
-        }),
+        ProgramStep::ArcOnto(t) => F::ArcOnto(end_of_program(t)),
+        ProgramStep::FilletOne(fillet) => {
+            use profile::FromForm;
+            match fillet {
+                ProgramRounding::Lines { to, .. } => {
+                    F::FilletOne(FromForm::Ahead, line_arrival_of_program(to))
+                }
+                ProgramRounding::OntoArc { to, .. } => {
+                    F::FilletOne(FromForm::Ahead, arc_arrival_of_program(to))
+                }
+                ProgramRounding::OffArc { from, to, .. } => F::FilletOne(
+                    FromForm::Arc(arc_of_program(from)),
+                    match to {
+                        ProgramFilletTo::Line(to) => line_arrival_of_program(to),
+                        ProgramFilletTo::Arc(to) => arc_arrival_of_program(to),
+                    },
+                ),
+            }
+        }
         ProgramStep::Fillet(_) => F::Fillet,
         ProgramStep::FilletArc { spec, .. } => F::FilletArc(arc_of_program(spec)),
         ProgramStep::ArcFillet { spec, .. } => F::ArcFillet(arc_of_program(spec)),
@@ -191,6 +206,12 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
         F::LineTo(t) | F::EllipseTo(_, t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
+        F::FilletOne(from, to)
+            if matches!(from, profile::FromForm::Arc(a) if arc_pen(a))
+                || matches!(to, profile::ToForm::Center(_, t) if pen(t)) =>
+        {
+            PenRun::NotARun
+        }
         _ => return None,
     })
 }
@@ -219,6 +240,32 @@ fn target_of_program<S>(t: &ProgramTarget<S>) -> TargetShape {
         ProgramTarget::OnTrace { .. } => TargetShape::OnTrace,
         ProgramTarget::AtX(_) => TargetShape::AtX,
         ProgramTarget::AtY(_) => TargetShape::AtY,
+    }
+}
+
+fn end_of_program<S>(t: &ProgramDirectedTarget<S>) -> TargetKind {
+    match t {
+        ProgramDirectedTarget::Point { .. } => TargetKind::Point,
+        ProgramDirectedTarget::Start { .. } => TargetKind::Start,
+        ProgramDirectedTarget::StartArriving => TargetKind::StartArriving,
+    }
+}
+
+fn line_arrival_of_program<S>(to: &ProgramLineArrival<S>) -> profile::ToForm<TargetShape> {
+    match to {
+        ProgramLineArrival::Along { .. } => profile::ToForm::Along,
+        ProgramLineArrival::EndsAt(end) => profile::ToForm::EndsAt(end_of_program(end).into()),
+    }
+}
+
+fn arc_arrival_of_program<S>(to: &ProgramArcArrival<S>) -> profile::ToForm<TargetShape> {
+    use profile::ToForm as F;
+    match to {
+        ProgramArcArrival::Center {
+            winding, target, ..
+        } => F::Center(*winding, target_of_program(target)),
+        ProgramArcArrival::Radius { side, .. } => F::Radius(*side),
+        ProgramArcArrival::Via { end, .. } => F::Via(end_of_program(end).into()),
     }
 }
 

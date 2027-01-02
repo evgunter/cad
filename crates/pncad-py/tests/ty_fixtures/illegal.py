@@ -93,6 +93,9 @@ from pncad import (
     start,
     toward,
     update_references,
+    Ahead,
+    Arc,
+    Line,
 )
 
 # A second director on a tip whose angle slot is already full.
@@ -118,6 +121,15 @@ start((0 * mm, 0 * mm)).line_to(Start).line_to(Start)  # ty: error
 start((0 * mm, 0 * mm)).arc_onto((1 * mm, 1 * mm))  # ty: error
 start((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).arc_onto(Start)  # ty: error
 start((0 * mm, 0 * mm)).line_to((1 * mm, 1 * mm)).line_to(Start(toward(1.0, 0.0)))  # ty: error
+
+# A fillet's round is a length between two straight sides, and has a side
+# where either is an arc; a point has no ray for `Ahead`.
+_ahead = start((0 * mm, 0 * mm)).toward(1.0, 0.0)
+_up = Line.along(((4 * mm, 0 * mm), toward(0.0, 1.0)))
+_ahead.fillet_one(Ahead, Radius(1 * mm, ArcSide.Left), _up)  # ty: error
+_ahead.fillet_one(Ahead, 1 * mm, Arc.center((0 * mm, 0 * mm), ArcSweep.Ccw, Start))  # ty: error
+_ahead.fillet_one(Sweep(5 * mm, ArcSide.Left, 1 * rad), 1 * mm, _up)  # ty: error
+start((0 * mm, 0 * mm)).fillet_one(Ahead, 1 * mm, _up)  # ty: error
 
 # A bare number is not a Length, and radians are not a Length either.
 start((0.0, 0.0))  # ty: error

@@ -121,6 +121,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
     ] {
         steps.push(ProgramStep::ArcOnto(target));
     }
+    steps.extend(crate::fixture::fillet_steps());
     for spec in every_spec() {
         steps.push(ProgramStep::ArcTo(spec.clone()));
         steps.push(ProgramStep::FilletArc {

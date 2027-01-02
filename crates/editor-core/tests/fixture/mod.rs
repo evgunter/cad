@@ -4786,3 +4786,112 @@ pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableN
 
 /// Faces opened flat, as [`Node::shell`] takes them.
 pub use topo::test_support::flat;
+
+/// **Fillets that between them write every form of both sides**: straight
+/// ahead onto each arrival there is, and off each mode of arc onto a line
+/// and onto an arc. No two numbers of one of them are the same.
+pub fn fillets() -> Vec<profile::Rounding<f64>> {
+    use geom_core::Point2;
+    use profile::{
+        ArcArrival, ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, FilletTo, LineArrival,
+        Radius, Rounding, Target,
+    };
+    let (angle, toward) = (
+        Direction::Angle(0.35),
+        Direction::Toward { dx: 0.4, dy: 0.7 },
+    );
+    let p = Point2::new(8.5, 1.25);
+    let ends = [
+        DirectedTarget::Point { p, dir: angle },
+        DirectedTarget::Point { p, dir: toward },
+        DirectedTarget::Start { dir: angle },
+        DirectedTarget::Start { dir: toward },
+        DirectedTarget::StartArriving,
+    ];
+    let lines = [
+        LineArrival::Along { p, dir: angle },
+        LineArrival::Along { p, dir: toward },
+    ]
+    .into_iter()
+    .chain(ends.map(LineArrival::EndsAt));
+    let arcs = [
+        (ArcSweep::Ccw, Target::Point(p)),
+        (ArcSweep::Cw, Target::Start),
+        (ArcSweep::Ccw, Target::StartArriving),
+    ]
+    .map(|(winding, target)| ArcArrival::Center {
+        c: Point2::new(6.0, 3.0),
+        winding,
+        target,
+    })
+    .into_iter()
+    .chain(
+        [(ArcSide::Left, angle), (ArcSide::Right, toward)].map(|(side, dir)| ArcArrival::Radius {
+            r: 2.25,
+            side,
+            p,
+            dir,
+        }),
+    )
+    .chain(ends.map(|end| ArcArrival::Via {
+        q: Point2::new(4.5, 0.5),
+        end,
+    }));
+    let target = Target::Point(Point2::new(5.0, 1.0));
+    let modes = [
+        ArcData::Radius {
+            r: 2.0,
+            side: ArcSide::Right,
+        },
+        ArcData::Bulge { target, b: 0.3 },
+        ArcData::Via {
+            q: Point2::new(3.5, 0.75),
+            target,
+        },
+        ArcData::Center {
+            c: Point2::new(3.0, 2.5),
+            winding: ArcSweep::Cw,
+            target,
+        },
+        ArcData::Sweep {
+            r: 1.5,
+            side: ArcSide::Left,
+            angle: 0.6,
+        },
+        ArcData::ArcLen {
+            r: 2.5,
+            side: ArcSide::Right,
+            len: 0.9,
+        },
+        ArcData::End { target },
+    ];
+    let round = |side| Radius { r: 0.2, side };
+    let (line, arc) = (lines.clone().next(), arcs.clone().next());
+    let (line, arc) = (line.expect("a line"), arc.expect("an arc"));
+    (lines.map(|to| Rounding::Lines { r: 0.2, to }))
+        .chain(arcs.map(|to| Rounding::OntoArc {
+            round: round(ArcSide::Left),
+            to,
+        }))
+        .chain(modes.into_iter().flat_map(|from| {
+            [
+                (ArcSide::Left, FilletTo::Line(line)),
+                (ArcSide::Right, FilletTo::Arc(arc)),
+            ]
+            .map(|(side, to)| Rounding::OffArc {
+                from,
+                round: round(side),
+                to,
+            })
+        }))
+        .collect()
+}
+
+/// [`fillets`], each as the document step that records it.
+pub fn fillet_steps() -> Vec<editor_core::ProgramStep<Formula>> {
+    let steps: Vec<_> = (fillets().into_iter().map(profile::Step::FilletOne)).collect();
+    match LoopProgram::from_recorded(&steps).expect("every fillet lifts") {
+        LoopProgram::Chain(steps) => steps,
+        other => panic!("{other:?}"),
+    }
+}

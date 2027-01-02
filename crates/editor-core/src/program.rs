@@ -223,10 +223,11 @@ pub enum ProgramDirection<S = crate::VarId> {
     },
 }
 
-/// Where `arc_onto` ends and the direction it arrives along. Mirrors
+/// Where an arc or a fillet's side ends and the direction it arrives
+/// along. Mirrors
 /// [`profile::DirectedTarget`]. A target found from the pen
 /// ([`ProgramTarget::OnTrace`] and its like) is no form here: it is read
-/// along a heading that the arc does not have.
+/// along a heading that the side does not have.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProgramDirectedTarget<S = crate::VarId> {
@@ -234,18 +235,117 @@ pub enum ProgramDirectedTarget<S = crate::VarId> {
     Point {
         /// The point.
         p: [S; 2],
-        /// The direction the arc arrives along.
+        /// The direction of arrival.
         dir: ProgramDirection<S>,
     },
     /// The entry vertex, arrived at along `dir`: this step closes the
     /// loop.
     Start {
-        /// The direction the arc arrives along.
+        /// The direction of arrival.
         dir: ProgramDirection<S>,
     },
     /// The entry vertex, arrived at along its own direction, the seam's
     /// tangent joint declared.
     StartArriving,
+}
+
+/// The side a fillet arrives on. Mirrors [`profile::FilletTo`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramFilletTo<S = crate::VarId> {
+    /// A line.
+    Line(ProgramLineArrival<S>),
+    /// An arc.
+    Arc(ProgramArcArrival<S>),
+}
+
+/// The line a fillet arrives on. Mirrors [`profile::LineArrival`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramLineArrival<S = crate::VarId> {
+    /// The line through a point along a direction. The fillet ends at its
+    /// tangent point on it, and the point only fixes the line.
+    Along {
+        /// A point of the line.
+        p: [S; 2],
+        /// Its direction.
+        dir: ProgramDirection<S>,
+    },
+    /// The line that arrives as its target says, and stops there.
+    EndsAt(ProgramDirectedTarget<S>),
+}
+
+/// The arc a fillet arrives on. Mirrors [`profile::ArcArrival`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramArcArrival<S = crate::VarId> {
+    /// The arc about a written centre.
+    Center {
+        /// The arc's centre.
+        c: [S; 2],
+        /// Travel sense about it (structural).
+        #[serde(with = "crate::persist::wire::arc_sweep")]
+        winding: ArcSweep,
+        /// Where the arc ends (`Start` closes).
+        target: ProgramTarget<S>,
+    },
+    /// The arc of a written radius.
+    Radius {
+        /// The arc's radius.
+        r: S,
+        /// Which side of the arrival direction its centre sits on
+        /// (structural).
+        #[serde(with = "crate::persist::wire::arc_side")]
+        side: profile::ArcSide,
+        /// Where it ends.
+        p: [S; 2],
+        /// The direction it arrives along.
+        dir: ProgramDirection<S>,
+    },
+    /// The arc through a written point.
+    Via {
+        /// A point the arc passes through.
+        q: [S; 2],
+        /// Where it ends, and the direction it arrives along.
+        end: ProgramDirectedTarget<S>,
+    },
+}
+
+/// What a fillet step holds: its two sides, and the round between them.
+/// Mirrors [`profile::Rounding`], so a document holds no side to turn to
+/// between two lines, and none without one beside an arc.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramRounding<S = crate::VarId> {
+    /// From the ray along the bound bearing onto a line.
+    Lines {
+        /// The fillet radius.
+        r: S,
+        /// The line, and where it ends.
+        to: ProgramLineArrival<S>,
+    },
+    /// From the ray along the bound bearing onto an arc.
+    OntoArc {
+        /// The fillet radius.
+        r: S,
+        /// The way the path turns at the corner (structural).
+        #[serde(with = "crate::persist::wire::arc_side")]
+        side: profile::ArcSide,
+        /// The arc, and where it ends.
+        to: ProgramArcArrival<S>,
+    },
+    /// Off an arc that the step draws.
+    OffArc {
+        /// The arc.
+        from: ProgramArcData<S>,
+        /// The fillet radius.
+        r: S,
+        /// The way the path turns at the corner (structural).
+        #[serde(with = "crate::persist::wire::arc_side")]
+        side: profile::ArcSide,
+        /// The side it arrives on.
+        to: ProgramFilletTo<S>,
+    },
 }
 
 /// One Expr-bearing recorded verb — the document-layer mirror of
@@ -362,6 +462,9 @@ pub enum ProgramStep<S = crate::VarId> {
         /// The arc-arrival spec.
         spec2: ProgramArcData<S>,
     },
+    /// `fillet_one(from, round, to)`: a fillet and both of its sides
+    /// ([`profile::Step::FilletOne`]).
+    FilletOne(ProgramRounding<S>),
     /// **G1** `.to(anchor)` — the far-end anchor: ends a fillet's
     /// arrival side at `anchor`.
     FarEndTo([S; 2]),
@@ -2271,6 +2374,66 @@ macro_rules! spec_roles {
     }};
 }
 
+/// The role-table rows of a directed target: its point's, then its
+/// direction's; `second` selects the arrival twins of the point's
+/// ([`twin`]). No step writes two directions, so the direction has none.
+macro_rules! directed_roles {
+    ($target:expr, $second:expr, $out:expr) => {{
+        let second: bool = $second;
+        match $target {
+            ProgramDirectedTarget::Point { p: [x, y], dir } => {
+                $out.push((twin(second, StepArg::TargetX, StepArg::Target2X), x));
+                $out.push((twin(second, StepArg::TargetY, StepArg::Target2Y), y));
+                direction_roles!(dir, $out);
+            }
+            ProgramDirectedTarget::Start { dir } => direction_roles!(dir, $out),
+            ProgramDirectedTarget::StartArriving => {}
+        }
+    }};
+}
+
+/// The role-table rows of the line a fillet arrives on.
+macro_rules! line_arrival_roles {
+    ($to:expr, $out:expr) => {{
+        match $to {
+            ProgramLineArrival::Along { p: [x, y], dir } => {
+                $out.push((StepArg::Target2X, x));
+                $out.push((StepArg::Target2Y, y));
+                direction_roles!(dir, $out);
+            }
+            ProgramLineArrival::EndsAt(end) => directed_roles!(end, true, $out),
+        }
+    }};
+}
+
+/// The role-table rows of the arc a fillet arrives on.
+macro_rules! arc_arrival_roles {
+    ($to:expr, $out:expr) => {{
+        match $to {
+            ProgramArcArrival::Center {
+                c: [x, y], target, ..
+            } => {
+                $out.push((StepArg::Center2X, x));
+                $out.push((StepArg::Center2Y, y));
+                target_roles!(target, true, $out);
+            }
+            ProgramArcArrival::Radius {
+                r, p: [x, y], dir, ..
+            } => {
+                $out.push((carrier_radius_role(true), r));
+                $out.push((StepArg::Target2X, x));
+                $out.push((StepArg::Target2Y, y));
+                direction_roles!(dir, $out);
+            }
+            ProgramArcArrival::Via { q: [x, y], end } => {
+                $out.push((StepArg::Via2X, x));
+                $out.push((StepArg::Via2Y, y));
+                directed_roles!(end, true, $out);
+            }
+        }
+    }};
+}
+
 /// The role-table rows of one chain step, in the step's own field
 /// order.
 macro_rules! step_roles {
@@ -2291,15 +2454,7 @@ macro_rules! step_roles {
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
             P::LineTo(t) => target_roles!(t, false, $out),
-            P::ArcOnto(t) => match t {
-                ProgramDirectedTarget::Point { p: [x, y], dir } => {
-                    $out.push((A::TargetX, x));
-                    $out.push((A::TargetY, y));
-                    direction_roles!(dir, $out);
-                }
-                ProgramDirectedTarget::Start { dir } => direction_roles!(dir, $out),
-                ProgramDirectedTarget::StartArriving => {}
-            },
+            P::ArcOnto(t) => directed_roles!(t, false, $out),
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
             P::EllipseTo {
                 c: [x, y],
@@ -2333,6 +2488,24 @@ macro_rules! step_roles {
                 $out.push((FILLET_RADIUS_ROLE, radius));
                 spec_roles!(spec2, true, $out);
             }
+            P::FilletOne(fillet) => match fillet {
+                ProgramRounding::Lines { r, to } => {
+                    $out.push((FILLET_RADIUS_ROLE, r));
+                    line_arrival_roles!(to, $out);
+                }
+                ProgramRounding::OntoArc { r, to, .. } => {
+                    $out.push((FILLET_RADIUS_ROLE, r));
+                    arc_arrival_roles!(to, $out);
+                }
+                ProgramRounding::OffArc { from, r, to, .. } => {
+                    spec_roles!(from, false, $out);
+                    $out.push((FILLET_RADIUS_ROLE, r));
+                    match to {
+                        ProgramFilletTo::Line(to) => line_arrival_roles!(to, $out),
+                        ProgramFilletTo::Arc(to) => arc_arrival_roles!(to, $out),
+                    }
+                }
+            },
         }
     }};
 }
@@ -2801,7 +2974,7 @@ where
     })
 }
 
-/// Resolves an `arc_onto`'s target to its scalar-valued mirror.
+/// Resolves a directed target to its scalar-valued mirror.
 fn res_directed_target<T: Decide, R>(
     t: &ProgramDirectedTarget,
     res: &R,
@@ -2818,6 +2991,86 @@ where
             dir: res_direction(dir, res)?,
         },
         ProgramDirectedTarget::StartArriving => profile::DirectedTarget::StartArriving,
+    })
+}
+
+/// Resolves the line a fillet arrives on to its scalar-valued mirror.
+fn res_line_arrival<T: Decide, R>(
+    to: &ProgramLineArrival,
+    res: &R,
+) -> Result<profile::LineArrival<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match to {
+        ProgramLineArrival::Along { p, dir } => profile::LineArrival::Along {
+            p: res_point(p, res)?,
+            dir: res_direction(dir, res)?,
+        },
+        ProgramLineArrival::EndsAt(end) => {
+            profile::LineArrival::EndsAt(res_directed_target(end, res)?)
+        }
+    })
+}
+
+/// Resolves the arc a fillet arrives on to its scalar-valued mirror.
+fn res_arc_arrival<T: Decide, R>(
+    to: &ProgramArcArrival,
+    res: &R,
+) -> Result<profile::ArcArrival<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match to {
+        ProgramArcArrival::Center { c, winding, target } => profile::ArcArrival::Center {
+            c: res_point(c, res)?,
+            winding: *winding,
+            target: res_target(target, res)?,
+        },
+        ProgramArcArrival::Radius { r, side, p, dir } => profile::ArcArrival::Radius {
+            r: res(r)?,
+            side: *side,
+            p: res_point(p, res)?,
+            dir: res_direction(dir, res)?,
+        },
+        ProgramArcArrival::Via { q, end } => profile::ArcArrival::Via {
+            q: res_point(q, res)?,
+            end: res_directed_target(end, res)?,
+        },
+    })
+}
+
+/// Resolves a fillet to its scalar-valued mirror.
+fn res_rounding<T: Decide, R>(
+    fillet: &ProgramRounding,
+    res: &R,
+) -> Result<profile::Rounding<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match fillet {
+        ProgramRounding::Lines { r, to } => profile::Rounding::Lines {
+            r: res(r)?,
+            to: res_line_arrival(to, res)?,
+        },
+        ProgramRounding::OntoArc { r, side, to } => profile::Rounding::OntoArc {
+            round: profile::Radius {
+                r: res(r)?,
+                side: *side,
+            },
+            to: res_arc_arrival(to, res)?,
+        },
+        ProgramRounding::OffArc { from, r, side, to } => profile::Rounding::OffArc {
+            from: res_spec(from, res)?,
+            round: profile::Radius {
+                r: res(r)?,
+                side: *side,
+            },
+            to: match to {
+                ProgramFilletTo::Line(to) => profile::FilletTo::Line(res_line_arrival(to, res)?),
+                ProgramFilletTo::Arc(to) => profile::FilletTo::Arc(res_arc_arrival(to, res)?),
+            },
+        },
     })
 }
 
@@ -2885,6 +3138,7 @@ where
             radius: res(radius)?,
             spec2: res_spec(spec2, res)?,
         },
+        ProgramStep::FilletOne(fillet) => Step::FilletOne(res_rounding(fillet, res)?),
         ProgramStep::FarEndTo(p) => Step::FarEndTo(res_point(p, res)?),
         ProgramStep::CloseTo => Step::CloseTo,
         ProgramStep::AlongTrace { .. } => {
@@ -4565,6 +4819,108 @@ fn spec_bit_eq<L: crate::expr::LeafSet>(
     }
 }
 
+fn line_arrival_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramLineArrival<crate::expr::ExprTree<L>>,
+    b: &ProgramLineArrival<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramLineArrival as A;
+    match (a, b) {
+        (A::Along { p: pa, dir: da }, A::Along { p: pb, dir: db }) => {
+            pair_bit_eq(pa, pb) && direction_bit_eq(da, db)
+        }
+        (A::EndsAt(x), A::EndsAt(y)) => directed_target_bit_eq(x, y),
+        (A::Along { .. } | A::EndsAt(_), _) => false,
+    }
+}
+
+fn arc_arrival_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramArcArrival<crate::expr::ExprTree<L>>,
+    b: &ProgramArcArrival<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramArcArrival as A;
+    match (a, b) {
+        (
+            A::Center {
+                c: ca,
+                winding: wa,
+                target: ta,
+            },
+            A::Center {
+                c: cb,
+                winding: wb,
+                target: tb,
+            },
+        ) => pair_bit_eq(ca, cb) && wa == wb && target_bit_eq(ta, tb),
+        (
+            A::Radius {
+                r: ra,
+                side: sa,
+                p: pa,
+                dir: da,
+            },
+            A::Radius {
+                r: rb,
+                side: sb,
+                p: pb,
+                dir: db,
+            },
+        ) => ra.bit_eq(rb) && sa == sb && pair_bit_eq(pa, pb) && direction_bit_eq(da, db),
+        (A::Via { q: qa, end: ea }, A::Via { q: qb, end: eb }) => {
+            pair_bit_eq(qa, qb) && directed_target_bit_eq(ea, eb)
+        }
+        (A::Center { .. } | A::Radius { .. } | A::Via { .. }, _) => false,
+    }
+}
+
+fn rounding_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramRounding<crate::expr::ExprTree<L>>,
+    b: &ProgramRounding<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramFilletTo as T;
+    use ProgramRounding as R;
+    match (a, b) {
+        (R::Lines { r: ra, to: ta }, R::Lines { r: rb, to: tb }) => {
+            ra.bit_eq(rb) && line_arrival_bit_eq(ta, tb)
+        }
+        (
+            R::OntoArc {
+                r: ra,
+                side: sa,
+                to: ta,
+            },
+            R::OntoArc {
+                r: rb,
+                side: sb,
+                to: tb,
+            },
+        ) => ra.bit_eq(rb) && sa == sb && arc_arrival_bit_eq(ta, tb),
+        (
+            R::OffArc {
+                from: fa,
+                r: ra,
+                side: sa,
+                to: ta,
+            },
+            R::OffArc {
+                from: fb,
+                r: rb,
+                side: sb,
+                to: tb,
+            },
+        ) => {
+            spec_bit_eq(fa, fb)
+                && ra.bit_eq(rb)
+                && sa == sb
+                && match (ta, tb) {
+                    (T::Line(x), T::Line(y)) => line_arrival_bit_eq(x, y),
+                    (T::Arc(x), T::Arc(y)) => arc_arrival_bit_eq(x, y),
+                    (T::Line(_) | T::Arc(_), _) => false,
+                }
+        }
+        (R::Lines { .. } | R::OntoArc { .. } | R::OffArc { .. }, _) => false,
+    }
+}
+
 fn step_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramStep<crate::expr::ExprTree<L>>,
     b: &ProgramStep<crate::expr::ExprTree<L>>,
@@ -4585,6 +4941,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
         (P::LineTo(x), P::LineTo(y)) => target_bit_eq(x, y),
         (P::ArcOnto(x), P::ArcOnto(y)) => directed_target_bit_eq(x, y),
+        (P::FilletOne(x), P::FilletOne(y)) => rounding_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
             P::EllipseTo {
@@ -4657,6 +5014,7 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             | P::FilletArc { .. }
             | P::ArcFillet { .. }
             | P::ArcFilletArc { .. }
+            | P::FilletOne(_)
             | P::AlongTrace { .. }
             | P::FarEndTo(_)
             | P::CloseTo,
@@ -4907,6 +5265,104 @@ impl<S> ProgramArcData<S> {
     }
 }
 
+impl<S> ProgramLineArrival<S> {
+    /// **This arrival in another slot form**, its slots in field order.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramLineArrival<S2>, E> {
+        Ok(match self {
+            Self::Along { p, dir } => ProgramLineArrival::Along {
+                p: crate::node::map_array(p, f)?,
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::EndsAt(end) => ProgramLineArrival::EndsAt(end.try_map_slots(f)?),
+        })
+    }
+}
+
+impl<S> ProgramArcArrival<S> {
+    /// **This arrival in another slot form**, its slots in field order.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramArcArrival<S2>, E> {
+        use crate::node::map_array;
+        Ok(match self {
+            Self::Center { c, winding, target } => ProgramArcArrival::Center {
+                c: map_array(c, f)?,
+                winding: *winding,
+                target: target.try_map_slots(f)?,
+            },
+            Self::Radius { r, side, p, dir } => ProgramArcArrival::Radius {
+                r: f(r)?,
+                side: *side,
+                p: map_array(p, f)?,
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::Via { q, end } => ProgramArcArrival::Via {
+                q: map_array(q, f)?,
+                end: end.try_map_slots(f)?,
+            },
+        })
+    }
+}
+
+impl<S> ProgramFilletTo<S> {
+    /// **This side in another slot form**, its slots in field order.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramFilletTo<S2>, E> {
+        Ok(match self {
+            Self::Line(to) => ProgramFilletTo::Line(to.try_map_slots(f)?),
+            Self::Arc(to) => ProgramFilletTo::Arc(to.try_map_slots(f)?),
+        })
+    }
+}
+
+impl<S> ProgramRounding<S> {
+    /// **This fillet in another slot form**, its slots in field order.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramRounding<S2>, E> {
+        Ok(match self {
+            Self::Lines { r, to } => ProgramRounding::Lines {
+                r: f(r)?,
+                to: to.try_map_slots(f)?,
+            },
+            Self::OntoArc { r, side, to } => ProgramRounding::OntoArc {
+                r: f(r)?,
+                side: *side,
+                to: to.try_map_slots(f)?,
+            },
+            Self::OffArc { from, r, side, to } => ProgramRounding::OffArc {
+                from: from.try_map_slots(f)?,
+                r: f(r)?,
+                side: *side,
+                to: to.try_map_slots(f)?,
+            },
+        })
+    }
+}
+
 impl<S> ProgramStep<S> {
     /// **This step in another slot form**, its slots in field order.
     ///
@@ -4964,6 +5420,7 @@ impl<S> ProgramStep<S> {
                 radius: f(radius)?,
                 spec2: spec2.try_map_slots(f)?,
             },
+            ProgramStep::FilletOne(fillet) => ProgramStep::FilletOne(fillet.try_map_slots(f)?),
             ProgramStep::FarEndTo(p) => ProgramStep::FarEndTo(map_array(p, f)?),
             ProgramStep::CloseTo => ProgramStep::CloseTo,
             ProgramStep::AlongTrace { sense } => ProgramStep::AlongTrace { sense: *sense },
@@ -5227,7 +5684,7 @@ fn direction_lit(
     })
 }
 
-/// A recorded `arc_onto` target, lifted.
+/// A recorded directed target, lifted.
 fn directed_target_lit(
     t: &profile::DirectedTarget<f64>,
 ) -> Result<ProgramDirectedTarget<Formula>, DimensionError> {
@@ -5241,6 +5698,68 @@ fn directed_target_lit(
             dir: direction_lit(dir)?,
         },
         DirectedTarget::StartArriving => ProgramDirectedTarget::StartArriving,
+    })
+}
+
+/// A recorded line arrival, lifted.
+fn line_arrival_lit(
+    to: &profile::LineArrival<f64>,
+) -> Result<ProgramLineArrival<Formula>, DimensionError> {
+    Ok(match to {
+        profile::LineArrival::Along { p, dir } => ProgramLineArrival::Along {
+            p: pt_lit(p)?,
+            dir: direction_lit(dir)?,
+        },
+        profile::LineArrival::EndsAt(end) => ProgramLineArrival::EndsAt(directed_target_lit(end)?),
+    })
+}
+
+/// A recorded arc arrival, lifted.
+fn arc_arrival_lit(
+    to: &profile::ArcArrival<f64>,
+) -> Result<ProgramArcArrival<Formula>, DimensionError> {
+    Ok(match to {
+        profile::ArcArrival::Center { c, winding, target } => ProgramArcArrival::Center {
+            c: pt_lit(c)?,
+            winding: *winding,
+            target: target_lit(target)?,
+        },
+        profile::ArcArrival::Radius { r, side, p, dir } => ProgramArcArrival::Radius {
+            r: len_lit(*r)?,
+            side: *side,
+            p: pt_lit(p)?,
+            dir: direction_lit(dir)?,
+        },
+        profile::ArcArrival::Via { q, end } => ProgramArcArrival::Via {
+            q: pt_lit(q)?,
+            end: directed_target_lit(end)?,
+        },
+    })
+}
+
+/// A recorded fillet, lifted.
+fn rounding_lit(
+    fillet: &profile::Rounding<f64>,
+) -> Result<ProgramRounding<Formula>, RecordedProgramError> {
+    Ok(match fillet {
+        profile::Rounding::Lines { r, to } => ProgramRounding::Lines {
+            r: len_lit(*r)?,
+            to: line_arrival_lit(to)?,
+        },
+        profile::Rounding::OntoArc { round, to } => ProgramRounding::OntoArc {
+            r: len_lit(round.r)?,
+            side: round.side,
+            to: arc_arrival_lit(to)?,
+        },
+        profile::Rounding::OffArc { from, round, to } => ProgramRounding::OffArc {
+            from: spec_lit(from)?,
+            r: len_lit(round.r)?,
+            side: round.side,
+            to: match to {
+                profile::FilletTo::Line(to) => ProgramFilletTo::Line(line_arrival_lit(to)?),
+                profile::FilletTo::Arc(to) => ProgramFilletTo::Arc(arc_arrival_lit(to)?),
+            },
+        },
     })
 }
 
@@ -5282,8 +5801,6 @@ pub enum RecordedProgramError {
     /// Unreachable from the algebra: `circle` and `circle_split` are
     /// one-step programs that bind nothing and continue into nothing.
     CarrierInChain,
-    /// A verb no document step holds yet ([`profile::Verb::is_offered`]).
-    NoStepForVerb(profile::Verb),
     /// A [`RecordedNotation`] entry addresses an argument this
     /// recording has no expression at — a step past the program's end,
     /// or a role this verb does not carry.
@@ -5328,9 +5845,6 @@ impl core::fmt::Display for RecordedProgramError {
             }
             Self::CarrierInChain => {
                 write!(f, "a complete-loop carrier step appears inside a chain")
-            }
-            Self::NoStepForVerb(verb) => {
-                write!(f, "a document has no step for the `{verb}` verb")
             }
             Self::NotationOffProgram { step, arg } => write!(
                 f,
@@ -5779,9 +6293,7 @@ impl LoopProgram<Formula> {
                     radius: len_lit(*radius)?,
                     spec2: spec_lit(spec2)?,
                 },
-                Step::FilletOne(_) => {
-                    return Err(RecordedProgramError::NoStepForVerb(step.verb()));
-                }
+                Step::FilletOne(fillet) => ProgramStep::FilletOne(rounding_lit(fillet)?),
                 Step::FarEndTo(p) => ProgramStep::FarEndTo(pt_lit(p)?),
                 Step::CloseTo => ProgramStep::CloseTo,
                 Step::Circle { .. }

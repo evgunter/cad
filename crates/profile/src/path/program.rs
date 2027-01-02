@@ -2883,9 +2883,7 @@ impl core::fmt::Display for Takes {
         let mut takes = state
             .verbs()
             .filter(|verb| {
-                verb.is_offered()
-                    && !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path)
-                        && verb.is_loop_form())
+                !(matches!(vocabulary, Vocabulary::Chain | Vocabulary::Path) && verb.is_loop_form())
             })
             .peekable();
         if takes.peek().is_none() {

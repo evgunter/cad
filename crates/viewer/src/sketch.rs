@@ -55,10 +55,10 @@
 
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
-    TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
-    WrittenPlace, resolve_written_loops,
+    ProgramArcArrival, ProgramArcData, ProgramFilletTo, ProgramRounding, ProgramStep,
+    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId, StepArg, StepId,
+    StepShape, SweepMotion, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
+    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops, shape_of_recorded,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -67,10 +67,11 @@ use pncad::profile::path::program::{
 };
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
-    Direction, LineArrival, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError,
-    ReplayErrorKind, ReplayStructure, Rounding, SketchPlane, SpecForms, Step, Target, TargetKind,
-    TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
+    ArcArrival, ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis,
+    DirectedTarget, Direction, FilletFrom, FilletTo, FromForm, LineArrival, PathErrorKind,
+    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, Rounding,
+    SketchPlane, SpecForms, Step, Target, TargetKind, TipState, ToForm, Verb, arc_specs_at, replay,
+    replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -103,15 +104,10 @@ pub fn written_steps_of(
     steps_of(doc, node).map(|(_, program)| written_program(doc, program))
 }
 
-/// **The verbs the editor offers** ([`Verb::is_offered`]).
-pub fn offered_verbs() -> impl Iterator<Item = &'static Verb> {
-    Verb::ALL.iter().filter(|verb| verb.is_offered())
-}
-
 /// **A step of `verb` with the editor's starting numbers** — what
 /// a row becomes when its verb is picked.
 ///
-/// The form offers [`offered_verbs`], so a verb the transition table
+/// The form offers [`Verb::ALL`], so a verb the transition table
 /// gains reaches the menu by itself; this match is where it is given its
 /// starting step.
 ///
@@ -162,10 +158,10 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
         },
         Verb::FilletOne => Step::FilletOne(Rounding::Lines {
             r: 0.001,
-            to: LineArrival::Along {
-                p: Point2::new(0.01, 0.0),
-                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
-            },
+            to: LineArrival::EndsAt(DirectedTarget::Point {
+                p: Point2::new(0.01, 0.01),
+                dir: fresh_direction(),
+            }),
         }),
         Verb::FarEndTo => Step::FarEndTo(Point2::new(0.01, 0.0)),
         Verb::CloseTo => Step::CloseTo,
@@ -209,6 +205,14 @@ pub(crate) fn arc_args(spec: &ArcData<f64>, second: bool) -> Vec<StepArg> {
     } else {
         Step::ArcTo(spec)
     })
+}
+
+/// **The arguments a fillet has of the side it arrives on.**
+pub(crate) fn fillet_to_args(to: FilletTo<f64>) -> Vec<StepArg> {
+    let fillet = Rounding::between(FilletFrom::Ahead, 1.0, ArcSide::Left, to);
+    let mut args = step_args(&Step::FilletOne(fillet));
+    args.retain(|&arg| arg != StepArg::Radius);
+    args
 }
 
 /// The bulge a fresh arc starts at.
@@ -262,6 +266,35 @@ pub fn fresh_target(kind: TargetKind) -> Target<f64> {
         TargetKind::Point => Target::Point(Point2::new(0.01, 0.0)),
         TargetKind::Start => Target::Start,
         TargetKind::StartArriving => Target::StartArriving,
+    }
+}
+
+/// **The side of a fillet that arrives as `form` says**, with the form's
+/// starting numbers, for a control switching it.
+pub(crate) fn fresh_fillet_to(form: ToForm) -> FilletTo<f64> {
+    let (p, dir) = (Point2::new(0.01, 0.01), fresh_direction());
+    let end = |kind| match kind {
+        TargetKind::Point => Target::Point(p),
+        kind => fresh_target(kind),
+    };
+    match form {
+        ToForm::Along => FilletTo::Line(LineArrival::Along { p, dir }),
+        ToForm::EndsAt(kind) => FilletTo::Line(LineArrival::EndsAt(ending(end(kind), dir))),
+        ToForm::Center(winding, kind) => FilletTo::Arc(ArcArrival::Center {
+            c: Point2::new(0.0, 0.01),
+            winding,
+            target: end(kind),
+        }),
+        ToForm::Radius(side) => FilletTo::Arc(ArcArrival::Radius {
+            r: 0.01,
+            side,
+            p,
+            dir,
+        }),
+        ToForm::Via(kind) => FilletTo::Arc(ArcArrival::Via {
+            q: Point2::new(0.0095, 0.003),
+            end: ending(end(kind), dir),
+        }),
     }
 }
 
@@ -704,7 +737,7 @@ impl HeldStep {
             was.expr(SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: shared_role(self.shape().verb(), step.verb(), arg)?,
+                arg: shared_role(self.shape(), shape_of_recorded(&step), arg)?,
             })
         };
         let shown = |arg| {
@@ -738,12 +771,12 @@ impl HeldStep {
     /// ([`shared_role`]).
     fn shared_with(&self, now: &Self, keeps: impl Fn(StepArg) -> bool) -> Self {
         let (was, mut now) = (self.node(), now.clone());
-        let verbs = (self.shape().verb(), now.shape().verb());
+        let shapes = (self.shape(), now.shape());
         for (arg, _) in now.args() {
             if !keeps(arg) {
                 continue;
             }
-            let held = shared_role(verbs.0, verbs.1, arg).and_then(|arg| {
+            let held = shared_role(shapes.0, shapes.1, arg).and_then(|arg| {
                 was.expr(SlotId::Profile {
                     loop_: 0,
                     step: 0,
@@ -896,6 +929,21 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         | ProgramStep::ArcFillet { spec, .. } => of_spec(spec).into_iter().collect(),
         ProgramStep::ArcFilletArc { spec, spec2, .. } => {
             of_spec(spec).into_iter().chain(of_spec(spec2)).collect()
+        }
+        ProgramStep::FilletOne(fillet) => {
+            let (from, to) = match fillet {
+                ProgramRounding::Lines { .. } => (None, None),
+                ProgramRounding::OntoArc { to, .. } => (None, Some(to)),
+                ProgramRounding::OffArc { from, to, .. } => match to {
+                    ProgramFilletTo::Line(_) => (Some(from), None),
+                    ProgramFilletTo::Arc(to) => (Some(from), Some(to)),
+                },
+            };
+            let arrival = to.and_then(|to| match to {
+                ProgramArcArrival::Center { target, .. } => Some(target),
+                ProgramArcArrival::Radius { .. } | ProgramArcArrival::Via { .. } => None,
+            });
+            from.and_then(of_spec).into_iter().chain(arrival).collect()
         }
         _ => Vec::new(),
     }
@@ -3812,6 +3860,19 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
             fresh(0, spec);
             fresh(1, spec2);
         }
+        // A tip that heads nowhere has no ray to round off: its fillet
+        // leaves along an arc.
+        Step::FilletOne(fillet) => {
+            let heads = matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming);
+            if let Some(from) = (forms.first().filter(|_| !heads)).and_then(|f| fresh_spec(f)) {
+                *fillet = Rounding::between(
+                    FilletFrom::Arc(from),
+                    fillet.radius(),
+                    ArcSide::Left,
+                    fillet.to(),
+                );
+            }
+        }
         // No arc spec to freshen.
         Step::Start(_)
         | Step::At(_)
@@ -3826,7 +3887,6 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
-        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -3845,15 +3905,18 @@ enum LegPlace {
     Ends,
 }
 
-/// **The legs a step of `verb` draws to an end or about a centre**, in its
+/// **The legs a step of `shape` draws to an end or about a centre**, in its
 /// own order: where each stands, and whether it is written at the
-/// arrival's roles, which `fillet corner onto arc` uses for its one leg.
-fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
-    match verb {
+/// arrival's roles, as a fillet's arrival is.
+fn leg_places(shape: StepShape) -> &'static [(LegPlace, bool)] {
+    if let StepShape::FilletOne(FromForm::Arc(_), _) = shape {
+        return &[(LegPlace::Opens, false), (LegPlace::Ends, true)];
+    }
+    match shape.verb() {
         Verb::LineTo | Verb::LineToCoordinate | Verb::ArcTo | Verb::EllipseTo | Verb::ArcOnto => {
             &[(LegPlace::Ends, false)]
         }
-        Verb::FilletArc => &[(LegPlace::Ends, true)],
+        Verb::FilletArc | Verb::FilletOne => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
         Verb::Start
@@ -3865,7 +3928,6 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         | Verb::Turn
         | Verb::Line
         | Verb::Fillet
-        | Verb::FilletOne
         | Verb::FarEndTo
         | Verb::CloseTo
         | Verb::Circle
@@ -3883,7 +3945,7 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
 /// ends the step keeps its second arc, and made `arc, fillet corner`, whose
 /// leg opens the step, keeps its first; and a verb of one leg that ends
 /// the step, made `arc, fillet corner, arc`, is its second arc.
-fn shared_leg(was: Verb, now: Verb, nth: usize) -> Option<usize> {
+fn shared_leg(was: StepShape, now: StepShape, nth: usize) -> Option<usize> {
     let (from, to) = (leg_places(was), leg_places(now));
     let &(place, _) = to.get(nth)?;
     (from.iter().position(|&(each, _)| each == place))
@@ -3925,14 +3987,16 @@ fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
 ///
 /// `None` where `was` has no such leg, and between a whole loop and a
 /// path's step: a circle's radius is not a corner's, nor its centre an
-/// arc's. The direction an `arc onto` arrives along is no other step's:
-/// a heading is how a leg leaves, and an ellipse's is how it stretches.
-fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
-    if was.is_loop_form() != now.is_loop_form() {
+/// arc's. The direction an `arc onto` or a fillet's side arrives along is
+/// no other step's: a heading is how a leg leaves, and an ellipse's is how
+/// it stretches.
+fn shared_role(was: StepShape, now: StepShape, arg: StepArg) -> Option<StepArg> {
+    if was.verb().is_loop_form() != now.verb().is_loop_form() {
         return None;
     }
     let directs = matches!(arg, StepArg::AngleVal | StepArg::DirX | StepArg::DirY);
-    if directs && (was == Verb::ArcOnto) != (now == Verb::ArcOnto) {
+    let arrives = |shape: StepShape| matches!(shape.verb(), Verb::ArcOnto | Verb::FilletOne);
+    if directs && arrives(was) != arrives(now) {
         return None;
     }
     // No leg's.
@@ -4029,6 +4093,26 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::FilletArc { spec: arc, .. }
         | Step::ArcFillet { spec: arc, .. } => [Some(Leg::Arc(arc)), None],
         Step::ArcFilletArc { spec, spec2, .. } => [Some(Leg::Arc(spec)), Some(Leg::Arc(spec2))],
+        Step::FilletOne(fillet) => {
+            let to = Some(match fillet.to() {
+                FilletTo::Line(LineArrival::Along { p, .. }) => Leg::To(Target::Point(p)),
+                FilletTo::Line(LineArrival::EndsAt(end)) => Leg::To(end_of(&end)),
+                FilletTo::Arc(ArcArrival::Center { c, winding, target }) => {
+                    Leg::Arc(ArcData::Center { c, winding, target })
+                }
+                FilletTo::Arc(ArcArrival::Radius { r, side, .. }) => {
+                    Leg::Arc(ArcData::Radius { r, side })
+                }
+                FilletTo::Arc(ArcArrival::Via { q, end }) => Leg::Arc(ArcData::Via {
+                    q,
+                    target: end_of(&end),
+                }),
+            });
+            match fillet.from() {
+                FilletFrom::Ahead => [to, None],
+                FilletFrom::Arc(from) => [Some(Leg::Arc(from)), to],
+            }
+        }
         Step::Start(_)
         | Step::At(_)
         | Step::Angle(_)
@@ -4039,7 +4123,6 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Line(_)
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
-        | Step::FilletOne(_)
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
@@ -4128,6 +4211,9 @@ struct KeptLeg {
     turns: Option<ArcSide>,
     /// Its arc's centre, where the leg starts at the pen.
     centre: Option<[f64; 2]>,
+    /// The way the path turns at the fillet that the step is, which the
+    /// step's first leg has for it.
+    rounds: Option<ArcSide>,
 }
 
 /// **What the step that takes `was`'s place has of it**: the one home of
@@ -4142,8 +4228,8 @@ struct KeptLeg {
 /// that.
 struct Shared<'a> {
     was: Was<'a>,
-    /// The verb that takes its place.
-    now: Verb,
+    /// The step that takes its place, values erased.
+    now: StepShape,
     /// Which of that verb's legs are arcs that both have.
     same: [bool; 2],
     written: Option<HeldStep>,
@@ -4153,7 +4239,8 @@ struct Shared<'a> {
 impl<'a> Shared<'a> {
     /// What `shape`, a step at `site`, has of `was`.
     fn of(was: Was<'a>, shape: &Step<f64>, site: &Site, tol: Tol) -> Self {
-        let (had, has) = (Self::legs(was.step, shape.verb()), legs(shape));
+        let now = shape_of_recorded(shape);
+        let (had, has) = (Self::legs(was.step, now), legs(shape));
         let same = [0, 1].map(|nth| match (had[nth], has[nth]) {
             (Some(had @ Leg::Arc(_)), Some(has)) => {
                 had.form() == has.form() && !site.determines(shape)
@@ -4162,7 +4249,7 @@ impl<'a> Shared<'a> {
         });
         Self {
             was,
-            now: shape.verb(),
+            now,
             same,
             written: HeldStep::fresh(*was.step, Notation::CANONICAL, &|_| None).ok(),
             tol,
@@ -4170,14 +4257,14 @@ impl<'a> Shared<'a> {
     }
 
     /// `was`'s legs, in the order in which a step of `now` has them.
-    fn legs(was: &Step<f64>, now: Verb) -> [Option<Leg>; 2] {
-        let has = legs(was);
-        [0, 1].map(|nth| has[shared_leg(was.verb(), now, nth)?])
+    fn legs(was: &Step<f64>, now: StepShape) -> [Option<Leg>; 2] {
+        let (has, was) = (legs(was), shape_of_recorded(was));
+        [0, 1].map(|nth| has[shared_leg(was, now, nth)?])
     }
 
     /// Whether `arg` is an expression's in the step whose place is taken.
     fn driven(&self, arg: StepArg) -> bool {
-        shared_role(self.was.step.verb(), self.now, arg)
+        shared_role(shape_of_recorded(self.was.step), self.now, arg)
             .is_some_and(|arg| self.was.driven.contains(&arg))
     }
 
@@ -4206,7 +4293,7 @@ impl<'a> Shared<'a> {
                 let was = self.was.step;
                 !self.driven(arg)
                     && !self.keeps(self.leg_of(arg), Kept::of(arg), every)
-                    && shared_role(was.verb(), self.now, arg)
+                    && shared_role(shape_of_recorded(was), self.now, arg)
                         .is_some_and(|arg| step_args(was).contains(&arg))
             })
             .map(Kept::of);
@@ -4221,7 +4308,8 @@ impl<'a> Shared<'a> {
             .filter(|&(nth, _)| !self.same[nth])
             .flat_map(|(nth, leg)| {
                 let end = leg.end.filter(|end| bare(nth, end));
-                [leg.turns.map(|_| Kept::Turn), end.map(|_| Kept::End)]
+                let turns = leg.turns.or(leg.rounds);
+                [turns.map(|_| Kept::Turn), end.map(|_| Kept::End)]
             })
             .flatten();
         args.chain(of_legs)
@@ -4238,8 +4326,8 @@ impl<'a> Shared<'a> {
             };
             let keeps = |what| self.keeps(Some(nth), what, gone);
             // An arrival's leg starts at its corner, and not at the pen.
-            let at_pen = |verb, nth| matches!(leg_places(verb).get(nth), Some((_, false)));
-            let was = self.was.step.verb();
+            let at_pen = |shape, nth| matches!(leg_places(shape).get(nth), Some((_, false)));
+            let was = shape_of_recorded(self.was.step);
             let from_pen = shared_leg(was, self.now, nth).is_some_and(|nth| at_pen(was, nth));
             let turns = if from_pen {
                 site.turns(leg)
@@ -4260,6 +4348,10 @@ impl<'a> Shared<'a> {
                 end: end.filter(|_| keeps(Kept::End)),
                 turns: turns.filter(|_| keeps(Kept::Turn)),
                 centre: centre.filter(|_| keeps(Kept::Shape)),
+                rounds: match self.was.step {
+                    Step::FilletOne(fillet) => fillet.turns().filter(|_| keeps(Kept::Turn)),
+                    _ => None,
+                },
             }
         })
     }
@@ -4286,7 +4378,7 @@ impl<'a> Shared<'a> {
 /// else of a mode that ends on a target of that form.
 fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step<f64> {
     let mut step = fresh_step_at(verb, state);
-    let shared = Shared::legs(was, verb);
+    let shared = Shared::legs(was, shape_of_recorded(&step));
     let forms = state.map_or(&[][..], |state| arc_specs_at(verb, state));
     let to = |at: &mut Target<f64>| {
         if let Some(kind) = shared[0].and_then(Leg::end_kind) {
@@ -4325,6 +4417,34 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
             arc(0, spec);
             arc(1, spec2);
         }
+        Step::FilletOne(fillet) => {
+            let (from, to) = (fillet.from(), fillet.to());
+            let (nth, from) = match from {
+                FilletFrom::Ahead => (0, from),
+                FilletFrom::Arc(mut from) => {
+                    arc(0, &mut from);
+                    (1, FilletFrom::Arc(from))
+                }
+            };
+            let end = shared[nth]
+                .and_then(Leg::end_kind)
+                .map_or(Target::Point(Point2::new(0.01, 0.01)), fresh_target);
+            // An arc about a centre or through a point is one that a side
+            // can arrive on.
+            let to = match shared[nth] {
+                Some(Leg::Arc(ArcData::Center { .. })) => {
+                    fresh_fillet_to(ToForm::Center(ArcSweep::Ccw, end.kind()))
+                }
+                Some(Leg::Arc(ArcData::Via { .. })) => fresh_fillet_to(ToForm::Via(end.kind())),
+                _ => match to {
+                    FilletTo::Line(LineArrival::EndsAt(at)) => {
+                        FilletTo::Line(LineArrival::EndsAt(re_ended(&at, end)))
+                    }
+                    to => to,
+                },
+            };
+            *fillet = Rounding::between(from, fillet.radius(), ArcSide::Left, to);
+        }
         // No leg to a target.
         Step::Start(_)
         | Step::At(_)
@@ -4336,7 +4456,6 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::Line(_)
         | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
-        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -4597,7 +4716,18 @@ pub fn replaced(
     notation: Notation,
     tol: Tol,
 ) -> Option<Step<f64>> {
-    let forms = |step| legs(step).map(|leg| leg.map(Leg::form));
+    let forms = |step: &Step<f64>| {
+        // Which kind of side a fillet has: the forms that its legs do not
+        // tell apart.
+        let sides = match step {
+            Step::FilletOne(fillet) => Some((
+                matches!(fillet.from(), FilletFrom::Ahead),
+                core::mem::discriminant(&ToForm::from(&fillet.to())),
+            )),
+            _ => None,
+        };
+        (legs(step).map(|leg| leg.map(Leg::form)), sides)
+    };
     (forms(was.step) != forms(now))
         .then(|| placed((*now, read), Some(was), around, within, notation, tol))
 }
@@ -5033,7 +5163,7 @@ impl Site {
         };
         let target = self.target(placing, ahead);
         // The end's coordinates, for what is placed against it.
-        let point = |nth: usize, at: &mut Target<f64>| {
+        let point_at = |nth: usize, at: &mut Target<f64>, target: [f64; 2]| {
             if let Some(end) = kept[nth].end.filter(|end| end.kind() == at.kind()) {
                 *at = end;
             } else if let Target::Point(p) = at {
@@ -5053,6 +5183,7 @@ impl Site {
             }
             self.at(*at).unwrap_or(target)
         };
+        let point = |nth: usize, at: &mut Target<f64>| point_at(nth, at, target);
         // A centre midway from the pen to the end: a half circle's, and
         // a half ellipse's whatever its stretch.
         let middle = |target: [f64; 2]| {
@@ -5190,7 +5321,41 @@ impl Site {
                 }
             }
             Step::Fillet { radius } => *radius = corner,
-            Step::FilletOne(fillet) => *fillet.radius_mut() = corner,
+            Step::FilletOne(fillet) => {
+                let mut from = fillet.from();
+                if let FilletFrom::Arc(arc) = &mut from {
+                    spec(0, arc);
+                }
+                let (nth, [at, along]) = match &from {
+                    FilletFrom::Ahead => (0, [self.pen(), self.heading.unwrap_or([1.0, 0.0])]),
+                    FilletFrom::Arc(arc) => (1, self.leaves(arc)),
+                };
+                // The corner, past where the first side is written to. An
+                // arc runs on no farther than the fillet needs.
+                let reach = match from {
+                    FilletFrom::Ahead => size.max(2.0 * corner),
+                    FilletFrom::Arc(_) => 2.0 * corner,
+                };
+                let at = [at[0] + reach * along[0], at[1] + reach * along[1]];
+                let bend = if placing.side > 0.0 { 1.0 } else { -1.0 };
+                let square = [-bend * along[1], bend * along[0]];
+                let aim = self
+                    .split()
+                    .map_or([at[0] + size * square[0], at[1] + size * square[1]], |_| {
+                        target
+                    });
+                let mut to = fillet.to();
+                let starts = self.arrival(&mut to, (at, square), side(nth), grid, &|end| {
+                    point_at(nth, end, aim)
+                });
+                let turn = along[0] * starts[1] - along[1] * starts[0];
+                let turns = if turn < 0.0 {
+                    ArcSide::Right
+                } else {
+                    ArcSide::Left
+                };
+                *fillet = Rounding::between(from, corner, kept[0].rounds.unwrap_or(turns), to);
+            }
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
                 *radius = corner;
                 spec(0, arc);
@@ -5226,6 +5391,119 @@ impl Site {
             Step::Tangent | Step::Cusp | Step::CloseTo => {}
         }
         step
+    }
+
+    /// **Where an arc leg from the pen ends and the way it leaves that
+    /// end.** One with no end is taken where it starts.
+    fn leaves(&self, arc: &ArcData<f64>) -> [[f64; 2]; 2] {
+        let pen = self.pen();
+        let heading = self.heading.unwrap_or([1.0, 0.0]);
+        // Off a chord, by half the turn from it.
+        let off = |end: [f64; 2], half: f64| {
+            let chord = unit([end[0] - pen[0], end[1] - pen[1]]).unwrap_or(heading);
+            [end, turned(chord, half)]
+        };
+        let swept = |r: f64, side: ArcSide, angle: f64| {
+            let s = if side == ArcSide::Left { 1.0 } else { -1.0 };
+            let chord = turned(heading, 0.5 * s * angle);
+            let length = 2.0 * r * libm::sin(0.5 * angle);
+            let end = [pen[0] + length * chord[0], pen[1] + length * chord[1]];
+            [end, turned(heading, s * angle)]
+        };
+        let end = |target| self.at(target).unwrap_or(pen);
+        match *arc {
+            ArcData::Radius { .. } => [pen, heading],
+            ArcData::Bulge { target, b } => off(end(target), 2.0 * libm::atan(b)),
+            ArcData::Via { q, target } => {
+                let to = end(target);
+                let [from, at] = [pen, to].map(Point2::from_array);
+                off(
+                    to,
+                    2.0 * libm::atan(pncad::profile::bulge_from_via(from, q, at)),
+                )
+            }
+            ArcData::Center { c, winding, target } => {
+                let to = end(target);
+                let s = if winding == ArcSweep::Ccw { 1.0 } else { -1.0 };
+                let spoke = unit([to[0] - c.x, to[1] - c.y]).unwrap_or(heading);
+                [to, [-s * spoke[1], s * spoke[0]]]
+            }
+            ArcData::Sweep { r, side, angle } => swept(r, side, angle),
+            ArcData::ArcLen { r, side, len } => swept(r, side, len / r),
+            ArcData::End { target } => {
+                let to = end(target);
+                let chord = unit([to[0] - pen[0], to[1] - pen[1]]).unwrap_or(heading);
+                let twice = 2.0 * (heading[0] * chord[0] + heading[1] * chord[1]);
+                [
+                    to,
+                    [twice * chord[0] - heading[0], twice * chord[1] - heading[1]],
+                ]
+            }
+        }
+    }
+
+    /// **`to` placed from a corner at `at`**, an arc that turns to
+    /// `side` where it is one: its end where `end` puts it, and
+    /// its line or arc through the corner. `square` is the direction it
+    /// leaves the corner along where nothing says another. The answer is
+    /// the one it leaves it along.
+    fn arrival(
+        &self,
+        to: &mut FilletTo<f64>,
+        (at, square): ([f64; 2], [f64; 2]),
+        side: ArcSide,
+        grid: Grid,
+        end: &dyn Fn(&mut Target<f64>) -> [f64; 2],
+    ) -> [f64; 2] {
+        // A line from the corner to the end, and an arc about a third of a
+        // half turn long.
+        let chord = |end: [f64; 2]| {
+            let way = unit([end[0] - at[0], end[1] - at[1]]).unwrap_or(square);
+            // What the grid moved the end by turns nothing.
+            let off = way[0] * square[1] - way[1] * square[0];
+            let level = off.abs() < 1.0e-6 && way[0] * square[0] + way[1] * square[1] > 0.0;
+            if level { square } else { way }
+        };
+        let bulge = match side {
+            ArcSide::Left => ARRIVAL_BULGE,
+            ArcSide::Right => -ARRIVAL_BULGE,
+        };
+        let half = 2.0 * libm::atan(bulge);
+        let arc_to = |end: [f64; 2]| {
+            let turn = winding_to(side);
+            let [from, to] = [at, end].map(Point2::from_array);
+            pncad::geom_core::Arc2::from_chord(from, to, bulge, turn)
+        };
+        match to {
+            FilletTo::Line(LineArrival::Along { p, dir }) => {
+                let mut target = Target::Point(*p);
+                let to = end(&mut target);
+                *p = Point2::from_array(to);
+                *dir = written_along(*dir, chord(to), grid);
+                chord(to)
+            }
+            FilletTo::Line(LineArrival::EndsAt(target)) => directed_end(target, end, grid, chord).1,
+            FilletTo::Arc(ArcArrival::Center { c, winding, target }) => {
+                let to = end(target);
+                *c = self.landing(grid, arc_to(to).centre.to_array());
+                *winding = winding_to(side);
+                turned(chord(to), -half)
+            }
+            FilletTo::Arc(ArcArrival::Radius { r, side: s, p, dir }) => {
+                let mut target = Target::Point(*p);
+                let to = end(&mut target);
+                *p = Point2::from_array(to);
+                *r = grid.size(arc_to(to).radius);
+                *s = side;
+                *dir = written_along(*dir, turned(chord(to), half), grid);
+                turned(chord(to), -half)
+            }
+            FilletTo::Arc(ArcArrival::Via { q, end: target }) => {
+                let (to, _) = directed_end(target, end, grid, |to| turned(chord(to), half));
+                *q = self.landing(grid, halfway(at, to, bulge));
+                turned(chord(to), -half)
+            }
+        }
     }
 
     /// **The unit direction a direction-binding step binds**: the leg
@@ -5385,6 +5663,43 @@ impl Site {
         let reach = placing.share * self.last_leg.unwrap_or(self.room);
         [pen[0] + reach * dx, pen[1] + reach * dy]
     }
+}
+
+/// The bulge of the arc that a placed fillet arrives on.
+const ARRIVAL_BULGE: f64 = 0.3;
+
+/// `v` turned by `angle`.
+fn turned([x, y]: [f64; 2], angle: f64) -> [f64; 2] {
+    let (s, c) = (libm::sin(angle), libm::cos(angle));
+    [c * x - s * y, s * x + c * y]
+}
+
+/// The unit direction `way` in `form`'s form, written on `grid`.
+fn written_along(form: Direction<f64>, way: [f64; 2], grid: Grid) -> Direction<f64> {
+    match form {
+        Direction::Angle(_) => {
+            Direction::Angle(grid.angle(pncad::geom::Azimuth::of(way[1], way[0]).near(0.0)))
+        }
+        Direction::Toward { .. } => Direction::Toward {
+            dx: grid.direction(way[0]),
+            dy: grid.direction(way[1]),
+        },
+    }
+}
+
+/// `target` ended where `end` puts it, arrived at the `way` that its end
+/// asks for, and the two.
+fn directed_end(
+    target: &mut DirectedTarget<f64>,
+    end: &dyn Fn(&mut Target<f64>) -> [f64; 2],
+    grid: Grid,
+    way: impl Fn([f64; 2]) -> [f64; 2],
+) -> ([f64; 2], [f64; 2]) {
+    let mut at = end_of(target);
+    let to = end(&mut at);
+    let dir = target.dir().unwrap_or_else(fresh_direction);
+    *target = ending(at, written_along(dir, way(to), grid));
+    (to, way(to))
 }
 
 /// The point halfway along the arc of `bulge` between two points.
@@ -6214,7 +6529,7 @@ mod tests {
     #[test]
     fn every_verb_has_its_own_phrase_and_none_is_code() {
         let mut said: Vec<(&str, Verb)> = Vec::new();
-        for &verb in super::offered_verbs() {
+        for &verb in Verb::ALL.iter() {
             let phrase = verb.phrase();
             assert_ne!(phrase, format!("{verb:?}"), "{verb:?} says its identifier");
             let method = verb.to_string();
@@ -6696,7 +7011,7 @@ mod tests {
             let state = super::tip_state_at(before, before.len(), tol);
             let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
             let without = Standing::of(&whole, tol, 1.0e-4);
-            for &verb in super::offered_verbs() {
+            for &verb in Verb::ALL.iter() {
                 if super::admits_at(state, verb).is_err() || known(name, verb) {
                     continue;
                 }
@@ -7376,7 +7691,7 @@ mod tests {
     /// held to both lines the day it arrives.
     #[test]
     fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
-        for &verb in super::offered_verbs() {
+        for &verb in Verb::ALL.iter() {
             let hover = super::verb_hover(verb, super::ReadAs::Loops);
             let lines: Vec<&str> = hover.lines().collect();
             assert_eq!(
@@ -8261,7 +8576,7 @@ mod tests {
             let said = said.to_string();
             assert!(said.starts_with("loop 0 is not closed yet: "), "{said}");
             assert!(said.ends_with(&format!("Recourse: {says}")), "{said}");
-            for &verb in super::offered_verbs() {
+            for &verb in Verb::ALL.iter() {
                 if super::admits_at(Some(state), verb).is_err() || verb.is_loop_form() {
                     continue;
                 }

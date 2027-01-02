@@ -1718,6 +1718,73 @@ _Tangent: TypeAlias = Sweep | ArcLen
 # `Radius` is the circle tangent to the bound direction at the tip.
 _DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
+class AheadToken:
+    """The type of `Ahead`, the side of a fillet that is the ray along the
+    bound direction."""
+
+Ahead: Final[AheadToken]
+
+class Along:
+    """The type of `Line.along((p, direction))`."""
+
+class EndsAt(Generic[_T]):
+    """The type of `Line.ends_at(end)`."""
+
+class ArrivingRadius:
+    """The type of `Arc.radius(r, side, at, direction)`."""
+
+class ArrivingVia(Generic[_T]):
+    """The type of `Arc.via(q, end)`."""
+
+class Line:
+    """The lines a fillet arrives on."""
+
+    @staticmethod
+    def along(line: tuple[_Pt, Direction], /) -> Along:
+        """The line through a point along a direction. The fillet ends at
+        its tangent point on it. The point only fixes the line: it need not
+        be on the path."""
+    @overload
+    @staticmethod
+    def ends_at(end: tuple[_Pt, Direction], /) -> EndsAt[_Pt]:
+        """The line that ends at a point along a direction. At
+        `Start(direction)` it closes the loop at a corner, and at
+        `Start.arrives_tangent()` smoothly, along the entry's own line."""
+    @overload
+    @staticmethod
+    def ends_at(end: _OntoClose, /) -> EndsAt[StartToken]: ...
+
+class Arc:
+    """The arcs a fillet arrives on."""
+
+    @staticmethod
+    def center(c: _Pt, winding: ArcSweep, p: _T) -> Center[_T]:
+        """The arc about `c` that ends at `p`, the same value as
+        `Center(c, winding, p)`."""
+    @staticmethod
+    def radius(
+        r: Length, side: ArcSide, at: _Pt, direction: Direction
+    ) -> ArrivingRadius:
+        """The arc of radius `r` that arrives at `at` along `direction`, its
+        centre on `side` of it."""
+    @overload
+    @staticmethod
+    def via(q: _Pt, end: tuple[_Pt, Direction]) -> ArrivingVia[_Pt]:
+        """The arc through `q` that ends at `end`, as `Line.ends_at` writes
+        it. A fillet that would trim past `q` refuses."""
+    @overload
+    @staticmethod
+    def via(q: _Pt, end: _OntoClose) -> ArrivingVia[StartToken]: ...
+
+# The sides of a fillet: the arcs it arrives on, and each kind of side as it
+# ends at a point of the path or closes the loop.
+_ArcTo: TypeAlias = Center[_Pt] | ArrivingRadius | ArrivingVia[_Pt]
+_ArcClose: TypeAlias = (
+    Center[StartToken] | Center[ArrivesTangentToken] | ArrivingVia[StartToken]
+)
+_LineTo: TypeAlias = Along | EndsAt[_Pt]
+_LineClose: TypeAlias = EndsAt[StartToken]
+
 class Open:
     """The entry of a chain whose first side is an arc that a fillet
     trims, which names the chain's first point itself. Every other
@@ -1853,6 +1920,16 @@ class PathPoint:
     def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
     def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
+    @overload
+    def fillet_one(
+        self, from_: _PointLeg, round: Radius, to: _LineTo | _ArcTo, /
+    ) -> PathDirectedPoint:
+        """The fillet off the arc `from_` onto `to`, both sides written
+        here. `round`'s side is the way the path turns at the corner."""
+    @overload
+    def fillet_one(
+        self, from_: _PointLeg, round: Radius, to: _LineClose | _ArcClose, /
+    ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1906,6 +1983,16 @@ class PathDirectedPoint:
     def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
     def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
+    @overload
+    def fillet_one(
+        self, from_: _PointLeg, round: Radius, to: _LineTo | _ArcTo, /
+    ) -> PathDirectedPoint:
+        """The fillet off the arc `from_` onto `to`, both sides written
+        here. `round`'s side is the way the path turns at the corner."""
+    @overload
+    def fillet_one(
+        self, from_: _PointLeg, round: Radius, to: _LineClose | _ArcClose, /
+    ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1973,6 +2060,39 @@ class PathDirected:
         derived departure CHECKED against the bound direction."""
     @overload
     def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
+    @overload
+    def fillet_one(
+        self, from_: AheadToken, round: Length, to: _LineTo, /
+    ) -> PathDirectedPoint:
+        """The fillet between two sides, both written here: from `Ahead`,
+        the ray along the bound direction, or off an arc, onto a `Line` or
+        an `Arc`. `round` is a length between two straight sides, and where
+        a side is an arc `Radius(r, side)`, `side` being the way the path
+        turns at the corner."""
+    @overload
+    def fillet_one(
+        self, from_: AheadToken, round: Length, to: _LineClose, /
+    ) -> ClosedLoop: ...
+    @overload
+    def fillet_one(
+        self, from_: AheadToken, round: Radius, to: _ArcTo, /
+    ) -> PathDirectedPoint: ...
+    @overload
+    def fillet_one(
+        self, from_: AheadToken, round: Radius, to: _ArcClose, /
+    ) -> ClosedLoop: ...
+    @overload
+    def fillet_one(
+        self, from_: _PointLeg | _DirectedIncoming, round: Radius, to: _LineTo | _ArcTo, /
+    ) -> PathDirectedPoint: ...
+    @overload
+    def fillet_one(
+        self,
+        from_: _PointLeg | _DirectedIncoming,
+        round: Radius,
+        to: _LineClose | _ArcClose,
+        /,
+    ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(

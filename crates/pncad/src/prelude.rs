@@ -774,10 +774,10 @@ pub use stl::{
 pub use crate::document::{
     AuthoredNode, CancelToken, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation, Expr,
     FaceName, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeError, NotAFaceName, ParseError,
-    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramStep,
-    ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SitedFace, SlotId,
-    StepArg, ValuePayload, VarDecl, VarDef, VarEnv, VarName, VarNameFault, apply, evaluate,
-    parse_formula, unparse,
+    ProfileProgram, ProgramArcArrival, ProgramArcData, ProgramDirectedTarget, ProgramDirection,
+    ProgramFilletTo, ProgramLineArrival, ProgramRounding, ProgramStep, ProgramTarget, RecipeNodeId,
+    RecordedNotation, RecordedProgramError, SitedFace, SlotId, StepArg, ValuePayload, VarDecl,
+    VarDef, VarEnv, VarName, VarNameFault, apply, evaluate, parse_formula, unparse,
 };
 pub use editor_core::{NameTextError, StableName};
 

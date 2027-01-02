@@ -436,6 +436,1842 @@
             }
           },
           {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "Along": {
+                    "p": [
+                      {
+                        "Quantity": {
+                          "value": 8.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 1.25,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "dir": {
+                      "Angle": {
+                        "Quantity": {
+                          "value": 0.35,
+                          "dim": "Angle",
+                          "unit": "rad"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "Along": {
+                    "p": [
+                      {
+                        "Quantity": {
+                          "value": 8.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 1.25,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "dir": {
+                      "Toward": {
+                        "dx": {
+                          "Quantity": {
+                            "value": 0.4,
+                            "dim": "Scalar",
+                            "unit": ""
+                          }
+                        },
+                        "dy": {
+                          "Quantity": {
+                            "value": 0.7,
+                            "dim": "Scalar",
+                            "unit": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "EndsAt": {
+                    "Point": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "EndsAt": {
+                    "Point": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Toward": {
+                          "dx": {
+                            "Quantity": {
+                              "value": 0.4,
+                              "dim": "Scalar",
+                              "unit": ""
+                            }
+                          },
+                          "dy": {
+                            "Quantity": {
+                              "value": 0.7,
+                              "dim": "Scalar",
+                              "unit": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "EndsAt": {
+                    "Start": {
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "EndsAt": {
+                    "Start": {
+                      "dir": {
+                        "Toward": {
+                          "dx": {
+                            "Quantity": {
+                              "value": 0.4,
+                              "dim": "Scalar",
+                              "unit": ""
+                            }
+                          },
+                          "dy": {
+                            "Quantity": {
+                              "value": 0.7,
+                              "dim": "Scalar",
+                              "unit": ""
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "Lines": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "to": {
+                  "EndsAt": "StartArriving"
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Center": {
+                    "c": [
+                      {
+                        "Quantity": {
+                          "value": 6.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 3.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "winding": "Ccw",
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Center": {
+                    "c": [
+                      {
+                        "Quantity": {
+                          "value": 6.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 3.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "winding": "Cw",
+                    "target": "Start"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Center": {
+                    "c": [
+                      {
+                        "Quantity": {
+                          "value": 6.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 3.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "winding": "Ccw",
+                    "target": "StartArriving"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Radius": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.25,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Left",
+                    "p": [
+                      {
+                        "Quantity": {
+                          "value": 8.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 1.25,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "dir": {
+                      "Angle": {
+                        "Quantity": {
+                          "value": 0.35,
+                          "dim": "Angle",
+                          "unit": "rad"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Radius": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.25,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Right",
+                    "p": [
+                      {
+                        "Quantity": {
+                          "value": 8.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 1.25,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "dir": {
+                      "Toward": {
+                        "dx": {
+                          "Quantity": {
+                            "value": 0.4,
+                            "dim": "Scalar",
+                            "unit": ""
+                          }
+                        },
+                        "dy": {
+                          "Quantity": {
+                            "value": 0.7,
+                            "dim": "Scalar",
+                            "unit": ""
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 4.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "end": {
+                      "Point": {
+                        "p": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ],
+                        "dir": {
+                          "Angle": {
+                            "Quantity": {
+                              "value": 0.35,
+                              "dim": "Angle",
+                              "unit": "rad"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 4.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "end": {
+                      "Point": {
+                        "p": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ],
+                        "dir": {
+                          "Toward": {
+                            "dx": {
+                              "Quantity": {
+                                "value": 0.4,
+                                "dim": "Scalar",
+                                "unit": ""
+                              }
+                            },
+                            "dy": {
+                              "Quantity": {
+                                "value": 0.7,
+                                "dim": "Scalar",
+                                "unit": ""
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 4.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "end": {
+                      "Start": {
+                        "dir": {
+                          "Angle": {
+                            "Quantity": {
+                              "value": 0.35,
+                              "dim": "Angle",
+                              "unit": "rad"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 4.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "end": {
+                      "Start": {
+                        "dir": {
+                          "Toward": {
+                            "dx": {
+                              "Quantity": {
+                                "value": 0.4,
+                                "dim": "Scalar",
+                                "unit": ""
+                              }
+                            },
+                            "dy": {
+                              "Quantity": {
+                                "value": 0.7,
+                                "dim": "Scalar",
+                                "unit": ""
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OntoArc": {
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 4.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "end": "StartArriving"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Radius": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Right"
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Radius": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.0,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Right"
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Bulge": {
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    },
+                    "b": {
+                      "Quantity": {
+                        "value": 0.3,
+                        "dim": "Scalar",
+                        "unit": ""
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Bulge": {
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    },
+                    "b": {
+                      "Quantity": {
+                        "value": 0.3,
+                        "dim": "Scalar",
+                        "unit": ""
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 3.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.75,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Via": {
+                    "q": [
+                      {
+                        "Quantity": {
+                          "value": 3.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 0.75,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Center": {
+                    "c": [
+                      {
+                        "Quantity": {
+                          "value": 3.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 2.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "winding": "Cw",
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Center": {
+                    "c": [
+                      {
+                        "Quantity": {
+                          "value": 3.0,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      },
+                      {
+                        "Quantity": {
+                          "value": 2.5,
+                          "dim": "Length",
+                          "unit": "m"
+                        }
+                      }
+                    ],
+                    "winding": "Cw",
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Sweep": {
+                    "r": {
+                      "Quantity": {
+                        "value": 1.5,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Left",
+                    "angle": {
+                      "Quantity": {
+                        "value": 0.6,
+                        "dim": "Angle",
+                        "unit": "rad"
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "Sweep": {
+                    "r": {
+                      "Quantity": {
+                        "value": 1.5,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Left",
+                    "angle": {
+                      "Quantity": {
+                        "value": 0.6,
+                        "dim": "Angle",
+                        "unit": "rad"
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "ArcLen": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.5,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Right",
+                    "len": {
+                      "Quantity": {
+                        "value": 0.9,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "ArcLen": {
+                    "r": {
+                      "Quantity": {
+                        "value": 2.5,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    },
+                    "side": "Right",
+                    "len": {
+                      "Quantity": {
+                        "value": 0.9,
+                        "dim": "Length",
+                        "unit": "m"
+                      }
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "End": {
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Left",
+                "to": {
+                  "Line": {
+                    "Along": {
+                      "p": [
+                        {
+                          "Quantity": {
+                            "value": 8.5,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.25,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "dir": {
+                        "Angle": {
+                          "Quantity": {
+                            "value": 0.35,
+                            "dim": "Angle",
+                            "unit": "rad"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "FilletOne": {
+              "OffArc": {
+                "from": {
+                  "End": {
+                    "target": {
+                      "Point": [
+                        {
+                          "Quantity": {
+                            "value": 5.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 1.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "r": {
+                  "Quantity": {
+                    "value": 0.2,
+                    "dim": "Length",
+                    "unit": "m"
+                  }
+                },
+                "side": "Right",
+                "to": {
+                  "Arc": {
+                    "Center": {
+                      "c": [
+                        {
+                          "Quantity": {
+                            "value": 6.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        },
+                        {
+                          "Quantity": {
+                            "value": 3.0,
+                            "dim": "Length",
+                            "unit": "m"
+                          }
+                        }
+                      ],
+                      "winding": "Ccw",
+                      "target": {
+                        "Point": [
+                          {
+                            "Quantity": {
+                              "value": 8.5,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          },
+                          {
+                            "Quantity": {
+                              "value": 1.25,
+                              "dim": "Length",
+                              "unit": "m"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
             "ArcTo": {
               "Radius": {
                 "r": {

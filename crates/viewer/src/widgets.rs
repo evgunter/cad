@@ -77,8 +77,9 @@ use eframe::egui;
 use pncad::document::{Dimension, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction, SpecForms,
-    Step, Target, TargetKind, TipState, arc_specs_at,
+    ArcArrival, ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction,
+    FilletFrom, FilletTo, LineArrival, Rounding, SpecForms, Step, Target, TargetKind, TipState,
+    ToForm, arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
@@ -2919,9 +2920,10 @@ fn target_kind_picker(
     kind
 }
 
-/// **`arc_onto`'s target**: where the arc ends, as [`target_fields`] says
-/// it, then the direction it arrives along, but where the start's own is
-/// taken.
+/// **Where a side ends and the direction it arrives along**: an
+/// `arc_onto`'s target, or a fillet's (`second`). Where it ends is as
+/// [`target_fields`] says it, and the direction follows, but where the
+/// start's own is taken.
 ///
 /// Switching where it ends keeps the direction where both forms write
 /// one; from the form that writes none, a fresh one is written. A profile
@@ -2932,24 +2934,19 @@ fn target_kind_picker(
 fn directed_target_fields(
     ui: &mut egui::Ui,
     salt: &str,
-    (args, row): (&mut dyn ArgDoors, usize),
+    (args, row, second): (&mut dyn ArgDoors, usize, bool),
     target: &mut DirectedTarget<f64>,
 ) {
-    let (x, y) = (StepArg::TargetX, StepArg::TargetY);
-    let writes = |toward: bool| {
-        if toward {
-            vec![StepArg::DirX, StepArg::DirY]
-        } else {
-            vec![StepArg::AngleVal]
-        }
-    };
+    let (x, y) = (
+        twin(second, StepArg::TargetX, StepArg::Target2X),
+        twin(second, StepArg::TargetY, StepArg::Target2Y),
+    );
     let before = target.kind();
     // The form a direction is written in, or would be.
     let form = target.dir().unwrap_or_else(sketch::fresh_direction);
-    let was = matches!(form, Direction::Toward { .. });
     let holds = |option: TargetKind| match option {
-        TargetKind::Point => [vec![x, y], writes(was)].concat(),
-        TargetKind::Start => writes(was),
+        TargetKind::Point => [vec![x, y], direction_args(&form)].concat(),
+        TargetKind::Start => direction_args(&form),
         TargetKind::StartArriving => Vec::new(),
     };
     let kind = target_kind_picker(ui, salt, (&*args, row), None, before, holds);
@@ -2959,20 +2956,42 @@ fn directed_target_fields(
     if let DirectedTarget::Point { p, .. } = target {
         point_args(ui, args, row, (x, y), p);
     }
-    let (DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir }) = target else {
-        return;
-    };
-    let mut toward = was;
+    if let DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir } = target {
+        direction_fields(ui, salt, (args, row), dir);
+    }
+}
+
+/// The arguments a direction is written by.
+fn direction_args(dir: &Direction<f64>) -> Vec<StepArg> {
+    match dir {
+        Direction::Toward { .. } => vec![StepArg::DirX, StepArg::DirY],
+        Direction::Angle(_) => vec![StepArg::AngleVal],
+    }
+}
+
+/// **The direction a side arrives along**: its form, then its numbers.
+fn direction_fields(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (args, row): (&mut dyn ArgDoors, usize),
+    dir: &mut Direction<f64>,
+) {
+    let was = *dir;
+    let (mut toward, other) = (
+        matches!(was, Direction::Toward { .. }),
+        sketch::in_the_other_form(was),
+    );
+    let before = toward;
     let choice = |toward: bool| {
         let (label, meaning) = if toward {
             (
                 "arriving toward",
-                "the direction the arc arrives along, as exact x and y components",
+                "the direction it arrives along, as exact x and y components",
             )
         } else {
             (
                 "arriving at angle",
-                "the direction the arc arrives along, as an angle",
+                "the direction it arrives along, as an angle",
             )
         };
         ArgChoice {
@@ -2988,10 +3007,12 @@ fn directed_target_fields(
         None,
         &mut toward,
         &[false, true],
-        (choice, writes),
+        (choice, |option| {
+            direction_args(if option == before { &was } else { &other })
+        }),
     );
-    if toward != was {
-        *dir = sketch::in_the_other_form(*dir);
+    if toward != before {
+        *dir = other;
     }
     match dir {
         Direction::Angle(angle) => number_arg(ui, args, row, StepArg::AngleVal, "angle", angle),
@@ -3000,6 +3021,212 @@ fn directed_target_fields(
             number_arg(ui, args, row, StepArg::DirY, "dy", dy);
         }
     }
+}
+
+/// The ways a fillet's second side is written, in the order they are
+/// picked from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Onto {
+    LineAlong,
+    LineTo,
+    ArcAbout,
+    ArcOf,
+    ArcVia,
+}
+
+impl Onto {
+    const ALL: [Self; 5] = [
+        Self::LineTo,
+        Self::LineAlong,
+        Self::ArcAbout,
+        Self::ArcOf,
+        Self::ArcVia,
+    ];
+
+    fn of(to: &FilletTo<f64>) -> Self {
+        match to {
+            FilletTo::Line(LineArrival::Along { .. }) => Self::LineAlong,
+            FilletTo::Line(LineArrival::EndsAt(_)) => Self::LineTo,
+            FilletTo::Arc(ArcArrival::Center { .. }) => Self::ArcAbout,
+            FilletTo::Arc(ArcArrival::Radius { .. }) => Self::ArcOf,
+            FilletTo::Arc(ArcArrival::Via { .. }) => Self::ArcVia,
+        }
+    }
+
+    /// A fresh side of this form that ends where `was` does.
+    fn fresh(self, was: &FilletTo<f64>) -> FilletTo<f64> {
+        let end = match ToForm::from(was) {
+            ToForm::EndsAt(end) | ToForm::Center(_, end) | ToForm::Via(end) => end,
+            ToForm::Along | ToForm::Radius(_) => TargetKind::Point,
+        };
+        sketch::fresh_fillet_to(match self {
+            Self::LineAlong => ToForm::Along,
+            Self::LineTo => ToForm::EndsAt(end),
+            Self::ArcAbout => ToForm::Center(ArcSweep::Ccw, end),
+            Self::ArcOf => ToForm::Radius(ArcSide::Left),
+            Self::ArcVia => ToForm::Via(end),
+        })
+    }
+
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Self::LineTo => (
+                "onto a line to",
+                "the line that ends at a point, along a direction; on the start it closes the \
+                 loop",
+            ),
+            Self::LineAlong => (
+                "onto the line through",
+                "the line through a point, along a direction. The step ends where the fillet \
+                 meets it, and the point may stand anywhere on it",
+            ),
+            Self::ArcAbout => ("onto an arc about", "the arc about a centre, to its end"),
+            Self::ArcOf => (
+                "onto an arc of radius",
+                "the arc of a radius that ends at a point, along a direction",
+            ),
+            Self::ArcVia => (
+                "onto an arc through",
+                "the arc through a point that ends at another, along a direction",
+            ),
+        }
+    }
+}
+
+/// **A fillet's fields**, left to right as the path runs: the side it
+/// leaves, the round, and the side it arrives on.
+///
+/// Where a side is an arc the two can cross twice, and the way the path
+/// turns says at which crossing it is rounded; between two straight sides
+/// there is one corner and nothing to say.
+fn fillet_fields(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (args, row): (&mut dyn ArgDoors, usize),
+    (state, at): (Option<TipState>, Option<(TipState, &SpecForms)>),
+    fillet: &mut Rounding<f64>,
+) {
+    let (mut from, mut to) = (fillet.from(), fillet.to());
+    let mut side = fillet.turns().unwrap_or(ArcSide::Left);
+    let mut radius = fillet.radius();
+
+    let was = matches!(from, FilletFrom::Arc(_));
+    let fresh = || {
+        at.and_then(|(_, forms)| sketch::fresh_spec(forms))
+            .unwrap_or_else(|| sketch::fresh_arc(ArcMode::Center))
+    };
+    let held = match from {
+        FilletFrom::Arc(arc) => arc,
+        FilletFrom::Ahead => fresh(),
+    };
+    let heads = state.map(|state| Admitted {
+        state,
+        admits: Box::new(move |arc: bool| {
+            arc || matches!(state, TipState::DirectedPlain | TipState::DirectedIncoming)
+        }),
+    });
+    let mut arc = was;
+    arg_picker(
+        ui,
+        ("fillet_from", salt),
+        (&*args, row),
+        heads.as_ref(),
+        &mut arc,
+        &[false, true],
+        (
+            |arc| ArgChoice {
+                label: if arc { "off an arc" } else { "straight ahead" },
+                meaning: if arc {
+                    "draws an arc from here, and rounds off it".to_owned()
+                } else {
+                    "runs along the direction bound here, and rounds off that".to_owned()
+                },
+                refused: None,
+            },
+            |arc| match arc {
+                true => sketch::arc_args(&held, false),
+                false => Vec::new(),
+            },
+        ),
+    );
+    if arc != was {
+        from = match arc {
+            true => FilletFrom::Arc(held),
+            false => FilletFrom::Ahead,
+        };
+    }
+    if let FilletFrom::Arc(spec) = &mut from {
+        let salt = format!("{salt}_in");
+        arc_fields(ui, &salt, "in arc", (&mut *args, row, false), at, spec);
+    }
+
+    number_arg(ui, args, row, StepArg::Radius, "fillet r", &mut radius);
+    if Rounding::between(from, radius, side, to).turns().is_some() {
+        ui.label("turning");
+        side_picker(ui, &format!("{salt}_turns"), &mut side);
+    }
+
+    let before = Onto::of(&to);
+    let mut onto = before;
+    let held = to;
+    arg_picker(
+        ui,
+        ("fillet_to", salt),
+        (&*args, row),
+        None,
+        &mut onto,
+        &Onto::ALL,
+        (
+            |onto| {
+                let (label, meaning) = onto.words();
+                ArgChoice {
+                    label,
+                    meaning: meaning.to_owned(),
+                    refused: None,
+                }
+            },
+            |onto| {
+                let to = if onto == before {
+                    held
+                } else {
+                    onto.fresh(&held)
+                };
+                sketch::fillet_to_args(to)
+            },
+        ),
+    );
+    if onto != before {
+        to = onto.fresh(&held);
+    }
+    const END: (StepArg, StepArg) = (StepArg::Target2X, StepArg::Target2Y);
+    let out = format!("{salt}_out");
+    match &mut to {
+        FilletTo::Line(LineArrival::Along { p, dir }) => {
+            point_args(ui, args, row, END, p);
+            direction_fields(ui, &out, (args, row), dir);
+        }
+        FilletTo::Line(LineArrival::EndsAt(end)) => {
+            directed_target_fields(ui, &out, (args, row, true), end);
+        }
+        FilletTo::Arc(ArcArrival::Center { c, winding, target }) => {
+            let centre = (StepArg::Center2X, StepArg::Center2Y);
+            point_args(ui, args, row, centre, c);
+            winding_picker(ui, &out, winding);
+            target_fields(ui, &out, (args, row, true), None, target);
+        }
+        FilletTo::Arc(ArcArrival::Radius { r, side, p, dir }) => {
+            number_arg(ui, args, row, StepArg::CarrierRadius2, "out arc r", r);
+            side_picker(ui, &out, side);
+            ui.label("to");
+            point_args(ui, args, row, END, p);
+            direction_fields(ui, &out, (args, row), dir);
+        }
+        FilletTo::Arc(ArcArrival::Via { q, end }) => {
+            point_args(ui, args, row, (StepArg::Via2X, StepArg::Via2Y), q);
+            directed_target_fields(ui, &out, (args, row, true), end);
+        }
+    }
+    *fillet = Rounding::between(from, radius, side, to);
 }
 
 /// **What the lattice takes at a tip**, for one picker: the state (the
@@ -3385,21 +3612,10 @@ pub(crate) fn path_step_fields(
             let label = axis.to_string();
             number_arg(ui, args, row, written(*axis), &label, at);
         }
-        // A `fillet_one` is no row's step (`sketch::offered_verbs`), so its
-        // two sides have no fields.
-        Step::FilletOne(fillet) => {
-            number_arg(
-                ui,
-                args,
-                row,
-                StepArg::Radius,
-                "fillet r",
-                fillet.radius_mut(),
-            );
-        }
+        Step::FilletOne(fillet) => fillet_fields(ui, salt, (args, row), (state, at(0)), fillet),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
         Step::LineTo(target) => target_fields(ui, salt, (args, row, false), None, target),
-        Step::ArcOnto(target) => directed_target_fields(ui, salt, (args, row), target),
+        Step::ArcOnto(target) => directed_target_fields(ui, salt, (args, row, false), target),
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
         Step::EllipseTo {
             c,

@@ -120,8 +120,9 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
-    ProgramDirection, ProgramResolveFault, ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
+    Formula, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcArrival, ProgramArcData,
+    ProgramDirectedTarget, ProgramDirection, ProgramFilletTo, ProgramLineArrival,
+    ProgramResolveFault, ProgramRounding, ProgramStep, ProgramTarget, SlotId, StepArg, VarEnv,
 };
 use profile::{ArcMode, TargetKind, Verb};
 
@@ -303,6 +304,8 @@ fn chain_steps() -> Vec<ProgramStep<Formula>> {
             steps.push(ProgramStep::ArcOnto(directed_witness(*kind, dir)));
         }
     }
+    // The fillet, in every form of both its sides.
+    steps.extend(crate::fixture::fillet_steps());
     // Every mode in the ARRIVAL (spec₂) position, then every mode in
     // the fused INCOMING position: the role twins each mode addresses
     // differ between the two, so a mode walked in one is not walked in
@@ -476,8 +479,11 @@ struct StepMembers {
     targets: Vec<String>,
     /// The [`ProgramDirectedTarget`] variant name the step carries.
     directed: Option<String>,
-    /// The [`ProgramDirection`] variant name that target carries.
+    /// The [`ProgramDirection`] variant name that the step carries.
     direction: Option<String>,
+    /// The variant names of the fillet vocabularies that the step carries,
+    /// each with its vocabulary.
+    fillet: Vec<(&'static str, String)>,
 }
 
 /// The [`ProgramTarget`] a spec carries, where its mode carries one.
@@ -534,16 +540,52 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         | ProgramStep::CloseTo
         | ProgramStep::ArcOnto(_)
         | ProgramStep::AlongTrace { .. } => (vec![], vec![]),
+        ProgramStep::FilletOne(fillet) => (
+            match fillet {
+                ProgramRounding::OffArc { from, .. } => vec![spec_entry(from)],
+                ProgramRounding::Lines { .. } | ProgramRounding::OntoArc { .. } => vec![],
+            },
+            match fillet_sides(fillet).1 {
+                Some(ProgramArcArrival::Center { target, .. }) => {
+                    vec![variant_name(&format!("{target:?}"))]
+                }
+                _ => vec![],
+            },
+        ),
     };
+    let mut fillet = Vec::new();
+    // The direction of a fillet's side that is no directed target's.
+    let mut own = None;
     let directed = match step {
         ProgramStep::ArcOnto(target) => Some(target),
+        ProgramStep::FilletOne(rounding) => {
+            fillet.push(("ProgramRounding", variant_name(&format!("{rounding:?}"))));
+            if let ProgramRounding::OffArc { to, .. } = rounding {
+                fillet.push(("ProgramFilletTo", variant_name(&format!("{to:?}"))));
+            }
+            let (line, arc) = fillet_sides(rounding);
+            fillet.extend(line.map(|to| ("ProgramLineArrival", variant_name(&format!("{to:?}")))));
+            fillet.extend(arc.map(|to| ("ProgramArcArrival", variant_name(&format!("{to:?}")))));
+            match (line, arc) {
+                (Some(ProgramLineArrival::EndsAt(end)), _)
+                | (_, Some(ProgramArcArrival::Via { end, .. })) => Some(end),
+                (Some(ProgramLineArrival::Along { dir, .. }), _)
+                | (_, Some(ProgramArcArrival::Radius { dir, .. })) => {
+                    own = Some(dir);
+                    None
+                }
+                (_, Some(ProgramArcArrival::Center { .. })) | (None, None) => None,
+            }
+        }
         _ => None,
     };
-    let direction = directed.and_then(|target| match target {
-        ProgramDirectedTarget::Point { dir, .. } | ProgramDirectedTarget::Start { dir } => {
-            Some(dir)
-        }
-        ProgramDirectedTarget::StartArriving => None,
+    let direction = own.or_else(|| {
+        directed.and_then(|target| match target {
+            ProgramDirectedTarget::Point { dir, .. } | ProgramDirectedTarget::Start { dir } => {
+                Some(dir)
+            }
+            ProgramDirectedTarget::StartArriving => None,
+        })
     });
     StepMembers {
         verb: variant_name(&format!("{step:?}")),
@@ -551,6 +593,24 @@ fn step_members<S: std::fmt::Debug>(step: &ProgramStep<S>) -> StepMembers {
         targets,
         directed: directed.map(|t| variant_name(&format!("{t:?}"))),
         direction: direction.map(|d| variant_name(&format!("{d:?}"))),
+        fillet,
+    }
+}
+
+/// The line that a fillet arrives on, or the arc.
+fn fillet_sides<S>(
+    fillet: &ProgramRounding<S>,
+) -> (
+    Option<&ProgramLineArrival<S>>,
+    Option<&ProgramArcArrival<S>>,
+) {
+    match fillet {
+        ProgramRounding::Lines { to, .. } => (Some(to), None),
+        ProgramRounding::OntoArc { to, .. } => (None, Some(to)),
+        ProgramRounding::OffArc { to, .. } => match to {
+            ProgramFilletTo::Line(to) => (Some(to), None),
+            ProgramFilletTo::Arc(to) => (None, Some(to)),
+        },
     }
 }
 
@@ -574,6 +634,7 @@ fn step_label<S: std::fmt::Debug>(step: &ProgramStep<S>) -> String {
         .chain(m.targets.iter().cloned())
         .chain(m.directed)
         .chain(m.direction)
+        .chain(m.fillet.into_iter().map(|(_, name)| name))
         .collect();
     if members.is_empty() {
         m.verb
@@ -673,12 +734,7 @@ fn every_table_verb_is_a_document_program() {
         .iter()
         .flat_map(|loop_| loop_.iter().map(profile::Step::verb))
         .collect();
-    // `Verb::is_offered` leaves out the one verb no document writes yet; it
-    // goes with that verb's working name.
-    let missing: Vec<&Verb> = Verb::ALL
-        .iter()
-        .filter(|v| seen.contains(v) != v.is_offered())
-        .collect();
+    let missing: Vec<&Verb> = Verb::ALL.iter().filter(|v| !seen.contains(v)).collect();
     assert!(
         missing.is_empty(),
         "the document step vocabulary is not the transition table's: {missing:?} — \
@@ -797,6 +853,7 @@ fn every_target_form_is_a_document_program() {
     .flat_map(|step| match step {
         profile::Step::LineTo(t) | profile::Step::EllipseTo { target: t, .. } => vec![t.kind()],
         profile::Step::ArcOnto(t) => vec![t.kind()],
+        profile::Step::FilletOne(_) => vec![],
         profile::Step::ArcTo(spec)
         | profile::Step::FilletArc { spec, .. }
         | profile::Step::ArcFillet { spec, .. } => spec
@@ -819,7 +876,6 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::Line(_)
         | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
-        | profile::Step::FilletOne(_)
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
@@ -899,6 +955,10 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::FilletArc { spec, .. }
         | profile::Step::ArcFillet { spec, .. } => vec![spec.mode()],
         profile::Step::ArcFilletArc { spec, spec2, .. } => vec![spec.mode(), spec2.mode()],
+        profile::Step::FilletOne(fillet) => match fillet.from() {
+            profile::FilletFrom::Arc(spec) => vec![spec.mode()],
+            profile::FilletFrom::Ahead => vec![],
+        },
         // Named rather than swept into a trailing arm: which verbs
         // carry an arc spec is what this clause assumes, so a verb
         // that gains one is adjudicated here.
@@ -915,7 +975,6 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
-        | profile::Step::FilletOne(_)
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
@@ -1049,6 +1108,16 @@ fn corpus_vocabulary() -> CorpusVocabulary {
             seen.targets.extend(m.targets);
             seen.directed.extend(m.directed);
             seen.directions.extend(m.direction);
+            for (vocabulary, name) in m.fillet {
+                match vocabulary {
+                    "ProgramRounding" => &mut seen.roundings,
+                    "ProgramFilletTo" => &mut seen.fillet_tos,
+                    "ProgramLineArrival" => &mut seen.line_arrivals,
+                    "ProgramArcArrival" => &mut seen.arc_arrivals,
+                    other => panic!("no witness set for {other}"),
+                }
+                .push(name);
+            }
             for (mode, target) in m.specs {
                 seen.specs.push(mode);
                 seen.targets.extend(target);
@@ -1075,6 +1144,14 @@ struct CorpusVocabulary {
     directed: Vec<String>,
     /// [`ProgramDirection`] variant names.
     directions: Vec<String>,
+    /// [`ProgramRounding`] variant names.
+    roundings: Vec<String>,
+    /// [`ProgramFilletTo`] variant names.
+    fillet_tos: Vec<String>,
+    /// [`ProgramLineArrival`] variant names.
+    line_arrivals: Vec<String>,
+    /// [`ProgramArcArrival`] variant names.
+    arc_arrivals: Vec<String>,
 }
 
 /// One document vocabulary's complaint, or `None` where it is whole.
@@ -1155,6 +1232,10 @@ fn every_document_vocabulary_member_is_witnessed() {
         ("ProgramTarget", &seen.targets),
         ("ProgramDirectedTarget", &seen.directed),
         ("ProgramDirection", &seen.directions),
+        ("ProgramRounding", &seen.roundings),
+        ("ProgramFilletTo", &seen.fillet_tos),
+        ("ProgramLineArrival", &seen.line_arrivals),
+        ("ProgramArcArrival", &seen.arc_arrivals),
     ];
 
     let declared: Vec<&str> = editor_core::program::DOCUMENT_VOCABULARIES
@@ -1468,6 +1549,43 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
     );
 }
 
+/// [`field_named`], of the side that a fillet arrives on.
+fn fillet_arrival_field(to: &profile::FilletTo<f64>, arg: StepArg) -> Option<f64> {
+    use StepArg as A;
+    use profile::{ArcArrival, DirectedTarget, Direction, FilletTo, LineArrival, Target};
+    let of = |end: &DirectedTarget<f64>| match *end {
+        DirectedTarget::Point { p, dir } => (Some(p), Some(dir)),
+        DirectedTarget::Start { dir } => (None, Some(dir)),
+        DirectedTarget::StartArriving => (None, None),
+    };
+    let (end, dir) = match to {
+        FilletTo::Line(LineArrival::Along { p, dir })
+        | FilletTo::Arc(ArcArrival::Radius { p, dir, .. }) => (Some(*p), Some(*dir)),
+        FilletTo::Line(LineArrival::EndsAt(end)) | FilletTo::Arc(ArcArrival::Via { end, .. }) => {
+            of(end)
+        }
+        FilletTo::Arc(ArcArrival::Center { target, .. }) => match target {
+            Target::Point(p) => (Some(*p), None),
+            Target::Start | Target::StartArriving => (None, None),
+        },
+    };
+    match (arg, to) {
+        (A::Target2X, _) => Some(end?.x),
+        (A::Target2Y, _) => Some(end?.y),
+        (A::CarrierRadius2, FilletTo::Arc(ArcArrival::Radius { r, .. })) => Some(*r),
+        (A::Center2X, FilletTo::Arc(ArcArrival::Center { c, .. })) => Some(c.x),
+        (A::Center2Y, FilletTo::Arc(ArcArrival::Center { c, .. })) => Some(c.y),
+        (A::Via2X, FilletTo::Arc(ArcArrival::Via { q, .. })) => Some(q.x),
+        (A::Via2Y, FilletTo::Arc(ArcArrival::Via { q, .. })) => Some(q.y),
+        _ => match (arg, dir?) {
+            (A::AngleVal, Direction::Angle(theta)) => Some(theta),
+            (A::DirX, Direction::Toward { dx, .. }) => Some(dx),
+            (A::DirY, Direction::Toward { dy, .. }) => Some(dy),
+            _ => None,
+        },
+    }
+}
+
 /// The value a resolved step carries in the field `arg` NAMES — this
 /// suite's own reading of each role, written from the kernel type and
 /// the role's label and deliberately NOT from the program's role table,
@@ -1502,7 +1620,15 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         ) => target(t, role == A::TargetX),
         _ => None,
     };
+    let from = match step {
+        S::FilletOne(fillet) => match fillet.from() {
+            profile::FilletFrom::Arc(from) => Some(from),
+            profile::FilletFrom::Ahead => None,
+        },
+        _ => None,
+    };
     let (incoming, arrival) = match step {
+        S::FilletOne(_) => (from.as_ref(), None),
         S::ArcTo(d) | S::ArcFillet { spec: d, .. } => (Some(d), None),
         S::FilletArc { spec: d, .. } => (None, Some(d)),
         S::ArcFilletArc { spec, spec2, .. } => (Some(spec), Some(spec2)),
@@ -1566,6 +1692,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (S::Rectangle { centre, .. }, A::CenterY) => Some(centre.y),
         (S::Rectangle { width, .. }, A::Width) => Some(*width),
         (S::Rectangle { height, .. }, A::Height) => Some(*height),
+        (S::FilletOne(fillet), A::Radius) => Some(fillet.radius()),
+        (
+            S::FilletOne(fillet),
+            A::CarrierRadius2
+            | A::Via2X
+            | A::Via2Y
+            | A::Center2X
+            | A::Center2Y
+            | A::Target2X
+            | A::Target2Y
+            | A::AngleVal
+            | A::DirX
+            | A::DirY,
+        ) => fillet_arrival_field(&fillet.to(), arg),
         (_, A::CarrierRadius2) => spec(arrival, A::CarrierRadius),
         (_, A::Bulge2) => spec(arrival, A::Bulge),
         (_, A::Via2X) => spec(arrival, A::ViaX),
@@ -1802,6 +1942,17 @@ const PERSISTED_SPELLING: &[&str] = &[
     // `ProgramDirection`'s, are other vocabularies' tokens too.
     "dir",
     "p",
+    // `ProgramRounding`, and the forms of the side it arrives on.
+    "Along",
+    "Arc",
+    "EndsAt",
+    "FilletOne",
+    "Lines",
+    "OffArc",
+    "OntoArc",
+    "end",
+    "from",
+    "to",
     // `ProgramTarget`. (`Angle` above is a step verb and a dimension
     // both, and `Start` here a step verb and a target;
     // `Radius`/`Sweep` are arc modes and `Line`/`Fillet` verbs —
@@ -1877,26 +2028,51 @@ fn lifting_then_erasing_is_erasing_the_recording() {
     }
 }
 
-/// **A recording that holds a verb no document step holds does not lift**,
-/// and is refused by the verb's name.
+/// **A recorded fillet lifts and resolves to itself**, whatever its sides,
+/// and two fillets that differ in one number are two programs.
 #[test]
-fn a_recorded_round_corner_has_no_document_step() {
-    let steps = [
-        profile::Step::Start(geom_core::Point2::new(0.0, 0.0)),
-        profile::Step::Angle(0.0),
-        profile::Step::FilletOne(profile::Rounding::Lines {
-            r: 0.5,
-            to: profile::LineArrival::EndsAt(profile::DirectedTarget::StartArriving),
-        }),
-    ];
-    let refused = LoopProgram::from_recorded(&steps).expect_err("no step holds it");
-    assert!(
-        matches!(
-            refused,
-            editor_core::RecordedProgramError::NoStepForVerb(profile::Verb::FilletOne)
-        ),
-        "{refused}"
-    );
+fn a_recorded_fillet_is_lifted_and_compared_by_each_number() {
+    let whole = |step: &ProgramStep<Formula>| ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![step.clone()]).into()],
+        ids: Vec::new(),
+        on: None,
+    };
+    let mut programs = Vec::new();
+    for (recorded, step) in
+        (crate::fixture::fillets().into_iter()).zip(crate::fixture::fillet_steps())
+    {
+        let (program, env) = lowered(&whole(&step));
+        let resolved = program.resolve(&env).expect("it resolves").loops;
+        assert_eq!(
+            format!("{:?}", resolved[0][0]),
+            format!("{:?}", profile::Step::FilletOne(recorded))
+        );
+        let mut slots = 0;
+        let count = step.try_map_slots(&mut |e: &Formula| {
+            slots += 1;
+            Ok::<_, core::convert::Infallible>(e.clone())
+        });
+        assert_eq!(whole(&count.expect("a copy")), whole(&step));
+        for moved in 0..slots {
+            let mut k = 0;
+            let other = step.try_map_slots(&mut |e: &Formula| {
+                k += 1;
+                Ok::<_, core::convert::Infallible>(if k == moved + 1 {
+                    Formula::neg(e.clone()).expect("a shallow negation")
+                } else {
+                    e.clone()
+                })
+            });
+            let other = other.expect("a copy");
+            assert_ne!(whole(&other), whole(&step), "slot {moved} of {step:?}");
+        }
+        programs.push(whole(&step));
+    }
+    for (i, a) in programs.iter().enumerate() {
+        for (j, b) in programs.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} and {b:?}");
+        }
+    }
 }
 
 /// **The lift writes an `arc_onto`'s direction as it was recorded**, each

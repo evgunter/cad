@@ -22,7 +22,6 @@ use geom_core::{Point2, Tol};
 use profile::path::program::{
     Carrier, FilletConstruction, FilletFit, replay_drawn, replay_open_drawn_recording,
 };
-use profile::test_support::rounding;
 use profile::{
     ArcArrival, ArcData, ArcSide, ArcSweep, CornerReason, DirectedTarget, Direction, FilletFrom,
     FilletTo, LineArrival, PathError, ReplayErrorKind, Rounding, Segment, Step, Target, TipState,
@@ -110,7 +109,7 @@ fn fillet_one(rng: &mut Rng) -> Step<f64> {
         }),
     };
     let side = pick(rng, &[ArcSide::Left, ArcSide::Right]);
-    Step::FilletOne(rounding(from, radius(rng), side, to))
+    Step::FilletOne(Rounding::between(from, radius(rng), side, to))
 }
 
 fn step(rng: &mut Rng) -> Step<f64> {

@@ -1826,6 +1826,7 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
         | S::FilletArc { .. }
         | S::ArcFillet { .. }
         | S::ArcFilletArc { .. }
+        | S::FilletOne(_)
         | S::FarEndTo(_)
         | S::CloseTo => false,
         S::Start(_)

@@ -868,6 +868,186 @@ enum ArrivalSpec {
     Via(Via),
 }
 
+/// The type of `Ahead`: the side of a fillet that is the ray along the
+/// bound direction.
+#[pyclass(frozen, module = "pncad", from_py_object, name = "AheadToken")]
+#[derive(Clone, Copy)]
+pub(crate) struct AheadToken;
+
+#[pymethods]
+impl AheadToken {
+    fn __repr__(&self) -> &'static str {
+        "Ahead"
+    }
+}
+
+/// The type of `Line.along(...)`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Along(Point2<f64>, Direction);
+
+/// The type of `Line.ends_at(...)`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct EndsAt(ArrivingEnd);
+
+/// The type of `Arc.radius(...)`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct ArrivingRadius {
+    spec: Radius,
+    at: Point2<f64>,
+    dir: Direction,
+}
+
+/// The type of `Arc.via(...)`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct ArrivingVia {
+    q: Point2<f64>,
+    end: ArrivingEnd,
+}
+
+/// Where a side ends and the direction it arrives along, extracted once
+/// at the boundary.
+#[derive(Clone, Copy)]
+enum ArrivingEnd {
+    Point(Point2<f64>, Direction),
+    Start(Direction),
+    StartArriving,
+}
+
+impl ArrivingEnd {
+    fn of(end: OntoTarget) -> Self {
+        match end {
+            OntoTarget::Point(p, dir) => Self::Point(pt(p), dir),
+            OntoTarget::Start(StartArrives(dir)) => Self::Start(dir),
+            OntoTarget::StartArriving(_) => Self::StartArriving,
+        }
+    }
+}
+
+/// The lines a fillet arrives on.
+#[pyclass(frozen, module = "pncad")]
+pub(crate) struct Line;
+
+#[pymethods]
+impl Line {
+    /// The line through a point along a direction, `(p, direction)`. The
+    /// fillet ends at its tangent point on it. The point only fixes the
+    /// line: it need not be on the path.
+    #[staticmethod]
+    fn along(line: ((Length, Length), Direction)) -> Along {
+        Along(pt(line.0), line.1)
+    }
+
+    /// The line that ends at `end`: `(p, direction)`, `Start(direction)`
+    /// to close at a corner, or `Start.arrives_tangent()` to close
+    /// smoothly along the entry's own line.
+    #[staticmethod]
+    fn ends_at(end: OntoTarget) -> EndsAt {
+        EndsAt(ArrivingEnd::of(end))
+    }
+}
+
+/// The arcs a fillet arrives on.
+#[pyclass(frozen, module = "pncad")]
+pub(crate) struct Arc;
+
+#[pymethods]
+impl Arc {
+    /// The arc about `c` that ends at `p`, the same value as
+    /// `Center(c, winding, p)`.
+    #[staticmethod]
+    fn center(c: (Length, Length), winding: ArcSweep, p: PyTarget) -> Center {
+        Center::new(c, winding, p)
+    }
+
+    /// The arc of radius `r` that arrives at `at` along `direction`, its
+    /// centre on `side` of it.
+    #[staticmethod]
+    fn radius(
+        r: Length,
+        side: ArcSide,
+        at: (Length, Length),
+        direction: Direction,
+    ) -> ArrivingRadius {
+        ArrivingRadius {
+            spec: Radius::new(r, side),
+            at: pt(at),
+            dir: direction,
+        }
+    }
+
+    /// The arc through `q` that ends at `end`, as `Line.ends_at` writes
+    /// it. A fillet that would trim past `q` refuses.
+    #[staticmethod]
+    fn via(q: (Length, Length), end: OntoTarget) -> ArrivingVia {
+        ArrivingVia {
+            q: pt(q),
+            end: ArrivingEnd::of(end),
+        }
+    }
+}
+
+/// The side a fillet leaves a POINT tip along.
+#[derive(FromPyObject, Clone, Copy)]
+enum FromPoint {
+    Ahead(AheadToken),
+    Arc(PointArg),
+}
+
+/// The side a fillet leaves a DIRECTED tip along.
+#[derive(FromPyObject, Clone, Copy)]
+enum FromDirected {
+    Ahead(AheadToken),
+    Aimed(PointSpec),
+    Heads(DirectedIncomingSpec),
+}
+
+/// The side a fillet arrives on.
+#[derive(FromPyObject, Clone, Copy)]
+enum FilletTo {
+    Along(Along),
+    EndsAt(EndsAt),
+    Center(Center),
+    Radius(ArrivingRadius),
+    Via(ArrivingVia),
+}
+
+/// A fillet's round: a length between two straight sides, and
+/// `Radius(r, side)` where either side is an arc. Rust makes the other
+/// pairings a missing trait impl, and here each is a `TypeError` that says
+/// what to write, with no kernel call made.
+#[derive(FromPyObject, Clone, Copy)]
+enum Round {
+    Length(Length),
+    Sided(Radius),
+}
+
+impl Round {
+    fn between_lines(self) -> PyResult<f64> {
+        match self {
+            Self::Length(r) => Ok(r.0.meters()),
+            Self::Sided(_) => Err(pyo3::exceptions::PyTypeError::new_err(
+                "two lines meet at one corner, so the round between them has no side. Recourse: \
+                 give its radius as a length",
+            )),
+        }
+    }
+
+    fn beside_an_arc(self) -> PyResult<pf::Radius<f64>> {
+        match self {
+            Self::Sided(round) => Ok(round.to_kernel()),
+            Self::Length(_) => Err(pyo3::exceptions::PyTypeError::new_err(
+                "an arc can meet the other side at two corners, and the path turns left at one \
+                 and right at the other. Recourse: write the round as Radius(r, side), with the \
+                 side it turns to",
+            )),
+        }
+    }
+}
+
 /// A fused verb's incoming side ends at its own authored anchor, so a
 /// `Start` target there names no anchor.
 fn incoming_needs_anchor(py: Python<'_>) -> PyErr {
@@ -1036,6 +1216,120 @@ impl PathViaArrivalStart {
             .map(ClosedLoop::drawn)
             .map_err(|err| path_err(py, &err))
     }
+}
+
+/// The fillet off `$from` from the tip `$path`, onto each side there is.
+/// `$line` and `$arc` are the rounds onto a line and onto an arc, each
+/// read only where it is used.
+macro_rules! fillet_onto {
+    ($py:expr, $path:expr, $from:expr, ($line:expr, $arc:expr), $to:expr) => {{
+        let (path, from, tol) = ($path, $from, Tol::witness());
+        match $to {
+            FilletTo::Along(Along(p, dir)) => out_point(
+                $py,
+                path.fillet_one(from, $line?, pf::Line::along((p, dir.0)), tol),
+            ),
+            FilletTo::EndsAt(EndsAt(end)) => match end {
+                ArrivingEnd::Point(p, dir) => {
+                    let to = pf::Line::ends_at((p, dir.0));
+                    out_point($py, path.fillet_one(from, $line?, to, tol))
+                }
+                ArrivingEnd::Start(dir) => {
+                    let to = pf::Line::ends_at(pf::Start.arrives(dir.0));
+                    out_closed($py, path.fillet_one(from, $line?, to, tol))
+                }
+                ArrivingEnd::StartArriving => {
+                    let to = pf::Line::ends_at(pf::Start.arrives_tangent());
+                    out_closed($py, path.fillet_one(from, $line?, to, tol))
+                }
+            },
+            FilletTo::Center(Center { c, winding, p }) => {
+                let winding = winding.to_kernel();
+                leg_ending!($py, p, |p| path.fillet_one(
+                    from,
+                    $arc?,
+                    pf::Arc::center(c, winding, p),
+                    tol
+                ))
+            }
+            FilletTo::Radius(ArrivingRadius { spec, at, dir }) => {
+                let spec = spec.to_kernel();
+                let to = pf::Arc::radius(spec.r, spec.side, at, dir.0);
+                out_point($py, path.fillet_one(from, $arc?, to, tol))
+            }
+            FilletTo::Via(ArrivingVia { q, end }) => match end {
+                ArrivingEnd::Point(p, dir) => {
+                    let to = pf::Arc::via(q, (p, dir.0));
+                    out_point($py, path.fillet_one(from, $arc?, to, tol))
+                }
+                ArrivingEnd::Start(dir) => {
+                    let to = pf::Arc::via(q, pf::Start.arrives(dir.0));
+                    out_closed($py, path.fillet_one(from, $arc?, to, tol))
+                }
+                ArrivingEnd::StartArriving => {
+                    let to = pf::Arc::via(q, pf::Start.arrives_tangent());
+                    out_closed($py, path.fillet_one(from, $arc?, to, tol))
+                }
+            },
+        }
+    }};
+}
+
+/// The fillet off the arc `$from`, whose round has a side whatever it
+/// arrives on.
+macro_rules! fillet_off_arc {
+    ($py:expr, $path:expr, $from:expr, $round:expr, $to:expr) => {{
+        let round: Round = $round;
+        fillet_onto!(
+            $py,
+            $path,
+            $from,
+            (round.beside_an_arc(), round.beside_an_arc()),
+            $to
+        )
+    }};
+}
+
+/// `fillet_one` from the directed tip `$path`, in either of its rows.
+macro_rules! directed_fillet {
+    ($py:expr, $path:expr, $from:expr, $round:expr, $to:expr) => {{
+        let (path, round) = ($path, $round);
+        match $from {
+            FromDirected::Ahead(_) => fillet_onto!(
+                $py,
+                path,
+                pf::Ahead,
+                (round.between_lines(), round.beside_an_arc()),
+                $to
+            ),
+            FromDirected::Aimed(from) => {
+                point_incoming!($py, from, |from| fillet_off_arc!(
+                    $py,
+                    path.clone(),
+                    from,
+                    round,
+                    $to
+                ))
+            }
+            FromDirected::Heads(from) => {
+                directed_incoming!($py, from, |from| fillet_off_arc!(
+                    $py,
+                    path.clone(),
+                    from,
+                    round,
+                    $to
+                ))
+            }
+        }
+    }};
+}
+
+/// `Ahead` from a tip with no direction, which has no ray.
+fn ahead_of_nothing() -> PyErr {
+    pyo3::exceptions::PyTypeError::new_err(
+        "`Ahead` runs along the bound direction, and none is bound here. Recourse: give a \
+         direction first (`angle` or `toward`)",
+    )
 }
 
 /// The ARRIVAL half of a fused verb: one arm per admissible arrival
@@ -1367,6 +1661,32 @@ macro_rules! point_state {
         /// `Start`'s own direction.
         fn arc_onto(&self, py: Python<'_>, target: OntoTarget) -> PyResult<Py<PyAny>> {
             onto_leg!(py, self.0.clone(), target)
+        }
+
+        /// The fillet between two sides, both written here: off the arc
+        /// `from_`, which fixes its own departure, onto `to`, a `Line` or
+        /// an `Arc`. `round` is `Radius(r, side)`, `side` being the way
+        /// the path turns at the corner.
+        #[pyo3(signature = (from_, round, to, /))]
+        fn fillet_one(
+            &self,
+            py: Python<'_>,
+            from_: FromPoint,
+            round: Round,
+            to: FilletTo,
+        ) -> PyResult<Py<PyAny>> {
+            let from = match from_ {
+                FromPoint::Arc(from) => from.aimed(pf::Verb::FilletOne, pf::TipState::$state)?,
+                FromPoint::Ahead(_) => return Err(ahead_of_nothing()),
+            };
+            let path = self.0.clone();
+            point_incoming!(py, from, |from| fillet_off_arc!(
+                py,
+                path.clone(),
+                from,
+                round,
+                to
+            ))
         }
 
         /// The FUSED verb: author the incoming arc (mode per `spec`,
@@ -1794,6 +2114,25 @@ impl PathDirected {
         }
     }
 
+    /// The fillet between two sides, both written here: from `Ahead`, the
+    /// ray along the bound direction, or off the arc `from_`, onto `to`, a
+    /// `Line` or an `Arc`. `round` is a length between two straight sides,
+    /// and where a side is an arc `Radius(r, side)`, `side` being the way
+    /// the path turns at the corner.
+    #[pyo3(signature = (from_, round, to, /))]
+    fn fillet_one(
+        &self,
+        py: Python<'_>,
+        from_: FromDirected,
+        round: Round,
+        to: FilletTo,
+    ) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => directed_fillet!(py, p.clone(), from_, round, to),
+            Directed::WithIncoming(p) => directed_fillet!(py, p.clone(), from_, round, to),
+        }
+    }
+
     /// The arc to `target` known by how it ARRIVES, its derived
     /// departure CHECKED against the bound direction.
     fn arc_onto(&self, py: Python<'_>, target: OntoTarget) -> PyResult<Py<PyAny>> {
@@ -2027,6 +2366,13 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PathViaArrival>()?;
     m.add_class::<PathViaArrivalStart>()?;
     m.add_class::<Direction>()?;
+    m.add_class::<AheadToken>()?;
+    m.add_class::<Line>()?;
+    m.add_class::<Arc>()?;
+    m.add_class::<Along>()?;
+    m.add_class::<EndsAt>()?;
+    m.add_class::<ArrivingRadius>()?;
+    m.add_class::<ArrivingVia>()?;
     m.add_class::<StartArrives>()?;
     m.add_class::<Bulge>()?;
     m.add_class::<Via>()?;
@@ -2046,5 +2392,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // `Start` is a VALUE in the Rust prelude, so it is a value here:
     // `line_to(Start)` reads the same in both languages.
     m.add("Start", Py::new(m.py(), StartToken)?)?;
+    m.add("Ahead", Py::new(m.py(), AheadToken)?)?;
     Ok(())
 }

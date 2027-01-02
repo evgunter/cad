@@ -185,6 +185,10 @@ from pncad import (
     update_references,
     ValidationError,
     ValidationFinding,
+    Ahead,
+    Arc,
+    Line,
+    Sweep,
 )
 
 outline = (
@@ -489,6 +493,29 @@ lens = Open.arc_fillet_arc(
     Center((0.5 * m, 0 * m), ArcSweep.Ccw, Start),
 )
 lens_vertices: int = lens.vertex_count
+
+# The one fillet: both sides in one call, and the round typed by them.
+_east = start((0 * m, 0 * m)).toward(1.0, 0.0)
+_up = ((4 * m, 3 * m), toward(0.0, 1.0))
+_round = Radius(0.2 * m, ArcSide.Left)
+one_along: PathDirectedPoint = _east.fillet_one(Ahead, 0.5 * m, Line.along(_up))
+one_to: PathDirectedPoint = _east.fillet_one(Ahead, 0.5 * m, Line.ends_at(_up))
+one_seam: ClosedLoop = one_to.tangent().fillet_one(
+    Ahead, 0.5 * m, Line.ends_at(Start.arrives_tangent())
+)
+one_onto: PathDirectedPoint = _east.fillet_one(
+    Ahead, _round, Arc.via((1 * m, 1 * m), ((0 * m, 2 * m), toward(-1.0, 0.0)))
+)
+one_off: PathDirectedPoint = one_to.fillet_one(
+    Center((3 * m, 3 * m), ArcSweep.Ccw, (3 * m, 4 * m)),
+    _round,
+    Arc.radius(1 * m, ArcSide.Left, (0 * m, 3 * m), toward(0.0, -1.0)),
+)
+one_closed: ClosedLoop = _east.fillet_one(
+    Sweep(2 * m, ArcSide.Left, 90 * deg),
+    _round,
+    Arc.center((0 * m, 1 * m), ArcSweep.Ccw, Start),
+)
 
 # The seam's declared tangent arrival closes like bare `Start`, on
 # every closer that takes it.

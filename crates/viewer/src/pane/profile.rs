@@ -8,7 +8,10 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
+use pncad::profile::{
+    ArcArrival, ArcData, ArcSide, DirectedTarget, FilletTo, LineArrival, Rounding, Step, Target,
+    TipState, Verb,
+};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
@@ -1400,6 +1403,33 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
         }),
+        Step::FilletOne(fillet) => {
+            let ends = |at: &DirectedTarget<f64>| match at {
+                DirectedTarget::Point { p, .. } if p.equals_exactly(*start) => {
+                    Some(sketch::re_ended(at, Target::Start))
+                }
+                _ => None,
+            };
+            let to = match fillet.to() {
+                FilletTo::Line(LineArrival::EndsAt(at)) => {
+                    FilletTo::Line(LineArrival::EndsAt(ends(&at)?))
+                }
+                FilletTo::Arc(ArcArrival::Center { c, winding, target }) if on_start(&target) => {
+                    FilletTo::Arc(ArcArrival::Center {
+                        c,
+                        winding,
+                        target: Target::Start,
+                    })
+                }
+                FilletTo::Arc(ArcArrival::Via { q, end }) => FilletTo::Arc(ArcArrival::Via {
+                    q,
+                    end: ends(&end)?,
+                }),
+                _ => return None,
+            };
+            let side = fillet.turns().unwrap_or(ArcSide::Left);
+            Step::FilletOne(Rounding::between(fillet.from(), fillet.radius(), side, to))
+        }
         _ => return None,
     };
     Some((at, closed))
@@ -1810,7 +1840,7 @@ pub(crate) fn step_rows_ui(
                     ui.set_max_width(VERB_MENU_WIDTH);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let driven = args.driven(place);
-                    for &option in sketch::offered_verbs() {
+                    for &option in Verb::ALL.iter() {
                         let picked = || {
                             reverb(
                                 (index, option, state, read),
@@ -2517,7 +2547,7 @@ mod tests {
             let mut grown = Vec::new();
             for chain in &chains {
                 let tip = sketch::tip_state_at(chain, chain.len(), tol);
-                for &verb in sketch::offered_verbs() {
+                for &verb in Verb::ALL.iter() {
                     if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
                         continue;
                     }
@@ -3098,7 +3128,7 @@ mod tests {
                 &mut steps,
             );
         });
-        for &verb in sketch::offered_verbs() {
+        for &verb in Verb::ALL.iter() {
             let phrase = verb.phrase();
             assert!(
                 opened.lines().any(|line| line == phrase),
@@ -5273,7 +5303,8 @@ mod tests {
         use pncad::document::LoopProgram;
         use pncad::profile::ArcMode;
 
-        let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
+        let mut steps: Vec<Step<f64>> = Verb::ALL
+            .iter()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         for &mode in ArcMode::ALL {
@@ -6359,7 +6390,8 @@ mod tests {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
         };
-        let mut kinds: Vec<Step<f64>> = sketch::offered_verbs()
+        let mut kinds: Vec<Step<f64>> = Verb::ALL
+            .iter()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         kinds.extend([

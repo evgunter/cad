@@ -461,9 +461,7 @@ mod driven {
     #[test]
     fn every_choice_lands_or_says_why_it_is_greyed() {
         let mut d = begun("rv10160-choices", 4);
-        let verbs: Vec<&str> = (viewer::sketch::offered_verbs())
-            .map(|verb| verb.phrase())
-            .collect();
+        let verbs: Vec<&str> = Verb::ALL.iter().map(|verb| verb.phrase()).collect();
         let targets = ["Start (close)", "Start, arriving tangent"];
         let last_target = |d: &Driver| *places(d, "point").last().expect("the last row's target");
         type Menu<'a> = (&'a [&'a str], &'a dyn Fn(&Driver) -> egui::Pos2);

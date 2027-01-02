@@ -250,9 +250,10 @@ pub use product::{
 };
 pub use program::{
     DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
-    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
+    ProgramArcArrival, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramFilletTo,
+    ProgramLineArrival, ProgramRefusal, ProgramResolveFault, ProgramRounding, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepIdFault,
+    StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
     WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{

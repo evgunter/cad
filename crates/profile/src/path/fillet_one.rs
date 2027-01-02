@@ -181,6 +181,20 @@ pub enum Rounding<T: Real> {
 }
 
 impl<T: Real> Rounding<T> {
+    /// The fillet of `radius` between two sides, turning to `side` where
+    /// either is an arc: what an author that varies the sides writes.
+    /// Between two straight sides there is no side to turn to, and `side`
+    /// is not read.
+    #[must_use]
+    pub fn between(from: FilletFrom<T>, radius: T, side: ArcSide, to: FilletTo<T>) -> Self {
+        let round = Radius { r: radius, side };
+        match (from, to) {
+            (FilletFrom::Ahead, FilletTo::Line(to)) => Self::Lines { r: radius, to },
+            (FilletFrom::Ahead, FilletTo::Arc(to)) => Self::OntoArc { round, to },
+            (FilletFrom::Arc(from), to) => Self::OffArc { from, round, to },
+        }
+    }
+
     /// The side it leaves the tip along.
     #[must_use]
     pub fn from(&self) -> FilletFrom<T> {

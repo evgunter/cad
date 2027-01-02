@@ -26,6 +26,8 @@ import unittest
 
 import pncad
 from pncad import (
+    Ahead,
+    Arc,
     ArcLen,
     ArcSide,
     ArcSweep,
@@ -37,6 +39,7 @@ from pncad import (
     Formula,
     Frame,
     FreeVar,
+    Line,
     Node,
     Open,
     Radius,
@@ -427,6 +430,94 @@ class TestTheLatticeWalks(unittest.TestCase):
         short = tip.line_to((2 * m, 1 * m)).line_to(Start)
         tall = tip.line_to((2 * m, 3 * m)).line_to(Start)
         self.assertEqual((short.vertex_count, tall.vertex_count), (3, 3))
+
+
+class TestTheOneFillet(unittest.TestCase):
+    """`fillet_one` writes both of its sides, and the round between them."""
+
+    def side(self, x, y, dx, dy):
+        return Line.along(((x * m, y * m), toward(dx, dy)))
+
+    def test_a_rounded_square_is_one_step_a_corner(self):
+        r = 0.5 * m
+        square = (
+            start((0 * m, -2 * m))
+            .toward(1.0, 0.0)
+            .fillet_one(Ahead, r, self.side(2, 0, 0.0, 1.0))
+            .tangent()
+            .fillet_one(Ahead, r, self.side(0, 2, -1.0, 0.0))
+            .tangent()
+            .fillet_one(Ahead, r, self.side(-2, 0, 0.0, -1.0))
+            .tangent()
+            .fillet_one(Ahead, r, Line.ends_at(Start.arrives_tangent()))
+        )
+        self.assertEqual(square.vertex_count, 9)
+        self.assertEqual(square.step_count, 9)
+
+    def test_every_side_is_arrived_on_from_ahead(self):
+        # East from the origin: a line up x = 4, and the circle of radius 2
+        # about (4, 2), met going in at (4, 0)'s left.
+        east = start((0 * m, 0 * m)).toward(1.0, 0.0)
+        up = ((4 * m, 3 * m), toward(0.0, 1.0))
+        left = Radius(0.2 * m, ArcSide.Left)
+        about = (0 * m, 0 * m)
+        quarter = 2 * math.sqrt(0.5) * m
+        end = (0 * m, 2 * m)
+        west = toward(-1.0, 0.0)
+        for round_, to in [
+            (0.5 * m, Line.along(up)),
+            (0.5 * m, Line.ends_at(up)),
+            (left, Arc.center(about, ArcSweep.Ccw, end)),
+            (left, Arc.radius(2 * m, ArcSide.Left, end, west)),
+            (left, Arc.via((quarter, quarter), (end, west))),
+        ]:
+            with self.subTest(to=type(to).__name__):
+                tip = east.fillet_one(Ahead, round_, to)
+                self.assertIsInstance(tip, pncad.PathDirectedPoint)
+                self.assertGreaterEqual(tip.end().leg_count, 2)
+
+    def test_the_side_names_the_corner(self):
+        # The circle of radius 2 meets x = 1 going in and coming out.
+        arc = Center((0 * m, 0 * m), ArcSweep.Ccw, (0.2 * m, -math.sqrt(3.96) * m))
+        end = ((1 * m, 5 * m), toward(0.0, 1.0))
+        for side in (ArcSide.Left, ArcSide.Right):
+            tip = start((0 * m, -2 * m)).fillet_one(
+                arc, Radius(0.1 * m, side), Line.ends_at(end)
+            )
+            self.assertEqual(tip.end().leg_count, 3)
+        between = Line.ends_at(((1 * m, 0 * m), toward(0.0, 1.0)))
+        with self.assertRaises(pncad.PathError) as caught:
+            start((0 * m, -2 * m)).fillet_one(arc, Radius(0.1 * m, ArcSide.Right), between)
+        self.assertEqual(caught.exception.variant, "no_corner_of_pair")
+        self.assertEqual(len(caught.exception.corners), 1)
+        self.assertIn("turns right", str(caught.exception))
+
+    def test_the_round_is_typed_by_the_sides(self):
+        east = start((0 * m, 0 * m)).toward(1.0, 0.0)
+        line = self.side(4, 0, 0.0, 1.0)
+        onto = Arc.center((0 * m, 0 * m), ArcSweep.Ccw, (0 * m, 2 * m))
+        sided = Radius(0.2 * m, ArcSide.Left)
+        with self.assertRaisesRegex(TypeError, "no side"):
+            east.fillet_one(Ahead, sided, line)
+        off = Sweep(2 * m, ArcSide.Left, 1 * rad)
+        for from_, to in [(Ahead, onto), (off, line), (off, onto)]:
+            with self.assertRaisesRegex(TypeError, "Radius"):
+                east.fillet_one(from_, 0.2 * m, to)
+
+    def test_ahead_needs_a_direction(self):
+        with self.assertRaisesRegex(TypeError, "angle"):
+            start((0 * m, 0 * m)).fillet_one(Ahead, 1 * m, self.side(4, 0, 0.0, 1.0))
+
+    def test_it_is_a_step_of_a_document(self):
+        outline = (
+            start((0 * m, 0 * m))
+            .toward(1.0, 0.0)
+            .fillet_one(Ahead, 0.5 * m, Line.ends_at(((4 * m, 3 * m), toward(0.0, 1.0))))
+            .line_to(Start)
+        )
+        doc = Doc()
+        doc.insert(Node.profile([outline]))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
 
 
 class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):

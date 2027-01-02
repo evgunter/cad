@@ -6,7 +6,7 @@
 use crate::common::{on_circle, pinned_constructed, rounded_square, try_replay_at};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use geom_core::{Interval, Point2, Real, Tol};
-use profile::test_support::rounding;
+use profile::Rounding;
 use profile::{
     Ahead, ArcArrival, ArcData, ArcSide, ArcSweep, Center, ClosedLoop, CornerReason, CornerWindow,
     DirectedTarget, Direction, FilletFrom, FilletLeg, FilletTo, Line, LineArrival, OverrunLegs,
@@ -53,7 +53,7 @@ fn fillet(from: FilletFrom<f64>, radius: f64, to: FilletTo<f64>) -> Step<f64> {
 }
 
 fn fillet_to(side: ArcSide, from: FilletFrom<f64>, radius: f64, to: FilletTo<f64>) -> Step<f64> {
-    Step::FilletOne(rounding(from, radius, side, to))
+    Step::FilletOne(Rounding::between(from, radius, side, to))
 }
 
 fn at(point: Point2<f64>) -> Target<f64> {
@@ -668,7 +668,12 @@ fn the_rockers_four_blends_all_turn_right() {
         Step::Tangent,
         blend(about(2.5), along(pose(3.0, -1.75, toward(2.0, -0.5)))),
         Step::Tangent,
-        Step::FilletOne(rounding(FilletFrom::Ahead, 1.0, ArcSide::Left, SEAM)),
+        Step::FilletOne(Rounding::between(
+            FilletFrom::Ahead,
+            1.0,
+            ArcSide::Left,
+            SEAM,
+        )),
     ];
     let (rocker, record) = replay_recording(&steps, tol()).unwrap();
     let arcs: Vec<_> = record
