@@ -18071,6 +18071,8 @@ pub use projected::{
     reads_singular_ends,
 };
 pub use rate::NoSecondRate;
+#[cfg(any(test, feature = "test-support"))]
+pub use speed::net_speeds_formed;
 pub use speed::{NoSpeedBound, harmonic_range};
 pub(crate) use stated::{EdgeSpan, StatedDoor};
 

@@ -720,6 +720,8 @@ failure-output = "immediate-final"
 #   0.3 s  editor-core::all review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first
 # Two pairs of lofts joined and meshed, to count the walls bounded (this box, dev, alone):
 #    6.6 s  mesh::all a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed
+# A ball cut out of a rod, meshed twice at two deltas, to count the edges searched (this box, dev, beside two others):
+#   13.4 s  mesh::all a_section_edge_is_searched_once::a_second_tessellation_searches_no_edge_again
 # Lofts split by a plane across their spline walls, both halves meshed and measured
 # (this box, numeric crates at opt 1, alone), and one through the verb:
 #   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
@@ -2281,6 +2283,10 @@ failure-output = "immediate-final"
 # A projected net's speed bound against the chart map's derivative, 120
 # drawn nets on six charts (a local release run):
 #   44 s     geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+# what is held of a net's image against what is read afresh, on one net and
+# on six drawn (dev, beside other builds):
+#    0.7 s   geom-brep pcurve_cache::speed_net_rows::a_held_image_answers_what_one_read_afresh_does
+#    2.7 s   geom-brep pcurve_cache::speed_net_search::a_drawn_held_image_answers_what_one_read_afresh_does
 # and conic arcs minted at 24 turns of the chart frame, or 24 places
 # round a torus's tube:
 #    6 s     geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
@@ -7520,7 +7526,7 @@ not (
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh::all) & test(=m5_pr11_trimmed::a_wide_tilted_cylinder_meshes_at_every_delta)) |
-  (binary_id(mesh::all) & test(=a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed)) |
+  (binary_id(mesh::all) & (test(=a_spline_wall_is_bounded_once::an_edit_bounds_only_the_walls_it_changed) | test(=a_section_edge_is_searched_once::a_second_tessellation_searches_no_edge_again))) |
   (binary_id(mesh::all) & (test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_on_a_line_of_its_bound_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_below) | test(=a_cut_beside_a_bound_cell_meshes::a_barrel_cut_a_hair_past_a_line_of_its_bound_meshes_above) | test(=a_cut_beside_a_bound_cell_meshes::a_loft_cut_at_its_own_knot_meshes) | test(=a_cut_beside_a_bound_cell_meshes::a_strip_at_each_end_and_one_along_part_of_a_wall_mesh) | test(=a_cut_beside_a_bound_cell_meshes::a_lattice_past_the_cap_refuses_typed))) |
   (binary_id(mesh::all) & (test(=a_threads_mesh_runs_along_its_flank::a_cut_thread_closes_against_what_cuts_it) | test(=a_threads_mesh_runs_along_its_flank::a_flank_closes_against_a_rounded_root) | test(=a_threads_mesh_runs_along_its_flank::a_square_wires_spring_is_meshed_along_its_walls) | test(=a_threads_mesh_runs_along_its_flank::a_tolerance_under_what_the_fit_is_off_by_is_refused) | test(=a_threads_mesh_runs_along_its_flank::a_rod_of_twenty_turns_is_meshed_at_a_viewers_cost) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_few_for_each_turn) | test(=a_threads_mesh_runs_along_its_flank::a_threads_mesh_is_within_delta_where_it_is_measured) | test(=a_threads_mesh_runs_along_its_flank::a_threads_triangles_are_well_shaped))) |
   (binary_id(mesh::all) & (test(=a_filleted_rods_cap_meshes::a_filleted_tee_meshes) | test(=a_filleted_rods_cap_meshes::a_filleted_rod_meshes_whole_and_pierced))) |
@@ -7849,6 +7855,7 @@ not (
   (binary_id(sweep::all) & (test(=verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass) | test(=tangent_cover_on_cylinder_pairs::the_arc_joint_stacks_build_every_op) | test(=tangent_cover_on_cylinder_pairs::the_covered_stack_meets_its_point_probes) | test(=reach_continuation::a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch) | test(=shell7_seam_corner::a_sphere_from_an_arc_run_hollows_to_its_closed_form) | test(=run_walls_built::partially_revolved_arc_runs_build_one_wall_each) | test(=germ_cone_apex_closure::a_quarter_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_4_5_rad_cone_agrees_with_the_closed_form) | test(=germ_cone_apex_closure::a_three_quarter_cone_agrees_with_the_closed_form) | test(=review_m6_surgery_probes::p5_seam_azimuth_rotation_certifies_identically) | test(=volume_premises_over_a_box::a_boxed_curved_wall_reads_a_volume_that_holds_every_members) | test(=volume_premises_over_a_box::the_walks_sums_are_the_closed_form_run_again_where_both_read) | test(=verbs_shell::the_record_is_a_function_of_the_construction) | test(=split_section_rings::a_bore_cut_out_through_both_caps_pairs_its_crossings_along_its_ellipse) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_turned_within_a_hair_of_aligned) | test(=pi_seam_and_kiss_through_the_boolean::a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling) | test(=pi_seam_and_kiss_through_the_boolean::the_sphere_capped_tube_builds_as_a_seam) | test(=pi_seam_and_kiss_through_the_boolean::a_ball_seated_in_a_hemispherical_cup_answers_every_op) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::every_junction_on_the_rim_parts_under_subtract_and_intersect) | test(=a_body_on_a_rods_cap_glues_as_its_rim_reads::no_body_on_the_rods_cap_unions_to_a_wrong_solid) | test(=a_touch_is_read_alike_where_a_height_is_boxed::a_touch_is_read_alike_where_a_height_is_boxed) | test(=tilted_sphere_pair::a_plane_tilted_against_the_balls_chart_builds_under_every_boolean))) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_pushed_nets_and_corners)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span)) |
+  (binary_id(geom-brep) & (test(=pcurve_cache::speed_net_rows::a_held_image_answers_what_one_read_afresh_does) | test(=pcurve_cache::speed_net_search::a_drawn_held_image_answers_what_one_read_afresh_does))) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
