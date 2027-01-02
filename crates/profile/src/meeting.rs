@@ -10,7 +10,7 @@ use geom_brep::curve_pair::{
     SketchSpanRefusal, SpanEnd, SpanRegion,
 };
 use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide};
+use geom_core::{Band, Decide, Real};
 
 use crate::seg::{ArcSpan, Closed, PairRefusal, Seg, SegKind, SharedEnds, direction_of};
 use crate::validate::{Meeting, ProfileError};
@@ -27,7 +27,10 @@ pub enum PairUnread {
     /// A segment is no span of its plane, its carrier having no decided
     /// frame. A kernel fault: a segment is built only where its numbers
     /// land it on its vertices to ε and its sizes are past the band, which
-    /// leaves no range of its direction that wide.
+    /// leaves no range of its direction that wide. *Not yet* of a full turn,
+    /// whose checks read no direction, so a sound sketch over a wide range of
+    /// one reads a fault here
+    /// (`work/ovoid/a-full-turn-over-a-wide-direction-is-called-a-kernel-fault.md`).
     Span(SketchSpanRefusal),
     /// Two readings of the pair contradict each other, which their
     /// definitions rule out but for rounding: a kernel fault.
@@ -88,7 +91,7 @@ impl PairUnread {
 /// lowering, by the kind the segment was classified as, with what the segment's checks
 /// showed of its own ends ([`crate::seg::Landed`]). A full turn has no
 /// ends, its vertex joining the carrier to itself.
-fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
+fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, SketchSpanRefusal> {
     let (a, b) = (seg.a, seg.b);
     let (span, whole) = match &seg.kind {
         // `Gate::VertexSeparation` decided the chord a length, so it has a
@@ -104,7 +107,7 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
         ),
         SegKind::Ellipse(g) => (SketchSpan::ellipse(a, b, g.ellipse), g.full_turn),
     };
-    let span = span.map_err(|why| PairRefusal::Unread(PairUnread::Span(why)))?;
+    let span = span?;
     if whole {
         return Ok(span.endless());
     }
@@ -114,8 +117,10 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
     })
 }
 
-/// **Where each segment of a profile can lie**, read once a segment, so that the
-/// planar reader is not asked of two that stand apart.
+/// **The segments of a profile, each lowered to a span of its plane once**, and where it
+/// can lie: the planar reader is not asked of two that stand apart, and of two that do
+/// not it reads the spans held here ([`Self::spans`]). The segments stay borrowed, so
+/// nothing held is of a segment that was changed since.
 ///
 /// Two past the escalation of each other have no meeting and nothing undecided
 /// between them, so what is passed over is [`Meeting::Clear`], also where the reader would
@@ -123,9 +128,18 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
 ///
 /// **It is a search** ([`Self::ask`]): whether two boxes stand apart turns as two walls
 /// draw level, with nothing meeting, so the record names the pairs not found clear, and
-/// says nothing of one that is, by the boxes or by the reader. Once for each ellipse arc,
-/// it also holds the readings that its frame rests on, which its box takes.
-pub(crate) struct Regions(Vec<Vec<Place>>);
+/// says nothing of one that is, by the boxes or by the reader. The readings that an
+/// ellipse arc's frame rests on are taken here, before any pair is asked, so the record
+/// holds them once an arc, whichever pairs are read and whatever they answer.
+///
+/// **A segment that is no span is held as none**, and every pair that reads it lowers it
+/// again. What its lowering left undecided is what such a pair rests on, so it is an
+/// escalation of each one's own question, and the pair is named undecided.
+pub(crate) struct Lowered<'a, T: Real> {
+    loops: &'a [Vec<Seg<T>>],
+    /// Each segment's place; none at all where no pair comes to the planar reader.
+    places: Vec<Vec<Place<T>>>,
+}
 
 /// The pairs of a profile that come to the planar reader. A pair's places are the two
 /// segments', counted through the loops in order.
@@ -134,31 +148,39 @@ const SEGMENT_PAIRS: SearchSite = SearchSite::new(
     "the pairs of segments, an ellipse arc among them, whose boxes do not stand apart",
 );
 
-/// Where one segment can lie, `None` where it is no span, and whether it is an ellipse
-/// arc, whose every pair comes to the planar reader.
-struct Place {
-    region: Option<SpanRegion>,
+/// One segment as a span and where that can lie, `None` where it is no span, and whether
+/// it is an ellipse arc, whose every pair comes to the planar reader.
+struct Place<T: Real> {
+    span: Option<(SketchSpan<T>, SpanRegion)>,
     ellipse: bool,
 }
 
-impl Regions {
-    /// Of a profile's segments; of none where no pair comes to the planar reader.
-    pub(crate) fn of<T: Decide>(loops: &[Vec<Seg<T>>]) -> Self {
+impl<'a, T: Decide> Lowered<'a, T> {
+    /// Of a profile's segments; holding none where no pair comes to the planar reader.
+    pub(crate) fn of(loops: &'a [Vec<Seg<T>>]) -> Self {
         let ellipse = |s: &Seg<T>| Closed::of(s).is_none();
         if !loops.iter().flatten().any(ellipse) {
-            return Self(Vec::new());
+            let places = Vec::new();
+            return Self { loops, places };
         }
         mark_search(SEGMENT_PAIRS);
         let place = |s: &Seg<T>| Place {
-            region: span(s).ok().map(|s| s.region()),
+            span: span(s).ok().map(|span| {
+                let region = span.region();
+                (span, region)
+            }),
             ellipse: ellipse(s),
         };
-        Self(
-            loops
-                .iter()
-                .map(|l| l.iter().map(place).collect())
-                .collect(),
-        )
+        let places = loops
+            .iter()
+            .map(|l| l.iter().map(place).collect())
+            .collect();
+        Self { loops, places }
+    }
+
+    /// The segments that these are the spans of.
+    pub(crate) const fn loops(&self) -> &'a [Vec<Seg<T>>] {
+        self.loops
     }
 
     /// **`judge`'s answer for a pair, or that it is clear where it is passed over.** A pair
@@ -175,7 +197,8 @@ impl Regions {
         if self.part(one, two, band) {
             return Ok(());
         }
-        let place = |(l, s): (usize, usize)| self.0[..l].iter().map(Vec::len).sum::<usize>() + s;
+        let place =
+            |(l, s): (usize, usize)| self.places[..l].iter().map(Vec::len).sum::<usize>() + s;
         read_candidate(SEGMENT_PAIRS, [place(one), place(two)], || {
             let judged = judge();
             let came = match &judged {
@@ -192,17 +215,44 @@ impl Regions {
     /// Whether a pair comes to the planar reader. Nothing of a profile with no ellipse
     /// arc does.
     fn candidate(&self, one: (usize, usize), two: (usize, usize)) -> bool {
-        !self.0.is_empty() && [one, two].into_iter().any(|(l, s)| self.0[l][s].ellipse)
+        !self.places.is_empty()
+            && [one, two]
+                .into_iter()
+                .any(|(l, s)| self.places[l][s].ellipse)
     }
 
     /// **Whether a pair is passed over**: one that comes to the planar reader and
     /// stands apart ([`SpanRegion::parts_from`]).
     pub(crate) fn part(&self, one: (usize, usize), two: (usize, usize), band: Band) -> bool {
         self.candidate(one, two)
-            && self.0[one.0][one.1]
-                .region
-                .zip(self.0[two.0][two.1].region)
-                .is_some_and(|(a, b)| a.parts_from(&b, band))
+            && match (
+                &self.places[one.0][one.1].span,
+                &self.places[two.0][two.1].span,
+            ) {
+                (Some((_, a)), Some((_, b))) => a.parts_from(b, band),
+                _ => false,
+            }
+    }
+
+    /// The two segments of a pair as spans, for the planar reader.
+    ///
+    /// # Errors
+    ///
+    /// [`PairUnread::Span`] where one of the two is no span, with what left it none on the
+    /// asker's record.
+    pub(crate) fn spans(
+        &self,
+        [one, two]: [(usize, usize); 2],
+    ) -> Result<[SketchSpan<T>; 2], PairRefusal> {
+        let held = |(l, s): (usize, usize)| {
+            let place = self.places.get(l).and_then(|l| l.get(s));
+            match place.and_then(|place| place.span.as_ref()) {
+                Some((span, _)) => Ok(span.clone()),
+                None => span(&self.loops[l][s])
+                    .map_err(|why| PairRefusal::Unread(PairUnread::Span(why))),
+            }
+        };
+        Ok([held(one)?, held(two)?])
     }
 }
 
@@ -216,8 +266,8 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
 }
 
 /// **How two segments meet away from a corner they share, by the planar
-/// reader** ([`crate::validate::meeting`]). `shared` names the stored
-/// vertices an adjacent pair shares.
+/// reader** ([`crate::validate::meeting`]), of their spans. `shared` names the
+/// stored vertices an adjacent pair shares.
 ///
 /// **What the reader decided outranks what it refused.** A run the two
 /// share, a crossing, a touch, or an end on the other segment is a fact
@@ -263,24 +313,22 @@ fn vertex(shared: &SharedEnds) -> (SpanEnd, SpanEnd) {
     reason = "reader door, superseded: a clear pair's proofs hold at every member, past the roads that a box left open; any other outcome is spliced whole"
 )]
 pub(crate) fn read<T: StoresFoot>(
-    s1: &Seg<T>,
-    s2: &Seg<T>,
+    [a, b]: [SketchSpan<T>; 2],
     shared: &[SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
-    geom_core::k_stats::sealed(|| read_whole(s1, s2, shared, band))
+    geom_core::k_stats::sealed(|| read_whole([a, b], shared, band))
         .splice_where(|read| !matches!(read, Ok(Meeting::Clear)))
 }
 
 /// [`read`], with every reading on the record.
 fn read_whole<T: StoresFoot>(
-    s1: &Seg<T>,
-    s2: &Seg<T>,
+    [a, b]: [SketchSpan<T>; 2],
     shared: &[SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
     let vertices: Vec<_> = shared.iter().map(vertex).collect();
-    let pair = InOnePlane::in_sketch(span(s1)?, span(s2)?).sharing(&vertices, band);
+    let pair = InOnePlane::in_sketch(a, b).sharing(&vertices, band);
     let (met, fault) = match pair.meet(band) {
         // What it leaves undecided is beside a run, which answers.
         Ok(met) => (met, None),
@@ -359,3 +407,72 @@ fn refused(fault: MeetFault) -> PairRefusal {
 /// How the refusal of a pair whose reader escalated ends.
 pub(crate) const MEET_ENDING: geom_core::EndingKind =
     geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE);
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::Segment;
+    use crate::seg::{Consistency, build_seg};
+    use geom_core::{Arc2, Ellipse2, Point2, Tol, UnitVec2, Vec2};
+
+    /// **What is held for a pair is what its two segments lower to**, whichever two of
+    /// a profile's loops they are and whichever is first. No two of these are one span.
+    #[test]
+    fn a_held_pair_is_what_its_segments_lower_to() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let bent = |k: usize, i: usize| {
+            let (k, i) = (k as f64, i as f64);
+            let centre = Point2::new(3.0 * k, i);
+            let (sweep, principal) = (1.0 + 0.1 * i, UnitVec2::of_angle(0.3 * i));
+            let (semi_u, semi_v) = (1.0, 0.5);
+            let on = |t: f64| {
+                let u = principal.get();
+                centre + u * t.cos() + Vec2::new(-u.y, u.x) * (semi_v * t.sin())
+            };
+            let oval = Segment::Ellipse(Ellipse2 {
+                centre,
+                principal,
+                semi_u,
+                semi_v,
+                sweep,
+            });
+            (on(0.0), on(sweep), oval)
+        };
+        let loops: Vec<Vec<Seg<f64>>> = (0..2)
+            .map(|k| {
+                (0..3)
+                    .flat_map(|i| {
+                        let (a, b, oval) = bent(k, i);
+                        let radius = (b - a).norm();
+                        let arc = Segment::Arc(Arc2 {
+                            centre: a,
+                            radius,
+                            sweep: 1.0,
+                        });
+                        let (sin, cos) = 1.0_f64.sin_cos();
+                        let d = b - a;
+                        let end = a + d * cos + Vec2::new(-d.y, d.x) * sin;
+                        [(a, b, oval), (b, a, Segment::Line), (b, end, arc)]
+                    })
+                    .map(|(a, b, s)| {
+                        build_seg(a, b, s, Consistency::Decide, band)
+                            .unwrap_or_else(|e| panic!("{}", e.decision()))
+                    })
+                    .collect()
+            })
+            .collect();
+        let lowered = Lowered::of(&loops);
+        let places: Vec<(usize, usize)> =
+            (0..2).flat_map(|l| (0..9).map(move |s| (l, s))).collect();
+        let fresh = |(l, s): (usize, usize)| format!("{:?}", span(&loops[l][s]));
+        for (i, one) in places.iter().enumerate() {
+            for (j, two) in places.iter().enumerate() {
+                assert_eq!(i == j, fresh(*one) == fresh(*two), "{one:?} {two:?}");
+                let held = lowered.spans([*one, *two]).unwrap();
+                let held = held.map(|s| format!("{:?}", Ok::<_, SketchSpanRefusal>(s)));
+                assert_eq!(held, [fresh(*one), fresh(*two)], "{one:?} {two:?}");
+            }
+        }
+    }
+}

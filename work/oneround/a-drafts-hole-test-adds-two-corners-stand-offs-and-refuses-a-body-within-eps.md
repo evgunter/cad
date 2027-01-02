@@ -2,8 +2,10 @@
 id: a-drafts-hole-test-adds-two-corners-stand-offs-and-refuses-a-body-within-eps
 kind: issue
 title: A draft refuses a prism with a hole whose cap is stored more than half an ε off: the hole's place is read off a plane through a corner
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
+branch: oneround/hole-test-reads-the-face
 priority: P1
 cost: E
 ---
@@ -65,14 +67,22 @@ cure does not reach them: ten read `MovedWallSide` in its band, and six, at the
 least ε, refuse a re-description by an enclosure that straddles ε. All were
 stored 0.84ε off or more.
 
-**The cure, not tried:** read each point against the face's own plane, which
-every corner is on to ε. `point_in_loop` takes the face's frame already and
-uses its axis alone. `certify_plane` says that a wrong plane is a different
-region, so a caller that passes a frame whose origin is not on its face has to
-be ruled out first.
+**The cure.** Each corner and the point asked about are read against the plane
+that the caller hands (`certify_plane`), which every corner is on to ε. Who hands
+one, and what puts the loop's corners on it:
 
-`work.py territory` names no owner for `containment.rs`, so the row is here.
+| caller | plane | what puts the corners on it |
+|---|---|---|
+| `draft.rs`, `rings_nest`; `turned_over`, which names a wall in a refusal | the face's own | the body is finished: its corners are on their faces to ε |
+| `shell/outline.rs`, `holds` | the pair's face's own | the same |
+| `chord_join.rs`, `side_of_run` | the face's own | not shown: the body is in the middle of a boolean, and a corner made where two edges meet may be ε off one whose own ends are ε off the face. The furthest that the review measured is 0.991 ε, in 5,848 calls. One past the band's zero would be refused |
+| `splitting/section_loops.rs`, `nest`, for the split, for `finish.rs`'s `record_islands` and for `section.rs`'s `plane_section`; `finish.rs`, `nest_slit` | the split's | `classify_vertices` decides an old corner's offset zero before it is ON, and `insert` puts a new one at an edge's crossing |
 
-Done when the body above drafts at each ε, the three plates
-draft on all three walls, and a point or a loop that is off the face's plane past
-the band still refuses.
+No caller outside the tests was seen to hand a plane that is off its loop. Test rows that
+handed an axis through another point now hand the plane itself.
+
+Done: the body above and the three plates draft on every wall at each ε, and the
+plates shell through their top and split beside the hole, which were refused too
+(`sweep`'s `a_draft_reads_a_hole_on_its_face`), and a loop or a point that is off
+the plane past the band refuses
+(`a_loop_and_a_query_are_read_on_the_plane_that_is_handed`).
