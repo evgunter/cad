@@ -40,12 +40,23 @@ pub(crate) fn boundary_edges<T: Real>(
 
 /// **The faces that `edges` bound, completed**, where their surface is one
 /// that `of` takes. The rows the faces hold are current and stand.
+///
+/// What each of `edges` states of a screw's wall is moved first to the slot
+/// that the wall lies in now ([`screw_statement`]): a face reads an edge's
+/// image off a statement of its own slot, and measures it on the whole
+/// chart from any other.
 pub(crate) fn complete_faces_beside<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     edges: &[EdgeKey],
     of: impl Fn(&geom::Surface<T>) -> bool,
     tol: Tol,
 ) {
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for &edge in edges {
+        // An edge whose statement does not move keeps the one it has, and
+        // its describer asks again and refuses.
+        let _unmoved = move_screw_statement(&mut pass, edge, tol).err();
+    }
     let faces: BTreeSet<FaceKey> = edges
         .iter()
         .filter_map(|&edge| body.get_edge(edge))
@@ -133,6 +144,44 @@ fn screw_statement<T: Decide>(
     }
 }
 
+/// `edge`'s own statement of a screw's wall, kept or moved
+/// ([`screw_statement`]): whether it has one, so that there is nothing more
+/// to describe. An edge whose contact its blend's band states has none.
+fn move_screw_statement<T: Decide + crate::props::AtRestPolicy>(
+    pass: &mut crate::wedge_reach::Describing<'_, T>,
+    edge: EdgeKey,
+    tol: Tol,
+) -> Result<bool, DescribeRefusal> {
+    let body = &**pass;
+    let Some(edge_data) = body.get_edge(edge) else {
+        return Err(DescribeRefusal::failed(
+            edge,
+            EdgeDescribeFailure::NotWalkable,
+        ));
+    };
+    if crate::edge_wedge::contact_of(body, edge).is_some() {
+        return Ok(false);
+    }
+    let sides = crate::readback::edge_sides_of(body, edge, edge_data);
+    let (s1, s2) = sides.surfaces();
+    let [surf1, surf2] =
+        [sides.plus, sides.minus].map(|side| body.proven_face(side.face).expect_described());
+    let existing = body.proven_edge(edge).certified();
+    match screw_statement(body, existing, [(s1, surf1), (s2, surf2)]) {
+        ScrewStatement::None => Ok(false),
+        ScrewStatement::Stands => Ok(true),
+        ScrewStatement::Moved { description, kind } => pass
+            .restate_edge(
+                crate::policy_lane::KernelSite::SeamAtRest,
+                edge,
+                description,
+                tol,
+            )
+            .map(|_| true)
+            .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e)),
+    }
+}
+
 /// The slot of the one screw's wall of `sides`, where it is `stated` or
 /// holds the wall that `stated` holds.
 fn home_of<T: Decide>(
@@ -203,6 +252,10 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         if crate::edge_wedge::contact_of(body, edge).is_some() {
             continue;
         }
+        if move_screw_statement(&mut pass, edge, tol)? {
+            continue;
+        }
+        let body = &*pass;
         let sides = crate::readback::edge_sides_of(body, edge, &edge_data);
         let (s1, s2) = sides.surfaces();
         let (v0, v1) = crate::query::edge_ends(body, edge);
@@ -212,23 +265,8 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
-        match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
-            ScrewStatement::Stands => continue,
-            ScrewStatement::Moved { description, kind } => {
-                pass.restate_edge(
-                    crate::policy_lane::KernelSite::SeamAtRest,
-                    edge,
-                    description,
-                    tol,
-                )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
-                continue;
-            }
-            ScrewStatement::None => {
-                for wall in [surf1, surf2] {
-                    geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
-                }
-            }
+        for wall in [surf1, surf2] {
+            geom::surfaces::screw::screw_took_general_route(wall, "an edge described");
         }
         // A row of both faces' charts is certified on them by incidence
         // alone, so where the two faces still wear those charts nothing
