@@ -314,7 +314,7 @@ pub use editor_core::{
 // `VarDef::threads` and `VarDef::size` read back; and the read of a
 // variable or of a size's length, which `var_reads` answers.
 pub use editor_core::{
-    SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
     ThreadTableFault, VarRead,
 };
 

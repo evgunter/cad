@@ -4382,8 +4382,10 @@ class VarDecl:
         `diameter` and a `pitch` written out. A formula reads its lengths
         as `screw.diameter` and `screw.pitch`, so M6 becomes M8 by one
         `define_var`. A name that the table does not have refuses where
-        the size is read (`EvalError`, `no_thread`), and a diameter or a
-        pitch that is no length refuses here in the edit."""
+        the size is read (`EvalError`, `no_thread`), and so does a
+        diameter or a pitch of zero or less
+        (`thread_length_not_positive`). One that is no length refuses
+        here in the edit."""
     @overload
     @staticmethod
     def thread_size(
@@ -5538,7 +5540,8 @@ class Doc:
         """The document's named defined variables, by name, in
         declaration order: each one's definition, reading variables by
         id (`Doc.unparse` writes it by name). With `Doc.params` it
-        lists every named variable once. A snapshot, not a view."""
+        lists every named number once; any other variable is found by
+        its name (`Doc.var`). A snapshot, not a view."""
     @property
     def vars(self) -> dict[Var, FreeVar]:
         """The document's free variables, by identity, in declaration
@@ -5603,7 +5606,9 @@ class Doc:
         identifier references a parameter this document declares and
         carries that parameter's dimension. `"width / 2.0"` parses
         where `width` is declared and refuses `unknown_param` where it
-        is not. Note the `2.0`: a bare integer is an exact `count`,
+        is not, and `no_number` where it names a variable that is no
+        number: a thread's size is read by its lengths, as
+        `"screw.pitch"`. Note the `2.0`: a bare integer is an exact `count`,
         and dividing a length by one needs an explicit promotion, so
         the decimal is what makes the divisor dimensionless.
 

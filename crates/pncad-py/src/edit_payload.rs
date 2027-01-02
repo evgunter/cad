@@ -563,7 +563,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             param: var.name(),
             ..none
         },
-        EditError::NotAFreeVar { var, door: _ }
+        EditError::NotAFreeVar {
+            var,
+            kind: _,
+            door: _,
+        }
         | EditError::DefinitionCycle { var, through: _ }
         | EditError::DefinitionUnknownVarName { var, name: _ }
         | EditError::DefinitionUnresolvedVar { var, read: _ } => EditPayload {

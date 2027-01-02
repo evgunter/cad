@@ -689,7 +689,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
             for (place, id) in self.definition_order().into_iter().enumerate() {
                 if !self
                     .var(id)
-                    .is_some_and(|v| matches!(v.def(), VarDef::Defined(_) | VarDef::Size(_)))
+                    .is_some_and(|v| v.def().computed() == Some(crate::var::Computed::ByFormula))
                 {
                     continue;
                 }

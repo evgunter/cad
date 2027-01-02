@@ -57,22 +57,38 @@ const T_COUNT_TO_SCALAR: u8 = 0x1b;
 const T_MOD: u8 = 0x1c;
 const T_SIZE: u8 = 0x09;
 
-/// **A document's definitions, as the encoding reads them**: the
-/// defining expression of a defined variable, or of a written size's
-/// length; `None` for a free variable, for a length that a table holds,
-/// and for a variable the document does not hold.
-pub(crate) type Definitions<'r, 'e> = &'r dyn Fn(VarId, Option<ThreadLength>) -> Option<&'e Expr>;
+/// **What a leaf of an expression is known by** (VR8).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Known<'e> {
+    /// Its own id: a free variable, or one that the document does not hold.
+    Itself,
+    /// Its definition: a defined variable's, or a written size's length's.
+    By(&'e Expr),
+    /// The table's length that it is, whichever size reads it.
+    Row(crate::threads::RowLength<'e>),
+}
+
+/// **A document's definitions, as the encoding reads them**: what each
+/// variable, or length of a size, is known by.
+pub(crate) type Definitions<'r, 'e> = &'r dyn Fn(VarId, Option<ThreadLength>) -> Known<'e>;
 
 /// The definitions of `doc`'s variable table.
 pub(crate) fn definitions_of<'a, P>(
     doc: &'a crate::doc::Doc<P>,
-) -> impl Fn(VarId, Option<ThreadLength>) -> Option<&'a Expr> + 'a {
+) -> impl Fn(VarId, Option<ThreadLength>) -> Known<'a> + 'a {
     |var, length| {
-        let def = doc.var(var)?.def();
-        match length {
-            Some(which) => def.size()?.size().written(which),
-            None => def.defined(),
-        }
+        let def = doc.var(var).map(crate::Var::def);
+        let size = def.and_then(crate::VarDef::size);
+        let (by, row) = match length {
+            Some(which) => (
+                size.and_then(|size| size.size().written(which)),
+                size.and_then(|size| size.row_length(which)),
+            ),
+            None => (def.and_then(crate::VarDef::defined), None),
+        };
+        by.map(Known::By)
+            .or(row.map(Known::Row))
+            .unwrap_or(Known::Itself)
     }
 }
 
@@ -110,7 +126,7 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
         // (`DEFINITION_NODE_BOUND`), not a slot's: a slot reading one
         // `k` times writes up to `k` times that, linear in what was
         // written, never the exponential a diamond of definitions is.
-        ExprKind::Var(var) if let Some(definition) = defs(*var, None) => {
+        ExprKind::Var(var) if let Known::By(definition) = defs(*var, None) => {
             encode(definition, defs, out);
         }
         // A free variable's identity alone: its kind is fixed (VR3), so
@@ -121,12 +137,18 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
             out.extend_from_slice(&var.0.ordinal().to_be_bytes());
             out.extend_from_slice(&var.0.digest().to_be_bytes());
         }
-        // A written size's length is its definition. A row's is the size's
-        // identity and which length it is, as a free variable's is its id:
-        // the number that the table holds enters the key as a number does.
+        // A written size's length is its definition. A row's is the table's
+        // length, as a free variable's is its id: the symbolic run binds it
+        // to one symbol by the same bytes, and the number that the table
+        // holds enters the key as a number does. A size that the document
+        // does not hold has no row, and no row's name is empty.
         ExprKind::Size(size, which) => match defs(**size, Some(*which)) {
-            Some(definition) => encode(definition, defs, out),
-            None => {
+            Known::By(definition) => encode(definition, defs, out),
+            Known::Row(row) => {
+                out.push(T_SIZE);
+                out.extend_from_slice(&row.bytes());
+            }
+            Known::Itself => {
                 out.push(T_SIZE);
                 out.extend_from_slice(&size.0.ordinal().to_be_bytes());
                 out.extend_from_slice(&size.0.digest().to_be_bytes());
@@ -134,6 +156,7 @@ fn encode(expr: &Expr, defs: Definitions<'_, '_>, out: &mut Vec<u8>) {
                     ThreadLength::Diameter => 0,
                     ThreadLength::Pitch => 1,
                 });
+                out.extend_from_slice(&0_u64.to_be_bytes());
             }
         },
         ExprKind::Leaf(own) => match *own {},
@@ -178,7 +201,7 @@ pub(crate) fn var_spelling(defs: Definitions<'_, '_>, var: VarId) -> Vec<u8> {
 pub(crate) fn lowers_to_constant(defs: Definitions<'_, '_>, var: VarId) -> bool {
     let mut stack = vec![(var, None)];
     while let Some((at, length)) = stack.pop() {
-        let Some(definition) = defs(at, length) else {
+        let Known::By(definition) = defs(at, length) else {
             return false;
         };
         let mut reads = Vec::new();
@@ -260,8 +283,8 @@ mod tests {
     }
 
     /// A table of free variables only: every reader lowers as its id.
-    fn free(_: VarId, _: Option<ThreadLength>) -> Option<&'static Expr> {
-        None
+    fn free(_: VarId, _: Option<ThreadLength>) -> Known<'static> {
+        Known::Itself
     }
 
     /// A reader of the length variable `id`.
@@ -282,6 +305,9 @@ mod tests {
     enum Shape {
         /// A leaf with a fixed payload width in bytes.
         Leaf(usize),
+        /// A leaf whose payload has a fixed width and then a text, whose
+        /// length the last eight bytes of that width say.
+        Text(usize),
         Unary,
         Binary,
     }
@@ -306,7 +332,7 @@ mod tests {
         ("T_MAX", T_MAX, Shape::Binary),
         ("T_MOD", T_MOD, Shape::Binary),
         ("T_COUNT_TO_SCALAR", T_COUNT_TO_SCALAR, Shape::Unary),
-        ("T_SIZE", T_SIZE, Shape::Leaf(13)),
+        ("T_SIZE", T_SIZE, Shape::Text(21)),
     ];
 
     /// **Retired tags**: the bytes earlier encodings gave a leaf the
@@ -386,6 +412,12 @@ mod tests {
         match shape {
             Shape::Leaf(width) => {
                 let end = at + 1 + width;
+                (end <= bytes.len()).then_some(end)
+            }
+            Shape::Text(width) => {
+                let fixed = at + 1 + width;
+                let length = bytes.get(fixed - 8..fixed)?.try_into().ok()?;
+                let end = fixed + usize::try_from(u64::from_be_bytes(length)).ok()?;
                 (end <= bytes.len()).then_some(end)
             }
             Shape::Unary => parse_node(bytes, at + 1),

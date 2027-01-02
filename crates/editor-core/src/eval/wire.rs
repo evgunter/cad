@@ -2106,6 +2106,10 @@ geom_core::decisions! {
         DirectionNorm,
         /// Whether a revolve makes a full turn ([`turns_off`]).
         RevolveFullTurn,
+        /// Whether a length of a thread's size that is written out is
+        /// positive. Read for its sign alone, and only a definite answer
+        /// refuses, so no refusal renders it undecided.
+        ThreadLength,
     }
 }
 
@@ -2119,6 +2123,10 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
     (
         EvalRead::RevolveFullTurn.erased(),
         "whether the revolve makes a full turn",
+    ),
+    (
+        EvalRead::ThreadLength.erased(),
+        "whether a length of a thread's size is positive",
     ),
 ];
 

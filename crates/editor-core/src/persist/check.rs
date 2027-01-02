@@ -1746,17 +1746,16 @@ pub enum SnapshotError {
         /// The id it reads.
         read: VarId,
     },
-    /// A definition reading a live variable at another dimension than
-    /// its kind, which the edit doors refuse through the same
-    /// predicate.
+    /// A definition reading a live variable as another kind than its own,
+    /// which the edit doors refuse through the same predicate.
     DefinitionVarKind {
         /// The defined variable.
         var: SpokenVar,
         /// The variable it reads.
         read: SpokenVar,
-        /// The dimension the read variable's kind reads at.
+        /// The read variable's kind.
         declared: VarKind,
-        /// The dimension the definition reads it at.
+        /// The kind that the definition reads it as.
         referenced: crate::VarKind,
     },
     /// A definition reading its own variable back (VR3), directly or
