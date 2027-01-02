@@ -120,9 +120,29 @@ pub(crate) enum CornerStand {
     Lines { from: PlaneSide, inside: usize },
 }
 
+/// [`sides_through`], without a side that the edge beside it is on
+/// (module docs).
+///
+/// # Errors
+///
+/// [`sides_through`]'s.
+pub(crate) fn sides_passed<E>(
+    edges: [EdgeSide; 2],
+    stand: impl FnOnce() -> Result<CornerStand, E>,
+    bearing: impl Fn(End) -> Result<Sign, E>,
+    sweep: impl Fn(End) -> Result<Way, E>,
+    turn: impl Fn() -> Result<CornerTurn, E>,
+) -> Result<Vec<PlaneSide>, E> {
+    let sides = sides_through(edges, stand, bearing, sweep, turn)?;
+    Ok(left_between(edges.map(EdgeSide::class), sides))
+}
+
 /// **The sides that a corner passes strictly between its own edge and the
-/// next**, in the orbit's order, without one that the edge beside it is on
-/// (module docs). `turn` is how the corner turns. `bearing` says which side of the
+/// next**, in the orbit's order, each once, those that the two edges are on among
+/// them: the first and the last say which side the corner has beside each edge, and
+/// so whether a change of side is at the edge or inside the corner. None where that
+/// needs no asking, the corner being under half a turn and one edge held in the
+/// plane: a change is at that edge. `turn` is how the corner turns. `bearing` says which side of the
 /// plane an edge that is held in it is on at the corner's reach, asked where both
 /// are and the corner is under half a turn, and `sweep` which way a direction turning
 /// counterclockwise crosses the plane at one that is taken along it, at that reach.
@@ -130,7 +150,7 @@ pub(crate) enum CornerStand {
 /// # Errors
 ///
 /// `stand`'s, `bearing`'s, `sweep`'s or `turn`'s.
-pub(crate) fn sides_passed<E>(
+pub(crate) fn sides_through<E>(
     [own, next]: [EdgeSide; 2],
     stand: impl FnOnce() -> Result<CornerStand, E>,
     bearing: impl Fn(End) -> Result<Sign, E>,
@@ -197,7 +217,8 @@ pub(crate) fn sides_passed<E>(
         }
     }
     inside.reverse();
-    Ok(left_between([own, next].map(EdgeSide::class), inside))
+    inside.dedup();
+    Ok(inside)
 }
 
 /// [`sides_passed`]'s `width` of a corner that turns `turn`, both its edges off the

@@ -110,7 +110,7 @@ use super::{
 use crate::PlaneSide;
 use crate::body::Body;
 use crate::bound_side::Side;
-use crate::corner_pass::{CornerStand, Entry as Place, left_between, sides_passed};
+use crate::corner_pass::{CornerStand, Entry as Place, sides_through};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::link::arc::{End, way_past};
 use crate::live::{Proven, linked, proven};
@@ -179,7 +179,7 @@ geom_core::decisions! {
 }
 
 /// Each reading asks one question: how the sectors at the point coincide,
-/// whether the pierce's crossing stands past the face's bend, or whether
+/// whether a corner whose edges lie in the face's plane leaves it, whether the pierce's crossing stands past the face's bend, or whether
 /// the vertex is on a face.
 impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
@@ -189,11 +189,11 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
             | Self::NodeEdgeSector
             | Self::NodeRimWedge
             | Self::GermLine
-            | Self::PierceGermLine
-            | Self::CornerStand
-            | Self::CornerBearing
-            | Self::CornerSweep => {
+            | Self::PierceGermLine => {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            Self::CornerStand | Self::CornerBearing | Self::CornerSweep => {
+                super::BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
             Self::HeldOnCurved => {
@@ -974,6 +974,19 @@ impl<T: Decide + crate::props::AtRestPolicy> CornerAt<'_, T> {
         self.sector.tangent().vec().cross(self.sector.start)
     }
 
+    /// The direction midway round a corner of half a turn or more, as far from
+    /// both edges as the corner allows. A quarter turn in would not do beside
+    /// the edges: in a corner of three quarters it is the other edge produced.
+    ///
+    /// Turned a quarter in, the two edges sum to it, except where the corner is
+    /// the whole turn and they cancel. Reversed, they sum to it, except where it
+    /// is half a turn. Both together are never short.
+    fn middle(&self) -> Vec3<T> {
+        let (from, to) = (self.sector.start, self.sector.end);
+        let quarters = self.sector.tangent().vec().cross(from - to);
+        (quarters - (from + to)).normalize()
+    }
+
     /// **What the corner passes between its two edges**, which stand as `edges`,
     /// where it does not lie in the plane. `at_apex` is what a cone's rulings are
     /// read against: the pierced face's normal where it is analytic, and its
@@ -1025,7 +1038,7 @@ impl<T: Decide + crate::props::AtRestPolicy> CornerAt<'_, T> {
                 }
             }
         }
-        sides_passed(
+        sides_through(
             edges,
             || Ok(CornerStand::Across),
             |end| {
@@ -1079,7 +1092,8 @@ impl<T: Decide + crate::props::AtRestPolicy> CornerAt<'_, T> {
             }
             sides.push(side_of_code(code));
         }
-        Ok(left_between(edges.map(EdgeSide::class), sides))
+        sides.dedup();
+        Ok(sides)
     }
 
     /// The refusal of the corner lying in the plane on `ties`, unglued.
@@ -1655,7 +1669,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 let inside = match turn {
                     CornerTurn::Convex => super::fate::inside(s, None, band)?,
                     CornerTurn::Straight | CornerTurn::Reflex | CornerTurn::Whole => {
-                        corner(k).quarter_in()
+                        corner(k).middle()
                     }
                 };
                 fates.corners.push(super::fate::FateCorner {
@@ -1705,14 +1719,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         return Err(asked.raise());
     }
 
-    // The entries: each edge, and after it what its corner passes between it
-    // and the next that neither is on.
+    // The entries: each edge, and after it the sides that its corner passes
+    // between it and the next. A side that the edge beside it has too stays: a lump
+    // may have given the edge that side, and where the change is, at the edge or
+    // inside the corner, is the corner's to say.
     let mut entries = Vec::with_capacity(n);
     for (k, &edge) in edges.iter().enumerate() {
         entries.push(edge);
         let sides = [edge, edges[(k + 1) % n]].map(edge_side);
         let passed = match lumps[k] {
-            Some(lump) => left_between(sides.map(EdgeSide::class), [side_of_code(lump)]),
+            Some(lump) => vec![side_of_code(lump)],
             None => corner(k).passes(sides, (n_analytic, face_datum))?,
         };
         entries.extend(passed.into_iter().map(|side| Entry {
