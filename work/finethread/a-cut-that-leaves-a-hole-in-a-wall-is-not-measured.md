@@ -2,10 +2,11 @@
 id: a-cut-that-leaves-a-hole-in-a-wall-is-not-measured
 kind: issue
 title: A cut that takes a window out of a screw's wall is refused, since a wall with a hole in it is not measured
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: finethread/holed-wall
 ---
 
 A wall that a cut leaves with a hole in it bounds its face with two loops.

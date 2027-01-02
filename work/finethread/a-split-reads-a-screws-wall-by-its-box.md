@@ -2,10 +2,11 @@
 id: a-split-reads-a-screws-wall-by-its-box
 kind: issue
 title: A split plane just past a thread's end refuses, and one square through a thread has no arm
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: finethread/split-asks-the-wall
 ---
 
 

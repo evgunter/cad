@@ -2,11 +2,10 @@
 id: a-run-between-two-vertices-at-one-point-is-refused
 kind: issue
 title: A section's run that comes in at one vertex and goes out at another at the same point has no null edge to ride
-status: parked
+status: open
 opened: 2026-12-27
 priority: P1
 cost: H
-blocked_on: [a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations]
 ---
 
 Where a face touches itself at a point, its loop has two vertices there, and a
