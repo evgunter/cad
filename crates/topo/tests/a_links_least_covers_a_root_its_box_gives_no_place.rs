@@ -183,8 +183,8 @@ fn a_lost_ties_member_is_in_the_least_at_every_scalar_that_holds_a_box() {
     }
 }
 
-/// **A search aimed at the ties that a box loses**, at an edge of a square, an obtuse, a sharp and a reflex prism: one end stands `h` off
-/// two planes' tie on one side and the other about `h` off it on the other,
+/// **A search aimed at the ties that a box loses**, at an edge of a square, an
+/// obtuse, a sharp and a reflex prism: one end stands `h` off two planes' tie on one side and the other about `h` off it on the other,
 /// its box as wide, the segment running along the edge by up to 2 m from
 /// anywhere in it. No member is outside its enclosure.
 #[test]
@@ -608,8 +608,7 @@ fn a_box_that_loses_a_place_leaves_its_members_record() {
 }
 
 /// **An exact segment at an edge that moves**: one face turns by `h` over the
-/// box, so its offset along the segment has no lowest place, which prunes no
-/// tie. The least settles, and is every member's.
+/// box, so its offset along the segment has no crossing with a place. The least settles, and is every member's.
 #[test]
 fn an_exact_segment_at_a_moving_edge_keeps_its_ties() {
     let second = SQUARE[1];
@@ -654,31 +653,38 @@ fn an_exact_segment_at_a_moving_edge_keeps_its_ties() {
 
 /// **A lost nearest point's member, pinned**: the ends' boxes make an L about
 /// the corner away from the edge, and the member from one arm's tip to the
-/// other's passes the edge at `1.5·√2`, nearer than any point of either box,
-/// which is at `√5` or more.
+/// other's passes the edge at `(off + ½)·√2`, nearer than any point of either
+/// box, which is at `hypot(off, off + 1)` or more. Close to the edge the faces'
+/// planes' lost roots cover it too. Twenty off, the planes stand too near to be
+/// the boundary there: red where the edge's own lost root is not counted.
 #[test]
 fn a_member_that_cuts_the_corner_of_its_boxes_is_in_the_least() {
     let u = 1e-3;
-    let (near, far) = ((-4.0 * u, -u), (-4.0 * u, -2.0 * u));
     let z = (-6.0, -6.0);
-    let over = link::<Interval>(&CORNER);
-    let got = kept(&over, (boxed([far, near, z]), boxed([near, far, z])));
-    let least = got.least.unwrap();
-    assert!(got.empty, "the box settles");
-    let point = link::<f64>(&CORNER);
-    let one = kept(
-        &point,
-        (member([-2.0 * u, -u, -6.0]), member([-u, -2.0 * u, -6.0])),
-    );
-    let want = one.least.unwrap();
-    assert!(one.empty, "and so does the member");
-    assert!((want - 1.5 * 2f64.sqrt() * u).abs() < 1e-12, "{want:e}");
-    assert!(
-        least.lo() <= want && want <= least.hi(),
-        "[{:e}, {:e}] and {want:e}",
-        least.lo(),
-        least.hi()
-    );
+    let (over, point) = (link::<Interval>(&CORNER), link::<f64>(&CORNER));
+    for off in [1.0, 20.0] {
+        let arm = |to: f64| (-(off + 3.0) * u, -to * u);
+        let (near, far) = (arm(off), arm(off + 1.0));
+        let got = kept(&over, (boxed([far, near, z]), boxed([near, far, z])));
+        let least = got.least.unwrap();
+        assert!(got.empty, "{off} off: the box settles");
+        let one = kept(
+            &point,
+            (member([far.1, near.1, -6.0]), member([near.1, far.1, -6.0])),
+        );
+        let want = one.least.unwrap();
+        assert!(one.empty, "{off} off: and so does the member");
+        assert!(
+            (want - (off + 0.5) * 2f64.sqrt() * u).abs() < 1e-12,
+            "{want:e}"
+        );
+        assert!(
+            least.lo() <= want && want <= least.hi(),
+            "{off} off: [{:e}, {:e}] and {want:e}",
+            least.lo(),
+            least.hi()
+        );
+    }
 }
 
 /// **A segment level with a piece is read at a point too, at its own least.** A

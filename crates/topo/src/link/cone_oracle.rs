@@ -1602,8 +1602,8 @@ fn at_an_enclosure_a_tie_moves_as_its_root_does() {
 /// **`f64` decides nothing for a tangent it does not carry, and a dual
 /// only for a candidate that can be the least**: the decisions a least
 /// makes at `f64` are the first ones it makes at a dual, in order, and the
-/// dual's are 48 more. Red if `f64` is asked which pieces are nearest the
-/// least, or a dual which are nearest a candidate past it (510 more). Asked of
+/// dual's are 14 more. Red if `f64` is asked which pieces are nearest the
+/// least, or a dual which are nearest a candidate past it (94 more). Asked of
 /// `least_along`, since the door leaves nothing on the record.
 #[test]
 fn at_f64_no_decision_is_asked_for_a_tangent() {
@@ -1633,7 +1633,7 @@ fn at_f64_no_decision_is_asked_for_a_tangent() {
     let dual = names(log);
     let more = dual.len().saturating_sub(value.len());
     assert!(
-        (1..=100).contains(&more),
+        (1..=40).contains(&more),
         "a dual asks {} and f64 {}",
         dual.len(),
         value.len()
