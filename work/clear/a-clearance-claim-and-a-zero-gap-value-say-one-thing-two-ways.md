@@ -28,6 +28,7 @@ Both claims stay, and they say two things. Over a contact, an
 `offset` or `min offset` of 0 says that the parts touch and do not enter.
 `min distance = 0`, as a clearance is now written, says only that no
 space is left between them, which is true of an overlap as well, so it quiets
-no contact. What is left is the tool's part: where someone writes `min
+no contact of a face. Between two edges, or a vertex and either, it is what the
+finding would mint (E3). What is left is the tool's part: where someone writes `min
 distance = 0` over a found contact, it says so, and offers the form that the finding
 would mint.
