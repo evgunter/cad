@@ -6892,7 +6892,8 @@ fn canonical_of<T: Decide>(
             line: PlanesLine::Through(_),
         } => {
             let pair = SurfacePair::new(*k1, *k2);
-            let image = |plane: &Surface<T>| crate::pcurve_cache::line_on_plane(&spec.carrier, plane);
+            let image =
+                |plane: &Surface<T>| crate::pcurve_cache::line_on_plane(&spec.carrier, plane);
             let row = image(s1)
                 .zip(image(s2))
                 .and_then(|(a, b)| crate::description::SharedRow::new(pair, (*k1, a), (*k2, b)))
@@ -10820,11 +10821,17 @@ mod tests {
 
         // The handles moved, each with its own image, and no image did.
         let images = |curve: &EdgeCurve<f64>, keys: [SurfaceKey; 2]| {
-            let (pair, row) = curve.description().shared_row().expect("a line in two planes");
+            let (pair, row) = curve
+                .description()
+                .shared_row()
+                .expect("a line in two planes");
             assert_eq!(pair, SurfacePair::new(keys[0], keys[1]));
             keys.map(|k| format!("{:?}", row.image_on(pair, k)))
         };
-        assert_eq!(images(&moved, [dst_keys[0], dst_keys[1]]), images(&certified, [src_keys[0], src_keys[1]]));
+        assert_eq!(
+            images(&moved, [dst_keys[0], dst_keys[1]]),
+            images(&certified, [src_keys[0], src_keys[1]])
+        );
         // Nothing else did.
         assert_eq!(
             format!("{:?}", moved.carrier()),
