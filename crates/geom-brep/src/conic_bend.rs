@@ -215,17 +215,25 @@ impl<T: Decide> ConicBend<T> {
             // exactly. Its rise off the tangent line is `|d″ − t̂·(d″·t̂)|`
             // times `1 − cos φ`, which grows to `φ = π`, and is written
             // `2·sin²(φ/2)`, since `1 − cos φ` cancels to nothing at a
-            // small `φ`.
+            // small `φ`. Along the line the two terms are added as though
+            // both were greatest at one `φ`, which over a long arc comes
+            // to more than the curve's longest diameter, and no two of its
+            // points stand farther apart than that.
             geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => {
+                let longest = match carrier {
+                    geom::Curve3::Ellipse(e) => e.semi_axes_by_size().0 * T::from_f64(2.0),
+                    // A circle's speed is its radius.
+                    _ => deriv.norm() * T::from_f64(2.0),
+                };
                 let speed = deriv.norm();
                 let turned = span.min(T::pi());
                 let versed = (turned * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0);
                 let slid = (deriv2.dot(deriv) / speed).abs() * versed;
                 let quarter = T::pi() * T::from_f64(0.5);
                 BendBounds::Planar {
-                    reach: speed * turned.min(quarter).sin() + slid,
+                    reach: (speed * turned.min(quarter).sin() + slid).min(longest),
                     rise: curvature.norm() * speed.powi(2) * versed,
-                    along: speed * turned.sin().abs() + slid,
+                    along: (speed * turned.sin().abs() + slid).min(longest),
                 }
             }
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
@@ -401,7 +409,8 @@ mod rows {
     /// quarter, past a half and a whole turn.
     ///
     /// Mutants: the rise at the least curvature of the carrier; the slide of
-    /// `d″` along the tangent left out.
+    /// `d″` along the tangent left out; the offsets not held to the longest
+    /// diameter.
     #[test]
     fn a_conics_rise_is_its_farthest_points() {
         use core::f64::consts::{FRAC_PI_2, TAU};
@@ -420,6 +429,10 @@ mod rows {
                     let BendBounds::Planar { reach, rise, along } = bend.bounds else {
                         panic!("{at}: planar")
                     };
+                    assert!(
+                        reach.max(along) <= 2.0 * a.max(b),
+                        "{at}: past its diameter"
+                    );
                     let (t, n) = (d1.normalize(), bend.curvature.normalize());
                     let (mut top, mut there) = (0.0_f64, 0.0);
                     for k in 0..=2000 {
