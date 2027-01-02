@@ -475,6 +475,8 @@ mod a_sphere_or_spindle_cover_holds_its_face;
 mod a_spheroid_face_is_read_at_rest_as_its_spheres;
 #[path = "a_spheroid_face_whose_hole_leaves_it_is_refused.rs"]
 mod a_spheroid_face_whose_hole_leaves_it_is_refused;
+#[path = "a_spheroid_is_cut_aslant_by_a_plane_face.rs"]
+mod a_spheroid_is_cut_aslant_by_a_plane_face;
 #[path = "a_spheroid_is_cut_by_a_plane_face.rs"]
 mod a_spheroid_is_cut_by_a_plane_face;
 #[path = "a_spheroids_body_measures_its_closed_form.rs"]

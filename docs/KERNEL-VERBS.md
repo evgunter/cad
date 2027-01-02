@@ -58,11 +58,12 @@ refuses some lofts that would be valid. More stations cure the first.
 
 **Spheroids.** An ellipse arc centred on the axis, with one of its own
 axes along it, revolves to a spheroid. The lily's bud is built from one
-(`demos/tour/src/lily.rs`). Still missing are:
+(`demos/tour/src/lily.rs`). A plane that crosses one cuts it, whichever way
+it leans, and a plane-faced body combines with it under every operation.
+Still missing are:
 
-- a plane's cut that is neither across the axis nor through it
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
-  and some that a sphere takes
+- a plane that only touches one, and a flat face's edge that nicks its
+  wall
   (`work/ovoid/a-spheroid-meets-a-plane-wherever-a-sphere-does.md`);
 - an offset (so a shell), a blend, and a section with a curved face
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
