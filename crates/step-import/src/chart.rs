@@ -549,7 +549,7 @@ pub(crate) fn outer_along_the_axis(
         seen.push(flat);
     }
     let plane = Surface::Plane {
-        frame: geom::Frame::new(apex, axis, cone.u_ref()),
+        frame: cone.held_frame().with_origin(apex),
     };
     let outer = infer_outer(&plane, &seen, file)?;
     let winds = |i: usize| match image(surface, &rings[i], band) {

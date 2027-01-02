@@ -399,12 +399,12 @@ fn a_ringed_cone_wall_reads_back() {
 /// misstated. The narrow cone's pocket is close by its rim.
 #[test]
 fn a_ringed_cone_wall_cut_by_its_apex_reads_back() {
-    let wide = (1.0, (0.3, 2.0), (0.9, 1.1));
-    let narrow = (0.05, (0.03, 0.2), (0.02, 0.2));
-    for ((base, across, up), past) in [(wide, 0.0), (narrow, 0.0), (wide, 0.1)] {
+    let wide = ((1.0, 3.0), (0.3, 2.0), (0.9, 1.1));
+    let narrow = ((0.25, 15.0), (0.15, 1.0), (0.1, 1.0));
+    for (((base, high), across, up), past) in [(wide, 0.0), (narrow, 0.0), (wide, 0.1)] {
         let what = format!("a cone of base {base} cut {past} past its apex");
-        let cone = turned_about_y(&[(0.0, 0.0), (base, 0.0), (0.0, 3.0)], Revolution::Full);
-        let beside = at_rest(&ts::brick((-2.0, 2.0), (-1.0, 4.0), (past, 2.0), tol()));
+        let cone = turned_about_y(&[(0.0, 0.0), (base, 0.0), (0.0, high)], Revolution::Full);
+        let beside = at_rest(&ts::brick((-2.0, 2.0), (-1.0, 40.0), (past, 2.0), tol()));
         let half = at_rest(&cut(&cone, &beside));
         let back = Vec3::new(0.0, 1.0, 0.0);
         let pocket = rotated(&sector(across, up), back, FRAC_PI_2 - AT);
