@@ -333,7 +333,7 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
-        self.at + self.from_stored(theta)
+        self.at + self.past_stored(theta)
     }
 
     /// **The point at `theta` less `o`**, `(S − o) + (U·κ + V·σ)`: each
@@ -342,11 +342,11 @@ impl<T: Real> Position<T> {
     /// [`Self::point_at`] less `o` rounds by that distance.
     #[must_use]
     pub fn offset_at(&self, theta: T, o: Point3<T>) -> Vec3<T> {
-        (self.at - o) + self.from_stored(theta)
+        (self.at - o) + self.past_stored(theta)
     }
 
     /// `U·κ + V·σ` at `theta`, the point there less the stored one.
-    fn from_stored(&self, theta: T) -> Vec3<T> {
+    fn past_stored(&self, theta: T) -> Vec3<T> {
         let (k, s) = match self.held {
             Held::Centre => kappa_sigma(self.held, theta),
             Held::Arc { phase } => super::offsets(theta, phase),
