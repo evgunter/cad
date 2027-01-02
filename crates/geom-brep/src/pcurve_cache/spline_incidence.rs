@@ -815,20 +815,34 @@ impl<T: Decide> Cell<T> {
         })
     }
 
-    /// Whether the cell is longer along `u` than along `v`: each way, the
-    /// longest polyline of control points or chord between corners (points
-    /// of the chart, which a rational row of equal points but other
-    /// weights moves), on the brackets' middles. A cell is halved across
-    /// its longer way, so a way along which it does not move (a degree-one
-    /// span between equal rows of equal weights) is never cut.
+    /// Whether the cell is longer along `u` than along `v` ([`Self::ways`]).
+    /// A cell is halved across its longer way, so a way along which it does
+    /// not move (a degree-one span between equal rows of equal weights) is
+    /// never cut.
     pub(crate) fn longer_along_u(&self, pu: usize, pv: usize) -> bool {
+        let [along_u, along_v] = self.ways(pu, pv, [0.0; 3]);
+        along_v.partial_cmp(&along_u) != Some(core::cmp::Ordering::Greater)
+    }
+
+    /// How far the cell moves along `u` and along `v`, seen along the unit
+    /// direction `d` (from everywhere at zero): each way, the longest polyline
+    /// of control points or chord between corners (points of the chart, which
+    /// a rational row of equal points but other weights moves), on the
+    /// brackets' middles.
+    pub(crate) fn ways(&self, pu: usize, pv: usize, d: [f64; 3]) -> [f64; 2] {
         let at = |i: usize, j: usize| {
             let h = self.net[i * (pv + 1) + j];
             let w = middle(h[3]);
             [0, 1, 2].map(|k| middle(h[k]) / w)
         };
-        let gap =
-            |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+        let gap = |a: [f64; 3], b: [f64; 3]| {
+            let by = [0, 1, 2].map(|k| b[k] - a[k]);
+            let along: f64 = (0..3).map(|k| by[k] * d[k]).sum();
+            (0..3)
+                .map(|k| (by[k] - along * d[k]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
         let along_u = (0..=pv)
             .map(|j| (0..pu).map(|i| gap(at(i, j), at(i + 1, j))).sum::<f64>())
             .fold(0.0, f64::max)
@@ -837,7 +851,7 @@ impl<T: Decide> Cell<T> {
             .map(|i| (0..pv).map(|j| gap(at(i, j), at(i, j + 1))).sum::<f64>())
             .fold(0.0, f64::max)
             .max(gap(at(0, 0), at(0, pv)).max(gap(at(pu, 0), at(pu, pv))));
-        along_v.partial_cmp(&along_u) != Some(core::cmp::Ordering::Greater)
+        [along_u, along_v]
     }
 
     /// The cell split at the middle of its `u` range (`along_u`) or its

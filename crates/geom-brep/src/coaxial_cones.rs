@@ -2,8 +2,10 @@
 //! section meet, a revolve or a bend sweeps a cone from each, about one
 //! axis, and their corner sweeps the circle.
 //!
-//! The section value ([`crate::pair_section()`]) marches such a pair of two
-//! apertures. The circle is closed form for any two.
+//! The section value ([`crate::pair_section()`]) lists such a pair's two
+//! circles in closed form too (`pair_section::cones`'s
+//! `coaxial_cone_circles`), the whole section over its region; this
+//! module places the one circle a seam's corner sweeps.
 
 use geom::{Circle, ConeSlope, Curve3, Frame, Surface};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Size};

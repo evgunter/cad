@@ -10,7 +10,9 @@
 //! vertex; and the census, of the record of a touch along a line
 //! ([`at_rest`]).
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet, own_meeting};
+use geom_brep::curve_pair::{
+    AsOne, Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet, own_meeting,
+};
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
 use geom_core::{Band, Decide, Indeterminate, Point3, Real};
 
@@ -22,9 +24,10 @@ use crate::faces_meet::{faces_meet, meet_ball};
 /// ([`span_on_locus`]).
 pub(crate) enum LocusMeetings<'a, T: Real> {
     /// Not read: there is no such curve, the edge has no window on it
-    /// ([`window`]), or the meeting reader refused.
+    /// ([`window`]), the meeting reader refused, or the edge both runs along
+    /// the curve and meets it beside.
     Unread,
-    /// The edge runs along the curve.
+    /// The edge runs along the curve, and meets it nowhere beside that.
     Along,
     /// Every meeting, each at a point.
     Points(LocusPoints<'a, T>),
@@ -135,8 +138,14 @@ pub(crate) fn span_on_locus<'a, T: Decide + geom::StoresFoot>(
             return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
         }
     };
-    if meetings.shared.is_some() {
-        return Ok(LocusMeetings::Along);
+    if let AsOne::One { beside, .. } = meetings.as_one() {
+        // An edge that also comes back over the curve does not only run along
+        // it.
+        return Ok(if beside.is_empty() {
+            LocusMeetings::Along
+        } else {
+            LocusMeetings::Unread
+        });
     }
     let mut inside = Vec::new();
     let mut ends = Vec::new();
