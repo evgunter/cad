@@ -9906,6 +9906,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };
