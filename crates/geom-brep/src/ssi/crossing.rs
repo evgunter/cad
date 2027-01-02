@@ -12,9 +12,12 @@
 //! half gradient `b = ½∇F` and its half Hessian `M = ½∇²F`. Of
 //! `q = p − o` and `h = â·q`:
 //!
-//! - a **quadric** `F = c|q|² − s·h² + k`, `b = Mq`, `M = cI − sââᵀ`: a
-//!   cone `cos²α|q|² − κh²` about its apex, `κ = cos²α·(2 − |â|²) + sin²α`;
-//!   a cylinder `|q|² − (2 − |â|²)h² − r²` about its axis point; a sphere
+//! - a **quadric** `F = c|q|² − s·(h + e)² + k`, `b = cq − s(h + e)·â`,
+//!   `M = cI − sââᵀ`: a cone `cos²α·|q|² − (h + r sin α cos α)² − (r cos²α)²`
+//!   about its held point, `r` its radius there and `â` its axis taken as
+//!   the unit it is ([`HeldCone`]), which is `cos²α·|w|² − (h sin α + r cos α)²`
+//!   of the radial vector `w = q − âh`; a cylinder
+//!   `|q|² − (2 − |â|²)h² − r²` about its axis point; a sphere
 //!   `|q|² − r²` about its centre;
 //! - a **torus** `F = A² − 4R²·w` about its centre, `A = |q|² + R² − r²`
 //!   and `w = |q|² − s·h²` the squared distance from its axis,
@@ -56,7 +59,7 @@ use geom_core::interval::{certified_hi, certified_lo, dot, norm_sq};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Point3};
 
-use super::enclose::{Box3, cone_sin_cos, constv, implicit_enclosure};
+use super::enclose::{Box3, HeldCone, constv, implicit_enclosure};
 use super::node::{KRAWCZYK_ROUNDS, range};
 use crate::krawczyk::{inverse, midpoint, midpoints};
 
@@ -76,15 +79,18 @@ geom_core::decisions! {
 struct Form {
     o: [Interval; 3],
     a: [Interval; 3],
-    /// `2 − |â|²`, or a cone's `κ`: the axial square's coefficient.
+    /// The axial square's coefficient: `2 − |â|²`, and one on a cone.
     s: Interval,
+    /// `e`, what the height is read from below `o`: zero but on a cone
+    /// held at a circle.
+    e: Interval,
     kind: Kind,
 }
 
 /// The polynomial's own terms (module docs).
 #[derive(Clone, Copy, Debug)]
 enum Kind {
-    /// `c|q|² − s·h² + k`.
+    /// `c|q|² − s·(h + e)² + k`.
     Quadric { c: Interval, k: Interval },
     /// `(|q|² + apart)² − four_big_sq·(|q|² − s·h²)`: `apart = R² − r²`
     /// and `four_big_sq = 4R²`.
@@ -112,14 +118,19 @@ impl Form {
         );
         match *surface {
             Surface::Cone(cone) => {
-                let (sin, cos) = cone_sin_cos(cone.slope());
-                let a = constv(cone.axis());
-                let c = cos.sqr();
+                let HeldCone {
+                    at, axis, shape, ..
+                } = HeldCone::of(&cone);
+                let c = shape.cos.sqr();
                 Some(Self {
-                    o: at(cone.apex()),
-                    a,
-                    s: c * (two - norm_sq(&a)) + sin.sqr(),
-                    kind: Kind::Quadric { c, k: zero },
+                    o: at,
+                    a: axis,
+                    s: one,
+                    e: shape.radius * shape.sin * shape.cos,
+                    kind: Kind::Quadric {
+                        c,
+                        k: zero - (shape.radius * c).sqr(),
+                    },
                 })
             }
             Surface::Cylinder { frame, radius, .. } => {
@@ -129,6 +140,7 @@ impl Form {
                     o: at(frame.origin()),
                     a,
                     s: two - norm_sq(&a),
+                    e: zero,
                     kind: Kind::Quadric {
                         c: one,
                         k: zero - r.sqr(),
@@ -141,6 +153,7 @@ impl Form {
                     o: at(frame.origin()),
                     a: [zero; 3],
                     s: zero,
+                    e: zero,
                     kind: Kind::Quadric {
                         c: one,
                         k: zero - r.sqr(),
@@ -155,6 +168,7 @@ impl Form {
                     o: at(frame.origin()),
                     a,
                     s: two - norm_sq(&a),
+                    e: zero,
                     kind: Kind::Torus {
                         apart: big_sq - small_sq,
                         four_big_sq: Interval::point(4.0) * big_sq,
@@ -170,10 +184,15 @@ impl Form {
         core::array::from_fn(|i| p[i] - self.o[i])
     }
 
+    /// `h + e`, the height of `q = p − o`.
+    fn height(&self, q: &[Interval; 3]) -> Interval {
+        dot(&self.a, q) + self.e
+    }
+
     /// `½∇F` over `p`.
     fn half_gradient(&self, p: &[Interval; 3]) -> [Interval; 3] {
         let q = self.offset(p);
-        let h = dot(&self.a, &q);
+        let h = self.height(&q);
         match self.kind {
             Kind::Quadric { c, .. } => core::array::from_fn(|i| c * q[i] - self.s * self.a[i] * h),
             // `(2A − 4R²)·q + 4R²·s·h·â`: each term one scalar times one
@@ -189,7 +208,7 @@ impl Form {
     /// `F` over `p`.
     fn value(&self, p: &[Interval; 3]) -> Interval {
         let q = self.offset(p);
-        let axial = self.s * dot(&self.a, &q).sqr();
+        let axial = self.s * self.height(&q).sqr();
         match self.kind {
             Kind::Quadric { c, k } => c * norm_sq(&q) - axial + k,
             Kind::Torus { apart, four_big_sq } => {
@@ -570,7 +589,7 @@ mod tests {
     /// radius `1/√2` grazes the 45° cone at `(0, ±½, ½)`, where the section's
     /// arcs cross. A cube about either point, small or as wide as a tenth
     /// of the rod, reads a node there, whichever surface is the
-    /// constraint; the rod moved `1e-4` off the graze reads its critical
+    /// constraint and whether the cone is held at its apex or a circle; the rod moved `1e-4` off the graze reads its critical
     /// point off the partner; and a cube on the section clear of the
     /// crossings reads no tangency. Red under the determinant's sign read
     /// the other way (a touch), or under the partner's value unread (the
@@ -579,10 +598,11 @@ mod tests {
     fn a_crossing_is_the_cubes_one_tangency_a_node() {
         let k = cone();
         let graze = rod(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
-        for y in [0.5, -0.5] {
+        let held = crate::curve_face::conic_oracle::held_up(&k, 2.3);
+        for (y, k) in [(0.5, &k), (-0.5, &k), (0.5, &held), (-0.5, &held)] {
             let at = Point3::new(0.0, y, 0.5);
             for half in [1e-6, 1e-3, 0.07] {
-                for (a, b) in [(&k, &graze), (&graze, &k)] {
+                for (a, b) in [(k, &graze), (&graze, k)] {
                     let read = tangency_in(a, b, cube(at, half), band());
                     let Reading::Node(held) = read else {
                         panic!("about {at:?}, {half:e} across half: {read:?}");
@@ -796,6 +816,28 @@ mod tests {
         }
     }
 
+    /// **A cone's polynomial at a point holds the exact one of the cone
+    /// along its unit axis, wherever the cone is held** ([`Form::value`]),
+    /// beside each of [`super::super::enclose`]'s drawn walls. Red where
+    /// the apex of a cone held at a circle is derived at `f64` and read as
+    /// exact, and under a term of the radius dropped.
+    #[test]
+    fn a_cones_form_holds_the_exact_one_wherever_it_is_held() {
+        use super::super::enclose::tests::{drawn_cones, exact_quadric};
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification as _;
+        use geom_core::test_support::RawEnds as _;
+        for (cone, p) in drawn_cones(2000) {
+            let form = Form::of(&Surface::Cone(cone)).unwrap();
+            let got = form.value(&[p.x, p.y, p.z].map(Interval::point));
+            assert!(
+                exact_quadric(&cone, p).within(got.lo(), got.hi()),
+                "{got:?} misses the exact quadric of {cone:?} at {p:?} — {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+
     /// **The half gradient and the half Hessian are the value's own
     /// derivatives, and over a box they hold them at every point of it**
     /// ([`Form::half_gradient`], [`Form::half_hessian`]): each form set
@@ -832,6 +874,9 @@ mod tests {
         let out = axis.orthonormal_basis().0;
         let mut places: Vec<(&Surface<f64>, Point3<f64>)> =
             surfaces.iter().map(|s| (s, anywhere)).collect();
+        // The cone again, held at a circle.
+        let held = crate::curve_face::conic_oracle::held_up(&surfaces[0], 1.7);
+        places.push((&held, anywhere));
         places.push((&surfaces[3], origin + out * (0.9 - 0.35)));
         places.push((&surfaces[3], origin + out * 0.9 + axis * 0.35));
         for (s, center) in places {

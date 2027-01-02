@@ -10,8 +10,8 @@ use crate::fixture::{self, ang, fname, len};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     Applied, AuthoredNode, BodyRead, CapEnd, Dimension, DocEdit, EditError, Expr, Formula, FreeVar,
-    FreshEntry, Node, Operand, OperandSlot, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
-    SeatRead, SlotId, SlotKind, SlotValue, StableName, VarDecl, VarKind, apply,
+    FreshEntry, Node, Operand, OperandSlot, ProfileDoc, ProfileProgram, RecipeNodeId, SeatRead,
+    SlotId, SlotKind, SlotValue, StableName, VarDecl, VarKind, apply,
 };
 use geom_core::Tol;
 
@@ -54,8 +54,11 @@ fn empty(name: &str) -> ProfileDoc {
     ProfileDoc::empty_derived(name, Tol::witness())
 }
 
-fn cap(block: RecipeNodeId) -> StableName {
-    fname(block, RoleSeg::Cap(CapEnd::End))
+fn cap(doc: &ProfileDoc, block: RecipeNodeId) -> StableName {
+    fname(
+        block,
+        editor_core::test_support::cap_role(doc, block, CapEnd::End, Tol::witness()),
+    )
 }
 
 /// `node` deleted by the gesture.
@@ -107,12 +110,12 @@ fn a_delete_hands_over_a_pose_with_the_role_it_is_read_through() {
     // The top's edge over the wall furthest from the chamfered strut.
     let rim = struts[4].clone();
     let normal = |on| {
-        let top = Operand::select(read(on), vec![cap(block)]);
+        let top = Operand::select(read(on), vec![cap(&doc, block)]);
         RoleRead::through(fixture::plane(top), PoseRole::Normal)
     };
     let flag = |on| {
         let def = PoseDef::Flag {
-            face: Operand::select(read(on), vec![cap(block)]),
+            face: Operand::select(read(on), vec![cap(&doc, block)]),
             edge: Operand::select(read(on), vec![rim.clone()]),
         };
         RoleRead::through(Operand::Pose(Box::new(def)), PoseRole::Plane)
@@ -122,7 +125,7 @@ fn a_delete_hands_over_a_pose_with_the_role_it_is_read_through() {
         Node::draft(
             read(on),
             vec![wall],
-            fixture::plane(Operand::select(read(on), vec![cap(block)])),
+            fixture::plane(Operand::select(read(on), vec![cap(&doc, block)])),
             normal(on),
             ang(0.03),
         )
@@ -184,8 +187,9 @@ fn a_delete_hands_a_body_seat_the_member_its_node_continues() {
     let (one, of_one) = fillet(member(), &doc);
     let (each, of_each) = fillet(own, &doc);
     let each = fixture::yielded(each, of_each);
-    let top =
-        |body: &BodyRead<Formula>| fixture::plane(Operand::select(body.clone(), vec![cap(family)]));
+    let top = |body: &BodyRead<Formula>| {
+        fixture::plane(Operand::select(body.clone(), vec![cap(&doc, family)]))
+    };
     let mirror = |body: BodyRead<Formula>| -> AuthoredNode {
         let plane = top(&body).into();
         Node::Mirror { body, plane }
@@ -274,7 +278,7 @@ fn scene() -> Scene {
     let frame = doc.output(datum, 0).expect("a datum's frame");
     let top: RoleRead<Operand> = RoleRead::plain(fixture::plane(Operand::select(
         BodyRead::member(family, &[0]),
-        vec![cap(family)],
+        vec![cap(&doc, family)],
     )));
     let middle = Operand::Pose(Box::new(PoseDef::Slide {
         along: RoleRead::through(top.read.clone(), PoseRole::Normal),
@@ -492,7 +496,7 @@ fn a_split_its_inline_and_a_flatten_carry_a_role() {
     let edge = fixture::prism_edges(&doc, block, 4)[4].clone();
     let on = |name| Operand::select(read(copy), vec![name]);
     let flag = PoseDef::Flag {
-        face: on(cap(block)),
+        face: on(cap(&doc, block)),
         edge: on(edge),
     };
     let plane = RoleRead::through(Operand::Pose(Box::new(flag)), PoseRole::Plane);
@@ -546,7 +550,7 @@ fn a_flatten_carries_the_index_of_a_member() {
     let (doc, inner) = each(doc, family, space);
     let (doc, outer) = each(doc, inner, Operand::Var(editor_core::VarId::WORLD));
     let one = || BodyRead::member(outer, &[1]);
-    let top = || fixture::plane(Operand::select(one(), vec![cap(family)]));
+    let top = || fixture::plane(Operand::select(one(), vec![cap(&doc, family)]));
     let listed = || editor_core::Bodies::spelled(vec![one(), BodyRead::member(outer, &[0])]);
     let readers: [(&str, OperandSlot, AuthoredNode); 5] = [
         (
@@ -626,7 +630,7 @@ fn a_constraints_seats_take_a_role() {
     let own = Operand::Var(doc.output(mated, 0).expect("its frame"));
     let mate = Mate {
         on: RoleRead::through(own, PoseRole::Xy),
-        to: fixture::plane(Operand::select(read(copy), vec![cap(block)])).into(),
+        to: fixture::plane(Operand::select(read(copy), vec![cap(&doc, block)])).into(),
         sensed: Some(Sensed {
             sense: MateSense::Same,
             orient: Orientation::default(),

@@ -1423,6 +1423,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
+        }
+    }
+
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
     /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
@@ -1496,6 +1504,16 @@ where
 
     fn point_value(self) -> Option<f64> {
         self.value.point_value()
+    }
+
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
     }
 
     fn structure_positive(self) -> bool {

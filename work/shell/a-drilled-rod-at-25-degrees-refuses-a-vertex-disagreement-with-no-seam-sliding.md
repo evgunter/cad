@@ -2,11 +2,12 @@
 id: a-drilled-rod-at-25-degrees-refuses-a-vertex-disagreement-with-no-seam-sliding
 kind: issue
 title: A cross-drilled rod shelled at one seam pose refuses a vertex disagreement, with no seam sliding
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
-branch: shell/drilled-rod-vertex
+closed: 2026-12-26
+pr: 11538
 ---
 
 A review of PR 10381 found it. Rod R 10 mm less a through hole of radius
@@ -37,7 +38,7 @@ at 35° and at 45° under 2.5 mm. Three readings were off, each its own cause.
 Rows: `shell_pipe_tee::{a_hole_whose_tips_outrun_the_edges_middle_shells,
 a_corner_nearer_the_holes_far_side_keeps_its_own,
 a_thin_hole_widened_at_a_slant_shells}`, and
-`two_seams_that_pass_on_a_slanted_loop_refuse` for the pass that is real.
+`two_seams_that_pass_on_a_slanted_loop_shell` for the pass that is real.
 
 The first and the third are mended in part. What still refuses with no seam
 passing is

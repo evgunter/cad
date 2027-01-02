@@ -464,62 +464,6 @@ pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// The rims whose fillet stops at `Interval` at ε = 1e-12 on a contact
-/// edge's touch, each with its enclosure's upper end
-/// ([`touch_encloses`]): read over the whole edge, the touch encloses
-/// `[0, hi]`, thousands of times its band's width, and neither touches
-/// nor crosses
-/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[("barrel at Interval", 5.8e-6)];
-
-/// Whether `text`, a refusal's `Debug`, stops on a contact edge's touch
-/// enclosing `[0, hi]`, its upper end within a factor of two of `hi`.
-/// The end is not held closer: its digits move with the machine's own
-/// rounding (the barrel's reads 5.96e-6 on one and 5.69e-6 on another),
-/// and a reader that tightens the touch moves it by orders.
-fn touch_encloses(text: &str, hi: f64) -> bool {
-    let end = text
-        .split_once("Enclosure { lo: 0.0, hi: ")
-        .and_then(|(_, rest)| rest.split_once(','))
-        .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: \"geom_brep::ContactRead::Touch\"")
-        && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
-}
-
-/// What the row `what` does at the tightest `Interval`: the stop
-/// [`TOUCH_UNREAD_AT_THE_TIGHTEST`] lists it with, or it builds.
-fn at_the_tightest(what: &str) -> Tightest {
-    if TOUCH_UNREAD_AT_THE_TIGHTEST.iter().any(|(w, _)| *w == what) {
-        Tightest::Refuses(|what, e| {
-            let (_, hi) = TOUCH_UNREAD_AT_THE_TIGHTEST
-                .iter()
-                .find(|(w, _)| *w == what)
-                .expect("a listed rim");
-            assert_contact_touch_escalates(what, e, *hi);
-        })
-    } else {
-        Tightest::Builds
-    }
-}
-
-/// A fillet's stop at the tightest ε on a contact edge's touch, its
-/// enclosure's upper end at `hi` ([`touch_encloses`]).
-pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
-    let text = format!("{e:?}");
-    let band = format!("{:?}", Band::linear(tol()).expect("a linear band"));
-    for piece in [
-        "surgery contact edge",
-        "Escalated { check: Transversality",
-        &band,
-    ] {
-        assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
-    }
-    assert!(
-        touch_encloses(&text, hi),
-        "{what}: pinned on a touch enclosing [0, {hi:e}], got {e:?}"
-    );
-}
-
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at
 /// any scalar: tier 3, one band face per link of each rim, Euler, and
 /// the volume removed at Pappus's closed form within a tight enclosure.
@@ -528,18 +472,15 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     o: &Outline,
     h: f64,
     r: f64,
-) -> Option<Body<T>> {
+) -> Body<T> {
     let body = prism::<T>(o, 0.0, h);
-    let out = built_or_pinned(
-        what,
-        fillet_edges(
-            &at_rest(&body, tol()),
-            &every_edge(&body),
-            T::from_f64(r),
-            tol(),
-        ),
-        at_the_tightest(what),
-    )?;
+    let out = fillet_edges(
+        &at_rest(&body, tol()),
+        &every_edge(&body),
+        T::from_f64(r),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("{what}: fillets whole, got {:?}", e.error));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let (f0, _, _) = counts(&body);
     let (f1, e1, v1) = counts(&out.body);
@@ -568,12 +509,12 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         "{what}: the enclosure is a claim: ±{}",
         wa + wb
     );
-    Some(Body::clone(&out.body))
+    Body::clone(&out.body)
 }
 
 /// [`plate_row`] at `f64`, with membership near the rims.
 fn plate_check(what: &str, o: &Outline, h: f64, r: f64) {
-    let out = plate_row::<f64>(what, o, h, r).expect("f64 never skips");
+    let out = plate_row::<f64>(what, o, h, r);
     let (lo, hi) = o.bbox();
     membership(
         what,
@@ -1397,6 +1338,34 @@ fn a_hole_at_a_junctions_section_clears_its_trims_until_its_margin_turns() {
             "a hole {dy} into the junction's trims refuses reading its margin, got {got:?}"
         );
     }
+}
+
+/// **Two cone faces a hair apart are parted by their windows.** The first
+/// outline of [`rounded_outlines_at_their_limits_chamfer_whole`], chamfered:
+/// two quarter cones that end on parallel rulings `200 ε` apart, a flat strip
+/// between them. It is embedded, for a small share of the budget. Red if a
+/// cone face's window is its whole turn: cells past the two rulings, off both
+/// faces, then overlap at every size, and the budget runs out.
+#[test]
+fn two_quarter_cones_a_thin_strip_apart_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let line = 2e-7_f64.max(200.0 * tol().eps());
+    let o = rect(0.3 + line / 2.0, 0.6, [0.3; 4]);
+    let body = prism::<f64>(&o, 0.0, 0.5);
+    let done = chamfer_edges(&at_rest(&body, tol()), &every_edge(&body), 0.1, tol())
+        .map_err(|e| e.error)
+        .expect("the outline chamfers");
+    let report = embedded(
+        &done.body.geometric(),
+        done.body.faces().map(|(k, _)| k).collect(),
+        Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
 }
 
 /// **Rounded outlines at their limits.** A rectangle whose short sides'

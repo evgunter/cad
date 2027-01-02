@@ -45,7 +45,12 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// where what the names SAY moves, the role vocabulary, the entry shapes
 /// or the recipe's structure. Update only on a
 /// ratified naming change.
-const DIE_NAMES_DIGEST: u64 = 0xdbc9_f3a7_7608_668a;
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage, this gives the value it held before, at every ε row, so
+/// nothing else moved.
+const DIE_NAMES_DIGEST: u64 = 0x29af_988e_0196_9294;
 
 /// **The die's tables are a function of its recipe and verdicts, and
 /// its names are the ratified ones.** Two fresh evaluations of the die

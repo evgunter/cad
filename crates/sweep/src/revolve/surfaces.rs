@@ -36,13 +36,15 @@ pub(super) fn wall_surface<T: Decide, E>(
         },
         WallKind::Cone { apex_axial, slope } => {
             let about = frame.chart().with_origin(frame.foot3_at(apex_axial));
-            match geom::cone_mutant("CONE_REV") {
+            let up = |p| (frame.axial(p) - apex_axial).abs();
+            let far = geom::cone_mutant("CONE_REV")
                 // The wall's farther end, `f` of the way up from the apex.
-                Some(f) => {
-                    let up = |p| (frame.axial(p) - apex_axial).abs();
-                    let h = up(seg.a).max(up(seg.b)) * T::from_f64(f);
-                    Surface::Cone(geom::Cone::mutant_up(about, slope, h))
-                }
+                .map(|f| up(seg.a).max(up(seg.b)) * T::from_f64(f));
+            let inside = geom::cone_mutant("CONE_REV_IN")
+                // Inside the wall, `f` of the way from its one end to its other.
+                .map(|f| up(seg.a) * T::from_f64(1.0 - f) + up(seg.b) * T::from_f64(f));
+            match far.or(inside) {
+                Some(h) => Surface::Cone(geom::Cone::mutant_up(about, slope, h)),
                 None => Surface::Cone(geom::Cone::at_apex(about, slope)),
             }
         }

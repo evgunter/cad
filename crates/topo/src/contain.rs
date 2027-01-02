@@ -14,6 +14,7 @@
 //! chord, a circle or ellipse arc is crossed on its conic, and a spiric
 //! or spline arc piece by piece on its own carrier.
 
+use geom::cover::to_spheroid;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -24,6 +25,7 @@ use crate::containment::{
 };
 use crate::entity::{EdgeKey, FaceKey, LoopKey, VertexKey};
 use crate::live::{AreaCycle, AreaLoops, CycleLoop, PointRing};
+use crate::pieced_arc::OnEdgeAt;
 use crate::read_as::AsValue;
 use crate::region::{Placed, RegionRefusal};
 use crate::stands::Strict;
@@ -608,7 +610,7 @@ pub(crate) fn contfp_decided<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     q: Point3<T>,
     band: Band,
-) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
+) -> Result<(FaceContainment, Option<OnEdgeAt>), ContainError> {
     let (normal, q) = (normal.map(T::without_tangent), q.map(T::without_tangent));
     contfp_by_value(body, face, normal, q, band)
 }
@@ -625,7 +627,7 @@ fn contfp_by_value<T: geom_brep::ScalarLanes>(
     normal: Vec3<T::Value>,
     q: Point3<T::Value>,
     band: Band,
-) -> Result<(FaceContainment, Option<MarginDiag>), ContainError> {
+) -> Result<(FaceContainment, Option<OnEdgeAt>), ContainError> {
     let loops = face_loops(body, face)?;
 
     let read = match boundary_pre_pass(&loops, q, band)? {
@@ -666,7 +668,7 @@ pub(super) fn curved_boundary_containment<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
+) -> Result<Option<(FaceContainment, OnEdgeAt)>, ContainError> {
     boundary_by_value(body, face, q.map(T::without_tangent), band)
 }
 
@@ -681,7 +683,7 @@ fn boundary_by_value<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     q: Point3<T::Value>,
     band: Band,
-) -> Result<Option<(FaceContainment, MarginDiag)>, ContainError> {
+) -> Result<Option<(FaceContainment, OnEdgeAt)>, ContainError> {
     let loops = face_loops(body, face)?;
     Ok(match boundary_pre_pass(&loops, q, band)? {
         PrePass::On(on, margin) => Some((on, margin)),
@@ -749,7 +751,7 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
         if let Some(margin) = one_vertex_at(ContainRead::Vertex, q, p, band)
             .map_err(|why| ContainError::on(LoopDecision::Boundary, why.erased()))?
         {
-            return Ok(PrePass::On(FaceContainment::OnVertex(v), margin));
+            return Ok(PrePass::On(FaceContainment::OnVertex(v), margin.into()));
         }
     }
     let mut read = Vec::new();
@@ -771,8 +773,8 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
                 Err(on) => on,
             };
         match on {
-            OnEdge::On(margin) => {
-                return Ok(PrePass::On(FaceContainment::OnEdge(lp.keys[i]), margin));
+            OnEdge::On(on) => {
+                return Ok(PrePass::On(FaceContainment::OnEdge(lp.keys[i]), on));
             }
             // Within the band of a curved edge's END, which the vertex
             // pass above placed definitely clear of both of this edge's
@@ -833,9 +835,9 @@ pub(crate) struct CellsAt {
 /// from itself by its values. An edge with an end among the vertices is not
 /// asked: it bounds the face there by that end.
 ///
-/// `census::solid_cells_at` gathers the same of a solid. It stays apart: it is
-/// asked of edges and not of loops, keeps no reason of a refusal, and is
-/// recorded under the census's own reads.
+/// `census::cells_at::solid_cells_at` gathers the same of a solid. It stays
+/// apart: it is asked of edges and not of loops, says why it refuses in the
+/// touch's own words, and is recorded under the census's own reads.
 ///
 /// # Errors
 ///
@@ -910,7 +912,7 @@ pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
 /// read on its carriers — with `q` definitely off each of their edges —
 /// for the walk that follows.
 enum PrePass<T: geom_core::Real> {
-    On(FaceContainment, MarginDiag),
+    On(FaceContainment, OnEdgeAt),
     /// Every loop read on its carriers, with the read that put `q` off
     /// each of its edges.
     Off(Vec<(LoopKey, OffLoop<T>)>),
@@ -1339,7 +1341,7 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
 /// spline face's in-trim foot ([`curved_face_by_value`]).
 pub(crate) type ChartedPlacement = (
     CurvedPlacement,
-    Option<MarginDiag>,
+    Option<OnEdgeAt>,
     Option<crate::spline_region::Foot>,
 );
 
@@ -1405,17 +1407,16 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
             };
             sphere_face_containment(body, face, carrier, q, band, asked)
         }
+        // From above: a point is on the spheroid where one of its points is
+        // within the band.
+        geom::Surface::Spheroid { frame, radii } => {
+            let elevation = to_spheroid(frame, radii, q);
+            ruled_face_containment(body, face, elevation, q, band, asked)
+        }
         geom::Surface::EllipticCylinder { frame, section } => {
             let elevation = crate::solid_contain::elliptic_elevation(&frame, section, q);
             ruled_face_containment(body, face, elevation, q, band, asked)
         }
-        // No region reader takes one yet.
-        geom::Surface::Spheroid { .. } => Err(ContainError::Curved(
-            crate::solid_contain::PointInSolidError::KindUnsupported {
-                face,
-                kind: surface.kind(),
-            },
-        )),
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
             torus_face_containment(body, face, carrier, q, band, asked)
@@ -1667,6 +1668,7 @@ const PLACED: usize = 4;
 #[derive(Clone)]
 enum FaceRegion<T: geom_core::Real> {
     Sphere(crate::sphere_region::SphereFaceRegion<T>),
+    Spheroid(crate::spheroid_region::SpheroidFaceRegion<T>),
     Torus(crate::torus_region::TorusFaceRegion<T>),
     Ruled(crate::ruled_region::RuledFaceRegion<T>),
 }
@@ -1684,7 +1686,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
         face: FaceKey,
         band: Band,
     ) -> Result<Option<Self>, crate::solid_contain::PointInSolidError> {
-        use crate::{ruled_region, sphere_region, torus_region};
+        use crate::{ruled_region, sphere_region, spheroid_region, torus_region};
         let surface = body
             .proven_face(face)
             .surface()
@@ -1702,10 +1704,8 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
                 torus_region::torus_face_region_as::<AsValue, _>(body, face)?.map(Self::Torus)
             }
             geom::Surface::Spheroid { .. } => {
-                return Err(crate::solid_contain::PointInSolidError::KindUnsupported {
-                    face,
-                    kind: surface.kind(),
-                });
+                spheroid_region::spheroid_face_region_as::<AsValue, _>(body, face)?
+                    .map(Self::Spheroid)
             }
             geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
                 None
@@ -1722,6 +1722,7 @@ impl<T: geom_brep::ScalarLanes> FaceRegion<T> {
     ) -> Result<Option<bool>, RegionRefusal> {
         match self {
             Self::Sphere(region) => region.contains_beside(q, placed, band),
+            Self::Spheroid(region) => region.contains_beside(q, placed, band),
             Self::Torus(region) => region.contains_beside(q, placed, band),
             Self::Ruled(region) => region.contains_beside(q, placed, band),
         }
@@ -1770,6 +1771,7 @@ impl<T: geom_brep::ScalarLanes> CycleSides<T> {
         use crate::region::Region as _;
         let region = match self.region.clone() {
             FaceRegion::Sphere(region) => FaceRegion::Sphere(region.keep_cycles(keep)),
+            FaceRegion::Spheroid(region) => FaceRegion::Spheroid(region.keep_cycles(keep)),
             FaceRegion::Torus(region) => FaceRegion::Torus(region.keep_cycles(keep)),
             FaceRegion::Ruled(region) => FaceRegion::Ruled(region.keep_cycles(keep)),
         };

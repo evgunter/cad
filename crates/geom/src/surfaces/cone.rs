@@ -59,12 +59,13 @@ pub struct Cone<T: Real> {
 /// it, and one held at a circle has its radius beside them.
 impl<T: Real> fmt::Debug for Cone<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { frame, hold, slope } = self;
         let mut out = f.debug_struct("Cone");
-        out.field("frame", &self.frame);
-        if let ConeHold::Circle(radius) = &self.hold {
+        out.field("frame", frame);
+        if let ConeHold::Circle(radius) = hold {
             out.field("radius", radius);
         }
-        out.field("slope", &self.slope).finish()
+        out.field("slope", slope).finish()
     }
 }
 
@@ -253,6 +254,7 @@ impl<T: Real> Cone<T> {
     /// nappe by, wherever the cone is held. It errs by a rounding of the
     /// apex's own height, which only a point beside a far apex feels. A
     /// reader that wants the sign alone has it from [`Self::radius_at`].
+    /// geom-brep's `Meters::above_apex` is its twin on a form's numbers.
     #[must_use]
     pub fn above_apex(&self, h: T) -> T {
         self.radius_at(h) / self.slope.get()

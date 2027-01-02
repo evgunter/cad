@@ -24,6 +24,16 @@ full review found (its NOTE N-1, `review/PR-9032/report.md` on
 `origin/main` at `59a5012296` merged in (2026-12-18). The PR touches no
 file the row reads, so it is main's.
 
+**2026-12-27: still red, on another refusal.** On main at `c1b0de8e9ad` the
+every-door row ends on `Refused(Sliver { predicate:
+"topo::ClearanceRead::SelfGap", .. })` at the same line, and the interval row
+on the cell-pair budget as before.
+
+`crates/topo/tests/coincident_line_wedges.rs`
+`asymmetric_keels_subtract_as_a_valid_slit` (slow set) is red again too, at line
+274 on main at `d9dbe50565`, with the same refusal: `Sliver`, `SelfGap`, the same
+length. Its own row was closed on 2026-12-24.
+
 ## Reproduction
 
 ```

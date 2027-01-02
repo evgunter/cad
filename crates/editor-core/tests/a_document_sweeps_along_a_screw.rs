@@ -14,8 +14,8 @@ use editor_core::{
     AuthoredNode, CancelToken, CapEnd, DocEdit, EditError, EvalOptions, Evaluation, Formula,
     LineMove, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion, ValuePayload,
-    load, save, test_support::evaluate,
+    ScrewExtent, ScrewStance, SketchAxis, SlotId, SlotValue, StableName, StepArg, SweepMotion,
+    ValuePayload, load, save, test_support::evaluate,
 };
 use geom_core::{Dual64, Interval, Tol};
 use sweep::ScrewSweepError;
@@ -63,7 +63,7 @@ fn screw(
         motion: SweepMotion::Screw {
             stance,
             climb: len(climb),
-            turns: scl(turns),
+            extent: ScrewExtent::Turns(scl(turns)),
         },
     }
 }
@@ -168,12 +168,20 @@ fn holds(what: &str, ev: &Evaluation<f64>, node: RecipeNodeId, want: f64) {
 
 /// The refusal of the screw at `node`.
 fn refused(doc: &ProfileDoc, node: RecipeNodeId) -> (ScrewSweepError, String) {
-    let ev = eval(doc);
-    let e = fixture::own_failure(&ev, node).expect("the screw refuses");
+    refused_in(doc, &eval(doc), node)
+}
+
+/// [`refused`] in a run already made.
+fn refused_in(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (ScrewSweepError, String) {
+    let e = fixture::own_failure(ev, node).expect("the screw refuses");
     let NodeErrorKind::ScrewSweep(refusal) = &e.kind else {
         panic!("a screw's own refusal: {e}");
     };
-    (refusal.source.clone(), e.spoken(doc, &ev).to_string())
+    (refusal.source.clone(), e.spoken(doc, ev).to_string())
 }
 
 fn set(doc: &ProfileDoc, node: RecipeNodeId, slot: SlotId, value: Formula) -> ProfileDoc {
@@ -301,6 +309,62 @@ fn a_disc_square_to_its_axis_cuts_a_rod() {
 fn a_bar_twists_about_an_axis_across_its_section() {
     let s = bar([1.0e-3, 0.5e-3], 0.25);
     holds("bar", &eval(&s.doc), s.screw, 64.0e-6 * 0.02);
+}
+
+/// **A screw written by its length is that long whatever it climbs**; the
+/// form that was written is the one kept, and is in the key. A length that
+/// is not positive refuses in its own words. The wires turn little, since
+/// each number needs a body of its own, and stand well out from the axis:
+/// a section drawn in the axis's plane is thin across a steep screw.
+#[test]
+fn a_screw_is_written_by_its_length_along_the_axis() {
+    let (a, b, h) = (14.0e-3, 16.0e-3, 1.0e-3);
+    let wire = program(&[(a, -h), (b, 0.0), (a, h)], true);
+    let (doc, wire) = insert(empty(), Node::Profile(wire));
+    // One number, read as turns and read as metres.
+    let node = |extent| Node::Sweep {
+        section: wire.into(),
+        motion: SweepMotion::Screw {
+            stance: ScrewStance::Beside {
+                axis: upright(0.0).into(),
+            },
+            climb: len(0.5),
+            extent,
+        },
+    };
+    let (doc, turned) = insert(doc, node(ScrewExtent::Turns(scl(0.004))));
+    let (doc, at) = insert(doc, node(ScrewExtent::Length(len(0.004))));
+    let ev = eval(&doc);
+    let key = |node| ev.value(node).expect("a value").content_key;
+    assert_ne!(key(at), key(turned), "the form is in the key");
+    let stands = |what: &str, ev: &Evaluation<f64>, node, want: f64| {
+        let body = body(ev, node);
+        let up = |v| topo::readback::vertex_point(&body, v).expect("live").y;
+        let top = body.vertices().map(|(v, _)| up(v)).fold(0.0, f64::max);
+        assert!((top - want).abs() < 1e-12, "{what}: {top} for {want}");
+    };
+    stands("turns", &ev, turned, 0.5 * 0.004);
+    stands("length", &ev, at, 0.004);
+    assert_eq!(doc.slot(at, SlotId::Turns), None);
+    let text = save(&doc, Tol::witness()).expect("it saves");
+    let back = load(&text, Tol::witness()).expect("it loads");
+    assert_eq!(back.node(at), doc.node(at));
+
+    // Over the run before, so an edit that no key holds is red.
+    let again = |doc: &ProfileDoc, prior| {
+        let (token, opts) = (CancelToken::new(), EvalOptions::default());
+        evaluate::<f64>(doc, Some(prior), &token, &opts, Tol::witness())
+    };
+    let left = set(&doc, at, SlotId::Climb, len(-0.3));
+    let ev = again(&left, &ev);
+    stands("another climb", &ev, at, 0.004);
+
+    for length in [0.0, -P] {
+        let doc = set(&left, at, SlotId::ScrewLength, len(length));
+        let (e, said) = refused_in(&doc, &again(&doc, &ev), at);
+        assert!(matches!(e, ScrewSweepError::NoLength), "{length}: {e:?}");
+        assert!(said.contains("length along its axis"), "{said}");
+    }
 }
 
 /// A screw's slots in order, each with the number it is edited to.
@@ -592,7 +656,12 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
     use editor_core::EntityKind as K;
     assert_eq!((of(K::Face), of(K::Edge), of(K::Vertex)), (6, 12, 8));
     let wall = |at| fixture::fname(s.screw, RoleSeg::Lateral(piece(&s, at).into()));
-    let cap = |end| fixture::fname(s.screw, RoleSeg::Cap(end));
+    let cap = |end| {
+        fixture::fname(
+            s.screw,
+            editor_core::test_support::cap_role(&s.doc, s.screw, end, geom_core::Tol::witness()),
+        )
+    };
     let (a, b) = (4_500, 5_500);
     for (slot, value, top) in [
         (None, len(0.0), 6_000),
@@ -706,7 +775,7 @@ fn a_round_wires_halves_are_walls_of_their_own() {
     let mut walls: Vec<_> = held
         .iter()
         .filter(|n| n.kind == editor_core::EntityKind::Face)
-        .filter(|n| !matches!(n.path[0], RoleSeg::Cap(_)))
+        .filter(|n| !matches!(n.path[0], RoleSeg::Cap(..)))
         .cloned()
         .collect();
     walls.sort();
@@ -846,7 +915,20 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
         let seg = RoleSeg::Lateral(piece(&s, at).into());
         cell(node, fixture::fname(node, seg))
     };
-    let cap = |end| cell(s.screw, fixture::fname(s.screw, RoleSeg::Cap(end)));
+    let cap = |end| {
+        cell(
+            s.screw,
+            fixture::fname(
+                s.screw,
+                editor_core::test_support::cap_role(
+                    &s.doc,
+                    s.screw,
+                    end,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        )
+    };
     let on = (Relation::OnCarrier, DecisionSite::VertexFusion);
     let same = (Relation::SameOriented, DecisionSite::PlaneLadder);
     let (low, high) = (CapEnd::Start, CapEnd::End);
@@ -906,9 +988,21 @@ fn traced_on_a_rod(
     use editor_core::{NamedCell, NamedCoincidence};
     let pose = |def| Operand::Pose(Box::new(def));
     let pick = |name: StableName| Operand::select(Operand::output(screwed, 0), vec![name]);
-    let wall = fixture::fname(s.screw, RoleSeg::Lateral(piece(s, 1).into()));
+    // Read through an instance, the screw's names carry the instance's mark
+    // (PERF PR 11250).
+    let seen = |name: StableName| {
+        if screwed == s.screw {
+            name
+        } else {
+            fixture::marked(screwed, name)
+        }
+    };
+    let wall = seen(fixture::fname(
+        s.screw,
+        RoleSeg::Lateral(piece(s, 1).into()),
+    ));
     let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
-    let corner = fixture::vname(s.screw, corner);
+    let corner = seen(fixture::vname(s.screw, corner));
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),
     });

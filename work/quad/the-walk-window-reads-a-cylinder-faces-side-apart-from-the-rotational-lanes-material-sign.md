@@ -92,3 +92,15 @@ Two things that the designers found, each easy to get wrong:
 
 What the quadrature is handed is
 `props-and-tier-3-each-derive-a-loops-chart-position-again`.
+
+## A cone face too (2026-12-28, PR 12015)
+
+A cone face's walk window reads its side by the same rule since PR 12015
+(`cover::bounded_chart_window`), so whatever replaces the rule changes the cone's
+window with the cylinder's. Two things are the cone's own:
+
+- **A spline rim** leaves the side undecided, so the face takes its whole turn, as a
+  cylinder's does. `cone_window_rows::a_cone_face_with_a_spline_rim_takes_the_whole_turn`
+  pins that, and is to change with the reading.
+- **The apex.** A loop that touches it or runs round it gives the cone no window
+  whatever its side, by the slant of its images and not by this reading.

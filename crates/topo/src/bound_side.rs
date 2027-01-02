@@ -1,7 +1,7 @@
 //! **Which side of a face one bound of a vertex's sector leaves on**:
 //! the one reading of a bound's side, taken by the boolean's sector
 //! passes (`boolean::sectors`) and the split's neighbourhood
-//! ([`crate::splitting::bound_side`]) alike, over one star's bounds.
+//! ([`crate::plane_side::bound_side`]) alike, over one star's bounds.
 //!
 //! A bound is a ray out of a vertex with what stands behind it
 //! ([`BoundSupport`]): a line edge's far vertex, a curved edge's departure
@@ -1487,6 +1487,8 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
+    /// The chart's net as its screw's, where it is a screw's wall.
+    screw: Option<std::sync::Arc<geom::surfaces::screw_fit::ScrewNet>>,
     /// The scalar's reader of the arm ([`geom_brep::ValueLanes::chart_arm`]).
     arm_of: ChartArm<T>,
     read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
@@ -1495,6 +1497,7 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
 /// [`geom_brep::ValueLanes::chart_arm`] at `T`.
 type ChartArm<T> = fn(
     &geom::NurbsSurface<<T as geom_core::Real>::Value>,
+    Option<&geom::surfaces::screw_fit::ScrewNet>,
     Point3<<T as geom_core::Real>::Value>,
     <T as geom_core::Real>::Value,
 ) -> Result<f64, geom_brep::ChartArmRefusal>;
@@ -1538,6 +1541,7 @@ impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
             chart: SplineChart::of(surface)?,
             at,
             reach,
+            screw: surface.approx().and_then(|a| a.screw_net()),
             arm_of: T::chart_arm,
             read: std::sync::OnceLock::new(),
         })
@@ -1556,6 +1560,7 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
             let v = geom_core::Real::without_tangent;
             (self.arm_of)(
                 &self.chart.chart().value_view(),
+                self.screw.as_deref(),
                 self.at.map(v),
                 self.reach.map_or_else(geom_core::Real::zero, v),
             )

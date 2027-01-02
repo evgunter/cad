@@ -123,12 +123,20 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     let doc = ProfileDoc::empty_derived("coincide-declared-rest", Tol::witness());
     let (doc, base) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
     let (doc, plate) = block_on(doc, base, (0.5, 1.5), (0.5, 1.5), 1.0, 0.5);
-    let top = fname(base, RoleSeg::Cap(CapEnd::End));
+    let top = fname(
+        base,
+        editor_core::test_support::cap_role(&doc, base, CapEnd::End, geom_core::Tol::witness()),
+    );
     let bottom = own_name(
         &doc,
         plate,
         EntityKind::Face,
-        vec![RoleSeg::Cap(CapEnd::Start)],
+        vec![editor_core::test_support::cap_role(
+            &doc,
+            plate,
+            CapEnd::Start,
+            geom_core::Tol::witness(),
+        )],
     );
     let (doc, union) = insert(
         doc,
@@ -2954,24 +2962,27 @@ fn two_cells(row: &NamedCoincidence) -> [(VarId, &StableName); 2] {
 
 /// Whether `name` is a face a revolve sweeps.
 fn a_band(name: &StableName) -> bool {
-    name.kind == EntityKind::Face && matches!(name.path.as_slice(), [RoleSeg::Band(_)])
+    let own = crate::fixture::unmarked(name);
+    name.kind == EntityKind::Face && matches!(own.path.as_slice(), [RoleSeg::Band(_)])
 }
 
-/// **A pin seated in a bore records no row, and the census says it
-/// cannot look** (INTENT stage 6, `pin_in_bore`). Each pin stands on
-/// its housing, its shoulder on the top and its shank in the bore. No
-/// node decides a coincidence, and the world's `⊔` records no at-rest
-/// row at all, neither the press fit's walls (one cylinder by value)
-/// nor either shoulder's rest on its housing's top. The census names
-/// the press fit's bore wall and shank wall as a pair it cannot clear
-/// (`CensusUndecidable`: it cannot yet tell whether curved faces of two
-/// parts touch), and does not pair the clearance fit's, which stand
-/// apart; the rest of what it reports is tallied. Alike where the press
-/// fit's shank reads a second variable typed equal to the bore
-/// (`pin_in_bore_two_variables`).
+/// **A pin seated in a bore records its press fit, and the census says
+/// it cannot look further** (INTENT stage 6, `pin_in_bore`). Each pin
+/// stands on its housing, its shoulder on the top and its shank in the
+/// bore. Since PR 11219 the census records the press fit's bore wall and
+/// shank wall as the one coincidence (`SameOpposite` at `CensusAtRest`,
+/// unproven, `Numeric`), and the world's `⊔` that one at-rest row. Neither
+/// shoulder's rest on its housing's top is recorded. The census still names
+/// the press fit's walls as a pair it cannot clear (`CensusUndecidable`),
+/// and does not pair the clearance fit's, which stand apart; the rest of
+/// what it reports is tallied (PR 11219 asks no corners of a round seat,
+/// so four undecidable pairs and three unrecorded contacts, where PR 11106
+/// had left nine and seven, and the 12-25 nightly eleven and seven). Alike
+/// where the press fit's shank reads a second variable typed equal to the
+/// bore (`pin_in_bore_two_variables`).
 ///
-/// Red if a pin stops seating, or once the census decides a curved
-/// contact (then the press fit's walls are a row to pin here).
+/// Red if a pin stops seating, or if the census records or names other
+/// pairs.
 #[test]
 fn a_pin_in_a_bore_is_a_contact_the_census_cannot_look_at() {
     for cd in [
@@ -2985,11 +2996,11 @@ fn a_pin_in_a_bore_is_a_contact_the_census_cannot_look_at() {
 /// [`a_pin_in_a_bore_is_a_contact_the_census_cannot_look_at`] over one
 /// of its two scenes.
 fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
-    let (rows, _) = door_lines(cd);
+    let (_, lines) = door_lines(cd);
     assert_eq!(
-        rows,
-        Vec::new(),
-        "{}: no node decides a coincidence",
+        lines,
+        ["SameOpposite CensusAtRest unproven/Numeric/OneConstruction"],
+        "{}: the press fit's walls are the one coincidence, the census's at-rest row",
         cd.name
     );
     let ev = run(&cd.doc);
@@ -3011,8 +3022,8 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
     );
     assert_eq!(
         product.coincidences.len(),
-        0,
-        "the census records no at-rest row"
+        1,
+        "the census records one at-rest row, the press fit's walls"
     );
     let mut tally: std::collections::BTreeMap<String, usize> = Default::default();
     for finding in &product.census {
@@ -3072,8 +3083,8 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
         // A full revolve's walls are one face each, each with one seam,
         // so no wall touches its neighbour at a second seam.
         [
-            ("CensusUndecidable".to_owned(), 11),
-            ("UnrecordedContact".to_owned(), 7)
+            ("CensusUndecidable".to_owned(), 4),
+            ("UnrecordedContact".to_owned(), 3)
         ]
         .into_iter()
         .collect(),
@@ -4038,7 +4049,10 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     r.constrain(
         instance,
         crate::fixture::same(
-            crate::fixture::axis(Operand::select(Operand::output(instance, 0), vec![wall])),
+            crate::fixture::axis(Operand::select(
+                Operand::output(instance, 0),
+                vec![crate::fixture::marked(instance, wall)],
+            )),
             housing.axis(),
         ),
         vec![
@@ -5068,20 +5082,6 @@ fn plane_lines(doc: &ProfileDoc) -> Vec<String> {
 /// typed angle then proves too.
 #[test]
 fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
-    // Pinned red since PR 10991 read a reference's side of a sheet no
-    // farther out than both sheets run: a node fails its naming,
-    // `PartnerUnread` with its edge in band (`work/attempts/two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "a half turns kept plane is one plane only at the half turn",
-        &["kind: Naming(PartnerUnread {", "in_band: EdgeInBand {"],
-        a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row,
-    );
-}
-
-/// The row [`a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn`] runs, under its pin.
-fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn_row() {
     use crate::corpus::{PlacePart, Recorder, placed_in};
     use editor_core::{Coord, Dimension, Operand, Placed, TargetAxis};
     for (angle, want) in [

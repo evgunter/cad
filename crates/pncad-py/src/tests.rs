@@ -2245,10 +2245,13 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-        thickness: 1e-12,
-        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-    }));
+    let op = NodeErrorKind::Shell {
+        error: Box::new(ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+        }),
+        site: Box::default(),
+    };
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2437,8 +2440,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
@@ -2447,10 +2450,13 @@ fn inner_arm_tags_are_stable() {
         ("transform", Some("no_carrier"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: 1e-12,
-            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-        }))),
+        pair(&NodeErrorKind::Shell {
+            error: Box::new(ShellError::Thickness {
+                thickness: 1e-12,
+                refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+            }),
+            site: Box::default(),
+        }),
         ("shell", Some("thickness"))
     );
     assert_eq!(
@@ -2657,6 +2663,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
     carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetShellOpenOnNonShell { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -4089,7 +4096,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
