@@ -942,3 +942,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: merging PR 11897 cancelled its gate, so the line above is wrong on one point: Python and the viewer are run by its lane on main at 022a13ff2f9, and not by a hosted run.
 
 - 2027-01-02: PR 12432 (a thread's size and its table as values, part 1) goes to one full review on 5d652b3520d. Single: it follows `[variables.threads]`, which Ev decided, in the shape of the variables beside it.
+
+- 2027-01-02: the self-crossing check of a thread is built in EMBEDGATE's draft PR 12202, and their track is paused: our row is parked on it, and they have a note. I had sent a lane to measure it without looking for an open PR; look for one before a dispatch on shared ground. The lane takes the slow cut at 1e-6 instead (row back from FINETHREAD).
