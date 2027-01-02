@@ -51,6 +51,12 @@ tier 3 passes it. Two such bodies, both served on main before the reading too:
 - **A crossing too small to show.** A ball-shaped void of radius 0.1 that pokes
   1e-7 through a wall that moved in over it, at ε 1e-9.
 
+The other way about, `MovedFacesUnread` refuses right bodies. A thin round
+hole that opens into the hole of splines, from the wall `x = 4`, shares an edge
+with one of its four walls and not with the others, so it refuses once its rim
+has slid past its own middle: 17 of 30 such moves (2027-01-02). Main refused the
+same 17 at a corner or an edge.
+
 Asked as a draft asks, the offset and shell rows of `sweep` lost 14 right
 answers (2026-12-27): fitted rims, a curved loft's walls, a saddle's fit, a
 hollow frustum. They wait on the engine's own rows, as the shell's switch
